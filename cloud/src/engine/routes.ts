@@ -62,7 +62,7 @@ export interface EngineKit<C extends EngineCtx> {
    * step-up the guard asked for, on the routes that approve, release or pay. It only refuses; null lets the route go on.
    * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
    */
-  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][] } | null): Promise<{ status: number; code: string; error: string } | null>;
+  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<{ status: number; code: string; error: string } | null>;
 }
 
 /** The default cooling-off of a new approval key (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS), and its floor in production. */
@@ -118,6 +118,9 @@ const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the
 const PqWrap = z.object({ version: z.literal(1), partner_credential_id: z.string().max(1024), company_id: z.string().max(64), wrapped_seed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64), iv: z.string().regex(/^[A-Za-z0-9_-]+$/).max(16) }).strict();
 const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional(), wrap: PqWrap.optional() }).strict();
 const PqLegRevoke = z.object({ assertion: Credential }).strict();
+const PqLegRecoveryAsk = z.object({ partner: z.string().regex(/^[A-Za-z0-9_-]{8,1024}$/), reason: z.string().trim().min(10).max(500) }).strict();
+const PqLegRecoveryConfirm = z.object({ assertion: Credential }).strict();
+const RECOVERY_ID = /^R-[0-9a-f]{16}$/;
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
@@ -217,6 +220,20 @@ const CALLBACK_NOTE = "Recorded: the bank details were confirmed on a call to a 
 
 const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8" };
 
+/**
+ * The caller of a leg-recovery route (src/passkey/pqLegRecovery.ts): a signed-in owner of this company (the role, not
+ * only the admin scope), with their passkey (an OIDC sign-in reads only), after a fresh passkey assertion. The tenant is
+ * the caller's own: the engine named is c.caller.tenantId's. Their user id, or an AuthError / StepUpRequired.
+ */
+async function recoveryOwner(c: EngineCtx): Promise<string> {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner recovers a post-quantum key, with their passkey; a key cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to recover a post-quantum key");
+  if (who.role !== "owner") throw new AuthError(403, "only an owner of this company asks for, confirms or cancels the recovery of a post-quantum key");
+  if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+  return who.user;
+}
+
 export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
   const { json, err } = kit;
   /** A held invoice of the caller's engine (the clerk's work is on those only): 404 when unknown, 409 when not held. */
@@ -228,7 +245,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
   };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   /** The guard's answer as a response, or null to go on. */
-  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][] } | null): Promise<Response | null> => {
+  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<Response | null> => {
     const g = kit.guard ? await kit.guard(c, route, proposal) : null;
     return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
   };
@@ -392,6 +409,33 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const out = await e.pqLegRevoke({ credential_id: c.params[0]!, assertion: b.assertion });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "approval_key.pq_removed", { person: user, credential: out.revoked.slice(0, 12) });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery", summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (two accounts) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const b = await kit.body(c, PqLegRecoveryAsk, 4_000);
+      const out = await e.pqLegRecoveryRequest({ by: await displayName(c, user), partner: b.partner, reason: b.reason });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_requested", { person: user, partner: b.partner.slice(0, 12), recovery: out.recovery_id, confirm_by: out.confirm_by });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery/{id}/confirm", summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account; one person's two keys count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const id = c.params[0] ?? "";
+      if (!RECOVERY_ID.test(id)) return err(404, "no such recovery");
+      const b = await kit.body(c, PqLegRecoveryConfirm, 16_000);
+      const out = await e.pqLegRecoveryConfirm({ person: user, recovery_id: id, response: b.assertion });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_confirmed", { person: user, recovery: id, confirmations: String(out.confirmed_by.length), not_before: out.not_before });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery/{id}/cancel", summary: "Cancel a recovery of a post-quantum key that is not used yet (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 409 when it is not waiting.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const id = c.params[0] ?? "";
+      if (!RECOVERY_ID.test(id)) return err(404, "no such recovery");
+      const out = await e.pqLegRecoveryCancel({ by: await displayName(c, user), recovery_id: id });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_cancelled", { person: user, recovery: id });
       return json(200, out);
     }) },
     { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {

@@ -135,6 +135,14 @@ export interface EngineApi {
   pqLegWraps(person: string): Promise<{ company_id: string; legs: { credential_id: string; partner_credential_id: string; company_id: string; alg: number; version: number; wrapped_seed: string; iv: string }[] }>;
   pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<{ ok: true; credential_id: string; partner_credential_id: string; label: string; replaced: string | null } | { ok: false; reason: string }>;
   pqLegRevoke(a: { credential_id: string; assertion: unknown }): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }>;
+  /**
+   * 4 Dec: recovering a lost post-quantum leg (src/passkey/pqLegRecovery.ts): asked by a person, confirmed by two
+   * different people (by account) each with their own approval passkey, cancelled by any person; it then cools off, and
+   * the passkey's next leg binds without a vouch (pqLegFinish).
+   */
+  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }>;
+  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null } | { ok: false; reason: string }>;
+  pqLegRecoveryCancel(a: { by: string; recovery_id: string }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }>;
   revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: string; voided: string[] } | { ok: false; reason: string }>;
   /** Forgets everything this company's engine holds (its ledger, its documents, its stand-in bank). */
   wipe(): Promise<void>;
@@ -226,4 +234,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel"] as const);

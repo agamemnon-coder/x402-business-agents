@@ -52,7 +52,7 @@ ceremony (offline, the owner)           each notary's console               Purs
 
 per payout (execute(), src/executors/index.ts)
   askNotaries: the tier's co-signatures (as before)
-  releaseBankKey: one-use X-Wing key + nonce, signed by the executor's pinned identity
+  releaseBankKey: one-use X-Wing key + nonce, signed by both of the executor's pinned keys (Ed25519 + ML-DSA-65)
       ──► N1, N2, … each: manifest, executor, terms + hash, window, policy, CFO passkeys, co-signature quorum,
           never released before ──► its share sealed to the one-use key, bound to the payment, nonce and not-after;
           release signed (Ed25519 + ML-DSA-65) and appended to its hash-chained log before it answers
@@ -69,11 +69,17 @@ per payout (execute(), src/executors/index.ts)
   field arithmetic and the commitment are `src/crypto/shamir.ts`'s. A rebuild from shares of another set, or that does
   not match the commitment, is refused, never returned.
 - **The manifest** (`src/bankkey/vault.ts`) names the set, k of n, which notary holds share x (its signing key id, pinned
-  in the notary policy, and its X-Wing key id), the executors that may receive a release (Ed25519 identities), the
-  window (60, 120 or 300 s) and `alone_day_max`. It is installed on each notary's console only, never over the network,
+  in the notary policy, and its X-Wing key id), the executors that may receive a release (each with an Ed25519 and an
+  ML-DSA-65 identity key), the window (60, 120 or 300 s) and `alone_day_max`. It is installed on each notary's console only, never over the network,
   so Cloudflare cannot add an executor of its own.
 - **What a notary checks before it releases** (`notary/src/bankKey.ts releaseShare`): the installed manifest; a pinned
-  executor's signature over the one-use key, sent within 120 s; every check it makes before co-signing
+  executor's two signatures, Ed25519 and ML-DSA-65 (FIPS 204 context `purser.bank-key/executor-key/v3`), over the same
+  bytes (`executorKeyMessageV3`: the version, the company, the manifest hash, the terms hash, the request id, the nonce,
+  the executor's name, the one-use key's id and the time), both verifying with the keys the manifest pins, sent within
+  120 s. This is the release request `purser.bank-key.release/v3`; a manifest that pins an ML-DSA-65 key answers only
+  v3, so an Ed25519-only (v2) request, a request whose ML-DSA-65 half is missing or another key's, or one whose Ed25519
+  half is, is refused. A manifest sealed before executors had an ML-DSA-65 key is no longer sealed, installed or
+  adopted; one already installed is still asked with v2 until the owner seals again; every check it makes before co-signing
   (`paymentChecks`, the same code as `notarize`); above the first tier, the CFO's passkeys against the keys it pinned and
   k distinct pinned notaries' co-signatures over exactly these terms, request id and enrolment, both halves verified;
   at or below the first tier (code approved within the CFO's limit, no passkey), at most `alone_day_max` a UTC day per
@@ -134,11 +140,12 @@ existing company with notaries but no manifest pays as before until it migrates:
 1. **At Airwallex** (web app, Settings > Developer > API keys): create a new scoped key with the payout scopes only;
    on its IP whitelist tab, add the executor's egress IPv4 address(es) only; delete the admin key and any key with
    Transfers Write that is stored on a host or as a Worker secret (regenerating a key overwrites the old one).
-2. **On each executor host**: `npm run bank-key -- executor-key --out <file>`; set `PURSER_BANK_KEY_EXECUTOR` and
-   `PURSER_BANK_KEY_IDENTITY`.
+2. **On each executor host**: `npm run bank-key -- executor-key --out <file>` (it writes the Ed25519 key at `<file>` and
+   the ML-DSA-65 seed at `<file>.ml-dsa-65`, both mode 0600, and prints both public keys); set
+   `PURSER_BANK_KEY_EXECUTOR`, `PURSER_BANK_KEY_IDENTITY` and `PURSER_BANK_KEY_IDENTITY_PQ`.
 3. **On each notary**: set `NOTARY_BANK_KEY=1`, restart, and run `node dist/cli.js bank-key-pub` on its console.
 4. **The ceremony**, offline: write the client id and the new key to a file (mode 0600); `npm run bank-key -- seal
-   --company <id> --k 2 --notary N1=<key_id>:<x_wing> --notary N2=… --notary N3=… --executor runner=<ed25519> --in <file>
+   --company <id> --k 2 --notary N1=<key_id>:<x_wing> --notary N2=… --notary N3=… --executor runner=<ed25519>:<ml_dsa_65> --in <file>
    --out <dir>`; delete the file.
 5. **Install** each `share-<notary>.json` on its notary's console (`node dist/cli.js bank-key-install <file>`), compare
    what it shows, restart the notary.
@@ -152,6 +159,15 @@ Rotating the key is the same ceremony with a new key (regenerated at Airwallex) 
 
 ## What stays open
 
+- **Production Purser does not yet send releases over the notary link.** The notary carries
+  `/v1/bank-key/release` over the link and, with `link.required`, refuses it in plaintext; Purser's link transport
+  (`src/notary/link.ts linkTransport`) can send it, but nothing in production installs that transport yet
+  (`useNotaryTransport` has no production caller; the tests set it). So a notary with `link.required` refuses every
+  release from production Purser, and its payouts under the quorum wait: this fails closed, never open. Follow-up:
+  wire the link transport into the runner (and the engine, where it is an executor), then switch `link.required` on.
+- **A legacy vault** (installed before executors had an ML-DSA-65 key) still releases on a v2 request, signed with the
+  executor's Ed25519 key alone; the notary logs a warning (`released_legacy_executor_key`) at every such release
+  until the owner seals the bank key again with both keys.
 - **The executor sees the key for one login.** A host taken over at the moment of a genuine release can keep the key.
   Airwallex offers no per-payment or threshold credential and no token revocation, so what makes such a copy useless is
   the IP whitelist (only the executors' addresses), and what catches its use is Airwallex's transfer approval and the
@@ -171,7 +187,8 @@ Rotating the key is the same ceremony with a new key (regenerated at Airwallex) 
   `src/bankkey/vault.ts` (ceremony, manifest, setting, the execution guard's check), `src/bankkey/release.ts` (the
   release client, the held key, the login and the token), `src/cli/bankKey.ts` (`npm run bank-key`).
 - `notary/src/bankKey.ts` (the notary's KEM key, store, install and release), `notary/src/http.ts`
-  (`POST /v1/bank-key/release`, `GET /v1/bank-key/key`), `notary/src/notarize.ts` (`paymentChecks`, shared with
+  (`POST /v1/bank-key/release`, also carried sealed over the notary link and refused in plaintext where the link is
+  required, `notary/src/http.ts LINKED_ROUTES`; `GET /v1/bank-key/key`), `notary/src/notarize.ts` (`paymentChecks`, shared with
   `notarize`), `notary/src/main.ts`, `notary/src/cli.ts`.
 - `src/executors/index.ts` (`execute` asks for the release; `BankKeyDeps`), `src/policy/approvals.ts`
   (`bankKeyRefusal` in the guard), `src/policy/loosens.ts`, `src/policy/rules.ts`, `src/zerotrust/model.ts`.

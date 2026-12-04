@@ -81,7 +81,7 @@ export const pinOf = (i: LinkIdentity): LinkPin => ({ ed25519: rawPublicKey(i.ed
 const Outer = z.object({ v: z.literal(LINK_V), kind: z.enum(["request", "response"]), to: z.string().regex(/^[0-9a-f]{64}$/), enc: z.string().regex(/^[A-Za-z0-9_-]{1494}$/), ct: z.string().regex(/^[A-Za-z0-9_-]+$/).max(400_000) }).strict();
 const Msg = z.object({
   v: z.literal(LINK_V), kind: z.enum(["request", "response"]), from: z.string().regex(/^[0-9a-f]{16}$/), to: z.string().regex(/^[0-9a-f]{64}$/),
-  id: z.string().regex(/^[0-9a-f]{32}$/), at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/), path: z.string().regex(/^\/v1\/[a-z-]{1,40}$/),
+  id: z.string().regex(/^[0-9a-f]{32}$/), at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/), path: z.string().regex(/^\/v1\/[a-z-]{1,40}(\/[a-z-]{1,40})?$/),
   body: z.string().max(300_000), status: z.number().int().min(100).max(599).optional(),
   reply_kem: z.string().regex(/^[A-Za-z0-9_-]{1622}$/).optional(),
   in_reply_to: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional(),
@@ -187,7 +187,7 @@ export function linkTransport(inner: NotaryTransport, me: LinkIdentity, pinFor: 
   const seen: Seen = new Map();
   const now = o.now ?? (() => new Date());
   return async (url, body) => {
-    const m = /^(https?:\/\/[^/]+(?:\/[^/]+)*?)(\/v1\/[a-z-]+)$/.exec(url);
+    const m = /^(https?:\/\/[^/]+(?:\/[^/]+)*?)(\/v1\/(?:bank-key\/release|[a-z-]+))$/.exec(url);
     if (!m) throw new LinkError("malformed", "not a notary URL");
     const [, base, path] = m as unknown as [string, string, string];
     const pin = pinFor(base);

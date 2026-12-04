@@ -62,6 +62,18 @@ export const releaseBinding = (b: ReleaseBinding): Uint8Array => framed("release
 export const executorKeyMessage = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor_kid: string; sent_at: string }): Uint8Array =>
   framed("executor-key", [r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor_kid, r.sent_at]);
 
+/** The release request's wire versions (notary/src/bankKey.ts): v2 is signed with the executor's Ed25519 key alone, v3 with both of its keys. */
+export const BANK_KEY_RELEASE_V2 = "purser.bank-key.release/v2";
+export const BANK_KEY_RELEASE_V3 = "purser.bank-key.release/v3";
+/** The FIPS 204 context of the executor's ML-DSA-65 signature over executorKeyMessageV3. */
+export const EXECUTOR_CONTEXT = "purser.bank-key/executor-key/v3";
+/**
+ * What the executor signs for a v3 request, with BOTH of its pinned identity keys (Ed25519, and ML-DSA-65 under
+ * EXECUTOR_CONTEXT): another kind than v2's, carrying the version and the executor's name, so a v2 signature is not one.
+ */
+export const executorKeyMessageV3 = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor: string; executor_kid: string; sent_at: string }): Uint8Array =>
+  framed("executor-key-v3", [BANK_KEY_RELEASE_V3, r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor, r.executor_kid, r.sent_at]);
+
 /** What a notary signs (Ed25519 and ML-DSA-65, context RELEASE_CONTEXT) for every share it releases. */
 export const releaseMessage = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor_kid: string; sealed_sha256: string; released_at: string; not_after: string; key_id: string }): Uint8Array =>
   framed("release", [r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor_kid, r.sealed_sha256, r.released_at, r.not_after, r.key_id]);

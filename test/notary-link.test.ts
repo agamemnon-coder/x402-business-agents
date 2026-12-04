@@ -143,10 +143,18 @@ describe("what the link refuses", () => {
     expect(L.ln.N1.handle("POST", LINK_PATH, old.wire, "x")).toMatchObject({ status: 409, body: { code: "link_stale" } });
   });
 
-  it("the link carries the notary's two routes only", async () => {
+  it("the link carries the notary's three routes only (notarize, enrol, the bank-key release), and a required link refuses each in plaintext", async () => {
     const { L } = await one();
     const other = sealRequest(L.purser, L.ln.N1.pin, "/v1/keys", "");
     expect(L.ln.N1.handle("POST", LINK_PATH, other.wire, "x")).toMatchObject({ status: 400, body: { code: "link_route" } });
+    const nested = sealRequest(L.purser, L.ln.N1.pin, "/v1/bank-key/key", "");
+    expect(L.ln.N1.handle("POST", LINK_PATH, nested.wire, "x")).toMatchObject({ status: 400, body: { code: "link_route" } });
+    // The bank-key release is carried (this notary holds no share, so its own answer, sealed, is no_bank_key).
+    const release = sealRequest(L.purser, L.ln.N1.pin, "/v1/bank-key/release", "{}");
+    const a = L.ln.N1.handle("POST", LINK_PATH, release.wire, "x");
+    expect(a.status).toBe(200);
+    expect(openResponse(L.purser, L.ln.N1.pin, JSON.stringify(a.body), release.pending, new Map(), new Date())).toMatchObject({ status: 404, body: expect.stringContaining("no_bank_key") });
+    for (const path of ["/v1/notarize", "/v1/enrol", "/v1/bank-key/release"]) expect(L.ln.N1.handle("POST", path, "{}", "x")).toMatchObject({ status: 403, body: { code: "link_required" } });
   });
 });
 

@@ -1,10 +1,10 @@
 // npm run bank-key: the bank-key quorum's owner commands (docs/security/bank-key-quorum.md).
 //
 //   npm run bank-key -- executor-key --out <file>
-//       makes this executor host's Ed25519 identity (PKCS#8 PEM, mode 0600, never over an existing file) and prints its
-//       public key for the manifest. Run it on each host that may rebuild the key (the runner; later an attested engine).
+//       makes this executor host's two identity keys, never over an existing file, mode 0600: Ed25519 (PKCS#8 PEM, at
+//       <file>) and ML-DSA-65 (its 32-byte seed in hex, at <file>.ml-dsa-65), and prints both public keys for the manifest. Run it on each host that may rebuild the key (the runner; later an attested engine).
 //   npm run bank-key -- seal --company <id> --currency EUR --k 2 --notary N1=<key_id>:<x_wing> [...]
-//                            --executor runner=<ed25519> [...] --in <credential file> --out <dir> [--alone-day-max 0.00]
+//                            --executor runner=<ed25519>:<ml_dsa_65> [...] --in <credential file> --out <dir> [--alone-day-max 0.00]
 //       THE CEREMONY, offline, where the owner holds the credential: reads the Airwallex client id and scoped payout key
 //       from a file (two lines; never from the command line), refuses one others can read, splits it k of n, seals share
 //       x to notary x's X-Wing key (from `node dist/cli.js bank-key-pub` on that notary's console) and writes the manifest
@@ -18,8 +18,9 @@
 // Exit codes: 0 done, 1 refused, 2 usage.
 
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { openDb } from "../db/open.js";
 import { adoptBankKeyManifest, bankKeyManifest, bankKeyQuorumOn, manifestText } from "../bankkey/vault.js";
 import { sealBankKey } from "../bankkey/ceremony.js";
@@ -41,8 +42,12 @@ function main(): number {
     const file = flag("out");
     if (!file) return usage();
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const seed = new Uint8Array(randomBytes(32));
+    const pq = ml_dsa65.keygen(seed);
     writeNew(file, privateKey.export({ type: "pkcs8", format: "pem" }) as string);
-    out(JSON.stringify({ ed25519: publicKey.export({ format: "jwk" }).x, note: "pin it in the ceremony as --executor <name>=<ed25519>; set PURSER_BANK_KEY_EXECUTOR and PURSER_BANK_KEY_IDENTITY on this host" }, null, 2));
+    writeNew(`${file}.ml-dsa-65`, `${Buffer.from(seed).toString("hex")}\n`);
+    wipe(seed, pq.secretKey);
+    out(JSON.stringify({ ed25519: publicKey.export({ format: "jwk" }).x, ml_dsa_65: Buffer.from(pq.publicKey).toString("base64url"), note: `pin both in the ceremony as --executor <name>=<ed25519>:<ml_dsa_65>; set PURSER_BANK_KEY_EXECUTOR, PURSER_BANK_KEY_IDENTITY=${file} and PURSER_BANK_KEY_IDENTITY_PQ=${file}.ml-dsa-65 on this host` }, null, 2));
     return 0;
   }
   if (cmd === "seal") {
@@ -55,9 +60,9 @@ function main(): number {
       return { name: m[1]!, key_id: m[2]!, kemPublic: unb64u(m[3]!) };
     });
     const executors = flags("executor").map((s) => {
-      const m = /^([A-Za-z0-9][A-Za-z0-9_-]{0,15})=([A-Za-z0-9_-]{43})$/.exec(s);
-      if (!m) throw new Error(`--executor is name=<ed25519 public key, base64url>, not ${s.slice(0, 30)}`);
-      return { name: m[1]!, ed25519: m[2]! };
+      const m = /^([A-Za-z0-9][A-Za-z0-9_-]{0,15})=([A-Za-z0-9_-]{43}):([A-Za-z0-9_-]{2603})$/.exec(s);
+      if (!m) throw new Error(`--executor is name=<ed25519 public key>:<ml-dsa-65 public key>, base64url, not ${s.slice(0, 30)}`);
+      return { name: m[1]!, ed25519: m[2]!, ml_dsa_65: m[3]! };
     });
     const raw = readFileSync(file);
     const [clientId, apiKey] = raw.toString("utf8").split(/\r?\n/).map((l) => l.trim());
@@ -86,7 +91,7 @@ function main(): number {
 }
 
 function usage(): number {
-  out("usage: npm run bank-key -- executor-key --out <file> | seal --company <id> --k 2 --notary N1=<key_id>:<x_wing> ... --executor runner=<ed25519> --in <file> --out <dir> | adopt <manifest.json> | show");
+  out("usage: npm run bank-key -- executor-key --out <file> | seal --company <id> --k 2 --notary N1=<key_id>:<x_wing> ... --executor runner=<ed25519>:<ml_dsa_65> --in <file> --out <dir> | adopt <manifest.json> | show");
   return 2;
 }
 

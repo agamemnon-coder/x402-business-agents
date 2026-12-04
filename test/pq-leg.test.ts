@@ -462,6 +462,31 @@ describe("recovering a lost leg: two people and a cooling-off, never the require
   });
 });
 
+describe("recovering a lost leg: who is a person (4 Dec verification)", () => {
+  async function confirmBoth(c: { db: DB; hw: FakeAuthenticator; counter: number }, second: { hw: FakeAuthenticator; counter: number }) {
+    const r = requestLegRecovery(c.db, { partner: c.hw.credentialId, by: "max", reason: "the laptop holding the post-quantum key was stolen" }, "human", t0);
+    confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: c.hw.sign({ challenge: r.challenge, ...C, counter: ++c.counter }) }, "human", t0);
+    return () => confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: second.hw.sign({ challenge: r.challenge, ...C, counter: ++second.counter }) }, "human", t0);
+  }
+
+  it("where the ledger names the account behind each key (Purser Cloud), the account decides: one account's two keys count once, however labelled", async () => {
+    const c = await company();
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    const other = await addPerson(c, "anna");
+    c.db.exec("CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)");
+    c.db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, 'u_max'), (?, 'u_max')").run(c.hw.credentialId, other.hw.credentialId);
+    expect(await confirmBoth(c, other)).toThrow(/max already confirmed this recovery: it takes two different people \(another key of the same person counts once\)/);
+    expect(c.db.prepare("SELECT status FROM pq_leg_recoveries").get()).toEqual({ status: "REQUESTED" });
+    // Two accounts: two people, and the cooling-off starts.
+    const d = await company();
+    expect(await bind(d, new SoftLeg())).toMatchObject({ ok: true });
+    const anna = await addPerson(d, "anna");
+    d.db.exec("CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)");
+    d.db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, 'u_max'), (?, 'u_anna')").run(d.hw.credentialId, anna.hw.credentialId);
+    expect((await confirmBoth(d, anna))()).toMatchObject({ confirmed_by: ["max", "anna"], not_before: expect.any(String) });
+  });
+});
+
 describe("a binding window is judged on the secure clock (4 Dec review)", () => {
   const floorAt = (db: DB, ms: number) => {
     ensureSecureTimeTables(db);

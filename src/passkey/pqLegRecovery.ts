@@ -4,8 +4,13 @@
 // all. This is the way back, and it never lifts the requirement (only a CFO-signed policy change does):
 //
 //   1. a person asks for a recovery of one passkey's leg (requestLegRecovery): a fresh nonce, good for a day;
-//   2. two different people confirm it, each with an active, sealed approval passkey of their own (the company's owners;
-//      in Purser Cloud the route checks the role), signing SHA-256("purser/pq-leg-recovery/v1" ‖ id ‖ passkey ‖ nonce);
+//   2. two different people confirm it, each with an active, sealed approval passkey of their own, signing
+//      SHA-256("purser/pq-leg-recovery/v1" ‖ id ‖ passkey ‖ nonce). Who is a person: in Purser Cloud the account the
+//      passkey belongs to (the engine's engine_passkey_people, the signed-in user's id), so one person's two keys,
+//      however labelled, are one person; on a runner, which has no accounts, the passkey's label read as the four-eyes
+//      code reads a name (src/lib/personName.ts samePerson). In Purser Cloud the routes (cloud/src/engine/routes.ts,
+//      /v1/engine/passkey/pq/recovery...) take a signed-in owner after a fresh passkey assertion, and a confirmation
+//      only with the caller's own passkey; on a runner, the CLI;
 //   3. a cooling-off of RECOVERY_COOLING_MS starts at the second confirmation, on the secure clock's waiting time (a
 //      clock set forward does not end it early); any person can cancel it meanwhile (cancelLegRecovery), and every step
 //      is in the audit log for the owners to see;
@@ -22,7 +27,7 @@ import { audit, type Actor } from "../audit/log.js";
 import { secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { keyLogRefusal } from "../keylog/log.js";
-import { personName } from "../lib/personName.js";
+import { personName, samePerson } from "../lib/personName.js";
 import { secureTimes } from "../time/secureClock.js";
 import { passkeyById } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
@@ -69,6 +74,26 @@ const AssertionSchema = z.object({
 });
 const ConfirmSchema = z.object({ recoveryId: z.string().regex(/^R-[0-9a-f]{16}$/), response: AssertionSchema });
 
+/**
+ * Who a passkey's person is, for "two different people": the account it belongs to where the ledger records one (Purser
+ * Cloud's engine_passkey_people: a user id, stronger than any label), else its label as four eyes reads a name.
+ */
+export function recoveryPersonOf(db: DB, pk: { credential_id: string; label: string }): { who: string; name: string } {
+  const name = personName(pk.label);
+  let account: string | undefined;
+  try { account = (db.prepare("SELECT person FROM engine_passkey_people WHERE credential_id = ?").get(pk.credential_id) as { person: string } | undefined)?.person; } catch { /* a runner: no accounts */ }
+  return { who: account ? `account:${account}` : `name:${name}`, name };
+}
+/**
+ * Whether two confirmations are one person: the same account where both keys have one; otherwise (either side without
+ * an account, or an older row) also the same name as four eyes reads it. Two accounts with the same name are two people.
+ */
+const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean => {
+  if (a.who !== undefined && a.who === b.who) return true;
+  const bothAccounts = a.who !== undefined && a.who.startsWith("account:") && b.who.startsWith("account:");
+  return !bothAccounts && samePerson(a.person, b.name);
+};
+
 const rowOf = (db: DB, id: string): LegRecoveryRow | undefined => db.prepare("SELECT * FROM pq_leg_recoveries WHERE recovery_id = ?").get(id) as LegRecoveryRow | undefined;
 
 /** Step 1: a person asks to recover the leg of passkey `partner` (an active approval passkey). */
@@ -109,10 +134,12 @@ export function confirmLegRecovery(db: DB, input: unknown, actor: Actor, now = n
     if (why) return { refused: why };
     const v = verifyStoredSignature(response, r.nonce, pk, { exact: recoveryChallenge(r.recovery_id, r.partner_credential_id, r.nonce) });
     if (!v.ok) return { refused: v.reason };
-    const person = personName(pk.label);
-    const done = JSON.parse(r.confirmations_json) as { person: string; credential_id: string; assertion_sha256: string }[];
-    if (done.some((d) => d.person === person)) return { refused: `${person} already confirmed this recovery: it takes two different people` };
-    const next = [...done, { person, credential_id: pk.credential_id, assertion_sha256: assertionSha256(response) }];
+    const me = recoveryPersonOf(db, pk);
+    const person = me.name;
+    const done = JSON.parse(r.confirmations_json) as { person: string; who?: string; credential_id: string; assertion_sha256: string }[];
+    const prior = done.find((d) => sameWho(d, me));
+    if (prior) return { refused: `${prior.person} already confirmed this recovery: it takes two different people (${prior.credential_id === pk.credential_id ? "the same key again" : "another key of the same person counts once"})` };
+    const next = [...done, { person, who: me.who, credential_id: pk.credential_id, assertion_sha256: assertionSha256(response) }];
     let notBefore: string | null = null, useUntil: string | null = null;
     if (next.length >= 2) {
       notBefore = new Date(t.expiry.getTime() + RECOVERY_COOLING_MS).toISOString();

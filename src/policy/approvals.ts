@@ -716,7 +716,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
  * Whether stored terms are a policy change that only tightens: kind policy_change (inside the hashed terms), and no
  * change loosens anything (src/policy/loosens.ts; an unreadable change loosens, fail closed). Unreadable terms: no.
  */
-function onlyTightens(termsJson: string): boolean {
+export function onlyTightens(termsJson: string): boolean {
   let t: { kind?: unknown; changes?: unknown };
   try { t = JSON.parse(termsJson) as typeof t; } catch { return false; }
   if (t.kind !== "policy_change") return false;

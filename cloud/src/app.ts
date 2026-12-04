@@ -1355,7 +1355,7 @@ export const ROUTES: Route[] = [
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
   ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval,
-    // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change is never gated.
+    // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
   ...edgeRoutes<Ctx>({ json, err }),
 

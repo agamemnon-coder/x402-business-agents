@@ -12,6 +12,7 @@ import { COOLING_OFF_HOURS, coolingOffMs, engineRoutes, TRY_COOLING_NOTE, type E
 import { sqliteSql } from "../cloud/src/node.js";
 import { BadRequest } from "../cloud/src/read.js";
 import { storageUse } from "../cloud/src/storageQuota.js";
+import { STEP_UP_HEADER, stepUpToken, StepUpRequired } from "../cloud/src/stepUp.js";
 import type { TenantDb } from "../cloud/src/tenant.js";
 
 type Json = Record<string, unknown>;
@@ -45,14 +46,14 @@ function tenantDb(rows: Rows): TenantDb {
 const session = (tenantId = TENANT, user = "u_cfo"): Caller => ({ tenantId, kind: "session", principal: user, user, scopes: new Set(["read", "admin", "approve", "propose"]) as Caller["scopes"], role: "owner" });
 const key = (tenantId = TENANT): Caller => ({ tenantId, kind: "key", principal: "k_1", user: "u_cfo", scopes: new Set(["read", "admin"]) as Caller["scopes"] });
 
-interface Call { method: "GET" | "POST"; path: string; params?: string[]; body?: unknown; query?: string; caller?: Caller; rows?: Rows; engine?: Partial<EngineApi> | null; env?: Partial<EngineCtx["env"]>; heard?: Heard; approvedFails?: boolean }
+interface Call { method: "GET" | "POST"; path: string; params?: string[]; body?: unknown; query?: string; caller?: Caller; rows?: Rows; engine?: Partial<EngineApi> | null; env?: Partial<EngineCtx["env"]>; heard?: Heard; approvedFails?: boolean; headers?: Record<string, string> }
 async function run(o: Call): Promise<{ status: number; json: Json; res: Response; heard: Heard }> {
   const heard = o.heard ?? { told: [], approved: [] };
   const routes = engineRoutes<EngineCtx>(kit(heard, { approvedFails: o.approvedFails }));
   const route = routes.find((r) => r.method === o.method && r.path === o.path);
   if (!route) throw new Error(`no route ${o.method} ${o.path}`);
   const url = new URL(`https://cloud.test${o.path}${o.query ?? ""}`);
-  const req = new Request(url, { method: o.method, ...(o.body !== undefined ? { body: JSON.stringify(o.body), headers: { "content-type": "application/json" } } : {}) });
+  const req = new Request(url, { method: o.method, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}), headers: { ...(o.body !== undefined ? { "content-type": "application/json" } : {}), ...o.headers } });
   const engine = o.engine === null ? undefined : () => (o.engine ?? {}) as EngineApi;
   const c: EngineCtx = {
     env: { rpId: "cloud.test", origin: "https://cloud.test", ...(engine ? { engine } : {}), ...o.env },
@@ -404,5 +405,55 @@ describe("the events and the archive", () => {
     expect((await get("2026/missing.pdf")).status).toBe(404);
     expect((await get(`2026/${"x".repeat(1000)}.pdf`)).status).toBe(404);
     expect((await run({ method: "GET", path: "/v1/engine/vault/file", engine: { vaultFile } as unknown as Partial<EngineApi> })).json).toEqual({ error: "no file" });
+  });
+});
+
+describe("recovering a lost post-quantum key (4 Dec verification): owners only, a fresh passkey, the caller's own tenant", () => {
+  const SECRET = "test-only-session-secret-0123456789abcdef";
+  const SESSION = "test-only-session-token";
+  const ASK = { partner: "cred-max-00000001", reason: "the laptop holding the post-quantum key was stolen" };
+  const ASSERTION = { id: "cred-cfo-0001", rawId: "cred-cfo-0001", type: "public-key", response: {} };
+  const fresh = async (caller: Caller) => ({ authorization: `Bearer ${SESSION}`, [STEP_UP_HEADER]: (await stepUpToken(SECRET, SESSION, caller, new Date("2026-11-20T10:00:00Z"))).token });
+  const seen: Json[] = [];
+  const engine: Partial<EngineApi> = {
+    pqLegRecoveryRequest: async (a) => { seen.push({ request: a }); return { ok: true, recovery_id: "R-0123456789abcdef", challenge: "ch", confirm_by: "2026-11-21T10:00:00.000Z" }; },
+    pqLegRecoveryConfirm: async (a) => { seen.push({ confirm: a }); return a.person === "u_cfo" ? { ok: true, recovery_id: a.recovery_id, confirmed_by: ["Carla CFO"], not_before: null } : { ok: false, reason: "not yours" }; },
+    pqLegRecoveryCancel: async (a) => { seen.push({ cancel: a }); return { ok: true, cancelled: a.recovery_id }; },
+  };
+  const routes = [
+    { path: "/v1/engine/passkey/pq/recovery", params: [], body: ASK },
+    { path: "/v1/engine/passkey/pq/recovery/{id}/confirm", params: ["R-0123456789abcdef"], body: { assertion: ASSERTION } },
+    { path: "/v1/engine/passkey/pq/recovery/{id}/cancel", params: ["R-0123456789abcdef"], body: {} },
+  ];
+
+  it("refuses a key, a non-owner, an OIDC sign-in and an owner without a fresh passkey assertion; the engine is never asked", async () => {
+    seen.length = 0;
+    const cfo: Caller = { ...session(), role: "cfo" };
+    const oidc = { ...session(), via: "oidc" } as Caller;
+    for (const r of routes) {
+      for (const caller of [key(), cfo, oidc]) {
+        await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, caller, engine, env: { sessionSecret: SECRET }, headers: await fresh(caller) }), `${r.path}`).rejects.toThrow(AuthError);
+      }
+      await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, engine, env: { sessionSecret: SECRET } })).rejects.toThrow(StepUpRequired);
+      // A step-up made for another tenant's session is not this one's.
+      await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, engine, env: { sessionSecret: SECRET }, headers: await fresh(session("t_another_co1")) })).rejects.toThrow(StepUpRequired);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("an owner after a fresh passkey assertion asks, confirms with their own person and cancels; every owner is told", async () => {
+    seen.length = 0;
+    const heard: Heard = { told: [], approved: [] };
+    const owner = session();
+    const ask = await run({ method: "POST", path: routes[0]!.path, body: ASK, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner), heard });
+    expect(ask).toMatchObject({ status: 200, json: { recovery_id: "R-0123456789abcdef" } });
+    const confirm = await run({ method: "POST", path: routes[1]!.path, params: routes[1]!.params, body: routes[1]!.body, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner), heard });
+    expect(confirm.status).toBe(200);
+    const cancel = await run({ method: "POST", path: routes[2]!.path, params: routes[2]!.params, body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner), heard });
+    expect(cancel).toMatchObject({ status: 200, json: { cancelled: "R-0123456789abcdef" } });
+    expect(seen).toEqual([{ request: { by: "Carla CFO", ...ASK } }, { confirm: { person: "u_cfo", recovery_id: "R-0123456789abcdef", response: ASSERTION } }, { cancel: { by: "Carla CFO", recovery_id: "R-0123456789abcdef" } }]);
+    expect(heard.told.map(([k]) => k)).toEqual(["approval_key.pq_recovery_requested", "approval_key.pq_recovery_confirmed", "approval_key.pq_recovery_cancelled"]);
+    // A malformed recovery id is not asked about.
+    expect(await run({ method: "POST", path: routes[2]!.path, params: ["R-../x"], body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner) })).toMatchObject({ status: 404 });
   });
 });

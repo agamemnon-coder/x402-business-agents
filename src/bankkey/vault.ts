@@ -49,8 +49,12 @@ export const manifestSchema = z.strictObject({
   n: z.enum(["2", "3", "4", "5"]),
   /** Share x is sealed to notaries[x-1]: its signing key id (pinned in the notary policy) and its X-Wing key id. */
   notaries: z.array(z.strictObject({ name: z.string().regex(NAME), key_id: HEX(16), kem_kid: HEX(64), x: z.enum(["1", "2", "3", "4", "5"]) })).min(2).max(5),
-  /** Who may receive a release: each executor host's Ed25519 identity key (raw, base64url). Nobody else is answered. */
-  executors: z.array(z.strictObject({ name: z.string().regex(NAME), ed25519: B64U })).min(1).max(5),
+  /**
+   * Who may receive a release: each executor host's identity keys (raw, base64url), Ed25519 and ML-DSA-65; a release
+   * request is signed with both (purser.bank-key.release/v3). Nobody else is answered. A manifest sealed before the
+   * ML-DSA-65 key was pinned still reads (and is asked with the Ed25519-only v2), but is no longer adopted.
+   */
+  executors: z.array(z.strictObject({ name: z.string().regex(NAME), ed25519: B64U, ml_dsa_65: B64U.optional() })).min(1).max(5),
   /** How long a released share opens for, in seconds. */
   window_seconds: z.enum(["60", "120", "300"]),
   /** What payments at or below the notary policy's first tier (approved by code, no passkey) may total per UTC day, per notary. */
@@ -111,6 +115,11 @@ export function adoptBankKeyManifest(db: DB, raw: unknown, by: Actor, now = new 
   if (!s || s.problem) throw new Error(`the bank key is not adopted: no notary policy stands (${s?.problem ?? "none is on record"})`);
   if (m.company !== s.company) throw new Error("the bank key is not adopted: it is sealed for another company");
   for (const n of m.notaries) if (!s.doc.quorum.notaries.some((p) => p.key_id === n.key_id && p.name === n.name)) throw new Error(`the bank key is not adopted: ${n.name} (${n.key_id}) is not a notary the policy pins`);
+  for (const e of m.executors) {
+    if (Buffer.from(e.ed25519, "base64url").length !== 32 || e.ml_dsa_65 === undefined || Buffer.from(e.ml_dsa_65, "base64url").length !== 1952) {
+      throw new Error(`the bank key is not adopted: executor ${e.name} needs an Ed25519 and an ML-DSA-65 identity key (32 and 1952 bytes), so a release request is signed with both; seal it again`);
+    }
+  }
   const sha = manifestSha256(m);
   ensureBankKeyTables(db);
   db.prepare("INSERT OR IGNORE INTO bank_key_manifests (manifest_sha256, manifest_json, adopted_at, adopted_by) VALUES (?, ?, ?, ?)").run(sha, manifestText(m), now.toISOString(), by);
