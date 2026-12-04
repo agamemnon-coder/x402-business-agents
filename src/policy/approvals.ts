@@ -34,6 +34,7 @@ import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
+import { accountOf, sameSigner } from "./samePeople.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
@@ -280,8 +281,15 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       if (args.method !== "passkey" || !passkey) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
       const person = personName(approver);
       if (samePerson(person, p.created_by)) throw new Error(`${person} proposed ${p.proposal_id}, so ${person} cannot approve it (${rule})`);
-      const signed = db.prepare("SELECT person, approver FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { person: string; approver: string }[]; // only a first signature over these exact terms counts: one made before the stored terms changed signed other terms (zero-trust matrix, 12 November)
-      if (signed.some((x) => samePerson(x.person, person))) throw new Error(`${person} already approved ${p.proposal_id}; a second person must approve it with their own passkey${sodWhy ? ` (${rule})` : ""}`);
+      const signed = db.prepare("SELECT credential_id, person, approver FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string; person: string; approver: string }[]; // only a first signature over these exact terms counts: one made before the stored terms changed signed other terms (zero-trust matrix, 12 November)
+      // Different people by account where both keys have one (Purser Cloud's engine_passkey_people), else by name: one
+      // person's second key, however it is labelled, is the same person; two accounts with one name are two (./samePeople.ts).
+      const me = { name: person, account: accountOf(db, passkey.credential_id) };
+      const same = signed.find((x) => sameSigner({ name: x.person, account: accountOf(db, x.credential_id) }, me));
+      if (same) throw new Error(`${same.person === person ? person : `${person} (the same account as ${same.person})`} already approved ${p.proposal_id}; a second person must approve it with their own passkey${sodWhy ? ` (${rule})` : ""}`);
+      // Two accounts with one name are two people (the execution guard counts them so), but the approval record keeps one
+      // signature per name (cosignatures UNIQUE (proposal_id, person)): refused with a clear reason, never recorded.
+      if (signed.some((x) => samePerson(x.person, person))) throw new Error(`${person} is also the name of the person who already approved ${p.proposal_id} (another account): the approval record keeps one signature per name, so give one of them another display name and sign again`);
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(p.proposal_id, passkey.credential_id, person, approver, p.terms_sha256, passkey.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
