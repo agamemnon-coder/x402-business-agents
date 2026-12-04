@@ -26,7 +26,8 @@ import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused } from "./privacy.js";
-import { FieldKeyMissing } from "./sealedFields.js";
+import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
+import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
@@ -556,6 +557,19 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
   } },
+  // The company's own key (./tenantKeys.ts, docs/security/byok.md, 4 Dec): which key in the company's KMS seals every
+  // secret Purser keeps for it. Owners set it with a fresh passkey; nobody sets it back to Purser's key.
+  { method: "GET", path: "/v1/security/customer-key", summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none.", need: "admin", run: async (c) =>
+    json(200, await customerKeyOf(c.caller!.tenantId)) },
+  { method: "POST", path: "/v1/security/customer-key", summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the company's own key, with their passkey");
+    const b = await body(c, SetCustomerKey, 2_000);
+    const out = await setCustomerKey(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, (id, at) => moveToCustomerKey(c.env.sql, id, at));
+    await tellWhoHears(c, "customer_key.set", { mode: out.mode, provider: out.provider, key: out.key_id, state: out.state }, true);
+    return json(200, out);
+  } },
+  { method: "POST", path: "/v1/security/customer-key/check", summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET.", need: "admin", run: async (c) =>
+    json(200, await checkCustomerKey(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
   { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
     const b = await body(c, NewTarget, 4_000);
@@ -1553,6 +1567,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
     if (e instanceof FieldKeyMissing) return err(409, e.message);
+    // The company's own key (./tenantKeys.ts): a setting refused, or the key refusing Purser (revoked, access removed).
+    if (e instanceof CustomerKeyRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof CustomerKeyUnavailable || e instanceof CustomerKeyDowngrade) return json(409, { error: e.message, code: e instanceof CustomerKeyUnavailable ? "customer_key_unavailable" : "customer_key_downgrade" });
     if (e instanceof PlatformRefused) return err(e.status, e.message);
     if (e instanceof RecoveryRefused) return err(e.status, e.message);
     if (e instanceof TryRefused) return tryError(json, e.status, e.code, e.message);

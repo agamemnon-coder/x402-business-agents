@@ -6,7 +6,8 @@
     "crypto/protocol/tls-key-exchange": ["\\bensurePqTls\\("],
     "crypto/algorithm/hkdf-sha-256": ["\\bhkdfExpand\\("],
     "crypto/algorithm/ecdsa-p256": ["[\"'`]ecdsa-p256-sha256[\"'`]"],
-    "crypto/algorithm/frost-ed25519-sha512": ["crypto/frost/[a-z]+\\.js[\"'`]", "from [\"'`]\\./frost\\.js[\"'`]"]
+    "crypto/algorithm/frost-ed25519-sha512": ["crypto/frost/[a-z]+\\.js[\"'`]", "from [\"'`]\\./frost\\.js[\"'`]"],
+    "crypto/algorithm/kms-symmetric-wrap": ["purser\\.kek/v3\\|tenant="]
   },
   "legacyAllowed": {
     "crypto/algorithm/sha-1": "only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
@@ -16,7 +17,9 @@
     "crypto/algorithm/ecdh-p256": "platform",
     "crypto/algorithm/rsa": "partner",
     "crypto/algorithm/rsa-oaep": "partner",
-    "crypto/algorithm/ecdsa-secp256k1": "chain"
+    "crypto/algorithm/ecdsa-secp256k1": "chain",
+    "crypto/algorithm/ecdsa-p384": "platform",
+    "crypto/algorithm/rsassa-pss-4096-sha384": "platform"
   },
   "targets": {
     "crypto/algorithm/ed25519": "ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
@@ -25,7 +28,9 @@
     "crypto/algorithm/rsa": "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
     "crypto/algorithm/rsa-oaep": "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it",
     "crypto/algorithm/ecdsa-secp256k1": "the chain's own post-quantum signature scheme, when the EVM chain has one",
-    "crypto/algorithm/frost-ed25519-sha512": "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)"
+    "crypto/algorithm/frost-ed25519-sha512": "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
+    "crypto/algorithm/ecdsa-p384": "a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
+    "crypto/algorithm/rsassa-pss-4096-sha384": "a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one"
   },
   "hybridWith": {
     "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65",

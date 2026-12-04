@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:de532e1f-fe9f-5835-9003-a531bb887f9d",
+  "serialNumber": "urn:uuid:71e3f43f-eb80-5ca6-8b57-d1c60aad2eba",
   "version": 1,
   "metadata": {
     "component": {
@@ -96,6 +96,12 @@
           },
           {
             "location": "src/approve/integrity.ts"
+          },
+          {
+            "location": "src/attest/notary.ts"
+          },
+          {
+            "location": "src/attest/sevSnp.ts"
           },
           {
             "location": "src/audit/checkpoint.ts"
@@ -437,6 +443,9 @@
             "location": "cloud/src/engine/vaultR2.ts"
           },
           {
+            "location": "cloud/src/envelope.ts"
+          },
+          {
             "location": "cloud/src/evidenceSink.ts"
           },
           {
@@ -537,6 +546,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/sevSnp.ts"
+          },
           {
             "location": "src/codeTransparency/build.ts"
           },
@@ -1004,6 +1016,9 @@
           },
           {
             "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "cloud/src/envelope.ts"
           },
           {
             "location": "cloud/src/sealed.ts"
@@ -1799,6 +1814,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/sevSnp.ts"
+          },
+          {
             "location": "src/domainCheck/checks.ts"
           },
           {
@@ -1845,6 +1863,142 @@
         {
           "name": "purser:implementation",
           "value": "WebCrypto and node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pss-4096-sha384",
+      "name": "RSASSA-PSS (RSA-4096, SHA-384)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "4096",
+          "cryptoFunctions": [
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.10"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/attest/sevSnp.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm. AMD's root of trust chooses it; nothing of Purser's own is signed with it. A post-quantum gap to track: when AMD publishes a post-quantum endorsement chain, the verifier moves to it."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "verifying AMD's SEV-SNP certificate chain (ARK self-signed, ARK -> ASK/ASVK -> VCEK/VLEK; ARK pinned) before Purser trusts the confidential notary's key (src/attest/; docs/security/confidential-notary.md)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto (X509Certificate.verify, OpenSSL)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-p384",
+      "name": "ECDSA P-384",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "nist/P-384",
+          "cryptoFunctions": [
+            "verify"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.10045.4.3.3"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/attest/sevSnp.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm: a forged attestation would need it broken now, at verification, not later. The post-quantum gap of confidential computing (AMD's and Intel's attestation chains are classical) is tracked in docs/security/post-quantum.md."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's public key (src/attest/sevSnp.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/kms-symmetric-wrap",
+      "name": "AES-256 key wrapping in the company's KMS",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "parameterSetIdentifier": "256",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/kek/awsKmsKek.ts"
+          },
+          {
+            "location": "src/crypto/kek/gcpKmsKek.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Symmetric, 256-bit: Grover's search leaves about 128 bits. The KMS API is reached over TLS; the data keys it returns travel inside that connection."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "wrapping each per-value data key under a key in the company's own KMS (AWS KMS SYMMETRIC_DEFAULT, AES-256-GCM in its HSMs; Cloud KMS GOOGLE_SYMMETRIC_ENCRYPTION), bound to the tenant and purpose: Purser Cloud's customer-key (BYOK/HYOK) format v3 (src/crypto/kek/, cloud/src/envelope.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "the company's KMS (AWS KMS, Google Cloud KMS); called over REST from node:crypto-signed requests"
         }
       ]
     },
@@ -2134,6 +2288,9 @@
             "location": "src/crypto/frost/frost.ts"
           },
           {
+            "location": "src/crypto/kek/gcpKmsKek.ts"
+          },
+          {
             "location": "src/crypto/pqenc/envelope.ts"
           },
           {
@@ -2315,6 +2472,9 @@
           },
           {
             "location": "cloud/src/engine/spend.ts"
+          },
+          {
+            "location": "cloud/src/envelope.ts"
           },
           {
             "location": "cloud/src/exports.ts"
@@ -2633,6 +2793,9 @@
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",
+        "crypto/algorithm/rsassa-pss-4096-sha384",
+        "crypto/algorithm/ecdsa-p384",
+        "crypto/algorithm/kms-symmetric-wrap",
         "crypto/algorithm/rsa-oaep",
         "crypto/algorithm/ecdsa-secp256k1",
         "crypto/algorithm/keccak-256",

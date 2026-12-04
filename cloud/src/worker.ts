@@ -9,6 +9,7 @@ import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { resealAll, useFieldKey } from "./sealedFields.js";
+import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
@@ -96,6 +97,13 @@ export interface Bindings {
   OAUTH_TOKEN_KEY?: string;
   /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
   OAUTH_TOKEN_KEY_PREVIOUS?: string;
+  /**
+   * Purser's own IAM principal for companies' AWS KMS keys (./tenantKeys.ts, docs/security/byok.md): an access key
+   * allowed only kms:GenerateDataKey and kms:Decrypt, on keys in other accounts whose key policy names it. Both secrets;
+   * unset: "Your own key" does not offer AWS KMS.
+   */
+  BYOK_AWS_ACCESS_KEY_ID?: string;
+  BYOK_AWS_SECRET_ACCESS_KEY?: string;
   AIRWALLEX_OAUTH_CLIENT_ID?: string;
   AIRWALLEX_OAUTH_CLIENT_SECRET?: string;
   AIRWALLEX_PARTNER_WEBHOOK_SECRET?: string;
@@ -218,6 +226,9 @@ function envOf(b: Bindings): CloudEnv {
   useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
+  // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
+  const awsId = b.BYOK_AWS_ACCESS_KEY_ID, awsSecret = b.BYOK_AWS_SECRET_ACCESS_KEY;
+  useTenantKeys(sql, awsId && awsSecret ? { aws: { credentials: async () => ({ accessKeyId: awsId, secretAccessKey: awsSecret }) } } : {});
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);

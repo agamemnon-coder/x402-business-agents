@@ -617,6 +617,9 @@ severity, its evidence and a proposed action, and the same facts on the same day
 evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
 ECDSA P-256 alone on records meant to last; four partner hosts whose key exchange was never measured.
+Since 4 December it also lists, as low and owned by the platform (AMD), the classical chain the confidential notary's
+verifier checks: RSASSA-PSS RSA-4096 (AMD's ARK and ASK) and ECDSA P-384 (the attestation report), until AMD publishes a
+post-quantum endorsement chain ([confidential-notary.md](confidential-notary.md)).
 
 **What waits on an outside party** (policy v2, 4 December 2026). Each report also lists `waiting_on_outside`: the uses
 that stay classical because an outside standard fixes their algorithm, with who has to move. These are Visa TAP, RFC

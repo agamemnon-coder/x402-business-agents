@@ -1442,6 +1442,33 @@ async function stopCard(){
   return card}
 // The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
 function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
+// "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
+// every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
+// (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
+async function ownKeyBox(){
+  const r=await api('/v1/security/customer-key');
+  const box=el('div','');box.id='own-key';
+  const msg=el('div','');msg.setAttribute('role','status');
+  const pname=(p)=>p==='aws-kms'?'AWS KMS':'Google Cloud KMS';
+  const kids=[el('h2','sub-h',t('cs.ok.h')),el('p','',t('cs.ok.lede'))];
+  if(r.mode==='platform')kids.push(el('p','sub',t('cs.ok.platform')));
+  else kids.push(el('p','',t('cs.ok.state',{mode:r.mode.toUpperCase(),provider:pname(r.provider),id:r.key_id,state:t(r.state==='enforced'?'cs.ok.enforced':'cs.ok.migrating')})),el('code','cmd',r.key));
+  if(r.unavailable_since)kids.push(note(t('cs.ok.unavailable',{since:stamp(r.unavailable_since)}),'bad'));
+  if(r.mode==='platform'&&r.offered.length){
+    const prov=el('select','field');for(const p of r.offered){const o=el('option','',pname(p));o.value=p;prov.append(o)}
+    const mode=el('select','field');for(const [m,k] of [['byok','cs.ok.mode_byok'],['hyok','cs.ok.mode_hyok']]){const o=el('option','',t(k));o.value=m;mode.append(o)}
+    const keyIn=el('input','field');keyIn.id='own-key-name';keyIn.placeholder='arn:aws:kms:eu-central-1:…:key/…';keyIn.maxLength=600;keyIn.spellcheck=false;
+    const save=btn(t('cs.ok.save'),'primary','key-round');save.id='own-key-save';
+    save.onclick=async()=>{if(!confirm(t('cs.ok.confirm')))return;save.disabled=true;
+      try{await api('/v1/security/customer-key',{method:'POST',body:{mode:mode.value,provider:prov.value,key:keyIn.value.trim()}});box.replaceWith(await ownKeyBox())}
+      catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
+    kids.push(el('div','form-row',[fld(t('cs.ok.provider'),prov),fld(t('cs.ok.mode'),mode),fld(t('cs.ok.key'),keyIn)]),el('div','row2',[save]),note(t('cs.ok.no_way_back')));
+  }else if(r.mode!=='platform'){
+    const chk=btn(t('cs.ok.check'),'','shield-check');chk.id='own-key-check';
+    chk.onclick=async()=>{chk.disabled=true;try{await api('/v1/security/customer-key/check',{method:'POST'});box.replaceWith(await ownKeyBox())}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{chk.disabled=false}};
+    kids.push(el('div','row2',[chk]));
+  }
+  kids.push(msg);box.replaceChildren(...kids);return box}
 // Security (13 Nov): "Ask again before sensitive changes" (off by default; switching it asks for the passkey), and with
 // the engine, a security key as a second key and the CFO's rule for high-risk payments, a policy change signed with Face ID.
 async function securityCard(){
@@ -1493,6 +1520,8 @@ async function securityCard(){
       catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
     kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[fld(t('cs.sec.window_label'),pick)]),el('div','row2',[winSave]),winMsg);
   }
+  // The company's own key: an owner's setting (the API refuses everyone else too).
+  if((await me()).role==='owner'){const ok=await ownKeyBox().catch((e)=>{if(e instanceof Expired)throw e;return null});if(ok)kids.push(ok)}
   card.replaceChildren(...kids);
   return card;
 }

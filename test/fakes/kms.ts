@@ -3,7 +3,7 @@
 // response shapes, checks the caller's authentication (AWS: the SigV4 signature, recomputed with the fake's own copy of
 // a credential made at run time; Google: the bearer token), and can be told to misbehave: answer with another key id,
 // another algorithm, a signature that does not verify, or a signature by another key.
-import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from "node:crypto";
 import { p256 } from "@noble/curves/p256";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { sigV4Authorization, type AwsCredentials, type Fetch } from "../../src/crypto/signer/awsKms.js";
@@ -11,7 +11,36 @@ import { crc32c } from "../../src/crypto/signer/gcpKms.js";
 import type { Pkcs11Mechanism, Pkcs11PublicKey, Pkcs11Session } from "../../src/crypto/signer/pkcs11.js";
 import { rawFromSpki, spkiFromRaw, type SignatureAlgorithm } from "../../src/crypto/signer/signer.js";
 
-export type Misbehaviour = null | "wrong-key-id" | "wrong-algorithm" | "bad-signature" | "other-key" | "bad-crc";
+export type Misbehaviour = null | "wrong-key-id" | "wrong-algorithm" | "bad-signature" | "other-key" | "bad-crc" | "short-plaintext";
+
+// --- Symmetric keys (key-encryption keys for envelope encryption: src/crypto/kek/, docs/security/byok.md) ------------
+
+/**
+ * A symmetric KMS key: AES-256 made here, never shown. `state` is the key's (AWS: Enabled, Disabled, PendingDeletion;
+ * Cloud KMS: a disabled or destroyed primary version); `allowed` false is a key policy or IAM binding that no longer
+ * names Purser. Wrappings are AES-256-GCM under the key, bound to the context, as KMS binds them.
+ */
+export interface FakeSymmetricKey { key: Buffer; state: "Enabled" | "Disabled" | "PendingDeletion"; allowed: boolean }
+export const fakeSymmetricKey = (): FakeSymmetricKey => ({ key: randomBytes(32), state: "Enabled", allowed: true });
+
+function wrapUnder(k: FakeSymmetricKey, plain: Buffer, aad: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", k.key, iv);
+  c.setAAD(aad);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([Buffer.of(1), iv, c.getAuthTag(), ct]);
+}
+function unwrapUnder(k: FakeSymmetricKey, blob: Buffer, aad: Buffer): Buffer | null {
+  if (blob.length < 30 || blob[0] !== 1) return null;
+  try {
+    const d = createDecipheriv("aes-256-gcm", k.key, blob.subarray(1, 13));
+    d.setAAD(aad);
+    d.setAuthTag(blob.subarray(13, 29));
+    return Buffer.concat([d.update(blob.subarray(29)), d.final()]);
+  } catch { return null; }
+}
+/** AWS binds the encryption context whatever the order of its pairs. */
+const contextAad = (arn: string, ctx: unknown) => Buffer.from(`${arn}|${JSON.stringify(Object.entries((ctx ?? {}) as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : 1)))}`);
 
 const ML = { "ml-dsa-44": ml_dsa44, "ml-dsa-65": ml_dsa65, "ml-dsa-87": ml_dsa87 } as const;
 
@@ -86,12 +115,14 @@ export interface FakeAwsKms {
   misbehave: Misbehaviour;
   /** Requests whose SigV4 signature the fake refused. */
   refusedAuth: number;
+  /** Symmetric keys (key ARN -> key), for GenerateDataKey and Decrypt. */
+  symmetric: Map<string, FakeSymmetricKey>;
 }
 
 export function fakeAwsKms(o: { region: string; credentials: AwsCredentials; now: () => Date }): FakeAwsKms {
   const host = `kms.${o.region}.amazonaws.com`;
   const self: FakeAwsKms = {
-    keys: new Map(), requests: [], misbehave: null, refusedAuth: 0,
+    keys: new Map(), requests: [], misbehave: null, refusedAuth: 0, symmetric: new Map(),
     fetch: async (url, init) => {
       const u = new URL(url);
       if (u.host !== host || init.method !== "POST" || u.pathname !== "/") return reply(404, { __type: "UnknownOperationException" });
@@ -114,6 +145,26 @@ export function fakeAwsKms(o: { region: string; credentials: AwsCredentials; now
         return reply(400, { __type: "com.amazon.coral.service#InvalidSignatureException", message: "The request signature we calculated does not match" });
       }
       if (h["content-type"] !== "application/x-amz-json-1.1") return reply(400, { __type: "SerializationException" });
+      if (target === "TrentService.GenerateDataKey" || target === "TrentService.Decrypt") {
+        const arn = String(body.KeyId);
+        const k = self.symmetric.get(arn);
+        if (!k) return reply(400, { __type: "com.amazonaws.kms#NotFoundException" });
+        if (!k.allowed) return reply(400, { __type: "com.amazonaws.kms#AccessDeniedException" });
+        if (k.state === "Disabled") return reply(400, { __type: "com.amazonaws.kms#DisabledException" });
+        if (k.state === "PendingDeletion") return reply(400, { __type: "com.amazonaws.kms#KMSInvalidStateException" });
+        const aad = contextAad(arn, body.EncryptionContext);
+        const keyId = self.misbehave === "wrong-key-id" ? arn.replace(/key\/.*/, "key/00000000-0000-0000-0000-000000000000") : arn;
+        if (target === "TrentService.GenerateDataKey") {
+          if (body.KeySpec !== "AES_256") return reply(400, { __type: "ValidationException" });
+          const dk = randomBytes(32);
+          const plain = self.misbehave === "short-plaintext" ? dk.subarray(0, 16) : dk;
+          return reply(200, { KeyId: keyId, CiphertextBlob: wrapUnder(k, dk, aad).toString("base64"), Plaintext: plain.toString("base64") });
+        }
+        const dk = unwrapUnder(k, Buffer.from(String(body.CiphertextBlob), "base64"), aad);
+        if (!dk) return reply(400, { __type: "com.amazonaws.kms#InvalidCiphertextException" });
+        const plain = self.misbehave === "short-plaintext" ? dk.subarray(0, 16) : dk;
+        return reply(200, { KeyId: keyId, Plaintext: plain.toString("base64"), EncryptionAlgorithm: "SYMMETRIC_DEFAULT" });
+      }
       const key = self.keys.get(String(body.KeyId));
       if (!key) return reply(400, { __type: "com.amazonaws.kms#NotFoundException" });
       const arn = String(body.KeyId);
@@ -151,17 +202,42 @@ export interface FakeGcpKms {
   requests: { method: string; path: string; body: Record<string, unknown> | null }[];
   misbehave: Misbehaviour;
   token: string;
+  /** Symmetric keys (CryptoKey name, no version -> key), for encrypt and decrypt; their primary version is 1. */
+  symmetric: Map<string, FakeSymmetricKey>;
 }
 
 export function fakeGcpKms(): FakeGcpKms {
   const self: FakeGcpKms = {
-    keys: new Map(), requests: [], misbehave: null, token: randomBytes(24).toString("base64url"),
+    keys: new Map(), requests: [], misbehave: null, token: randomBytes(24).toString("base64url"), symmetric: new Map(),
     fetch: async (url, init) => {
       const u = new URL(url);
       if (u.host !== "cloudkms.googleapis.com") return reply(404, { error: { status: "NOT_FOUND" } });
       const body = init.body ? (JSON.parse(init.body) as Record<string, unknown>) : null;
       self.requests.push({ method: init.method, path: `${u.pathname}${u.search}`, body });
       if (init.headers.authorization !== `Bearer ${self.token}`) return reply(401, { error: { status: "UNAUTHENTICATED" } });
+      const sym = /^\/v1\/(projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/:]+):(encrypt|decrypt)$/.exec(u.pathname);
+      if (sym && init.method === "POST" && body) {
+        const k = self.symmetric.get(sym[1]!);
+        if (!k) return reply(404, { error: { status: "NOT_FOUND" } });
+        if (!k.allowed) return reply(403, { error: { status: "PERMISSION_DENIED" } });
+        if (k.state !== "Enabled") return reply(400, { error: { status: "FAILED_PRECONDITION" } });
+        const aad = Buffer.from(String(body.additionalAuthenticatedData ?? ""), "base64");
+        if (body.additionalAuthenticatedDataCrc32c !== undefined && Number(body.additionalAuthenticatedDataCrc32c) !== crc32c(aad)) return reply(400, { error: { status: "INVALID_ARGUMENT" } });
+        const flip = (n: number) => String((n ^ (self.misbehave === "bad-crc" ? 1 : 0)) >>> 0);
+        if (sym[2] === "encrypt") {
+          const plain = Buffer.from(String(body.plaintext), "base64");
+          if (body.plaintextCrc32c !== undefined && Number(body.plaintextCrc32c) !== crc32c(plain)) return reply(400, { error: { status: "INVALID_ARGUMENT" } });
+          const ct = wrapUnder(k, plain, aad);
+          const name = self.misbehave === "wrong-key-id" ? `${sym[1]!}-other/cryptoKeyVersions/1` : `${sym[1]!}/cryptoKeyVersions/1`;
+          return reply(200, { name, ciphertext: ct.toString("base64"), ciphertextCrc32c: flip(crc32c(ct)), verifiedPlaintextCrc32c: true, verifiedAdditionalAuthenticatedDataCrc32c: true, protectionLevel: "HSM" });
+        }
+        const ct = Buffer.from(String(body.ciphertext), "base64");
+        if (body.ciphertextCrc32c !== undefined && Number(body.ciphertextCrc32c) !== crc32c(ct)) return reply(400, { error: { status: "INVALID_ARGUMENT" } });
+        const dk = unwrapUnder(k, ct, aad);
+        if (!dk) return reply(400, { error: { status: "INVALID_ARGUMENT", message: "Decryption failed" } });
+        const plain = self.misbehave === "short-plaintext" ? dk.subarray(0, 16) : dk;
+        return reply(200, { plaintext: plain.toString("base64"), plaintextCrc32c: flip(crc32c(plain)), usedPrimary: true, protectionLevel: "HSM" });
+      }
       const m = /^\/v1\/(projects\/.+\/cryptoKeyVersions\/\d+)(\/publicKey|:asymmetricSign)$/.exec(u.pathname);
       const k = m ? self.keys.get(m[1]!) : undefined;
       if (!m || !k) return reply(404, { error: { status: "NOT_FOUND" } });

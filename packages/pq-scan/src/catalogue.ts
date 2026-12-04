@@ -349,6 +349,24 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { path: /(?:^|\/)shamir\.(?:ts|js|mjs)$/, js: any(/\/shamir(?:\.js)?["']/) },
   },
   {
+    name: "RSASSA-PSS (RSA-4096, SHA-384)", ref: "crypto/algorithm/rsassa-pss-4096-sha384", oid: "1.2.840.113549.1.1.10",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "4096", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "Broken by Shor's algorithm on a large quantum computer, like every RSA signature.",
+    detect: { js: any(lit("1\\.2\\.840\\.113549\\.1\\.1\\.10")) },
+  },
+  {
+    name: "ECDSA P-384", ref: "crypto/algorithm/ecdsa-p384", oid: "1.2.840.10045.4.3.3",
+    algorithm: { primitive: "signature", curve: "nist/P-384", cryptoFunctions: ["verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 0 },
+    quantum: "Broken by Shor's algorithm on a large quantum computer, like every elliptic-curve signature.",
+    detect: { js: any(lit("secp384r1")), python: any(/ec\.SECP384R1\(/), go: any(/elliptic\.P384\(/) },
+  },
+  {
+    name: "AES-256 key wrapping in the company's KMS", ref: "crypto/algorithm/kms-symmetric-wrap",
+    algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Symmetric: Grover's search leaves about 128 bits of a 256-bit key, not broken by a known quantum attack.",
+    detect: { js: any(lit("SYMMETRIC_DEFAULT")) },
+  },
+  {
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",
     algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
     quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem): a recorded ciphertext stays secret while ML-KEM-768 (FIPS 203) or X25519 holds.",
