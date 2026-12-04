@@ -305,7 +305,9 @@ describe("executor-fee gaps (29 Nov)", () => {
     expect(negotiated.awx.transfers[0]!.agreementSha256).toBe(agreement);
   });
 
-  it("closes the row on every create error Airwallex documents as making no transfer", async () => {
+  // One payout per documented create error, each through the real executor: 1.3 s on main's CI shard, 2.5 to 5.7 s on
+  // #555's (4 Dec), over the 5 s default on a busy one.
+  it("closes the row on every create error Airwallex documents as making no transfer", { timeout: 30_000 }, async () => {
     const codes = [
       "validation_failed", "amount_above_transfer_method_limit", "amount_below_transfer_method_limit", "amount_beneficiary_receives_below_limit",
       "amount_beneficiary_receives_above_cumulative_limit", "balance_insufficient", "beneficiary_type_unsupported", "currency_pair_invalid", "fee_unknown",

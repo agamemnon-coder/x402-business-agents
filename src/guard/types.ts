@@ -6,8 +6,6 @@
 
 import { z } from "zod";
 
-export const GUARD_SCHEMA = "purser.guard/v1";
-
 /** The guard's severities: the same words as Sentinel's (src/sentinel/types.ts), without "info" (a detector that finds nothing yields nothing). */
 export const GUARD_SEVERITIES = ["critical", "high", "medium", "low"] as const;
 export type GuardSeverity = (typeof GUARD_SEVERITIES)[number];
