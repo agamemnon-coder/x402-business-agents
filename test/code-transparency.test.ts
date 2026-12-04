@@ -15,6 +15,8 @@ import { CODE_KEY_ENV, CODE_PUB_FILE, codeKeyFromPem, CodeKeyError, generateCode
 import { assertSafeToSign, CodeMismatchError, derToP1363, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
 import { keyId, leafHash, setPayload, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
 import { deploySteps, stageServed, TARGETS, type Target } from "../scripts/deploy.js";
+/** A string as a literal inside a regular expression: every metacharacter escaped, the backslash included. */
+const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
 const sha384 = (s: string | Buffer) => createHash("sha384").update(s).digest("base64");
@@ -331,7 +333,7 @@ describe("the deploy gate", () => {
     // The bundle's own assets folder is not touched (it is what was attested).
     expect(existsSync(join(dir, "purser-try", "assets", ".well-known"))).toBe(false);
     const s2 = stageServed(kit11, dir, record);
-    expect(readFileSync(join(s2, "_headers"), "utf8")).toMatch(new RegExp(`^${CODE_MANIFEST_PATH.replace(/\./g, "\\.")}\\n {2}Content-Type: application/json`));
+    expect(readFileSync(join(s2, "_headers"), "utf8")).toMatch(new RegExp(`^${reEscape(CODE_MANIFEST_PATH)}\\n {2}Content-Type: application/json`));
     const stamp = ["--var", "GIT_SHA:x"];
     expect(deploySteps(kit11, "/b", stamp, "r".repeat(64), "/node", s2)[0]!.args).toEqual(["worker/node_modules/wrangler/bin/wrangler.js", "deploy", "/b/kit11/worker/index.js", "--no-bundle", "--assets", s2, "-c", "worker/wrangler.jsonc", ...stamp]);
     expect(deploySteps(tryT, "/b", stamp, undefined, "/node", s1)[0]!.args).toContain(s1);

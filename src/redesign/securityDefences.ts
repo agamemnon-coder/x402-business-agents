@@ -179,7 +179,9 @@ export function reportTimeline(text: string = repoText(SECURITY_DOC)): { ack: nu
 
 export function reportHtml(t = reportTimeline()): string {
   const never: Quote = { doc: SECURITY_DOC, quote: "Never report a vulnerability in a public issue, pull request or discussion." };
-  if (!repoText(SECURITY_DOC).includes(ADVISORY_NEW)) throw new Error(`${SECURITY_DOC} no longer links GitHub's private report form`);
+  // The form's address as a link of its own (parsed and compared whole), not a substring of some other address.
+  const links = [...repoText(SECURITY_DOC).matchAll(/https:\/\/[^\s)<>\]"'`]+/g)].map((m) => { try { return new URL(m[0]).href; } catch { return null; } });
+  if (!links.includes(new URL(ADVISORY_NEW).href)) throw new Error(`${SECURITY_DOC} no longer links GitHub's private report form`);
   const steps: [string, string][] = [[`${t.ack} working days`, "acknowledged, and who is looking at it"], [`${t.assess} working days`, "in scope or not, and how severe"], [`${t.disclose} days`, "the advisory published, at the latest"]];
   return `<section class="card sr" id="report" aria-labelledby="report-h">
 <div class="sd-ch"><span class="sd-ic" aria-hidden="true">${picon("shield-alert", 22)}</span><h2 id="report-h">${esc("Report a vulnerability")}</h2></div>

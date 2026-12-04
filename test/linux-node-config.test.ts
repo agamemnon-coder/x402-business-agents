@@ -7,6 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PQ_KEY_HOST_NAME } from "../src/passkey/pqKeyHost.js";
+/** A string as a literal inside a regular expression: every metacharacter escaped, the backslash included. */
+const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const NODE = resolve(import.meta.dirname, "../node-linux");
 const read = (p: string) => readFileSync(join(NODE, p), "utf8");
@@ -29,7 +31,7 @@ describe("systemd units", () => {
   it("keeps the notary's and the witness's keys in TPM-encrypted credentials, never in the unit or the environment", () => {
     for (const [s, creds] of [["purser-notary.service", ["notary-ed25519.pem", "notary-ml-dsa-65.seed"]], ["purser-witness.service", ["witness.key"]]] as const) {
       const text = unit(s);
-      for (const c of creds) expect(text).toMatch(new RegExp(`^LoadCredentialEncrypted=${c.replace(/\./g, "\\.")}:/etc/credstore\\.encrypted/`, "m"));
+      for (const c of creds) expect(text).toMatch(new RegExp(`^LoadCredentialEncrypted=${reEscape(c)}:/etc/credstore\\.encrypted/`, "m"));
       expect(text).not.toMatch(/^SetCredential=|^LoadCredential=/m);
       expect(text).toMatch(/--jitless/);
       expect(text).toMatch(/^IPAddressDeny=any$/m);

@@ -67,7 +67,7 @@ describe("npm run domain-check on recorded answers", () => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const f = ((url: string, init?: RequestInit) => {
       calls.push({ url, init });
-      return Promise.resolve(url.startsWith("https://cloudflare-dns.com")
+      return Promise.resolve(new URL(url).origin === "https://cloudflare-dns.com"
         ? new Response(JSON.stringify({ Status: 0, AD: true, Answer: [] }), { headers: { "content-type": "application/dns-json" } })
         : new Response("", { status: 301, headers: { location: "https://pay.example/" } }));
     }) as typeof fetch;

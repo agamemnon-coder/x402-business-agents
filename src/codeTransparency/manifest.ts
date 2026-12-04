@@ -190,7 +190,9 @@ const unescapeAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, 
  */
 export function scriptsOfHtml(html: string): ScriptTag[] {
   const out: ScriptTag[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+  // The end tag as HTML's tokenizer reads it: "</script" then whitespace, "/" or ">", then anything up to ">" (so
+  // "</script\t\n bar>" ends the element too; CodeQL js/bad-tag-filter).
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script(?=[\s/>])[^>]*>/gi)) {
     const attrs = m[1] ?? "";
     const type = attr(attrs, "type");
     if (!isExecutable(type)) continue;

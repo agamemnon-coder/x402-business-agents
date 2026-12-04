@@ -6,19 +6,24 @@
 //   2. sign-release.sh and verify-release.sh with the paths KEYS.md and INSTALL.md give (relative ones included):
 //      a release verifies; one changed byte, another key, a DEV build and a key inside a git tree are refused.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
-const has = (cmd: string) => spawnSync("sh", ["-c", `command -v ${cmd}`]).status === 0;
+// The tool's name goes to the shell as an argument ("$1"), never into the command text.
+const has = (cmd: string) => spawnSync("sh", ["-c", 'command -v "$1"', "sh", cmd]).status === 0;
 const made: string[] = [];
 const temp = (p: string) => { const d = mkdtempSync(join(tmpdir(), p)); made.push(d); return d; };
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const GiB = 1024 ** 3;
-const bash = (script: string, cwd = ROOT, env: Record<string, string> = {}) => spawnSync("bash", ["-c", script], { cwd, encoding: "utf8", env: { ...process.env, ...env } });
+// No command text is built from a path (CodeQL js/shell-command-constructed-from-input): a script runs as a program with
+// its arguments as an array, and a function of lib.sh through a fixed shell line that takes everything as "$@".
+const exec = (file: string, args: string[], cwd = ROOT) => spawnSync(file, args, { cwd, encoding: "utf8", env: process.env });
+const LIB_SH = join(ROOT, "appliance/scripts/lib.sh");
+const libCall = (fn: string, ...args: string[]) => spawnSync("bash", ["-c", '. "$1"; shift; "$@"', "bash", LIB_SH, fn, ...args], { cwd: ROOT, encoding: "utf8", env: process.env });
 
 interface Planned { type: string; label: string; raw_size: number; activity: string }
 function plan(disk: string, defs: string, empty: string): Planned[] {
@@ -63,7 +68,6 @@ function windowsDisk(dir: string, cGiB: number): string {
   return disk;
 }
 
-const lib = `. ${join(ROOT, "appliance/scripts/lib.sh")}`;
 
 describe.skipIf(!has("systemd-repart"))("appliance install plan (systemd-repart on image files)", () => {
   it("dual-boot: Windows untouched, the new partitions at their sizes, and room left for the 16 GB state partition", () => {
@@ -71,7 +75,7 @@ describe.skipIf(!has("systemd-repart"))("appliance install plan (systemd-repart 
     const disk = windowsDisk(dir, 30);
     const w = work(dir);
     const defs = join(dir, "defs");
-    expect(bash(`${lib}; install_definitions ${defs} dual-boot purser-appliance_9 ${w}`).status).toBe(0);
+    expect(libCall("install_definitions", defs, "dual-boot", "purser-appliance_9", w).status).toBe(0);
     const p = plan(disk, defs, "refuse");
     const sig = p.filter((x) => x.type.startsWith("usr-x86-64-verity-sig"));
     expect(sig.map((x) => x.raw_size)).toEqual([16384, 16384]);
@@ -79,7 +83,7 @@ describe.skipIf(!has("systemd-repart"))("appliance install plan (systemd-repart 
     const esp = p.filter((x) => x.type === "esp");
     expect(esp.find((x) => x.activity === "unchanged")?.raw_size).toBe(260 * 1024 ** 2);
     for (const t of ["e3c9e316-0b5c-4db8-817d-f92df00215ae", "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "de94bba4-06d1-4d40-a16a-bfd50179d6ac"]) expect(p.find((x) => x.type === t)?.activity).toBe("unchanged");
-    expect(bash(`${lib}; state_partition_fits ${defs} ${disk} refuse`).status).toBe(0);
+    expect(libCall("state_partition_fits", defs, disk, "refuse").status).toBe(0);
 
     // The first boot, on the installed layout: the state partition takes what is left, at least its 16 GB.
     write(disk, layoutOnly(defs, join(dir, "layout")), "refuse");
@@ -96,9 +100,9 @@ describe.skipIf(!has("systemd-repart"))("appliance install plan (systemd-repart 
     const disk = windowsDisk(dir, 40); // leaves about 22.7 GiB: the appliance's 13.5 GiB fit, its 16 GiB state does not
     const w = work(dir);
     const defs = join(dir, "defs");
-    bash(`${lib}; install_definitions ${defs} dual-boot purser-appliance_9 ${w}`);
+    libCall("install_definitions", defs, "dual-boot", "purser-appliance_9", w);
     expect(plan(disk, defs, "refuse").length).toBeGreaterThan(0);
-    expect(bash(`${lib}; state_partition_fits ${defs} ${disk} refuse`).status).toBe(1);
+    expect(libCall("state_partition_fits", defs, disk, "refuse").status).toBe(1);
   }, 60_000);
 
   it("dedicated: the whole disk, the state partition gets the rest", () => {
@@ -108,7 +112,7 @@ describe.skipIf(!has("systemd-repart"))("appliance install plan (systemd-repart 
     truncateSync(disk, 64 * GiB);
     const w = work(dir);
     const defs = join(dir, "defs");
-    bash(`${lib}; install_definitions ${defs} dedicated purser-appliance_9 ${w}`);
+    libCall("install_definitions", defs, "dedicated", "purser-appliance_9", w);
     expect(existsSync(join(defs, "00-windows-esp.conf"))).toBe(false);
     expect(plan(disk, defs, "force").filter((x) => x.type.startsWith("usr-x86-64-verity-sig")).map((x) => x.raw_size)).toEqual([16384, 16384]);
     write(disk, layoutOnly(defs, join(dir, "layout")), "force");
@@ -139,7 +143,9 @@ function release(dir: string, o: { commit?: string } = {}): string {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "purser-appliance_1.2.image.json"), JSON.stringify({ schema: "purser.appliance-image/v1", version: "1.2", source_commit: o.commit ?? "0123456789abcdef0123456789abcdef01234567", placeholders: false }));
   writeFileSync(join(out, "purser-appliance_1.2.esp.raw"), "esp partition stand-in\n");
-  expect(bash("sha256sum purser-appliance_1.2.esp.raw purser-appliance_1.2.image.json > SHA256SUMS", out).status).toBe(0);
+  const sums = exec("sha256sum", ["purser-appliance_1.2.esp.raw", "purser-appliance_1.2.image.json"], out);
+  expect(sums.status).toBe(0);
+  writeFileSync(join(out, "SHA256SUMS"), sums.stdout);
   return out;
 }
 
@@ -151,12 +157,12 @@ describe.skipIf(!has("jq") || !has("sha256sum"))("appliance release signing and 
     const stick = temp("appliance-stick-");
     release(stick);
     // KEYS.md part 6: run from the ceremony's folder, the key file named relative to it.
-    const s = bash(`${join(repo, "appliance/scripts/sign-release.sh")} ${join(stick, "mkosi.output")} appliance-release.secret`, keys);
+    const s = exec(join(repo, "appliance/scripts/sign-release.sh"), [join(stick, "mkosi.output"), "appliance-release.secret"], keys);
     expect(s.status, s.stderr).toBe(0);
     const secret = readFileSync(join(keys, "appliance-release.secret"), "utf8").trim().split(/\s+/)[2]!;
     expect(`${s.stdout}${s.stderr}`).not.toContain(secret);
     // INSTALL.md: the stick checked where it sits, the release named relative to the stick's root.
-    const v = bash(`${join(repo, "appliance/scripts/verify-release.sh")} mkosi.output`, stick);
+    const v = exec(join(repo, "appliance/scripts/verify-release.sh"), ["mkosi.output"], stick);
     expect(v.status, v.stderr).toBe(0);
     expect(v.stdout).toMatch(/^release ok: purser-appliance_1\.2 /);
   }, 60_000);
@@ -167,10 +173,10 @@ describe.skipIf(!has("jq") || !has("sha256sum"))("appliance release signing and 
     keygen(repo, keys, join(repo, "appliance/pins/appliance-release-key.pub"));
     const stick = temp("appliance-stick-");
     const out = release(stick);
-    expect(bash(`${join(repo, "appliance/scripts/sign-release.sh")} ${out} ${join(keys, "appliance-release.secret")}`).status).toBe(0);
+    expect(exec(join(repo, "appliance/scripts/sign-release.sh"), [out, join(keys, "appliance-release.secret")]).status).toBe(0);
 
     writeFileSync(join(out, "purser-appliance_1.2.esp.raw"), "esp partition stand-iN\n");
-    const changed = bash(`${join(repo, "appliance/scripts/verify-release.sh")} ${out}`);
+    const changed = exec(join(repo, "appliance/scripts/verify-release.sh"), [out]);
     expect(changed.status).toBe(1);
     expect(changed.stderr).toMatch(/does not match SHA256SUMS/);
 
@@ -179,14 +185,14 @@ describe.skipIf(!has("jq") || !has("sha256sum"))("appliance release signing and 
     keygen(repo, other, join(other, "other.pub"));
     const stick2 = temp("appliance-stick-");
     const out2 = release(stick2);
-    const wrong = bash(`${join(repo, "appliance/scripts/sign-release.sh")} ${out2} ${join(other, "appliance-release.secret")}`);
+    const wrong = exec(join(repo, "appliance/scripts/sign-release.sh"), [out2, join(other, "appliance-release.secret")]);
     expect(wrong.status).not.toBe(0);
     expect(existsSync(join(out2, "SHA256SUMS.slh-dsa.sig"))).toBe(false);
 
     // A DEV build is never signed.
     const stick3 = temp("appliance-stick-");
     const out3 = release(stick3, { commit: "0123456789abcdef0123456789abcdef01234567-DEV" });
-    const dev = bash(`${join(repo, "appliance/scripts/sign-release.sh")} ${out3} ${join(keys, "appliance-release.secret")}`);
+    const dev = exec(join(repo, "appliance/scripts/sign-release.sh"), [out3, join(keys, "appliance-release.secret")]);
     expect(dev.status).toBe(1);
     expect(dev.stderr).toMatch(/DEV, dirty or placeholder/);
 
@@ -194,8 +200,8 @@ describe.skipIf(!has("jq") || !has("sha256sum"))("appliance release signing and 
     const tree = temp("appliance-tree-");
     expect(spawnSync("git", ["init", "-q", tree]).status).toBe(0);
     copyFileSync(join(keys, "appliance-release.secret"), join(tree, "appliance-release.secret"));
-    bash(`chmod 600 ${join(tree, "appliance-release.secret")}`);
-    const inTree = bash(`${join(repo, "appliance/scripts/sign-release.sh")} ${out3} ${join(tree, "appliance-release.secret")}`);
+    chmodSync(join(tree, "appliance-release.secret"), 0o600);
+    const inTree = exec(join(repo, "appliance/scripts/sign-release.sh"), [out3, join(tree, "appliance-release.secret")]);
     expect(inTree.status).toBe(1);
     expect(inTree.stderr).toMatch(/inside a git working tree/);
   }, 120_000);

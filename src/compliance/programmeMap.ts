@@ -96,7 +96,8 @@ export function linkedPaths(data: MapData): string[] {
 }
 
 const link = (p: string) => `[${p.split("/").pop()}](../../${p})`;
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+// A Markdown table cell: backslashes first (so an escape the text holds cannot undo ours), then pipes and line breaks.
+const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 const list = (ps: string[], max: number) => (ps.length ? `${ps.slice(0, max).map(link).join(", ")}${ps.length > max ? ` and ${ps.length - max} more` : ""}` : "none");
 
 /** The page, generated: npm run compliance-map writes it, and a test holds the committed file to it. */
