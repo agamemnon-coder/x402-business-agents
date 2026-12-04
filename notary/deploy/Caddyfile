@@ -1,0 +1,21 @@
+# Caddy in front of the Purser approval notary (Windows, Linux and Docker alike). The installer replaces
+# notary.example.com with the notary's own domain. Caddy obtains and renews the certificate itself (TLS-ALPN-01 on 443,
+# so port 80 may stay closed); the notary listens on 127.0.0.1:8787 only.
+{
+	admin off
+}
+
+notary.example.com {
+	request_body {
+		max_size 256KB
+	}
+	# The client's address as Caddy saw it (never what the client claims): the notary rate-limits by it.
+	reverse_proxy 127.0.0.1:8787 {
+		header_up X-Forwarded-For {remote_host}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}

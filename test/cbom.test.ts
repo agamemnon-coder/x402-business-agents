@@ -1,5 +1,5 @@
 // The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.6; npm run cbom, scripts/cbom.ts) cannot
-// go stale: this test greps the product code (src, cloud/src, worker/src; generated *.gen.ts copies aside) for every
+// go stale: this test greps the product code (src, cloud/src, worker/src, notary/src; generated *.gen.ts copies aside) for every
 // cryptographic primitive it imports or calls (node:crypto, WebCrypto algorithm names, the noble and viem imports), with
 // its own list of what each token means, and holds the CBOM to it: every primitive found is an asset there, and every
 // file that uses it is among that asset's occurrences. A token this test does not know fails it, so a new algorithm

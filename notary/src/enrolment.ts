@@ -1,0 +1,172 @@
+// What the notary trusts for one company: the CFO's passkeys and a policy snapshot, as an enrolment document the CFO
+// signed with the passkey (Purser's approval ceremony, over the document's terms hash, as for any proposal). The
+// document is approval terms of kind "notary_enrolment" (src/notary/enrolment.ts files it in Purser), so the phone shows
+// it and signs it exactly as it signs a payment.
+//
+// How the notary comes to trust it (docs/security/approval-notary.md):
+//   - the FIRST enrolment of a company is accepted only on the notary's own console (npm run enrol on the VPS), never
+//     over HTTP: Cloudflare cannot introduce the first key. The console prints each passkey's fingerprint for the owner
+//     to compare with the one the phone showed at enrolment; the document must be signed by its own keys (proof that
+//     the keys it pins exist and signed this);
+//   - a LATER version (a new passkey, a changed policy) is accepted over HTTP only when signed by the keys the notary
+//     already trusts, under their own rule (people and the post-quantum leg), and takes effect after a delay
+//     (NOTARY_ENROL_DELAY_HOURS, 24 by default), so a swap is visible on the notary's log for a day before it counts.
+//
+// The document also carries the company's notary QUORUM: the notaries (each pinned by its own hybrid key: N1 the Windows
+// VPS, N2 the owner's Linux node, N3 the offline recovery notary) and the tiers by amount (by default: above the CFO's
+// solo limit any 1 of N1, N2; above a higher threshold 2 distinct of N1, N2, N3). Each notary records the policy it is
+// enrolled with, signs a receipt of it (cosign.ts, policyReceipt) and names its hash in every co-signature it gives, so
+// Purser counts a co-signature only under the policy every online notary recorded: neither Cloudflare nor one notary
+// lowers it.
+
+import { z } from "zod";
+import { canonical, cents, HEX64, ISO_UTC, MONEY, parseCanonical, sha256Hex, B64URL } from "./canonical.js";
+import { PASSKEY_ALGS, spkiProblem, verifyAssertion, type Assertion, type PinnedPasskey } from "./webauthn.js";
+
+export const ENROLMENT_KIND = "notary_enrolment";
+export const TERMS_SCHEMAS = ["kit11.approval-terms/v1", "kit11.approval-terms/v2"] as const;
+const COMPANY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+
+const passkeySchema = z.object({
+  credential_id: z.string().regex(B64URL).max(512),
+  alg: z.enum(PASSKEY_ALGS),
+  spki: z.string().regex(B64URL).max(4096),
+  rp_id: z.string().min(1).max(253),
+  origin: z.string().regex(/^https:\/\/[^\s/]+$/).max(300),
+  person: z.string().min(1).max(120),
+}).strict();
+
+const policySchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  /** The most the notary co-signs for one payment, in `currency`. */
+  max_amount: z.string().regex(MONEY),
+  /** How many different people must sign (four eyes: "2"). */
+  min_people: z.enum(["1", "2"]),
+  /** The payees the notary co-signs for: Airwallex beneficiary ids, sorted, no repeats. */
+  payees: z.array(z.string().min(1).max(128)).min(1).max(5000),
+  /** SHA-256 of the canonical JSON of `payees`: the allow-list's hash, as the CFO saw it. */
+  payees_sha256: z.string().regex(HEX64),
+  /** The longest approval window the notary accepts (terms expiring later are refused), in hours. */
+  max_window_hours: z.string().regex(/^([1-9]\d{0,2})$/),
+}).strict();
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
+const notarySchema = z.object({
+  name: z.string().regex(NAME),
+  key_id: z.string().regex(/^[0-9a-f]{16}$/),
+  ed25519: z.string().regex(B64URL).max(64),
+  ml_dsa_65: z.string().regex(B64URL).max(3000),
+  /** "yes": a notary that is always reachable and records every policy change; "no": the offline recovery notary. */
+  online: z.enum(["yes", "no"]),
+}).strict();
+const tierSchema = z.object({
+  /** The tier applies to an amount strictly above this, in the policy's currency. */
+  above: z.string().regex(MONEY),
+  /** How many distinct notaries of `from` must co-sign. */
+  k: z.enum(["1", "2", "3", "4", "5"]),
+  from: z.array(z.string().regex(NAME)).min(1).max(5),
+}).strict();
+const quorumSchema = z.object({ notaries: z.array(notarySchema).min(1).max(5), tiers: z.array(tierSchema).min(1).max(4) }).strict();
+export type Tier = z.infer<typeof tierSchema>;
+
+export const enrolmentSchema = z.object({
+  schema: z.enum(TERMS_SCHEMAS),
+  kind: z.literal(ENROLMENT_KIND),
+  proposal_id: z.string().min(1).max(64),
+  expires_at: z.string().regex(ISO_UTC),
+  company: z.string().regex(COMPANY),
+  version: z.string().regex(/^[1-9]\d{0,8}$/),
+  passkeys: z.array(passkeySchema).min(1).max(10),
+  policy: policySchema,
+  quorum: quorumSchema,
+}).strict();
+export type Enrolment = z.infer<typeof enrolmentSchema>;
+
+export const assertionSchema = z.object({
+  id: z.string().regex(B64URL).max(512),
+  rawId: z.string().regex(B64URL).max(512),
+  type: z.literal("public-key"),
+  response: z.object({
+    clientDataJSON: z.string().regex(B64URL).max(4096),
+    authenticatorData: z.string().regex(B64URL).max(4096),
+    signature: z.string().regex(B64URL).max(8192),
+    userHandle: z.string().max(512).optional(),
+  }),
+  clientExtensionResults: z.unknown().optional(),
+  authenticatorAttachment: z.string().max(40).optional(),
+});
+
+/** The enrolment in `text` (exact canonical JSON) and its terms hash, or throws saying why it is refused. */
+export function readEnrolment(text: string): { enrolment: Enrolment; sha256: string } {
+  const parsed = enrolmentSchema.safeParse(parseCanonical(text, "the enrolment"));
+  if (!parsed.success) throw new Error(`the enrolment is malformed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ").slice(0, 300)}`);
+  const e = parsed.data;
+  for (const k of e.passkeys) {
+    const why = spkiProblem(k.alg, k.spki);
+    if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
+  }
+  if (new Set(e.passkeys.map((k) => k.credential_id)).size !== e.passkeys.length) throw new Error("the enrolment names a passkey twice");
+  const sorted = [...new Set(e.policy.payees)].sort();
+  if (canonical(sorted) !== canonical(e.policy.payees)) throw new Error("the payee allow-list must be sorted, without repeats");
+  if (sha256Hex(canonical(e.policy.payees)) !== e.policy.payees_sha256) throw new Error("payees_sha256 is not the hash of the payee allow-list");
+  if (new Set(e.passkeys.map((k) => k.person)).size < Number(e.policy.min_people)) throw new Error(`the policy needs ${e.policy.min_people} people, and the enrolment pins keys of fewer`);
+  cents(e.policy.max_amount);
+  const why = quorumProblem(e.quorum);
+  if (why) throw new Error(`the notary quorum: ${why}`);
+  return { enrolment: e, sha256: sha256Hex(text) };
+}
+
+/** Why a quorum is not well formed, or null: unique names and keys of the right sizes, tiers rising, k within reach. */
+export function quorumProblem(q: Enrolment["quorum"]): string | null {
+  const names = new Set(q.notaries.map((n) => n.name));
+  if (names.size !== q.notaries.length) return "a notary is named twice";
+  if (new Set(q.notaries.map((n) => n.key_id)).size !== q.notaries.length) return "a notary key is pinned twice";
+  for (const n of q.notaries) {
+    const ed = Buffer.from(n.ed25519, "base64url"), ml = Buffer.from(n.ml_dsa_65, "base64url");
+    if (ed.length !== 32 || ml.length !== 1952) return `${n.name}'s keys are not an Ed25519 and an ML-DSA-65 public key`;
+    if (sha256Hex(Buffer.concat([ed, ml])).slice(0, 16) !== n.key_id) return `${n.name}'s key id is not the one its keys give`;
+  }
+  if (!q.notaries.some((n) => n.online === "yes")) return "no notary is online";
+  let last = -1n;
+  for (const t of q.tiers) {
+    if (cents(t.above) <= last) return "the tiers must rise strictly";
+    last = cents(t.above);
+    if (new Set(t.from).size !== t.from.length || t.from.some((n) => !names.has(n))) return "a tier names a notary twice, or one that is not pinned";
+    if (Number(t.k) > t.from.length) return "a tier asks for more notaries than it names";
+  }
+  return null;
+}
+
+/** The tier an amount falls in: the highest whose threshold it is strictly above, or null (no notary co-signs). */
+export function tierFor(e: Enrolment, amountCents: bigint): Tier | null {
+  let found: Tier | null = null;
+  for (const t of e.quorum.tiers) if (amountCents > cents(t.above)) found = t;
+  return found;
+}
+
+/**
+ * Whether `assertions` approve the decision over `hashHex` under `trusted`'s rule: every leg is a pinned key's and
+ * verifies (one leg that does not refuses all: nothing unknown rides along), at least `min_people` different people,
+ * and, when any pinned key is post-quantum (ML-DSA), at least one ML-DSA leg and one classical (ES256) leg: neither
+ * half alone approves. ok with the people, or why not.
+ */
+export function approvedBy(trusted: Enrolment, hashHex: string, assertions: Assertion[]): { ok: true; people: string[] } | { ok: false; reason: string } {
+  if (assertions.length === 0) return { ok: false, reason: "no passkey signature was sent" };
+  const pinned = new Map<string, PinnedPasskey>(trusted.passkeys.map((k) => [k.credential_id, k]));
+  const people = new Set<string>();
+  const seen = new Set<string>();
+  let pq = false, classical = false;
+  for (const a of assertions) {
+    const key = pinned.get(a.id);
+    if (!key) return { ok: false, reason: `a passkey signature is from a key the notary has not pinned (${a.id.slice(0, 8)}): the notary trusts only the keys enrolled with it` };
+    if (seen.has(a.id)) return { ok: false, reason: "the same passkey signed twice" };
+    seen.add(a.id);
+    const v = verifyAssertion(a, hashHex, key);
+    if (!v.ok) return { ok: false, reason: `passkey ${a.id.slice(0, 8)} (${key.person}): ${v.reason}` };
+    people.add(key.person);
+    if (key.alg === "ES256") classical = true; else pq = true;
+  }
+  if (people.size < Number(trusted.policy.min_people)) return { ok: false, reason: `needs ${trusted.policy.min_people} different people's passkeys, and ${people.size} signed` };
+  if (trusted.passkeys.some((k) => k.alg !== "ES256") && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
+  return { ok: true, people: [...people].sort() };
+}

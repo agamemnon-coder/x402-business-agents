@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:b5109358-8665-5cdd-8a41-5e14fef24e11",
+  "serialNumber": "urn:uuid:0d92b9b1-b909-5c23-9967-f4da489caa5a",
   "version": 1,
   "metadata": {
     "component": {
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "purser:scope",
-        "value": "src, cloud/src, worker/src (generated *.gen.ts copies aside), the TLS that Cloudflare terminates in front of the two public Workers, and the runner's outbound TLS client"
+        "value": "src, cloud/src, worker/src, notary/src (generated *.gen.ts copies aside), the TLS that Cloudflare terminates in front of the two public Workers, and the runner's outbound TLS client"
       },
       {
         "name": "purser:post-quantum",
@@ -189,6 +189,12 @@
           },
           {
             "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "src/notary/enrolment.ts"
+          },
+          {
+            "location": "src/notary/guard.ts"
           },
           {
             "location": "src/openBanking/pis.ts"
@@ -393,6 +399,15 @@
           },
           {
             "location": "worker/src/webauthn.ts"
+          },
+          {
+            "location": "notary/src/canonical.ts"
+          },
+          {
+            "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/webauthn.ts"
           }
         ]
       },
@@ -857,6 +872,9 @@
             "location": "src/negotiate/offers.ts"
           },
           {
+            "location": "src/notary/cosignature.ts"
+          },
+          {
             "location": "src/policy/agentIdentity.ts"
           },
           {
@@ -882,6 +900,12 @@
           },
           {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "notary/src/cosign.ts"
+          },
+          {
+            "location": "notary/src/keys.ts"
           }
         ]
       },
@@ -930,7 +954,19 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/notary/cosignature.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "notary/src/cosign.ts"
+          },
+          {
+            "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/webauthn.ts"
           }
         ]
       },
@@ -975,6 +1011,9 @@
         "occurrences": [
           {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "notary/src/webauthn.ts"
           }
         ]
       },
@@ -1019,6 +1058,9 @@
         "occurrences": [
           {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "notary/src/webauthn.ts"
           }
         ]
       },
@@ -1088,6 +1130,9 @@
             "location": "src/metal/softPasskey.ts"
           },
           {
+            "location": "src/notary/enrolment.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           },
           {
@@ -1128,6 +1173,12 @@
           },
           {
             "location": "worker/src/webauthn.ts"
+          },
+          {
+            "location": "notary/src/enrolment.ts"
+          },
+          {
+            "location": "notary/src/webauthn.ts"
           }
         ]
       },
@@ -1736,6 +1787,9 @@
           },
           {
             "location": "worker/src/webPush.ts"
+          },
+          {
+            "location": "notary/src/keys.ts"
           }
         ]
       },

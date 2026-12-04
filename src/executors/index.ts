@@ -22,6 +22,7 @@ import { consultHub } from "../hub/consult.js";
 import { pushRuns, type DecisionsRead, type HubDeps } from "../hub/client.js";
 import { hubPushEnabled } from "../hub/config.js";
 import { t0SinkFor } from "../accounting/t0Sink.js";
+import { askNotaries } from "../notary/client.js";
 
 /**
  * The Airwallex rails a payment runs on, handed in by a host that holds them (the engine in a Durable Object, with a
@@ -59,6 +60,9 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   // The gate in beginExecution refuses these too; stopping here also spares the executor's own reads.
   if (asked === "reject") throw new Error(`${proposalId} was rejected on the hub; nothing runs`);
   if (asked === "none") throw new Error(`${proposalId} is approved with Face ID and waits for the hub's decision; nothing runs yet`);
+  // 4 Dec: above the first tier of the company's notary policy, the notaries are asked for their co-signatures first;
+  // whatever they answer (or if none can be reached), the execution guard decides from what is stored (src/notary/guard.ts).
+  await askNotaries(db, proposalId);
   const origin = approvalOrigin(db, proposalId);
   await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails)) : executeApproved(db, proposalId, rails));
   if (hubPushEnabled(hub.env ?? process.env)) void pushRuns(db, hub);
@@ -91,6 +95,11 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
     executePolicyChange(db, proposalId);
     // A card limit in the policy only counts once the card at Airwallex has it too.
     await syncCardsAfterPolicy(db, proposalId, issuingFromEnv(db)?.rail ?? null);
+    return;
+  }
+  if (row.kind === "notary_enrolment") {
+    const { executeNotaryEnrolment } = await import("../notary/enrolment.js");
+    executeNotaryEnrolment(db, proposalId);
     return;
   }
   if (row.kind === "quarantine_release") {

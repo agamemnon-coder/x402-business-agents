@@ -1,5 +1,5 @@
 // npm run cbom: the Cryptography Bill of Materials (CycloneDX 1.6, docs/security/cbom.cdx.json). Every cryptographic
-// asset the product code uses (src, cloud/src, worker/src; generated *.gen.ts copies aside), where each is used (the
+// asset the product code uses (src, cloud/src, worker/src, notary/src; generated *.gen.ts copies aside), where each is used (the
 // files, found by scanning the code with each asset's own patterns, never typed by hand), and its quantum status: what a
 // large quantum computer would do to it, and what stands against that here (docs/security/post-quantum.md).
 // test/cbom.test.ts greps the code with its own list of tokens and holds this file to it, so it cannot go stale.
@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const CBOM_PATH = "docs/security/cbom.cdx.json";
-export const SCAN_ROOTS = ["src", "cloud/src", "worker/src"] as const;
+export const SCAN_ROOTS = ["src", "cloud/src", "worker/src", "notary/src"] as const;
 
 const root = resolve(import.meta.dirname, "..");
 

@@ -28,6 +28,7 @@ import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
+import { notaryRefusal } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -586,7 +587,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // terms. The stored passkey signatures behind it must verify, here, over these exact terms (or, for a payment code
         // approved within the limit to pay alone, its record and the limit it stood on: src/policy/signedApproval.ts). The
         // refusal is recorded and committed, as a ledger-tamper refusal is, and nothing moves to EXECUTING.
-        const unsigned = approvalSignatureRefusal(db, proposalId);
+        // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
+        // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
+        const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
         if (unsigned) {
           audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed }, now);
           return { unsigned };
