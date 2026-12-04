@@ -1,4 +1,4 @@
-// @purser/pq-webauthn's hybrid policy: an ES256 leg and an ML-DSA leg over the same challenge; an ES256-only assertion
+// purser-pq-webauthn's hybrid policy: an ES256 leg and an ML-DSA leg over the same challenge; an ES256-only assertion
 // refused where the policy needs both; a downgrade refused once a post-quantum credential is enrolled; legs over two
 // challenges, one credential twice, an unknown credential, and removing the last post-quantum credential refused.
 import { randomBytes } from "node:crypto";

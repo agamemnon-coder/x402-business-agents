@@ -1,4 +1,4 @@
-// @purser/pq-webauthn is an extracted copy of Purser's post-quantum passkey checks (src/passkey/mlDsa.ts), without
+// purser-pq-webauthn is an extracted copy of Purser's post-quantum passkey checks (src/passkey/mlDsa.ts), without
 // Purser's coupling (its ledger, its terms, its challenge). This holds the two to the same answers on shared vectors:
 // the same COSE keys accepted and refused, the same SPKI bytes, the same signature verdicts, and a passkey made by
 // Purser's own test authenticator (test/support/pqAuthenticator.ts) over Purser's approval challenge verifies here.

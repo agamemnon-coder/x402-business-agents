@@ -1,4 +1,4 @@
-// @purser/pq-scan on Purser itself, with the repository's own .pq-scan.json: it must agree with Purser's committed
+// purser-pq-scan on Purser itself, with the repository's own .pq-scan.json: it must agree with Purser's committed
 // CBOM (docs/security/cbom.cdx.json, npm run cbom) and with the Crypto Steward's findings (src/crypto/steward/).
 //
 // Agreement, exactly:

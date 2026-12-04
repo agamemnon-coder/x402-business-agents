@@ -1,4 +1,4 @@
-// @purser/pq-webauthn: COSE keys exactly as RFC 9964 (AKP) and RFC 9053 (EC2) define them, refused when they are not
+// purser-pq-webauthn: COSE keys exactly as RFC 9964 (AKP) and RFC 9053 (EC2) define them, refused when they are not
 // what they say; SPKI and fingerprints exactly as RFC 9881 (ML-DSA) and RFC 5480 (P-256) encode them, checked
 // against RFC 9881's own ML-DSA-65 example and against node:crypto's SPKI export; and the CBOR decoder's refusals.
 import { createHash, generateKeyPairSync } from "node:crypto";
