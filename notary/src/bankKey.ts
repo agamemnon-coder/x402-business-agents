@@ -306,7 +306,8 @@ export interface Release {
   scheme: "ed25519+ml-dsa-65"; key_id: string; company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string;
   executor_kid: string; sealed: Sealed; sealed_sha256: string; released_at: string; not_after: string; ed25519: string; ml_dsa_65: string;
 }
-export type ReleaseResult = { ok: true; release: Release; log: { seq: string; head_sha256: string } } | Refusal;
+/** `legacy`: released on a manifest that pins no ML-DSA-65 executor key (a v2 request, Ed25519 alone); the HTTP face logs a warning. */
+export type ReleaseResult = { ok: true; release: Release; log: { seq: string; head_sha256: string }; legacy?: true } | Refusal;
 
 export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): ReleaseResult {
   const p = releaseSchema.safeParse(body);
@@ -386,5 +387,5 @@ export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): R
     company: req.company, manifest_sha256: vault.manifest_sha256, terms_sha256: c.sha, request_id: c.rid, nonce_sha256: nonceSha, executor: ex.name, executor_kid: executorKid,
     below_tier_cents: belowTierCents.toString(), released_at: releasedAt, not_after: notAfter, release_sha256: sha256Hex(canonical({ ...fields, ed25519: release.ed25519, ml_dsa_65: release.ml_dsa_65 })),
   });
-  return { ok: true, release, log: { seq: line.seq, head_sha256: bk.store.head().head_sha256 } };
+  return { ok: true, release, log: { seq: line.seq, head_sha256: bk.store.head().head_sha256 }, ...(hybrid ? {} : { legacy: true as const }) };
 }

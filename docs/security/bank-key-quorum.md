@@ -159,6 +159,15 @@ Rotating the key is the same ceremony with a new key (regenerated at Airwallex) 
 
 ## What stays open
 
+- **Production Purser does not yet send releases over the notary link.** The notary carries
+  `/v1/bank-key/release` over the link and, with `link.required`, refuses it in plaintext; Purser's link transport
+  (`src/notary/link.ts linkTransport`) can send it, but nothing in production installs that transport yet
+  (`useNotaryTransport` has no production caller; the tests set it). So a notary with `link.required` refuses every
+  release from production Purser, and its payouts under the quorum wait: this fails closed, never open. Follow-up:
+  wire the link transport into the runner (and the engine, where it is an executor), then switch `link.required` on.
+- **A legacy vault** (installed before executors had an ML-DSA-65 key) still releases on a v2 request, signed with the
+  executor's Ed25519 key alone; the notary logs a warning (`released_legacy_executor_key`) at every such release
+  until the owner seals the bank key again with both keys.
 - **The executor sees the key for one login.** A host taken over at the moment of a genuine release can keep the key.
   Airwallex offers no per-payment or threshold credential and no token revocation, so what makes such a copy useless is
   the IP whitelist (only the executors' addresses), and what catches its use is Airwallex's transfer approval and the

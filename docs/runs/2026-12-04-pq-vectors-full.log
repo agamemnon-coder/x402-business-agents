@@ -1,3 +1,4 @@
+# npm run pq:vectors -- --all, run on commit f3bc2c54 with Node v22.23.5 (node --version), 4 Dec 2026; the --cache path is redacted as <cache dir>.
 
 > x402-business-agents@1.7.1 pq:vectors
 > tsx scripts/pq-vectors-fetch.ts --all --cache <cache dir>

@@ -84,8 +84,15 @@ export function recoveryPersonOf(db: DB, pk: { credential_id: string; label: str
   try { account = (db.prepare("SELECT person FROM engine_passkey_people WHERE credential_id = ?").get(pk.credential_id) as { person: string } | undefined)?.person; } catch { /* a runner: no accounts */ }
   return { who: account ? `account:${account}` : `name:${name}`, name };
 }
-const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean =>
-  a.who !== undefined ? (a.who === b.who || (!a.who.startsWith("account:") && !b.who.startsWith("account:") && samePerson(a.person, b.name))) : samePerson(a.person, b.name);
+/**
+ * Whether two confirmations are one person: the same account where both keys have one; otherwise (either side without
+ * an account, or an older row) also the same name as four eyes reads it. Two accounts with the same name are two people.
+ */
+const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean => {
+  if (a.who !== undefined && a.who === b.who) return true;
+  const bothAccounts = a.who !== undefined && a.who.startsWith("account:") && b.who.startsWith("account:");
+  return !bothAccounts && samePerson(a.person, b.name);
+};
 
 const rowOf = (db: DB, id: string): LegRecoveryRow | undefined => db.prepare("SELECT * FROM pq_leg_recoveries WHERE recovery_id = ?").get(id) as LegRecoveryRow | undefined;
 

@@ -18,6 +18,7 @@ import { EN } from "./fakes/apInvoices.js";
 import { SoftLeg } from "./support/pqLeg.js";
 import { finishPqLeg, pqBindHash, startPqLeg } from "../src/passkey/pqLeg.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
+import { confirmLegRecovery } from "../src/passkey/pqLegRecovery.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const RP = "engine.test";
@@ -426,5 +427,62 @@ describe("a stopped approval key's post-quantum legs stop with it", () => {
     await w.host.forgetPasskey("u_carla");
     expect(legStatus(w.db, leg.id)).toBe("REVOKED");
     expect(JSON.parse(audits(w.db, "pq_leg.revoked").at(-1)!.payload_json)).toMatchObject({ passkey_how: "erasure" });
+  });
+});
+
+describe("a lost post-quantum key's recovery: confirmed only with the caller's own active approval key (4 Dec verification)", () => {
+  const recoveryRow = (w: World, id: string) => w.db.prepare("SELECT status, confirmations_json FROM pq_leg_recoveries WHERE recovery_id = ?").get(id) as { status: string; confirmations_json: string };
+
+  it("refuses another account's active passkey, the caller's own revoked passkey and an assertion with no id: nothing changes, nothing is recorded as confirmed", async () => {
+    const w = world();
+    const carla = new FakeAuthenticator("platform"), carlaSafe = new FakeAuthenticator("cross-platform"), dirk = new FakeAuthenticator("platform");
+    expect(await enrol(w, carla, CARLA)).toMatchObject({ ok: true });
+    w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+    expect(await enrol(w, carlaSafe, CARLA, { add: true, by: carla })).toMatchObject({ ok: true });
+    w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+    expect(await enrol(w, dirk, DIRK, { by: carla })).toMatchObject({ ok: true });
+    // Carla's second key stops, in its cooling-off: stopped by another person (the veto).
+    expect(await w.host.revokeKey({ credential_id: carlaSafe.credentialId, by: DIRK.person, mode: "veto" })).toMatchObject({ ok: true });
+    expect(keyStatus(w.db, carlaSafe.credentialId)).not.toBe("ACTIVE");
+
+    const r = await w.host.pqLegRecoveryRequest({ by: "Carla CFO", partner: carla.credentialId, reason: "the laptop holding the post-quantum key was stolen" });
+    if (!r.ok) throw new Error(r.reason);
+    const before = recoveryRow(w, r.recovery_id);
+    const refusals = [
+      // (a) another account's active passkey, a genuine signature over the challenge: Dirk's, not Carla's.
+      await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: sign(w, dirk, r.challenge) }),
+      // (b) Carla's own key, revoked.
+      await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: sign(w, carlaSafe, r.challenge) }),
+      // (c) an assertion with no id.
+      await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: { ...sign(w, carla, r.challenge), id: undefined } }),
+      await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: null }),
+    ];
+    for (const out of refusals) expect(out).toEqual({ ok: false, reason: "a recovery is confirmed with your own approval passkey only: this one is not yours, or not active" });
+    expect(recoveryRow(w, r.recovery_id)).toEqual(before);
+    expect(before).toEqual({ status: "REQUESTED", confirmations_json: "[]" });
+    expect(audits(w.db, "pq_leg.recovery_confirmed")).toEqual([]);
+    // Her own active key is taken: the refusals above were for whose key it is, nothing else.
+    expect(await w.host.pqLegRecoveryConfirm({ person: CARLA.person, recovery_id: r.recovery_id, response: sign(w, carla, r.challenge) })).toMatchObject({ ok: true, confirmed_by: ["Carla CFO"] });
+    // And Dirk's key, signed in as Dirk.
+    expect(await w.host.pqLegRecoveryConfirm({ person: DIRK.person, recovery_id: r.recovery_id, response: sign(w, dirk, r.challenge) })).toMatchObject({ ok: true, confirmed_by: ["Carla CFO", "Dirk Owner"], not_before: expect.any(String) });
+    expect(audits(w.db, "pq_leg.recovery_confirmed")).toHaveLength(2);
+  });
+
+  it("mixed: one key with an account and one without, of the same name, are one person (the name decides where an account is missing)", async () => {
+    for (const unmapped of ["second", "first"] as const) {
+      const w = world();
+      const carla = new FakeAuthenticator("platform"), carlaSafe = new FakeAuthenticator("cross-platform");
+      expect(await enrol(w, carla, CARLA)).toMatchObject({ ok: true });
+      w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+      expect(await enrol(w, carlaSafe, CARLA, { add: true, by: carla })).toMatchObject({ ok: true });
+      // One of her two keys ("Carla CFO", "Carla CFO (key 2)") loses its account row: the ledger names no account for it.
+      w.db.prepare("DELETE FROM engine_passkey_people WHERE credential_id = ?").run((unmapped === "second" ? carlaSafe : carla).credentialId);
+      const r = await w.host.pqLegRecoveryRequest({ by: "Carla CFO", partner: carla.credentialId, reason: "the laptop holding the post-quantum key was stolen" });
+      if (!r.ok) throw new Error(r.reason);
+      confirmLegRecovery(w.db, { recoveryId: r.recovery_id, response: sign(w, carla, r.challenge) }, "human", w.clock.now);
+      expect(() => confirmLegRecovery(w.db, { recoveryId: r.recovery_id, response: sign(w, carlaSafe, r.challenge) }, "human", w.clock.now)).toThrow(/Carla CFO already confirmed this recovery: it takes two different people \(another key of the same person counts once\)/);
+      expect(recoveryRow(w, r.recovery_id).status).toBe("REQUESTED");
+      expect(audits(w.db, "pq_leg.recovery_confirmed")).toHaveLength(1);
+    }
   });
 });

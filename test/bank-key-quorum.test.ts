@@ -234,10 +234,41 @@ describe("refusals: the executor signs its release request with both pinned keys
     expect(w.bk.N1.store.head().size).toBe(1);
   }, 120_000);
 
+  it("a legacy vault (installed before executors pinned an ML-DSA-65 key): v2 releases, with a warning; v3, or v2 carrying an ML-DSA half, is refused", async () => {
+    const w = await world();
+    await cosigned(w);
+    // The legacy manifest and N1's share sealed under it, written straight into the store as an older install left it.
+    const legacy = { ...w.sealed.manifest, executors: [{ name: "runner", ed25519: rawEd(w.exec.publicKey) }] };
+    const text = manifestText(legacy as never);
+    const legacySha = wire.sha256Hex(text);
+    const s1 = w.sealed.shares[0]!;
+    const plain = nk.openBound(w.bk.N1.kem.secretKey, s1.sealed, nk.storeBinding({ company: COMPANY, manifest_sha256: s1.manifest_sha256, notary_key_id: s1.key_id, kem_kid: s1.kem_kid }))!;
+    w.bk.N1.store.addVault({ company: COMPANY, manifest: text, manifest_sha256: legacySha, sealed: nk.sealBound(w.bk.N1.kem.publicKey, plain, nk.storeBinding({ company: COMPANY, manifest_sha256: legacySha, notary_key_id: s1.key_id, kem_kid: s1.kem_kid })), installed_at: new Date().toISOString() });
+    const legacyBody = (o: { v: "v2" | "v3"; pq?: boolean }) => {
+      const b = releaseBody(w, { pqSecret: null });
+      const facts = { company: COMPANY, manifest_sha256: legacySha, terms_sha256: b.sha, request_id: b.rid, nonce: b.nonce, executor: "runner", executor_kid: wire.kemKid(b.kem.publicKey), sent_at: b.sentAt };
+      const msg = o.v === "v3" ? wire.executorKeyMessageV3(facts) : wire.executorKeyMessage(facts);
+      return { ...b.body, v: `purser.bank-key.release/${o.v}`, manifest_sha256: legacySha, executor_sig: sign(null, msg, w.executor.identity).toString("base64url"),
+        ...(o.pq || o.v === "v3" ? { executor_sig_ml_dsa_65: Buffer.from(ml_dsa65.sign(msg, w.pq.secretKey, { context: new TextEncoder().encode(wire.EXECUTOR_CONTEXT) })).toString("base64url") } : {}) };
+    };
+    // v3 against a manifest that pins no ML-DSA-65 key: its half cannot be checked here, refused.
+    expect(await ask(w, "N1", legacyBody({ v: "v3" }))).toMatchObject({ ok: false, code: "executor_not_hybrid" });
+    // v2 carrying an ML-DSA-65 half: refused (a v2 request carries none).
+    expect(await ask(w, "N1", legacyBody({ v: "v2", pq: true }))).toMatchObject({ ok: false, code: "bad_request" });
+    expect(w.bk.N1.store.head().size).toBe(0);
+    expect(w.logs.filter((l) => l.outcome === "released_legacy_executor_key")).toEqual([]);
+    // Plain v2: released, as the docs say, and the notary warns.
+    expect(await ask(w, "N1", legacyBody({ v: "v2" }))).toMatchObject({ ok: true });
+    expect(w.bk.N1.store.head().size).toBe(1);
+    expect(w.logs.filter((l) => l.outcome === "released_legacy_executor_key")).toEqual([expect.objectContaining({ level: "warn", company: COMPANY })]);
+    expect(w.logs.filter((l) => l.outcome === "released")).toEqual([expect.objectContaining({ legacy_executor_key: true })]);
+  }, 60_000);
+
   it("the success path: both halves verify, the notary releases, and Purser's client sends v3", async () => {
     const w = await world();
     await cosigned(w);
     expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: true });
+    expect(w.logs.filter((l) => l.outcome === "released_legacy_executor_key")).toEqual([]);
     const w2 = await world();
     await w2.run();
     expect(w2.rail.transfers).toHaveLength(1);
