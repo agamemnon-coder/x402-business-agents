@@ -1,0 +1,18 @@
+{
+  "name": "purser-witness",
+  "version": "1.0.0",
+  "description": "Purser's checkpoint-head witness: C2SP tlog-witness add-checkpoint, cosigning with its own key (docs/security/witness-vps.md)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  }
+}

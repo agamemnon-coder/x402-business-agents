@@ -82,6 +82,7 @@ const ALLOWED: Allowed[] = [
   { file: "src/icc/auth.ts", rule: "sha1", line: /oaepHash: "sha1"/, reason: "the partner's documented request JWE alg is RSA-OAEP (OAEP with SHA-1, RFC 7518), which its service requires; OAEP needs no collision resistance, and RSA is classical anyway (CBOM: RSA-OAEP)" },
   { file: "src/icc/auth.ts", rule: "sha1", line: /"RSA-OAEP": "sha1"/, reason: "the same RFC 7518 alg name mapped to its OAEP hash" },
   { file: "src/eidas/tsa.ts", rule: "short-random", line: /nonce: Uint8Array = randomBytes\(8\)/, reason: "an RFC 3161 request nonce (64 bits, as OpenSSL's ts uses): it pairs a response with its request; the token's signature, not the nonce's secrecy, is what protects it" },
+  { file: "src/eidas/tsa.ts", rule: "short-random", line: /timeStampQuery\(digest, randomBytes\(8\), hash\)/, reason: "an RFC 3161 request nonce (64 bits, as OpenSSL's ts uses): it pairs a response with its request; the token's signature, not the nonce's secrecy, is what protects it" },
   // Identifiers, not secrets: guessing one gives nothing.
   { file: "src/audit/seal.ts", rule: "short-random", line: /rec:\$\{secureRandomHex\(12\)/, reason: "a sealed record's id (96 bits), not key material; the sealing key and IV are separate" },
   { file: "cloud/src/try/start.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(8\)\)/, reason: "a /try demo world's display id, not a secret" },

@@ -72,6 +72,22 @@ export const ASSETS: Asset[] = [
     implementation: "node:crypto (OpenSSL)",
   },
   {
+    name: "SHA3-256", ref: "crypto/algorithm/sha3-256", oid: "2.16.840.1.101.3.4.2.8",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    uses: has(/"sha3-256"/),
+    usedFor: "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for",
+    quantum: "Not broken by a known quantum attack (FIPS 202; NIST category 2). A different construction (Keccak) from SHA-2: a renewal target if SHA-2 weakens.",
+    implementation: "node:crypto",
+  },
+  {
+    name: "SHA3-512", ref: "crypto/algorithm/sha3-512", oid: "2.16.840.1.101.3.4.2.10",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/"sha3-512"/),
+    usedFor: "evidence records (RFC 4998, src/ers/ers.ts): the hash a record's tree is renewed onto when SHA-256 is retired (hash-tree renewal)",
+    quantum: "Not broken by a known quantum attack (FIPS 202; NIST category 5).",
+    implementation: "node:crypto",
+  },
+  {
     name: "SHA-1", ref: "crypto/algorithm/sha-1", oid: "1.3.14.3.2.26",
     algorithm: { primitive: "hash", parameterSetIdentifier: "160", cryptoFunctions: ["digest"], classicalSecurityLevel: 63, nistQuantumSecurityLevel: 0 },
     uses: has(/"sha1"/, /digest\("SHA-1"/),

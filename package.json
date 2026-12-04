@@ -101,6 +101,8 @@
     "anchor": "tsx src/cli/anchor.ts",
     "verify-anchor": "tsx src/cli/verifyAnchor.ts",
     "transparency": "tsx src/cli/transparency.ts",
+    "witness": "tsx src/cli/witness.ts",
+    "ers": "tsx src/cli/ers.ts",
     "verify-audit": "tsx src/cli/verifyAudit.ts",
     "approvals:merkle": "tsx src/cli/approvalMerkle.ts",
     "anchor:seal": "tsx src/cli/anchorSeal.ts",
