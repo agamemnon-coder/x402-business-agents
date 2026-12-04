@@ -14,8 +14,8 @@ IR 8547 deadlines and a score, and SARIF for GitHub code scanning.
 - **Harvest now, decrypt later.** Traffic protected by RSA, ECDH or X25519 key exchange today can be recorded and
   decrypted once a large enough quantum computer exists; signatures (RSA, ECDSA, Ed25519, ES256 passkeys) can be
   forged from then on. The replacements are standardised: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205).
-- **Deadlines.** NIST IR 8547 (initial public draft) deprecates quantum-vulnerable algorithms under 128 bits of
-  classical strength from 2031 and disallows all of them from 2036. A migration starts with an inventory.
+- **Deadlines.** NIST IR 8547 (final, 27 Oct 2026) deprecates every quantum-vulnerable algorithm from 2031 and
+  disallows all of them from 2036. A migration starts with an inventory.
 - **Hybrid is a state worth seeing.** Many teams move through hybrids first (X25519MLKEM768 for TLS, ES256 beside an
   ML-DSA passkey as RFC 9964 COSE AKP keys make possible, Ed25519 beside ML-DSA). The scanner reports a classical
   algorithm the repository declares paired with a post-quantum one as `hybrid`, and says when a post-quantum algorithm
@@ -122,8 +122,9 @@ Each asset found is one of:
 | `classical` | quantum-vulnerable (RSA, ECDSA, Ed25519, ECDH, X25519, secp256k1) with no declared pairing. `pqAlongside` says when a post-quantum algorithm of its family is in the same file: hybrid or algorithm-agile, which a pattern cannot tell apart, so it is reported, not assumed |
 | `not-affected` | hashes, MACs, KDFs, symmetric ciphers, randomness: Grover's search at most halves their strength |
 
-NIST IR 8547 (initial public draft, 12 Nov 2024): quantum-vulnerable algorithms under 128 bits of classical strength
-(RSA-2048) are deprecated from 2031-01-01, and all are disallowed from 2036-01-01. Findings follow Purser's Crypto
+NIST IR 8547 (final, 27 Oct 2026; policy v2): every quantum-vulnerable algorithm, whatever its classical strength, is
+deprecated from 2031-01-01 and disallowed from 2036-01-01 (the initial public draft of 12 Nov 2024 deprecated only those
+under 128 bits). Findings follow Purser's Crypto
 Steward rule for rule: a classical asset is medium (low when an outside party owns it or it is hybrid; harvest-now-
 decrypt-later key exchange stays medium), high once deprecated, critical once disallowed; an algorithm below the
 minimum sizes (hash 256, symmetric 128, public key 112 bits) is high, or low where `.pq-scan.json` says an outside

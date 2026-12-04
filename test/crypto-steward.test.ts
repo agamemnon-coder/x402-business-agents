@@ -16,7 +16,7 @@ import {
   gatherFacts, identityKeyFacts, readCbom, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
 } from "../src/crypto/steward/facts.js";
 import { buildReport, computeFindings, formatReport, transitionStage, type StewardReport } from "../src/crypto/steward/findings.js";
-import { KEY_RULES, LIBRARY_RULES, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
+import { KEY_RULES, LIBRARY_RULES, NIST_IR_8547, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
 
 const NOW = new Date("2026-12-04T00:00:00.000Z");
 const ago = (days: number, from = NOW) => new Date(from.getTime() - days * 86_400_000).toISOString();
@@ -84,7 +84,7 @@ describe("findings from facts (deterministic, no model)", () => {
     // A long-lived key signing with a classical algorithm alone: a classical-key finding beside its age.
     const transparency = computeFindings(facts({ keys: [key({ kind: "transparency", algorithm: "ECDSA P-256 SHA-256", firstSeen: ago(7) })] }), NOW);
     expect(transparency.map((f) => f.kind)).toEqual(["classical-key"]);
-    expect(transparency[0]!.title).toMatch(/signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-65/);
+    expect(transparency[0]!.title).toMatch(/signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87/);
 
     // No source for the checkpoint keys: their ages are not measured, said so (info), never assumed fine.
     const unknown = computeFindings(facts({ keySources: {} }), NOW);
@@ -121,23 +121,27 @@ describe("findings from facts (deterministic, no model)", () => {
     expect(computeFindings(facts({ tls: tls.map((t) => ({ ...t, at: ago(1, after) })) }, after), after).find((x) => x.kind === "tls-p256-ca")).toMatchObject({ severity: "critical" });
     // A chain without a P-256 CA key, or none recorded, gives no such finding.
     expect(computeFindings(facts(), NOW).some((x) => x.kind === "tls-p256-ca")).toBe(false);
-    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v3 /);
+    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v4 /);
   });
 
-  it("the policy's dates: 112-bit RSA acceptable to the end of 2030, deprecated from 2031 (high), disallowed from 2036 (critical)", () => {
+  it("the policy's dates (final NIST IR 8547, 27 Oct 2026): every quantum-vulnerable algorithm acceptable to the end of 2030, deprecated from 2031 (high), disallowed from 2036 (critical)", () => {
     const rsa = asset({ ref: "crypto/algorithm/rsa", name: "RSA", classicalBits: 112 });
     const p256 = asset({ ref: "crypto/algorithm/ecdsa-p256", name: "ECDSA P-256", classicalBits: 128 });
     const at = (day: string, a: CbomAsset) => computeFindings(facts({ cbom: { source: "c", assets: [a] } }, new Date(day)), new Date(day))[0]!;
+    expect(NIST_IR_8547).toMatchObject({ document: "NIST IR 8547 (final, 27 Oct 2026)", source: "https://csrc.nist.gov/pubs/ir/8547/final" });
     expect(at("2030-12-31T23:59:59.000Z", rsa)).toMatchObject({ severity: "low", proposal: { action: "track-outside-party" } });
-    expect(at("2030-12-31T23:59:59.000Z", rsa).evidence[1]).toMatch(/until the end of 2030 \(deprecated after\), the end of 2035/);
+    expect(at("2030-12-31T23:59:59.000Z", rsa).evidence[1]).toMatch(/acceptable under NIST IR 8547 \(final, 27 Oct 2026\) until the end of 2030 \(deprecated after\), the end of 2035/);
     expect(at("2031-01-01T00:00:00.000Z", rsa)).toMatchObject({ severity: "high" });
-    expect(at("2031-01-01T00:00:00.000Z", rsa).evidence[1]).toMatch(/deprecated under NIST IR 8547 ipd .* since 2031/);
+    expect(at("2031-01-01T00:00:00.000Z", rsa).evidence[1]).toMatch(/deprecated under NIST IR 8547 \(final, 27 Oct 2026\) since 2031/);
     expect(at("2036-01-01T00:00:00.000Z", rsa)).toMatchObject({ severity: "critical" });
-    // 128-bit ECDSA is not deprecated in 2031, only disallowed after 2035.
-    expect(at("2031-06-01T00:00:00.000Z", p256)).toMatchObject({ severity: "low" });
+    // The final report's change from the draft: 128-bit ECDSA is deprecated after 2030 as well, not only disallowed
+    // after 2035. Under the draft (policy v3) this was "low" in 2031; it is refused that leniency now.
+    expect(at("2030-12-31T23:59:59.000Z", p256)).toMatchObject({ severity: "low" });
+    expect(at("2031-06-01T00:00:00.000Z", p256)).toMatchObject({ severity: "high" });
+    expect(at("2031-06-01T00:00:00.000Z", p256).evidence[1]).not.toMatch(/ipd/);
     expect(at("2036-01-01T00:00:00.000Z", p256)).toMatchObject({ severity: "critical" });
-    expect([transitionStage(112, new Date("2030-06-01")), transitionStage(112, new Date("2031-06-01")), transitionStage(128, new Date("2031-06-01")), transitionStage(256, new Date("2036-06-01"))])
-      .toEqual(["acceptable", "deprecated", "acceptable", "disallowed"]);
+    expect([transitionStage(112, new Date("2030-06-01")), transitionStage(112, new Date("2031-06-01")), transitionStage(128, new Date("2031-06-01")), transitionStage(256, new Date("2031-06-01")), transitionStage(256, new Date("2036-06-01"))])
+      .toEqual(["acceptable", "deprecated", "deprecated", "deprecated", "disallowed"]);
   });
 
   it("weak sizes: SHA-1 kept where an outside format fixes it (low); an unlisted weak hash is high", () => {

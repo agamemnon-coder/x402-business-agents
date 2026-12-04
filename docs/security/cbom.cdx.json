@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:26038fdf-a23a-55f6-8436-e46a788b0f31",
+  "serialNumber": "urn:uuid:b56582de-3f7a-5dd2-a235-c7da8b5d55a4",
   "version": 1,
   "metadata": {
     "component": {
@@ -469,6 +469,9 @@
           },
           {
             "location": "src/tokenize/record.ts"
+          },
+          {
+            "location": "src/transparency/hybridCosign.ts"
           },
           {
             "location": "src/transparency/pqCosign.ts"
@@ -1500,6 +1503,9 @@
             "location": "src/time/roughtime.ts"
           },
           {
+            "location": "src/transparency/hybridCosign.ts"
+          },
+          {
             "location": "src/visa/tap.ts"
           },
           {
@@ -1811,6 +1817,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
           {
             "location": "src/audit/pq.ts"
           },
@@ -2469,7 +2478,7 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data."
+          "value": "Broken by Shor's algorithm: a recorded push could be decrypted later. Since 4 Dec 2026 a push carries only that something waits and an opaque reference, checked before every send (src/lib/pushPayload.ts: no amount, payee, IBAN or account); the terms are fetched over Purser's own hybrid TLS."
         },
         {
           "name": "purser:used-for",
@@ -2741,7 +2750,7 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge."
+          "value": "Broken by Shor's algorithm. The partner's format fixes it (the service opens no other key transport). Since 4 Dec 2026 every ICC call carries the JWE inside TLS 1.3 that offers X25519MLKEM768 alone (src/icc/pqTransport.ts, icc-mle on the kill switch): a host that will not negotiate it gets nothing, so a recording opens only if both the hybrid key exchange and RSA break."
         },
         {
           "name": "purser:used-for",
@@ -3693,6 +3702,9 @@
             "location": "src/cli/redteamNight.ts"
           },
           {
+            "location": "src/icc/pqTransport.ts"
+          },
+          {
             "location": "src/lib/pqTls.ts"
           },
           {
@@ -3716,7 +3728,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS)"
+          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); and the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts)"
         },
         {
           "name": "purser:implementation",

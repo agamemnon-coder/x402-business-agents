@@ -24,7 +24,8 @@ const switchedOn = (a: CbomAsset): CbomAsset => ({ ...a, preStandard: { ...a.pre
 
 describe("the default suites are unchanged", () => {
   it("lists exactly what it listed before the pre-standard families, in the same order", () => {
-    expect(CRYPTO_ALLOW_LIST["anchor-seal-suite"]).toEqual(["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"]);
+    // pq-closeout (4 Dec) put the ML-DSA-87 suite first; no pre-standard suite is listed.
+    expect(CRYPTO_ALLOW_LIST["anchor-seal-suite"]).toEqual(["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"]);
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     expect(CRYPTO_ALLOW_LIST["pq-encryption-suite"]).toEqual(["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"]);
     expect(PQ_ENCRYPTION_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["pq-encryption-suite"]);

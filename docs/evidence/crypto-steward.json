@@ -1,6 +1,6 @@
 {
   "schema": "purser.crypto-steward/v1",
-  "policy": "purser.crypto-policy/v3 (2026-12-04)",
+  "policy": "purser.crypto-policy/v4 (2026-12-04)",
   "as_of": "2026-12-04",
   "sources": {
     "cbom": "docs/security/cbom.cdx.json",
@@ -22,7 +22,7 @@
     "critical": 0,
     "high": 0,
     "medium": 5,
-    "low": 12,
+    "low": 11,
     "info": 11
   },
   "findings": [
@@ -31,16 +31,16 @@
       "kind": "classical-asset",
       "severity": "medium",
       "subject": "ECDH P-256",
-      "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one",
+      "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
       "evidence": [
         "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
-        "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+        "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
-        "summary": "ECDH P-256 is fixed by a platform's standard: track it until the Web Push standard (RFC 8291) defines one",
+        "summary": "ECDH P-256 is fixed by a platform's standard: track it until the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
         "steps": [
-          "Watch for the platform's post-quantum option (ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one)",
+          "Watch for the platform's post-quantum option (ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts))",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
         ]
@@ -51,16 +51,16 @@
       "kind": "classical-asset",
       "severity": "medium",
       "subject": "RSA-OAEP",
-      "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it",
+      "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
       "evidence": [
         "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 1 file(s)",
-        "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+        "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
-        "summary": "RSA-OAEP is fixed by an outside party's format: track it until the ICC exchange's format allows it",
+        "summary": "RSA-OAEP is fixed by an outside party's format: track it until the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
         "steps": [
-          "Watch for the partner's post-quantum option (ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it)",
+          "Watch for the partner's post-quantum option (ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts))",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
         ]
@@ -71,14 +71,14 @@
       "kind": "classical-key",
       "severity": "medium",
       "subject": "transparency key c136f8a24c927af3",
-      "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-65 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
+      "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
         "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 7 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
         "action": "migrate-algorithm",
-        "summary": "Sign transparency records with a hybrid (ML-DSA-65 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years)",
+        "summary": "Sign transparency records with a hybrid (ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years)",
         "steps": [
           "Design the hybrid as the audit checkpoints have it (docs/security/post-quantum.md#hybrid-signatures-on-the-record)",
           "Land it in a reviewed pull request with a test of the refusal; publish the new public key beside the old one",
@@ -130,7 +130,7 @@
       "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
       "evidence": [
         "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
-        "policy purser.crypto-policy/v3 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+        "policy purser.crypto-policy/v4 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
       ],
       "proposal": {
         "action": "confine-use",
@@ -149,7 +149,7 @@
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
         "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 36 file(s)",
-        "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+        "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
@@ -169,7 +169,7 @@
       "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
       "evidence": [
         "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 2 file(s)",
-        "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+        "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
@@ -189,7 +189,7 @@
       "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
       "evidence": [
         "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
-        "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+        "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
@@ -208,8 +208,8 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 58 file(s)",
-        "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 59 file(s)",
+        "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
       "proposal": {
@@ -230,7 +230,7 @@
       "title": "Partly classical asset FROST(Ed25519, SHA-512); target a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
       "evidence": [
         "docs/security/cbom.cdx.json: FROST(Ed25519, SHA-512) (crypto/algorithm/frost-ed25519-sha512), signature, classical 128 bits, NIST quantum category 0, used in 4 file(s)",
-        "FROST(Ed25519, SHA-512) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
+        "FROST(Ed25519, SHA-512) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)"
       ],
       "proposal": {
@@ -251,7 +251,7 @@
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
         "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 14 file(s)",
-        "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+        "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
@@ -271,7 +271,7 @@
       "title": "Classical-only asset RSASSA-PSS (RSA-4096, SHA-384); target a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one",
       "evidence": [
         "docs/security/cbom.cdx.json: RSASSA-PSS (RSA-4096, SHA-384) (crypto/algorithm/rsassa-pss-4096-sha384), signature, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
-        "RSASSA-PSS (RSA-4096, SHA-384) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+        "RSASSA-PSS (RSA-4096, SHA-384) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
         "action": "track-outside-party",
@@ -322,35 +322,17 @@
       }
     },
     {
-      "id": "hndl-exposure:icc-exchange-tokens",
-      "kind": "hndl-exposure",
-      "severity": "low",
-      "subject": "the ICC exchange's short-lived tokens",
-      "title": "Harvest now, decrypt later: the ICC exchange's short-lived tokens: not established whether a recording could be opened later (to stay secret 0 year(s))",
-      "evidence": [
-        "RSA-OAEP key transport, inside TLS: RSA-OAEP (classical); the TLS around it is not measured for this partner"
-      ],
-      "proposal": {
-        "action": "close-hndl",
-        "summary": "Put a post-quantum layer on the ICC exchange's short-lived tokens",
-        "steps": [
-          "Measure the path (a person; docs/security/post-quantum.md says how)",
-          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
-        ]
-      }
-    },
-    {
       "id": "hndl-exposure:web-push-notices",
       "kind": "hndl-exposure",
       "severity": "low",
-      "subject": "approval notices pushed to the CFO's phone (no terms, no keys)",
-      "title": "Harvest now, decrypt later: approval notices pushed to the CFO's phone (no terms, no keys): not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "subject": "approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)",
+      "title": "Harvest now, decrypt later: approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts): not established whether a recording could be opened later (to stay secret 0 year(s))",
       "evidence": [
         "Web Push (RFC 8291) through the browser's push service: ECDH P-256 (classical); the push services' TLS is the browser vendors'"
       ],
       "proposal": {
         "action": "close-hndl",
-        "summary": "Put a post-quantum layer on approval notices pushed to the CFO's phone (no terms, no keys)",
+        "summary": "Put a post-quantum layer on approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)",
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
@@ -706,7 +688,7 @@
     },
     {
       "id": "web-push-notices",
-      "what": "approval notices pushed to the CFO's phone (no terms, no keys)",
+      "what": "approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)",
       "confidential_years": 0,
       "exposure": "unknown",
       "paths": [
@@ -721,12 +703,12 @@
       "id": "icc-exchange-tokens",
       "what": "the ICC exchange's short-lived tokens",
       "confidential_years": 0,
-      "exposure": "unknown",
+      "exposure": "none",
       "paths": [
         {
-          "hop": "RSA-OAEP key transport, inside TLS",
-          "protection": "RSA-OAEP (classical); the TLS around it is not measured for this partner",
-          "exposure": "unknown"
+          "hop": "RSA-OAEP key transport (the service's format), inside TLS 1.3 offering X25519MLKEM768 alone",
+          "protection": "TLS 1.3 (runner, outbound to partners) (post-quantum)",
+          "exposure": "none"
         }
       ]
     }

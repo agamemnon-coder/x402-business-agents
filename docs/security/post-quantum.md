@@ -45,6 +45,9 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | A hardware security key as the post-quantum leg | An ML-DSA credential (COSE -48/-49/-50) with packed attestation, checked against the FIDO Metadata Service | Since 4 Dec 2026, **ready for when keys ship**: no physical key tested ([below](#hardware-security-keys-a-post-quantum-leg-kind)) |
 | Key rotation (approver legs, notary keys, checkpoint keys, BYOK data keys) | The old key, the new key and (where the policy says) the CFO's passkey sign; logged; ML-DSA-44 and Ed25519 witnesses cosign; never a step down | Engine and log since 4 Dec 2026; wired for the CFO's leg, hooks for the rest ([key-rotation.md](key-rotation.md)) |
 | Requests to the approval notaries and their answers | X-Wing HPKE end to end, signed inside with Ed25519 + ML-DSA-65 | Since 4 Dec 2026, whatever TLS or WireGuard negotiated ([below](#the-link-to-the-approval-notaries)) |
+| What a Web Push carries | ECDH P-256 (RFC 8291), fixed by the browser standard | Since 4 Dec 2026 only that something waits and an opaque reference; the terms are fetched over our hybrid TLS ([below](#web-push)) |
+| The ICC exchange (Visa Intelligent Commerce Connect) | The service's RSA-OAEP JWE, inside TLS 1.3 offering X25519MLKEM768 alone | RSA fixed by the partner's format; the channel around it **hybrid post-quantum** since 4 Dec 2026, refused otherwise ([below](#the-icc-exchange-rsa-oaep-inside-hybrid-tls)) |
+| Transparency statements in Rekor | ECDSA P-256 (Rekor's format) + Ed25519 + ML-DSA-87 by the owner's hybrid key | Hybrid code done 4 Dec 2026; waiting on the owner's key ([below](#transparency-the-hybrid-key)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
 Every cryptographic asset the code uses, where, and its quantum status: the
@@ -141,6 +144,43 @@ attack gains. So since 4 December 2026:
   everywhere and signs any chain configured for it. On an idle machine the figure is likely lower; the rule is re-run,
   not argued. Each ML-DSA-87 line is about 2.6 kB longer (an intent line 10,027 bytes, a checkpoint line 10,102).
 
+#### ML-DSA-87: where it is the default (re-measured 4 December 2026)
+
+The roadmap asks for ML-DSA-87 as the default for new chains after CIRG statement 1 and the lattice papers of
+30 November. The rule above was re-run before deciding, and the 25 ms budget was kept, not moved to fit the figure.
+
+| Measure | ML-DSA-65 | ML-DSA-87 | Record |
+|---|---|---|---|
+| CPU per money row (its intent and checkpoint, each signed and verified; median of 5 rounds' medians) | 23.92 ms | **29.41 ms** (1.23x) | [pq-cost-2026-12-04-closeout.json](../evidence/pq-cost-2026-12-04-closeout.json) |
+| Single rounds | 20.71–24.97 ms | 28.52–31.43 ms | same |
+| Earlier run, same day | 20.06 ms | 25.56 ms | [pq-cost-2026-12-04.json](../evidence/pq-cost-2026-12-04.json) |
+| Sign, noble (median) | 10.28 ms | 16.30 ms | [pq-bench-2026-12-04-closeout-node22.json](../evidence/pq-bench-2026-12-04-closeout-node22.json) |
+| Verify, noble / OpenSSL (median) | 2.85 / 0.20 ms | 7.06 / 0.25 ms | same |
+
+Both runs used Node 22.23.5 on Linux x86-64 with 4 cores, under heavy load from other work (load average about 29 at
+the start of the second run). The machine sets the absolute figures. The ratio does not depend on it: ML-DSA-87 costs
+about 1.2 to 1.3 times as much on each run. The budget was set before measuring, because it is a money row's share of
+the engine's time on one request. Raising it to 30 ms so that 29.41 ms fits would be arguing, not measuring. So:
+
+- **Where the budget binds, ML-DSA-65 stays first.** This is the `record-suite`: a money row's intent and the audit
+  checkpoint after it. They are one chain with one suite (a chain keeps its suite, above), so checkpoints cannot move to
+  87 while intents stay at 65. `npm run pq-cost` decides again on an unloaded machine. If it gives under 25 ms, the
+  change is putting `ed25519+ml-dsa-87` first in `record-suite`.
+- **Where no budget binds, ML-DSA-87 is now the default for new keys and seals.** Each of these signs once per event,
+  never on a request:
+  - **The anchor seal.** `purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1` is first in `anchor-seal-suite`
+    and is used whenever the sealer has an ML-DSA-87 seed ([below](#family-diversity-the-anchor-seal)).
+  - **The transparency key.** It is hybrid with ML-DSA-87 from day one ([below](#transparency-the-hybrid-key)).
+- **Where both ends must agree, ML-DSA-65 stays for now.** The approval notaries' link and co-signatures pin an
+  ML-DSA-65 key in a format that partners run (`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, `notary/`). The
+  code-transparency key's public file is read by every client page that pins it (`ml_dsa_65`). Key rotation keeps
+  each key's level unless the rotation names a higher one. It never lowers a level (`algorithmRefusal`), and its policy
+  already allows `ed25519+ml-dsa-87` for checkpoint and notary keys. Moving any of these to 87 is a versioned format
+  change made on both ends, not a default flipped here.
+- **Verification of both levels stays everywhere.** Records, seals, co-signatures and rotation events made at
+  ML-DSA-65 keep verifying. Tests: `test/audit-checkpoint-pq87.test.ts`, `test/anchor-root-seal.test.ts` and
+  `test/transparency.test.ts`.
+
 **What it does not cover.**
 
 - **Intents written before 4 December** are Ed25519 alone, on chains that had no hybrid line before them: there a
@@ -152,6 +192,41 @@ attack gains. So since 4 December 2026:
 - Someone who writes both a company's Durable Object storage and the cloud's D1 and can forge Ed25519 could write a
   whole new chain from its first checkpoint with an ML-DSA-65 key of their own. The customer's copy of each checkpoint
   (the webhook) and the ML-DSA-65 key pinned by the customer are what catch that.
+
+### Transparency: the hybrid key
+
+Before 4 December 2026, Purser's transparency statements in Sigstore's Rekor (`src/transparency/transparency.ts`)
+were signed by one ECDSA P-256 key. The Crypto Steward flags that key as `classical-key` (medium). Rekor's
+`hashedrekord` format takes only ECDSA, RSA or Ed25519 over a digest, with no post-quantum algorithm, so the Rekor
+submission key stays ECDSA P-256. That is the log's format, not ours. What is ours is the entry record that Purser
+keeps and publishes, and it now carries a second signature over the same statement digest, in the repository's own
+hybrid format:
+
+- **The key.** It is the owner's hybrid transparency key: an Ed25519 key whose ML-DSA-87 half is derived from its seed
+  under its own label (`purser/transparency/ml-dsa-87/v1`), so it is never the checkpoints' key or the code key. It is
+  read from `PURSER_TRANSPARENCY_HYBRID_KEY`, or from a 0600 file outside the repository named by
+  `PURSER_TRANSPARENCY_HYBRID_KEY_FILE`. Its public halves are pinned in
+  `docs/transparency/purser-transparency-hybrid.pub.json`. `npm run go-live:keys` makes it hybrid from day one, at
+  ML-DSA-87, beside the release and code transparency keys (`ops/go-live/owner-keys.ts`). An existing public file is
+  never overwritten: rotating the key is its own decision.
+- **The signature.** `hybrid_cosignature` (`purser.transparency-hybrid-cosign/v1`, `src/transparency/hybridCosign.ts`)
+  covers the statement's SHA-256 and the ECDSA key it pairs with. Its suite is inside what both keys sign. It verifies
+  only when both halves do, under the pinned key, at the pinned key's level: a record cannot pick its own level. The
+  FIPS 204 context is `purser.transparency-statement.hybrid/v1`.
+- **Old signatures still verify.** An entry with ECDSA alone, or with ECDSA and the SLH-DSA co-signature, verifies as
+  before. `npm run transparency -- verify` reports an entry as post-quantum verified when either co-signature
+  verifies, and a forged one fails the entry. `npm run transparency -- cosign-hybrid <entry>` adds the hybrid
+  co-signature to an entry that was logged before. Tests: `test/transparency.test.ts`, "the hybrid co-signature";
+  `test/go-live-owner-keys.test.ts`.
+- **Code transparency and key transparency** were already hybrid. A deploy's code manifest is signed with Ed25519 +
+  ML-DSA-65 by the code transparency key (`src/codeTransparency/sign.ts`). Each signed head of a company's
+  approver-key log is signed the same way (`src/keylog/head.ts`). In both, only the Rekor submission of the code log
+  record is ECDSA. A forged Rekor entry still cannot produce a manifest that the pinned hybrid code key signed. Their
+  ML-DSA-65 level is pinned by every client: see [ML-DSA-87: where it is the default](#ml-dsa-87-where-it-is-the-default-re-measured-4-december-2026).
+- **Not done.** The owner has not made the key yet, so no committed entry carries the hybrid co-signature. The
+  steward's `classical-key:transparency:…` finding therefore stays medium until the owner runs
+  `npm run go-live:keys` and `npm run transparency -- cosign-hybrid` on the entry of 26 November 2026. Rekor's own SET
+  and checkpoints are ECDSA: that is the partner's part.
 
 ### Purser's signature on a proof bundle
 
@@ -396,6 +471,35 @@ the zone's origins, which is what ours are (`purser-cloud` declares no zone rout
 X25519MLKEM768, so a Cloudflare client that offers it would get it; whether ours does is unknown. Measuring it needs a
 Worker that fetches a Cloudflare-fronted host's `/cdn-cgi/trace` and reports `kex=`; no deployed Worker does, and none
 was deployed for this.
+
+### The ICC exchange: RSA-OAEP inside hybrid TLS
+
+Visa's Intelligent Commerce Connect requires Message-Level Encryption: a request is a compact JWE whose content key is
+wrapped with RSA-OAEP for the service's certificate, and an answer is wrapped with RSA-OAEP-256 for our response key
+(`src/icc/auth.ts`, [visa-icc.md](../visa-icc.md)). **RSA remains because the counterparty mandates it.** The service
+opens no other key transport, so a request sealed with X-Wing or ML-KEM would be one it cannot read. That layer
+changes when the service offers a post-quantum key transport.
+
+What is ours is the channel the JWE travels in. Since 4 December 2026, `src/icc/pqTransport.ts` makes every ICC call
+over TLS 1.3 with **one** key-exchange group offered: X25519MLKEM768. A host that cannot negotiate it fails the
+handshake before a byte of the request is written, and the client ends the call as `IccNotAllowed` ("nothing was
+sent"), never as an unknown outcome. A recording of the exchange opens only if both the hybrid key exchange
+(ML-KEM-768 and X25519) and the RSA key transport inside it are broken.
+
+- **Behind the kill switch.** The kind is `icc-mle` in `src/config/cryptoAgility.ts`:
+  `purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1` (the default) and `purser.icc-mle/rsa-oaep-jwe/v1` (the JWE
+  over ordinary TLS). The classical id stays listed only as the migration path, because the overrides can only
+  narrow. If the ICC test host is measured not to offer the hybrid group, the owner can take the hybrid id off
+  (`PURSER_CRYPTO_DISABLE=icc-mle:purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1`). Once the host is measured
+  hybrid, the classical id should be removed. With neither id in force, no ICC client is made.
+- **Old data still readable.** The wire format is the same under both ids. Answers in both documented forms
+  (RSA-OAEP-256 and RSA-OAEP) are still opened. The ICC run record keeps no JWE, key or content (`src/icc/record.ts`),
+  so no ciphertext of ours needs re-sealing.
+- **Not measured.** `apitest.cybersource.com` is not among the partner hosts measured on 4 December 2026. Nothing has
+  been sent to the service yet, so whether it negotiates X25519MLKEM768 is unknown. If it does not, the first call
+  refuses, and nothing is sent.
+- Tests: `test/icc-pq-transport.test.ts`. Loopback stand-ins check that a classical-only host receives nothing, that a
+  hybrid host receives the JWE, that an untrusted certificate is refused, and that the switch chooses the suite.
 
 ## Release signature (SLH-DSA)
 
@@ -820,16 +924,40 @@ of the beta key, so whether its attestation is packed, and signed classically, i
   recorded today cannot be opened by breaking X25519 later. A payment's terms and the CFO's assertions sent to the
   approval notaries are also sealed end to end with X-Wing since 4 December 2026 ([below](#the-link-to-the-approval-notaries)),
   whatever the transport negotiated.
-- **Per data class**, the Crypto Steward's report carries the table (`hndl`, policy v3): each class, how long it must
-  stay secret, and each path's layers from the CBOM. A path is protected when any layer is post-quantum or symmetric,
-  exposed when every layer is classical key agreement, and unknown when a layer is not measured. On 4 December 2026
-  none is exposed. Three are unknown: the Workers' subrequests to partners (medium: kept 7 years), Web Push notices and
-  the ICC exchange's tokens (low: stale within the day).
-- **What could be opened later**, if recorded: a Web Push message (ECDH P-256, RFC 8291; a short notice, never terms or
-  keys), the ICC exchange's RSA-OAEP key transport (a partner's format; a short-lived token, inside TLS), traffic
+- **Per data class**, the Crypto Steward's report carries the table (`hndl`, since policy v3). It gives each class, how
+  long it must stay secret, and each path's layers from the CBOM. A path is protected when any layer is post-quantum
+  or symmetric, exposed when every layer is classical key agreement, and unknown when a layer is not measured. Under
+  policy v4 on 4 December 2026, none is exposed and two are unknown: the Workers' subrequests to partners (medium,
+  kept 7 years) and Web Push notices (low, an opaque reference only). The ICC exchange is now protected: its JWE
+  travels only inside TLS that negotiated X25519MLKEM768 ([above](#the-icc-exchange-rsa-oaep-inside-hybrid-tls)).
+- **What could be opened later**, if recorded: a Web Push message (ECDH P-256, RFC 8291), which now holds only that
+  something waits and an opaque reference ([Web Push](#web-push)); traffic
   from a client that only offers classical groups, and the Workers' subrequests to partners if Cloudflare's client
   does not offer X25519MLKEM768 to them ([not measured](#outbound-the-workers-to-partners)).
 - **Test money only**: the on-chain mandates (secp256k1) are on a testnet; every EVM chain shares that exposure.
+
+### Web Push
+
+Web Push encrypts each message for the browser's subscription with ECDH P-256 (RFC 8291, `aes128gcm`), and the push
+service carries it. This is a browser standard that Purser cannot change. A recording of a push opens once P-256
+breaks. So since 4 December 2026, a push says only that something waits, plus an opaque reference. The content is
+fetched by the device itself over Purser's TLS, which is hybrid (X25519MLKEM768) at our hosts:
+
+- **One check before every send.** `src/lib/pushPayload.ts` `pushPayloadRefusal` runs in the relay
+  (`worker/src/core.ts` `pushNew`) and in the second channel (`src/policy/secondChannel.ts`). A push may have only
+  `type`, `title`, `body`, `url` and `ref`, and `ref` must be a digest. It is refused, and nothing is sent, when any
+  field reads as an amount, a currency amount, an IBAN, a long account number or an account's details, or contains one
+  of the payment's own values (its payee, amount or account digits).
+- **The second channel** used to push its signed notice, with the amount, the payee and the account's last four
+  digits. It now pushes a wake-up with `ref` = SHA-256("purser/second-channel-ref/v1" ‖ 0 ‖ nonce), truncated to 32
+  hex. The device fetches the signed notice by that reference (`signedNoticeByRef`) and checks it against the pinned
+  notice key, as before. The reference opens the notice only while the challenge is open (15 minutes), so a push
+  decrypted years later points at nothing. The route that serves `signedNoticeByRef` to the device is still to be
+  wired, as for the rest of the second-device app.
+- **The relay's push** was already "Payment needs your signature" plus the proposal id and the page to open. It is
+  now checked against the proposal's own terms before it is sent.
+- Tests: `test/push-payload.test.ts` checks that no amount, payee or IBAN appears in a push, with the refusals;
+  `test/second-channel.test.ts` covers the fetch.
 
 ## The link to the approval notaries
 
@@ -1159,14 +1287,16 @@ required.
 | Release files (`SHA256SUMS`) | SSH tag signature; Sigstore attestations and SLSA provenance (ECDSA P-256) | SLH-DSA-SHA2-192s (FIPS 205) beside them | Ready in the workflow (4 Dec 2026); no release signed yet: **waiting on the maintainer's key** (`docs/security/pq-release-key.pub` is absent: the steward's `release-key-absent`, medium). Tag and Sigstore signatures: **waiting on platform** | Purser (maintainer's key); OpenSSH, Sigstore, GitHub |
 | Agent identity keys, agents' signed requests, key rotations | Ed25519 + ML-DSA-65 (suite `purser.agent-id/ed25519+ml-dsa-65/v1`; ML-DSA-87 its own suite), both must verify; each half its own secret; one context per message type | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; [agent-identity.md](agent-identity.md#hybrid-keys-ed25519--ml-dsa)). Agents made before keep Ed25519 alone, labelled classical only, until their next rotation; an Ed25519-only proof from a hybrid agent is refused (downgrade); a company can require hybrid agents | Purser |
 | Agents' signed offers (`/try/negotiate`) | Ed25519 + ML-DSA-65 under the offer context, both must verify; the filing requires hybrid keys of its company | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; negotiations before carry Ed25519 alone) | Purser |
-| Transparency statements in Sigstore's Rekor | ECDSA P-256 (hashedrekord, as Rekor takes it) + an SLH-DSA-SHA2-192s co-signature beside the entry, by the anchor seal's hash-based key under its own context (`purser.transparency-statement/v1`) | Hash-based co-signature (FIPS 205): the record lives as long as the log | Code **done** (4 Dec 2026; `npm run transparency -- verify` reports each entry as post-quantum verified or NOT). The entry logged on 26 Nov 2026 carries none yet: **waiting on the maintainer's key** (`npm run transparency -- pq-public`, then `cosign`). Rekor's own SET and checkpoints: **waiting on partner** | Purser (co-signature); Sigstore (the log's signatures) |
+| Transparency statements in Sigstore's Rekor | ECDSA P-256 (hashedrekord, as Rekor takes it), plus beside the entry an SLH-DSA-SHA2-192s co-signature by the anchor seal's hash-based key (`purser.transparency-statement/v1`) and a hybrid Ed25519 + ML-DSA-87 co-signature by the owner's hybrid transparency key | Hybrid and hash-based co-signatures: the record lives as long as the log | Code **done** (4 Dec 2026; `npm run transparency -- verify` reports each entry as post-quantum verified or NOT; [hybrid key](#transparency-the-hybrid-key)). The entry logged on 26 Nov 2026 carries neither yet: **waiting on the owner's keys** (`npm run go-live:keys`, then `cosign-hybrid`; or `pq-public` and `cosign`). Rekor's own SET and checkpoints: **waiting on partner** | Purser (co-signatures); Sigstore (the log's signatures) |
 | Visa TAP message signatures (card actions) | Ed25519, as Visa's format fixes it | What Visa's format adopts | **Waiting on partner** (the Crypto Steward's waiting list) | Visa |
 | HTTP message signatures to merchants (RFC 9421, over TAP's headers) | Ed25519 | A post-quantum algorithm in the HTTP Signature Algorithms registry | **Waiting on partner** (the Crypto Steward's waiting list) | IETF, merchants' verifiers |
 | The A2A Agent Card's signature | Ed25519 (EdDSA JWS), as A2A 0.3 fixes it | ML-DSA in JWS, when A2A verifiers accept it | **Waiting on partner** (the Crypto Steward's waiting list) | The A2A project, JOSE (IETF) |
 | Sealed data at rest, webhook HMACs, key derivation | AES-256-GCM, HMAC-SHA-256, HKDF-SHA-256 | Kept: 256-bit symmetric keys | **Done**: nothing to migrate | Purser |
 | Hash chain, terms hash, file hashes | SHA-256, SHA-384, SHA-512, Keccak-256 | Kept | **Done**: nothing to migrate | Purser |
-| Web Push to the CFO's phone | ECDH P-256 + AES-128-GCM (RFC 8291), VAPID ES256 | A post-quantum Web Push standard | **Waiting on platform** (IETF, browsers' push services) | Browser vendors |
-| Sign-in, partners' tokens and certificates | RSA and ECDSA P-256 (Google and OIDC ID tokens, eIDAS and time-stamp certificates, Apple Wallet passes); RSA-OAEP (the ICC exchange) | The issuers' post-quantum algorithms | **Waiting on partner** | Google and OIDC providers, trust service providers, Apple, ICC |
+| Web Push to the CFO's phone | ECDH P-256 + AES-128-GCM (RFC 8291), VAPID ES256; the payload holds only that something waits and an opaque reference, and the terms are fetched over our hybrid TLS (since 4 Dec 2026, [Web Push](#web-push)) | A post-quantum Web Push standard | What a push carries: **done**. The encryption: **waiting on platform** (IETF, browsers' push services) | Browser vendors |
+| The ICC exchange (Visa Intelligent Commerce Connect) | The service's RSA-OAEP JWE, inside TLS 1.3 offering X25519MLKEM768 alone (`icc-mle` on the switch) | A post-quantum key transport in the service's MLE | The channel: **done** (4 Dec 2026, [above](#the-icc-exchange-rsa-oaep-inside-hybrid-tls)); the host's support **not measured**. The JWE's RSA: **waiting on partner** | Purser (channel); Visa (MLE format) |
+| Apple App Attest (the app-enclave leg's proof of a genuine app) | ECDSA P-256 key, P-384 chain (Apple's) | Apple's post-quantum attestation | **Waiting on platform**. The leg never rests on it alone: the ML-DSA key is pinned at binding, the passkey is still required, and the execution guard checks only the ML-DSA signature ([app-enclave.md](app-enclave.md#app-attest-is-classical-and-what-does-not-rest-on-it)) | Apple |
+| Sign-in, partners' tokens and certificates | RSA and ECDSA P-256 (Google and OIDC ID tokens, eIDAS and time-stamp certificates, Apple Wallet passes) | The issuers' post-quantum algorithms | **Waiting on partner** | Google and OIDC providers, trust service providers, Apple |
 | On-chain mandates and x402 payments (testnet) | ECDSA secp256k1 | Post-quantum accounts on the chain | **Waiting on platform** | The chain (every EVM chain shares this) |
 | Four eyes on chain (the smart account owners' signatures) | ECDSA secp256k1 (ERC-7913 signers over the EIP-712 Execute digest); its nonce lane is a random number, not a signature | Post-quantum ERC-7913 signers on the smart account | **Waiting on platform** (the Crypto Steward's waiting list) | Alta (formerly Metal), the chain |
 
@@ -1208,10 +1338,14 @@ changes anything itself: a person approves each proposal through the step it nam
 **What it watches**, from facts the repository holds (no secret, no network):
 
 - every asset in the [CBOM](cbom.cdx.json), its algorithm, strength and quantum category;
-- a pinned, versioned policy (`src/crypto/steward/policy.ts`, `purser.crypto-policy/v2`): NIST IR 8547 (initial
-  public draft) as dates, quantum-vulnerable algorithms of 112-bit strength deprecated after 2030 and every
-  quantum-vulnerable algorithm disallowed after 2035; FIPS 203 (ML-KEM), 204 (ML-DSA) and 205 (SLH-DSA) as targets;
-  minimum sizes; each key's crypto-period from [key-management.md](key-management.md);
+- a pinned, versioned policy (`src/crypto/steward/policy.ts`, `purser.crypto-policy/v4` since 4 December 2026). Its
+  dates come from [NIST IR 8547, final](https://csrc.nist.gov/pubs/ir/8547/final) (27 October 2026), Tables 2 and 4:
+  every quantum-vulnerable signature and key-establishment algorithm at or above 112 bits is deprecated after 2030
+  and disallowed after 2035, whatever its strength. Policy v3 pinned the November 2024 draft, under which only
+  112-bit algorithms were deprecated after 2030. So under v4, 128-bit ECDSA, EdDSA and ECDH P-256 also become
+  deprecated (high) from 1 January 2031 (`test/crypto-steward.test.ts`). Its targets are FIPS 203 (ML-KEM), 204
+  (ML-DSA; ML-DSA-87 for what must last, after CIRG statement 1) and 205 (SLH-DSA). It also holds minimum sizes and
+  each key's crypto-period from [key-management.md](key-management.md);
 - key ages from public metadata only: the transparency key's id and its first Rekor entry, and when given a checkpoint
   chain file (`--checkpoints`), a saved `GET /v1/audit/checkpoint-keys` answer (`--checkpoint-keys`) or the runner's
   ledger opened read-only for the agent identity keys' ids and dates (`--ledger`); a public key's bytes are not kept;
@@ -1236,7 +1370,11 @@ severity, its evidence and a proposed action, and the same facts on the same day
 `npm run crypto-steward -- --record` writes [`docs/evidence/crypto-steward.json`](../evidence/crypto-steward.json), and
 `test/crypto-steward.test.ts` fails when it is not what its own day gives (re-record it when the CBOM or the TLS
 evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. Under v3,
-the same day: 21 findings, 0 critical, 0 high, 5 medium, 12 low, 4 info. The medium ones are ECDH P-256 (Web Push),
+the same day: 21 findings, 0 critical, 0 high, 5 medium, 12 low, 4 info. Under v4 (final IR 8547), with the hybrid ICC
+channel, the opaque Web Push and the hybrid transparency code, the same day gives 25 findings: 0 critical, 0 high,
+5 medium, 11 low, 9 info. The ICC exchange's harvest-now-decrypt-later finding is gone. The five medium ones stay:
+the two outside formats, which are now wrapped or emptied, though their algorithms remain classical; the transparency
+key, until the owner's hybrid key co-signs its entry; the Workers; and the release key. Under v3, the medium ones were ECDH P-256 (Web Push),
 RSA-OAEP (the ICC exchange), the transparency key (ECDSA P-256 alone), the Workers' subrequests to partners (not
 measured), and the release key (absent). Rules: `test/crypto-steward-pq-readiness.test.ts`. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
@@ -1336,20 +1474,27 @@ three keys of three families:
 | Leg | Family | Falls to | Standard, category |
 |---|---|---|---|
 | Ed25519 | elliptic curve | Shor's algorithm on a large quantum computer | RFC 8032; classical |
-| ML-DSA-65 | module lattice | a cryptanalytic advance on module lattices | FIPS 204; category 3 |
+| ML-DSA-87 (since 4 Dec, the default) or ML-DSA-65 | module lattice | a cryptanalytic advance on module lattices | FIPS 204; category 5 or 3 |
 | SLH-DSA-SHA2-192s | stateless hash-based | a break of SHA-2 itself | FIPS 205; category 3 |
 
-- **All legs or nothing.** A seal names a versioned suite (`purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1`,
-  or `purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1` where no ML-DSA-65 key is set), and verifies only when **every
-  leg of its suite** verifies under the key the verifier pins. Refused, each with its reason and each tested in
+- **All legs or nothing.** A seal names a versioned suite and verifies only when **every
+  leg of its suite** verifies under the key the verifier pins. The suites are:
+  - `purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1`: the default since 4 December, when an ML-DSA-87 seed is
+    set ([why](#ml-dsa-87-where-it-is-the-default-re-measured-4-december-2026));
+  - `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1`: used when only an ML-DSA-65 seed is set. Seals made
+    before 4 December carry it, and they still verify;
+  - `purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1`: used where no ML-DSA seed is set.
+
+  ML-DSA-65 and ML-DSA-87 are one family. A verifier that pins both levels accepts a seal at either level, and refuses
+  a suite with no lattice leg at all (`downgrade`). Refused, each with its reason and each tested in
   `test/anchor-root-seal.test.ts`: one byte of the root changed (`root_mismatch`, or `bad_signature` when the record is
   changed to match), a missing leg (`missing_leg`), a leg under another key (`untrusted_key`), another context
   (`wrong_context`, or `bad_signature` for a leg signed under one), an unknown or newer suite (`unknown_suite`), a
   malformed record or leg (`malformed`, parsed with zod first), and a downgrade: a record that claims the full suite
   but carries fewer legs (`missing_leg`), or one relabelled to the smaller suite (`downgrade` when the verifier pins an
   ML-DSA-65 key; `bad_signature` otherwise, because the suite and every leg's key id are inside what each leg signs).
-- **Its own keys and context.** Three seeds from three environment variables (`PURSER_SEAL_ED25519_SEED`,
-  `PURSER_SEAL_ML_DSA_65_SEED`, `PURSER_SEAL_SLH_DSA_SEED`), none derived from another or from the checkpoints' key
+- **Its own keys and context.** A seed per leg, each from its own environment variable (`PURSER_SEAL_ED25519_SEED`,
+  `PURSER_SEAL_ML_DSA_87_SEED`, `PURSER_SEAL_ML_DSA_65_SEED`, `PURSER_SEAL_SLH_DSA_SEED`), none derived from another or from the checkpoints' key
   (whose ML-DSA-65 key *is* derived from its Ed25519 seed, above); a seed reused across legs is refused. Every leg signs
   the context `purser.anchor-root/v1`, a zero byte and the canonical JSON of the seal; ML-DSA-65 and SLH-DSA also take
   it as their FIPS 204/205 context string. Signing is hedged (fresh randomness), FIPS 205's default, which "should be
@@ -1479,7 +1624,8 @@ the cut-over; the cut-over itself is one deploy).
 - NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*, August 2024: <https://csrc.nist.gov/pubs/fips/203/final>
 - NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard*, August 2024: <https://csrc.nist.gov/pubs/fips/204/final>
 - NIST FIPS 205, *Stateless Hash-Based Digital Signature Standard*, August 2024: <https://doi.org/10.6028/NIST.FIPS.205>
-- NIST IR 8547 (initial public draft), *Transition to Post-Quantum Cryptography Standards*, November 2024: <https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf>
+- NIST IR 8547 (final), *Transition to Post-Quantum Cryptography Standards*, 27 October 2026, Tables 2 and 4 (what the Crypto Steward's policy v4 enforces): <https://csrc.nist.gov/pubs/ir/8547/final>, <https://doi.org/10.6028/NIST.IR.8547>
+- NIST IR 8547 (initial public draft), *Transition to Post-Quantum Cryptography Standards*, November 2024 (superseded; policy v3 pinned it): <https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf>
 - NIST SP 800-208, *Recommendation for Stateful Hash-Based Signature Schemes*, October 2020: <https://csrc.nist.gov/pubs/sp/800/208/final>
 - NIST SP 800-38D, *Galois/Counter Mode (GCM) and GMAC*: <https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf>
 - NSA, *Quantum Key Distribution (QKD) and Quantum Cryptography (QC)*: <https://www.nsa.gov/Cybersecurity/Quantum-Key-Distribution-QKD-and-Quantum-Cryptography-QC/>

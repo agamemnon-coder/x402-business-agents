@@ -47,6 +47,11 @@
 //                      run with plain Node (scripts/pq-release-sign.ts, scripts/appliance-pq-sign.ts) and by OpenSSL on
 //                      the appliance, outside this module's reach: they are not on this switch
 //
+//   icc-mle            the ICC exchange's Message-Level Encryption (src/icc/pqTransport.ts): the service's RSA-OAEP JWE
+//                      (its format, which only it can change) carried in TLS 1.3 offering X25519MLKEM768 alone (the
+//                      hybrid wrapper, the default), or over ordinary TLS (the migration path while the test host is not
+//                      measured). Neither in force: no ICC call is made
+//
 // The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
 // test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
 // entry can enable a scheme that does not exist. Two operational overrides narrow it further and never widen it:
@@ -56,19 +61,20 @@
 // every kind, with the reason, rather than guess.
 //
 // Each anchor seal suite needs ALL its legs to verify (AND, never OR), so a suite falls only when every family in it falls:
+//   ed25519+ml-dsa-87+slh-dsa-sha2-192s  the same three families, ML-DSA at category 5 (the default since 4 Dec)
 //   ed25519+ml-dsa-65+slh-dsa-sha2-192s  elliptic curve + module lattice + hash-based: stands while lattices OR hashes hold
 //   ed25519+slh-dsa-sha2-192s            elliptic curve + hash-based: stands while SHA-2 holds (no lattice assumption)
 // Shor's algorithm takes the Ed25519 leg from both; then the first stands on ML-DSA-65 and SLH-DSA, the second on
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "notary-link" | "artifact-signature";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "notary-link" | "artifact-signature" | "icc-mle";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519"],
-  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1"],
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
@@ -80,6 +86,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
   "artifact-signature": ["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3"],
+  "icc-mle": ["purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1", "purser.icc-mle/rsa-oaep-jwe/v1"],
 };
 
 /**
@@ -95,8 +102,9 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-65", "ed25519+ml-dsa-87", "ed25519"],
   // Not the four-leg suites with fn-dsa-512 (known, unavailable) or falcon-512-round3 (PRE-STANDARD, off by default):
-  // see below.
-  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
+  // see below. ML-DSA-87 first since 4 Dec: a seal is made once per anchor, on no request's budget
+  // (docs/security/post-quantum.md, "ML-DSA-87: where it is the default").
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
@@ -123,6 +131,10 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
   // Not fn-dsa-512 (known, unavailable) nor falcon-512-round3 (PRE-STANDARD, off by default): see below.
   "artifact-signature": ["hss-lms-sha256"],
+  // The ICC exchange (src/icc/pqTransport.ts): the hybrid wrapper first. The classical id stays listed as the migration
+  // path (the overrides can only narrow, so it must be here for the owner to fall back to it); remove it once the ICC
+  // test host is measured to negotiate X25519MLKEM768.
+  "icc-mle": ["purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1", "purser.icc-mle/rsa-oaep-jwe/v1"],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */

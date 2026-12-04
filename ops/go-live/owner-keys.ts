@@ -7,6 +7,10 @@
 //     docs/security/pq-release-key.pub (docs/security/post-quantum.md, "Release signature");
 //   - the code transparency key, Ed25519 with its derived ML-DSA-65 half: src/codeTransparency/sign.ts generateCodeKey;
 //     the public halves to docs/transparency/code/purser-code-transparency.pub.json (docs/security/code-transparency.md);
+//   - the hybrid transparency key, Ed25519 with its derived ML-DSA-87 half (hybrid from day one, the highest level):
+//     src/transparency/hybridCosign.ts; the public halves to docs/transparency/purser-transparency-hybrid.pub.json. It
+//     co-signs every transparency statement beside the Rekor submission key, which stays ECDSA P-256 because Rekor's
+//     hashedrekord format takes nothing else (docs/security/post-quantum.md, "Transparency: the hybrid key");
 //   - with --with-appliance, the appliance release key, SLH-DSA-SHA2-192s: scripts/appliance-pq-sign.ts's key files; the
 //     public key to appliance/pins/appliance-release-key.pub (appliance/KEYS.md, part 2; that ceremony's offline machine
 //     is the place for it).
@@ -20,13 +24,14 @@
 //
 // Exit 0 when the keys are made, 2 on a refusal (nothing written).
 
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import * as appliance from "../../scripts/appliance-pq-sign.js";
 import * as release from "../../scripts/pq-release-sign.js";
 import { CODE_KEY_FILE_ENV, CODE_PUB_FILE, generateCodeKey, loadCodeKey } from "../../src/codeTransparency/sign.js";
+import { HYBRID_KEY_ENV, HYBRID_KEY_FILE_ENV, HYBRID_PUB_FILE, loadHybridKey, newHybridKeyPem } from "../../src/transparency/hybridCosign.js";
 
 /** The repository the printed `gh` commands name (public; the same slug the docs use). */
 export const REPO_SLUG = "agamemnon-coder/x402-business-agents";
@@ -36,6 +41,7 @@ export const APPLIANCE_PUB_FILE = "appliance/pins/appliance-release-key.pub";
 export const PRIVATE_NAMES = {
   release: "purser-release-slh-dsa.key",
   code: "purser-code-transparency.key.pem",
+  transparency: "purser-transparency-hybrid.key.pem",
   appliance: "appliance-release.secret",
 } as const;
 
@@ -94,8 +100,8 @@ function preflight(o: OwnerKeysOptions): { outDir: string; privates: Record<stri
       if (uid !== null && s.uid !== uid) throw new RefusedError(`${outDir} belongs to uid ${s.uid}, not to you`);
     }
   }
-  const privates: Record<string, string> = { release: join(outDir, PRIVATE_NAMES.release), code: join(outDir, PRIVATE_NAMES.code) };
-  const publics: Record<string, string> = { release: join(root, release.PUBLIC_KEY_PATH), code: join(root, CODE_PUB_FILE) };
+  const privates: Record<string, string> = { release: join(outDir, PRIVATE_NAMES.release), code: join(outDir, PRIVATE_NAMES.code), transparency: join(outDir, PRIVATE_NAMES.transparency) };
+  const publics: Record<string, string> = { release: join(root, release.PUBLIC_KEY_PATH), code: join(root, CODE_PUB_FILE), transparency: join(root, HYBRID_PUB_FILE) };
   if (o.withAppliance) {
     privates.appliance = join(outDir, PRIVATE_NAMES.appliance);
     publics.appliance = join(root, APPLIANCE_PUB_FILE);
@@ -140,7 +146,16 @@ export async function makeOwnerKeys(o: OwnerKeysOptions): Promise<void> {
   await loadCodeKey(root, { [CODE_KEY_FILE_ENV]: privates.code! });
   assertPrivateFile(privates.code!, platform);
 
-  // 3. Optionally, the appliance release key (scripts/appliance-pq-sign.ts's formats).
+  // 3. The hybrid transparency key: Ed25519 + ML-DSA-87 from day one (O_EXCL, 0600; the public halves into the repository).
+  const hy = newHybridKeyPem(() => generateKeyPairSync("ed25519").privateKey);
+  writeFileSync(privates.transparency!, hy.pem, { flag: "wx", mode: 0o600 });
+  mkdirSync(dirname(publics.transparency!), { recursive: true });
+  writeFileSync(publics.transparency!, `${JSON.stringify(hy.pub, null, 2)}\n`, { flag: "wx" });
+  // Read back through the loader every publish uses: the file outside the repository, 0600, the committed halves.
+  if (!loadHybridKey(root, { [HYBRID_KEY_FILE_ENV]: privates.transparency! })) throw new Error("the hybrid transparency key did not load back");
+  assertPrivateFile(privates.transparency!, platform);
+
+  // 4. Optionally, the appliance release key (scripts/appliance-pq-sign.ts's formats).
   let appPub: Uint8Array | null = null;
   if (o.withAppliance) {
     const k = appliance.generateKeyPair();
@@ -179,9 +194,18 @@ export async function makeOwnerKeys(o: OwnerKeysOptions): Promise<void> {
   p(`                   gh secret set PURSER_CODE_TRANSPARENCY_KEY --env code-transparency -R ${REPO_SLUG} < "${privates.code}"`);
   p("                   and PURSER_TRANSPARENCY_KEY there too: the existing Rekor submission key (not made here), from its own file.");
   p("   At home instead: PURSER_CODE_TRANSPARENCY_KEY_FILE=<that path> npm run deploy (the file stays where it is).");
+  p("");
+  p(`3. Transparency key: ${hy.pub.suite === "ed25519+ml-dsa-87" ? "Ed25519 + ML-DSA-87" : "Ed25519 + ML-DSA-65"} (hybrid), src/transparency/hybridCosign.ts`);
+  p(`   ed25519 key id  ${hy.pub.ed25519_key_id}`);
+  p(`   ml-dsa key id   ${hy.pub.ml_dsa_key_id}`);
+  p(`   commit          ${HYBRID_PUB_FILE} (sha256 ${sha256(readFileSync(publics.transparency!, "utf8"))})`);
+  p(`   private key     ${privates.transparency} (mode 600)`);
+  p(`   GitHub secret   ${HYBRID_KEY_ENV} in the environment "code-transparency", from the file:`);
+  p(`                   gh secret set ${HYBRID_KEY_ENV} --env code-transparency -R ${REPO_SLUG} < "${privates.transparency}"`);
+  p("                   It co-signs each transparency statement; Rekor's own entry stays ECDSA P-256 (Rekor's format).");
   if (o.withAppliance && appPub) {
     p("");
-    p("3. Appliance release key: SLH-DSA-SHA2-192s, scripts/appliance-pq-sign.ts");
+    p("4. Appliance release key: SLH-DSA-SHA2-192s, scripts/appliance-pq-sign.ts");
     p(`   public key      ${appliance.formatPublicKey(appPub).trim()}`);
     p(`   key-sha256      ${appliance.fingerprint(appPub)}`);
     p(`   commit          ${APPLIANCE_PUB_FILE}`);
@@ -191,7 +215,7 @@ export async function makeOwnerKeys(o: OwnerKeysOptions): Promise<void> {
   p("Next, in this order (ops/go-live/README.md, step 1):");
   p("  a. back each private file up 2 of 3: npm run key-split -- split --k 2 --n 3 --in <file> --out <share media> --labels <three custodians>");
   p("  b. set the GitHub secrets above from their files (create the environments first);");
-  p(`  c. commit the public file(s) on a branch and merge by pull request: git add ${[release.PUBLIC_KEY_PATH, CODE_PUB_FILE, ...(o.withAppliance ? [APPLIANCE_PUB_FILE] : [])].join(" ")}`);
+  p(`  c. commit the public file(s) on a branch and merge by pull request: git add ${[release.PUBLIC_KEY_PATH, CODE_PUB_FILE, HYBRID_PUB_FILE, ...(o.withAppliance ? [APPLIANCE_PUB_FILE] : [])].join(" ")}`);
   p("  d. check: npm run go-live:status -- --offline");
   o.io.err(`private keys in ${outDir} (mode 600 each); nothing was written into the repository but the public files`);
 }

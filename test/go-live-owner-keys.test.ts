@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { APPLIANCE_PUB_FILE, makeOwnerKeys, PRIVATE_NAMES, RefusedError, type Io } from "../ops/go-live/owner-keys.js";
 import { CODE_PUB_FILE, loadCodeKey } from "../src/codeTransparency/sign.js";
+import { HYBRID_PUB_FILE, loadHybridKey, readHybridPublic } from "../src/transparency/hybridCosign.js";
 import * as release from "../scripts/pq-release-sign.js";
 import * as appliance from "../scripts/appliance-pq-sign.js";
 
@@ -61,6 +62,9 @@ describe("go-live owner keys", () => {
     const appPub = appliance.parsePublicKey(readFileSync(join(root, APPLIANCE_PUB_FILE), "utf8"));
     expect(appliance.publicKeyOf(appliance.parseSecretKey(readFileSync(join(outDir, PRIVATE_NAMES.appliance), "utf8")))).toEqual(appPub);
     await expect(loadCodeKey(root, { PURSER_CODE_TRANSPARENCY_KEY_FILE: join(outDir, PRIVATE_NAMES.code) })).resolves.toBeDefined();
+    // The owner's transparency key is hybrid from day one: Ed25519 + ML-DSA-87, its private file the committed halves'.
+    expect(readHybridPublic(root)).toMatchObject({ schema: "purser.transparency-hybrid-key/v1", suite: "ed25519+ml-dsa-87" });
+    expect(loadHybridKey(root, { PURSER_TRANSPARENCY_HYBRID_KEY_FILE: join(outDir, PRIVATE_NAMES.transparency) })?.suite).toBe("ed25519+ml-dsa-87");
 
     // Printed: the public values and the secret NAMES; never a private key.
     const out = io.text();
@@ -72,7 +76,7 @@ describe("go-live owner keys", () => {
 
     // Nothing private in the repository: only the three public files were written there.
     const repoFiles = walk(root).filter((f) => !f.includes(`${join(root, ".git")}`));
-    expect(repoFiles.sort()).toEqual([join(root, APPLIANCE_PUB_FILE), join(root, CODE_PUB_FILE), join(root, release.PUBLIC_KEY_PATH)].sort());
+    expect(repoFiles.sort()).toEqual([join(root, APPLIANCE_PUB_FILE), join(root, CODE_PUB_FILE), join(root, HYBRID_PUB_FILE), join(root, release.PUBLIC_KEY_PATH)].sort());
     const repoText = repoFiles.map((f) => readFileSync(f, "utf8")).join("\n");
     for (const s of secretsOf(outDir)) expect(repoText).not.toContain(s);
   }, 60_000);
@@ -106,6 +110,15 @@ describe("go-live owner keys", () => {
     await expect(makeOwnerKeys({ root: root2, outDir: out2, io: capture() })).rejects.toThrow(/never overwritten/);
     expect(existsSync(out2)).toBe(false);
     expect(readFileSync(join(root2, release.PUBLIC_KEY_PATH), "utf8")).toBe("committed\n");
+
+    // A committed hybrid transparency key: rotating it is its own decision, never a side effect of this script.
+    const root3 = fakeRepo();
+    mkdirSync(join(root3, "docs/transparency"), { recursive: true });
+    writeFileSync(join(root3, HYBRID_PUB_FILE), "committed\n");
+    const out3 = join(temp("golive-keys-"), "new");
+    await expect(makeOwnerKeys({ root: root3, outDir: out3, io: capture() })).rejects.toThrow(/never overwritten/);
+    expect(existsSync(out3)).toBe(false);
+    expect(readFileSync(join(root3, HYBRID_PUB_FILE), "utf8")).toBe("committed\n");
   });
 
   it("refuses a folder inside the repository, inside any git working tree, or readable by others", async () => {

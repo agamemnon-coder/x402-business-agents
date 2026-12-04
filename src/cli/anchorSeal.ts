@@ -44,7 +44,7 @@ function recomputed(rec: unknown): SealSubject {
   return stated;
 }
 
-const Trust = z.strictObject({ "ed25519": z.string(), "ml-dsa-65": z.string().optional(), "slh-dsa-sha2-192s": z.string(), "falcon-512-round3": z.string().optional() });
+const Trust = z.strictObject({ "ed25519": z.string(), "ml-dsa-65": z.string().optional(), "ml-dsa-87": z.string().optional(), "slh-dsa-sha2-192s": z.string(), "falcon-512-round3": z.string().optional() });
 
 const isMain = process.argv[1]?.endsWith("anchorSeal.ts");
 if (isMain && cmd === "public") {

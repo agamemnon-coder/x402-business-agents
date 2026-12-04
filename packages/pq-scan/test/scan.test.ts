@@ -38,12 +38,14 @@ describe("a classical-only repository", () => {
     expect(a.report.languages).toEqual([{ language: "js", files: 2, support: "supported" }]);
   });
 
-  it("calls every public-key asset classical, with NIST IR 8547's dates (RSA-2048 deprecated from 2031)", () => {
+  // Policy v2 (4 Dec 2026): the final NIST IR 8547 deprecates every quantum-vulnerable algorithm from 2031, not only
+  // the 112-bit ones the initial public draft named.
+  it("calls every public-key asset classical, with NIST IR 8547's dates (all deprecated from 2031)", () => {
     expect(statuses(a)).toEqual({ "SHA-256": "not-affected", "AES-256-GCM": "not-affected", "ECDSA P-256": "classical", "ECDH P-256": "classical", RSA: "classical", CSPRNG: "not-affected" });
     const nist = Object.fromEntries(a.report.assets.filter((x) => x.nistIr8547).map((x) => [x.name, x.nistIr8547]));
     expect(nist).toEqual({
-      "ECDSA P-256": { deprecatedFrom: null, disallowedFrom: "2036-01-01", stage: "acceptable" },
-      "ECDH P-256": { deprecatedFrom: null, disallowedFrom: "2036-01-01", stage: "acceptable" },
+      "ECDSA P-256": { deprecatedFrom: "2031-01-01", disallowedFrom: "2036-01-01", stage: "acceptable" },
+      "ECDH P-256": { deprecatedFrom: "2031-01-01", disallowedFrom: "2036-01-01", stage: "acceptable" },
       RSA: { deprecatedFrom: "2031-01-01", disallowedFrom: "2036-01-01", stage: "acceptable" },
     });
     expect(a.report.findings.map((f) => [f.id, f.severity, f.proposal.action])).toEqual([
@@ -58,10 +60,11 @@ describe("a classical-only repository", () => {
     expect(formatReport(a.report)).toMatch(/^PQ readiness, 2026-12-04 .*\nScore 0\/100 \(grade F\); 6 asset\(s\): 0 post-quantum, 0 hybrid, 3 classical, 3 not affected/);
   });
 
-  it("past 2030 RSA-2048 is deprecated (high, 15 points off); past 2035 every classical asset is disallowed (critical)", () => {
+  it("past 2030 every classical asset is deprecated (high, 15 points off each); past 2035 disallowed (critical)", () => {
     const y2031 = analyse(join(FIX, "classical-repo"), { asOf: new Date("2031-06-01T00:00:00Z") });
-    expect(y2031.report.findings.find((f) => f.ref === "crypto/algorithm/rsa")).toMatchObject({ severity: "high", evidence: expect.arrayContaining([expect.stringMatching(/deprecated under NIST IR 8547 ipd \(12 Nov 2024\) since 2031/)]) });
-    expect(y2031.report.score.penalties).toEqual([{ ref: "crypto/algorithm/rsa", points: 15, why: "RSA is deprecated under NIST IR 8547" }]);
+    expect(y2031.report.findings.find((f) => f.ref === "crypto/algorithm/rsa")).toMatchObject({ severity: "high", evidence: expect.arrayContaining([expect.stringMatching(/deprecated under NIST IR 8547 \(final, 27 Oct 2026\) since 2031/)]) });
+    expect(y2031.report.findings.map((f) => f.severity)).toEqual(["high", "high", "high"]);
+    expect(y2031.report.score.penalties.map((p) => [p.ref, p.points])).toEqual([["crypto/algorithm/ecdsa-p256", 15], ["crypto/algorithm/ecdh-p256", 15], ["crypto/algorithm/rsa", 15]]);
     const y2036 = analyse(join(FIX, "classical-repo"), { asOf: new Date("2036-01-01T00:00:00Z") });
     expect(y2036.report.findings.map((f) => f.severity)).toEqual(["critical", "critical", "critical"]);
     expect(y2036.report.score.penalties.map((p) => p.points)).toEqual([30, 30, 30]);

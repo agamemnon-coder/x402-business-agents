@@ -1,0 +1,274 @@
+{
+  "what": "ML-DSA and SLH-DSA key generation, signing and verification times on one machine: @noble/post-quantum (pure JavaScript, what Purser runs) and OpenSSL through node:crypto (the second verifier). npm run pq:bench, scripts/pq-bench.ts.",
+  "caution": "One machine, one moment: NOT production numbers. A shared VM with other work running (see load_average_1m_at_start), JIT warm-up and GC move these by multiples; compare implementations within one record, not records across machines.",
+  "at": "2026-12-04T12:39:57.520Z",
+  "environment": {
+    "node": "22.23.5",
+    "openssl": "3.5.9",
+    "v8": "12.4.254.21-node.57",
+    "noble_post_quantum": "0.7.1",
+    "platform": "linux 6.18.44-fc-v1252",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memory_gib": 15.7,
+    "load_average_1m_at_start": 25.07
+  },
+  "message_bytes": 64,
+  "rows": [
+    {
+      "alg": "ML-DSA-44",
+      "impl": "noble",
+      "op": "keygen",
+      "stat": {
+        "n": 513,
+        "median_ms": 1.4719,
+        "p10_ms": 0.9041,
+        "p90_ms": 10.9842,
+        "ops_per_s": 679.4
+      }
+    },
+    {
+      "alg": "ML-DSA-44",
+      "impl": "noble",
+      "op": "sign",
+      "stat": {
+        "n": 200,
+        "median_ms": 12.4573,
+        "p10_ms": 2.7441,
+        "p90_ms": 30.8049,
+        "ops_per_s": 80.3
+      },
+      "note": "hedged (random rnd), as Purser's passkeys and the library default"
+    },
+    {
+      "alg": "ML-DSA-44",
+      "impl": "noble",
+      "op": "verify",
+      "stat": {
+        "n": 577,
+        "median_ms": 1.4064,
+        "p10_ms": 1.0198,
+        "p90_ms": 9.1737,
+        "ops_per_s": 711
+      }
+    },
+    {
+      "alg": "ML-DSA-44",
+      "impl": "openssl",
+      "op": "keygen",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-44",
+      "impl": "openssl",
+      "op": "sign",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-44",
+      "impl": "openssl",
+      "op": "verify",
+      "stat": {
+        "n": 6144,
+        "median_ms": 0.1114,
+        "p10_ms": 0.097,
+        "p90_ms": 0.1932,
+        "ops_per_s": 8977.1
+      },
+      "note": "key imported once as SPKI; noble's signature"
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "noble",
+      "op": "keygen",
+      "stat": {
+        "n": 451,
+        "median_ms": 2.1987,
+        "p10_ms": 1.6323,
+        "p90_ms": 9.9135,
+        "ops_per_s": 454.8
+      }
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "noble",
+      "op": "sign",
+      "stat": {
+        "n": 200,
+        "median_ms": 10.2764,
+        "p10_ms": 4.1047,
+        "p90_ms": 28.1844,
+        "ops_per_s": 97.3
+      },
+      "note": "hedged (random rnd), as Purser's passkeys and the library default"
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "noble",
+      "op": "verify",
+      "stat": {
+        "n": 477,
+        "median_ms": 2.8473,
+        "p10_ms": 1.6071,
+        "p90_ms": 8.2285,
+        "ops_per_s": 351.2
+      }
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "openssl",
+      "op": "keygen",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "openssl",
+      "op": "sign",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-65",
+      "impl": "openssl",
+      "op": "verify",
+      "stat": {
+        "n": 4718,
+        "median_ms": 0.2011,
+        "p10_ms": 0.1497,
+        "p90_ms": 0.3175,
+        "ops_per_s": 4972
+      },
+      "note": "key imported once as SPKI; noble's signature"
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "noble",
+      "op": "keygen",
+      "stat": {
+        "n": 302,
+        "median_ms": 5.8731,
+        "p10_ms": 2.6142,
+        "p90_ms": 12.277,
+        "ops_per_s": 170.3
+      }
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "noble",
+      "op": "sign",
+      "stat": {
+        "n": 200,
+        "median_ms": 16.2998,
+        "p10_ms": 7.124,
+        "p90_ms": 34.9333,
+        "ops_per_s": 61.4
+      },
+      "note": "hedged (random rnd), as Purser's passkeys and the library default"
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "noble",
+      "op": "verify",
+      "stat": {
+        "n": 252,
+        "median_ms": 7.061,
+        "p10_ms": 2.6265,
+        "p90_ms": 14.7158,
+        "ops_per_s": 141.6
+      }
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "openssl",
+      "op": "keygen",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "openssl",
+      "op": "sign",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "ML-DSA-87",
+      "impl": "openssl",
+      "op": "verify",
+      "stat": {
+        "n": 3230,
+        "median_ms": 0.2476,
+        "p10_ms": 0.2192,
+        "p90_ms": 0.3985,
+        "ops_per_s": 4039.5
+      },
+      "note": "key imported once as SPKI; noble's signature"
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "noble",
+      "op": "keygen",
+      "stat": {
+        "n": 5,
+        "median_ms": 925.4581,
+        "p10_ms": 721.6072,
+        "p90_ms": 1129.2986,
+        "ops_per_s": 1.1
+      }
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "noble",
+      "op": "sign",
+      "stat": {
+        "n": 5,
+        "median_ms": 9331.5091,
+        "p10_ms": 7674.7749,
+        "p90_ms": 9383.3739,
+        "ops_per_s": 0.1
+      },
+      "note": "hedged"
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "noble",
+      "op": "verify",
+      "stat": {
+        "n": 280,
+        "median_ms": 6.9674,
+        "p10_ms": 2.6572,
+        "p90_ms": 11.0952,
+        "ops_per_s": 143.5
+      }
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "openssl",
+      "op": "keygen",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "openssl",
+      "op": "sign",
+      "stat": null,
+      "note": "Node 22.23.5 (OpenSSL 3.5.9) cannot generate or sign this here: verify only"
+    },
+    {
+      "alg": "SLH-DSA-SHA2-192s",
+      "impl": "openssl",
+      "op": "verify",
+      "stat": {
+        "n": 1521,
+        "median_ms": 0.6043,
+        "p10_ms": 0.5716,
+        "p90_ms": 4.6432,
+        "ops_per_s": 1654.7
+      }
+    }
+  ]
+}

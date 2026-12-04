@@ -79,6 +79,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     ed25519: ["crypto/algorithm/ed25519"],
   },
   "anchor-seal-suite": {
+    "purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/fn-dsa-512"],
@@ -109,6 +110,11 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
   "pq-channel-suite": { "purser.pqchannel/x-wing-ratchet/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"] },
   "fhe-scheme": { "purser.fhe/bfv-n16384-q410-t65537/v1": ["crypto/algorithm/bfv-n16384-q410"] },
   "notary-link": { "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/aes-256-gcm"] },
+  // The ICC exchange's message-level encryption (pq-closeout): the service's RSA-OAEP JWE, inside hybrid TLS or not.
+  "icc-mle": {
+    "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1": ["crypto/algorithm/rsa-oaep", "crypto/protocol/tls-1.3-runner-outbound"],
+    "purser.icc-mle/rsa-oaep-jwe/v1": ["crypto/algorithm/rsa-oaep"],
+  },
   "artifact-signature": { "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"], "falcon-512-round3": ["crypto/algorithm/falcon-512-round3"] },
 };
 

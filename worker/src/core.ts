@@ -19,6 +19,7 @@ import type { AltaTxTarget } from "./altaTx.js";
 import { AWX_EVENTS_PATH, AwxEventFeed } from "./awxEvents.js";
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
+import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 
 export type SqlValue = string | number | null;
@@ -938,6 +939,13 @@ export class Relay {
     const sends: Promise<void>[] = [];
     for (const p of fresh.slice(0, 5)) {
       const payload = JSON.stringify(pushMessage(p));
+      // Web Push is ECDH P-256 (RFC 8291), classical: a push says that something waits and where, never its terms
+      // (src/lib/pushPayload.ts). The proposal's own amount and payee, whatever fields the runner synced, are checked
+      // against it; a payload that would carry one is not sent.
+      let t: Record<string, unknown> = {};
+      try { const c: unknown = typeof p.canonical === "string" ? JSON.parse(p.canonical) : null; if (c && typeof c === "object") t = c as Record<string, unknown>; } catch { /* no terms text: nothing of them to look for */ }
+      const own = ["amount", "total", "buy_amount", "vendor", "payee", "beneficiary_name", "iban", "iban_last4", "account"].map((k) => (typeof t[k] === "string" ? t[k] as string : null));
+      if (pushPayloadRefusal(payload, own)) continue;
       for (const sub of subs) {
         sends.push(push.send(sub, payload).then((status) => {
           if (status === 404 || status === 410) this.sql.exec("DELETE FROM push_subs WHERE endpoint = ?", sub.endpoint);

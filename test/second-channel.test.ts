@@ -11,7 +11,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
 import { loosens } from "../src/policy/loosens.js";
-import { confirmationChallenge, confirmSecondChannel, notifySecondDevices, openSecondChannel, registerSecondDevice, revokeSecondDevice, SECOND_CHANNEL_KEY, secondChannelNeeded, secondChannelRefusal, verifyNotice, type SignedNotice } from "../src/policy/secondChannel.js";
+import { confirmationChallenge, confirmSecondChannel, noticeRef, notifySecondDevices, signedNoticeByRef, openSecondChannel, registerSecondDevice, revokeSecondDevice, SECOND_CHANNEL_KEY, secondChannelNeeded, secondChannelRefusal, verifyNotice, type SignedNotice } from "../src/policy/secondChannel.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 
@@ -72,7 +72,14 @@ describe("(a) a second device", () => {
     const sent: { endpoint: string; payload: string }[] = [];
     const { challenge, sent: statuses } = await notifySecondDevices(db, id, { send: async (s, payload) => { sent.push({ endpoint: s.endpoint, payload }); return 201; }, seed: SEED, now: at(1) });
     expect(statuses).toEqual([201]);
-    const notice = JSON.parse(sent[0]!.payload) as SignedNotice;
+    // The push wakes the device and carries nothing of the terms (Web Push is ECDH P-256, classical); the device fetches
+    // the signed notice by the push's reference over Purser's own TLS.
+    const wake = JSON.parse(sent[0]!.payload) as { type: string; ref: string };
+    expect(Object.keys(wake).sort()).toEqual(["body", "ref", "title", "type"]);
+    const { ref: _ref, ...shown } = wake as Record<string, string>;
+    expect(JSON.stringify(shown)).not.toMatch(/6000|Bergtex|EUR|COBADEFF|3000/);
+    expect(wake.ref).toBe(noticeRef(challenge.nonce));
+    const notice: SignedNotice = signedNoticeByRef(db, wake.ref, SEED, at(1));
     expect(notice.notice).toMatchObject({ proposal_id: id, terms_sha256: sha, nonce: challenge.nonce, amount: "6000.00", currency: "EUR", payee: "Bergtex Textil GmbH", account_last4: "3000" });
     expect(verifyNotice(notice, ed25519.getPublicKey(SEED))).toBe(true);
     expect(verifyNotice({ ...notice, notice: { ...notice.notice, amount: "6.00" } }, ed25519.getPublicKey(SEED))).toBe(false);

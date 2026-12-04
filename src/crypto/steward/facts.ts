@@ -239,6 +239,8 @@ const TransparencyEntry = z.object({
   signer: z.object({ key_id: z.string(), algorithm: z.string() }),
   // The post-quantum co-signature beside the Rekor entry (src/transparency/pqCosign.ts), when the entry has one.
   pq_cosignature: z.object({ alg: z.literal("slh-dsa-sha2-192s") }).loose().optional(),
+  // The hybrid co-signature (src/transparency/hybridCosign.ts): Ed25519 + ML-DSA-87 (or -65), when the entry has one.
+  hybrid_cosignature: z.object({ sig_scheme: z.enum(["ed25519+ml-dsa-87", "ed25519+ml-dsa-65"]) }).loose().optional(),
 });
 
 /** The transparency key: its id, algorithm and the first entry it signed (docs/transparency/entries/). */
@@ -251,7 +253,11 @@ export function readTransparencyKeys(root: string): { keys: KeyFact[]; sources: 
     if (!p.success) continue;
     const id = shortId(p.data.signer.key_id);
     const seen = first.get(id);
-    const algorithm = p.data.pq_cosignature ? `${p.data.signer.algorithm} + SLH-DSA-SHA2-192s co-signature` : p.data.signer.algorithm;
+    const cosigned = [
+      ...(p.data.pq_cosignature ? ["SLH-DSA-SHA2-192s co-signature"] : []),
+      ...(p.data.hybrid_cosignature ? [`Ed25519 + ML-DSA-${p.data.hybrid_cosignature.sig_scheme.slice(-2)} co-signature`] : []),
+    ];
+    const algorithm = [p.data.signer.algorithm, ...cosigned].join(" + ");
     // The key counts as co-signed only when its first entry is: an earlier entry without one stays classical.
     if (!seen || p.data.published_at < seen.firstSeen) first.set(id, { kind: "transparency", keyId: id, algorithm, firstSeen: p.data.published_at, retired: false, source: rel(root, f) });
   }
