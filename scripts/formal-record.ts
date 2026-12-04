@@ -56,6 +56,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const lock = readFileSync(join(ROOT, "wasm/libcrux-ml-dsa/Cargo.lock"), "utf8");
   const ver = (name: string) => lock.match(new RegExp(`name = "${name}"\\nversion = "([^"]+)"\\nsource = "[^"]+"\\nchecksum = "([0-9a-f]+)"`));
   const record = {
+    date: [...runs.values()].map((r) => r.date ?? "").sort().at(-1) || null,
     what: "TLC runs of the approval and execution model (formal/PurserApproval.tla, formal/ApprovalGuard.tla, formal/ApprovalVectors.tla), written by scripts/formal-record.ts from TLC's logs. Explained in docs/evidence/formal-model.md.",
     tool: { tlc: tlc ?? (existsSync(RECORD) ? (JSON.parse(readFileSync(RECORD, "utf8")) as { tool: { tlc: string } }).tool.tlc : "unknown"), jar: "tla2tools.jar v1.7.4, SHA-256 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88 (pinned in scripts/formal.sh)" },
     runs: [...runs.values()].sort((a, b) => (a.config < b.config ? -1 : 1)),
