@@ -1,6 +1,7 @@
 // The runner's sync to Purser Cloud, authenticated post-quantum (cloud/src/syncChannel.ts; docs/security/
 // post-quantum.md, "Our own channels"). On its own with no imports, so what loosens the policy (src/policy/loosens.ts,
-// pure) reads it without the channel code.
+// pure) reads it without the channel code. It lives in src/config/, not src/policy/, so the cloud Worker reads the key
+// without reaching the engine's directories (test/cloud-engine-bundle.test.ts).
 //
 //   sync.pq_channel   "required": every sync request carries a hybrid Ed25519 + ML-DSA-65 proof by the runner key
 //                     pinned to its API key. Required for every company Purser Cloud creates from 4 Dec 2026; optional

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { MAX_SKEW_MS, REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../src/crypto/pqChannelAuth.js";
 import { loosens } from "../src/policy/loosens.js";
-import { SYNC_PQ_KEY } from "../src/policy/syncPqRule.js";
+import { SYNC_PQ_KEY } from "../src/config/syncPqRule.js";
 import { openDb } from "../src/db/open.js";
 import { stepUpHeaders, testCloud, type TestCloud } from "./support/cloud.js";
 

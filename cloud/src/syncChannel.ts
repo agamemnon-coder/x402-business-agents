@@ -16,13 +16,13 @@
 
 import { z } from "zod";
 import { ChannelRefusal, keySha256, MAX_SKEW_MS, REQUEST_HEADER, verifyRequest, type NonceStore, type PublicKeys } from "../../src/crypto/pqChannelAuth.js";
-import { SYNC_PQ_KEY } from "../../src/policy/syncPqRule.js";
+import { SYNC_PQ_KEY } from "../../src/config/syncPqRule.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 import type { Sql } from "./store.js";
 
 /** The routes the proof covers: the runner's push and the state it reads before pushing. */
 export const PQ_SYNC_ROUTES: ReadonlySet<string> = new Set(["POST /v1/sync", "GET /v1/sync/state"]);
-/** The setting's key in the policy's vocabulary (src/policy/syncPqRule.ts, read by src/policy/loosens.ts). */
+/** The setting's key in the policy's vocabulary (src/config/syncPqRule.ts, read by src/policy/loosens.ts). */
 export { SYNC_PQ_KEY };
 
 const b64u = (n: number) => z.string().length(Math.ceil((n * 4) / 3)).regex(/^[A-Za-z0-9_-]+$/);
