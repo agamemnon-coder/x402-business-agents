@@ -3,7 +3,7 @@
 // Milan chips with their VCEKs), then a generated AMD world (test/fakes/sevSnp.ts) for every refusal that needs a
 // validly signed report saying the wrong thing. No network.
 import { readFileSync } from "node:fs";
-import { generateKeyPairSync, X509Certificate } from "node:crypto";
+import { createHash, generateKeyPairSync, X509Certificate } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { certParts, DerError, parseDer } from "../src/attest/der.js";
 import { acceptNotaryCoSignature, notaryReportData, verifyNotaryAttestation, type NotaryAttestation, type NotaryPolicy, type TrustedNotaryKey } from "../src/attest/notary.js";
@@ -25,14 +25,12 @@ const goSev = { report: fx("go-sev-guest-milan-report.bin"), chain: { ark: milan
 describe("AMD's real certificates and reports (test/fixtures/sev-snp)", () => {
   it("the pinned ARKs are the ones AMD's KDS serves, and each ASK/ASVK is the ARK's", () => {
     expect(verifySnpReport(virtee.report, virtee.chain, { product: "Milan", now: NOW }).endorsement).toBe("vcek");
-    const spki = (pem: string) => new X509Certificate(pem).publicKey.export({ type: "spki", format: "der" });
-    const sha = async (b: Uint8Array) => Buffer.from(await crypto.subtle.digest("SHA-256", b)).toString("hex");
-    return Promise.all([sha(spki(milanArk!)), sha(spki(genoaArk!)), sha(spki(pems("milan-asvk-ark.pem")[1]!))]).then(([m, g, v]) => {
-      expect(m).toBe(AMD_ARK_SPKI_SHA256.Milan);
-      expect(g).toBe(AMD_ARK_SPKI_SHA256.Genoa);
-      expect(v).toBe(AMD_ARK_SPKI_SHA256.Milan);
-      expect(new X509Certificate(genoaAsk!).verify(new X509Certificate(genoaArk!).publicKey)).toBe(true);
-    });
+    const spkiSha = (pem: string) => createHash("sha256").update(new X509Certificate(pem).publicKey.export({ type: "spki", format: "der" })).digest("hex");
+    expect(spkiSha(milanArk!)).toBe(AMD_ARK_SPKI_SHA256.Milan);
+    expect(spkiSha(genoaArk!)).toBe(AMD_ARK_SPKI_SHA256.Genoa);
+    expect(spkiSha(pems("milan-asvk-ark.pem")[1]!)).toBe(AMD_ARK_SPKI_SHA256.Milan);
+    expect(new X509Certificate(genoaAsk!).verify(new X509Certificate(genoaArk!).publicKey)).toBe(true);
+    expect(new X509Certificate(pems("milan-asvk-ark.pem")[0]!).verify(new X509Certificate(milanArk!).publicKey)).toBe(true);
   });
 
   it("verifies a real Milan report end to end: ARK -> ASK -> VCEK (hwID = CHIP_ID, SPLs = REPORTED_TCB), then ECDSA P-384", () => {

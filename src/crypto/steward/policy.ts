@@ -73,6 +73,10 @@ export const ALGORITHM_RULES: Readonly<Record<string, AlgorithmRule>> = {
   rsa: { target: "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move", owner: "partner" },
   rsa_oaep: { target: "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it", owner: "partner" },
   ecdsa_secp256k1: { target: "the chain's own post-quantum signature scheme, when the EVM chain has one", owner: "chain" },
+  // The confidential notary's attestation (src/attest/; docs/security/confidential-notary.md): AMD's chain, checked at
+  // the time a notary key is accepted, so what matters is a forgery then, not later.
+  ecdsa_p384: { target: "a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one", owner: "platform" },
+  rsassa_pss_4096_sha384: { target: "a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one", owner: "platform" },
   frost_ed25519_sha512: {
     target: "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)", owner: "purser", hybridWith: "ml_dsa_65",
     notCovered: "the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)",

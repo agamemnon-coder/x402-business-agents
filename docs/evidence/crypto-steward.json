@@ -19,7 +19,7 @@
     "critical": 0,
     "high": 0,
     "medium": 3,
-    "low": 6,
+    "low": 8,
     "info": 3
   },
   "findings": [
@@ -123,6 +123,26 @@
       }
     },
     {
+      "id": "classical-asset:crypto/algorithm/ecdsa-p384",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA P-384",
+      "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 1 file(s)",
+        "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA P-384 is fixed by a platform's standard: track it until AMD's SEV-SNP firmware offers one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
       "id": "classical-asset:crypto/algorithm/ecdsa-secp256k1",
       "kind": "classical-asset",
       "severity": "low",
@@ -191,7 +211,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 9 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 10 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -199,6 +219,26 @@
         "summary": "RSA is fixed by an outside party's format: track it until the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
         "steps": [
           "Watch for the partner's post-quantum option (ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsassa-pss-4096-sha384",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "RSASSA-PSS (RSA-4096, SHA-384)",
+      "title": "Classical-only asset RSASSA-PSS (RSA-4096, SHA-384); target a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSASSA-PSS (RSA-4096, SHA-384) (crypto/algorithm/rsassa-pss-4096-sha384), signature, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "RSASSA-PSS (RSA-4096, SHA-384) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSASSA-PSS (RSA-4096, SHA-384) is fixed by a platform's standard: track it until AMD's KDS publishes one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one)",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
         ]

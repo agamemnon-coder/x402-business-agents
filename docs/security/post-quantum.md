@@ -576,6 +576,9 @@ severity, its evidence and a proposed action, and the same facts on the same day
 evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
 ECDSA P-256 alone on records meant to last; four partner hosts whose key exchange was never measured.
+Since 4 December it also lists, as low and owned by the platform (AMD), the classical chain the confidential notary's
+verifier checks: RSASSA-PSS RSA-4096 (AMD's ARK and ASK) and ECDSA P-384 (the attestation report), until AMD publishes a
+post-quantum endorsement chain ([confidential-notary.md](confidential-notary.md)).
 
 **The agent (optional).** `npm run crypto-steward -- --brief` asks Claude Opus 5.5 (`claude-opus-5-5`, on the
 evaluated list, through the same agent loop as every agent) for a short briefing in plain words. It receives the
