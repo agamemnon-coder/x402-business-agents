@@ -20,9 +20,10 @@
 
 import {
   constants, createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, privateDecrypt, publicEncrypt,
-  randomBytes, sign, X509Certificate, type KeyObject,
+  sign, X509Certificate, type KeyObject,
 } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, openSync, readSync, constants as fsConstants } from "node:fs";
+import { secureRandomBytes } from "../crypto/random.js";
 
 export type IccAuthScheme = "jwt-p12" | "jwt-shared-secret" | "http-signature";
 export type IccDigestForm = "raw" | "hex";
@@ -176,7 +177,8 @@ export interface MleRequestKey {
 /** A request's JSON as a compact JWE: RSA-OAEP for the content key, A256GCM for the message, as the Java sample does. */
 export function encryptRequest(json: string, key: MleRequestKey): string {
   const header = b64url(JSON.stringify({ alg: "RSA-OAEP", enc: "A256GCM", cty: "JWT", kid: key.keyId }));
-  const contentKey = randomBytes(32), iv = randomBytes(12);
+  // Buffers over the random bytes themselves (no copy), so the fill(0) below wipes the key.
+  const contentKey = Buffer.from(secureRandomBytes(32).buffer), iv = Buffer.from(secureRandomBytes(12).buffer);
   try {
     const wrapped = publicEncrypt({ key: key.publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha1" }, contentKey);
     const cipher = createCipheriv("aes-256-gcm", contentKey, iv, { authTagLength: 16 });

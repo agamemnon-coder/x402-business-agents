@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f0036661-828c-59e1-9c40-44aa2a902cd5",
+  "serialNumber": "urn:uuid:2feb3e9f-b71a-5b91-876b-a0ad224ea04e",
   "version": 1,
   "metadata": {
     "component": {
@@ -1431,7 +1431,16 @@
             "location": "src/cli/reliability.ts"
           },
           {
+            "location": "src/crypto/random.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
+          },
+          {
+            "location": "src/e2e/governanceLive.ts"
+          },
+          {
+            "location": "src/e2e/stopDrill.ts"
           },
           {
             "location": "src/eidas/tsa.ts"
@@ -1624,15 +1633,15 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it. (Level 0 here means no level claimed.)"
+          "value": "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it, so a quantum RNG would add nothing. (Level 0 here means no level claimed.)"
         },
         {
           "name": "purser:used-for",
-          "value": "nonces, IVs, challenges, ids, secrets"
+          "value": "nonces, IVs, challenges, ids, secrets; WebAuthn challenges, session tokens, API keys, AES-GCM IVs and signed-request nonces through src/crypto/random.ts (self-tested on first use; test/randomness.test.ts holds the call sites to it and keeps Math.random out of them)"
         },
         {
           "name": "purser:implementation",
-          "value": "node:crypto and WebCrypto"
+          "value": "WebCrypto crypto.getRandomValues (src/crypto/random.ts) and node:crypto"
         }
       ]
     },
