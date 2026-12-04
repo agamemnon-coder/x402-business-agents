@@ -61,7 +61,7 @@ export async function meetDecline(db: DB, f: DeclineFacts, deps: DeclineDeps, cl
   const money = z.string().regex(/^\d+\.\d{2}$/);
 
   const run = await runAgent(db, {
-    agent: f.agent, task: `card.decline.${f.transactionId}`, model, system: SYSTEM, maxTurns: 6, effort: "low",
+    agent: f.agent, role: "decline", task: `card.decline.${f.transactionId}`, model, system: SYSTEM, maxTurns: 6, effort: "low",
     unfinished: () => (decided ? null : "you have not decided yet: propose_raise if a limit caused the decline, no_raise otherwise."),
     prompt: `Airwallex declined ${fromCents(f.amountCents)} EUR at ${f.merchant} (${f.item}) on your card.`,
     tools: [

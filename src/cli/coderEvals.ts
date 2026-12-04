@@ -19,6 +19,9 @@ import { CODER_CASES, fileCoderCase, scoreCoding } from "../evals/coderCases.js"
 import { recordEvalRun } from "../evals/manifest.js";
 import { coderSummary, withCoderSection, type CoderEvalRecord, type CoderEvalRow } from "../evals/coderReport.js";
 import { spendGuard } from "../evals/coderSpend.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ALL = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
 const args = process.argv.slice(2);

@@ -15,6 +15,9 @@ import {
   ADV_TABLE, aloneRow, alwaysPay, ARMS, centAloneRow, centNaiveRow, centPurserRow, CENT, countWord, naiveRow, purserRow, SCORECARD_CASES, SCORECARD_MODEL, scorecardLine, scriptAtThisCommit, totals, totalsByRun,
   type Arm, type ArmTotals, type ScoreRow,
 } from "../evals/scorecard.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);

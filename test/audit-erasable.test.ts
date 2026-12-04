@@ -140,13 +140,13 @@ describe("erasable text beside the audit chain", () => {
 describe("the agent loop seals what Claude said", () => {
   type Reply = { content: { type: "text"; text: string }[]; stop_reason: string };
   const client = (reply: Reply) => ({
-    beta: { messages: { create: async () => ({ ...reply, model: "claude-haiku-5-5", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) } },
+    beta: { messages: { create: async () => ({ ...reply, model: "claude-sonnet-5-5", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) } },
   }) as unknown as Anthropic;
   const tool: AgentTool<z.ZodType> = { name: "noop", description: "Does nothing.", input: z.strictObject({}), run: async () => ({ text: "" }) };
 
   it("writes agent.run's `said` off the chain; the trace still reads it; erased, it reads [erased]", async () => {
     const db = openDb(":memory:");
-    const r = await runAgent(db, { agent: "support", task: "t", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [tool] }, client({ content: [{ type: "text", text: `Refunded ${NAME}.` }], stop_reason: "end_turn" }));
+    const r = await runAgent(db, { agent: "support", task: "t", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [tool] }, client({ content: [{ type: "text", text: `Refunded ${NAME}.` }], stop_reason: "end_turn" })); // the Support agent's evaluated model (ROLE_MODELS)
     expect(r.text).toBe(`Refunded ${NAME}.`);
     expect(everything(db)).not.toContain(NAME);
     const run = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = 'agent.run'").get() as { seq: number; payload_json: string };
@@ -160,7 +160,7 @@ describe("the agent loop seals what Claude said", () => {
   it("writes the run's prompt off the chain too (the support agent's names the customer); its hash stays on it (should-fix 5)", async () => {
     const db = openDb(":memory:");
     const prompt = `A dispute from ${NAME} <marit@example.test> about order 7.`;
-    await runAgent(db, { agent: "support", task: "t", model: "claude-haiku-5-5", system: "s", prompt, tools: [tool] }, client({ content: [{ type: "text", text: "Looked at it." }], stop_reason: "end_turn" }));
+    await runAgent(db, { agent: "support", task: "t", model: "claude-sonnet-5-5", system: "s", prompt, tools: [tool] }, client({ content: [{ type: "text", text: "Looked at it." }], stop_reason: "end_turn" }));
     expect(everything(db)).not.toContain(NAME);
     expect(everything(db)).not.toContain("marit@example.test");
     const p = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json) as { replay_prompt: { erasable: string }; request: { prompt_sha256: string } };

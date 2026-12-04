@@ -12,19 +12,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { EVALUATED_MODELS } from "../src/claude/models.js";
-
-/** The models that may be named: Claude Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 and Fable 5, plus the evaluated list. */
-const CURRENT_MODELS: ReadonlySet<string> = new Set([
-  "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
-  ...EVALUATED_MODELS,
-]);
-/** Security review and red-team work: at least Claude Opus 5.5 or Sonnet 5.5, Opus 5 or Fable 5; never a small model. */
-const REVIEW_MODELS: ReadonlySet<string> = new Set(["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2"]);
-
-/** What looks like a Claude model id: claude-<digit>…, claude-v<digit>…, claude-instant…, or a family and a version. */
-const MODEL_ID = /\bclaude-(?:\d[a-z0-9.-]*|v\d[a-z0-9.-]*|instant\b[a-z0-9.-]*|(?:opus|sonnet|haiku|fable|mythos)-\d[a-z0-9.-]*)/gi;
-const modelIds = (text: string): string[] => [...text.matchAll(MODEL_ID)].map((m) => m[0].replace(/[.-]+$/, "").toLowerCase());
+// The lists and the matcher are src/claude/models.ts's (4 Dec 2026, AI-threat hardening): the one source of truth this
+// guard reads and modelRefused() holds every request to at runtime, before it is sent.
+import { CURRENT_MODELS, EVALUATED_MODELS, modelIds, REVIEW_MODELS } from "../src/claude/models.js";
 
 const ROOTS = [".github/workflows", "src", "cloud/src"];
 const BINARY = /\.(png|webp|jpe?g|gif|ico|woff2?|ttf|otf|pdf|wasm|mp4|mp3|zip|gz)$/i;

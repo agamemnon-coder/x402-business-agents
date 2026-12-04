@@ -51,7 +51,7 @@ export async function proposeSchedule(db: DB, deps: ScheduleDeps = {}): Promise<
   if (c.payables.length > 0) {
     const tools = scheduleTools.map((t): AgentTool<z.ZodType> => ({ name: t.name, description: t.description, input: scheduleInputs[t.name], run: async (input) => answerScheduleTool(c, state, { name: t.name, input }) }));
     run = await runAgent(db, {
-      agent: "treasury", task, model: deps.model ?? MODELS.act, system: SCHEDULE_SYSTEM, prompt: schedulePrompt(c), tools,
+      agent: "treasury", role: "schedule", task, model: deps.model ?? MODELS.act, system: SCHEDULE_SYSTEM, prompt: schedulePrompt(c), tools,
       maxTurns: SCHEDULE_MAX_TURNS, effort: SCHEDULE_EFFORT, maxTokens: SCHEDULE_MAX_TOKENS, runCapMicros: SCHEDULE_RUN_CAP_MICROS, timeoutMs: SCHEDULE_TIMEOUT_MS,
       unfinished: () => (state.schedule || state.tries >= 3 ? null : SCHEDULE_UNFINISHED), ...(deps.retryDelayMs === undefined ? {} : { retryDelayMs: deps.retryDelayMs }),
     }, deps.client === undefined ? claudeClient() : deps.client);

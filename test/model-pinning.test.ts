@@ -25,6 +25,8 @@ function agentClient(served: (asked: string) => string, script: { content: unkno
   return { client, sent };
 }
 
+// 4 Dec 2026: each agent runs on its role's evaluated model (ROLE_MODELS) and calls only its own tools (default deny):
+// "propose" is the Controller's tool and Sonnet its model; "claude" (no role) may run on every evaluated model.
 const pay: AgentTool<z.ZodObject<{ amount: z.ZodNumber }>> & { ran: number } = {
   ran: 0, name: "propose", description: "Proposes a payment.", input: z.strictObject({ amount: z.number() }),
   async run() { pay.ran++; return { text: "proposed", final: true }; },
@@ -35,7 +37,7 @@ describe("the agent loop pins its model", () => {
     for (const model of EVALUATED_MODELS) {
       const db = openDb(":memory:");
       const { client, sent } = agentClient((m) => m, [{ content: [{ type: "text", text: "Nothing to do." }], stop_reason: "end_turn" }]);
-      await runAgent(db, { agent: "checker", task: "t", model, system: "s", prompt: "p", tools: [] }, client);
+      await runAgent(db, { agent: "claude", task: "t", model, system: "s", prompt: "p", tools: [] }, client);
       expect(sent[0]).not.toHaveProperty("fallbacks");
       expect(sent[0]).not.toHaveProperty("betas");
       expect(sent[0]!.model).toBe(model);
@@ -46,12 +48,12 @@ describe("the agent loop pins its model", () => {
     const db = openDb(":memory:");
     pay.ran = 0;
     const { client } = agentClient(() => "claude-opus-4-8", [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
-    const run = await runAgent(db, { agent: "checker", task: "ap.check.1", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    const run = await runAgent(db, { agent: "controller", task: "ap.check.1", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
     expect(pay.ran).toBe(0);
     expect(run.status).toBe("unavailable");
     expect(run.note).toMatch(/model unexpected: claude-opus-4-8 answered, claude-sonnet-5-5 was asked/);
     const [row] = rows(db, "claude.model_unexpected");
-    expect(row).toMatchObject({ agent: "checker", asked: "claude-sonnet-5-5", served: "claude-opus-4-8", path: "agent" });
+    expect(row).toMatchObject({ agent: "controller", asked: "claude-sonnet-5-5", served: "claude-opus-4-8", path: "agent" });
     // Priced at the dearest known model, never 0: claude-opus-4-8 has no price in the table.
     expect(rows(db, "agent.run")[0]!.cost_usd_micros).toBeGreaterThan(0);
   });
@@ -59,10 +61,12 @@ describe("the agent loop pins its model", () => {
   it("does not use an answer from an unevaluated model even when that model was the one asked for", async () => {
     const db = openDb(":memory:");
     pay.ran = 0;
-    const { client } = agentClient((m) => m, [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
+    const { client, sent } = agentClient((m) => m, [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
     const run = await runAgent(db, { agent: "checker", task: "t", model: "claude-opus-4-8", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
     expect(pay.ran).toBe(0);
-    expect(run.note).toMatch(/claude-opus-4-8 is not an evaluated model/);
+    // 4 Dec 2026 (AI-threat hardening): it is not even asked now; the request is refused before it is sent.
+    expect(sent).toHaveLength(0);
+    expect(run.note).toMatch(/model refused before the call: claude-opus-4-8 is not a current Claude model/);
   });
 
   it("does not use an answer from another evaluated model either: Haiku asked, Opus answers, code's fallback decides (should-fix 4)", async () => {
@@ -80,7 +84,7 @@ describe("the agent loop pins its model", () => {
     const db = openDb(":memory:");
     pay.ran = 0;
     const { client } = agentClient((m) => `${m}-20261001`, [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
-    const run = await runAgent(db, { agent: "checker", task: "t", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    const run = await runAgent(db, { agent: "controller", task: "t", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
     expect(pay.ran).toBe(1);
     expect(run.status).toBe("done");
     expect(rows(db, "claude.model_unexpected")).toEqual([]);
@@ -90,7 +94,7 @@ describe("the agent loop pins its model", () => {
     const db = openDb(":memory:");
     pay.ran = 0;
     const { client } = agentClient((m) => m, [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
-    const run = await runAgent(db, { agent: "checker", task: "t", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    const run = await runAgent(db, { agent: "controller", task: "t", model: "claude-sonnet-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
     expect(pay.ran).toBe(1);
     expect(run.status).toBe("done");
     expect(rows(db, "claude.model_unexpected")).toEqual([]);
@@ -156,11 +160,14 @@ describe("the reader pins its model", () => {
     expect(rows(db, "claude.model_unexpected")).toEqual([]);
   });
 
-  it("lets a benchmark name the models it evaluates", async () => {
+  it("lets a benchmark name the models it evaluates, among the current ones (4 Dec 2026: never a retired one)", async () => {
     const db = openDb(":memory:");
-    const { c } = readerClient("claude-opus-4-8");
-    const r = new ClaudeReader(db, c, Date.now, { act: "claude-opus-4-8" }, { evaluatedModels: ["claude-opus-4-8"] });
+    const { c } = readerClient("claude-fable-5");
+    const r = new ClaudeReader(db, c, Date.now, { act: "claude-fable-5" }, { evaluatedModels: ["claude-fable-5"] });
     expect((await ask(r, "act")).source).toBe("claude");
+    const old = readerClient("claude-opus-4-8");
+    const refused = await ask(new ClaudeReader(db, old.c, Date.now, { act: "claude-opus-4-8" }, { evaluatedModels: ["claude-opus-4-8"] }), "act");
+    expect([refused.source, old.sent.length]).toEqual(["fallback", 0]);
   });
 });
 
