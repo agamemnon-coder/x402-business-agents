@@ -54,6 +54,43 @@ export function notarize(d: NotaryDeps, body: unknown): NotarizeResult {
   if (!parsed.success) return refuse(400, "bad_request", issues(parsed.error));
   const req = parsed.data;
   const now = d.now();
+  const c = paymentChecks(d, req, now);
+  if (!c.ok) return c;
+  const { enrolled, sha, rid, tier, me } = c;
+  const e = enrolled.enrolment;
+  if (!tier) return refuse(403, "below_tiers", `${c.currency} ${c.amount} is at or below the lowest notary tier (${e.policy.currency} ${e.quorum.tiers[0]!.above}): no notary co-signs it`);
+  if (!tier.from.includes(me.name)) return refuse(403, "not_for_this_tier", `${me.name} is not one of the notaries that count above ${e.policy.currency} ${tier.above} (${tier.from.join(", ")})`);
+
+  // 5. Every passkey leg, against the notary's own pinned keys.
+  const signed = approvedBy(e, sha, req.assertions);
+  if (!signed.ok) return refuse(403, "not_approved", signed.reason);
+
+  // 6. Never twice.
+  const before = d.store.given(req.company, sha, rid);
+  if (before.byTerms || before.byRequest) {
+    const same = before.byTerms && before.byTerms === before.byRequest && before.byTerms.company === req.company;
+    if (same) return { ok: true, cosignature: before.byTerms!.cosignature, again: true, company: req.company };
+    return refuse(409, "replay", before.byTerms ? "these terms were already notarized under another request id: the notary co-signs one payout per terms" : "this request id was already notarized for other terms");
+  }
+  const cs = cosign(d.keys, sha, enrolled.terms_sha256, rid, now.toISOString());
+  d.store.recordNotarized(req.company, cs);
+  return { ok: true, cosignature: cs, again: false, company: req.company };
+}
+
+/** What checks 1 to 4 leave the notary knowing about a payment: its enrolment, its fields, its tier (null: below them) and itself. */
+export interface PaymentFacts {
+  ok: true;
+  enrolled: NonNullable<ReturnType<NotaryStore["active"]>>;
+  sha: string; rid: string; amount: string; currency: string; payee: string; expires: string; amountCents: bigint;
+  tier: ReturnType<typeof tierFor>; me: { name: string };
+}
+
+/**
+ * Checks 1 to 4 above, from what the notary holds: the enrolment in force, the canonical terms and their recomputed hash,
+ * a payment kind it reads, the signed request id, the window, the policy snapshot, and that this notary is in the
+ * company's quorum. The bank-key release (./bankKey.ts) runs exactly these before it decides anything else.
+ */
+export function paymentChecks(d: NotaryDeps, req: { company: string; terms: string; terms_sha256: string; request_id: string }, now: Date): PaymentFacts | Refusal {
   const enrolled = d.store.active(req.company, now);
   if (!enrolled) return refuse(403, "not_enrolled", "this company has no enrolment in force with the notary");
   const e = enrolled.enrolment;
@@ -80,27 +117,10 @@ export function notarize(d: NotaryDeps, body: unknown): NotarizeResult {
   try { amountCents = cents(amount); } catch { return refuse(403, "malformed_terms", "the amount is not a two-decimal string"); }
   if (amountCents > cents(e.policy.max_amount)) return refuse(403, "policy_amount", `${currency} ${amount} is above the ${e.policy.currency} ${e.policy.max_amount} the policy allows for one payment`);
   if (!e.policy.payees.includes(payee)) return refuse(403, "policy_payee", `the payee is not on the allow-list the CFO enrolled (payees_sha256 ${e.policy.payees_sha256.slice(0, 16)}…)`);
-  // The quorum: this notary is one of the company's, and counts for the tier this amount falls in.
+  // The quorum: this notary is one of the company's; the tier this amount falls in (null: at or below the lowest).
   const me = e.quorum.notaries.find((n) => n.key_id === d.keys.keyId);
   if (!me) return refuse(403, "not_in_quorum", `this notary (key ${d.keys.keyId}) is not pinned in the company's notary policy`);
-  const tier = tierFor(e, amountCents);
-  if (!tier) return refuse(403, "below_tiers", `${currency} ${amount} is at or below the lowest notary tier (${e.policy.currency} ${e.quorum.tiers[0]!.above}): no notary co-signs it`);
-  if (!tier.from.includes(me.name)) return refuse(403, "not_for_this_tier", `${me.name} is not one of the notaries that count above ${e.policy.currency} ${tier.above} (${tier.from.join(", ")})`);
-
-  // 5. Every passkey leg, against the notary's own pinned keys.
-  const signed = approvedBy(e, sha, req.assertions);
-  if (!signed.ok) return refuse(403, "not_approved", signed.reason);
-
-  // 6. Never twice.
-  const before = d.store.given(req.company, sha, rid);
-  if (before.byTerms || before.byRequest) {
-    const same = before.byTerms && before.byTerms === before.byRequest && before.byTerms.company === req.company;
-    if (same) return { ok: true, cosignature: before.byTerms!.cosignature, again: true, company: req.company };
-    return refuse(409, "replay", before.byTerms ? "these terms were already notarized under another request id: the notary co-signs one payout per terms" : "this request id was already notarized for other terms");
-  }
-  const c = cosign(d.keys, sha, enrolled.terms_sha256, rid, now.toISOString());
-  d.store.recordNotarized(req.company, c);
-  return { ok: true, cosignature: c, again: false, company: req.company };
+  return { ok: true, enrolled, sha, rid, amount, currency, payee, expires, amountCents, tier: tierFor(e, amountCents), me };
 }
 
 export type EnrolResult = { ok: true; company: string; version: string; terms_sha256: string; active_from: string; receipt: PolicyReceipt } | Refusal;

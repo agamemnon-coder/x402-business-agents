@@ -31,6 +31,8 @@ const transports = new WeakMap<DB, NotaryTransport>();
 export function useNotaryTransport(db: DB, t: NotaryTransport): void {
   transports.set(db, t);
 }
+/** The transport this ledger's notary calls go through: the one set for it, else HTTPS (the bank-key release uses it too). */
+export const notaryTransportOf = (db: DB): NotaryTransport => transports.get(db) ?? fetchTransport();
 
 const answerSchema = z.union([
   z.object({
