@@ -458,6 +458,10 @@ drafts (draft-prabel-jose-pq-composite-sigs).
   Cloud Worker master secrets ([key-custody.md](key-custody.md): FROST threshold signing for the Ed25519 key, offline, and
   a KMS or an HSM for ML-DSA-65, since no threshold ML-DSA is standardized). Not done yet: online threshold signing and
   multi-party computation, so the key is still whole where it is used.
+- **What Purser hands out or backs up** (audit packs, evidence archives, exports, the runner's ledger backups) is
+  sealed with RFC 9180 HPKE and X-Wing (ML-KEM-768 + X25519) to its recipient, or with the owner's 256-bit key, since 4
+  December 2026 ([pq-encryption.md](pq-encryption.md)); a two-family mode (X-Wing and HQC) for 10-year archives is
+  designed and disabled until an HQC implementation can be trusted.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
   runner offers it first to every partner (all seven partner hosts accepted it on 4 Dec 2026), so traffic
   recorded today cannot be opened by breaking X25519 later.

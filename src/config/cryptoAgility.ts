@@ -17,3 +17,19 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = [
   "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1",
   "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1",
 ];
+
+// Post-quantum encryption (src/crypto/pqenc/; docs/security/pq-encryption.md): the one list of suites a sealed export,
+// archive or ledger backup may be sealed or opened under. Self-contained: nothing above reads it. Same rules as the
+// seal list: a suite not listed here is refused when an envelope is opened (`suite_disabled`, fail closed) and is never
+// sealed, and the list can only narrow what src/crypto/pqenc/suites.ts knows and can run.
+//   purser.pqenc/x-wing-aes256gcm/v1            RFC 9180 HPKE with X-Wing (ML-KEM-768 + X25519): stands while lattices OR X25519 hold
+//   purser.pqenc/local-aes256gcm/v1             a 256-bit key the owner holds (env or a TPM-sealed file): symmetric only
+// Known but NOT listed (disabled): purser.pqenc/x-wing+hqc-256-aes256gcm/v1, the two-family archive suite (X-Wing AND
+// HQC-256, code-based), because no HQC implementation for JavaScript can be trusted yet (src/crypto/pqenc/kems.ts,
+// UNAVAILABLE). Were ML-KEM to fall, remove the first line; X25519 alone would not keep a recorded archive secret.
+
+/** The suites a sealed envelope may be made or opened under, in order of preference. */
+export const PQ_ENCRYPTION_ALLOWED_SUITES: readonly string[] = [
+  "purser.pqenc/x-wing-aes256gcm/v1",
+  "purser.pqenc/local-aes256gcm/v1",
+];

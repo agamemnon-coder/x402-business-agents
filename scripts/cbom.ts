@@ -18,7 +18,7 @@ export const SCAN_ROOTS = ["src", "cloud/src", "worker/src", "notary/src"] as co
 const root = resolve(import.meta.dirname, "..");
 
 type Primitive = "drbg" | "mac" | "signature" | "hash" | "kdf" | "key-agree" | "kem" | "ae" | "block-cipher" | "pke" | "other";
-type Fn = "generate" | "keygen" | "encrypt" | "decrypt" | "digest" | "tag" | "keyderive" | "sign" | "verify" | "other";
+type Fn = "generate" | "keygen" | "encrypt" | "decrypt" | "digest" | "tag" | "keyderive" | "sign" | "verify" | "encapsulate" | "decapsulate" | "other";
 
 interface Asset {
   name: string;
@@ -106,8 +106,8 @@ export const ASSETS: Asset[] = [
   {
     name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
     algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
-    uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/),
-    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)",
+    uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/, /\bhkdfExpand\(/),
+    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner",
     quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
     implementation: "node:crypto and WebCrypto",
   },
@@ -115,7 +115,7 @@ export const ASSETS: Asset[] = [
     name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
     algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
-    usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys",
+    usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002)",
     quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
     implementation: "node:crypto and WebCrypto",
   },
@@ -166,6 +166,22 @@ export const ASSETS: Asset[] = [
     usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+  },
+  {
+    name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
+    uses: has(/@noble\/post-quantum\/hybrid\.js/),
+    usedFor: "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/)",
+    quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family (HQC-256) for 10-year archives is designed and disabled: no implementation Purser trusts yet (docs/security/pq-encryption.md).",
+    implementation: "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)",
+  },
+  {
+    name: "HQC-256", ref: "crypto/algorithm/hqc-256",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/@noble\/post-quantum\/hqc\.js/, /\bhqc256\b/),
+    usedFor: "nothing yet: the second family of the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose slot, combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts)",
+    quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Disabled here: no JavaScript implementation Purser can trust (src/crypto/pqenc/kems.ts, UNAVAILABLE).",
+    implementation: "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)",
   },
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",

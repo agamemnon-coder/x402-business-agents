@@ -151,11 +151,11 @@
     }
   ],
   "pq_coverage": {
-    "percent": 62,
-    "pq": 4,
+    "percent": 67,
+    "pq": 6,
     "hybrid": 4,
     "classical": 5,
-    "counted": 13,
+    "counted": 15,
     "symmetric": 14,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
@@ -241,6 +241,16 @@
         "class": "pq"
       },
       {
+        "ref": "crypto/algorithm/x-wing",
+        "name": "X-Wing (ML-KEM-768 + X25519)",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/hqc-256",
+        "name": "HQC-256",
+        "class": "pq"
+      },
+      {
         "ref": "crypto/algorithm/ecdsa-p256",
         "name": "ECDSA P-256",
         "class": "classical"
@@ -308,10 +318,10 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v1 (2026-12-04)",
-        "cbom_assets": 27,
-        "pq_coverage_percent": 62,
-        "pq_or_hybrid": 8,
-        "public_key_assets": 13,
+        "cbom_assets": 29,
+        "pq_coverage_percent": 67,
+        "pq_or_hybrid": 10,
+        "public_key_assets": 15,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,

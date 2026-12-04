@@ -168,6 +168,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_CLOUD_KEY` | The runner's sync key to Purser Cloud (scope sync) | runner environment | company owner | 90 days (expires) |
 | `PURSER_ADMIN_TOKEN` | A platform admin key for the load script against purser-try | owner's environment, per run | its holder | 30 days |
 | `PURSER_PLATFORM_PUBLIC_KEY` | Public: checks Purser Cloud's Ed25519 account bindings | runner environment | maintainer | with the platform binding key |
+| `PURSER_LEDGER_KEY_FILE` | Names the file holding the owner's 256-bit key that seals and opens the runner's ledger backups (`npm run ledger-backup`, [pq-encryption.md](pq-encryption.md)); 32 random bytes from `npm run ledger-backup -- keygen`, mode 0600, outside any repository; on a server a systemd credential sealed to the TPM (`systemd-creds encrypt --with-key=tpm2`) | a file on the runner's machine, or `$CREDENTIALS_DIRECTORY` | company owner | 1 year, or at once on suspicion: new backups under the new key; keep the old key (offline) as long as backups sealed with it are kept |
+| `PURSER_LEDGER_KEY` | The same key given inline (64 hex or 43 base64url characters), when no file can be used; less good, as an environment is seen further than a file | runner environment | company owner | as `PURSER_LEDGER_KEY_FILE` |
 | `KIT11_RELAY_TOKEN` | The relay bearer as set by hand (else derived) | runner environment | maintainer | with `RELAY_TOKEN` |
 | `KIT11_LOCAL_RELAY_TOKEN` | The bearer of a relay run on this computer | runner environment | maintainer | per run |
 | `KIT11_RUN_TOKEN` | Ties one run's processes together | made per run | the run | one run |

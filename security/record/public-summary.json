@@ -80,10 +80,10 @@
     "info": 6
   },
   "pq_coverage": {
-    "percent": 62,
-    "pq": 4,
+    "percent": 67,
+    "pq": 6,
     "hybrid": 4,
-    "counted": 13,
+    "counted": 15,
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols"
   },
   "note": "Scores, statuses and counts only, computed by code from the repository's committed records (npm run purser-security). No finding's detail and no company's runtime signal is published; the owner reads those in Purser Cloud's command centre and in code scanning."
