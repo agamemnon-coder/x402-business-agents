@@ -1,0 +1,21 @@
+[package]
+name = "purser-key-emulator"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Purser Key emulator: the Purser Key firmware (purser-key-app on Trussed) run on a computer, with the e-paper screen written as PNG. Software, test money only."
+
+[dependencies]
+purser-key-core = { workspace = true, features = ["ml-dsa"] }
+purser-key-app = { workspace = true, features = ["backend"] }
+trussed = { workspace = true, features = ["virt"] }
+trussed-core.workspace = true
+sha2.workspace = true
+# The emulator's TRNG: the operating system's, through rand_core 0.6 (the version Trussed's Platform takes).
+rand_core = { version = "=0.6.4", features = ["getrandom"] }
+
+[dev-dependencies]
+# Verifies the ES256 leg independently of Trussed's signer (the version p256-cortex-m4 already pulls in).
+p256 = { version = "=0.9.0", features = ["ecdsa"] }

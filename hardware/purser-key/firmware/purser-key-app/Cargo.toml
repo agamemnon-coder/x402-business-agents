@@ -1,0 +1,24 @@
+[package]
+name = "purser-key-app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Purser Key: the authenticator (CTAP2-style commands, the Purser approval extension) as a Trussed app, and the ML-DSA backend it needs. no_std."
+
+[dependencies]
+purser-key-core.workspace = true
+trussed-core.workspace = true
+serde.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+# The service side (the backend runs inside the Trussed service, next to the keystore).
+trussed = { workspace = true, optional = true }
+rand_core = { version = "=0.6.4", default-features = false, optional = true }
+
+[features]
+default = []
+# The ML-DSA backend: links the Trussed service and libcrux.
+backend = ["dep:trussed", "dep:rand_core", "purser-key-core/ml-dsa"]

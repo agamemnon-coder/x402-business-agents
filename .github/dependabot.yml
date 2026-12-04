@@ -24,8 +24,8 @@
 # three): a release pulled for being malicious is usually pulled within days. Security updates do not wait.
 #
 # Since 4 December also the approval notary (notary/), the ledger witness (witness-server/) and the post-quantum
-# scanner (packages/pq-scan/), each its own package with its own lockfile; and the Purser Key's concept firmware crate
-# (Cargo, hardware/purser-key/firmware/purser-key-core/) and the Linux node's passkey host (Cargo, node-linux/pq-key-host/).
+# scanner (packages/pq-scan/), each its own package with its own lockfile; and the Purser Key's firmware workspace
+# (Cargo, hardware/purser-key/firmware/: core, app and emulator) and the Linux node's passkey host (Cargo, node-linux/pq-key-host/).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -111,6 +111,16 @@ updates:
       approval-notary:
         patterns: ["*"]
   - package-ecosystem: npm
+    directory: /pq-authenticator
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-authenticator:
+        patterns: ["*"]
+  - package-ecosystem: npm
     directory: /witness-server
     schedule:
       interval: weekly
@@ -131,7 +141,7 @@ updates:
       pq-scan:
         patterns: ["*"]
   - package-ecosystem: cargo
-    directory: /hardware/purser-key/firmware/purser-key-core
+    directory: /hardware/purser-key/firmware
     schedule:
       interval: weekly
     cooldown:
@@ -139,6 +149,16 @@ updates:
     open-pull-requests-limit: 3
     groups:
       purser-key-firmware:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware/size-probe
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-size-probe:
         patterns: ["*"]
   - package-ecosystem: cargo
     directory: /node-linux/pq-key-host
@@ -149,4 +169,24 @@ updates:
     open-pull-requests-limit: 3
     groups:
       pq-key-host:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /stark
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      stark-verifier:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /wasm/libcrux-ml-dsa
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      libcrux-ml-dsa-wasm:
         patterns: ["*"]

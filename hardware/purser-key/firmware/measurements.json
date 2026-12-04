@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-04",
+  "rustc": "1.97.0",
+  "note": "Measured on the host, not on hardware. Regenerate: see README.md, 'Measure'.",
+  "ram_host_release": {
+    "how": "purser-key-emulator ram-report: release build (opt-level s, LTO) on x86_64-unknown-linux-gnu; stack = the smallest thread stack, in 4 KiB steps, a child process completes the job in (includes the thread's own start-up); heap = peak bytes through a counting global allocator",
+    "jobs": [
+      { "job": "mldsa65-sign", "min_thread_stack_bytes": 299008, "heap_peak_bytes": 0 },
+      { "job": "mldsa87-sign", "min_thread_stack_bytes": 352256, "heap_peak_bytes": 0 },
+      { "job": "check-render", "min_thread_stack_bytes": 8192, "heap_peak_bytes": 0 }
+    ]
+  },
+  "flash_cortex_m33": {
+    "how": "size-probe/ linked for thumbv8m.main-none-eabihf (opt-level s, LTO): check, render, both legs' messages, ML-DSA-65 and -87 signing; node size-probe/sections.mjs",
+    "sections_bytes": { ".text": 206064, ".rodata": 15128 }
+  },
+  "emulator_binary_host_release": {
+    "how": "target/release/purser-key-emulator, x86_64-unknown-linux-gnu, std, Trussed with littlefs, both crypto backends; size(1)",
+    "file_bytes": 1250160,
+    "sections_bytes": { "text": 1007166, "data": 21793, "bss": 1304 }
+  }
+}

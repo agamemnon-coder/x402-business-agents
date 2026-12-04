@@ -35,7 +35,8 @@ physical:
 | [docs/05-industrial-design.md](docs/05-industrial-design.md) | Materials, dimensions, the renders and how they were made |
 | [docs/06-threat-model-and-certification.md](docs/06-threat-model-and-certification.md) | Threats (evil maid, supply chain, side channels, coercion), FIDO and Common Criteria/EUCC paths, BOM and MVP batch estimates |
 | [docs/sources.md](docs/sources.md) | Every source opened for this design, with what was taken from it |
-| [firmware/purser-key-core](firmware/purser-key-core) | The decision to sign, as `no_std` Rust: canonical terms, the challenge, the screen, the confirmation, the PIN counter, the ML-DSA-87 leg. Tested on the host, checked for Cortex-M33 and M4F |
+| [firmware](firmware/README.md) | The firmware, runnable as an emulator ([docs/security/purser-key.md](../../docs/security/purser-key.md)): `purser-key-core` (`no_std`: canonical terms, untrusted text, the screen for e-paper and TFT, the challenge, the confirmation, the counters, ML-DSA-65/87), `purser-key-app` (the authenticator on Trussed, with an ML-DSA backend), `purser-key-emulator` (on a computer, screens as PNG) |
+| [renders/emulator](renders/emulator) | The emulator's screens at 3×, drawn by the firmware from the fixtures beside them |
 | [renders](renders) | The product renders (three.js, PBR) and the exploded view (SVG), with their sources |
 
 ## The recommendation, in one paragraph
@@ -50,6 +51,10 @@ Trussed/Nitrokey stack, with libcrux's formally verified ML-DSA and a masked imp
 claim. Reasons and alternatives: [docs/02-architecture.md](docs/02-architecture.md).
 
 ## Checked here
+
+The firmware emulator (4 December 2026, software only): `cargo test --workspace` in `firmware/` and
+`npx vitest run test/purser-key-emulator.test.ts` pass; what they prove, the RAM and size figures and what only
+hardware gives are in [docs/security/purser-key.md](../../docs/security/purser-key.md). Earlier, for the core:
 
 - `cargo test --features ml-dsa` in `firmware/purser-key-core`: 14 tests and 1 compile-fail doctest pass (Rust 1.97.0).
 - `cargo check --features ml-dsa` for `thumbv8m.main-none-eabihf` (Cortex-M33) and `thumbv7em-none-eabihf`

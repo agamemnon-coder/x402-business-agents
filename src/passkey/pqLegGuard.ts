@@ -77,6 +77,9 @@ export function uvMethodOf(authenticatorData: string): string | null {
  *   console-worker    Purser Cloud's console, the key in a Web Worker wrapped under the passkey's PRF output, "prf"
  *   app-enclave       Purser's iOS app, the key in the Secure Enclave behind biometry, "secure-enclave"; bound only
  *                     through Apple App Attest (src/passkey/appEnclave.ts), never through a WebAuthn registration
+ *   purser-key-emulator  the Purser Key's firmware run as software (hardware/purser-key/firmware/purser-key-emulator), so
+ *                     its credentials are software keys; it signs both legs (ES256 and ML-DSA) and says "pin". The
+ *                     device itself gets its own AAGUID when it exists, so a server can tell the two apart
  * One more kind has no AAGUID of Purser's: `security-key` (src/passkey/pqSecurityKeyLeg.ts), a hardware key whose AAGUID
  * is its maker's, recognised by its verified attestation against the FIDO Metadata Service (pq_leg_attestations), not
  * by this list. legKindOf answers null for it, as for any other authenticator.
@@ -86,6 +89,7 @@ export const PQ_LEG_KINDS = [
   { kind: "pq-key-host", aaguid: "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3" },
   { kind: "console-worker", aaguid: "42b68eaf-284d-4e0a-a383-f0e7e8885558" },
   { kind: "app-enclave", aaguid: "d0bf99f4-c203-41ca-a9f4-e3fcb7d76f11" },
+  { kind: "purser-key-emulator", aaguid: "6c1a7e4d-2f83-4b95-a0d7-5e9c3b18f2a6" },
 ] as const;
 export type PqLegKind = (typeof PQ_LEG_KINDS)[number]["kind"];
 /** Purser's legs' AAGUIDs, in PQ_LEG_KINDS' order. */
@@ -95,6 +99,8 @@ const aaguidOf = (kind: PqLegKind): string => PQ_LEG_KINDS.find((k) => k.kind ==
 export const APP_ENCLAVE_AAGUID: string = aaguidOf("app-enclave");
 /** The console worker leg's AAGUID (src/passkey/pqWorker.ts). */
 export const PQ_PRF_WORKER_AAGUID: string = aaguidOf("console-worker");
+/** The Purser Key emulator's AAGUID (hardware/purser-key/firmware; scripts/purser-key/emulate.ts). */
+export const PURSER_KEY_EMULATOR_AAGUID: string = aaguidOf("purser-key-emulator");
 /** What an app-enclave leg says in purser-uv: the Secure Enclave released the key after biometry (.biometryCurrentSet). */
 export const UV_SECURE_ENCLAVE = "secure-enclave";
 

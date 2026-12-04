@@ -124,6 +124,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Partner notaries: approval notaries run by a bank or payment partner, counted by distinct operator above a threshold, on top of the CFO and an owner notary | **17 of 17** conformance cases passed by the reference partner notary (one cent, no CFO signature, replay, clock skew, tenant mismatch among them); a partner key written into the database, one operator counted twice, a revoked key, a key in its cooling-off and an unsigned policy change each refused; a partner is sent seven fields, never the terms, the payee or an IBAN. No partner runs one yet | Test world: in process, offline | [partner-notaries.md](partner-notaries.md) |
 | Intel TDX quote verifier and the measured engine, off by default per company | **1** real TDX quote with Intel-signed collateral, every signature checked and its out-of-date platform refused; a payment's execution released only to an engine that attested, for its terms, an image in the signed engine manifest | Test world: offline, Intel's root and collateral and a generated test-only chain; no engine in a CVM yet | [confidential-engine.md](confidential-engine.md) |
 | AI provenance: each AI output behind a payment signed by its agent's hybrid key | Each AI step (Reader, Checker, Payer) recorded when Claude made it, chained and in the audit chain; a payment's provenance verified in full | Runner only; Purser Cloud's engine and scanned invoices record none yet | [ai-provenance.md](ai-provenance.md) |
+| The Purser Key's firmware, run as an emulator: the approval device shows the terms on its own screen and signs only them, ES256 and ML-DSA in one press | **10** device tests and **6** server tests, refusals first: terms whose hash is not the challenge, a cent changed after the display and a bidi payee refused by the device; no press, no signature; ES256 alone and ML-DSA alone refused by Purser; a replay refused by its counter. ML-DSA-65 signing needs **292 KiB** of stack and no heap (host, release) | Test world: software on this computer, no hardware | [purser-key.md](purser-key.md), [measurements.json](../../hardware/purser-key/firmware/measurements.json) |
 | STRIDE threat model | **40** attacks, each with its STRIDE class | Written down | [security.md](../security.md#attackers-and-attacks) |
 | Security mapping to NIST SSDF, OWASP Top 10 for LLM Applications and DORA | **24** controls mapped; mapped, not certified; 10 gaps named | Written down | [SECURITY-MAPPING.md](SECURITY-MAPPING.md) |
 | Security requirements | **8** requirements, each with where it is enforced and tested | Written down | [requirements.md](requirements.md) |
@@ -148,7 +149,9 @@ context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.m
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
 security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
 systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
-TPM tests run on a software TPM, not yet on the ThinkPad. Written down
+TPM tests run on a software TPM, not yet on the ThinkPad. The Purser Key, Purser Security's own approval device, runs as software only: its firmware on Trussed with a hybrid
+ES256 and ML-DSA leg, as an emulator that draws its e-paper screen as PNG and signs only the terms it shows
+([purser-key.md](purser-key.md), [hardware/purser-key](../../hardware/purser-key/README.md)). Written down
 and tested as code, not yet built or booted (4 December 2026): the Purser Security appliance, an immutable signed OS
 for the owner's dedicated laptop (verity-protected `/usr`, signed UKIs and PCR policy, TPM2+PIN disk, SLH-DSA-signed
 A/B updates), with its threat model and the honest cost of dual-boot ([appliance.md](appliance.md),
@@ -198,6 +201,7 @@ Everything below runs offline on a clone, with no key of ours, unless it says ot
 | A payment's AP2 mandate chain, offline: the agent's statement, its intent, the checkout and payment mandates, the CFO's passkey ([agent-attestation.md](agent-attestation.md)) | `npm run ap2 -- verify <chain or proof bundle> --tenant <id> --trust-issuer <key id> --trust-passkey <credential id>` |
 | The TDX verifier against Intel's real quote and collateral, and the measured engine's refusals ([confidential-engine.md](confidential-engine.md)) | `npx vitest run test/attest-tdx.test.ts test/measured-engine.test.ts` |
 | A payment's AI provenance: every AI step signed by its agent, the pinned model and template, the stored document ([ai-provenance.md](ai-provenance.md)) | `npm run verify-ai-provenance -- <proposal id>` |
+| The Purser Key emulator: what it refuses, what it signs, its screen byte for byte, and Purser's server against it ([purser-key.md](purser-key.md)) | `cd hardware/purser-key/firmware && cargo test -j2 --workspace`, then `npx vitest run test/purser-key-emulator.test.ts` |
 | The figures above against their records | `npx vitest run test/security-page.test.ts test/evidence-wall.test.ts` |
 | A release's files, provenance and bill of materials | below |
 
