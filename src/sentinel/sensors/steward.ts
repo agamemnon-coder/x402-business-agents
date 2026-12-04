@@ -14,6 +14,8 @@ const APPROVER: Record<ProposalAction, string> = {
   "add-pq-tls-host": APPROVED_BY.pr, "track-outside-party": APPROVED_BY.ownerPartner, "ask-partner-for-ml-kem": APPROVED_BY.ownerPartner,
   "rotate-key": APPROVED_BY.ownerRotates, "measure-key-ages": APPROVED_BY.ownerCommand, "check-advisories": APPROVED_BY.ownerCommand,
   "remeasure-tls": APPROVED_BY.ownerCommand,
+  // 4 Dec: a family known and off (FN-DSA, HQC) is enabled only by a reviewed change; a certificate move is the owner's with the CA.
+  "recheck-pq-family": APPROVED_BY.pr, "plan-pq-certificates": APPROVED_BY.ownerPartner, "replace-certificate": APPROVED_BY.ownerPartner,
 };
 
 /** Which sensor and layer a steward finding belongs to. Passkeys (ES256) are the approvals layer's; libraries the supply chain's. */
@@ -67,13 +69,15 @@ export interface PqCoverage {
 }
 
 export function pqCoverage(cbom: StewardFacts["cbom"]): PqCoverage {
-  const assets = cbom.assets.map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
+  // Only what is in use (4 Dec): an algorithm the CBOM lists with no file using it (HQC-256, FN-DSA-512: known, off) is
+  // no coverage; a protocol is a platform's and has no file of ours, so it counts.
+  const assets = cbom.assets.filter((a) => a.assetType === "protocol" || a.occurrences > 0).map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
   const n = (c: PqClass) => assets.filter((a) => a.class === c).length;
   const counted = n("pq") + n("hybrid") + n("classical");
   return {
     percent: counted ? Math.round((100 * (n("pq") + n("hybrid"))) / counted) : 0, pq: n("pq"), hybrid: n("hybrid"), classical: n("classical"), counted,
     symmetric: n("symmetric"), source: cbom.source,
-    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
+    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an algorithm no file uses (known and off) is not counted",
     assets,
   };
 }

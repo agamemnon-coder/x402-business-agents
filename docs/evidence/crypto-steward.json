@@ -6,7 +6,9 @@
     "cbom": "docs/security/cbom.cdx.json",
     "tls": [
       "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+      "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
       "docs/evidence/pq-tls-2026-12-04.jsonl",
+      "docs/evidence/pq-tls-partners-2026-12-04-auth.json",
       "docs/evidence/pq-tls-partners-2026-12-04.json"
     ],
     "keys": {
@@ -21,7 +23,7 @@
     "high": 0,
     "medium": 3,
     "low": 8,
-    "info": 3
+    "info": 7
   },
   "findings": [
     {
@@ -295,6 +297,86 @@
         "steps": [
           "Run osv-scanner --format json --lockfile=package-lock.json > osv.json (or take the workflow's output)",
           "Run npm run crypto-steward -- --osv osv.json"
+        ]
+      }
+    },
+    {
+      "id": "pq-family-disabled:anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "title": "NTRU lattice (an FN-DSA leg beside the seal's three): known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "pq-family-disabled:artifact-signature:fn-dsa-512",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "artifact-signature:fn-dsa-512",
+      "title": "NTRU lattice: known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: artifact-signature:fn-dsa-512 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check fn-dsa-512's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "pq-family-disabled:pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+      "title": "quasi-cyclic codes (HQC-256 beside X-Wing): known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no HQC implementation for JavaScript that Purser can trust: FIPS 207 is not published (not even as an initial public draft) and the HQC specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and says it passes the HQC team's known answers, but is days old, unaudited and warns its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a 0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check purser.pqenc/x-wing+hqc-256-aes256gcm/v1's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "tls-classical-auth:own-hosts",
+      "kind": "tls-classical-auth",
+      "severity": "info",
+      "subject": "TLS server authentication (our hosts)",
+      "title": "Our hosts' key exchange is post-quantum, their server authentication is classical (2 host(s)): a forgery would need a quantum computer at connection time, not later",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384"
+      ],
+      "proposal": {
+        "action": "plan-pq-certificates",
+        "summary": "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+        "steps": [
+          "Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)",
+          "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)",
+          "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"
         ]
       }
     }

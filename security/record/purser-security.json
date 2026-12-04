@@ -63,7 +63,7 @@
         "high": 0,
         "medium": 3,
         "low": 7,
-        "info": 2
+        "info": 3
       },
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
@@ -158,7 +158,7 @@
     "counted": 17,
     "symmetric": 16,
     "source": "docs/security/cbom.cdx.json",
-    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
+    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an algorithm no file uses (known and off) is not counted",
     "assets": [
       {
         "ref": "crypto/algorithm/sha-256",
@@ -251,8 +251,8 @@
         "class": "pq"
       },
       {
-        "ref": "crypto/algorithm/hqc-256",
-        "name": "HQC-256",
+        "ref": "crypto/algorithm/hss-lms-sha256",
+        "name": "HSS/LMS (SHA-256, two levels of H10/W4)",
         "class": "pq"
       },
       {
@@ -338,7 +338,7 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v2 (2026-12-04)",
-        "cbom_assets": 33,
+        "cbom_assets": 35,
         "pq_coverage_percent": 59,
         "pq_or_hybrid": 10,
         "public_key_assets": 17,
@@ -378,11 +378,13 @@
       "measured": true,
       "sources": [
         "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
         "docs/evidence/pq-tls-2026-12-04.jsonl",
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json",
         "docs/evidence/pq-tls-partners-2026-12-04.json"
       ],
       "facts": {
-        "measurements": 11,
+        "measurements": 20,
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
@@ -390,7 +392,7 @@
         "stale_after_days": 14
       },
       "note": null,
-      "findings": 0
+      "findings": 1
     },
     {
       "sensor": "keys",
@@ -597,7 +599,7 @@
     "high": 0,
     "medium": 4,
     "low": 27,
-    "info": 6
+    "info": 7
   },
   "findings": [
     {
@@ -964,8 +966,8 @@
       "subject": "zero-trust report",
       "title": "Accepted risk: A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 Nov…",
       "evidence": [
-        "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
-        "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered…",
+        "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs. Since 4 December it is closed for a payment approved th…",
+        "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 4 December, where the browser has Secure Payment Confirmation (W3C SPC), a payment is approved through it: the browser itself, outside the page's script, sh…",
         "Source: docs/security.md, accepted risks; docs/security/code-transparency.md"
       ],
       "proposal": {
@@ -1370,6 +1372,29 @@
           "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-classical-auth:own-hosts",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-classical-auth",
+      "severity": "info",
+      "subject": "TLS server authentication (our hosts)",
+      "title": "Our hosts' key exchange is post-quantum, their server authentication is classical (2 host(s)): a forgery would need a quantum computer at connection time, not later",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384"
+      ],
+      "proposal": {
+        "action": "plan-pq-certificates",
+        "summary": "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+        "steps": [
+          "Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)",
+          "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)",
+          "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
       }
     },
     {

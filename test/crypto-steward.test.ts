@@ -187,6 +187,32 @@ describe("findings from facts (deterministic, no model)", () => {
   });
 });
 
+describe("families on the switch, and how our hosts are authenticated (4 Dec 2026)", () => {
+  it("a family the code knows and the switch leaves off is an info finding with why; an enabled one is none", async () => {
+    const { readFamilies } = await import("../src/crypto/familyStatus.js");
+    const families = readFamilies();
+    expect(families.find((f) => f.scheme === "artifact-signature:hss-lms-sha256")).toMatchObject({ enabled: true, unavailable: null });
+    const off = computeFindings(facts({ families }), NOW).filter((f) => f.kind === "pq-family-disabled");
+    expect(off.map((f) => f.id).sort()).toEqual([
+      "pq-family-disabled:anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "pq-family-disabled:artifact-signature:fn-dsa-512",
+      "pq-family-disabled:pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+    ]);
+    for (const f of off) expect(f).toMatchObject({ severity: "info", proposal: { action: "recheck-pq-family" }, evidence: expect.arrayContaining([expect.stringMatching(/^why: .*(FIPS 206|FIPS 207)/)]) });
+    expect(computeFindings(facts(), NOW).some((f) => f.kind === "pq-family-disabled")).toBe(false); // not read: no finding
+  });
+
+  it("our hosts' classical server authentication is one info finding for all of them, never one per host", () => {
+    const auth = { result: "classical" as const, leafKey: "EC P-256", leafSignature: "ecdsa-with-SHA384" };
+    const tls = freshTls().map((t) => (TLS_RULES.ownHosts.includes(t.host as never) ? { ...t, auth } : t));
+    const f = computeFindings(facts({ tls }), NOW);
+    expect(f.filter((x) => x.kind === "tls-classical-auth")).toEqual([expect.objectContaining({ id: "tls-classical-auth:own-hosts", severity: "info", subject: "TLS server authentication (our hosts)", proposal: expect.objectContaining({ action: "plan-pq-certificates" }) })]);
+    expect(f.some((x) => TLS_RULES.ownHosts.includes(x.subject as never))).toBe(false);
+    const pq = tls.map((t) => (t.auth ? { ...t, auth: { ...auth, result: "mtc" as const } } : t));
+    expect(computeFindings(facts({ tls: pq }), NOW).some((x) => x.kind === "tls-classical-auth")).toBe(false);
+  });
+});
+
 describe("the repository's own facts", () => {
   it("reads the CBOM, the recorded TLS measurements, the transparency key and the crypto libraries, offline", () => {
     const f = gatherFacts();

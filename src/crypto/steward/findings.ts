@@ -3,7 +3,7 @@
 // no key: the same facts on the same date give the same findings, byte for byte. Each finding carries its evidence and
 // a proposed action; a proposal is something a person decides on, never something this code does.
 
-import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
+import type { CbomAsset, FamilyFact, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
 import {
   ALGORITHM_RULES, assetId, CA_KEY_RULES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
   type KeyKind, type OutsideUse,
@@ -16,13 +16,15 @@ export type FindingKind =
   | "classical-asset" | "below-minimum"
   | "classical-key" | "key-over-age" | "key-age-unknown"
   | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
-  | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
+  | "library-advisory" | "library-advisory-unknown" | "library-unpinned"
+  | "pq-family-disabled" | "tls-classical-auth";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
   | "rotate-key" | "measure-key-ages"
   | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
-  | "update-library" | "pin-library" | "check-advisories";
+  | "update-library" | "pin-library" | "check-advisories"
+  | "recheck-pq-family" | "plan-pq-certificates";
 
 export interface Proposal {
   action: ProposalAction;
@@ -199,7 +201,7 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
         title: `${who}: its key exchange has never been measured for ${TLS_RULES.group}`,
         evidence: ["no line for it in docs/evidence/**/pq-tls*.jsonl"],
         proposal: partner
-          ? { action: "add-pq-tls-host", summary: `Add ${host} to the PQ TLS check`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit its line under docs/evidence/`, "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)", "No secret is needed: the check sends one GET of a public page"] }
+          ? { action: "add-pq-tls-host", summary: `Add ${host} to the PQ TLS check`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit its line under docs/evidence/`, "If it should be watched nightly, add it in a reviewed pull request: scripts/pq-tls-check.ts and .github/workflows/pq-tls.yml", "No secret is needed: the check sends one GET of a public page"] }
           : { action: "remeasure-tls", summary: `Measure ${host}`, steps: ["Run npm run pq-tls-check -- --json and commit the lines under docs/evidence/"] },
       });
       continue;
@@ -241,6 +243,42 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
   return out;
 }
 
+/**
+ * Our hosts' server authentication, as the TLS check recorded it (4 Dec): classical today (an ECDSA leaf key, a leaf
+ * signed with ECDSA). One info finding for all our hosts, not one per host: it is a property of the WebPKI, which no
+ * browser can authenticate post-quantum yet, not a defect of a host (docs/security/pq-certificates.md).
+ */
+function authFindings(tls: readonly TlsFact[]): Finding[] {
+  const latest = new Map<string, TlsFact>();
+  for (const t of tls) if (t.auth && TLS_RULES.ownHosts.includes(t.host as never) && (!latest.get(t.host) || t.at > latest.get(t.host)!.at)) latest.set(t.host, t);
+  const classical = [...latest.values()].filter((t) => t.auth!.result === "classical").sort((a, b) => (a.host < b.host ? -1 : 1));
+  if (!classical.length) return [];
+  return [{
+    id: "tls-classical-auth:own-hosts", kind: "tls-classical-auth", severity: "info", subject: "TLS server authentication (our hosts)",
+    title: `Our hosts' key exchange is post-quantum, their server authentication is classical (${classical.length} host(s)): a forgery would need a quantum computer at connection time, not later`,
+    evidence: classical.map((t) => `${t.source}: ${t.host} on ${t.at.slice(0, 10)}: leaf key ${t.auth!.leafKey}, leaf signed with ${t.auth!.leafSignature}`),
+    proposal: {
+      action: "plan-pq-certificates", summary: "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+      steps: ["Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)", "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)", "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"],
+    },
+  }];
+}
+
+// --- Post-quantum families -------------------------------------------------------------------------------------------
+
+/** A family the code knows and the switch leaves off, because no implementation can be trusted yet (4 Dec: FN-DSA, HQC). */
+function familyFindings(families: readonly FamilyFact[] | undefined): Finding[] {
+  return (families ?? []).filter((f) => !f.enabled && f.unavailable).map((f): Finding => ({
+    id: `pq-family-disabled:${f.scheme}`, kind: "pq-family-disabled", severity: "info", subject: f.scheme,
+    title: `${f.family}: known to the code, off on the crypto-agility switch, no implementation to trust yet`,
+    evidence: [`src/config/cryptoAgility.ts: ${f.scheme} is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST`, `why: ${f.unavailable}`],
+    proposal: {
+      action: "recheck-pq-family", summary: `Re-check ${f.scheme.split(":")[1]}'s standard and implementations`,
+      steps: ["Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)", "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request", "Run npm run cbom and npm run crypto-steward -- --record"],
+    },
+  }));
+}
+
 // --- Libraries -------------------------------------------------------------------------------------------------------
 
 function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | null): Finding[] {
@@ -253,7 +291,7 @@ function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | 
         id: `library-advisory:${l.name}`, kind: "library-advisory", severity: "high", subject: l.name,
         title: `${l.name} has an advisory: ${l.advisories.join(", ")}`,
         evidence: [...evidence, `advisories from ${advisorySource ?? "docs/security/vex/purser.openvex.json"}`],
-        proposal: { action: "update-library", summary: `Update ${l.name} to a version without ${l.advisories.join(", ")}`, steps: ["Read the advisory and whether Purser's use reaches it", "Update it in a reviewed pull request (lockfile and tests), or record a VEX statement if it does not apply"] },
+        proposal: { action: "update-library", summary: `Update ${l.name} to a version without ${l.advisories.join(", ")}`, steps: ["Read the advisory and whether Purser's use reaches it", "Update it in a reviewed pull request, with the lockfile and tests, or record a VEX statement if it does not apply"] },
       });
     }
     if (rule.pinExactly && l.wanted && !/^\d+\.\d+\.\d+$/.test(l.wanted)) {
@@ -295,6 +333,8 @@ export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
     ...assetFindings(facts.cbom.assets, facts.cbom.source, now),
     ...keyFindings(facts.keys, facts.keySources, now),
     ...tlsFindings(facts.tls, now),
+    ...authFindings(facts.tls),
+    ...familyFindings(facts.families),
     ...libraryFindings(facts.libraries, facts.advisorySource),
   ];
   return all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

@@ -208,6 +208,22 @@ export const ASSETS: Asset[] = [
     implementation: "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)",
   },
   {
+    name: "HSS/LMS (SHA-256, two levels of H10/W4)", ref: "crypto/algorithm/hss-lms-sha256", oid: "1.2.840.113549.1.9.16.3.17",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "HSS L=2, LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 at both levels (RFC 8554; SP 800-208)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: (t, path) => path.startsWith("src/crypto/lms/") || /crypto\/lms\/[a-z]+\.js"/.test(t),
+    usedFor: "the second post-quantum signature, beside SLH-DSA, over appliance images' SHA256SUMS (context purser.appliance-image/v1) and Purser Key firmware images (purser.key-firmware/v1), made on the owner's offline machine by scripts/lms-sign.ts and checked by appliance/scripts/install.sh; on the kill switch as artifact-signature:hss-lms-sha256 (since 4 Dec 2026)",
+    quantum: "Post-quantum, stateful hash-based: rests only on SHA-256 (NIST IR 8547, October 2026, Table 3: LMS/HSS with SHA-256, category 5). Stateful: each signature spends a one-time key, so the index is reserved on disk (journal, monotonic counter, state) before signing, and a restored state is refused (src/crypto/lms/state.ts). Software on an offline machine, not the FIPS 140 level 3 module SP 800-208 section 8.1 requires: not conformant for federal use. Never alone: SLH-DSA signs the same files.",
+    implementation: "src/crypto/lms/ (in this repository, no dependency: node:crypto SHA-256; RFC 8554 Appendix F test cases matched byte for byte, verification and signing; not independently audited)",
+  },
+  {
+    name: "FN-DSA-512 (Falcon)", ref: "crypto/algorithm/fn-dsa-512",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "FN-DSA-512", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    uses: has(/@noble\/post-quantum\/falcon\.js/, /\bfalcon(?:512|1024)\b/),
+    usedFor: "nothing yet: the optional third leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts)",
+    quantum: "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Disabled here: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change. Its signing needs constant-time floating-point Gaussian sampling (docs/security/post-quantum.md, FN-DSA (Falcon)).",
+    implementation: "none shipped (src/crypto/artifactSignature.ts, UNAVAILABLE)",
+  },
+  {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
     algorithm: { primitive: "signature", algorithmFamily: "ECDSA", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/, /"ecdsa-p256-sha256"/),
