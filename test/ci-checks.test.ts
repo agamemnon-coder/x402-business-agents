@@ -57,9 +57,10 @@ describe("Checked on every change", () => {
 
   it("takes the test count from docs/assets/test-summary.json, on a line that names it", () => {
     expect(ciChecksHtml()).toContain(`<li data-rec="docs/assets/test-summary.json" title="${summary.passed.toLocaleString("en-GB")} tests passed`);
-    // With the run's day beside it (outside audit, 22 November): the summary's date, its commit's.
-    expect(summary.date).toBe("2026-11-20");
-    expect(ciChecksHtml()).toContain(`${summary.passed.toLocaleString("en-GB")} tests (20 Nov), plus typecheck`);
+    // With the run's day beside it (outside audit, 22 November): the summary's date, its commit's. 4 Dec: the test-badge
+    // merge recorded a new full run (docs/assets/test-summary.json: 15,663 passed at 76f857b9, 2026-12-04).
+    expect(summary.date).toBe("2026-12-04");
+    expect(ciChecksHtml()).toContain(`${summary.passed.toLocaleString("en-GB")} tests (4 Dec), plus typecheck`);
     expect(ciChecksHtml()).not.toMatch(/\d+\/\d+/);
   });
 

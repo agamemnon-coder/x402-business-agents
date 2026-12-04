@@ -109,6 +109,13 @@ describe("docs/badges.md", () => {
     }
   });
 
+  it("shows the tests badge's value as the record has it (docs/assets/test-summary.json), never an older count", () => {
+    // 4 Dec: the row still said 10239 after the test-badge merge recorded 15,663; the record is the only source.
+    const passed = (JSON.parse(read("docs/assets/test-summary.json")) as { passed: number }).passed;
+    const row = md.split("\n").find((l) => l.includes("`$.passed` in [assets/test-summary.json]"))!;
+    expect(row.split("|").at(-2)!.trim()).toMatch(new RegExp(`^${passed}\\b`));
+  });
+
   it("puts no package badge or download chart up while no package is published", () => {
     expect(md).not.toMatch(/!\[[^\]]*\]\(https:\/\/img\.shields\.io\/(npm|pypi)\//);
     expect(md).not.toMatch(/srcset="https:\/\/shieldcn\.dev\/chart\/npm\//);
