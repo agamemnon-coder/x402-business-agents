@@ -1983,6 +1983,53 @@
       ]
     },
     {
+      "bom-ref": "@webpqc/hqc@0.1.0",
+      "type": "library",
+      "name": "@webpqc/hqc",
+      "version": "0.1.0",
+      "scope": "required",
+      "author": "Ajitomi Daisuke",
+      "description": "An HQC (Hamming Quasi-Cyclic) implementation written in TypeScript for various JavaScript runtimes",
+      "purl": "pkg:npm/%40webpqc/hqc@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@webpqc/hqc"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@webpqc/hqc/-/hqc-0.1.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/dajiaji/webpqc.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/dajiaji/webpqc/tree/main/packages/hqc#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/dajiaji/webpqc/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c539dbab4a54ce86c5be42d798c3fd85a92d33f3b0c32bef44ed260446c5203f9d45bc8399ee3fa94f7025c1f6f6c5caa57ee5bd2a33ba2b6891be09f3f8f820"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@x402/core@2.32.0",
       "type": "library",
       "name": "@x402/core",
@@ -9065,6 +9112,7 @@
         "@noble/curves@1.9.7",
         "@noble/post-quantum@0.7.1",
         "@simplewebauthn/server@14.1.0",
+        "@webpqc/hqc@0.1.0",
         "@x402/core@2.32.0",
         "@x402/express@2.32.0",
         "@x402/fetch@2.32.0",
@@ -9413,6 +9461,10 @@
     },
     {
       "ref": "@stablelib/base64@1.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "@webpqc/hqc@0.1.0",
       "dependsOn": []
     },
     {
