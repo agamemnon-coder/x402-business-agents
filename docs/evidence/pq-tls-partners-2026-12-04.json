@@ -1,0 +1,140 @@
+{
+  "what": "Post-quantum key exchange offered by the partner hosts Purser's runner calls (npm run pq-tls-partners, scripts/pq-tls-check.ts)",
+  "at": "2026-12-04T07:28:08.338Z",
+  "node": "22.23.5",
+  "openssl": "3.5.9",
+  "method": "two TLS 1.3 handshakes per host, nothing sent over either: one offering X25519MLKEM768 alone, one (the control) offering X25519:P-256 alone; certificates verified against Node's root store only",
+  "via": "an HTTPS proxy's CONNECT tunnel (a byte pipe: a certificate that verifies against the public roots shows the handshake is the host's own)",
+  "results": [
+    {
+      "host": "api.sandbox.airwallex.com",
+      "partner": "Airwallex",
+      "what": "sandbox API (src/airwallex/client.ts SANDBOX_BASE)",
+      "direct": false,
+      "pq": {
+        "groups": "X25519MLKEM768",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "DigiCert Inc / GeoTrust TLS RSA CA G1",
+        "protocol": "TLSv1.3",
+        "group": null,
+        "error": null
+      },
+      "control": {
+        "groups": "X25519:P-256",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "DigiCert Inc / GeoTrust TLS RSA CA G1",
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "error": null
+      },
+      "result": "pq-hybrid",
+      "why": "TLSv1.3 completed offering X25519MLKEM768 alone, certificate by DigiCert Inc / GeoTrust TLS RSA CA G1 verified against Node's root store (through an HTTPS proxy's CONNECT tunnel, end to end)"
+    },
+    {
+      "host": "files.sandbox.airwallex.com",
+      "partner": "Airwallex",
+      "what": "sandbox file uploads (src/airwallex/client.ts SANDBOX_FILES_BASE)",
+      "direct": false,
+      "pq": {
+        "groups": "X25519MLKEM768",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WE1",
+        "protocol": "TLSv1.3",
+        "group": null,
+        "error": null
+      },
+      "control": {
+        "groups": "X25519:P-256",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WE1",
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "error": null
+      },
+      "result": "pq-hybrid",
+      "why": "TLSv1.3 completed offering X25519MLKEM768 alone, certificate by Google Trust Services / WE1 verified against Node's root store (through an HTTPS proxy's CONNECT tunnel, end to end)"
+    },
+    {
+      "host": "api.anthropic.com",
+      "partner": "Anthropic",
+      "what": "Claude API (@anthropic-ai/sdk default; src/nightly/agentsNight.ts)",
+      "direct": false,
+      "pq": {
+        "groups": "X25519MLKEM768",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WE1",
+        "protocol": "TLSv1.3",
+        "group": null,
+        "error": null
+      },
+      "control": {
+        "groups": "X25519:P-256",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WE1",
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "error": null
+      },
+      "result": "pq-hybrid",
+      "why": "TLSv1.3 completed offering X25519MLKEM768 alone, certificate by Google Trust Services / WE1 verified against Node's root store (through an HTTPS proxy's CONNECT tunnel, end to end)"
+    },
+    {
+      "host": "x402-testnet.metalntwx.com",
+      "partner": "Alta (formerly Metal)",
+      "what": "testnet x402 facilitator (src/metal/network.ts FACILITATOR_ROOT)",
+      "direct": false,
+      "pq": {
+        "groups": "X25519MLKEM768",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WR3",
+        "protocol": "TLSv1.3",
+        "group": null,
+        "error": null
+      },
+      "control": {
+        "groups": "X25519:P-256",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WR3",
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "error": null
+      },
+      "result": "pq-hybrid",
+      "why": "TLSv1.3 completed offering X25519MLKEM768 alone, certificate by Google Trust Services / WR3 verified against Node's root store (through an HTTPS proxy's CONNECT tunnel, end to end)"
+    },
+    {
+      "host": "rpc-testnet.metalntwx.com",
+      "partner": "Alta (formerly Metal)",
+      "what": "testnet RPC host (METAL_RPC_URL is a credential and not in the repository; this is the host of its shape in the tests, the path and key are never sent)",
+      "direct": false,
+      "pq": {
+        "groups": "X25519MLKEM768",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WR3",
+        "protocol": "TLSv1.3",
+        "group": null,
+        "error": null
+      },
+      "control": {
+        "groups": "X25519:P-256",
+        "handshake": "ok",
+        "verified": true,
+        "issuer": "Google Trust Services / WR3",
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "error": null
+      },
+      "result": "pq-hybrid",
+      "why": "TLSv1.3 completed offering X25519MLKEM768 alone, certificate by Google Trust Services / WR3 verified against Node's root store (through an HTTPS proxy's CONNECT tunnel, end to end)"
+    }
+  ]
+}

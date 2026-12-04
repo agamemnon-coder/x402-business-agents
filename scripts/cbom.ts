@@ -188,6 +188,19 @@ export const ASSETS: Asset[] = [
     quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later.",
     implementation: "Cloudflare's edge (BoringSSL)",
   },
+  {
+    name: "TLS 1.3 (runner, outbound to partners)", ref: "crypto/protocol/tls-1.3-runner-outbound",
+    protocol: {
+      type: "tls", version: "1.3",
+      cipherSuites: [
+        { name: "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 offered first, then X25519, P-256, P-384", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x0018"] },
+      ],
+    },
+    uses: has(/\bensurePqTls\(/),
+    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process)",
+    quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519/P-256/P-384; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before.",
+    implementation: "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)",
+  },
 ];
 
 function files(dir: string): string[] {
@@ -238,7 +251,7 @@ export function buildCbom(): Record<string, unknown> {
       component: { type: "application", "bom-ref": "purser", name: pkg.name, version: pkg.version },
       tools: { components: [{ type: "application", name: "scripts/cbom.ts (npm run cbom)" }] },
       properties: [
-        { name: "purser:scope", value: `${SCAN_ROOTS.join(", ")} (generated *.gen.ts copies aside), and the TLS that Cloudflare terminates in front of the two public Workers` },
+        { name: "purser:scope", value: `${SCAN_ROOTS.join(", ")} (generated *.gen.ts copies aside), the TLS that Cloudflare terminates in front of the two public Workers, and the runner's outbound TLS client` },
         { name: "purser:post-quantum", value: "docs/security/post-quantum.md" },
         { name: "purser:pq-library", value: `@noble/post-quantum ${pkg.dependencies["@noble/post-quantum"] ?? "(not a dependency)"}` },
       ],

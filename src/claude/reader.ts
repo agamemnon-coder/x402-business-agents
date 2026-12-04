@@ -7,6 +7,7 @@
 // refused, the deterministic parsers take over, so the demo makes the same decisions either way.
 
 import { untagged } from "../lib/untagged.js";
+import { ensurePqTls } from "../lib/pqTls.js";
 import Anthropic, { type Middleware } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
@@ -41,7 +42,9 @@ export function claudeClient(env = process.env): Anthropic | null {
   // The cloud environment reserves ANTHROPIC_API_KEY for Claude Code itself; the demo has its own key.
   const apiKey = env.KIT11_ANTHROPIC_API_KEY;
   // Bounded: a call that takes longer falls back to the deterministic parser, like any other failure.
-  return apiKey ? new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2 }) : null;
+  if (!apiKey) return null;
+  ensurePqTls(); // X25519MLKEM768 offered first on the TLS to api.anthropic.com (src/lib/pqTls.ts)
+  return new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2 });
 }
 
 /**

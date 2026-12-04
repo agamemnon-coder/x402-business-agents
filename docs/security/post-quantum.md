@@ -31,6 +31,8 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Audit pack and compliance-evidence manifests | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled |
 | A money row's intent (written per money row) | Ed25519 | Classical, by design (below) |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange) |
+| TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 5 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
+| TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256) | **Classical**: no platform offers a post-quantum passkey yet ([below](#passkeys-not-post-quantum-yet)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
@@ -158,8 +160,76 @@ Run from a sandbox whose HTTPS goes through a proxy's CONNECT tunnel: the certif
 shows the handshake was the host's own. For contrast, curl there (OpenSSL 3.0.13, which has no ML-KEM) got
 `kex=X25519`: **a client that does not offer the hybrid group gets classical X25519**. Current Chromium-based browsers
 and Firefox offer X25519MLKEM768 by default; the certificates themselves are classical (forging one needs a quantum
-computer at connection time, not later). Connections from the Workers and the runner to partners (Airwallex, Alta,
-Anthropic) are not measured here.
+computer at connection time, not later).
+
+### Outbound: the runner to partners
+
+**What the runner offers (4 December 2026).** Every HTTPS connection the runner (Node) opens offers X25519MLKEM768
+first, then X25519, P-256 and P-384 for a server without it: `src/lib/pqTls.ts` sets Node's `tls.DEFAULT_ECDH_CURVE`
+to `X25519MLKEM768:X25519:P-256:P-384` once per process, which every TLS context made without its own list uses, the
+client side included: Node's `fetch` (undici), so the Anthropic SDK, viem's HTTP transport to Alta's RPC and the
+Airwallex client. Each partner client calls `ensurePqTls()` before its first request (the Airwallex client, the
+Anthropic clients, `rpcUrl()` and the facilitator calls in `src/metal/`). Certificate verification, the roots, TLS
+versions and ciphers are untouched. On a Node whose OpenSSL has no ML-KEM (before 3.5) the list is refused, the
+process keeps its classical default without failing, and the one line said at first use says so:
+`outbound TLS: post-quantum hybrid X25519MLKEM768 offered first, classical fallback (...)` or
+`outbound TLS: classical key exchange only, ...`. Tests (offline): `test/pq-tls-outbound.test.ts`, including a
+loopback server that accepts X25519MLKEM768 alone, which the runner's list completes and a classical-only client
+does not, and an untrusted certificate still refused.
+
+Honestly said: on Node 22.23.5 with OpenSSL 3.5.9 (`.nvmrc`), `fetch` already offered X25519MLKEM768 before this
+change (OpenSSL 3.5's own default groups; measured: Cloudflare's trace said `kex=X25519MLKEM768` with
+`tls.DEFAULT_ECDH_CURVE` left at `auto`, and `kex=X25519` with it set to `X25519:P-256`). The module makes it our
+choice rather than the OpenSSL build's, and says which set is in use.
+
+**What each partner accepts.** `npm run pq-tls-partners` (the same script, `--partners`) opens two TLS 1.3
+handshakes to each partner host the runner's code calls, sending nothing over either: one offering X25519MLKEM768
+**alone** (completing it means the host chose it: a TLS 1.3 server can only pick a group the client offered), and a
+control offering only `X25519:P-256` (so a refusal is read as "no ML-KEM" only when the same host completes a classical
+handshake end to end). Certificates are verified against Node's own root store only. Record:
+[`docs/evidence/pq-tls-partners-2026-12-04.json`](../evidence/pq-tls-partners-2026-12-04.json).
+
+| Date | Partner | Host | X25519MLKEM768 alone | Certificate (verified) | Classical control |
+|---|---|---|---|---|---|
+| 2026-12-04 | Airwallex | `api.sandbox.airwallex.com` (sandbox API) | **accepted** (pq-hybrid) | DigiCert / GeoTrust TLS RSA CA G1 | X25519 |
+| 2026-12-04 | Airwallex | `files.sandbox.airwallex.com` (sandbox file uploads) | **accepted** (pq-hybrid) | Google Trust Services / WE1 | X25519 |
+| 2026-12-04 | Anthropic | `api.anthropic.com` (Claude API) | **accepted** (pq-hybrid) | Google Trust Services / WE1 | X25519 |
+| 2026-12-04 | Alta (formerly Metal) | `x402-testnet.metalntwx.com` (testnet x402 facilitator) | **accepted** (pq-hybrid) | Google Trust Services / WR3 | X25519 |
+| 2026-12-04 | Alta (formerly Metal) | `rpc-testnet.metalntwx.com` (testnet RPC host) | **accepted** (pq-hybrid) | Google Trust Services / WR3 | X25519 |
+
+Node 22.23.5, OpenSSL 3.5.9, TLSv1.3 every time; run from a sandbox whose HTTPS goes through a proxy's CONNECT
+tunnel, so the certificate verified against the public roots is what shows each handshake was the host's own. The
+method discriminates through that same proxy: `npm run pq-tls-check -- httpbin.org` was refused the X25519MLKEM768-only
+handshake (TLS alert 40, handshake failure) on the same day. Limits, said plainly:
+
+- The Alta RPC URL the runner uses is a credential (`METAL_RPC_URL`) and is not in the repository; the host measured
+  is the one its shape in the tests carries (`rpc-testnet.metalntwx.com`), handshake only, no path or key sent. A
+  `METAL_RPC_URL` on another host is not covered by this row.
+- The Anthropic API from the engine in Purser Cloud is a Worker's `fetch()`, not the runner's (next section).
+- One day's reading from one place. The nightly workflow repeats it (informational: a partner without ML-KEM does
+  not fail it; only our own hosts do).
+
+### Outbound: the Workers to partners
+
+Purser Cloud (`purser-cloud`, `purser-try`) and the relay (`kit11`) run as Cloudflare Workers, the two public ones on
+`workers.dev`; their `fetch()` subrequests to Airwallex, the Anthropic API and Alta leave from Cloudflare's network
+with Cloudflare's TLS client, which code here does not configure (a Worker has no `tls.DEFAULT_ECDH_CURVE`;
+`ensurePqTls()` does nothing there). What Cloudflare states:
+
+- *Automatic key exchange* "applies to all outbound connections for the zone, including `fetch()` requests from
+  Workers"; Cloudflare scans origins about every 24 hours and "selects `X25519MLKEM768` when the origin supports it and
+  compliance requirements allow it", otherwise a classical group
+  ([developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/),
+  updated 23 Nov 2026; also [pqc-to-origin](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/)).
+- Earlier (29 Sep 2023), Cloudflare announced post-quantum key agreement "for fetch() requests made by Workers on your
+  zone", then the draft X25519Kyber768 after a HelloRetryRequest
+  ([blog.cloudflare.com/post-quantum-to-origins](https://blog.cloudflare.com/post-quantum-to-origins/)).
+
+Both speak of Workers **on a zone**; neither page mentions `workers.dev` or subrequests to third-party hosts outside
+the zone's origins, which is what ours are (`purser-cloud` declares no zone route in this repository either). So: **not measured, and not claimed**. All five partner hosts above accept
+X25519MLKEM768, so a Cloudflare client that offers it would get it; whether ours does is unknown. Measuring it needs a
+Worker that fetches a Cloudflare-fronted host's `/cdn-cgi/trace` and reports `kex=`; no deployed Worker does, and none
+was deployed for this.
 
 ## Passkeys: not post-quantum yet
 
@@ -187,11 +257,13 @@ exist, an approval over a high amount can ask for both. Composite (hybrid) COSE 
 - **Sealed data at rest** in Purser Cloud (tokens, alert targets, webhook secrets) is AES-256-GCM under subkeys
   derived with HKDF-SHA-256 (`cloud/src/sealed.ts`): symmetric, and with 256-bit keys Grover's search leaves about 128
   bits. Fine as it is.
-- **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), so traffic
+- **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
+  runner offers it first to every partner (all five partner hosts accepted it on 4 Dec 2026), so traffic
   recorded today cannot be opened by breaking X25519 later.
 - **What could be opened later**, if recorded: a Web Push message (ECDH P-256, RFC 8291; a short notice, never terms or
-  keys), the ICC exchange's RSA-OAEP key transport (a partner's format; a short-lived token, inside TLS), and traffic
-  from a client that only offers classical groups.
+  keys), the ICC exchange's RSA-OAEP key transport (a partner's format; a short-lived token, inside TLS), traffic
+  from a client that only offers classical groups, and the Workers' subrequests to partners if Cloudflare's client
+  does not offer X25519MLKEM768 to them ([not measured](#outbound-the-workers-to-partners)).
 - **Test money only**: the on-chain mandates (secp256k1) are on a testnet; every EVM chain shares that exposure.
 
 ## Verify it yourself
@@ -200,6 +272,8 @@ exist, an approval over a high amount can ask for both. Composite (hybrid) COSE 
 npm run verify-audit -- --trust <ed25519 key>,<ml-dsa-65 key>   # each checkpoint labelled; hybrid ones need both
 npm run verify-audit-pack -- <pack.json> --trust <ed25519 key>,<ml-dsa-65 key>
 npm run pq-tls-check                                             # needs Node with OpenSSL 3.5 (Node 22.20+, 24)
+npm run pq-tls-partners -- --out <file.json>                     # what each partner host accepts (informational)
+npx vitest run test/pq-tls-outbound.test.ts test/pq-tls-check.test.ts
 npm run cbom -- --check                                          # the CBOM is the code's
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint

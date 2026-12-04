@@ -5,7 +5,7 @@
 // pipe: the certificate proves it); a proxy that re-terminates TLS cannot show a publicly trusted certificate for the
 // host, measures nothing about it, and is never read as a pass. No network here.
 import { describe, expect, it } from "vitest";
-import { PQ_GROUP, parseTrace, verdict, type HostProbe } from "../scripts/pq-tls-check.js";
+import { CLASSICAL_GROUPS, PARTNERS, PQ_GROUP, parseTrace, partnerVerdict, refusal, verdict, type Handshake, type HostProbe } from "../scripts/pq-tls-check.js";
 
 const TRACE = "fl=1\nh=purser-try.max-31b.workers.dev\nip=1.2.3.4\nts=1796060503.000\nvisit_scheme=https\nhttp=http/1.1\ntls=TLSv1.3\nkex=X25519MLKEM768\n";
 const probe = (o: Partial<HostProbe>): HostProbe => ({ host: "purser-try.max-31b.workers.dev", direct: true, verified: true, issuer: "Let's Encrypt / YE2", handshake: "ok", protocol: "TLSv1.3", trace: parseTrace(TRACE), error: null, ...o });
@@ -30,5 +30,36 @@ describe("the post-quantum TLS check", () => {
     expect(verdict(probe({ direct: false, verified: false })).result).toBe("unmeasured");
     expect(verdict(probe({ verified: false })).result).toBe("unmeasured");
     expect(verdict(probe({ handshake: "error", error: "ECONNRESET", trace: {} })).result).toBe("unmeasured");
+  });
+});
+
+// Partners (4 Dec): no Cloudflare trace, so two handshakes per host. Completing one that offered X25519MLKEM768 alone,
+// with a verified certificate, is the proof (a TLS 1.3 server picks only a group the client offered); a refusal reads
+// as "no ML-KEM" only when the classical control completes end to end with a verified certificate.
+describe("the partner check", () => {
+  const hs = (o: Partial<Handshake>): Handshake => ({ groups: PQ_GROUP, handshake: "ok", verified: true, issuer: "DigiCert Inc / GeoTrust TLS RSA CA G1", protocol: "TLSv1.3", group: null, error: null, ...o });
+  const control = (o: Partial<Handshake> = {}) => hs({ groups: CLASSICAL_GROUPS, group: "X25519", ...o });
+  const refused = hs({ handshake: "refused", verified: false, issuer: null, protocol: null, error: "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE ssl/tls alert handshake failure" });
+
+  it("measures the hosts the runner's code calls, and nothing else", () => {
+    expect(PARTNERS.map((p) => p.host)).toEqual(["api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com", "rpc-testnet.metalntwx.com"]);
+    expect(CLASSICAL_GROUPS).not.toContain("MLKEM");
+  });
+
+  it("passes a verified handshake that offered X25519MLKEM768 alone", () => {
+    expect(partnerVerdict({ direct: false, pq: hs({}), control: control() })).toEqual({ result: "pq-hybrid", why: expect.stringContaining("CONNECT tunnel") });
+  });
+
+  it("reads a refusal as classical only when the classical control verifies end to end", () => {
+    expect(refusal(refused.error!)).toBe(true);
+    expect(refusal("ECONNRESET socket hang up")).toBe(false);
+    expect(partnerVerdict({ direct: true, pq: refused, control: control() })).toEqual({ result: "classical", why: expect.stringContaining("completed with X25519") });
+    expect(partnerVerdict({ direct: false, pq: refused, control: control({ verified: false, error: "SELF_SIGNED_CERT_IN_CHAIN" }) }).result).toBe("unmeasured");
+    expect(partnerVerdict({ direct: false, pq: refused, control: control({ handshake: "error", verified: false, error: "timed out" }) }).result).toBe("unmeasured");
+  });
+
+  it("never passes a proxy's handshake or a failed connection", () => {
+    expect(partnerVerdict({ direct: false, pq: hs({ verified: false, issuer: "Sandbox Proxy CA / proxy" }), control: control() }).result).toBe("unmeasured");
+    expect(partnerVerdict({ direct: true, pq: hs({ handshake: "error", verified: false, error: "getaddrinfo ENOTFOUND" }), control: control() }).result).toBe("unmeasured");
   });
 });

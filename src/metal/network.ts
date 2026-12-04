@@ -1,6 +1,8 @@
 // Metal testnet constants (build plan 1.3) and a tiny JSON-RPC helper.
 // The RPC URL is a credential: it is read from the environment and never printed or logged.
 
+import { ensurePqTls } from "../lib/pqTls.js";
+
 export const CHAIN_ID = 63825;
 export const USDZ = "0x000000000000000000000000000000000000B5d5" as const;
 export const FACILITATOR_ROOT = "https://x402-testnet.metalntwx.com";
@@ -10,6 +12,7 @@ export const EXPLORER_TX = "https://testnet.metalntwx.com/tx/";
 export function rpcUrl(env = process.env): string {
   const url = env.METAL_RPC_URL;
   if (!url) throw new Error("METAL_RPC_URL is not set");
+  ensurePqTls(); // whoever talks to the testnet's node offers X25519MLKEM768 first (src/lib/pqTls.ts)
   return url;
 }
 
