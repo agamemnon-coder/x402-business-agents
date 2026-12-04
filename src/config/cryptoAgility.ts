@@ -27,6 +27,9 @@
 //                      docs/security/fraud-intel.md
 //   agent-suite        the suite of a key that signs an agent's capability statement or a mandate of an AP2 chain
 //                      (src/ap2/sign.ts, before either leg is checked; docs/security/agent-attestation.md)
+//   threshold-signature  threshold ML-DSA, a research prototype (src/crypto/threshold/mlDsa.ts, docs/security/
+//                      threshold-mldsa.md): known, and on NO committed list, so every entry point refuses it unless a
+//                      caller acknowledges the prototype explicitly; nothing on the money path calls it
 //
 // The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
 // test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
@@ -43,7 +46,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -56,6 +59,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
   "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
   "agent-suite": ["purser.agent-id/ed25519+ml-dsa-65/v1", "purser.agent-id/ed25519+ml-dsa-87/v1", "purser.agent-id/ed25519/v1"],
+  "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
 };
 
 /**
@@ -83,6 +87,10 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   // The classical suite stays listed for keys made before 4 Dec; a company that requires hybrid agents refuses it anyway
   // (src/ap2/sign.ts). Remove it here to refuse every Ed25519-only statement and mandate everywhere.
   "agent-suite": ["purser.agent-id/ed25519+ml-dsa-65/v1", "purser.agent-id/ed25519+ml-dsa-87/v1", "purser.agent-id/ed25519/v1"],
+  // Off by default: threshold ML-DSA (src/crypto/threshold/mlDsa.ts) is a prototype of a scheme NIST has not yet
+  // received as a full package (docs/security/threshold-mldsa.md, "Why it is not on the money path"). Listing an id
+  // here is the reviewed change that would turn it on; no override can.
+  "threshold-signature": [],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:fb2be167-04d2-5c16-befa-8f7beb111d00",
+  "serialNumber": "urn:uuid:c01f4810-7b96-5c68-8dd4-df9791761d0d",
   "version": 1,
   "metadata": {
     "component": {
@@ -706,6 +706,9 @@
         "occurrences": [
           {
             "location": "src/crypto/signer/signer.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsaRing.ts"
           }
         ]
       },
@@ -1439,6 +1442,9 @@
             "location": "src/crypto/signer/signer.ts"
           },
           {
+            "location": "src/crypto/threshold/mlDsa.ts"
+          },
+          {
             "location": "src/gameday/quantumBreak.ts"
           },
           {
@@ -1570,6 +1576,9 @@
             "location": "src/crypto/signer/signer.ts"
           },
           {
+            "location": "src/crypto/threshold/mlDsa.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           },
           {
@@ -1636,6 +1645,9 @@
           },
           {
             "location": "src/crypto/signer/signer.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"
@@ -2525,6 +2537,9 @@
           },
           {
             "location": "src/crypto/shamir.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
             "location": "src/e2e/cardDrill.ts"
