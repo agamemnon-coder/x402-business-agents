@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The fetch proxy's port: 127.0.0.1:8452 only; only purser-fetch may connect (nftables.conf).
+[Unit]
+Description=Purser OS fetch proxy socket (GitHub, Purser Cloud, SIEM: the switched-on integrations only)
+
+[Socket]
+ListenStream=127.0.0.1:8452
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Install a release the Updates centre verified (every check held), started by settingsd after the operator's PIN and
+# key (update.install). purser-fetchd downloads the release's files through the fetch proxy and checks each against
+# SHA256SUMS; then purser-update (root) verifies everything again itself and writes the new A/B slot. A/B fallback is
+# unchanged: the new version boots on trial and falls back by itself.
+[Unit]
+Description=Purser OS update install %i (verified; the operator's PIN and key)
+After=network-online.target purser-egress-fetch.socket
+
+[Service]
+Type=oneshot
+User=purser-fetch
+Group=purser-fetch
+StateDirectory=purser/fetch
+ImportCredential=purser-fetch.*
+ExecStart=/usr/libexec/purser/purser-fetchd --download %i
+ExecStart=+/usr/libexec/purser/purser-update /var/lib/purser/fetch/release/%i
+IPAddressAllow=localhost
+IPAddressDeny=any

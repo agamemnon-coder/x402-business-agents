@@ -8,10 +8,10 @@
 // anyway: the Host header must be this address (DNS rebinding), a change must come from this origin with
 // application/json and the X-Purser-Shell header (a page elsewhere, Purser Cloud's included, cannot send one without a
 // CORS preflight, which is refused), and every body is parsed with zod before it is forwarded.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect } from "node:net";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { z } from "zod";
 import { globeScript } from "../../../src/ui/globe.js";
 import { markSvg } from "./brand.js";
@@ -82,14 +82,29 @@ export const socketBackend = (path: string): Backend => ({
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
 
+/** The addons' one bare import, made the same-origin path of the vendored three.js (no import map: the CSP allows no inline script). */
+export const THREE_IMPORT = { from: "} from 'three';", to: "} from '/vendor/three/three.module.min.js';" } as const;
+
+/** three.js r170 as vendored (appliance/pins/three.json), served at /vendor/three/: each .js file, unchanged but for THREE_IMPORT. */
+export function vendorAssets(vendorDir: string): Map<string, Buffer> {
+  const m = new Map<string, Buffer>();
+  const walk = (d: string) => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk(f); else if (n.endsWith(".js")) m.set(`/vendor/three/${relative(vendorDir, f).split("\\").join("/")}`, Buffer.from(readFileSync(f, "utf8").split(THREE_IMPORT.from).join(THREE_IMPORT.to))); } };
+  walk(vendorDir);
+  return m;
+}
+
 /** The files the shell serves: these, and nothing else (no directory, no path from the request reaches the disk). */
-export function loadAssets(uiDir: string): Map<string, { type: string; body: Buffer }> {
+export function loadAssets(uiDir: string, vendorDir = join(uiDir, "..", "vendor", "three-0.170.0")): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const [route, file] of [["/", "index.html"], ["/app.js", "app.js"], ["/app.css", "app.css"]] as const) {
+  for (const [route, file] of [["/", "index.html"], ["/app.js", "app.js"], ["/app.css", "app.css"], ["/globe3d.js", "globe3d.js"]] as const) {
     m.set(route, { type: TYPES[file.slice(file.lastIndexOf("."))]!, body: readFileSync(join(uiDir, file)) });
   }
   m.set("/globe.js", { type: TYPES[".js"]!, body: Buffer.from(GLOBE_JS) });
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
+  // The Natural Earth land mask (public domain) as an ES module for the WebGL globe.
+  const mask = JSON.parse(readFileSync(join(uiDir, "land-mask.json"), "utf8")) as { grid: { cols: number; rows: number; step_deg: number }; rle: string; source: string };
+  m.set("/globe-data.js", { type: TYPES[".js"]!, body: Buffer.from(`// ${mask.source}\nexport const LAND = ${JSON.stringify({ cols: mask.grid.cols, rows: mask.grid.rows, step: mask.grid.step_deg, rle: mask.rle })};\n`) });
+  for (const [route, body] of vendorAssets(vendorDir)) m.set(route, { type: TYPES[".js"]!, body });
   return m;
 }
 
@@ -152,6 +167,8 @@ export function listenLocal(server: Server, host = "127.0.0.1", port = PORT): Se
 }
 
 export function main(): void {
+  // Production: settingsd's socket, always. Sample answers exist only in appliance/branding/sample.ts, which only the
+  // screenshot renderer imports (test/purser-os-v2.test.ts holds every program's bundle to that).
   const server = createShell({ uiDir: process.env.PURSER_SHELL_UI ?? "/usr/lib/purser/shell/ui", backend: socketBackend("/run/purser/settingsd.sock") });
   listenLocal(server);
 }

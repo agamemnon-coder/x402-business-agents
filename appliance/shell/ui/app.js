@@ -116,6 +116,68 @@
   var lang = "en";
   try { lang = localStorage.getItem("purser-lang") === "nl" ? "nl" : "en"; } catch { /* per-viewer only */ }
   if (/[?&]lang=nl\b/.test(location.search)) lang = "nl";
+  // Purser OS v2's words (the screens added in v2; anything not here falls back to English).
+  Object.assign(T.en, {
+    gaAlert: "Alert sent to the Security agent", gaLock: "Screen locked", gaUsb: "Reject every new USB device", gaLink: "Drop the link to N1",
+    verifiedCap: "Verified", notRun: "not run yet (Settings)", guard: "Guard", defense: "Defense", ask: "Ask Purser OS", repo: "Repository", fleet: "Fleet", admin: "Admin",
+    gOverview: "Overview", gSecurity: "Security", gMachine: "This machine", gOrg: "Organisation",
+    LIVE: "LIVE", INTEGRATED: "INTEGRATED", PROGRESS: "IN PROGRESS", PLANNED: "PLANNED", FAILED: "FAILED",
+    heroEyebrow: "TRUST NETWORK", heroA: "Trust beyond", heroB: "one machine.", heroSub: "Notary N2 runs on this ThinkPad, its key sealed to this TPM. N1, Purser Cloud and the public logs check it, and each node shows its live state: green only when a live check says so.",
+    fBoot: "BOOT CHAIN", fNotaries: "NOTARIES", fSigs: "CO-SIGNATURES", fSigsV: "Ed25519 + ML-DSA-65", fSigsD: "both must verify",
+    lgLive: "Live", lgDown: "Down", lgUnknown: "Not checked from here",
+    n2Card: "N2 · this ThinkPad", n2Role: "Purser OS · notary · TPM key host", n1Card: "N1 · France", n1Role: "hub notary · C2SP witness", n3Card: "N3", n3Role: "third notary",
+    cloudRole: "Cloudflare edge · engine · checkpoints", rekorRole: "public transparency log", otsRole: "Bitcoin-anchored time-stamps",
+    widgets: "Widgets", customize: "Customize", done: "Done", show: "Show", hide: "Hide", moveUp: "Move up", moveDown: "Move down", layoutSaved: "Layout saved on this screen only.",
+    wSentinel: "Sentinel", wGuard: "Guard", wRepo: "CI and release", wKeys: "Keys", wLink: "Notary link", wPlatform: "Platform", wUpdate: "Update", wCerts: "Certificates", wHealth: "Disk and battery", wDefences: "Defences",
+    design: "Design", operation: "Operation", trend: "Trend", trendOne: "one reading so far", noScores: "No scores from Purser Cloud yet", incidents: "incidents", proposals: "proposals", actions: "actions", none2: "none",
+    ciMain: "CI on main", latest: "Latest release", running: "This machine runs it", notRunning: "This machine runs another version", age: "age", rotate: "rotate in", days2: "d", overdue: "rotate now",
+    uptime: "Up for", latency: "Latency", notReported: "not reported", selftestSum: "Self-test", battery: "Battery", disk: "Disk", wear: "wear", healthPct: "Health", cycles: "cycles", certLeft: "days left",
+    offFeature: "Off", offFeatureD: "Off by default. Settings, Claude switches it on (PIN and key).",
+    guardLede: "What Sentinel Guard (Purser Cloud) and this appliance's own guard found: incidents, the actions taken, and proposals waiting for a person. The guard only tightens; undoing anything is the operator's, with the PIN and key.",
+    localGuard: "This appliance", cloudGuard: "Purser Cloud", runGuard: "Run the guard now", confirmT: "Confirm", dismiss: "Dismiss", openInCloud: "Confirm in Purser Cloud", lastPass: "Last pass",
+    scores: "Sentinel scores", nextSteps: "Advised next steps", noProposals: "No proposals waiting", noFindings: "Nothing found", notDeployed: "Sentinel Guard's endpoint is not on this Purser Cloud yet",
+    defLede: "Claude researches your own systems for weaknesses, in the Firecracker sandbox, read-only. Egress only to the Anthropic API through a local proxy; the scope monitor refuses anything outside the list below. Findings are advice: they feed the guard and never change a setting.",
+    defTitle: "Security research (your own systems)", scope: "Scope: your own systems only", tAppliance: "This appliance's configuration (no secrets)", tLogs: "This appliance's logs (7 days)", tRepo: "The Purser repository checkout", tHosts: "Purser's own hosts",
+    question: "What should it look at?", country: "Country you are in now (ISO code)", countryOk: "I am in that country and will not run this from a non-approved one", start: "Start research", runs: "Runs", findings: "Findings", advice: "Advice", evidence: "Evidence",
+    model: "Model", keySealed: "API key sealed to the TPM", keyMissing: "No API key sealed", sandboxMissing: "Not in this image: built without the research sandbox", retention: "Transcripts kept", gateD: "Off by default; for the owner's own appliance only, never offered to customers.",
+    askLede: "Claude explains this machine's state from purser-status, the guard and the security log. Read-only: it has no tools, its answers are advice, and it can never change a setting.", askPh: "Why is the update on trial? What does the self-test failure mean?", askBtn: "Ask", answers: "Answers", flagged: "dropped from the answer",
+    repoLede: "Purser's GitHub repository, read-only, with a fine-grained read-only token sealed to the TPM. No write actions exist here.",
+    prs: "Open pull requests", review: "AI security review", codeScan: "Code scanning", depAlerts: "Dependabot", noAccess: "the token has no access", open: "open",
+    fleetLede: "The notaries: N2 (this ThinkPad), N1, and N3 when it is configured. Each state from a live source, grey when none.",
+    adminLede: "Roles, signed exports, policy bundles, backup and the SIEM export. Exports and bundles are signed twice (Ed25519 and ML-DSA-65); a bundle applies only when both verify and it only tightens, or with the operator's PIN and key.",
+    roles: "Roles", exports: "Exports", auditExport: "Export the audit log", complianceExport: "Export the compliance evidence", asRole: "as", bundles: "Policy bundles", apply: "Apply", backup: "Backup", backupNow: "Export the configuration", restore: "Restore",
+    keyBackup: "Sealed key backup", keyBackupD: "The disk's recovery key, split 2 of 3 (KEYS.md part 5). Confirm when you have checked the shares.", keyBackupBtn: "I checked the shares", lastConfirmed: "Last confirmed", siem: "SIEM export", siemD: "syslog over TLS or OTLP to the endpoint in Settings, Integrations, through the egress allowlist.",
+    hssV2: "RFC 8554 (HSS/LMS), verified on this machine by the Updates centre for GitHub releases; the verifier passes the RFC's own test vectors.",
+    install: "Install (PIN and key)", changelog: "Changelog", ghChecks: "Verification, each check", ghRelease: "GitHub release", ghOff: "The GitHub update check is off (Settings, Integrations).",
+    sClaude: "Claude", sIntegrations: "Integrations", sBrowser: "Secure browser",
+    defenseSw: "Security research (your own systems)", defenseSwD: "The Defense console. Your own systems only; read-only; advice. Switching it on loosens (PIN and key).", assistantSw: "Ask Purser OS", assistantSwD: "Read-only explanations of this machine's state. Switching it on loosens (PIN and key).",
+    modelId: "Model id", modelIdD: "The model id you choose. Never built in: set it here.", apiKey: "API key", apiKeyD: "Sealed to the TPM with systemd-creds; never shown, logged or written in clear.", seal: "Seal", clear: "Remove",
+    ghSw: "Repository (GitHub)", ghSwD: "CI, pull requests, alerts and releases, read-only, through the fetch proxy (api.github.com only).", ghToken: "GitHub token (fine-grained, read-only)",
+    cloudSw: "Purser Cloud's Sentinel and Guard", cloudSwD: "Posture, signals and Sentinel Guard, read-only, through the fetch proxy.", cloudToken: "Purser Cloud read token",
+    updSw: "Updates from GitHub Releases", updSwD: "Checks releases through the fetch proxy (api.github.com, release-assets.githubusercontent.com): SLH-DSA, HSS, SHA256SUMS, the build attestation, the rollback floor.",
+    siemEp: "SIEM endpoint", siemEpD: "otlp://host:port or syslog-tls://host:port. Empty: no export (strictest).",
+    browserSw: "Secure browser", browserSwD: "A separate, disposable browser for general web use: its own user and sandbox, HTTPS through a filtering proxy with a malware and phishing blocklist, no USB keys, downloads into a quarantine wiped on close. It can never reach the keys, the notary or this shell.", openBrowser: "Open the secure browser", blocklist: "Blocklist", entries: "entries",
+    authAuditor: "Confirm with the auditor's PIN and key", touchStepA: "Touch the auditor's key",
+  });
+  Object.assign(T.nl, {
+    gaAlert: "Melding naar de Security-agent", gaLock: "Scherm vergrendeld", gaUsb: "Elk nieuw USB-apparaat weigeren", gaLink: "Verbinding met N1 verbreken",
+    verifiedCap: "Geverifieerd", notRun: "nog niet gedraaid (Instellingen)", guard: "Bewaking", defense: "Verdediging", ask: "Vraag Purser OS", repo: "Repository", fleet: "Vloot", admin: "Beheer",
+    gOverview: "Overzicht", gSecurity: "Beveiliging", gMachine: "Deze machine", gOrg: "Organisatie",
+    LIVE: "LIVE", INTEGRATED: "GEÏNTEGREERD", PROGRESS: "BEZIG", PLANNED: "GEPLAND", FAILED: "MISLUKT",
+    heroEyebrow: "VERTROUWENSNETWERK", heroA: "Vertrouwen voorbij", heroB: "één machine.", heroSub: "Notaris N2 draait op deze ThinkPad, zijn sleutel verzegeld in deze TPM. N1, Purser Cloud en de publieke logboeken controleren hem, en elk knooppunt toont zijn live status: groen alleen als een live controle dat zegt.",
+    fBoot: "OPSTARTKETEN", fNotaries: "NOTARISSEN", fSigs: "MEDEONDERTEKENINGEN", fSigsD: "beide moeten kloppen",
+    lgLive: "Live", lgDown: "Uit", lgUnknown: "Niet van hieruit gecontroleerd",
+    n2Card: "N2 · deze ThinkPad", n2Role: "Purser OS · notaris · TPM-sleutelhost", n1Card: "N1 · Frankrijk", n1Role: "hubnotaris · C2SP-getuige", n3Role: "derde notaris", lastPass: "Laatste ronde", notDeployed: "Het eindpunt van Sentinel Guard staat nog niet op deze Purser Cloud", noProposals: "Geen voorstellen", noFindings: "Niets gevonden",
+    cloudRole: "Cloudflare-edge · engine · checkpoints", rekorRole: "publiek transparantielogboek", otsRole: "tijdstempels verankerd in Bitcoin",
+    widgets: "Widgets", customize: "Aanpassen", done: "Klaar", show: "Tonen", hide: "Verbergen", moveUp: "Omhoog", moveDown: "Omlaag", layoutSaved: "Indeling alleen op dit scherm bewaard.",
+    wSentinel: "Sentinel", wGuard: "Bewaking", wRepo: "CI en release", wKeys: "Sleutels", wLink: "Notarisverbinding", wPlatform: "Platform", wUpdate: "Update", wCerts: "Certificaten", wHealth: "Schijf en accu", wDefences: "Verdediging",
+    design: "Ontwerp", operation: "Werking", trend: "Trend", trendOne: "nog één meting", noScores: "Nog geen scores van Purser Cloud", incidents: "incidenten", proposals: "voorstellen", actions: "acties", none2: "geen",
+    ciMain: "CI op main", latest: "Laatste release", running: "Deze machine draait hem", notRunning: "Deze machine draait een andere versie", age: "leeftijd", rotate: "vervangen over", days2: "d", overdue: "nu vervangen",
+    uptime: "Actief sinds", latency: "Vertraging", notReported: "niet gemeld", selftestSum: "Zelftest", battery: "Accu", disk: "Schijf", wear: "slijtage", healthPct: "Gezondheid", cycles: "cycli", certLeft: "dagen over",
+    offFeature: "Uit", offFeatureD: "Standaard uit. Instellingen, Claude zet het aan (PIN en sleutel).",
+    scores: "Sentinel-scores", nextSteps: "Aangeraden volgende stappen", localGuard: "Dit apparaat", cloudGuard: "Purser Cloud",
+    defTitle: "Beveiligingsonderzoek (je eigen systemen)", sClaude: "Claude", sIntegrations: "Koppelingen", sBrowser: "Veilige browser",
+  });
   function t(k) { return (T[lang] && T[lang][k]) || T.en[k] || k; }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -161,6 +223,15 @@
     lifebuoy: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4.9 4.9l4.3 4.3", "M14.8 14.8l4.3 4.3", "M14.8 9.2l4.3-4.3", "M4.9 19.1l4.3-4.3"],
     alert: ["M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4", "M12 17h.01"],
     fp: ["M12 11v4", "M8 11a4 4 0 0 1 8 0v2a8 8 0 0 1-1 4", "M5 9a7 7 0 0 1 14 0v4", "M9 21a12 12 0 0 0 2-6"],
+    guard: ["M12 3 4 7v6c0 4.5 3.4 7.6 8 8 4.6-.4 8-3.5 8-8V7z", "M12 8v5", "M12 16h.01"],
+    defense: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M22 12h-4", "M6 12H2", "M12 6V2", "M12 22v-4"],
+    ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 15h.01"],
+    repo: ["M6 3v12", "M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M18 9a9 9 0 0 1-9 9"],
+    fleet: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01"],
+    admin: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M22 21v-2a4 4 0 0 0-3-3.9", "M16 3.1a4 4 0 0 1 0 7.8"],
+    up: ["M18 15l-6-6-6 6"], down: ["M6 9l6 6 6-6"],
+    eyeoff: ["M17.9 17.9A10 10 0 0 1 12 20c-6.5 0-10-8-10-8a18 18 0 0 1 5.1-5.9", "M9.9 4.2A9 9 0 0 1 12 4c6.5 0 10 8 10 8a18 18 0 0 1-2.2 3.2", "M2 2l20 20"],
+    sliders: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
   };
   function icon(name) {
     var s = document.createElementNS(NS, "svg");
@@ -224,67 +295,219 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // The globe: one canvas and its satellite nodes, made once and moved into Home (globe.js finds #globe at load).
-  var globeWrap = h("div", { class: "globe-wrap" });
-  var globeCanvas = h("canvas", { id: "globe", "data-live": JSON.stringify(["unknown", "unknown"]), role: "img", "aria-label": "Trust network" });
+  // The globe: the WebGL trust globe (globe3d.js: three.js r170, served by this shell) with cards that follow their
+  // nodes; the 2D globe (globe.js) where WebGL is not available. Made once, moved into Home, parked elsewhere (where
+  // globe3d pauses: it renders only while Home is shown). Colours only from live answers (stateOf below).
+  var WEBGL = !/[?&]gl=0\b/.test(location.search) && (function () { try { var c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } })();
+  var globeWrap = h("div", { class: "globe-wrap" + (WEBGL ? " g3" : "") });
+  var globeCanvas = WEBGL ? null : h("canvas", { id: "globe", "data-live": JSON.stringify(["unknown", "unknown"]), role: "img", "aria-label": "Trust network" });
+  var GNODES = [["n2", "n2Card", "n2Role"], ["n1", "n1Card", "n1Role"], ["n3", "n3Card", "n3Role"], ["cloud", "cloud", "cloudRole"], ["rekor", "rekor", "rekorRole"], ["ots", "ots", "otsRole"]];
+  var gcards = {};
+  GNODES.forEach(function (n) {
+    gcards[n[0]] = h("div", { class: "gcard", "data-node": n[0] }, h("div", { class: "gt" }, h("span", { class: "dot" }), h("b"), h("span", { class: "spill" })), h("div", { class: "gs" }));
+    if (WEBGL) globeWrap.appendChild(gcards[n[0]]);
+  });
   function gnode(id, top) {
     var n = h("div", { class: "gnode", id: id }); n.style.top = top + "px"; return fill(n, h("span", { class: "dot", "data-state": "unknown" }), h("div", null, h("div", { class: "t" }), h("div", { class: "s" })));
   }
   var gCloud = gnode("g-cloud", 96), gRekor = gnode("g-rekor", 196), gOts = gnode("g-ots", 286);
-  var legend = h("div", { class: "legend" });
-  globeWrap.appendChild(globeCanvas); globeWrap.appendChild(gCloud); globeWrap.appendChild(gRekor); globeWrap.appendChild(gOts); globeWrap.appendChild(legend);
+  if (!WEBGL) { globeWrap.appendChild(globeCanvas); globeWrap.appendChild(gCloud); globeWrap.appendChild(gRekor); globeWrap.appendChild(gOts); }
+  var globeLegend = h("div", { class: "legend" });
+  globeWrap.appendChild(globeLegend);
   document.getElementById("park").appendChild(globeWrap);
+  var globe3d = null;
+  function mount3d() { if (WEBGL && !globe3d && window.PurserGlobe3D && globeWrap.isConnected && globeWrap.offsetParent) { globe3d = window.PurserGlobe3D.mount(globeWrap); globe3d.set(lastStates); } if (globe3d) globe3d.sync(); }
+  document.addEventListener("purser-globe3d", function () { mount3d(); });
   function setNode(n, state, title, sub) {
     var d = n.querySelector(".dot"); d.className = "dot " + (state === "up" ? "ok" : state === "down" ? "bad" : "");
     d.setAttribute("data-state", state); n.querySelector(".t").textContent = title; n.querySelector(".s").textContent = sub;
   }
-  function updateGlobe(st) {
+  var lastStates = {};
+  /** The live state of each node, from the answers alone: up, down, or unknown (grey). */
+  function stateOf(st, fleet, cloud) {
     var s = (st && st.status) || {};
-    var n2 = !s.boot_integrity ? "unknown" : cls("boot_integrity", s.boot_integrity) === "ok" ? "up" : "down";
-    var l = cls("notary_link", s.notary_link), n1 = l === "ok" ? "up" : l === "bad" ? "down" : "unknown";
-    globeCanvas.setAttribute("data-live", JSON.stringify([n2, n1]));
+    var l = cls("notary_link", s.notary_link);
     var ok = st && st.egress && st.egress.last_ok && Date.now() - Date.parse(st.egress.last_ok) < 15 * 60000;
-    setNode(gCloud, ok ? "up" : "unknown", t("cloud") + (st && st.egress && st.egress.host ? " · " + st.egress.host : ""), ok ? t("cloudUp") : t("cloudUnknown"));
-    setNode(gRekor, "unknown", t("rekor"), t("logsNote"));
-    setNode(gOts, "unknown", t("ots"), t("logsNote"));
-    fill(legend, h("span", null, h("span", { class: "dot ok" }), t("up")), h("span", null, h("span", { class: "dot bad" }), t("down")), h("span", null, h("span", { class: "dot" }), t("unknown")));
+    var n3 = fleet && fleet.nodes && fleet.nodes.filter(function (x) { return x.id === "n3"; })[0];
+    var logs = cloud && cloud.ok ? cloud.public_logs : "unknown";
+    return { n2: !s.boot_integrity ? "unknown" : cls("boot_integrity", s.boot_integrity) === "ok" ? "up" : "down", n1: l === "ok" ? "up" : l === "bad" ? "down" : "unknown", cloud: ok ? "up" : "unknown", rekor: logs || "unknown", ots: logs || "unknown", n3: n3 ? n3.state : "absent" };
+  }
+  function updateGlobe(st, fleet, cloud) {
+    var S = stateOf(st, fleet, cloud), s = (st && st.status) || {};
+    lastStates = S;
+    var host = st && st.egress && st.egress.host ? st.egress.host : "";
+    var sub = { n2: s.boot_integrity ? (S.n2 === "up" ? t("integrityOk") : s.boot_integrity) : t("noAnswer"), n1: s.notary_link || t("noAnswer"), n3: t("n3Role"), cloud: S.cloud === "up" ? t("cloudUp") + (host ? " · " + host : "") : t("cloudUnknown"), rekor: S.rekor === "up" ? t("rekorRole") : t("logsNote"), ots: S.ots === "up" ? t("otsRole") : t("logsNote") };
+    GNODES.forEach(function (n) {
+      var c = gcards[n[0]], k = S[n[0]];
+      c.className = "gcard " + (k === "up" ? "ok" : k === "down" ? "bad" : "");
+      c.querySelector(".gt b").textContent = t(n[1]);
+      c.querySelector(".gs").textContent = sub[n[0]] || t(n[2]);
+      var sp = c.querySelector(".spill"); sp.className = "spill " + (k === "up" ? "live" : k === "down" ? "failed" : "integrated"); sp.textContent = k === "up" ? t("LIVE") : k === "down" ? t("FAILED") : t("INTEGRATED");
+    });
+    if (globe3d) globe3d.set(S);
+    if (globeCanvas) {
+      globeCanvas.setAttribute("data-live", JSON.stringify([S.n2, S.n1]));
+      setNode(gCloud, S.cloud, t("cloud") + (host ? " · " + host : ""), S.cloud === "up" ? t("cloudUp") : t("cloudUnknown"));
+      setNode(gRekor, S.rekor, t("rekor"), t("logsNote"));
+      setNode(gOts, S.ots, t("ots"), t("logsNote"));
+    }
+    fill(globeLegend, h("span", null, h("span", { class: "dot ok" }), t("lgLive")), h("span", null, h("span", { class: "dot bad" }), t("lgDown")), h("span", null, h("span", { class: "dot" }), t("lgUnknown")));
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Status pills, one vocabulary everywhere: LIVE, INTEGRATED, IN PROGRESS, PLANNED, FAILED.
+  function spill(kind, title) { var k = { live: "LIVE", integrated: "INTEGRATED", progress: "PROGRESS", planned: "PLANNED", failed: "FAILED" }[kind] || "PLANNED"; return h("span", { class: "spill " + kind, title: title || null, text: t(k) }); }
+  function ago(iso) { var d = Date.parse(iso || ""); if (isNaN(d)) return "—"; var m = Math.round((Date.now() - d) / 60000); return m < 1 ? "now" : m < 60 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " d"; }
+  function svg(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, String(attrs[k])); for (var i = 2; i < arguments.length; i++) if (arguments[i]) e.appendChild(arguments[i]); return e; }
+  /** A ring gauge, 0 to 100. */
+  function ring(v, label, color) {
+    var r = 34, c = 2 * Math.PI * r, s = svg("svg", { viewBox: "0 0 84 84", class: "ring", role: "img", "aria-label": label + " " + (v == null ? "—" : v) },
+      svg("circle", { cx: 42, cy: 42, r: r, fill: "none", stroke: "rgba(157,184,255,.14)", "stroke-width": 7 }),
+      v == null ? null : svg("circle", { cx: 42, cy: 42, r: r, fill: "none", stroke: color, "stroke-width": 7, "stroke-linecap": "round", "stroke-dasharray": (c * v / 100).toFixed(1) + " " + c.toFixed(1), transform: "rotate(-90 42 42)" }));
+    return h("div", { class: "gauge" }, s, h("div", { class: "gv", text: v == null ? "—" : String(v) }), h("div", { class: "gl", text: label }));
+  }
+  /** A sparkline of the Sentinel scores' trend. */
+  function spark(points, key, color) {
+    var vals = (points || []).map(function (p) { return p[key]; }).filter(function (v) { return typeof v === "number"; });
+    if (vals.length < 2) return h("span", { class: "faint small", text: t("trend") + ": " + t("trendOne") });
+    var w = 160, hh = 34, min = Math.min.apply(null, vals) - 2, max = Math.max.apply(null, vals) + 2;
+    var d = vals.map(function (v, i) { return (i ? "L" : "M") + (i * w / (vals.length - 1)).toFixed(1) + " " + (hh - (v - min) / (max - min) * hh).toFixed(1); }).join(" ");
+    return svg("svg", { viewBox: "0 0 " + w + " " + hh, class: "spark" }, svg("path", { d: d, fill: "none", stroke: color, "stroke-width": 1.8 }));
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Screens
   var main = document.getElementById("main");
-  var ROUTES = ["home", "approvals", "notary", "updates", "keys", "activity", "settings"];
+  var ROUTES = ["home", "approvals", "guard", "defense", "ask", "notary", "fleet", "updates", "keys", "activity", "repo", "admin", "settings"];
   function route() { var m = /^#\/([a-z]+)(?:\/([a-z]+))?/.exec(location.hash); return { page: m && ROUTES.indexOf(m[1]) >= 0 ? m[1] : "home", sub: (m && m[2]) || "" }; }
 
   function tile(key, label, value, detail, c) {
     return h("div", { class: "card tile " + c }, h("div", { class: "k" }, h("span", { class: "dot " + c }), label), h("div", { class: "v", text: value }), h("div", { class: "d", text: detail || "" }));
   }
-  function statusTile(s, key, label) { var c = cls(key, s[key]); return tile(key, label, s[key] ? word(key, s[key], c) : t("noAnswer"), s[key] || t("noAnswerD"), c); }
 
   function offline(st) {
     return st && st.ok === false ? h("div", { class: "note warn", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: t("offline") }), " " + t("offlineD") + " (" + (st.message || st.code) + ")")) : null;
   }
-  function viewHome(st) {
+  // Home: the trust globe as the hero, then the widgets (customisable and re-orderable; the layout is kept in this
+  // browser's localStorage only: a convenience, never state anything depends on).
+  var WIDGETS = ["sentinel", "guard", "platform", "link", "update", "repo", "keys", "certs", "health", "defences"];
+  var customizing = false;
+  function layout() {
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem("purser-widgets-v1") || "null"); } catch { saved = null; }
+    var list = Array.isArray(saved) ? saved.filter(function (x) { return x && WIDGETS.indexOf(x.id) >= 0; }) : [];
+    WIDGETS.forEach(function (id) { if (!list.some(function (x) { return x.id === id; })) list.push({ id: id, on: true }); });
+    return list;
+  }
+  function saveLayout(list) { try { localStorage.setItem("purser-widgets-v1", JSON.stringify(list)); } catch { /* per-viewer only */ } }
+  function widget(id, title, ic, pill, body, list, idx) {
+    var head = h("div", { class: "wh" }, h("div", { class: "wt" }, icon(ic), h("span", { text: title })), pill);
+    var w = h("section", { class: "card widget w-" + id + (list[idx].on ? "" : " off"), "data-widget": id }, head, h("div", { class: "wb" }, body));
+    if (customizing) {
+      w.appendChild(h("div", { class: "wctl" },
+        h("button", { class: "ibtn", title: t("moveUp"), "aria-label": t("moveUp"), disabled: idx === 0, on: { click: function () { var l = layout(); var x = l.splice(idx, 1)[0]; l.splice(idx - 1, 0, x); saveLayout(l); show(); } } }, icon("up")),
+        h("button", { class: "ibtn", title: t("moveDown"), "aria-label": t("moveDown"), disabled: idx === list.length - 1, on: { click: function () { var l = layout(); var x = l.splice(idx, 1)[0]; l.splice(idx + 1, 0, x); saveLayout(l); show(); } } }, icon("down")),
+        h("button", { class: "ibtn", title: list[idx].on ? t("hide") : t("show"), "aria-label": list[idx].on ? t("hide") : t("show"), on: { click: function () { var l = layout(); l[idx].on = !l[idx].on; saveLayout(l); show(); } } }, icon(list[idx].on ? "eye" : "eyeoff"))));
+    }
+    return w;
+  }
+  function kvline(k, v, c) { return h("div", { class: "kl" }, h("span", { class: "k", text: k }), h("span", { class: "v " + (c || ""), text: v })); }
+  function viewHome(st, guard, repo, health, updates, fleet) {
     var s = (st && st.status) || {};
-    updateGlobe(st);
-    var sent = st && st.sentinel, sc = sent ? (sent.score >= 80 ? "ok" : sent.score >= 50 ? "warn" : "bad") : "unknown";
-    var version = /\(image ([^,]+)/.exec(s.os || "");
-    var upd = cls("boot_counting", s.boot_counting);
-    var tiles = h("div", { class: "tiles" },
-      statusTile(s, "secure_boot", t("secureBoot")), statusTile(s, "pcr11_policy", t("pcr")),
-      statusTile(s, "tpm", t("tpm")), statusTile(s, "notary_key", t("n2key")),
-      statusTile(s, "notary_link", t("link")),
-      s.boot_counting ? tile("update", t("update"), word("boot_counting", s.boot_counting, upd), "Purser OS " + (version ? version[1] : "?") + " · " + s.boot_counting, upd) : tile("update", t("update"), t("noAnswer"), t("noAnswerD"), "unknown"),
-      tile("sentinel", t("sentinel"), sent ? sent.score + " / 100" : t("notReachable"), sent ? t("score") + " · " + sent.at : "", sc),
-      statusTile(s, "lockdown", t("lockdown")));
-    var def = [["firewall", "Firewall"], ["kiosk", "Kiosk"], ["usbguard", "USBGuard"], ["thunderbolt", "Thunderbolt"], ["kernel_cmdline", "Kernel cmdline"], ["sysctl", "Sysctl"], ["ssh", "SSH"], ["audit", "Audit"], ["autolock", "Auto-lock"], ["journal_seal", "Journal"], ["time", "NTS"], ["egress", "Egress"]];
-    var globeCard = h("div", { class: "card globe-card" }, h("div", { class: "head" }, h("h2", { text: t("trustNet") }), h("span", { class: "faint small", text: t("liveFrom") })));
-    globeCard.appendChild(globeWrap);
-    return h("div", null, offline(st),
-      h("div", { class: "home" }, globeCard, tiles),
-      h("div", { class: "card", style: "margin-top:20px" }, h("h2", { text: t("defences") }),
-        h("div", { class: "defences" }, def.map(function (d) { var c = cls(d[0], s[d[0]]); return h("span", { class: "pill " + c, title: s[d[0]] || t("noAnswerD") }, h("span", { class: "dot" }), h("b", { text: d[1] }), h("span", { class: "muted", text: " · " + (!s[d[0]] ? t("noAnswer") : t("v_" + c)) })); })),
-        h("div", { class: "faint small", style: "margin-top:12px", text: t("defencesD") })));
+    var cloud = guard && guard.cloud;
+    updateGlobe(st, fleet, cloud);
+    var bi = s.boot_integrity ? cls("boot_integrity", s.boot_integrity) : "unknown";
+    var lc = cls("notary_link", s.notary_link);
+    var hero = h("section", { class: "card hero" },
+      h("div", { class: "copy" },
+        h("div", { class: "eyebrow" }, h("i"), t("heroEyebrow") + " · " + new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" }).toUpperCase()),
+        h("h1", null, t("heroA"), h("br"), h("em", { text: t("heroB") })),
+        h("p", { class: "sub", text: t("heroSub") }),
+        h("div", { class: "facts" },
+          h("div", { class: "fact " + bi }, h("b", { text: t("fBoot") }), h("span", { text: bi === "ok" ? t("verifiedCap") : bi === "bad" ? t("notVerified") : t("noAnswer") }), h("i", { text: s.secure_boot ? "Secure Boot " + word("secure_boot", s.secure_boot, cls("secure_boot", s.secure_boot)) + " · PCR 11 " + word("pcr11_policy", s.pcr11_policy, cls("pcr11_policy", s.pcr11_policy)) : t("noAnswerD") })),
+          h("div", { class: "fact " + lc }, h("b", { text: t("fNotaries") }), h("span", { text: "N1 · N2" }), h("i", { text: s.notary_link ? word("notary_link", s.notary_link, lc) : t("noAnswer") })),
+          h("div", { class: "fact" }, h("b", { text: t("fSigs") }), h("span", { text: t("fSigsV") }), h("i", { text: t("fSigsD") })))),
+      globeWrap);
+    var list = layout();
+    var W = {
+      sentinel: function () {
+        var sc = cloud && cloud.scores, k = !cloud ? "integrated" : cloud.ok ? "live" : "failed";
+        return [t("wSentinel"), "notary", spill(k, cloud && cloud.detail), h("div", null,
+          h("div", { class: "gauges" }, ring(sc ? sc.design : null, t("design"), "#6ea8ff"), ring(sc ? sc.operation : null, t("operation"), "#34d399"),
+            h("div", { class: "trendbox" }, spark(cloud && cloud.trend, "operation", "#34d399"), h("div", { class: "faint small", text: cloud && cloud.as_of ? cloud.as_of : (cloud && cloud.checked_at ? t("lastCheck") + " " + ago(cloud.checked_at) : "") }))),
+          cloud && cloud.ok ? null : h("div", { class: "faint small", text: (cloud && cloud.detail) || t("noScores") }))];
+      },
+      guard: function () {
+        var lg = guard && guard.local, cg = cloud && cloud.guard;
+        var prop = (lg ? lg.proposals.length : 0) + (cg ? cg.proposals.length : 0);
+        var inc = (lg ? lg.findings.filter(function (f) { return f.severity !== "low"; }).length : 0) + (cg ? cg.incidents.length : 0);
+        return [t("wGuard"), "guard", spill(lg && lg.at ? "live" : "integrated"), h("div", null,
+          h("div", { class: "stats" }, h("div", null, h("b", { class: inc ? "warnv" : "", text: String(inc) }), h("span", { text: t("incidents") })), h("div", null, h("b", { class: prop ? "infov" : "", text: String(prop) }), h("span", { text: t("proposals") })), h("div", null, h("b", { text: String(lg ? lg.actions.length : 0) }), h("span", { text: t("actions") }))),
+          h("div", { class: "faint small", text: t("lastPass") + ": " + (lg && lg.at ? ago(lg.at) : "—") }))];
+      },
+      platform: function () {
+        var tests = cache.selftest && cache.selftest.checks; var failed = tests ? tests.filter(function (c) { return !c.ok; }).length : null;
+        return [t("wPlatform"), "fp", spill(bi === "ok" ? "live" : bi === "bad" ? "failed" : "integrated"), h("div", null,
+          kvline("TPM", s.tpm ? word("tpm", s.tpm, cls("tpm", s.tpm)) : t("noAnswer"), cls("tpm", s.tpm)),
+          kvline("Secure Boot", s.secure_boot ? word("secure_boot", s.secure_boot, cls("secure_boot", s.secure_boot)) : t("noAnswer"), cls("secure_boot", s.secure_boot)),
+          kvline("PCR 11", s.pcr11_policy ? word("pcr11_policy", s.pcr11_policy, cls("pcr11_policy", s.pcr11_policy)) : t("noAnswer"), cls("pcr11_policy", s.pcr11_policy)),
+          kvline(t("selftestSum"), failed === null ? t("notRun") : failed ? failed + " " + t("failedChecks") : t("allPassed"), failed === null ? "" : failed ? "bad" : "ok"))];
+      },
+      link: function () {
+        var lk = health && health.link;
+        return [t("wLink"), "globe", spill(lc === "ok" ? "live" : lc === "bad" ? "failed" : "integrated"), h("div", null,
+          kvline("N1", s.notary_link ? word("notary_link", s.notary_link, lc) : t("noAnswer"), lc),
+          kvline(t("uptime"), lk && lk.up_since ? ago(lk.up_since) : "—"),
+          kvline(t("latency"), lk && lk.rtt_ms != null ? lk.rtt_ms + " ms" : t("notReported")))];
+      },
+      update: function () {
+        var g = updates && updates.github, uc = cls("boot_counting", s.boot_counting);
+        return [t("wUpdate"), "updates", spill(g && g.verified ? "live" : g && g.release ? "failed" : uc === "ok" ? "live" : "progress"), h("div", null,
+          kvline(t("current"), (updates && updates.current) || "—", uc),
+          kvline(t("available"), g && g.release ? g.release.version + (g.verified ? " · " + t("verified") : " · " + t("notVerified")) : "—", g && g.release ? (g.verified ? "ok" : "bad") : ""),
+          kvline(t("floor"), (updates && updates.floor) || "—"))];
+      },
+      repo: function () {
+        var sn = repo && repo.snapshot, ci = sn && sn.main && sn.main[0];
+        var k = !(repo && repo.enabled) ? "integrated" : sn && sn.ok ? "live" : sn ? "failed" : "progress";
+        return [t("wRepo"), "repo", spill(k, sn && sn.detail), h("div", null,
+          kvline(t("ciMain"), ci ? ci.workflow + " · " + (ci.conclusion || ci.status) : "—", ci ? (ci.conclusion === "success" ? "ok" : ci.conclusion ? "bad" : "") : ""),
+          kvline(t("latest"), sn && sn.release ? sn.release.tag : "—"),
+          kvline(t("running"), sn && sn.release ? (sn.release.current ? t("yes") : t("no")) : "—", sn && sn.release ? (sn.release.current ? "ok" : "warn") : ""))];
+      },
+      keys: function () {
+        var ks = (health && health.keys) || [];
+        return [t("wKeys"), "keys", spill(ks.length ? "live" : "integrated"), h("div", null, ks.length ? ks.slice(0, 4).map(function (k) {
+          var left = k.rotate_days ? k.rotate_days - k.age_days : null;
+          return kvline(k.name, t("age") + " " + k.age_days + t("days2") + (left === null ? "" : left < 0 ? " · " + t("overdue") : " · " + t("rotate") + " " + left + t("days2")), left !== null && left < 14 ? "warn" : "");
+        }) : h("div", { class: "faint small", text: t("none") }))];
+      },
+      certs: function () {
+        var cs = (health && health.certs) || [];
+        return [t("wCerts"), "lock", spill(cs.length ? "live" : "integrated"), h("div", null, cs.length ? cs.map(function (c) { return kvline(c.host, c.days_left + " " + t("certLeft"), c.days_left < 14 ? "bad" : c.days_left < 30 ? "warn" : "ok"); }) : h("div", { class: "faint small", text: t("none") }))];
+      },
+      health: function () {
+        var b = health && health.battery, d = health && health.disk;
+        var pct = d && d.size ? Math.round(d.used / d.size * 100) : null;
+        return [t("wHealth"), "activity", spill(b || (d && d.size) ? "live" : "integrated"), h("div", null,
+          kvline(t("disk"), pct === null ? "—" : pct + "% · " + (d.wear != null ? t("wear") + " " + d.wear + "%" : "SMART —"), pct !== null && pct > 85 ? "warn" : ""),
+          kvline(t("battery"), b ? b.capacity + "% · " + b.status : "—"),
+          kvline(t("healthPct"), b && b.health != null ? b.health + "%" + (b.cycles != null ? " · " + b.cycles + " " + t("cycles") : "") : "—", b && b.health != null && b.health < 70 ? "warn" : ""))];
+      },
+      defences: function () {
+        var def = [["firewall", "Firewall"], ["kiosk", "Kiosk"], ["usbguard", "USBGuard"], ["thunderbolt", "Thunderbolt"], ["kernel_cmdline", "Kernel"], ["sysctl", "Sysctl"], ["ssh", "SSH"], ["audit", "Audit"], ["autolock", "Auto-lock"], ["journal_seal", "Journal"], ["time", "NTS"], ["egress", "Egress"], ["lockdown", "Lockdown"]];
+        var bad = def.filter(function (x) { return s[x[0]] && cls(x[0], s[x[0]]) === "bad"; }).length;
+        return [t("wDefences"), "lock", spill(!s.firewall ? "integrated" : bad ? "failed" : "live"), h("div", { class: "defences" }, def.map(function (x) { var c = cls(x[0], s[x[0]]); return h("span", { class: "pill sm " + c, title: s[x[0]] || t("noAnswerD") }, h("span", { class: "dot" }), h("b", { text: x[1] })); }))];
+      },
+    };
+    var grid = h("div", { class: "widgets" + (customizing ? " customizing" : "") }, list.map(function (x, i) {
+      if (!x.on && !customizing) return null;
+      var w = W[x.id](); return widget(x.id, w[0], w[1], w[2], w[3], list, i);
+    }));
+    return h("div", null, offline(st), hero,
+      h("div", { class: "whead" }, h("h2", { text: t("widgets") }), customizing ? h("span", { class: "faint small", text: t("layoutSaved") }) : null,
+        h("button", { class: "btn ghost", on: { click: function () { customizing = !customizing; show(); } } }, icon("sliders"), customizing ? t("done") : t("customize"))),
+      grid);
   }
 
   function viewApprovals(settings) {
@@ -315,25 +538,36 @@
 
   function viewUpdates(u) {
     u = u || {};
-    var c = u.check;
+    var c = u.check, g = u.github;
+    var gh = h("section", { class: "card", style: "margin-top:18px" },
+      h("div", { class: "ch" }, h("h2", { text: t("ghRelease") + " · agamemnon-coder/x402-business-agents" }), spill(!u.github_on ? "integrated" : !g ? "progress" : g.verified ? "live" : "failed", g && g.detail)),
+      !u.github_on ? h("p", { class: "muted", text: t("ghOff") }) : !g ? h("p", { class: "muted", text: t("running") }) :
+        h("div", { class: "two" },
+          h("div", null,
+            g.release ? h("div", null, h("div", { class: "big", text: g.release.version }), h("div", { class: "faint small", text: g.release.tag + " · " + (g.release.published_at || "").replace("T", " ").slice(0, 16) + (g.release.prerelease ? " · candidate" : "") })) : h("p", { class: "muted", text: g.detail }),
+            h("h3", { style: "margin-top:16px", text: t("changelog") }),
+            h("pre", { class: "changelog", text: g.release ? (g.release.changelog || "—") : "—" })),
+          h("div", null, h("h3", { text: t("ghChecks") }),
+            h("div", { class: "checks" }, (g.checks || []).map(function (k) { return h("div", { class: "check " + (k.ok ? "ok" : "bad") }, h("span", { class: "verdict " + (k.ok ? "accept" : "drop"), text: k.ok ? "PASS" : "FAIL" }), h("div", null, h("b", { text: k.label }), h("div", { class: "small muted", text: k.detail }))); })),
+            h("div", { class: "actions-row" },
+              h("button", { class: "btn", on: { click: function (ev) { ev.currentTarget.disabled = true; act({ action: "fetch.now" }, t("checkNow")); } } }, icon("updates"), t("checkNow")),
+              h("button", { class: "btn primary", disabled: !(g.verified && g.release), on: { click: function () { act({ action: "update.install", version: g.release.version }, t("install") + ": " + g.release.version); } } }, icon("fp"), t("install"))))));
     return h("div", null, h("h1", { class: "h1", text: t("updates") }), h("p", { class: "lede", text: t("updLede") }),
       h("div", { class: "three" },
         tile("cur", t("current"), u.current || "—", (u.slots || []).filter(function (s) { return s.version === u.current; }).map(function (s) { return s.tries; })[0] || "", u.current ? "ok" : "unknown"),
         tile("prev", t("previous"), u.previous ? u.previous.version : "—", u.previous ? u.previous.tries : "", u.previous ? "info" : "unknown"),
         tile("floor", t("floor"), u.floor || "—", t("channel") + ": " + (u.channel || "stable"), "info")),
+      gh,
       h("div", { class: "two", style: "margin-top:18px" },
-        tile("lvb", t("lastVerified"), u.last_verified_boot ? u.last_verified_boot.at.replace("T", " ").replace("Z", " UTC") : t("never"), u.last_verified_boot ? "Purser OS " + u.last_verified_boot.version + " · " + t("lastVerifiedD") : t("lastVerifiedNone"), u.last_verified_boot ? "ok" : "unknown"),
-        tile("lu", t("lastUpdate"), u.last_update ? u.last_update.replace("T", " ").replace("Z", " UTC") : "—", t("lastUpdateD"), u.last_update ? "info" : "unknown")),
-      h("div", { class: "two", style: "margin-top:18px" },
-        h("div", { class: "card" }, h("h2", { text: t("lastCheck") }),
-          kvs([[t("lastCheck"), c ? c.checked_at : "—"], ["Source", c ? c.source : "—"], [t("available"), c && c.available ? c.available : "—"]]),
+        h("div", { class: "card" }, h("h2", { text: t("lastCheck") + " · release host / USB" }),
+          kvs([[t("lastCheck"), c ? c.checked_at : "—"], ["Source", c ? c.source : "—"], [t("available"), c && c.available ? c.available : "—"], [t("lastVerified"), u.last_verified_boot ? u.last_verified_boot.at : t("never")]]),
           h("div", { style: "margin-top:16px;display:flex;gap:10px;align-items:center" },
-            h("button", { class: "btn", on: { click: function (ev) { ev.target.disabled = true; post("/api/action", { action: "update.check" }).then(function () { setTimeout(show, 3000); }); } } }, icon("updates"), t("checkNow"))),
+            h("button", { class: "btn", on: { click: function (ev) { ev.currentTarget.disabled = true; act({ action: "update.check" }, t("checkNow")); } } }, icon("updates"), t("checkNow"))),
           h("div", { class: "note" }, icon("info"), h("div", { text: t("installNote") }))),
         h("div", { class: "card" }, h("h2", { text: t("verification") }),
           h("div", { class: "rows" },
             h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("slh") }), h("div", { class: "desc", text: c ? c.detail : "—" })), h("span", { class: "tag " + (c && c.verified ? "ok" : c && c.source !== "usb" ? "bad" : ""), text: c && c.verified ? t("verified") : c && c.source === "usb" ? t("notCheckedUsb") : c ? t("notVerified") : "—" })),
-            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("hss") }), h("div", { class: "desc", text: t("hssNote") })), h("span", { class: "tag", text: "install only" }))))));
+            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("hss") }), h("div", { class: "desc", text: t("hssV2") })), h("span", { class: "tag", text: "HSS" }))))));
   }
 
   function viewKeys(k) {
@@ -366,8 +600,146 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------
+  // Guard: Sentinel Guard (Purser Cloud) and this appliance's own guard.
+  var SEV = { critical: "bad", high: "bad", medium: "warn", low: "info" };
+  /** The guard's four actions, in words. */
+  function actName(a) { return t({ alert: "gaAlert", lock_screen: "gaLock", block_usb: "gaUsb", drop_link: "gaLink" }[a] || a); }
+  function sevTag(s) { return h("span", { class: "tag " + (SEV[s] || ""), text: s }); }
+  function viewGuard(g) {
+    g = g || {};
+    var lg = g.local || { findings: [], actions: [], proposals: [], at: "" }, cl = g.cloud;
+    var cg = cl && cl.guard;
+    var local = h("section", { class: "card" },
+      h("div", { class: "ch" }, h("h2", { text: t("localGuard") }), spill(lg.at ? "live" : "integrated")),
+      h("div", { class: "faint small", text: t("lastPass") + ": " + (lg.at ? lg.at.replace("T", " ").slice(0, 19) + " UTC" : "—") }),
+      h("h3", { class: "sh", text: t("proposals") }),
+      lg.proposals.length ? h("div", { class: "list" }, lg.proposals.map(function (p) {
+        return h("div", { class: "item" }, h("div", null, h("b", { text: actName(p.action) }), h("div", { class: "small muted", text: p.reason })),
+          h("div", { class: "acts" }, h("button", { class: "btn primary sm", on: { click: function () { act({ action: "guard.confirm", id: p.id }, t("confirmT") + ": " + actName(p.action) + " (" + p.reason + ")"); } } }, icon("fp"), t("confirmT")),
+            h("button", { class: "btn sm", on: { click: function () { act({ action: "guard.dismiss", id: p.id }, t("dismiss")); } } }, t("dismiss"))));
+      })) : h("p", { class: "faint small", text: t("noProposals") }),
+      h("h3", { class: "sh", text: t("incidents") }),
+      lg.findings.length ? h("div", { class: "list" }, lg.findings.slice().reverse().slice(0, 8).map(function (f) { return h("div", { class: "item" }, h("div", null, h("b", { text: f.summary }), h("div", { class: "small faint", text: f.kind + " · " + ago(f.at) })), sevTag(f.severity)); })) : h("p", { class: "faint small", text: t("noFindings") }),
+      h("h3", { class: "sh", text: t("actions") }),
+      lg.actions.length ? h("div", { class: "list" }, lg.actions.slice().reverse().slice(0, 6).map(function (a) { return h("div", { class: "item" }, h("div", null, h("b", { text: actName(a.action) }), h("div", { class: "small faint", text: a.reason + " · " + ago(a.at) })), h("span", { class: "tag " + (a.status === "done" ? "ok" : "bad"), text: a.status })); })) : h("p", { class: "faint small", text: t("none2") }),
+      h("div", { class: "actions-row" }, h("button", { class: "btn", on: { click: function () { act({ action: "guard.run" }, t("runGuard")); } } }, icon("guard"), t("runGuard"))));
+    var sc = cl && cl.scores;
+    var host = cl && cl.host;
+    var cloud = h("section", { class: "card" },
+      h("div", { class: "ch" }, h("h2", { text: t("cloudGuard") + (host ? " · " + host : "") }), spill(!cl ? "integrated" : !cl.ok ? "failed" : cg && cg.deployed ? "live" : "planned", cl && cl.detail)),
+      cl && cl.detail ? h("div", { class: "note warn" }, icon("info"), h("div", { text: cl.detail })) : null,
+      h("h3", { class: "sh", text: t("scores") }),
+      h("div", { class: "gauges" }, ring(sc ? sc.design : null, t("design"), "#6ea8ff"), ring(sc ? sc.operation : null, t("operation"), "#34d399"), h("div", { class: "trendbox" }, spark(cl && cl.trend, "operation", "#34d399"), h("div", { class: "faint small", text: cl && cl.checked_at ? t("lastCheck") + " " + ago(cl.checked_at) : "" }))),
+      h("h3", { class: "sh", text: t("nextSteps") }),
+      h("ol", { class: "steps3" }, (cl && cl.next_steps && cl.next_steps.length ? cl.next_steps : ["—"]).map(function (x) { return h("li", { text: x }); })),
+      h("h3", { class: "sh", text: t("incidents") }),
+      cg && cg.incidents.length ? h("div", { class: "list" }, cg.incidents.slice(0, 8).map(function (f) { return h("div", { class: "item" }, h("div", null, h("b", { text: f.summary || f.kind }), h("div", { class: "small faint", text: f.kind + " · " + ago(f.at) })), sevTag(f.severity)); })) : h("p", { class: "faint small", text: cg && cg.deployed ? t("noFindings") : t("notDeployed") }),
+      h("h3", { class: "sh", text: t("proposals") }),
+      cg && cg.proposals.length ? h("div", { class: "list" }, cg.proposals.map(function (p) { return h("div", { class: "item" }, h("div", null, h("b", { text: p.action + " · " + p.target }), h("div", { class: "small faint", text: ago(p.at) })),
+        h("button", { class: "btn sm", disabled: !host, on: { click: function () { window.open("https://" + host + "/", "_blank", "noopener"); } } }, icon("globe"), t("openInCloud"))); })) : h("p", { class: "faint small", text: t("noProposals") }));
+    return h("div", null, h("h1", { class: "h1", text: t("guard") }), h("p", { class: "lede", text: t("guardLede") }), h("div", { class: "two" }, local, cloud));
+  }
+
+  // Defense: "Security research (your own systems)".
+  function viewDefense(d) {
+    d = d || {};
+    var gate = !d.enabled ? ["integrated", t("offFeature") + ": " + t("offFeatureD")] : !d.sandbox ? ["planned", t("sandboxMissing")] : !d.key ? ["integrated", t("keyMissing")] : !d.model ? ["integrated", t("modelIdD")] : null;
+    var boxes = {}, labels = { "appliance-config": t("tAppliance"), "appliance-logs": t("tLogs"), repo: t("tRepo"), hosts: t("tHosts") };
+    var q = h("textarea", { class: "input area", rows: "4", maxlength: "2000", "aria-label": t("question"), placeholder: "Where could the firewall or the kiosk's policies be tightened?" });
+    var ctry = h("input", { class: "input short mono", maxlength: "2", "aria-label": t("country"), placeholder: "NL" });
+    var ok = h("input", { type: "checkbox", "aria-label": t("countryOk") });
+    var form = h("section", { class: "card" }, h("div", { class: "ch" }, h("h2", { text: t("defTitle") }), spill(gate ? gate[0] : "live", gate ? gate[1] : "")),
+      gate ? h("div", { class: "note warn" }, icon("info"), h("div", { text: gate[1] + " " + t("gateD") })) : null,
+      h("h3", { class: "sh", text: t("scope") }),
+      h("div", { class: "targets" }, (d.targets || []).map(function (x) { boxes[x] = h("input", { type: "checkbox", checked: x !== "hosts" }); return h("label", { class: "target" }, boxes[x], h("span", null, h("b", { text: labels[x] || x }), h("span", { class: "mono faint", text: " " + x + (x === "hosts" && d.own_hosts && d.own_hosts.length ? ": " + d.own_hosts.join(", ") : "") }))); })),
+      h("label", { class: "small muted", text: t("question") }), q,
+      h("div", { class: "row2" }, h("label", { class: "small muted", text: t("country") }), ctry, h("label", { class: "chk small" }, ok, t("countryOk"))),
+      h("div", { class: "actions-row" }, h("button", { class: "btn primary", disabled: !!gate, on: { click: function () {
+        var targets = Object.keys(boxes).filter(function (k) { return boxes[k].checked; });
+        act({ action: "defense.run", targets: targets, question: q.value, country: ctry.value.trim().toUpperCase(), confirm: ok.checked ? "yes" : "no" }, t("defTitle") + ": " + targets.join(", "));
+      } } }, icon("defense"), t("start"))),
+      h("div", { class: "kvrow small faint" }, h("span", { text: t("model") + ": " + (d.model || "—") }), h("span", { text: d.key ? t("keySealed") : t("keyMissing") }), h("span", { text: t("retention") + ": " + (d.retention_days || 90) + " " + t("days") + " (min. 30)" })));
+    var res = h("section", { class: "card" }, h("div", { class: "ch" }, h("h2", { text: t("findings") }), spill((d.findings || []).length ? "live" : "integrated")),
+      (d.findings || []).length ? h("div", { class: "list" }, d.findings.slice(0, 10).map(function (f) { return h("div", { class: "item col" }, h("div", { class: "it" }, h("b", { text: f.title }), sevTag(f.severity)), h("div", { class: "small muted", text: t("advice") + ": " + f.advice }), h("div", { class: "small faint mono", text: f.target + " · " + f.evidence })); })) : h("p", { class: "faint small", text: t("noFindings") }),
+      h("h3", { class: "sh", text: t("runs") }),
+      (d.runs || []).length ? h("table", null, h("tbody", null, d.runs.map(function (r) { return h("tr", null, h("td", { class: "mono", text: r.id }), h("td", { text: (r.targets || []).join(", ") }), h("td", { class: "mono", text: (r.at || "").replace("T", " ").slice(0, 16) })); }))) : h("p", { class: "faint small", text: t("none") }));
+    return h("div", null, h("h1", { class: "h1", text: t("defense") }), h("p", { class: "lede", text: t("defLede") }), h("div", { class: "two" }, form, res));
+  }
+
+  // Ask Purser OS: read-only explanations.
+  function viewAsk(a) {
+    a = a || {};
+    var gate = !a.enabled ? t("offFeature") + ": " + t("offFeatureD") : !a.key ? t("keyMissing") : !a.model ? t("modelIdD") : "";
+    var q = h("textarea", { class: "input area", rows: "3", maxlength: "1000", "aria-label": t("ask"), placeholder: t("askPh") });
+    return h("div", null, h("h1", { class: "h1", text: t("ask") }), h("p", { class: "lede", text: t("askLede") }),
+      h("section", { class: "card" }, h("div", { class: "ch" }, h("h2", { text: t("ask") + (a.model ? " · " + a.model : "") }), spill(gate ? "integrated" : "live", gate)),
+        gate ? h("div", { class: "note warn" }, icon("info"), h("div", { text: gate })) : null, q,
+        h("div", { class: "actions-row" }, h("button", { class: "btn primary", disabled: !!gate, on: { click: function () { act({ action: "assistant.ask", question: q.value }, t("ask")); } } }, icon("ask"), t("askBtn")))),
+      h("section", { class: "card", style: "margin-top:18px" }, h("h2", { text: t("answers") }),
+        (a.answers || []).length ? a.answers.map(function (x) { return h("div", { class: "answer" }, h("div", { class: "q", text: x.question || "" }), h("div", { class: "a", text: x.text }), h("div", { class: "faint small", text: (x.model || "") + " · " + ago(x.at) + (x.flagged && x.flagged.length ? " · " + x.flagged.join(", ") + " (" + t("flagged") + ")" : "") })); }) : h("p", { class: "faint small", text: t("none") })));
+  }
+
+  // Repository: read-only GitHub.
+  function counts(o) { return Object.keys(o || {}).map(function (k) { return k + " " + o[k]; }).join(" · ") || "0"; }
+  function verdictTag(v) { return h("span", { class: "tag " + (v === "passed" ? "ok" : v === "findings" ? "bad" : v === "running" ? "warn" : ""), text: v }); }
+  function viewRepo(r) {
+    r = r || {};
+    var s = r.snapshot;
+    var k = !r.enabled ? "integrated" : !r.token ? "integrated" : s && s.ok ? "live" : s ? "failed" : "progress";
+    var head = h("section", { class: "card" }, h("div", { class: "ch" }, h("h2", { text: (s && s.repo) || "agamemnon-coder/x402-business-agents" }), spill(k, s && s.detail)),
+      !r.enabled || !r.token ? h("div", { class: "note warn" }, icon("info"), h("div", { text: !r.enabled ? t("ghSwD") + " " + t("offFeatureD") : t("ghToken") + ": " + t("keyMissing") })) : s && !s.ok ? h("div", { class: "note warn" }, icon("alert"), h("div", { text: s.detail })) : null,
+      h("div", { class: "three" },
+        tile("ci", t("ciMain"), s && s.main && s.main[0] ? (s.main[0].conclusion || s.main[0].status) : "—", s && s.main && s.main[0] ? s.main[0].workflow + " · " + ago(s.main[0].updated_at) : "", s && s.main && s.main[0] ? (s.main[0].conclusion === "success" ? "ok" : "bad") : "unknown"),
+        tile("rel", t("latest"), s && s.release ? s.release.tag : "—", s && s.release ? (s.release.current ? t("running") : t("notRunning")) : "", s && s.release ? (s.release.current ? "ok" : "warn") : "unknown"),
+        tile("alerts", t("codeScan") + " · " + t("depAlerts"), s ? (s.code_scanning.open + s.dependabot.open) + " " + t("open") : "—", s ? t("codeScan") + " " + (s.code_scanning.access ? s.code_scanning.open + (s.code_scanning.open ? " (" + counts(s.code_scanning.by_severity) + ")" : "") : t("noAccess")) + " · " + t("depAlerts") + " " + (s.dependabot.access ? s.dependabot.open + (s.dependabot.open ? " (" + counts(s.dependabot.by_severity) + ")" : "") : t("noAccess")) : "", s && (s.code_scanning.open + s.dependabot.open) ? "warn" : s ? "ok" : "unknown")));
+    var runs = h("section", { class: "card" }, h("h2", { text: t("ciMain") }), h("div", { class: "defences" }, ((s && s.main) || []).map(function (w) { var c = w.conclusion === "success" ? "ok" : w.conclusion ? "bad" : "warn"; return h("span", { class: "pill sm " + c, title: w.updated_at }, h("span", { class: "dot" }), h("b", { text: w.workflow }), h("span", { class: "muted", text: " · " + (w.conclusion || w.status) })); })));
+    var prs = h("section", { class: "card" }, h("h2", { text: t("prs") }),
+      h("table", null, h("thead", null, h("tr", null, ["#", "", "CI", t("review"), ""].map(function (x) { return h("th", { text: x }); }))),
+        h("tbody", null, s && s.pulls && s.pulls.length ? s.pulls.map(function (p) { return h("tr", null, h("td", { class: "mono", text: "#" + p.number }), h("td", null, h("div", { text: p.title }), h("div", { class: "small faint", text: p.author + (p.draft ? " · draft" : "") + " · " + ago(p.updated_at) })), h("td", null, h("span", { class: "tag " + (p.ci === "success" ? "ok" : p.ci === "failure" ? "bad" : p.ci === "running" ? "warn" : ""), text: p.ci })), h("td", null, verdictTag(p.review)), h("td")); }) : h("tr", null, h("td", { colspan: "5", class: "muted", text: t("none") })))));
+    return h("div", null, h("h1", { class: "h1", text: t("repo") }), h("p", { class: "lede", text: t("repoLede") }), head, h("div", { class: "two", style: "margin-top:18px" }, runs, prs));
+  }
+
+  // Fleet: N1, N2, N3.
+  function viewFleet(f) {
+    f = f || {};
+    return h("div", null, h("h1", { class: "h1", text: t("fleet") }), h("p", { class: "lede", text: t("fleetLede") }),
+      h("div", { class: "three" }, (f.nodes || []).map(function (n) {
+        var k = n.state === "up" ? "live" : n.state === "down" ? "failed" : "integrated";
+        return h("section", { class: "card node" }, h("div", { class: "ch" }, h("h2", { text: n.name }), spill(k)), h("div", { class: "big", text: n.id.toUpperCase() }), h("div", { class: "muted small", text: n.role }), h("div", { class: "small faint", style: "margin-top:8px", text: n.detail }));
+      })));
+  }
+
+  // Admin: roles, exports, bundles, backup, SIEM.
+  function viewAdmin(a) {
+    a = a || {};
+    var role = h("select", { class: "input short", "aria-label": t("asRole") }, h("option", { value: "auditor", text: "auditor" }), h("option", { value: "operator", text: "operator" }));
+    return h("div", null, h("h1", { class: "h1", text: t("admin") }), h("p", { class: "lede", text: t("adminLede") }),
+      h("div", { class: "three" }, (a.roles || []).map(function (r) {
+        return h("section", { class: "card role" }, h("div", { class: "ch" }, h("h2", { text: r.role }), spill(r.enrolled ? "live" : "integrated")), h("div", { class: "small muted", text: r.credential }), h("ul", { class: "can" }, r.can.map(function (x) { return h("li", { text: x }); })));
+      })),
+      h("div", { class: "two", style: "margin-top:18px" },
+        h("section", { class: "card" }, h("h2", { text: t("exports") }),
+          h("div", { class: "actions-row" }, h("span", { class: "small muted", text: t("asRole") }), role,
+            h("button", { class: "btn", on: { click: function () { act({ action: "audit.export", role: role.value }, t("auditExport"), role.value); } } }, icon("activity"), t("auditExport")),
+            h("button", { class: "btn", on: { click: function () { act({ action: "compliance.export", role: role.value }, t("complianceExport"), role.value); } } }, icon("approvals"), t("complianceExport"))),
+          h("table", { style: "margin-top:12px" }, h("tbody", null, (a.exports || []).length ? a.exports.map(function (x) { return h("tr", null, h("td", { class: "mono", text: x.file }), h("td", { class: "mono faint", text: (x.at || "").replace("T", " ").slice(0, 16) }), h("td", null, /^backup-/.test(x.file) ? h("button", { class: "btn sm", on: { click: function () { act({ action: "backup.restore", file: x.file }, t("restore") + ": " + x.file); } } }, t("restore")) : h("span", { class: "tag", text: "Ed25519 + ML-DSA-65" }))); }) : h("tr", null, h("td", { class: "muted", text: t("none") })))),
+          h("div", { class: "note" }, icon("info"), h("div", { text: "/var/lib/purser/exports · device key " + (a.device_key || "—") }))),
+        h("section", { class: "card" }, h("h2", { text: t("bundles") }),
+          h("table", null, h("tbody", null, (a.bundles || []).length ? a.bundles.map(function (b) { return h("tr", null, h("td", { class: "mono", text: b.file }), h("td", { class: "small", text: b.ok ? "seq " + b.seq + " · " + (b.settings || []).join(", ") : b.reason }), h("td", null, h("button", { class: "btn sm", disabled: !b.ok, on: { click: function () { act({ action: "bundle.apply", file: b.file }, t("bundles") + ": " + b.file); } } }, t("apply")))); }) : h("tr", null, h("td", { class: "muted", text: t("none") + " · /var/lib/purser/bundles/incoming" })))),
+          h("div", { class: "small faint", style: "margin-top:10px", text: "admin keys: " + ((a.admin_keys || []).join(", ") || "—") + " · last seq " + (a.bundle_seq || 0) }))),
+      h("div", { class: "two", style: "margin-top:18px" },
+        h("section", { class: "card" }, h("h2", { text: t("backup") }),
+          h("div", { class: "actions-row" }, h("button", { class: "btn", on: { click: function () { act({ action: "backup.export" }, t("backupNow")); } } }, icon("updates"), t("backupNow"))),
+          h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("keyBackup") }), h("div", { class: "desc", text: t("keyBackupD") }), h("div", { class: "small " + (a.key_backup && Date.now() - Date.parse(a.key_backup) < 180 * 86400000 ? "faint" : "warnv"), text: t("lastConfirmed") + ": " + (a.key_backup ? a.key_backup.slice(0, 10) : t("never")) })),
+            h("button", { class: "btn", on: { click: function () { act({ action: "backup.confirm_keys" }, t("keyBackupBtn")); } } }, t("keyBackupBtn")))),
+        h("section", { class: "card" }, h("div", { class: "ch" }, h("h2", { text: t("siem") }), spill(!a.siem_endpoint ? "integrated" : a.siem && a.siem.ok ? "live" : a.siem ? "failed" : "progress")),
+          h("p", { class: "small muted", text: t("siemD") }),
+          kvs([["Endpoint", a.siem_endpoint || "—"], [t("lastCheck"), a.siem ? a.siem.at + " · " + (a.siem.ok ? a.siem.sent + " sent" : "failed") : "—"]]))));
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
   // Settings
-  var SUBS = [["selftest", "sSelftest", "approvals"], ["lock", "sLock", "lock"], ["usb", "sUsb", "usb"], ["radios", "sRadios", "wifi"], ["network", "sNetwork", "globe"], ["time", "sTime", "clock"], ["updates", "sUpdates", "updates"], ["privacy", "sPrivacy", "eye"], ["recovery", "sRecovery", "lifebuoy"], ["danger", "sDanger", "alert"]];
+  var SUBS = [["selftest", "sSelftest", "approvals"], ["lock", "sLock", "lock"], ["usb", "sUsb", "usb"], ["radios", "sRadios", "wifi"], ["network", "sNetwork", "globe"], ["time", "sTime", "clock"], ["updates", "sUpdates", "updates"], ["privacy", "sPrivacy", "eye"], ["claude", "sClaude", "ask"], ["integrations", "sIntegrations", "repo"], ["browser", "sBrowser", "globe"], ["recovery", "sRecovery", "lifebuoy"], ["danger", "sDanger", "alert"]];
   function rules() { return h("div", null, h("span", { class: "rule" }, icon("lock"), t("ruleTight")), h("span", { class: "rule" }, icon("fp"), t("ruleLoose"))); }
   function srow(label, desc, control, writes) {
     return h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: label }), h("div", { class: "desc", text: desc }),
@@ -476,6 +848,41 @@
           h("h3", { style: "margin-top:18px", text: t("keySlots") }), h("div", { class: "defences" }, (r.slots || []).map(function (x) { return h("span", { class: "tag", text: "slot " + x.slot + ": " + x.type }); })),
           h("div", { class: "note" }, icon("info"), h("div", { text: t("reSplit") })));
       });
+    } else if (sub === "claude") {
+      more("claude", function (c) {
+        var key = h("input", { class: "input mono", type: "password", autocomplete: "off", spellcheck: "false", placeholder: c.sealed && c.sealed.anthropic ? "•••••••• (" + t("keySealed") + ")" : "sk-ant-…", "aria-label": t("apiKey") });
+        var model = h("input", { class: "input mono", value: s.claude.model, spellcheck: "false", placeholder: "claude-…", "aria-label": t("modelId") });
+        return h("div", { class: "rows" },
+          srow(t("defenseSw"), t("defenseSwD") + " " + t("gateD"), sw("features.defense", s.features.defense, t("defenseSw")), defWrites(st, "features.defense")),
+          srow(t("assistantSw"), t("assistantSwD"), sw("features.assistant", s.features.assistant, t("assistantSw")), defWrites(st, "features.assistant")),
+          srow(t("modelId"), t("modelIdD"), h("div", { style: "display:flex;gap:8px" }, model, h("button", { class: "btn", on: { click: function () { change("claude.model", model.value.trim(), t("modelId") + ": " + (s.claude.model || "—") + " → " + (model.value.trim() || "—")); } } }, t("save"))), defWrites(st, "claude.model")),
+          srow(t("apiKey"), t("apiKeyD"), h("div", { style: "display:flex;gap:8px" }, key,
+            h("button", { class: "btn", on: { click: function () { var v = key.value; key.value = ""; act({ action: "secret.set", name: "anthropic", value: v }, t("seal") + ": " + t("apiKey")); } } }, icon("lock"), t("seal")),
+            h("button", { class: "btn", disabled: !(c.sealed && c.sealed.anthropic), on: { click: function () { act({ action: "secret.clear", name: "anthropic" }, t("clear") + ": " + t("apiKey")); } } }, t("clear"))), ["/etc/credstore.encrypted/purser-sandbox.anthropic-api-key (TPM2)"]));
+      });
+    } else if (sub === "integrations") {
+      more("claude", function (c) {
+        function token(name, label) {
+          var inp = h("input", { class: "input mono", type: "password", autocomplete: "off", spellcheck: "false", placeholder: c.sealed && c.sealed[name] ? "•••••••• (" + t("keySealed") + ")" : "", "aria-label": label });
+          return h("div", { style: "display:flex;gap:8px" }, inp,
+            h("button", { class: "btn", on: { click: function () { var v = inp.value; inp.value = ""; act({ action: "secret.set", name: name, value: v }, t("seal") + ": " + label); } } }, icon("lock"), t("seal")),
+            h("button", { class: "btn", disabled: !(c.sealed && c.sealed[name]), on: { click: function () { act({ action: "secret.clear", name: name }, t("clear") + ": " + label); } } }, t("clear")));
+        }
+        var ep = h("input", { class: "input mono", value: s.siem.endpoint, spellcheck: "false", placeholder: "otlp://siem.example:4318", "aria-label": t("siemEp") });
+        return h("div", { class: "rows" },
+          srow(t("ghSw"), t("ghSwD"), sw("integrations.github", s.integrations.github, t("ghSw")), defWrites(st, "integrations.github")),
+          srow(t("ghToken"), t("apiKeyD"), token("github", t("ghToken")), ["/etc/credstore.encrypted/purser-fetch.github-token (TPM2)"]),
+          srow(t("updSw"), t("updSwD"), sw("integrations.updates_github", s.integrations.updates_github, t("updSw")), defWrites(st, "integrations.updates_github")),
+          srow(t("cloudSw"), t("cloudSwD"), sw("integrations.cloud_guard", s.integrations.cloud_guard, t("cloudSw")), defWrites(st, "integrations.cloud_guard")),
+          srow(t("cloudToken"), t("apiKeyD"), token("cloud", t("cloudToken")), ["/etc/credstore.encrypted/purser-fetch.cloud-token (TPM2)"]),
+          srow(t("siemEp"), t("siemEpD"), h("div", { style: "display:flex;gap:8px" }, ep, h("button", { class: "btn", on: { click: function () { change("siem.endpoint", ep.value.trim().toLowerCase(), t("siemEp") + ": " + (s.siem.endpoint || "—") + " → " + (ep.value.trim() || "—")); } } }, t("save"))), defWrites(st, "siem.endpoint")));
+      });
+    } else if (sub === "browser") {
+      rows.appendChild(srow(t("browserSw"), t("browserSwD"), sw("features.browser", s.features.browser, t("browserSw")), defWrites(st, "features.browser")));
+      more("browser", function (b) {
+        return h("div", { class: "rows" }, srow(t("blocklist"), b.blocklist && b.blocklist.ok ? b.blocklist.entries + " " + t("entries") + " · Phishing Army (pinned per signed release)" : (b.blocklist && b.blocklist.reason) || "—", h("span", { class: "tag " + (b.blocklist && b.blocklist.ok ? "ok" : "bad"), text: b.blocklist && b.blocklist.ok ? "OK" : "—" }), ["/usr/lib/purser/web-blocklist/domains.txt"]),
+          srow(t("openBrowser"), "tty3 · purser-web · 127.0.0.1:8460", h("button", { class: "btn primary", disabled: !s.features.browser, on: { click: function () { act({ action: "browser.open" }, t("openBrowser")); } } }, icon("globe"), t("openBrowser")), ["purser-browser.service"]));
+      });
     } else if (sub === "danger") {
       panel.classList.add("danger-card");
       var name = h("input", { class: "input mono", placeholder: st.hostname || "", spellcheck: "false", "aria-label": t("typeName") });
@@ -517,25 +924,23 @@
     return false;
   }
   function change(key, value, what) { send("/api/change", { key: key, value: value }, what); }
-  function act(body, what) { send("/api/action", body, what); }
-  function send(path, body, what) {
+  function act(body, what, role) { send("/api/action", body, what, role); }
+  function send(path, body, what, role) {
     post(path, body).then(function (r) {
       if (done(r)) return;
-      if (r.code === "pin_required") return authDialog(path, body, what);
+      if (r.code === "pin_required") return authDialog(path, body, what, role);
       toast(explain(r), true);
     });
   }
-  function authDialog(path, body, what) {
+  function authDialog(path, body, what, role) {
+    var auditor = role === "auditor";
     var pin = h("input", { class: "input pin", type: "password", inputmode: "numeric", autocomplete: "off", maxlength: "32", "aria-label": t("pinLabel") });
     var err = h("div", { class: "err" });
     var s1 = h("div", { class: "step on" }, h("span", { class: "dot info" }), "1 · " + t("pinStep"));
-    var s2 = h("div", { class: "step" }, h("span", { class: "dot" }), "2 · " + t("touchStep"));
-    var go = h("button", { class: "btn primary" }, icon("fp"), t("go"));
-    var touch = h("div", { style: "display:none;align-items:center;gap:14px;margin-top:14px" }, h("div", { class: "touch" }, icon("fp")), h("div", { text: t("touchNow") }));
-    var modal = h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
-      h("div", { class: "card dialog" }, h("h3", { style: "font-size:20px", text: t("authTitle") }), h("div", { class: "muted", text: t("authLede") }),
-        h("div", { class: "what" }, what || ""), h("label", { class: "small muted", text: t("pinLabel") }), pin, h("div", { class: "steps" }, s1, s2), touch, err,
-        h("div", { class: "actions" }, h("button", { class: "btn", on: { click: function () { modal.remove(); } } }, t("cancel")), go)));
+    var s2 = h("div", { class: "step" }, h("span", { class: "dot" }), "2 · " + (auditor ? t("touchStepA") : t("touchStep")));
+    var touch = h("div", { class: "touchrow" }, h("div", { class: "touch" }, icon("fp")), h("div", { text: t("touchNow") }));
+    touch.style.display = "none";
+    var modal;
     function submit() {
       if (!/^[0-9]{8,32}$/.test(pin.value)) { err.textContent = t("pinLabel") + ": 8–32"; return; }
       go.disabled = true; s1.className = "step"; s2.className = "step on"; touch.style.display = "flex"; err.textContent = "";
@@ -545,7 +950,11 @@
         go.disabled = false; s1.className = "step on"; s2.className = "step"; touch.style.display = "none"; err.textContent = explain(r);
       });
     }
-    go.addEventListener("click", submit);
+    var go = h("button", { class: "btn primary", on: { click: submit } }, icon("fp"), t("go"));
+    modal = h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "card dialog" }, h("h3", { class: "dt", text: auditor ? t("authAuditor") : t("authTitle") }), h("div", { class: "muted", text: t("authLede") }),
+        h("div", { class: "what" }, what || ""), h("label", { class: "small muted", text: t("pinLabel") + (auditor ? " (auditor)" : "") }), pin, h("div", { class: "steps" }, s1, s2), touch, err,
+        h("div", { class: "actions" }, h("button", { class: "btn", on: { click: function () { modal.remove(); } } }, t("cancel")), go)));
     pin.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); if (e.key === "Escape") modal.remove(); });
     document.body.appendChild(modal); pin.focus();
   }
@@ -553,9 +962,11 @@
   // ---------------------------------------------------------------------------------------------------------------
   // Frame, navigation, refresh
   var rail = document.getElementById("rail");
+  var GROUPS = [["gOverview", ["home", "approvals"]], ["gSecurity", ["guard", "defense", "ask"]], ["gMachine", ["notary", "fleet", "updates", "keys", "activity"]], ["gOrg", ["repo", "admin"]]];
   function drawRail(page) {
-    fill(rail, ROUTES.map(function (r) { return h("a", { href: "#/" + r, "aria-current": r === page ? "page" : null }, icon(r), t(r)); }),
-      h("div", { class: "spacer" }), h("div", { class: "foot" }, h("b", { id: "railver", text: "Purser OS" }), h("br"), t("testMoney")));
+    fill(rail, GROUPS.map(function (g) { return [h("div", { class: "rg", text: t(g[0]) }), g[1].map(function (r) { return h("a", { href: "#/" + r, "aria-current": r === page ? "page" : null }, icon(r), t(r)); })]; }),
+      h("div", { class: "spacer" }), h("a", { href: "#/settings", "aria-current": page === "settings" ? "page" : null }, icon("settings"), t("settings")),
+      h("div", { class: "foot" }, h("div", { class: "fmark" }, h("img", { src: "/mark.svg", alt: "", width: "22", height: "22" }), h("div", null, h("b", { id: "railver", text: "Purser OS" }), h("br"), h("span", { text: "Purser Security" }))), h("div", { class: "tm", text: t("testMoney") })));
   }
   function drawLang() {
     document.documentElement.lang = lang;
@@ -572,23 +983,32 @@
   }
   function clock() { var d = new Date(); document.getElementById("clock").textContent = d.toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { weekday: "short", day: "numeric", month: "short" }) + "  " + d.toLocaleTimeString(lang === "nl" ? "nl-NL" : "en-GB", { hour: "2-digit", minute: "2-digit" }); }
 
+  // What each screen reads (each name is a purser-settingsd read: test/purser-os-v2.test.ts holds this to settingsd).
+  var NEED = {
+    home: ["status", "guard", "repo", "health", "updates", "fleet"], approvals: ["settings"], guard: ["guard"], defense: ["defense"], ask: ["assistant"],
+    notary: ["notary"], fleet: ["fleet"], updates: ["updates"], keys: ["keys"], activity: ["activity"], repo: ["repo"], admin: ["admin"], settings: ["settings"],
+  };
   var seq = 0;
   function show() {
     var r = route(), my = ++seq;
     drawRail(r.page); drawLang(); clock();
-    var need = { home: ["status"], approvals: ["settings"], notary: ["notary"], updates: ["updates"], keys: ["keys"], activity: ["activity"], settings: ["settings"] }[r.page];
-    if (r.page !== "home" && globeWrap.parentNode !== document.getElementById("park")) document.getElementById("park").appendChild(globeWrap);
+    var need = NEED[r.page];
+    if (r.page !== "home" && globeWrap.parentNode !== document.getElementById("park")) { document.getElementById("park").appendChild(globeWrap); if (globe3d) globe3d.sync(); }
     Promise.all(need.concat(cache.status ? [] : ["status"]).map(read)).then(function (res) {
       if (my !== seq) return;
       var d = res[0];
       drawTop(cache.status);
-      var v = r.page === "home" ? viewHome(d) : r.page === "approvals" ? viewApprovals(d) : r.page === "notary" ? viewNotary(d) : r.page === "updates" ? viewUpdates(d) : r.page === "keys" ? viewKeys(d) : r.page === "activity" ? viewActivity(d) : viewSettings(r.sub, d);
+      var v = r.page === "home" ? viewHome(d, res[1], res[2], res[3], res[4], res[5]) : r.page === "approvals" ? viewApprovals(d) : r.page === "guard" ? viewGuard(d) : r.page === "defense" ? viewDefense(d) : r.page === "ask" ? viewAsk(d)
+        : r.page === "notary" ? viewNotary(d) : r.page === "fleet" ? viewFleet(d) : r.page === "updates" ? viewUpdates(d) : r.page === "keys" ? viewKeys(d) : r.page === "activity" ? viewActivity(d)
+          : r.page === "repo" ? viewRepo(d) : r.page === "admin" ? viewAdmin(d) : viewSettings(r.sub, d);
       fill(main, v);
+      main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter");
+      if (r.page === "home") mount3d();
       document.body.setAttribute("data-ready", r.page);
     });
   }
   window.addEventListener("hashchange", show);
   setInterval(clock, 30000);
-  setInterval(function () { if (route().page === "home" && !document.querySelector(".modal")) read("status").then(function (st) { drawTop(st); updateGlobe(st); }); }, 15000);
+  setInterval(function () { if (route().page === "home" && !document.querySelector(".modal") && !customizing) Promise.all([read("status"), read("guard"), read("fleet")]).then(function (x) { drawTop(x[0]); updateGlobe(x[0], x[2], x[1] && x[1].cloud); }); }, 15000);
   show();
 })();

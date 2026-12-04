@@ -7,7 +7,7 @@ export default tseslint.config(
   // The relay Worker's source is linted since 2 December (its own dependencies and build output are not source).
   // Purser Security's packages (packages/*) are linted as source; their builds, installs and the scanner's fixture
   // repositories (data it reads, not code of this project) are not.
-  { ignores: ["node_modules/", "worker/node_modules/", "notary/node_modules/", "notary/dist/", "worker/.wrangler/", "coverage/", "test-results/", "docs/", "**/*.gen.ts", "packages/*/dist/", "packages/*/node_modules/", "packages/*/test/fixtures/"] },
+  { ignores: ["node_modules/", "worker/node_modules/", "notary/node_modules/", "notary/dist/", "worker/.wrangler/", "coverage/", "test-results/", "docs/", "**/*.gen.ts", "packages/*/dist/", "packages/*/node_modules/", "packages/*/test/fixtures/", "appliance/shell/vendor/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

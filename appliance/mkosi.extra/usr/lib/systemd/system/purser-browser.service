@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The secure browser (off by default; Settings, Claude and browser): Chromium in its own cage on tty3, as the
+# unprivileged user purser-web, in its own systemd sandbox, isolated from the notary, the keys and the shell:
+#   - its own user and an ephemeral profile (forced incognito, a private /tmp, a tmpfs home), wiped when it closes;
+#   - its own Chromium policy bound over /etc/chromium/policies (no extension, no native messaging: the PQ key host
+#     cannot be reached), and the key host's manifest, the settings daemon, the notary and every credential made
+#     inaccessible in its mount namespace;
+#   - no USB, HID or security key: DevicePolicy=closed with the display and input only (no hidraw);
+#   - out only through purser-web-proxy (127.0.0.1:8460: HTTPS, the pinned blocklist); the firewall refuses it every
+#     other local port (the shell 8450, the kiosk's proxy 8451, the fetch proxy 8452) and everything off this machine;
+#   - downloads only into a quarantine tmpfs, gone on close. Ctrl+W or closing it returns to the kiosk (tty1).
+[Unit]
+Description=Purser OS secure browser (disposable; never the keys or the notary)
+Requires=purser-web-proxy.socket
+After=purser-web-proxy.socket
+Conflicts=purser-lock.service
+
+[Service]
+User=purser-web
+Group=purser-web
+PAMName=purser-browser
+TTYPath=/dev/tty3
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+ExecStartPre=+/usr/bin/chvt 3
+ExecStart=/usr/bin/cage -d -- /usr/bin/chromium-browser --ozone-platform=wayland --no-first-run --incognito --user-data-dir=/tmp/profile --disk-cache-dir=/tmp/cache --proxy-server=127.0.0.1:8460 about:blank
+ExecStopPost=+/usr/bin/chvt 1
+BindReadOnlyPaths=/usr/lib/purser/browser/policies:/etc/chromium/policies
+InaccessiblePaths=-/run/purser -/run/purser-notary -/run/purser-egress -/run/purser-sandbox -/var/lib/purser -/var/lib/purser-sandbox -/etc/purser -/etc/credstore -/etc/credstore.encrypted -/etc/chromium/native-messaging-hosts -/usr/lib/purser/chromium -/usr/libexec/purser
+TemporaryFileSystem=/var/lib/purser-web:mode=0700,uid=purser-web
+ProtectHome=tmpfs
+PrivateTmp=yes
+ProtectSystem=strict
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-input r
+DeviceAllow=/dev/tty3 rw
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressAllow=localhost
+IPAddressDeny=any
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native

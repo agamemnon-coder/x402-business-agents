@@ -151,6 +151,15 @@ describe("every setting maps to the exact configuration it writes", () => {
     "updates.auto_check": { value: false, lines: { [PATHS.update]: /^AUTO_CHECK=no$/m } },
     "updates.release_host": { value: "releases.purser.example", lines: { [PATHS.update]: /^RELEASE_HOST=releases\.purser\.example$/m } },
     "privacy.journal_days": { value: 730, lines: { [PATHS.journald]: /^MaxRetentionSec=730day$/m } },
+    // Purser OS v2 (test/purser-os-v2.test.ts has the rest): each off by default, each switched on writes its file.
+    "features.defense": { value: true, lines: { [PATHS.claude]: /^DEFENSE=yes$/m } },
+    "features.assistant": { value: true, lines: { [PATHS.claude]: /^ASSISTANT=yes$/m } },
+    "features.browser": { value: true, lines: { [PATHS.browser]: /^ENABLED=yes$/m } },
+    "claude.model": { value: "claude-model-of-the-owners-choice", lines: { [PATHS.claude]: /^MODEL=claude-model-of-the-owners-choice$/m } },
+    "integrations.github": { value: true, lines: { [PATHS.fetch]: /^GITHUB=yes$/m, [PATHS.egressFetch]: /^ALLOW=api\.github\.com:443$/m } },
+    "integrations.cloud_guard": { value: true, lines: { [PATHS.fetch]: /^CLOUD_GUARD=yes$/m, [PATHS.egressFetch]: /^ALLOW=cloud\.purser\.example:443$/m } },
+    "integrations.updates_github": { value: true, lines: { [PATHS.fetch]: /^UPDATES_GITHUB=yes$/m, [PATHS.egressFetch]: /^ALLOW=release-assets\.githubusercontent\.com:443$/m } },
+    "siem.endpoint": { value: "syslog-tls://siem.purser.example:6514", lines: { [PATHS.fetch]: /^SIEM=syslog-tls\nSIEM_ENDPOINT=siem\.purser\.example:6514$/m, [PATHS.egressFetch]: /^ALLOW=siem\.purser\.example:6514$/m } },
   };
 
   it("covers every setting", () => expect(Object.keys(EXPECT).sort()).toEqual(DEFS.map((d) => d.key).sort()));
@@ -219,6 +228,14 @@ const LOOSEN: [string, Record<string, unknown>][] = [
   ["no automatic update check", { op: "change", key: "updates.auto_check", value: false }],
   ["a release host on the network", { op: "change", key: "updates.release_host", value: "releases.purser.example" }],
   ["journal kept 90 days", { op: "change", key: "privacy.journal_days", value: 90 }],
+  ["security research on", { op: "change", key: "features.defense", value: true }],
+  ["the assistant on", { op: "change", key: "features.assistant", value: true }],
+  ["the secure browser on", { op: "change", key: "features.browser", value: true }],
+  ["a model id", { op: "change", key: "claude.model", value: "claude-model-of-the-owners-choice" }],
+  ["the repository integration on", { op: "change", key: "integrations.github", value: true }],
+  ["Purser Cloud's guard on", { op: "change", key: "integrations.cloud_guard", value: true }],
+  ["GitHub updates on", { op: "change", key: "integrations.updates_github", value: true }],
+  ["a SIEM endpoint", { op: "change", key: "siem.endpoint", value: "otlp://siem.purser.example:4318" }],
   ["allow a blocked USB device once", { op: "action", action: "usb.allow_once", device: 7 }],
   ["factory reset", { op: "action", action: "factory_reset", confirm: "purser-security" }],
 ];

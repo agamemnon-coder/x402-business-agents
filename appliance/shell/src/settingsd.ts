@@ -18,7 +18,10 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { afterFailure, challengeFor, enrolKey, fidoTouch, hashPin, Lockout, MAX_TRIES, OperatorKey, readText, verifyPin, type Touch } from "./auth.js";
 import { POLICIES, RULES, SETS } from "./firewall.js";
+import { ROLE_FILES } from "./admin.js";
+import { guardPass } from "./guard.js";
 import { commands, defaults, DEFS, propose, render, Settings, type Direction } from "./settings.js";
+import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
 
 export const SOCKET = "/run/purser/settingsd.sock";
 export const FILES = {
@@ -29,13 +32,17 @@ export const FILES = {
   keyHost: "/etc/purser/pq-key-host.json",
 } as const;
 
-const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest"] as const;
+const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest", ...V2_READS] as const;
 const ActionRequest = z.discriminatedUnion("action", [
   z.object({ op: z.literal("action"), action: z.literal("usb.allow_once"), device: z.number().int().min(1).max(1_000_000), pin: z.string().max(64).optional() }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("wifi.forget"), network: z.string().regex(/^[A-Za-z0-9=._ -]{1,96}\.(psk|open|8021x)$/) }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("update.check") }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("factory_reset"), pin: z.string().max(64).optional(), confirm: z.string().max(64) }).strict(),
+  ...V2_ACTIONS,
 ]);
+/** Every action settingsd knows (the "every button maps to a real call" test holds the UI to this list). */
+export const ACTIONS = ActionRequest.options.map((o) => o.shape.action.value);
+export { READS };
 export const Request = z.union([
   z.object({ op: z.literal("read"), what: z.enum(READS) }).strict(),
   z.object({ op: z.literal("change"), key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional() }).strict(),
@@ -93,13 +100,17 @@ export function settingsd(env: Env) {
   const lockout = (): Lockout => { const r = Lockout.safeParse((() => { try { return JSON.parse(readText(p(FILES.lockout)) ?? "") as unknown; } catch { return null; } })()); return r.success ? r.data : { failures: 0, lockouts: 0, locked_until: 0 }; };
   const enrolled = () => existsSync(p(FILES.pin)) && OperatorKey.safeParse((() => { try { return JSON.parse(readText(p(FILES.key)) ?? "") as unknown; } catch { return null; } })()).success;
 
-  /** PIN, then the key's touch over `subject`. Both, or nothing. */
-  function authorize(subject: Record<string, unknown>, pin: string | undefined): Reply | null {
-    if (!enrolled()) return fail("not_enrolled", "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused.");
+  const enrolledAs = (role: "operator" | "auditor") => role === "operator" ? enrolled() : existsSync(p(ROLE_FILES.auditor.pin)) && OperatorKey.safeParse((() => { try { return JSON.parse(readText(p(ROLE_FILES.auditor.key)) ?? "") as unknown; } catch { return null; } })()).success;
+
+  /** PIN, then the key's touch over `subject`, with this role's own credential. Both, or nothing. */
+  function authorize(subject: Record<string, unknown>, pin: string | undefined, role: "operator" | "auditor" = "operator"): Reply | null {
+    if (!enrolledAs(role)) return fail("not_enrolled", role === "operator" ? "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused." : "No auditor PIN and key are enrolled (run0 purser-settingsd --enrol-role auditor).");
+    const files = ROLE_FILES[role];
+    if (role !== "operator") subject = { ...subject, role }; // the operator's challenges are unchanged from v1
     const l = lockout();
     if (l.locked_until > env.now()) return fail("locked", "Too many wrong PINs: locked for now.", { until: new Date(l.locked_until).toISOString() });
     if (!pin) return fail("pin_required", "This change loosens security: the operator's PIN and security key are needed.");
-    if (!verifyPin(readText(p(FILES.pin)) ?? "", pin)) {
+    if (!verifyPin(readText(p(files.pin)) ?? "", pin)) {
       const next = afterFailure(l, env.now());
       write(FILES.lockout, JSON.stringify(next), 0o600);
       env.log({ event: "settings.refused", reason: "pin_wrong", subject });
@@ -108,7 +119,7 @@ export function settingsd(env: Env) {
         : fail("pin_wrong", "Wrong PIN.", { tries_left: MAX_TRIES - next.failures });
     }
     write(FILES.lockout, JSON.stringify({ ...l, failures: 0 }), 0o600);
-    const key = OperatorKey.parse(JSON.parse(readText(p(FILES.key)) ?? ""));
+    const key = OperatorKey.parse(JSON.parse(readText(p(files.key)) ?? ""));
     const t = env.touch(challengeFor(subject), key);
     if (!t.ok) { env.log({ event: "settings.refused", reason: "key_not_touched", detail: t.reason, subject }); return fail("key_not_touched", t.reason); }
     return null;
@@ -131,7 +142,7 @@ export function settingsd(env: Env) {
     return { ok: true, direction: c.direction, applied: true, effect: d.effect, writes: d.writes, ran };
   }
 
-  function action(r: Extract<Request, { op: "action" }>): Reply {
+  function action(r: Extract<Request, { action: "usb.allow_once" | "wifi.forget" | "update.check" | "factory_reset" }>): Reply {
     switch (r.action) {
       case "usb.allow_once": {
         const refused = authorize({ action: "usb.allow_once", device: r.device }, r.pin);
@@ -166,7 +177,7 @@ export function settingsd(env: Env) {
     }
   }
 
-  function read(what: (typeof READS)[number]): Reply {
+  function read(what: Exclude<(typeof READS)[number], (typeof V2_READS)[number]>): Reply {
     const sh = (cmd: string[]) => env.run(cmd);
     const json = (path: string) => { try { return JSON.parse(readText(p(path)) ?? "") as unknown; } catch { return null; } };
     switch (what) {
@@ -200,7 +211,7 @@ export function settingsd(env: Env) {
         const previous = ukis.find((u) => u.version !== current) ?? null;
         const conf = readText(p("/etc/purser/update.conf")) ?? "";
         const check = z.object({ checked_at: z.string(), source: z.string(), available: z.string(), verified: z.boolean(), detail: z.string() }).strict().safeParse(json("/var/lib/purser/update-check/check.json"));
-        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null };
+        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null, github: json("/var/lib/purser/fetch/updates.json"), github_on: load().integrations.updates_github };
       }
       case "keys": {
         const hostVersion = sh(["/usr/libexec/purser/pq-key-host", "--version"]);
@@ -264,13 +275,24 @@ export function settingsd(env: Env) {
     }
   }
 
+  /** A bundle's or a backup's new state, already decided (v2.ts applySettings): the files, the save, the commands. */
+  function commit(next: Settings, keys: string[], how: string): void {
+    applyFiles(next);
+    save(next);
+    for (const key of keys) for (const cmd of commands(key, next)) env.run(cmd);
+    env.log({ event: "settings.changed", settings: keys, authorized: how, via: "bundle" });
+  }
+  const more = v2({ p, run: env.run, now: env.now, log: env.log, hostname: env.hostname, load, authorize, commit, read: (w) => read(w) });
+  const isV2Read = (w: string): w is (typeof V2_READS)[number] => (V2_READS as readonly string[]).includes(w);
+
   function handle(raw: unknown): Reply {
     const r = Request.safeParse(raw);
     if (!r.success) return fail("bad_request", "Not a request settingsd knows.");
     const q = r.data;
-    if (q.op === "read") return read(q.what);
+    if (q.op === "read") return isV2Read(q.what) ? more.read(q.what) : read(q.what as Parameters<typeof read>[0]);
     if (q.op === "change") return change(q.key, q.value, q.pin);
-    return action(q);
+    if (q.action === "usb.allow_once" || q.action === "wifi.forget" || q.action === "update.check" || q.action === "factory_reset") return action(q);
+    return more.action(q);
   }
 
   /** Every boot: the files from the settings (or the strict defaults), and the radio's state. */
@@ -330,6 +352,16 @@ export function main(argv = process.argv.slice(2)): void {
     if (!a || a !== b) throw new Error("the two PINs differ");
     mkdirSync(dirname(FILES.pin), { recursive: true, mode: 0o700 });
     writeFileSync(FILES.pin, `${hashPin(a)}\n`, { mode: 0o600 });
+    return;
+  }
+  // The appliance's own guard, every minute (purser-guard.timer): local signals, detectors, tighten-only actions.
+  if (argv[0] === "--guard") { const e = deviceEnv(); guardPass({ root: "", run: (c) => e.run(c), now: e.now, log: (x) => process.stdout.write(`PURSER_GUARD_EVENT=${JSON.stringify(x)}\n`) }); return; }
+  // The auditor's own credential (read-only role: the exports), enrolled by the operator: a PIN on stdin twice, then a touch.
+  if (argv[0] === "--enrol-role" && argv[1] === "auditor") {
+    const [a, b] = readFileSync(0, "utf8").split("\n");
+    if (!a || a !== b) throw new Error("the two PINs differ");
+    writeFileSync(ROLE_FILES.auditor.pin, `${hashPin(a)}\n`, { mode: 0o600 });
+    writeFileSync(ROLE_FILES.auditor.key, `${JSON.stringify(enrolKey())}\n`, { mode: 0o644 });
     return;
   }
   if (argv[0] === "--enrol-key") {

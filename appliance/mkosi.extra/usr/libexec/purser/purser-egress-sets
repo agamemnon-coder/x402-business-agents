@@ -3,7 +3,9 @@
 # Fill the firewall's per-service address sets from names (purser-egress-sets.service, at boot and every 5 minutes):
 #   @cloud_host    the Purser Cloud host (CLOUD_HOST in /etc/purser/egress.conf): purser-egress may reach it on 443;
 #   @nts_servers   chrony's NTS servers (the "server <name> ... nts" lines of /usr/lib/purser/chrony.conf);
-#   @release_host  the release host (RELEASE_HOST in /etc/purser/update.conf; empty: none, updates come by USB).
+#   @release_host  the release host (RELEASE_HOST in /etc/purser/update.conf; empty: none, updates come by USB);
+#   @fetch_hosts   address . port pairs for the fetch proxy (ALLOW=<host>:<port> in /etc/purser/egress-fetch.conf:
+#                  GitHub, the Purser Cloud host, the SIEM endpoint, as the switched-on integrations need).
 # Names are resolved through the local resolver only (getent: nss-resolve, systemd-resolved, DNSSEC and DNS over TLS).
 # An answer that is not a public unicast IPv4 address (private, loopback, link-local, CGNAT, multicast, the tunnel's
 # 10.73.0.0/24) is skipped and logged: a name pointing at a local address is a rebinding attempt, not a server.
@@ -16,6 +18,7 @@ export LC_ALL=C
 
 EGRESS_CONF="${PURSER_EGRESS_CONF:-/etc/purser/egress.conf}"
 UPDATE_CONF="${PURSER_UPDATE_CONF:-/etc/purser/update.conf}"
+FETCH_CONF="${PURSER_FETCH_CONF:-/etc/purser/egress-fetch.conf}"
 CHRONY_CONF="${PURSER_CHRONY_CONF:-/usr/lib/purser/chrony.conf}"
 HOST_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
 
@@ -38,18 +41,20 @@ public_ipv4() { # public_ipv4 <a.b.c.d>: true only for a globally routable unica
 
 value() { sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -1; }
 
-fill() { # fill <set> <name ...>
-    local set="$1" name addr list=()
+fill() { # fill <set> <name[:port] ...>  (with a port, the set's elements are address . port)
+    local set="$1" name addr port list=()
     shift
     for name in "$@"; do
         [ -n "$name" ] || continue
+        port=""
+        if [[ "$name" =~ ^(.+):([0-9]{1,5})$ ]]; then name="${BASH_REMATCH[1]}"; port="${BASH_REMATCH[2]}"; fi
         if ! [[ "$name" =~ $HOST_RE ]]; then
             echo "purser-egress-sets: '$name' is not a host name; nothing added to @$set" >&2
             continue
         fi
         while read -r addr _; do
             if public_ipv4 "$addr"; then
-                list+=("$addr")
+                list+=("$addr${port:+ . $port}")
             else
                 echo "purser-egress-sets: REFUSED: $name answered $addr, not a public address (rebinding?): not added to @$set" >&2
             fi
@@ -68,4 +73,6 @@ mapfile -t nts < <(awk '$1 == "server" && / nts( |$)/ {print $2}' "$CHRONY_CONF"
 fill nts_servers "${nts[@]}"
 release="$(value RELEASE_HOST "$UPDATE_CONF")"
 if [ -n "$release" ]; then fill release_host "$release"; else echo "purser-egress-sets: @release_host: no release host (updates by USB only)"; fi
+mapfile -t pairs < <(sed -n 's/^ALLOW=\([a-z0-9.-]*:[0-9]*\)$/\1/p' "$FETCH_CONF" 2>/dev/null)
+if [ "${#pairs[@]}" -gt 0 ]; then fill fetch_hosts "${pairs[@]}"; else echo "purser-egress-sets: @fetch_hosts: no integration is on"; fi
 exit 0

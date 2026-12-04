@@ -43,7 +43,13 @@ export function readCloudHost(path = "/etc/purser/egress.conf"): string {
 }
 
 export interface EgressOptions {
+  /** The kiosk's proxy: this one host, on 443. */
   host: string;
+  /** The fetch proxy (purser-egress-fetch, 127.0.0.1:8452): exactly these host:port pairs instead (egress-fetch.conf). */
+  allow?: readonly { host: string; port: number }[];
+  /** The secure browser's proxy (purser-web-proxy, 127.0.0.1:8460): any public name on 443 (HTTPS only) that the pinned
+   *  malware and phishing list does not hold (blocklist.ts); never an IP literal, a single-label or local name. */
+  web?: { blocked: (host: string) => boolean };
   lookup?: Lookup;
   /** Where to connect (tests point it at a local server); by default the resolved address, port 443. */
   dial?: (address: string, port: number) => Socket;
@@ -76,12 +82,21 @@ export function createEgress(o: EgressOptions): Server {
   server.on("connect", (req: IncomingMessage, client: Socket, head: Buffer) => {
     const target = String(req.url ?? "").toLowerCase();
     const m = AUTHORITY.exec(target);
-    if (!o.host) return refuse(client, 403, "no Purser Cloud host is configured", target);
-    if (!m || m[1] !== o.host || m[2] !== "443") return refuse(client, 403, "not the Purser Cloud host on 443", target);
-    lookup(o.host).then((addrs) => {
+    const name = m?.[1] ?? "", port = Number(m?.[2] ?? 0);
+    if (o.web) {
+      if (!m || port !== 443) return refuse(client, 403, "the browser may use HTTPS (443) only", target);
+      if (!HOSTNAME.test(name) || /\.(local|localhost|internal|lan|home\.arpa|invalid|onion)$/.test(name) || /^[0-9.]+$/.test(name)) return refuse(client, 403, "not a public host name", target);
+      if (o.web.blocked(name)) return refuse(client, 403, "on the malware and phishing blocklist", target);
+    } else if (o.allow) {
+      if (!m || !o.allow.some((a) => a.host === name && a.port === port)) return refuse(client, 403, "not on this proxy's allowlist", target);
+    } else {
+      if (!o.host) return refuse(client, 403, "no Purser Cloud host is configured", target);
+      if (!m || name !== o.host || port !== 443) return refuse(client, 403, "not the Purser Cloud host on 443", target);
+    }
+    lookup(name).then((addrs) => {
       const pub = addrs.filter(isPublicIPv4);
       if (!addrs.length || pub.length !== addrs.length) return refuse(client, 403, addrs.length ? "the name answered a private or special address (rebinding refused)" : "the name did not resolve", target);
-      const up = dial(pub[0]!, 443);
+      const up = dial(pub[0]!, port);
       up.setTimeout(30_000, () => up.destroy());
       up.once("connect", () => {
         state.last_ok = new Date().toISOString(); save();
@@ -97,10 +112,23 @@ export function createEgress(o: EgressOptions): Server {
   return server;
 }
 
-/** Run as the service: the socket systemd passes (LISTEN_FDS), or 127.0.0.1:8451 for a local try. */
-export function main(): void {
-  const host = readCloudHost();
-  const server = createEgress({ host, state: "/run/purser-egress/state.json" });
+/** egress-fetch.conf: one ALLOW=<host>:<port> per line, written by settingsd from Settings (settings.ts render()). */
+export function readAllow(path = "/etc/purser/egress-fetch.conf"): { host: string; port: number }[] {
+  let text: string;
+  try { text = readFileSync(path, "utf8"); } catch { return []; }
+  return [...text.matchAll(/^ALLOW=([a-z0-9.-]+):([0-9]{1,5})$/gm)].filter((m) => HOSTNAME.test(m[1]!) && Number(m[2]) > 0 && Number(m[2]) < 65536).map((m) => ({ host: m[1]!, port: Number(m[2]) }));
+}
+
+/** Run as the service: the socket systemd passes (LISTEN_FDS), or a loopback port for a local try.
+ *  purser-egress: the kiosk (8451). purser-egress --fetch: the fetch proxy (8452). purser-egress --web: the browser's (8460). */
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+  let server: Server, port: number;
+  if (argv[0] === "--fetch") { server = createEgress({ host: "", allow: readAllow(), state: "/run/purser-egress-fetch/state.json" }); port = 8452; }
+  else if (argv[0] === "--web") {
+    const { loadBlocklist } = await import("./blocklist.js");
+    const list = loadBlocklist();
+    server = createEgress({ host: "", web: { blocked: list.blocked }, state: "/run/purser-web-proxy/state.json" }); port = 8460;
+  } else { server = createEgress({ host: readCloudHost(), state: "/run/purser-egress/state.json" }); port = 8451; }
   if (process.env.LISTEN_FDS === "1") server.listen({ fd: 3 });
-  else server.listen(8451, "127.0.0.1");
+  else server.listen(port, "127.0.0.1");
 }

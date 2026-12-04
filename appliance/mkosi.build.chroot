@@ -91,12 +91,27 @@ fi
 
 # --- The Purser OS shell (contract §9): the home screen, its settings daemon, the kiosk's egress proxy, the update check
 shell="$inputs/shell"
-for f in purser-shell.cjs purser-settingsd.cjs purser-egress.cjs purser-update-check.cjs ui/index.html ui/app.js ui/app.css; do
+for f in purser-shell.cjs purser-settingsd.cjs purser-egress.cjs purser-update-check.cjs purser-fetchd.cjs purser-assistant.cjs \
+    ui/index.html ui/app.js ui/app.css ui/globe3d.js ui/land-mask.json vendor/three-0.170.0/three.module.min.js three.json sigstore.json; do
     [ -s "$shell/$f" ] || { echo "purser-appliance: REFUSED: the Purser OS shell's $f is missing: run prepare-artifacts.sh (appliance/CONTRACT.md §9)" >&2; exit 1; }
 done
 install -d "$DESTDIR/usr/lib/purser/shell/ui"
 install -m 0644 "$shell"/purser-*.cjs "$DESTDIR/usr/lib/purser/shell/"
 install -m 0644 "$shell"/ui/* "$DESTDIR/usr/lib/purser/shell/ui/"
+# three.js r170, vendored (appliance/pins/three.json, checked by prepare-artifacts.sh), served by the shell itself.
+cp -r "$shell/vendor" "$DESTDIR/usr/lib/purser/shell/"
+install -m 0644 "$shell/three.json" "$DESTDIR/usr/lib/purser/shell/three.json"
+# Sigstore's pinned trust for the Updates centre's offline attestation check (appliance/pins/sigstore.json).
+install -m 0644 "$shell/sigstore.json" "$DESTDIR/usr/lib/purser/sigstore.json"
+
+# --- The secure browser's blocklist (fetch-inputs.sh checked it; its SHA-256 goes into the image, under the signatures)
+if [ -s "$inputs/web-blocklist.txt" ] && [ -s "$inputs/web-blocklist.source" ]; then
+    install -d "$DESTDIR/usr/lib/purser/web-blocklist"
+    install -m 0644 "$inputs/web-blocklist.txt" "$DESTDIR/usr/lib/purser/web-blocklist/domains.txt"
+    install -m 0644 "$inputs/web-blocklist.source" "$DESTDIR/usr/lib/purser/web-blocklist/SOURCE"
+else
+    echo "purser-appliance: no web blocklist (fetch-inputs.sh): the secure browser's proxy will refuse every host" >&2
+fi
 
 # --- The research sandbox (profile research-sandbox only; appliance/research-sandbox/README.md) ---------------------
 case ",${PROFILES:-}," in
@@ -112,7 +127,7 @@ case ",${PROFILES:-}," in
     install -m 0755 "$fcdir/firecracker-$FIRECRACKER_VERSION-x86_64" "$sbx/bin/firecracker"
     install -m 0755 "$fcdir/jailer-$FIRECRACKER_VERSION-x86_64" "$sbx/bin/jailer"
     # The bundled host tools (proxy, CLI, kill switch) and the in-VM hook.
-    for t in cli proxy hook killswitch; do
+    for t in cli proxy hook killswitch defense-run; do
         install -m 0644 "$inputs/sandbox-tools/purser-sandbox-$t.mjs" "$sbx/tools/purser-sandbox-$t.mjs"
     done
     # The VM image (built before this image by research-sandbox/vm/build-vm.sh; read-only here, inside verity /usr).

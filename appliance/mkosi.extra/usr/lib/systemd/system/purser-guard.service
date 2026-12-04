@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# The appliance's own guard (appliance/shell/src/guard.ts): local signals (USBGuard, wrong PINs, the journal's
+# integrity, the self-test, firewall drops, the link to N1, the Defense console's findings), detectors, and only
+# tightening actions: alert, lock the screen; rejecting USB and dropping the link are proposals a person confirms with
+# the PIN and key. It never loosens anything and never changes a setting.
+[Unit]
+Description=Purser OS guard (tighten only)
+After=purser-settings-apply.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-settingsd --guard
+PrivateNetwork=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/purser/guard
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+ProtectKernelModules=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@resources @mount @swap @reboot @module @raw-io @obsolete @cpu-emulation @debug
+StateDirectory=purser/guard
+UMask=0027

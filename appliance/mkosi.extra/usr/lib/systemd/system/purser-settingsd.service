@@ -16,7 +16,14 @@ SocketBindDeny=any
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/etc/purser/settings /etc/purser/egress.conf /etc/purser/update.conf /etc/chromium/policies/managed
+# /etc/purser as a directory: settingsd writes each file as name.part and renames it into place, which a file-only bind
+# mount refuses (EROFS on the .part, EBUSY on the rename). The files it must never write stay read-only.
+ReadWritePaths=/etc/purser /etc/chromium/policies/managed
+ReadOnlyPaths=-/etc/purser/pq-key-host.json -/etc/purser/sandbox.conf -/etc/purser/fleet.json
+# Purser OS v2: sealed keys (systemd-creds writes them), the guard's state, exports, bundles, the assistant's and the
+# Defense console's requests.
+ReadWritePaths=-/etc/credstore.encrypted -/var/lib/purser/guard -/var/lib/purser/admin -/var/lib/purser/exports
+ReadWritePaths=-/var/lib/purser/bundles -/var/lib/purser/assistant -/var/lib/purser-sandbox/defense
 ReadWritePaths=/etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/usbguard/rules.d /etc/modprobe.d /etc/chrony.d
 ReadWritePaths=/run/udev/rules.d /var/lib/purser/settings /var/lib/iwd
 ProtectHome=read-only
