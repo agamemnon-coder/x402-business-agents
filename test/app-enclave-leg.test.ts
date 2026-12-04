@@ -13,7 +13,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { AppAttestError, verifyAppAttestation, type AppAttestPolicy } from "../src/passkey/appAttest.js";
 import { APP_ATTEST_PRODUCTION_ROOTS, APPLE_APP_ATTEST_ROOT_PEM, APPLE_APP_ATTEST_ROOT_SHA256 } from "../src/passkey/appAttestRoot.js";
-import { appEnclaveOf, finishAppEnclaveLeg } from "../src/passkey/appEnclave.js";
+import { APP_BIND_TAG, appEnclaveOf, finishAppEnclaveLeg } from "../src/passkey/appEnclave.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { activeLegs, APP_ENCLAVE_AAGUID, APP_ENCLAVE_LABEL, checkPqLeg, finishPqLeg, legById, pqBindHash, pqRequired, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
@@ -292,3 +292,18 @@ describe("the wire format the app must produce (committed golden vector, test/fi
     expect(verifyStoredSignature({ ...g.assertion, response: { ...g.assertion.response, signature: sig.toString("base64url") } }, g.terms_sha256, key)).toEqual({ ok: false, reason: "the signature does not verify" });
   });
 });
+
+describe("the Swift reference (apps/ios/PurserApproveKit, not built here) names what the server checks", () => {
+  const swift = readFileSync(new URL("../apps/ios/PurserApproveKit/Sources/PurserApproveKit/WireFormat.swift", import.meta.url), "utf8");
+  it("the AAGUID, the binding tag, the origin, the flags and the purser-uv bytes", () => {
+    const g = JSON.parse(readFileSync(new URL("./fixtures/app-enclave/leg-signature.json", import.meta.url), "utf8")) as { authenticator_data_hex: string; purser_uv_cbor_hex: string };
+    expect(swift).toContain(`aaguid = "${APP_ENCLAVE_AAGUID}"`);
+    expect(swift).toContain(`"purser": "${APP_BIND_TAG}"`);
+    expect(swift).toContain('"origin": "ios:app-id:\\(appId)"');
+    expect(swift).toContain("d.append(0x85)");
+    expect(g.authenticator_data_hex.slice(64, 66)).toBe("85");
+    expect(swift).toContain('Data([0xa1, 0x69] + Array("purser-uv".utf8) + [0x6e] + Array("secure-enclave".utf8))');
+    expect(Buffer.concat([Buffer.from([0xa1, 0x69]), Buffer.from("purser-uv"), Buffer.from([0x6e]), Buffer.from("secure-enclave")]).toString("hex")).toBe(g.purser_uv_cbor_hex);
+  });
+});
+
