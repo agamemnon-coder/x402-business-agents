@@ -4,8 +4,11 @@
 // link of a chain that the execution guard verifies in full, at every payment, from a GENESIS pin held outside the
 // ledger:
 //
-//   genesis   PURSER_NOTARY_GENESIS (the runner's environment; in Purser Cloud a Worker secret handed to the engine
-//             with useNotaryGenesis): the SHA-256 of the first policy version the owner adopted. Version 1's document
+//   genesis   PURSER_NOTARY_GENESIS (the runner's environment, one company), or in Purser Cloud the company's own entry
+//             of the Worker secret PURSER_NOTARY_GENESIS_BY_TENANT ({"<tenant id>": ["<sha256>", ...]}), which the engine
+//             host hands to its ledger with useNotaryGenesis (src/engine/host.ts, notaryGenesisFor below); an engine
+//             ledger never reads the process's environment, which every company in the isolate shares, and a company
+//             with no entry has no pin: the SHA-256 of the first policy version the owner adopted. Version 1's document
 //             must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
 //             notary it pins.
 //   change    version n+1 must carry the CFO's passkey approval verifying against the CFO keys pinned in version n
@@ -231,8 +234,22 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
   return last!;
 }
 
+/**
+ * One company's genesis pins from Purser Cloud's per-company secret (PURSER_NOTARY_GENESIS_BY_TENANT: a JSON object of
+ * tenant id to SHA-256 hex pins), or null when it names none for this company. A secret that cannot be read names none:
+ * a company with a policy in its ledger then has no pin and refuses every payment out (fail closed); one without stays off.
+ */
+export function notaryGenesisFor(secret: string | undefined, tenantId: string): string[] | null {
+  if (!secret) return null;
+  let map: unknown;
+  try { map = JSON.parse(secret); } catch { return null; }
+  const parsed = z.record(z.string(), z.array(z.string().regex(HEX64)).min(1).max(8)).safeParse(map);
+  if (!parsed.success || !Object.prototype.hasOwnProperty.call(parsed.data, tenantId)) return null;
+  return parsed.data[tenantId]!;
+}
+
 const genesisOverride = new WeakMap<DB, string[] | null>();
-/** The genesis pins for this ledger (Purser Cloud's engine hands the company's from a Worker secret; tests set their own). */
+/** The genesis pins for this ledger (Purser Cloud's engine hands the company's own, or null for none; tests set their own). */
 export function useNotaryGenesis(db: DB, pins: string[] | null): void {
   genesisOverride.set(db, pins);
 }

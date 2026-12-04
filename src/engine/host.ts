@@ -88,6 +88,7 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
+import { useNotaryGenesis } from "../notary/policyChain.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -166,6 +167,12 @@ export interface EngineDeps {
    * one approved before approvals were marked as held (engine_held_for_pay); it still finishes one left EXECUTING.
    */
   approvalsHeldForPay?: boolean;
+  /**
+   * This company's genesis pins of its notary policy (src/notary/policyChain.ts): Purser Cloud's Worker hands this
+   * company's own entry of PURSER_NOTARY_GENESIS_BY_TENANT (notaryGenesisFor). Absent or null: none. Never read from the
+   * process's environment, which every company in the isolate shares.
+   */
+  notaryGenesis?: string[] | null;
 }
 
 /**
@@ -432,6 +439,8 @@ export class EngineHost {
     if (!docStoreOf(deps.db)) throw new Error("the engine host needs the ledger's own document store (useDocStore): it has no payables folder to write to");
     // 4 Dec review (B1): nothing here measures Roughtime, so time.secure_required is refused rather than left to stop every payment.
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
+    // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
+    useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
     this.deps = deps;
   }
 

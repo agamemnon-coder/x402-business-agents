@@ -20,7 +20,11 @@ import { CANARY_PATTERNS, plainAccount } from "../src/policy/canaryCore.js";
 import { COOLDOWN_KEY } from "../src/policy/cooldownRule.js";
 import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
 import { adoptNotaryPolicy, notaryRefusal } from "../src/notary/guard.js";
-import { cfoApproval, readPolicyDoc, useNotaryGenesis, type NotaryPolicyDoc } from "../src/notary/policyChain.js";
+import { cfoApproval, genesisPins, notaryGenesisFor, readPolicyDoc, useNotaryGenesis, type NotaryPolicyDoc } from "../src/notary/policyChain.js";
+import { openDb } from "../src/db/open.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
 import { canonical } from "../notary/src/canonical.js";
 import { readEnrolment } from "../notary/src/enrolment.js";
 import { createHash, generateKeyPairSync } from "node:crypto";
@@ -290,3 +294,40 @@ describe("a payout submitted before a notary policy was adopted, on a restart's 
   }, 60_000);
 });
 
+
+describe("Purser Cloud's genesis pins are per company, never the process's environment (note on finding 1)", () => {
+  function engineLedger(pins: string[] | null): DB {
+    const db = openDb(":memory:");
+    const kept = new Map<string, Buffer>();
+    useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
+    const bank = standInBank({ load: () => null, save: () => {} });
+    new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Cloud Co", lang: "en" }, vault: null, feed: null, notaryGenesis: pins });
+    return db;
+  }
+  const A = "a".repeat(64), B = "b".repeat(64), ENV = "e".repeat(64);
+
+  it("each company's engine gets its own entry of the per-company secret; one without an entry has none, whatever the environment says", () => {
+    const secret = JSON.stringify({ t_alpha: [A], t_beta: [B] });
+    expect(notaryGenesisFor(secret, "t_alpha")).toEqual([A]);
+    expect(notaryGenesisFor(secret, "t_beta")).toEqual([B]);
+    expect(notaryGenesisFor(secret, "t_gamma")).toBeNull();
+    expect(notaryGenesisFor(secret, "__proto__")).toBeNull();
+    expect(notaryGenesisFor("not json", "t_alpha")).toBeNull();
+    expect(notaryGenesisFor(JSON.stringify({ t_alpha: ["not a hash"] }), "t_alpha")).toBeNull();
+    const before = process.env.PURSER_NOTARY_GENESIS;
+    process.env.PURSER_NOTARY_GENESIS = ENV;
+    try {
+      const alpha = engineLedger(notaryGenesisFor(secret, "t_alpha"));
+      const beta = engineLedger(notaryGenesisFor(secret, "t_beta"));
+      const gamma = engineLedger(notaryGenesisFor(secret, "t_gamma"));
+      expect(genesisPins(alpha)).toEqual([A]);
+      expect(genesisPins(beta)).toEqual([B]);
+      // The process's environment is shared by every company in the isolate: an engine ledger never reads it.
+      expect(genesisPins(gamma)).toEqual([]);
+      // A runner's ledger (one company, its own environment) still does.
+      expect(genesisPins(openDb(":memory:"))).toEqual([ENV]);
+    } finally {
+      if (before === undefined) delete process.env.PURSER_NOTARY_GENESIS; else process.env.PURSER_NOTARY_GENESIS = before;
+    }
+  });
+});

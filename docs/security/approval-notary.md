@@ -83,8 +83,10 @@ Purser keeps every version it adopted, as a chain, and the execution guard verif
 ([src/notary/policyChain.ts](../../src/notary/policyChain.ts)), from a pin the database does not hold:
 
 - **The genesis pin.** The SHA-256 of version 1, set outside the ledger before it is adopted: `PURSER_NOTARY_GENESIS` in
-  the runner's environment (in Purser Cloud a Worker secret handed to the company's engine; that wiring is not built
-  yet). Version 1 must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
+  the runner's environment (one company). In Purser Cloud, the company's own entry of the Worker secret
+  `PURSER_NOTARY_GENESIS_BY_TENANT` (`{"<tenant id>": ["<sha256>"]}`), which the engine hands to that company's ledger
+  alone (`notaryGenesisFor`, `EngineHost`); an engine ledger never reads `PURSER_NOTARY_GENESIS` from the process's
+  environment, which every company in the isolate shares, and a company without an entry has no pin. Version 1 must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
   notary it pins.
 - **Each later version** must carry the CFO's passkey approval verifying against the CFO keys pinned in the version
   **before** it (with that version's rule: how many people, and both legs when a post-quantum key is pinned), the
