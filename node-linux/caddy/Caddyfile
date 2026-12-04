@@ -1,0 +1,41 @@
+# The Linux node's only listener: 10.77.0.2:8443, the WireGuard address (wireguard/wg-purser.conf.example). Every
+# client must present a certificate from the node's private CA (the VPS's Caddy, N1's operator, the owner's admin
+# laptop); nothing without one gets past the handshake. TLS 1.3 only; key exchange X25519MLKEM768 (hybrid ML-KEM-768 +
+# X25519), with X25519 kept for a client that cannot do it yet. The server key is a TPM-encrypted systemd credential
+# (purser-caddy.service, LoadCredentialEncrypted=node-tls.key).
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://10.77.0.2:8443 {
+	tls /etc/purser/caddy/node-tls.crt {$PURSER_NODE_TLS_KEY} {
+		protocols tls1.3 tls1.3
+		curves x25519mlkem768 x25519
+		client_auth {
+			mode require_and_verify
+			trust_pool file {
+				pem_file /etc/purser/caddy/clients-ca.crt
+			}
+		}
+	}
+
+	handle /notary/* {
+		uri strip_prefix /notary
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle /witness/* {
+		uri strip_prefix /witness
+		reverse_proxy 127.0.0.1:8441
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stdout
+		format json
+	}
+}

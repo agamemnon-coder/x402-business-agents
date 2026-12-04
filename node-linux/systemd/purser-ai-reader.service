@@ -1,0 +1,51 @@
+# Optional: the local AI security reader (src/linuxNode/aiReader.ts, npm run linux-node:ai-reader). Advisory only:
+# it reads the deterministic findings (check.sh's JSON, the Crypto Steward's report, the Purser Security agent's
+# findings) and a filtered tail of this node's own logs, asks the local model (purser-llm.service, a Unix socket), parses
+# and checks the answer like the Crypto Steward's (src/crypto/steward/briefing.ts), and writes an advisory file. It
+# holds no key and reaches no TPM, no notary key and no network; it can sign, unseal, approve and change nothing.
+
+[Unit]
+Description=Purser local AI security reader (advisory, offline)
+Requires=purser-llm.service
+After=purser-llm.service purser-check.service
+
+[Service]
+Type=oneshot
+User=purser-ai-reader
+Group=purser-ai-reader
+SupplementaryGroups=purser-llm systemd-journal
+Environment=NODE_OPTIONS=--jitless
+WorkingDirectory=/opt/purser
+ExecStart=/opt/purser/node_modules/.bin/tsx /opt/purser/src/cli/linuxNodeAiReader.ts --socket /run/purser-llm/llm.sock --check /var/lib/purser-check/check.json --findings-dir /var/lib/purser-ai-reader/findings --journal-units purser-notary,purser-witness,purser-caddy,wg-quick@wg-purser --out /var/lib/purser-ai-reader/advisory.json
+StateDirectory=purser-ai-reader
+StateDirectoryMode=0750
+UMask=0027
+TimeoutStartSec=15min
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+IPAddressDeny=any
+ReadOnlyPaths=/var/lib/purser-check
+# No credentials, no TPM: /dev/tpm* is not in its (private) /dev, and no LoadCredential= is given.
+InaccessiblePaths=-/etc/credstore.encrypted -/var/lib/purser-notary -/var/lib/purser-witness -/etc/wireguard

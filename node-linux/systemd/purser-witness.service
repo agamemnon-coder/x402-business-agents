@@ -1,0 +1,73 @@
+# Purser checkpoint-head witness on the Linux node (docs/security/linux-node.md, "Witness"). The witness's code is the
+# witness-ers branch's witness-server/ (entry point server.mjs, `npm ci` there), installed unchanged under
+# /opt/purser/witness-server. It runs beside the Windows VPS's witness: two operating systems, two key stores.
+#
+# Configuration from the environment (none secret): WITNESS_NAME and WITNESS_LOG_VKEYS come from
+# /etc/purser/witness.env (the owner writes them: the cosigner name and Purser's head-log vkey). The key file
+# witness.key (hex ML-DSA-44 seed) never rests in plain text: a systemd credential encrypted to the TPM
+# (provision/witness-key.sh), copied at start to the RuntimeDirectory (tmpfs, 0600) where the state directory's
+# symlink points.
+
+[Unit]
+Description=Purser checkpoint witness (Linux node, test money only)
+Documentation=file:///opt/purser/docs/security/linux-node.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=purser-witness
+Group=purser-witness
+EnvironmentFile=/etc/purser/witness.env
+Environment=WITNESS_DATA_DIR=/var/lib/purser-witness
+Environment=WITNESS_KEY_ALG=ml-dsa-44
+Environment=WITNESS_KEY_PROTECTION=file
+Environment=WITNESS_HOST=127.0.0.1
+Environment=WITNESS_PORT=8441
+Environment=WITNESS_TRUST_PROXY=1
+ExecStartPre=/usr/bin/install -m 0600 -T %d/witness.key %t/purser-witness/witness.key
+ExecStart=/usr/bin/node --jitless /opt/purser/witness-server/server.mjs
+Restart=on-failure
+RestartSec=5s
+
+LoadCredentialEncrypted=witness.key:/etc/credstore.encrypted/purser-witness.key.cred
+StateDirectory=purser-witness
+StateDirectoryMode=0700
+RuntimeDirectory=purser-witness
+RuntimeDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+IPAddressAllow=localhost
+IPAddressDeny=any
+DevicePolicy=closed
+KeyringMode=private
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

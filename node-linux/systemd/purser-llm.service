@@ -1,0 +1,54 @@
+# Optional: the local, offline language model the AI security reader asks (docs/security/linux-node.md, "Local AI
+# reader"). llama.cpp's llama-server, on a Unix socket only, no network at all, with the open-weights model pinned by
+# SHA-256 (ai-reader/model.json): Qwen3-8B, Q4_K_M GGUF (5,027,783,488 bytes, Apache-2.0). The ExecStartPre refuses a
+# model file whose SHA-256 is not the pinned one. It can read the model and write its socket; nothing else.
+
+[Unit]
+Description=Purser local model for the AI security reader (optional, offline)
+ConditionPathExists=/var/lib/purser-llm/models/Qwen3-8B-Q4_K_M.gguf
+
+[Service]
+Type=simple
+User=purser-llm
+Group=purser-llm
+ExecStartPre=/usr/local/lib/purser/verify-model.sh /var/lib/purser-llm/models/Qwen3-8B-Q4_K_M.gguf d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785
+ExecStart=/usr/local/bin/llama-server --offline --model /var/lib/purser-llm/models/Qwen3-8B-Q4_K_M.gguf --host /run/purser-llm/llm.sock --ctx-size 16384 --threads 8 --no-webui
+StateDirectory=purser-llm
+StateDirectoryMode=0750
+RuntimeDirectory=purser-llm
+RuntimeDirectoryMode=0750
+UMask=0007
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+IPAddressDeny=any
+# CPU only by default (32 GB RAM: the 5 GB model and its cache fit with room to spare). The Meteor Lake NPU (intel_vpu,
+# /dev/accel/accel0) is used through OpenVINO instead, if at all: docs/security/linux-node.md says how and what is
+# not verified. With PrivateDevices=yes no accelerator is reachable.
+PrivateDevices=yes
+MemoryMax=12G
+
+[Install]
+WantedBy=multi-user.target
