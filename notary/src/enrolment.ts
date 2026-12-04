@@ -34,7 +34,12 @@ export const passkeySchema = z.object({
   rp_id: z.string().min(1).max(253),
   origin: z.string().regex(/^https:\/\/[^\s/]+$/).max(300),
   person: z.string().min(1).max(120),
+  /** A post-quantum leg: the credential id of the pinned ES256 passkey it is bound to (see legsProblem). */
+  bound_to: z.string().regex(B64URL).max(512).optional(),
 }).strict();
+
+/** "required": the company requires hybrid approvals (Purser's pqRequired, the guard's own signal), signed into the enrolment. */
+export const hybridSchema = z.literal("required").optional();
 
 const policySchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -48,6 +53,8 @@ const policySchema = z.object({
   payees_sha256: z.string().regex(HEX64),
   /** The longest approval window the notary accepts (terms expiring later are refused), in hours. */
   max_window_hours: z.string().regex(/^([1-9]\d{0,2})$/),
+  /** Every approval needs both legs (PAP-1 section 7.2): a passkey with no pinned leg approves nothing. */
+  hybrid: hybridSchema,
 }).strict();
 
 export const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
@@ -110,7 +117,7 @@ export const enrolmentSchema = z.object({
   expires_at: z.string().regex(ISO_UTC),
   company: z.string().regex(COMPANY),
   version: z.string().regex(/^[1-9]\d{0,8}$/),
-  passkeys: z.array(passkeySchema).min(1).max(10),
+  passkeys: z.array(passkeySchema).min(1).max(20),
   policy: policySchema,
   quorum: quorumSchema,
 }).strict();
@@ -140,6 +147,8 @@ export function readEnrolment(text: string): { enrolment: Enrolment; sha256: str
     if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
   }
   if (new Set(e.passkeys.map((k) => k.credential_id)).size !== e.passkeys.length) throw new Error("the enrolment names a passkey twice");
+  const legs = legsProblem(e.passkeys);
+  if (legs) throw new Error(legs);
   const sorted = [...new Set(e.policy.payees)].sort();
   if (canonical(sorted) !== canonical(e.policy.payees)) throw new Error("the payee allow-list must be sorted, without repeats");
   if (sha256Hex(canonical(e.policy.payees)) !== e.policy.payees_sha256) throw new Error("payees_sha256 is not the hash of the payee allow-list");
@@ -209,19 +218,47 @@ export function tierFor(e: Enrolment, amountCents: bigint): Tier | null {
 }
 
 /**
- * Whether `assertions` approve the decision over `hashHex` under `trusted`'s rule: every leg is a pinned key's and
- * verifies (one leg that does not refuses all: nothing unknown rides along), at least `min_people` different people,
- * and, when any pinned key is post-quantum (ML-DSA), at least one ML-DSA leg and one classical (ES256) leg: neither
- * half alone approves. ok with the people, or why not.
+ * Why the pinned keys' legs are not well formed, or null: a leg (bound_to) is an ML-DSA key bound to a pinned ES256
+ * passkey of the same person, and a passkey has at most one leg.
  */
-export function approvedBy(trusted: Enrolment, hashHex: string, assertions: Assertion[]): { ok: true; people: string[] } | { ok: false; reason: string } {
-  return passkeysApprove(trusted.passkeys, trusted.policy.min_people, hashHex, assertions);
+export function legsProblem(passkeys: readonly PinnedPasskey[]): string | null {
+  const byId = new Map(passkeys.map((k) => [k.credential_id, k]));
+  const bound = new Set<string>();
+  for (const k of passkeys) {
+    if (k.bound_to === undefined) continue;
+    const p = byId.get(k.bound_to);
+    if (k.alg === "ES256") return `passkey ${k.credential_id.slice(0, 8)}: a post-quantum leg is an ML-DSA key`;
+    if (!p || p.alg !== "ES256" || p.bound_to !== undefined) return `leg ${k.credential_id.slice(0, 8)} is bound to a passkey that is not a pinned ES256 passkey`;
+    if (p.person !== k.person) return `leg ${k.credential_id.slice(0, 8)} is bound to another person's passkey`;
+    if (bound.has(p.credential_id)) return `passkey ${p.credential_id.slice(0, 8)} has two post-quantum legs`;
+    bound.add(p.credential_id);
+  }
+  return null;
 }
 
-/** approvedBy's rule over any pinned passkeys and people count (a partner's enrolment holds its own, partner.ts). */
-export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "1" | "2", hashHex: string, assertions: Assertion[]): { ok: true; people: string[] } | { ok: false; reason: string } {
+/**
+ * Whether `assertions` approve the decision over `hashHex` under `trusted`'s rule: every signature is a pinned key's and
+ * verifies (one that does not refuses all: nothing unknown rides along), at least `min_people` different people, and
+ * the post-quantum rule (passkeysApprove). `hybridRequired`: what the request says of the company's policy; it can only
+ * add to the enrolment's own `policy.hybrid`. ok with the people, or why not.
+ */
+export function approvedBy(trusted: Enrolment, hashHex: string, assertions: Assertion[], hybridRequired = false): { ok: true; people: string[] } | { ok: false; reason: string } {
+  return passkeysApprove(trusted.passkeys, trusted.policy.min_people, hashHex, assertions, { hybrid: hybridRequired || trusted.policy.hybrid === "required" });
+}
+
+/**
+ * approvedBy's rule over any pinned passkeys and people count (a partner's enrolment holds its own, partner.ts):
+ *   - every signature is a pinned key's, once, and verifies over the one approval challenge of `hashHex`;
+ *   - both legs (PAP-1 section 7.2): a passkey with a pinned post-quantum leg counts only with that leg's signature, and a
+ *     leg counts only beside its own passkey's; with `hybrid`, a passkey with no pinned leg approves nothing;
+ *   - a standalone ML-DSA passkey (no bound_to) keeps the older rule: when one is pinned, at least one ML-DSA and one
+ *     ES256 signature;
+ *   - `minPeople` different people (a leg adds no person).
+ */
+export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "1" | "2", hashHex: string, assertions: Assertion[], o: { hybrid?: boolean } = {}): { ok: true; people: string[] } | { ok: false; reason: string } {
   if (assertions.length === 0) return { ok: false, reason: "no passkey signature was sent" };
   const pinned = new Map<string, PinnedPasskey>(passkeys.map((k) => [k.credential_id, k]));
+  const legOf = new Map<string, PinnedPasskey>(passkeys.filter((k) => k.bound_to !== undefined).map((k) => [k.bound_to!, k]));
   const people = new Set<string>();
   const seen = new Set<string>();
   let pq = false, classical = false;
@@ -231,11 +268,22 @@ export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "
     if (seen.has(a.id)) return { ok: false, reason: "the same passkey signed twice" };
     seen.add(a.id);
     const v = verifyAssertion(a, hashHex, key);
-    if (!v.ok) return { ok: false, reason: `passkey ${a.id.slice(0, 8)} (${key.person}): ${v.reason}` };
-    people.add(key.person);
+    if (!v.ok) return { ok: false, reason: `${key.bound_to === undefined ? "passkey" : "post-quantum leg"} ${a.id.slice(0, 8)} (${key.person}): ${v.reason}` };
+    if (key.bound_to === undefined) people.add(key.person);
     if (key.alg === "ES256") classical = true; else pq = true;
   }
+  for (const id of seen) {
+    const key = pinned.get(id)!;
+    if (key.bound_to !== undefined) {
+      if (!seen.has(key.bound_to)) return { ok: false, reason: `post-quantum leg ${id.slice(0, 8)} signed without its passkey: a leg approves nothing alone` };
+      continue;
+    }
+    if (key.alg !== "ES256") continue;
+    const leg = legOf.get(id);
+    if (leg && !seen.has(leg.credential_id)) return { ok: false, reason: `passkey ${id.slice(0, 8)} (${key.person}) has a post-quantum leg pinned with the notary: both the ML-DSA leg and the ES256 leg must sign` };
+    if (!leg && o.hybrid) return { ok: false, reason: `the company requires hybrid approvals, and passkey ${id.slice(0, 8)} (${key.person}) has no post-quantum leg pinned with the notary: ES256 alone approves nothing` };
+  }
   if (people.size < Number(minPeople)) return { ok: false, reason: `needs ${minPeople} different people's passkeys, and ${people.size} signed` };
-  if (passkeys.some((k) => k.alg !== "ES256") && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
+  if (passkeys.some((k) => k.alg !== "ES256" && k.bound_to === undefined) && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
   return { ok: true, people: [...people].sort() };
 }

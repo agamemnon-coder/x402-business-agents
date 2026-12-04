@@ -35,7 +35,7 @@ function notary(o: { now?: () => Date; dir?: string } = {}) {
 }
 
 /** A hand-made enrolment: the CFO's passkeys, a policy, and a quorum in which `keys` is N1 (and two others). */
-function enrolment(keys: NotaryKeys, passkeys: { credential_id: string; alg: string; spki: string }[], o: { version?: string; tiers?: [string, string]; expires?: string } = {}) {
+function enrolment(keys: NotaryKeys, passkeys: { credential_id: string; alg: string; spki: string; bound_to?: string }[], o: { version?: string; tiers?: [string, string]; expires?: string; hybrid?: boolean } = {}) {
   const others = [loadOrCreateKeys(tmp()).keys, loadOrCreateKeys(tmp()).keys];
   const [b, c] = o.tiers ?? ["100.00", "1000.00"];
   const payees = ["bene-1"];
@@ -43,7 +43,7 @@ function enrolment(keys: NotaryKeys, passkeys: { credential_id: string; alg: str
     schema: "kit11.approval-terms/v1", kind: "notary_enrolment", proposal_id: "P-0009", expires_at: o.expires ?? new Date(Date.now() + 3_600_000).toISOString(),
     company: "acme", version: o.version ?? "1",
     passkeys: passkeys.map((p) => ({ ...p, rp_id: RP, origin: ORIGIN, person: "cfo" })),
-    policy: { currency: "EUR", max_amount: "5000.00", min_people: "1", payees, payees_sha256: sha256Hex(canonical(payees)), max_window_hours: "24" },
+    policy: { currency: "EUR", max_amount: "5000.00", min_people: "1", payees, payees_sha256: sha256Hex(canonical(payees)), max_window_hours: "24", ...(o.hybrid ? { hybrid: "required" } : {}) },
     quorum: {
       notaries: [{ name: "N1", ...pinOf(keys), online: "yes" }, { name: "N2", ...pinOf(others[0]!), online: "yes" }, { name: "N3", ...pinOf(others[1]!), online: "no" }],
       tiers: [{ above: b, k: "1", from: ["N1", "N2"] }, { above: c, k: "2", from: ["N1", "N2", "N3"] }],
@@ -64,8 +64,8 @@ function payment(o: { amount?: string; rid?: string; expires?: string; kind?: st
 }
 
 const sign = (a: FakeAuthenticator | PqAuthenticator, sha: string) => a.sign({ challenge: approveChallenge(sha), origin: ORIGIN, rpId: RP, counter: 1 });
-const ask = (d: NotaryDeps, p: ReturnType<typeof payment>, assertions: unknown[], o: { company?: string; rid?: string } = {}) =>
-  notarize(d, { company: o.company ?? "acme", terms: p.text, terms_sha256: p.sha, request_id: o.rid ?? p.t.transfer_request_id, assertions });
+const ask = (d: NotaryDeps, p: ReturnType<typeof payment>, assertions: unknown[], o: { company?: string; rid?: string; hybrid?: boolean } = {}) =>
+  notarize(d, { v: "purser.notarize/v2", company: o.company ?? "acme", terms: p.text, terms_sha256: p.sha, request_id: o.rid ?? p.t.transfer_request_id, assertions, hybrid_required: o.hybrid ?? false });
 
 describe("the notary's canonical form and signatures, against Purser's own code", () => {
   it("hashes terms exactly as Purser does, and refuses JSON that is not canonical or carries a number", () => {
@@ -174,6 +174,80 @@ describe("the notary's decision", () => {
     expect(ask(n.deps, p, [sign(cfo, p.sha), sign(pq, p.sha)])).toMatchObject({ ok: true });
   });
 
+  describe("both legs of each CFO signature (PAP-1 section 7; D1): a post-quantum leg pinned bound to its passkey", () => {
+    const world = (o: { hybrid?: boolean } = {}) => {
+      const n = notary();
+      const cfo = new FakeAuthenticator();
+      const leg = new PqAuthenticator(-49);
+      const legSpki = Buffer.concat([Buffer.from(PQ_SPKI_HEAD, "hex"), leg.publicKey]).toString("base64url");
+      const e = enrolment(n.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }, { credential_id: leg.credentialId, alg: "ML-DSA-65", spki: legSpki, bound_to: cfo.credentialId }], o);
+      expect(enrolOnConsole(n.deps, { terms: e.text, assertions: [sign(cfo, e.sha), sign(leg, e.sha)] }, { replace: false })).toMatchObject({ ok: true });
+      return { n, cfo, leg };
+    };
+
+    it("refuses the ES256 signature alone when its ML-DSA leg is pinned", () => {
+      const { n, cfo } = world();
+      const p = payment();
+      expect(ask(n.deps, p, [sign(cfo, p.sha)])).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("both the ML-DSA leg and the ES256 leg must sign") as unknown as string });
+    });
+
+    it("refuses an ML-DSA leg over other terms (one cent more)", () => {
+      const { n, cfo, leg } = world();
+      const p = payment(), other = payment({ amount: "240.01" });
+      expect(ask(n.deps, p, [sign(cfo, p.sha), sign(leg, other.sha)])).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("signed other terms") as unknown as string });
+    });
+
+    it("refuses a leg from another key: the pinned leg's credential id, signed by another ML-DSA key", () => {
+      const { n, cfo, leg } = world();
+      const p = payment();
+      const forged = sign(new PqAuthenticator(-49), p.sha) as { id: string; rawId: string };
+      forged.id = forged.rawId = leg.credentialId;
+      expect(ask(n.deps, p, [sign(cfo, p.sha), forged])).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("does not verify with the pinned key") as unknown as string });
+    });
+
+    it("refuses the leg alone: a leg approves nothing without its passkey", () => {
+      const { n, leg } = world();
+      const p = payment();
+      expect(ask(n.deps, p, [sign(leg, p.sha)])).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("a leg approves nothing alone") as unknown as string });
+    });
+
+    it("co-signs when both legs are valid over the same challenge", () => {
+      const { n, cfo, leg } = world({ hybrid: true });
+      const p = payment();
+      expect(ask(n.deps, p, [sign(cfo, p.sha), sign(leg, p.sha)], { hybrid: true })).toMatchObject({ ok: true, again: false });
+    });
+
+    it("once the company requires hybrid, an enrolment that pins ES256 only refuses: by its own policy, or by the request's signal", () => {
+      const byPolicy = notary();
+      const cfo = new FakeAuthenticator();
+      const e = enrolment(byPolicy.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }], { hybrid: true });
+      // A hybrid enrolment that pins no leg cannot even be signed: the CFO's own signature over it is ES256 alone.
+      expect(enrolOnConsole(byPolicy.deps, { terms: e.text, assertions: [sign(cfo, e.sha)] }, { replace: false })).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("requires hybrid") as unknown as string });
+      const bySignal = notary();
+      const plain = enrolment(bySignal.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }]);
+      expect(enrolOnConsole(bySignal.deps, { terms: plain.text, assertions: [sign(cfo, plain.sha)] }, { replace: false })).toMatchObject({ ok: true });
+      const p = payment();
+      expect(ask(bySignal.deps, p, [sign(cfo, p.sha)], { hybrid: true })).toMatchObject({ ok: false, code: "not_approved", reason: expect.stringContaining("requires hybrid") as unknown as string });
+      expect(ask(bySignal.deps, p, [sign(cfo, p.sha)])).toMatchObject({ ok: true });
+    });
+
+    it("the wire is versioned: a v1 request (no v) is refused as malformed, never misread", () => {
+      const { n, cfo, leg } = world();
+      const p = payment();
+      const v1 = { company: "acme", terms: p.text, terms_sha256: p.sha, request_id: p.t.transfer_request_id, assertions: [sign(cfo, p.sha), sign(leg, p.sha)] };
+      expect(notarize(n.deps, v1)).toMatchObject({ ok: false, status: 400, code: "bad_request" });
+    });
+
+    it("an enrolment whose leg is bound to a key that is not a pinned ES256 passkey, or to another person's, is refused", () => {
+      const n = notary();
+      const cfo = new FakeAuthenticator();
+      const leg = new PqAuthenticator(-49);
+      const legSpki = Buffer.concat([Buffer.from(PQ_SPKI_HEAD, "hex"), leg.publicKey]).toString("base64url");
+      const e = enrolment(n.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }, { credential_id: leg.credentialId, alg: "ML-DSA-65", spki: legSpki, bound_to: "bm90LXBpbm5lZA" }]);
+      expect(enrolOnConsole(n.deps, { terms: e.text, assertions: [sign(cfo, e.sha), sign(leg, e.sha)] }, { replace: false })).toMatchObject({ ok: false, code: "bad_enrolment" });
+    });
+  });
+
   it("a notary not pinned in the company's quorum refuses to co-sign", () => {
     const n = notary();
     const stranger = loadOrCreateKeys(tmp()).keys;
@@ -212,5 +286,26 @@ describe("the notary's store and HTTP face", () => {
     expect(handle("GET", "/healthz", null, "a").status).toBe(429);
     expect(handle("GET", "/healthz", null, "b").status).toBe(200);
     expect(JSON.stringify(logs)).not.toContain(e.text.slice(0, 40));
+  });
+});
+
+describe("Purser's side of D1: the leg signatures it sends beside each passkey's", () => {
+  it("legAssertionsFor returns the bound leg's stored signature over these terms, for the passkeys that signed, and nothing else", async () => {
+    const { openDb } = await import("../src/db/open.js");
+    const { ensurePqLegTables, legAssertionsFor } = await import("../src/passkey/pqLeg.js");
+    const db = openDb(":memory:");
+    expect(legAssertionsFor(db, "P-1", "a".repeat(64), ["pk-1"])).toEqual([]); // no leg tables: nothing, and none created
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'pq_legs'").get()).toBeUndefined();
+    ensurePqLegTables(db);
+    const row = (id: string, partner: string, proposal: string, sha: string) => db.prepare("INSERT INTO pq_leg_assertions (assertion_sha256, proposal_id, credential_id, partner_credential_id, terms_sha256, assertion_json, counter, uv, verified_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'prf', ?)")
+      .run(`${id}-${proposal}-${sha.slice(0, 4)}`, proposal, id, partner, sha, JSON.stringify({ id }), new Date().toISOString());
+    row("leg-1", "pk-1", "P-1", "a".repeat(64));
+    row("leg-2", "pk-2", "P-1", "a".repeat(64));
+    row("leg-1", "pk-1", "P-1", "b".repeat(64));
+    row("leg-1", "pk-1", "P-2", "a".repeat(64));
+    expect(legAssertionsFor(db, "P-1", "a".repeat(64), ["pk-1"])).toEqual([{ id: "leg-1" }]);
+    expect(legAssertionsFor(db, "P-1", "a".repeat(64), ["pk-1", "pk-2"])).toEqual([{ id: "leg-1" }, { id: "leg-2" }]);
+    expect(legAssertionsFor(db, "P-1", "c".repeat(64), ["pk-1"])).toEqual([]);
+    db.close();
   });
 });

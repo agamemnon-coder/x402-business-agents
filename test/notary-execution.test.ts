@@ -124,7 +124,7 @@ describe("tier C (above the higher threshold): the CFO and 2 distinct of N1, N2,
     expect(w.rail.transfers).toEqual([]);
     // And asked again, N1 gives back the same co-signature, never a second one.
     useNotaryTransport(w.db, routed(w.notaries));
-    const body = JSON.stringify({ company: COMPANY, terms: canonicalTerms(w.terms as unknown as Terms), terms_sha256: shaOf(w), request_id: w.terms.transfer_request_id, assertions: (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown) });
+    const body = JSON.stringify({ v: "purser.notarize/v2", hybrid_required: false, company: COMPANY, terms: canonicalTerms(w.terms as unknown as Terms), terms_sha256: shaOf(w), request_id: w.terms.transfer_request_id, assertions: (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown) });
     const a = JSON.parse((await w.notaries.N1.transport(`${URLS.N1}/v1/notarize`, body)).text) as { cosignature: Cosignature };
     const b = JSON.parse((await w.notaries.N1.transport(`${URLS.N1}/v1/notarize`, body)).text) as { again: boolean; cosignature: Cosignature };
     expect(b).toMatchObject({ again: true, cosignature: a.cosignature });
@@ -153,7 +153,7 @@ describe("what a co-signature must be", () => {
     // Cloudflare's side shows the CFO one proposal and sends the notary another: the notary recomputes the hash and
     // checks the CFO's signature over what it was sent, not over what it is told.
     const assertions = (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
-    const ask = async (terms: string, sha: string) => JSON.parse((await w.notaries.N1.transport(`${URLS.N1}/v1/notarize`, JSON.stringify({ company: COMPANY, terms, terms_sha256: sha, request_id: w.terms.transfer_request_id, assertions }))).text) as { ok: boolean; code: string; reason: string };
+    const ask = async (terms: string, sha: string) => JSON.parse((await w.notaries.N1.transport(`${URLS.N1}/v1/notarize`, JSON.stringify({ v: "purser.notarize/v2", hybrid_required: false, company: COMPANY, terms, terms_sha256: sha, request_id: w.terms.transfer_request_id, assertions }))).text) as { ok: boolean; code: string; reason: string };
     expect(await ask(canonicalTerms(other), shaOf(w))).toMatchObject({ ok: false, code: "hash_mismatch" });
     const signedOther = await ask(canonicalTerms(other), termsHash(other));
     expect(signedOther).toMatchObject({ ok: false, code: "not_approved" });

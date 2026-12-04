@@ -381,8 +381,10 @@ FIPS 204 context `purser.key-rotation/v1`. Rotations are logged with heads `purs
 ### 9.1 The notary policy
 
 The policy is a JSON document of kind `notary_enrolment`: `company`, `version` (a decimal string), `passkeys` (the CFO
-keys the notaries pin: credential id, `alg` (`ES256` or `ML-DSA-44/65/87`), SPKI, RP id, origin, person), `policy`
-(`currency`, `min_people`, plus the limits and the payee allow-list the notaries enforce), and `quorum`:
+keys the notaries pin: credential id, `alg` (`ES256` or `ML-DSA-44/65/87`), SPKI, RP id, origin, person, and for a
+post-quantum leg `bound_to`, the credential id of the ES256 passkey it is bound to), `policy` (`currency`, `min_people`,
+the limits and the payee allow-list the notaries enforce, and `hybrid: "required"` once the company requires hybrid
+approvals), and `quorum`:
 
 - `notaries`: each `{name, key_id, ed25519, ml_dsa_65, online}`, where
   `key_id = hex(H(Ed25519 public (32 bytes) ‖ ML-DSA-65 public (1952 bytes)))[0..16)`. Names, keys and key ids MUST each
@@ -391,6 +393,10 @@ keys the notaries pin: credential id, `alg` (`ES256` or `ML-DSA-44/65/87`), SPKI
   in that tier and needs `k` **distinct** notaries of `from`. Another currency, or an amount the guard cannot read,
   falls in the **highest** tier;
 - `partners` (optional): partner notaries and partner tiers (Section 9.6).
+
+A leg MUST be an ML-DSA key bound to a pinned ES256 passkey of the same person, with at most one leg per passkey; a
+notary refuses an enrolment otherwise. Purser pins each active passkey and, beside it, its active bound leg, and sets
+`policy.hybrid` from the guard's own signal (`pqRequired`: the company bound a leg once; Section 7.2).
 
 Defaults: tier B (above the solo limit) needs 1 of N1, N2; tier C (above the high threshold) needs 2 of N1, N2, N3.
 
@@ -417,15 +423,19 @@ receipt_msg = "purser.notary/policy/v1" ‖ 0x00 ‖ the 32 bytes of policy_sha2
 
 ### 9.3 The notarize request
 
-Purser sends a notary (`POST /v1/notarize`):
+Purser sends a notary (`POST /v1/notarize`), wire version `purser.notarize/v2`:
 
 ```json
-{"company": "<company>", "terms": "<canonical terms text>", "terms_sha256": "<hex>", "request_id": "<request id>",
- "assertions": [<the stored approval assertions over these terms>]}
+{"v": "purser.notarize/v2", "company": "<company>", "terms": "<canonical terms text>", "terms_sha256": "<hex>",
+ "request_id": "<request id>", "assertions": [<each CFO passkey signature>, <each bound leg's signature>],
+ "hybrid_required": <true once the company requires hybrid>}
 ```
 
 The body is `JSON.stringify` of that object, in that member order (`src/notary/client.ts`). The vectors give
-`H(body)` as the **notary request digest**. A notary MUST parse the body with a strict schema and, before co-signing,
+`H(body)` as the **notary request digest**. The schema is strict on both sides. A notary that predates v2 refuses a v2
+request (an unknown member), and a v2 notary refuses a request without `v`, so neither side misreads the other.
+`hybrid_required` can only add to what the enrolment requires: a request that says `false` lifts nothing that the
+enrolment's `policy.hybrid` requires. A notary MUST parse the body with a strict schema and, before co-signing,
 MUST check all of the following, itself, from what it holds (`notary/src/notarize.ts`):
 
 1. the terms are exact canonical JSON and hash to `terms_sha256` (recomputed, never taken from the request);
@@ -433,9 +443,12 @@ MUST check all of the following, itself, from what it holds (`notary/src/notariz
 3. the approval window: not expired, and not longer than the policy allows;
 4. the enrolment it holds: the currency, the most for one payment, the payee on the allow-list; this notary is in the
    quorum, and the amount falls in a tier that counts it;
-5. every passkey leg verifies against the keys **it** pinned for the company, under the challenge of Section 6, with as
-   many people as the policy needs, and with both the ML-DSA and the ES256 leg when the enrolment pins a post-quantum
-   key;
+5. every signature verifies against the keys **it** pinned for the company, under the challenge of Section 6, with as
+   many people as the policy needs (a leg adds no person). **Both legs** (`passkeysApprove`, `notary/src/enrolment.ts`):
+   a passkey whose leg is pinned counts only with that leg's ML-DSA signature over the same challenge, and a leg counts
+   only beside its own passkey's signature. When the enrolment's `policy.hybrid` or the request's `hybrid_required` says
+   hybrid, a passkey with no pinned leg approves nothing. A standalone ML-DSA passkey (no `bound_to`) keeps the older
+   rule: at least one ML-DSA and one ES256 signature;
 6. its replay store: it never co-signed other terms under this request id, nor these terms under another request id.
    The same terms under the same request id get the same co-signature back (a lost answer is not a new signature).
 
@@ -478,7 +491,10 @@ partner_msg = "purser.notary.partner/v1" ‖ 0x00 ‖ terms_sha256 (32) ‖ enro
 partner_receipt_msg = "purser.notary.partner/enrolment/v1" ‖ 0x00 ‖ enrolment_sha256 (32) ‖ tenant ‖ 0x00 ‖ active_from
 ```
 
-`tenant` is a 32-hex blinded reference, and `band` is `<CUR>><amount>`. The policy never falls back to fewer signers: when
+`tenant` is a 32-hex blinded reference, and `band` is `<CUR>><amount>`. The partner's request (`POST /v1/partner/cosign`,
+wire version `purser.notary.partner-cosign/v2`) carries the tenant reference, the hash, the request id, the band, the
+expiry, Purser's clock, each CFO signature with its bound leg's, and `hybrid_required`. It never carries the terms. A
+partner applies the rule of Section 9.3, step 5, to the keys pinned in its own enrolment (which carries `hybrid` too). The policy never falls back to fewer signers: when
 partners are short, the payment waits. Partner keys are kept in a notary-key log (`purser.notary-keys/v1`).
 
 ### 9.7 The link
@@ -592,7 +608,7 @@ the measured guard, the genesis pin, or the witness's and the CFO's devices' vie
 ### 13.2 Properties
 
 Each property is checked by at least one formal model (Appendix B). S1 to S7 are the invariants of the TLA+ model
-(`formal/PurserApproval.tla`, model-checked by TLC within stated bounds). P1 to P5 are the lemmas of the Tamarin model
+(`formal/PurserApproval.tla`, model-checked by TLC within stated bounds). P1 to P6 are the lemmas of the Tamarin model
 (`formal/tamarin/pap1.spthy`, proved symbolically for an unbounded number of sessions).
 
 | Id | Property | Where |
@@ -608,6 +624,7 @@ Each property is checked by at least one formal model (Appendix B). S1 to S7 are
 | **P2** | No execution without a quorum of two **distinct** notaries, each of which co-signed exactly these terms (or had both legs of its key broken). | Tamarin `notary_quorum_of_distinct_notaries` |
 | **P3** | No replay: one approval of terms pays at most once, and its request id is inside the signed terms. | Tamarin `no_replay` |
 | **P4** | A classical-leg compromise alone does not suffice: with **every** classical key broken (the CFO's ES256 and every notary's Ed25519) and the CFO's ML-DSA leg intact, every payment has the CFO's approval of exactly its terms. | Tamarin `classical_compromise_alone_insufficient` |
+| **P6** | A notary is not the oracle that turns a forged ES256 signature into a co-signature: with every classical key broken and the CFO's ML-DSA leg intact, a notary co-signs only terms that the CFO approved. | Tamarin `notary_cosigns_only_cfo_approved_terms_under_classical_break` |
 | **P5** | **No single party can move money** to a payee that the CFO did not enrol: not the Cloud (database, deployment, network), not the CFO's device (tricked or broken), not one notary. It takes both legs of two distinct notaries' keys. | Tamarin `no_single_party_pays_a_new_payee` |
 
 Taken together, P1 and P2 say that every payment carries the participation (an honest signature, or the full
@@ -685,6 +702,8 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser/pq-approval-key/v1` | PRF input label | `src/passkey/pqShared.ts` |
 | `purser/pq-approval-key/wrap/v1` | HKDF info of the leg's wrapping key | `src/passkey/pqShared.ts` |
 | `purser/pq-approval-key/aad/v1` | AES-GCM AAD tag of the wrapped seed | `src/passkey/pqShared.ts` |
+| `purser.notarize/v2` | the notarize request's wire version | `src/notary/client.ts`, `notary/src/notarize.ts` |
+| `purser.notary.partner-cosign/v2` | the partner cosign request's wire version | `src/notary/partners.ts`, `notary/src/partner.ts` |
 | `purser:payout:1:` | attempt-0 request id prefix | `src/payouts/requestId.ts` |
 | `purser:replacement:1:` | later attempts' request id prefix | `src/payouts/requestId.ts` |
 | `kit11.approval-terms/v1`, `kit11.approval-terms/v2` | terms schemas | `src/lib/terms.ts` |
@@ -826,11 +845,13 @@ Both legs' `clientDataJSON`:
 {"type":"webauthn.get","challenge":"AvyjRSQHFOygIscd6xYqw5c-5hB86lf2CtHRQz5eg9A","origin":"https://approve.example","crossOrigin":false}
 ```
 
-**A.2, the notary policy.** Genesis pin (`policy_sha256` of version 1):
-`a9bb3e0c7db6e8af97bcfc2d632821082868bd1e77e467a76c3f84e9ba5ba678`. Tier B terms (`tier-b-supplier-v2-payee-check`)
+**A.2, the notary policy.** It pins the CFO's ES256 passkey and its ML-DSA-87 leg (`bound_to` the passkey), with
+`policy.hybrid` `"required"`. Genesis pin (`policy_sha256` of version 1):
+`2652058ae6ae5b212f4d38aa998864902a6de13a3c6e9cc0fa37e1ebc1da9099`. Tier B terms (`tier-b-supplier-v2-payee-check`)
 have `terms_sha256` `4c1fe05c522b1400f00ebced9447984c078984f4b92e9047bc4db1287a820bc9`. Their co-signature message
-begins `7075727365722e6e6f746172792f7631 00 4c1fe0…`, and their notary request digest is
-`08272b1a4a8321e207f4f9017907884eb398e688317ea71cfee94925668fab7b`.
+begins `7075727365722e6e6f746172792f7631 00 4c1fe0…`. Their v2 notary request (both legs, `hybrid_required` true) has
+the digest `26a55f71ee08ff2982f543db42784c0343004d2c2b62cfcab5b6dc458a2da0c9`. The generator also runs the notary's
+own rule over each vector: both legs are accepted, and the ES256 leg alone is refused.
 
 ## Appendix B. Formal analysis
 
@@ -851,16 +872,18 @@ rejection and leg binding. Run with `bash formal/tamarin/run.sh` (Tamarin 1.10.0
 | `notary_quorum_of_distinct_notaries` (P2) | all traces | verified |
 | `no_replay` (P3) | all traces | verified |
 | `no_single_party_pays_a_new_payee` (P5) | all traces | verified |
+| `notary_cosigns_only_cfo_approved_terms_under_classical_break` (P6) | all traces | verified |
 
 Each mutation removes one check, and Tamarin must then **falsify** the lemma that check carries:
 
 | Mutation (`-D=`) | Check removed | Falsified |
 |---|---|---|
-| `MUT_CLASSICAL_ONLY` | every post-quantum leg | P4 |
+| `MUT_CLASSICAL_ONLY` (with `MUT_NOTARY_CLASSICAL_CFO`) | every post-quantum leg | P4 |
 | `MUT_TRUST_HASH_COLUMN` | the guard recomputing `terms_sha256` | P1 |
 | `MUT_SAME_NOTARY_TWICE` | counting distinct notaries | P2 |
 | `MUT_NO_ALLOWLIST` | the notaries' payee allow-list | P5 |
 | `MUT_NO_BANK_DEDUP` | the rail's one transfer per request id | P3 |
+| `MUT_NOTARY_CLASSICAL_CFO` | the notaries' check of the CFO's ML-DSA leg (deviation D1, before it was closed) | P6 |
 
 What the symbolic model abstracts: the key log and the policy chain are modelled as authentic pins (their own
 mechanisms are in the TLA+ model and in Sections 8 and 9). Time is not modelled, so expiry, cooling-off and the cancel
@@ -877,12 +900,23 @@ catch. Results and bounds: docs/evidence/formal-model.md. The guard operator's v
 
 ## Appendix C. Deviations of the implementation
 
-**D1, the notary request carries only the passkey table's assertions.** `src/notary/client.ts` sends the rows of
-`passkey_assertions`. A bound post-quantum leg's assertion is stored in `pq_leg_assertions` and is not sent. A notary
-enrolment that pins an ML-DSA key therefore cannot reach the "both legs" check of Section 9.3, step 5, and the notary
-refuses (fail closed: the payment waits). An enrolment that pins only the ES256 key is checked by the notary on the
-classical leg alone, while the guard still requires the ML-DSA leg (Section 10, check 10), so P1 and P4 hold. Until D1
-is closed, a notary's own check of the CFO is classical.
+None is open.
+
+**D1 (resolved, 4 December 2026): the notary request carried only the passkey table's assertions.** Before this fix,
+`src/notary/client.ts` sent only the rows of `passkey_assertions`, while a bound leg's assertion is stored in
+`pq_leg_assertions`. The enrolment did not pin legs either. A notary therefore checked the CFO on the classical leg
+alone, and an enrolment that pinned an ML-DSA key could never be satisfied. The guard still required the ML-DSA leg, so
+P1 and P4 held, but P6 did not (Tamarin mutation `MUT_NOTARY_CLASSICAL_CFO` falsifies it). Now:
+
+- the enrolment pins each passkey's bound leg (`bound_to`) and the guard's hybrid signal (`policy.hybrid`);
+- the request (wire version `purser.notarize/v2`; partners `purser.notary.partner-cosign/v2`) carries each leg's
+  signature beside its passkey's, together with `hybrid_required`;
+- the notary, the partner notary and Purser's policy-chain check (`cfoApproval`, `src/notary/policyChain.ts`) apply the
+  rule of Section 9.3, step 5.
+
+Tests: `test/notary-service.test.ts` (both legs of each CFO signature), and the partner conformance kit
+(`src/notary/conformance.ts`: the ES256 signature alone, an ML-DSA leg over other terms, a leg from another key,
+another tenant's leg, a v1 request, and both legs valid).
 
 ## Appendix D. How to cite
 

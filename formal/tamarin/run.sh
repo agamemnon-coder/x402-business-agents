@@ -55,11 +55,12 @@ run() {
 
 run model "" verified
 if [ "${1:-}" != "--model" ]; then
-  run mut_classical_only     classical_compromise_alone_insufficient falsified -D=MUT_CLASSICAL_ONLY
+  run mut_classical_only     classical_compromise_alone_insufficient falsified -D=MUT_CLASSICAL_ONLY -D=MUT_NOTARY_CLASSICAL_CFO
   run mut_trust_hash_column  cfo_signature_over_exact_terms          falsified -D=MUT_TRUST_HASH_COLUMN
   run mut_same_notary_twice  notary_quorum_of_distinct_notaries      falsified -D=MUT_SAME_NOTARY_TWICE
   run mut_no_allowlist       no_single_party_pays_a_new_payee        falsified -D=MUT_NO_ALLOWLIST
   run mut_no_bank_dedup      no_replay                               falsified -D=MUT_NO_BANK_DEDUP
+  run mut_notary_classical_cfo notary_cosigns_only_cfo_approved_terms_under_classical_break falsified -D=MUT_NOTARY_CLASSICAL_CFO
 fi
 
 if [ "$fail" = 0 ]; then echo "tamarin: all runs as expected"; else echo "tamarin: FAILED" >&2; fi

@@ -135,7 +135,7 @@ describe("the quorum with partners: the CFO, an owner notary and a partner", () 
     // Data minimisation: exactly these fields, and nothing of the invoice, the payee, an IBAN, the amount or the company.
     const raw = w.partners.P1!.calls[0]!.body;
     const sent = JSON.parse(raw) as Record<string, unknown> & { assertions: Record<string, unknown>[] };
-    expect(Object.keys(sent).sort()).toEqual(["assertions", "band", "expires_at", "request_id", "sent_at", "tenant", "terms_sha256"]);
+    expect(Object.keys(sent).sort()).toEqual(["assertions", "band", "expires_at", "hybrid_required", "request_id", "sent_at", "tenant", "terms_sha256", "v"]);
     expect(sent).toMatchObject({ tenant: w.section.notaries[0]!.tenant, terms_sha256: shaOf(w), band: BAND, request_id: w.terms.transfer_request_id });
     for (const a of sent.assertions) { expect(Object.keys(a).sort()).toEqual(["id", "rawId", "response", "type"]); expect(Object.keys(a.response as object).sort()).toEqual(["authenticatorData", "clientDataJSON", "signature"]); }
     const invoice = w.terms as unknown as Record<string, unknown>;
@@ -177,7 +177,7 @@ describe("the quorum with partners: the CFO, an owner notary and a partner", () 
     // The partner's own check: the CFO signed 240.00, the request names the hash of 240.01.
     const assertions = (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND outcome = 'APPROVED'").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as { id: string; rawId: string; type: string; response: Record<string, string> });
     const minimal = assertions.map((a) => ({ id: a.id, rawId: a.rawId, type: a.type, response: { clientDataJSON: a.response.clientDataJSON!, authenticatorData: a.response.authenticatorData!, signature: a.response.signature! } }));
-    const r = partnerCosign(w.partners.P1!.deps, { tenant: w.section.notaries[0]!.tenant, terms_sha256: oneCent, request_id: w.terms.transfer_request_id, band: BAND, expires_at: w.terms.expires_at, sent_at: new Date().toISOString(), assertions: minimal });
+    const r = partnerCosign(w.partners.P1!.deps, { v: "purser.notary.partner-cosign/v2", hybrid_required: false, tenant: w.section.notaries[0]!.tenant, terms_sha256: oneCent, request_id: w.terms.transfer_request_id, band: BAND, expires_at: w.terms.expires_at, sent_at: new Date().toISOString(), assertions: minimal });
     expect(r).toMatchObject({ ok: false, code: "not_approved" });
     expect(w.rail.transfers).toEqual([]);
   }, 90_000);

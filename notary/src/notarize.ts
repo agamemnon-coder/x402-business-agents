@@ -6,8 +6,9 @@
 //   4. the policy snapshot the CFO enrolled: the currency, the most for one payment, the payee on the allow-list; and
 //      its quorum: this notary is pinned in it, and the amount falls in a tier that counts this notary;
 //   5. every passkey leg verifies against the keys IT pinned for the company (challenge SHA-256("purser/approve/v1" ‖
-//      terms_sha256)), with as many people as the policy needs and, for a company with a post-quantum passkey, both the
-//      ML-DSA and the ES256 leg;
+//      terms_sha256)), with as many people as the policy needs; a passkey with a pinned post-quantum leg counts only
+//      with that leg's ML-DSA signature over the same challenge, and, where the company requires hybrid (the
+//      enrolment's policy.hybrid, or the request's hybrid_required), a passkey with no pinned leg counts for nothing;
 //   6. it never co-signed these terms or this request id before (the replay store); the same terms under the same
 //      request id asked again get the same co-signature back (a lost answer), never a new one.
 // Only then: the hybrid co-signature over ("purser.notary/v1" ‖ terms_sha256 ‖ policy_sha256 ‖ request id ‖ time), with
@@ -25,13 +26,24 @@ import type { NotaryStore } from "./store.js";
 export const PAYMENT_KINDS = ["invoice_payment", "supplier_payment"] as const;
 const MAX_TERMS = 64 * 1024;
 
+/**
+ * The notarize request's wire version (PAP-1 section 9.3). v2 carries, for each CFO signature, the bound post-quantum
+ * leg's signature too, and the company's hybrid requirement. A request without it (v1) is refused, and a notary that
+ * predates v2 refuses a v2 request (its strict schema has no `v`): neither side misreads the other.
+ */
+export const NOTARIZE_V = "purser.notarize/v2";
+
 export const notarizeSchema = z.object({
+  v: z.literal(NOTARIZE_V),
   company: z.string().min(1).max(64),
   /** The payment terms, exactly as their canonical JSON (RFC 8785). */
   terms: z.string().min(2).max(MAX_TERMS),
   terms_sha256: z.string().regex(HEX64),
   request_id: z.string().regex(REQUEST_ID),
-  assertions: z.array(assertionSchema).min(1).max(6),
+  /** Every CFO signature (ES256) and its bound post-quantum leg (ML-DSA), over the same challenge. */
+  assertions: z.array(assertionSchema).min(1).max(12),
+  /** Purser's hybrid requirement (the guard's own signal): true can only add to what the enrolment requires. */
+  hybrid_required: z.boolean(),
 }).strict();
 
 export const enrolSchema = z.object({
@@ -88,7 +100,7 @@ export function notarize(d: NotaryDeps, body: unknown): NotarizeResult {
   if (!tier.from.includes(me.name)) return refuse(403, "not_for_this_tier", `${me.name} is not one of the notaries that count above ${e.policy.currency} ${tier.above} (${tier.from.join(", ")})`);
 
   // 5. Every passkey leg, against the notary's own pinned keys.
-  const signed = approvedBy(e, sha, req.assertions);
+  const signed = approvedBy(e, sha, req.assertions, req.hybrid_required);
   if (!signed.ok) return refuse(403, "not_approved", signed.reason);
 
   // 6. Never twice.

@@ -369,6 +369,25 @@ export async function checkPqLeg(db: DB, a: { keyId: string | null; termsSha256:
   return { ok: true, leg, counter: v.newCounter };
 }
 
+const hasLegTables = (db: DB): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_legs'").get() !== undefined;
+
+/**
+ * The stored post-quantum leg signatures over these terms, of the legs bound to the passkeys `partners` (credential ids):
+ * what a notary is sent beside each passkey's own signature (PAP-1 section 9.3). Reads without creating anything.
+ */
+export function legAssertionsFor(db: DB, proposalId: string, termsSha256: string, partners: readonly string[]): unknown[] {
+  if (!hasLegTables(db) || partners.length === 0) return [];
+  const rows = db.prepare("SELECT partner_credential_id, assertion_json FROM pq_leg_assertions WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY verified_at").all(proposalId, termsSha256) as { partner_credential_id: string; assertion_json: string }[];
+  const out = new Map<string, unknown>();
+  for (const r of rows) if (partners.includes(r.partner_credential_id) && !out.has(r.partner_credential_id)) out.set(r.partner_credential_id, JSON.parse(r.assertion_json) as unknown);
+  return [...out.values()];
+}
+
+/** The active leg bound to a passkey, or null; reads without creating anything (what the notary enrolment pins). */
+export function activeLegIfAny(db: DB, partnerCredentialId: string): PqLegRow | null {
+  return hasLegTables(db) ? activeLegOf(db, partnerCredentialId) : null;
+}
+
 /** Stores the leg's verified signature beside the approval (the execution guard reads it), and moves its counter. */
 export function recordPqAssertion(db: DB, a: { proposalId: string; termsSha256: string; leg: PqLegRow; pq: unknown; counter: number }, now = new Date()): void {
   ensurePqLegTables(db);

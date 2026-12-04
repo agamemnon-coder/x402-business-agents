@@ -35,6 +35,8 @@ import { hybridProblem, NOTARY_SCHEME, pinnedProblem, type PinnedNotary, type Ve
 export const PARTNER_ENROLMENT_KIND = "partner_notary_enrolment";
 export const PARTNER_CONTEXT = "purser.notary.partner/v1";
 export const PARTNER_RECEIPT_CONTEXT = "purser.notary.partner/enrolment/v1";
+/** The partner cosign request's wire version (notary/src/partner.ts PARTNER_COSIGN_V): v1 is refused, cleanly. */
+export const PARTNER_COSIGN_V = "purser.notary.partner-cosign/v2";
 export const NOTARY_KEYLOG_SCHEMA = "purser.notary-keys.entry/v1";
 /** An amount band as a partner sees it: the policy's currency and the partner tier's threshold ("EUR>5000.00"). */
 export const BAND = /^[A-Z]{3}>(0|[1-9]\d{0,14})\.\d{2}$/;
@@ -301,12 +303,12 @@ export function minimalAssertion(a: unknown): { id: string; rawId: string; type:
 
 /**
  * The whole of what a partner is sent for one payment (docs/security/partner-notaries.md, what a partner learns): the
- * tenant reference, the terms' hash, the request id, the band, the expiry, Purser's clock and the CFO's assertions cut
- * to what their signatures cover. Never the terms, the payee, an IBAN, the amount or the company's name.
+ * tenant reference, the terms' hash, the request id, the band, the expiry, Purser's clock, the CFO's assertions (each
+ * passkey's and its bound post-quantum leg's) cut to what their signatures cover, and whether the company requires hybrid. Never the terms, the payee, an IBAN, the amount or the company's name.
  */
-export function partnerRequest(a: { tenant: string; terms_sha256: string; request_id: string; band: string; expires_at: string; sent_at: string; assertions: unknown[] }): string {
+export function partnerRequest(a: { tenant: string; terms_sha256: string; request_id: string; band: string; expires_at: string; sent_at: string; assertions: unknown[]; hybrid_required: boolean }): string {
   const assertions = a.assertions.map(minimalAssertion).filter((x): x is NonNullable<typeof x> => x !== null);
-  return JSON.stringify({ tenant: a.tenant, terms_sha256: a.terms_sha256, request_id: a.request_id, band: a.band, expires_at: a.expires_at, sent_at: a.sent_at, assertions });
+  return JSON.stringify({ v: PARTNER_COSIGN_V, tenant: a.tenant, terms_sha256: a.terms_sha256, request_id: a.request_id, band: a.band, expires_at: a.expires_at, sent_at: a.sent_at, assertions, hybrid_required: a.hybrid_required });
 }
 
 /** A fresh opaque tenant reference for one partner: 16 random bytes, hex. */

@@ -46,8 +46,10 @@ const policyDoc = z.object({
   passkeys: z.array(z.object({
     credential_id: z.string().regex(B64URL).max(512), alg: z.enum(["ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]),
     spki: z.string().regex(B64URL).max(4096), rp_id: z.string().min(1).max(253), origin: z.string().max(300), person: z.string().min(1).max(120),
-  }).passthrough()).min(1).max(10),
-  policy: z.object({ currency: z.string().regex(/^[A-Z]{3}$/), min_people: z.enum(["1", "2"]) }).passthrough(),
+    /** A post-quantum leg: the pinned ES256 passkey it is bound to (PAP-1 section 7.4). */
+    bound_to: z.string().regex(B64URL).max(512).optional(),
+  }).passthrough()).min(1).max(20),
+  policy: z.object({ currency: z.string().regex(/^[A-Z]{3}$/), min_people: z.enum(["1", "2"]), hybrid: z.literal("required").optional() }).passthrough(),
   quorum: z.object({
     notaries: z.array(z.object({ name: z.string().regex(NAME), key_id: z.string(), ed25519: z.string(), ml_dsa_65: z.string(), online: z.enum(["yes", "no"]) }).strict()).min(1).max(5),
     tiers: z.array(z.object({ above: z.string().regex(MONEY), k: z.enum(["1", "2", "3", "4", "5"]), from: z.array(z.string().regex(NAME)).min(1).max(5) }).strict()).min(1).max(4),
@@ -113,8 +115,11 @@ export function coseOfSpki(alg: string, spki: string): string {
 }
 
 /**
- * Whether `assertions` are the CFO's approval of `hashHex` under `signer`'s pinned passkeys and rule: every leg a pinned
- * key's and verifying, enough different people, and both an ML-DSA and an ES256 leg when a post-quantum key is pinned.
+ * Whether `assertions` are the CFO's approval of `hashHex` under `signer`'s pinned passkeys and rule, the notaries' own
+ * rule (notary/src/enrolment.ts passkeysApprove): every signature a pinned key's, once, and verifying; a passkey with a
+ * pinned post-quantum leg counts only with that leg's signature, and a leg only beside its passkey's; with
+ * policy.hybrid "required", a passkey with no pinned leg approves nothing; a standalone ML-DSA passkey keeps the older rule
+ * (an ML-DSA and an ES256 signature); enough different people (a leg adds none).
  */
 export function cfoApproval(signer: NotaryPolicyDoc, hashHex: string, assertions: unknown[]): string | null {
   if (!Array.isArray(assertions) || assertions.length === 0) return "no CFO passkey signature is on record for it";
@@ -131,11 +136,22 @@ export function cfoApproval(signer: NotaryPolicyDoc, hashHex: string, assertions
     try { cose = coseOfSpki(key.alg, key.spki); } catch (e) { return `${key.person}'s pinned passkey cannot be read: ${(e as Error).message}`; }
     const v = verifyStoredSignature(a, hashHex, { credential_id: key.credential_id, public_key: cose, rp_id: key.rp_id, origin: key.origin });
     if (!v.ok) return `${key.person}'s signature: ${v.reason}`;
-    people.add(key.person);
+    if (key.bound_to === undefined) people.add(key.person);
     if (key.alg === "ES256") classical = true; else pq = true;
   }
+  for (const id of seen) {
+    const key = signer.passkeys.find((k) => k.credential_id === id)!;
+    if (key.bound_to !== undefined) {
+      if (!seen.has(key.bound_to)) return "a post-quantum leg signed without its passkey: a leg approves nothing alone";
+      continue;
+    }
+    if (key.alg !== "ES256") continue;
+    const leg = signer.passkeys.find((k) => k.bound_to === id);
+    if (leg && !seen.has(leg.credential_id)) return `${key.person}'s passkey has a post-quantum leg pinned: both the ML-DSA and the ES256 legs must sign`;
+    if (!leg && signer.policy.hybrid === "required") return `the company requires hybrid approvals, and ${key.person}'s passkey has no post-quantum leg pinned: ES256 alone approves nothing`;
+  }
   if (people.size < Number(signer.policy.min_people)) return `needs ${signer.policy.min_people} different people's passkeys, and ${people.size} signed`;
-  if (signer.passkeys.some((k) => k.alg !== "ES256") && !(pq && classical)) return "a post-quantum passkey is pinned: both the ML-DSA and the ES256 legs must sign";
+  if (signer.passkeys.some((k) => k.alg !== "ES256" && k.bound_to === undefined) && !(pq && classical)) return "a post-quantum passkey is pinned: both the ML-DSA and the ES256 legs must sign";
   return null;
 }
 

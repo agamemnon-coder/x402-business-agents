@@ -31,12 +31,15 @@ import { pqBindHash, pqRevokeHash } from "../src/passkey/pqLeg.js";
 import { verifyStoredSignature } from "../src/passkey/storedSignature.js";
 import { loadPasskeyMlDsa, mlDsaKeyOf, mlDsaVerifies } from "../src/passkey/mlDsa.js";
 import { NOTARY_CONTEXT, notaryMessage, POLICY_CONTEXT, receiptMessage, verifyCosignature, verifyReceipt, type Cosignature } from "../src/notary/cosignature.js";
-import { PARTNER_CONTEXT, PARTNER_RECEIPT_CONTEXT, partnerMessage } from "../src/notary/partners.js";
+import { PARTNER_CONTEXT, PARTNER_COSIGN_V, PARTNER_RECEIPT_CONTEXT, partnerMessage } from "../src/notary/partners.js";
 import { readPolicyDoc } from "../src/notary/policyChain.js";
 import { tierOf, type NotarySetting } from "../src/notary/guard.js";
 import { kemKid, LINK_SCHEME, LINK_V, linkIdentityFromSeed, messageSha256, signedBytes } from "../src/notary/link.js";
 import { cosign, policyReceipt } from "../notary/src/cosign.js";
 import type { NotaryKeys } from "../notary/src/keys.js";
+import { passkeysApprove } from "../notary/src/enrolment.js";
+import type { Assertion, PinnedPasskey } from "../notary/src/webauthn.js";
+import { NOTARIZE_V } from "../src/notary/client.js";
 import { canonicalJson, endorsementHash, entryBytes, KEYLOG_ENTRY_SCHEMA, revocationHash, spkiFingerprint, type KeyLogEntry } from "../src/keylog/entry.js";
 import { KEYLOG_HEAD_SCHEMA, keyLogSignerFromSeed, signTreeHead } from "../src/keylog/head.js";
 import { leafHashOf, rootOf } from "../src/keylog/merkle.js";
@@ -127,12 +130,16 @@ function inputs(): { name: string; terms: Terms }[] {
 }
 
 /** The notary policy version 1 (the genesis), as its canonical JSON text. */
-function policyText(es: ReturnType<typeof es256Key>): { text: string; notaries: Record<string, NotaryKeys> } {
+function policyText(es: ReturnType<typeof es256Key>, leg: { credentialId: string; spki: string }): { text: string; notaries: Record<string, NotaryKeys> } {
   const notaries = Object.fromEntries(["N1", "N2", "N3"].map((n) => [n, notaryKeys(n)])) as Record<string, NotaryKeys>;
   const doc = {
     kind: "notary_enrolment", company: COMPANY, version: "1",
-    passkeys: [{ credential_id: es.credentialId, alg: "ES256", spki: b64u(spkiOfCose(es.cose).spki), rp_id: RP.rpId, origin: RP.origin, person: "Test CFO" }],
-    policy: { currency: "EUR", min_people: "1", max_amount: "50000.00", payees: ["ben_test_0001", "ben_test_0002", "ben_test_0003"] },
+    // The CFO's passkey and its bound ML-DSA-87 leg (PAP-1 section 7.4): a notary verifies both legs itself (D1, closed).
+    passkeys: [
+      { credential_id: es.credentialId, alg: "ES256", spki: b64u(spkiOfCose(es.cose).spki), rp_id: RP.rpId, origin: RP.origin, person: "Test CFO" },
+      { credential_id: leg.credentialId, alg: "ML-DSA-87", spki: leg.spki, rp_id: RP.rpId, origin: RP.origin, person: "Test CFO", bound_to: es.credentialId },
+    ],
+    policy: { currency: "EUR", min_people: "1", max_amount: "50000.00", payees: ["ben_test_0001", "ben_test_0002", "ben_test_0003"], hybrid: "required" },
     quorum: {
       notaries: (["N1", "N2", "N3"] as const).map((n) => ({ name: n, key_id: notaries[n]!.keyId, ed25519: notaries[n]!.ed25519Public, ml_dsa_65: notaries[n]!.mlDsaPublic, online: n === "N3" ? "no" : "yes" })),
       tiers: [{ above: "1000.00", k: "1", from: ["N1", "N2"] }, { above: "10000.00", k: "2", from: ["N1", "N2", "N3"] }],
@@ -156,7 +163,8 @@ export async function buildVectors(previous?: PapVectors | null): Promise<PapVec
   const legCose = b64u(isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 7], [3, PQ_ALG], [-1, leg.publicKey]])));
   const legKey = mlDsaKeyOf(isoCBOR.decodeFirst(new Uint8Array(Buffer.from(legCose, "base64url"))));
   if (legKey instanceof Error) throw legKey;
-  const { text: policy, notaries } = policyText(es);
+  const legSpkiDer = Buffer.concat([Buffer.from("30820a32300b060960864801650304031303820a2100", "hex"), leg.publicKey]);
+  const { text: policy, notaries } = policyText(es, { credentialId: leg.legId, spki: b64u(legSpkiDer) });
   const doc = readPolicyDoc(policy); // the guard's own strict reader
   const policySha256 = hex(sha256(policy));
   const setting = { doc } as unknown as NotarySetting;
@@ -213,8 +221,14 @@ export async function buildVectors(previous?: PapVectors | null): Promise<PapVec
       return { notary: n, key_id: c.key_id, ed25519: c.ed25519, ml_dsa_65_sha256: hex(sha256(Buffer.from(c.ml_dsa_65, "base64url"))) };
     });
 
-    // The request to a notary, as src/notary/client.ts builds it, and the link message that carries it (src/notary/link.ts).
-    const body = JSON.stringify({ company: COMPANY, terms: canonical, terms_sha256: sha, request_id: rid, assertions: [esAssertion] });
+    // The request to a notary, as src/notary/client.ts builds it (v2: each passkey signature and its bound leg's, and the
+    // hybrid signal), and the link message that carries it (src/notary/link.ts). The notary's own rule must take both legs
+    // and refuse the ES256 one alone (notary/src/enrolment.ts passkeysApprove, the pins of the policy above).
+    const body = JSON.stringify({ v: NOTARIZE_V, company: COMPANY, terms: canonical, terms_sha256: sha, request_id: rid, assertions: [esAssertion, pqAssertion], hybrid_required: true });
+    const pins = doc.passkeys as unknown as PinnedPasskey[];
+    const both = passkeysApprove(pins, "1", sha, [esAssertion, pqAssertion] as unknown as Assertion[], { hybrid: true });
+    if (!both.ok) throw new Error(`${name}: the notary's rule refuses both legs: ${both.reason}`);
+    if (passkeysApprove(pins, "1", sha, [esAssertion] as unknown as Assertion[], { hybrid: true }).ok) throw new Error(`${name}: the notary's rule takes the ES256 leg alone`);
     const linkMsg = { v: LINK_V as "purser.notary-link/v1", kind: "request" as const, from: purserLink.keyId, to: kemKid(notaryLink.kem.publicKey), id: hex(seedOf(`${name} link message id`).slice(0, 16)), at: NOTARIZED_AT, path: "/v1/notarize", body, reply_kem: b64u(purserLink.kem.publicKey) };
 
     termsVectors.push({
@@ -251,7 +265,7 @@ export async function buildVectors(previous?: PapVectors | null): Promise<PapVec
   }
 
   // The leg binding (pqBindHash) and its challenge, as the engine and the worker compute them.
-  const spkiOfLeg = hex(sha256(Buffer.concat([Buffer.from("30820a32300b060960864801650304031303820a2100", "hex"), leg.publicKey])));
+  const spkiOfLeg = hex(sha256(legSpkiDer));
   const bindHash = pqBindHash(es.credentialId, leg.legId, spkiOfLeg);
   if (hex(sha256(bindText(es.credentialId, leg.legId, spkiOfLeg))) !== bindHash) throw new Error("bindText and pqBindHash differ");
   const bindCh = await approvalChallengeOf(bindHash);
@@ -297,7 +311,7 @@ export async function buildVectors(previous?: PapVectors | null): Promise<PapVec
       pq_leg_bind: "purser.pq-leg.bind/v1", pq_leg_revoke: "purser.pq-leg.revoke/v1", approval_key_endorse: "purser.approval-key.endorse/v1", approval_key_revoke: "purser.approval-key.revoke/v1",
       pq_prf_label: PQ_PRF_LABEL, pq_wrap_info: PQ_WRAP_INFO, pq_aad: PQ_AAD_TAG,
       notary: NOTARY_CONTEXT, notary_policy: POLICY_CONTEXT, notary_partner: PARTNER_CONTEXT, notary_partner_receipt: PARTNER_RECEIPT_CONTEXT,
-      notary_link: LINK_V, keylog_entry: KEYLOG_ENTRY_SCHEMA, keylog_head: KEYLOG_HEAD_SCHEMA,
+      notary_link: LINK_V, notarize_request: NOTARIZE_V, partner_cosign_request: PARTNER_COSIGN_V, keylog_entry: KEYLOG_ENTRY_SCHEMA, keylog_head: KEYLOG_HEAD_SCHEMA,
       payout_request_id: "purser:payout:1:", replacement_request_id: "purser:replacement:1:",
       terms_schemas: [TERMS_SCHEMA, TERMS_SCHEMA_V2],
     },

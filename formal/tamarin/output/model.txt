@@ -108,9 +108,9 @@ rule (modulo E) Notary_Cosign:
              pkc),
       true
   ),
-  EqPQ( pqverify(sq,
-                 h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>), pkq),
-        true
+  NotaryChecksCfoPQ( pqverify(sq,
+                              h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>), pkq),
+                     true
   ),
   PayeeAllowed( C, p ), NotaryCosigned( N, C, <'pap1-terms', C, p, a, r> ),
   NotaryOnce( N, C, r, <'pap1-terms', C, p, a, r> )
@@ -128,7 +128,7 @@ rule (modulo E) Notary_Cosign:
      In( <<'pap1-terms', C, p, a, r>, sc, sq> )
      ]
     --[
-    Eq( z, true ), EqPQ( z.1, true ), PayeeAllowed( C, p ),
+    Eq( z, true ), NotaryChecksCfoPQ( z.1, true ), PayeeAllowed( C, p ),
     NotaryCosigned( N, C, <'pap1-terms', C, p, a, r> ),
     NotaryOnce( N, C, r, <'pap1-terms', C, p, a, r> )
     ]->
@@ -1612,6 +1612,10 @@ restriction Post_quantum_legs_verify:
   "∀ x y #i. (EqPQ( x, y ) @ #i) ⇒ (x = y)"
   // safety formula
 
+restriction Notary_checks_the_CFO_post_quantum_leg:
+  "∀ x y #i. (NotaryChecksCfoPQ( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
 restriction Guard_recomputes_terms_hash:
   "∀ x y #i. (HashRecomputed( x, y ) @ #i) ⇒ (x = y)"
   // safety formula
@@ -2790,6 +2794,62 @@ guarded formula characterizing all counter-examples:
 simplify
 by contradiction /* from formulas */
 
+lemma notary_cosigns_only_cfo_approved_terms_under_classical_break:
+  all-traces
+  "∀ N C t #i.
+    ((NotaryCosigned( N, C, t ) @ #i) ∧ (¬(∃ #l. PqBroken( C ) @ #l))) ⇒
+    (∃ #j. (CfoApproved( C, t ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ N C t #i.
+  (NotaryCosigned( N, C, t ) @ #i)
+ ∧
+  (∀ #l. (PqBroken( C ) @ #l) ⇒ ⊥) ∧
+  (∀ #j. (CfoApproved( C, t ) @ #j) ⇒ ¬(#j < #i))"
+*/
+simplify
+solve( !NotaryKeys( N, ke, kq ) ▶₀ #i )
+  case Notary_Setup
+  solve( !PinCFO( C, pk(x), pqpk(x.1) ) ▶₁ #i )
+    case CFO_Setup
+    solve( !CfoKeys( $C, kc.1, kq.2 ) ▶₀ #j )
+      case CFO_Setup
+      solve( !KU( sign(h(<'purser/approve/v1', h(<'pap1-terms', $C, ~p, a, r>)
+                         >),
+                       ~kc)
+             ) @ #vk.11 )
+        case CFO_Approve
+        by contradiction /* from formulas */
+      next
+        case c_sign
+        solve( !KU( ~kc ) @ #vk.14 )
+          case CFO_Classical_Broken
+          solve( !KU( h(<'purser/approve/v1', h(<'pap1-terms', $C, ~p, a, r>)>)
+                 ) @ #vk.14 )
+            case c_h
+            solve( !KU( h(<'pap1-terms', $C, ~p, a, r>) ) @ #vk.17 )
+              case c_h
+              solve( !KU( pqsign(h(<'purser/approve/v1', 
+                                    h(<'pap1-terms', $C, ~p, a, r>)>),
+                                 ~kq.1)
+                     ) @ #vk.15 )
+                case CFO_Approve
+                by contradiction /* from formulas */
+              next
+                case c_pqsign
+                solve( !KU( ~kq.1 ) @ #vk.18 )
+                  case CFO_PQ_Broken
+                  by contradiction /* from formulas */
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
 lemma no_single_party_pays_a_new_payee:
   all-traces
   "∀ C p #i.
@@ -3004,7 +3064,7 @@ summary of summaries:
 
 analyzed: pap1.spthy
 
-  processing time: 53.56s
+  processing time: 30.54s
   
   executable (exists-trace): verified (14 steps)
   executable_with_every_classical_key_broken (exists-trace): verified (16 steps)
@@ -3012,6 +3072,7 @@ analyzed: pap1.spthy
   classical_compromise_alone_insufficient (all-traces): verified (35 steps)
   notary_quorum_of_distinct_notaries (all-traces): verified (176 steps)
   no_replay (all-traces): verified (2 steps)
+  notary_cosigns_only_cfo_approved_terms_under_classical_break (all-traces): verified (13 steps)
   no_single_party_pays_a_new_payee (all-traces): verified (41 steps)
 
 ==============================================================================

@@ -35,11 +35,13 @@ begin
  *
  * Mutations (-D=FLAG; each drops one restriction, i.e. one check; run.sh checks that Tamarin then FALSIFIES the
  * lemma that check carries):
- *   MUT_CLASSICAL_ONLY       no post-quantum leg is checked anywhere (guard and notaries)
+ *   MUT_CLASSICAL_ONLY       no post-quantum leg is checked anywhere (guard and notaries; run.sh passes it together
+ *                            with MUT_NOTARY_CLASSICAL_CFO, which drops the notaries' check of the CFO's ML-DSA leg)
  *   MUT_TRUST_HASH_COLUMN    the guard checks the signatures over a stored hash, not over h(terms) it recomputes
  *   MUT_SAME_NOTARY_TWICE    the guard counts co-signatures, not distinct notaries
  *   MUT_NO_ALLOWLIST         the notaries co-sign any payee
  *   MUT_NO_BANK_DEDUP        the bank makes a transfer for every request, whatever its request id
+ *   MUT_NOTARY_CLASSICAL_CFO a notary checks only the CFO's classical leg (deviation D1 of pap-1.md, before it was closed)
  */
 
 builtins: hashing, signing
@@ -110,7 +112,7 @@ rule Notary_Cosign:
     in
     [ !NotaryKeys(N, ke, kq), !PinCFO(C, pkc, pkq), In(<t, sc, sq>) ]
   --[ Eq(verify(sc, ch, pkc), true)
-    , EqPQ(pqverify(sq, ch, pkq), true)
+    , NotaryChecksCfoPQ(pqverify(sq, ch, pkq), true)
     , PayeeAllowed(C, p)
     , NotaryCosigned(N, C, t)
     , NotaryOnce(N, C, r, t)
@@ -172,6 +174,14 @@ restriction Unique:
 // Every post-quantum leg verifies (the CFO's ML-DSA leg, at the notaries and the guard; each notary's ML-DSA-65 half).
 restriction Post_quantum_legs_verify:
   "All x y #i. EqPQ(x, y) @ #i ==> x = y"
+#endif
+
+#ifdef MUT_NOTARY_CLASSICAL_CFO
+#else
+// Each notary verifies BOTH legs of the CFO's approval against the keys it pinned (PAP-1 section 9.3; deviation D1,
+// closed): the request carries the bound ML-DSA leg beside each ES256 signature.
+restriction Notary_checks_the_CFO_post_quantum_leg:
+  "All x y #i. NotaryChecksCfoPQ(x, y) @ #i ==> x = y"
 #endif
 
 #ifdef MUT_TRUST_HASH_COLUMN
@@ -246,6 +256,13 @@ lemma notary_quorum_of_distinct_notaries:
 // P3. No replay: one approval of terms pays at most once (its request id is inside the signed terms).
 lemma no_replay:
   "All C t #i #j. Paid(C, t) @ #i & Paid(C, t) @ #j ==> #i = #j"
+
+// P6. A notary's own check stands on the post-quantum leg too: with every classical key broken and the CFO's ML-DSA
+// leg intact, a notary co-signs only terms the CFO approved (so a notary is never the oracle that turns a forged ES256
+// signature into a co-signature).
+lemma notary_cosigns_only_cfo_approved_terms_under_classical_break:
+  "All N C t #i. NotaryCosigned(N, C, t) @ #i & not (Ex #l. PqBroken(C) @ #l) ==>
+       (Ex #j. CfoApproved(C, t) @ #j & #j < #i)"
 
 // P5. No single party can move money to a payee the CFO did not enrol: not the Cloud, not the CFO's device (tricked or
 // broken), not one notary. It takes both legs of two distinct notaries' keys.
