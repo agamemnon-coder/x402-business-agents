@@ -18,6 +18,7 @@ import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
+import { cardsData, globeAlt, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
@@ -299,5 +300,45 @@ describe("the mark turns into a shield; four layers of defence; what is still cl
     expect(textOf(report)).toContain(`Within ${t.ack} working days`);
     expect(textOf(report)).toContain("“Never report a vulnerability in a public issue, pull request or discussion.”");
     expect(() => reportTimeline(read("SECURITY.md").replace("| Within 3 working days of the report |", "| Soon |"))).toThrow(/acknowledged/);
+  });
+});
+
+// 4 Dec 2026 (owner: Purser Security its own place on the site): the trust globe first, the seven layers, the six cards
+// and their PDF, every file served by the site itself (no other host, no script), each card's words and statuses the
+// generated ones (scripts/security-visuals/, from status.ts).
+describe("/security's visuals: the globe, the seven layers, the six cards, the PDF", () => {
+  const pages = buildPages() as Pages;
+  const html = pages.security!;
+  const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
+
+  it("puts the globe first, then the hero, then the layers, the cards and the PDF before the defences", () => {
+    const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(main).toContain('<source media="(max-width: 640px)" srcset="/assets/security-trust-globe-1080x1080.webp" width="1080" height="1080">');
+    expect(main).toContain('<img src="/assets/security-trust-globe-1600x900.webp" alt="The Purser Security trust network, statuses as of 4 December 2026:');
+    expect(main).toContain('srcset="/assets/security-trust-architecture-tall-light.svg"');
+  });
+
+  it("serves every visual from the site, with its type, and links nothing on another host", async () => {
+    for (const [name, v] of Object.entries(SECURITY_VISUALS)) {
+      const res = pageResponse(new Request(`https://x.test/assets/${name}`), pages);
+      expect({ name, status: res?.status, type: res?.headers.get("content-type")?.split(";")[0] }).toEqual({ name, status: 200, type: v.type });
+      expect(exists(v.file)).toBe(true);
+    }
+    const srcs = [...main.matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1]!).filter((s) => s.includes("security-"));
+    expect(srcs.length).toBeGreaterThan(8);
+    for (const s of srcs) expect(s.startsWith("/assets/security-")).toBe(true);
+    expect(main).not.toMatch(/<iframe|three(\.module)?\.js|cdn\.jsdelivr/);
+  });
+
+  it("says each card's words and statuses as generated", () => {
+    const d = cardsData();
+    expect(d.cards.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const c of d.cards) {
+      expect(main).toContain(`<figcaption>${esc(c.title)}</figcaption>`);
+      for (const p of c.pills) expect(main).toContain(esc(`${p.text}: ${d.status[p.status]!.label}`));
+    }
+    expect(globeAlt()).toMatch(/integrated, not live/);
   });
 });

@@ -390,7 +390,7 @@
       "id": "n1",
       "label": "N1 · France",
       "detail": "Windows VPS · notary + C2SP witness",
-      "status": "progress",
+      "status": "integrated",
       "lat": 48.6,
       "lon": 2.4
     },
@@ -398,7 +398,7 @@
       "id": "n2",
       "label": "N2 · Netherlands",
       "detail": "Linux appliance · notary, TPM key host",
-      "status": "progress",
+      "status": "integrated",
       "lat": 52.2,
       "lon": 5.3
     },
@@ -438,13 +438,13 @@
       "from": "cloud",
       "to": "n1",
       "what": "terms to co-sign · Ed25519 + ML-DSA-65",
-      "status": "progress"
+      "status": "integrated"
     },
     {
       "from": "cloud",
       "to": "n2",
       "what": "terms to co-sign · Ed25519 + ML-DSA-65",
-      "status": "progress"
+      "status": "integrated"
     },
     {
       "from": "cloud",

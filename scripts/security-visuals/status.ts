@@ -118,8 +118,8 @@ export const LAYERS: Layer[] = [
 export interface Node { id: string; label: string; detail: string; status: Status; lat?: number; lon?: number; orbit?: number }
 export const NETWORK: Node[] = [
   { id: "cloud", label: "Purser Cloud", detail: "Cloudflare edge · engine, checkpoints", status: "live" },
-  { id: "n1", label: "N1 · France", detail: "Windows VPS · notary + C2SP witness", status: "progress", lat: 48.6, lon: 2.4 },
-  { id: "n2", label: "N2 · Netherlands", detail: "Linux appliance · notary, TPM key host", status: "progress", lat: 52.2, lon: 5.3 },
+  { id: "n1", label: "N1 · France", detail: "Windows VPS · notary + C2SP witness", status: "integrated", lat: 48.6, lon: 2.4 },
+  { id: "n2", label: "N2 · Netherlands", detail: "Linux appliance · notary, TPM key host", status: "integrated", lat: 52.2, lon: 5.3 },
   { id: "rekor", label: "Sigstore Rekor", detail: "Public log · entry 4128274903", status: "live", orbit: -15 },
   { id: "ots", label: "OpenTimestamps", detail: "Bitcoin-anchored time-stamps", status: "integrated", orbit: 55 },
   { id: "p1", label: "Partner notary", detail: "Location illustrative", status: "planned", lat: 40.7, lon: -74.0 },
@@ -129,8 +129,8 @@ export const NETWORK: Node[] = [
 /** What travels between them, signed how. Hybrid only where the code signs hybrid; Rekor's entry is ECDSA P-256. */
 export interface Arc { from: string; to: string; what: string; status: Status }
 export const ARCS: Arc[] = [
-  { from: "cloud", to: "n1", what: "terms to co-sign · Ed25519 + ML-DSA-65", status: "progress" },
-  { from: "cloud", to: "n2", what: "terms to co-sign · Ed25519 + ML-DSA-65", status: "progress" },
+  { from: "cloud", to: "n1", what: "terms to co-sign · Ed25519 + ML-DSA-65", status: "integrated" },
+  { from: "cloud", to: "n2", what: "terms to co-sign · Ed25519 + ML-DSA-65", status: "integrated" },
   { from: "cloud", to: "rekor", what: "anchor head · ECDSA P-256", status: "live" },
   { from: "cloud", to: "ots", what: "checkpoint-head batches · SHA-256", status: "integrated" },
   { from: "cloud", to: "p1", what: "co-signature", status: "planned" },

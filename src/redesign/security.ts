@@ -8,6 +8,7 @@
 // category's fold (#unavailable). Nothing here is typed in: a doc that no longer says a quoted line is an error, never a
 // guess. One script: the wave.
 
+import { globeHtml, VISUALS_CSS, visualsHtml } from "./securityVisuals.js";
 import { PRODUCT_CSS, existingDoc, foldHtml, outLink, repoHref, repoText } from "./productPage.js";
 import { esc, icon, page } from "./ui.js";
 import { ARCH_CSS, archHtml } from "./securityArch.js";
@@ -198,9 +199,13 @@ export function securityPage(): string {
   // 21 Nov (Max: "security page is still not upgraded"): /proof's design language. The hero over the wave with four
   // figures; how a payment is guarded (the trust boundaries); the six categories, each figure a tile to its record and
   // its depth folded; the limits of this build last.
+  // 4 Dec (owner: Purser Security its own place on the site): the trust globe as the first picture, then the hero with
+  // the mark, then the seven layers, the six cards and their PDF (src/redesign/securityVisuals.ts).
   const body = `<main class="secp">
+${globeHtml()}
 ${heroHtml(securityLead(groups), cats)}
 <div class="wrap">
+  ${visualsHtml()}
   ${defencesHtml()}
   ${classicalHtml()}
   ${archHtml()}
@@ -213,7 +218,7 @@ ${heroHtml(securityLead(groups), cats)}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${DEFENCES_CSS}`,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}`,
     body, js: SECURITY_WAVE_JS, stage: false,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [

@@ -20,6 +20,10 @@
 | **1,102,845** states of the payment model checked by TLC, no error; **4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
 | **217 of 218** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it (the latest, `v1.7.0`, a signed tag); OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [releases/v1.7.0.md](../releases/v1.7.0.md) · [openssf-silver.md](openssf-silver.md) |
 
+<img src="../assets/security/trust-globe-3200x1800.png" alt="The Purser Security trust network, statuses as of 4 December 2026: Purser Cloud on Cloudflare's edge and Sigstore Rekor (entry 4128274903) live; notaries N1 (Windows VPS, France) and N2 (Linux appliance, Netherlands) and OpenTimestamps integrated, not live; partner notaries planned, their places illustrative. Test money only." width="100%">
+
+The trust architecture in seven layers, each part with its status, the six layer cards and the globe: [all the visuals](../assets/security/README.md) · [the six cards as a PDF](../assets/security/cards/purser-security-cards.pdf) · [the cards](../assets/security/cards/) · [the trust globe, full size](../assets/security/trust-globe-3200x1800.png) (the architecture picture is shown there and in the [README](../../README.md#security): at about 45 KB it is above the 30 KB this page's pictures keep to).
+
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
 has tested these controls, and no third-party penetration test has been run ([what is not in place
 yet](../controls.md#not-in-place-summary)). The same figures, by category and with the architecture they protect, are on

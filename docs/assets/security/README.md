@@ -33,7 +33,7 @@ What the globe shows, and what it does not: N1 (Windows VPS) and N2 (Linux appli
 France and the Netherlands. Purser Cloud runs on Cloudflare's edge and the public logs (Sigstore Rekor, OpenTimestamps)
 are global services: they float or orbit and have no place. The partner notaries are planned, and their places are
 illustrative; the caption on the picture says so. The arcs say what each carries: the notaries' co-signatures are
-Ed25519 + ML-DSA-65 (in progress); the anchor head in Rekor is ECDSA P-256 (live, entry 4128274903).
+Ed25519 + ML-DSA-65 (integrated, not live); the anchor head in Rekor is ECDSA P-256 (live, entry 4128274903).
 
 ## Regenerate
 
@@ -85,7 +85,7 @@ In an `<img>` the CSS animation runs and honours reduced motion.
 
 ```html
 <img src="/assets/security/trust-globe-3200x1800.png" width="1600" height="900" style="width:100%;height:auto"
-     alt="The trust network Purser is building: notaries in France and the Netherlands (in progress), Purser Cloud and Sigstore Rekor (live), OpenTimestamps (integrated, not live), partner notaries (planned)">
+     alt="The trust network Purser is building: notaries in France and the Netherlands (integrated, not live), Purser Cloud and Sigstore Rekor (live), OpenTimestamps (integrated, not live), partner notaries (planned)">
 ```
 
 **The globe, interactive** (keep `trust-globe-data.js` beside the page):

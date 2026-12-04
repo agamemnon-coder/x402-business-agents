@@ -101,7 +101,7 @@ describe("what the picture says: the records' words, and a refusal when they cha
       ["Passkey over exact terms", "ES256 (classical) · SHA-256 of the terms"],
       ["Hybrid ML-DSA signatures", "Ed25519 + ML-DSA-65 · audit checkpoints"],
       ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`],
-      ["Crypto inventory", "CBOM · CycloneDX 1.6"],
+      ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
     for (const t of ["dark", "light"]) {
       const svg = read(`docs/assets/pages/${SLUG}-${t}.svg`);
