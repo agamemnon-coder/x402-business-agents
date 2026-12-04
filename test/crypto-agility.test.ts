@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SUITES as AGENT_SUITES } from "../src/crypto/agentIdentitySuite.js";
 import { namesSwitch, PROBES } from "./support/cryptoProbes.js";
+import { CHANNEL_SUITE } from "../src/approve/pqchannel/ratchet.js";
 
 const SLOW = 120_000;
 afterEach(() => {
@@ -45,6 +46,8 @@ describe("what the switch can name is what the code implements", () => {
     expect(KNOWN_SCHEMES["psi-suite"]).toEqual([PSI_SUITE]);
     // 4 Dec (AP2): the agent identity suites a capability statement or a mandate is signed under (src/ap2/sign.ts).
     expect([...KNOWN_SCHEMES["agent-suite"]].sort()).toEqual(Object.keys(AGENT_SUITES).sort());
+    // 4 Dec: the approval channel to Purser's app (src/approve/pqchannel/ratchet.ts).
+    expect(KNOWN_SCHEMES["pq-channel-suite"]).toEqual([CHANNEL_SUITE]);
     expect(unknownSchemes(CRYPTO_ALLOW_LIST)).toBeNull();
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     // Every probe exercises a scheme the switch knows, and every scheme it knows has a probe.

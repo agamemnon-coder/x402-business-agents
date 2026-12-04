@@ -110,7 +110,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 34 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 35 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -130,7 +130,7 @@
       "subject": "ECDSA P-384",
       "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 1 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 2 file(s)",
         "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {

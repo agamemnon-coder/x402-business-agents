@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:c01f4810-7b96-5c68-8dd4-df9791761d0d",
+  "serialNumber": "urn:uuid:ab4c9056-a234-5e93-91f9-4e28eb7842b1",
   "version": 1,
   "metadata": {
     "component": {
@@ -103,6 +103,9 @@
           },
           {
             "location": "src/approve/integrity.ts"
+          },
+          {
+            "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
             "location": "src/attest/notary.ts"
@@ -280,6 +283,12 @@
           },
           {
             "location": "src/openBanking/pis.ts"
+          },
+          {
+            "location": "src/passkey/appAttest.ts"
+          },
+          {
+            "location": "src/passkey/appEnclave.ts"
           },
           {
             "location": "src/passkey/ledger.ts"
@@ -999,6 +1008,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/approve/pqchannel/ratchet.ts"
+          },
+          {
             "location": "src/audit/pq.ts"
           },
           {
@@ -1037,7 +1049,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the console's dedicated worker, the key that wraps the default post-quantum leg's ML-DSA-87 seed, from the hardware passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
+          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the console's dedicated worker, the key that wraps the default post-quantum leg's ML-DSA-87 seed, from the hardware passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner; the approval channel's root, chain and message keys (src/approve/pqchannel/ratchet.ts: HKDF-Extract over each X-Wing step, HMAC-SHA-256 chain steps written as HKDF-Extract)"
         },
         {
           "name": "purser:implementation",
@@ -1480,7 +1492,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2), key rotations (purser.agent-key-rotation/v1), agents' capability statements (purser.agent-attestation/v1) and AP2 mandates (purser.ap2-mandate/v1, src/ap2/), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2), key rotations (purser.agent-key-rotation/v1), agents' capability statements (purser.agent-attestation/v1) and AP2 mandates (purser.ap2-mandate/v1, src/ap2/), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in). And since 4 Dec 2026 the app-enclave leg: a key Purser's iOS app makes in the Secure Enclave (CryptoKit SecureEnclave.MLDSA65, iOS 26), bound through Apple App Attest, which signs approvals and opens the approval channel (src/passkey/appEnclave.ts, src/approve/pqchannel/server.ts)"
         },
         {
           "name": "purser:implementation",
@@ -1708,7 +1720,16 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/approve/pqchannel/ratchet.ts"
+          },
+          {
             "location": "src/crypto/pqenc/kems.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
           }
         ]
       },
@@ -1719,7 +1740,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts)"
+          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts); since 4 Dec 2026 the approval channel to Purser's app: HPKE with X-Wing to open it, a fresh X-Wing encapsulation at every round trip and every 8 messages after (src/approve/pqchannel/ratchet.ts, suite purser.pqchannel/x-wing-ratchet/v1)"
         },
         {
           "name": "purser:implementation",
@@ -1906,6 +1927,9 @@
             "location": "src/notary/policyChain.ts"
           },
           {
+            "location": "src/passkey/appAttest.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           },
           {
@@ -1962,7 +1986,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in)"
+          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in); Apple App Attest's attested key and its assertions, which vouch that Purser's genuine iOS app made an app-enclave leg (src/passkey/appAttest.ts; the leg itself is ML-DSA-65)"
         },
         {
           "name": "purser:implementation",
@@ -2166,6 +2190,9 @@
         "occurrences": [
           {
             "location": "src/attest/sevSnp.ts"
+          },
+          {
+            "location": "src/passkey/appAttest.ts"
           }
         ]
       },
@@ -2176,7 +2203,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's public key (src/attest/sevSnp.ts)"
+          "value": "verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's public key (src/attest/sevSnp.ts); Apple's App Attest root and intermediate (ECDSA P-384), when an app-enclave leg is bound (src/passkey/appAttest.ts)"
         },
         {
           "name": "purser:implementation",
@@ -2492,6 +2519,9 @@
           },
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
             "location": "src/audit/seal.ts"

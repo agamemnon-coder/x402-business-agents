@@ -38,6 +38,7 @@ import { PSI_SUITE } from "../../src/fraudintel/suite.js";
 import { checkProposal, contributeCase } from "../../src/fraudintel/ledger.js";
 import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, NOW as PSI_NOW, pendingPayment } from "../fakes/fraudIntel.js";
 import { dealerKeygen, THRESHOLD_SCHEME_IDS, type Level } from "../../src/crypto/threshold/mlDsa.js";
+import { accept, CHANNEL_SUITE, channelServerKey, initiate, open as channelOpen, seal as channelSeal } from "../../src/approve/pqchannel/ratchet.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -248,6 +249,19 @@ const attestation = (suite: AgentSuite) => async (): Promise<ProbeResult> => {
   return v.ok ? { ok: true, reason: "verified" } : { ok: false, reason: v.why };
 };
 
+/** The approval channel (src/approve/pqchannel/ratchet.ts): opened, a message to the app and its answer. */
+const pqChannel = async (): Promise<ProbeResult> => {
+  try {
+    const server = channelServerKey(new Uint8Array(randomBytes(32)));
+    const app = initiate(server.publicKey, "leg-probe", () => new TextEncoder().encode("hello"));
+    const purser = accept(server, app.wire);
+    const out = channelSeal(purser.state, new TextEncoder().encode("drill"));
+    return { ok: new TextDecoder().decode(channelOpen(app.state, out.wire).plaintext) === "drill", reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -283,6 +297,7 @@ export const PROBES: Probe[] = [
   { scheme: `agent-suite:${SUITE_ED25519}`, where: "src/ap2/attestation.ts (an agent's capability statement, classical only)", genuine: true, run: attestation(SUITE_ED25519) },
   // Threshold ML-DSA (src/crypto/threshold/mlDsa.ts): a research prototype, known and left off the committed list.
   ...([44, 65, 87] as const).map((level) => ({ scheme: `threshold-signature:${THRESHOLD_SCHEME_IDS[level]}` as const, where: "src/crypto/threshold/mlDsa.ts (threshold ML-DSA key generation, without the prototype's acknowledgement)", genuine: false, committedOff: true as const, run: threshold(level) })),
+  { scheme: `pq-channel-suite:${CHANNEL_SUITE}`, where: "src/approve/pqchannel/ratchet.ts (the approval channel to the app, opened and used)", genuine: true, run: pqChannel },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

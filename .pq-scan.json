@@ -7,7 +7,8 @@
     "crypto/algorithm/hkdf-sha-256": ["\\bhkdfExpand\\("],
     "crypto/algorithm/ecdsa-p256": ["[\"'`]ecdsa-p256-sha256[\"'`]"],
     "crypto/algorithm/frost-ed25519-sha512": ["crypto/frost/[a-z]+\\.js[\"'`]", "from [\"'`]\\./frost\\.js[\"'`]"],
-    "crypto/algorithm/kms-symmetric-wrap": ["purser\\.kek/v3\\|tenant="]
+    "crypto/algorithm/kms-symmetric-wrap": ["purser\\.kek/v3\\|tenant="],
+    "crypto/algorithm/x-wing": ["\\bX_WING\\.(?:keygen|encap|decap)\\("]
   },
   "legacyAllowed": {
     "crypto/algorithm/sha-1": "only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
