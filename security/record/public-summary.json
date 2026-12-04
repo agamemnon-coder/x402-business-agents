@@ -3,7 +3,7 @@
   "as_of": "2026-12-04",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "overall": {
-    "score": 68,
+    "score": 66,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -12,7 +12,7 @@
       "id": "money-path",
       "name": "Money path",
       "status": "watch",
-      "score": 88,
+      "score": 86,
       "checked": "2026-12-04",
       "evidence": "docs/zero-trust/report.json",
       "sensors": "1 of 1"
@@ -30,7 +30,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 68,
+      "score": 66,
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
       "sensors": "5 of 5"
@@ -76,14 +76,14 @@
     "critical": 0,
     "high": 0,
     "medium": 4,
-    "low": 22,
-    "info": 7
+    "low": 24,
+    "info": 6
   },
   "pq_coverage": {
-    "percent": 58,
+    "percent": 62,
     "pq": 4,
-    "hybrid": 3,
-    "counted": 12,
+    "hybrid": 4,
+    "counted": 13,
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols"
   },
   "note": "Scores, statuses and counts only, computed by code from the repository's committed records (npm run purser-security). No finding's detail and no company's runtime signal is published; the owner reads those in Purser Cloud's command centre and in code scanning."

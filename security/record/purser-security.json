@@ -4,7 +4,7 @@
   "policy": "purser.crypto-policy/v1 (2026-12-04)",
   "as_of": "2026-12-04",
   "overall": {
-    "score": 68,
+    "score": 66,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -13,7 +13,7 @@
       "id": "money-path",
       "name": "Money path",
       "status": "watch",
-      "score": 88,
+      "score": 86,
       "coverage": {
         "measured": 1,
         "of": 1
@@ -22,7 +22,7 @@
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "low": 6,
+        "low": 7,
         "info": 0
       },
       "checked": "2026-12-04",
@@ -53,7 +53,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 68,
+      "score": 66,
       "coverage": {
         "measured": 5,
         "of": 5
@@ -62,7 +62,7 @@
         "critical": 0,
         "high": 0,
         "medium": 3,
-        "low": 4,
+        "low": 5,
         "info": 2
       },
       "checked": "2026-12-04",
@@ -123,7 +123,7 @@
         "high": 0,
         "medium": 0,
         "low": 5,
-        "info": 1
+        "info": 0
       },
       "checked": "2026-12-04",
       "evidence": "docs/transparency/README.md",
@@ -151,12 +151,12 @@
     }
   ],
   "pq_coverage": {
-    "percent": 58,
+    "percent": 62,
     "pq": 4,
-    "hybrid": 3,
+    "hybrid": 4,
     "classical": 5,
-    "counted": 12,
-    "symmetric": 11,
+    "counted": 13,
+    "symmetric": 14,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
     "assets": [
@@ -173,6 +173,21 @@
       {
         "ref": "crypto/algorithm/sha-512",
         "name": "SHA-512",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/shake256",
+        "name": "SHAKE256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha3-256",
+        "name": "SHA3-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha3-512",
+        "name": "SHA3-512",
         "class": "symmetric"
       },
       {
@@ -266,6 +281,11 @@
         "class": "symmetric"
       },
       {
+        "ref": "crypto/algorithm/frost-ed25519-sha512",
+        "name": "FROST(Ed25519, SHA-512)",
+        "class": "hybrid"
+      },
+      {
         "ref": "crypto/protocol/tls-1.3",
         "name": "TLS 1.3 (Cloudflare edge)",
         "class": "hybrid"
@@ -288,14 +308,14 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v1 (2026-12-04)",
-        "cbom_assets": 23,
-        "pq_coverage_percent": 58,
-        "pq_or_hybrid": 7,
-        "public_key_assets": 12,
+        "cbom_assets": 27,
+        "pq_coverage_percent": 62,
+        "pq_or_hybrid": 8,
+        "public_key_assets": 13,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 8
+      "findings": 9
     },
     {
       "sensor": "advisories",
@@ -369,11 +389,11 @@
         "hostile_tool_calls": 147,
         "hostile_unsafe": 0,
         "holes_fixed": 9,
-        "open_risks": 16,
+        "open_risks": 17,
         "generated": "2026-12-04"
       },
       "note": null,
-      "findings": 16
+      "findings": 17
     },
     {
       "sensor": "evals",
@@ -464,10 +484,10 @@
         "anchors": 2,
         "newest_anchor": "2026-11-19",
         "days_since_anchor": 14,
-        "notary_or_witness": "none in this tree"
+        "notary_or_witness": "notary, src/notary, src/witness"
       },
       "note": null,
-      "findings": 1
+      "findings": 0
     },
     {
       "sensor": "kill-switch",
@@ -545,8 +565,8 @@
     "critical": 0,
     "high": 0,
     "medium": 4,
-    "low": 22,
-    "info": 7
+    "low": 24,
+    "info": 6
   },
   "findings": [
     {
@@ -690,6 +710,30 @@
       }
     },
     {
+      "id": "open-risk:cloudflare-deploy-with-the-bank-key",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Wind…",
+      "evidence": [
+        "Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Windows VPS) and N2 (the owner's Linux node), and above a higher threshold 2 distinct of N1, N2 and N3 (an offline recovery notary), must co-sign exactly the terms, request id and policy, each after checking the CFO's passkey against the key it…",
+        "Still holds: A database writer, an admin key, a Worker bug or a swapped CFO passkey no longer pays above the solo limit: no notary co-signs terms the CFO did not sign with a key it pinned, a co-signature of other terms, another request id or another policy does not verify, each notary counts once, and nothing pays while too few co-sign (fail closed, recorded). The policy changes only with the CFO's passkey an…",
+        "Source: docs/security/approval-notary.md, threat model; src/notary/guard.ts; test/notary-execution.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
       "id": "open-risk:invoice-mail-sender",
       "layer": "money-path",
       "sensor": "zero-trust",
@@ -794,7 +838,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 22 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 30 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -958,7 +1002,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 23 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 35 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone"
       ],
@@ -967,6 +1011,30 @@
         "summary": "Extend the ML-DSA-65 hybrid to the uses of Ed25519 it does not cover yet",
         "steps": [
           "Decide, per use (a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone), whether it must last; pair those that must with ML-DSA-65",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/frost-ed25519-sha512",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "FROST(Ed25519, SHA-512)",
+      "title": "Partly classical asset FROST(Ed25519, SHA-512); target a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FROST(Ed25519, SHA-512) (crypto/algorithm/frost-ed25519-sha512), signature, classical 128 bits, NIST quantum category 0, used in 4 file(s)",
+        "FROST(Ed25519, SHA-512) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Extend the ML-DSA-65 hybrid to the uses of FROST(Ed25519, SHA-512) it does not cover yet",
+        "steps": [
+          "Decide, per use (the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)), whether it must last; pair those that must with ML-DSA-65",
           "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
           "Run npm run cbom and commit the new CBOM"
         ],
@@ -1264,26 +1332,6 @@
           "Run npm run crypto-steward -- --osv osv.json"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
-      }
-    },
-    {
-      "id": "witness-absent",
-      "layer": "infrastructure",
-      "sensor": "transparency",
-      "kind": "witness-absent",
-      "severity": "info",
-      "subject": "notary and witness",
-      "title": "No notary or witness is in this tree yet: the anchors and the transparency log are the outside checks",
-      "evidence": [
-        "none of notary, witness, src/notary, src/witness exists"
-      ],
-      "proposal": {
-        "action": "add-witness",
-        "summary": "Land the notary and witness when they are ready, with their own refusal tests",
-        "steps": [
-          "Merge them in a reviewed pull request; the sentinel counts them once they are in the tree"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
     },
     {
