@@ -1,5 +1,5 @@
 {
-  "_comment": "Chromium policy for the approver (appliance/CONTRACT.md §4). Installed read-only in /usr and linked from /etc/chromium/policies/managed. @EXTENSION_ID@ is replaced at build time from pq-authenticator's pack output. Test money only.",
+  "_comment": "Chromium policy for the approver (the kiosk shows the Purser OS shell, http://127.0.0.1:8450; every other request goes through purser-egress, which allows only the Purser Cloud host) (appliance/CONTRACT.md §4). Installed read-only in /usr and linked from /etc/chromium/policies/managed. @EXTENSION_ID@ is replaced at build time from pq-authenticator's pack output. Test money only.",
   "ExtensionInstallForcelist": ["@EXTENSION_ID@;file:///usr/lib/purser/chromium/extension/update.xml"],
   "ExtensionInstallBlocklist": ["*"],
   "ExtensionInstallAllowlist": ["@EXTENSION_ID@"],
@@ -9,14 +9,12 @@
   "NativeMessagingBlocklist": ["*"],
   "NativeMessagingUserLevelHosts": false,
   "URLBlocklist": ["*"],
-  "URLAllowlist": [
-    "https://purser-try.max-31b.workers.dev",
-    "https://kit11.max-31b.workers.dev",
-    "http://localhost",
-    "chrome://policy",
-    "chrome://version"
-  ],
+  "_comment_url": "URLAllowlist (the shell at http://127.0.0.1:8450 and the one Purser Cloud host) and IdleTimeout are written by Purser OS Settings into zz-purser-settings.json beside this file (appliance/shell/src/settings.ts). Without that file, URLBlocklist * blocks everything: fail closed.",
+  "ProxySettings": { "ProxyMode": "fixed_servers", "ProxyServer": "127.0.0.1:8451" },
+  "DnsOverHttpsMode": "off",
+  "BuiltInDnsClientEnabled": false,
   "HttpsOnlyMode": "force_enabled",
+  "HttpAllowlist": ["127.0.0.1"],
   "DeveloperToolsAvailability": 2,
   "DownloadRestrictions": 3,
   "PasswordManagerEnabled": false,

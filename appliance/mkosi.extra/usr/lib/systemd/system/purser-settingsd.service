@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# purser-settingsd (appliance/shell/src/settingsd.ts): the one privileged part of the shell. Root, because what it
+# changes is root's (USBGuard, Chromium's managed policy, logind, chrony, journald, rfkill); confined to exactly those
+# files (ReadWritePaths), no network at all, the FIDO2 key (hidraw) and the TPM's status the only devices. Loosening a
+# setting needs the operator's PIN and security key; every change is in the journal (PURSER_SETTINGS_EVENT=).
+[Unit]
+Description=Purser OS settings daemon (PIN and security key for anything that loosens)
+Requires=purser-settingsd.socket
+After=purser-settingsd.socket
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-settingsd
+PrivateNetwork=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/purser/settings /etc/purser/egress.conf /etc/purser/update.conf /etc/chromium/policies/managed
+ReadWritePaths=/etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/usbguard/rules.d /etc/modprobe.d /etc/chrony.d
+ReadWritePaths=/run/udev/rules.d /var/lib/purser/settings /var/lib/iwd
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+DeviceAllow=/dev/tpmrm0 rw
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@resources @mount @swap @reboot @module @raw-io @obsolete @cpu-emulation @debug
+UMask=0077

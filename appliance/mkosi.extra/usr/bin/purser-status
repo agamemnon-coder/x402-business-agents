@@ -13,9 +13,13 @@
 # not zero), the TPM (a discrete chip or a firmware TPM, from its manufacturer id), notary N2's key (sealed or not,
 # how, and no plain-text copy on disk), N2's link, the version floor, and boot counting (blessed or on trial).
 #
+# Purser OS's other defences, read the same way: kernel lockdown, the hardened kernel command line and the sysctl set
+# (each compared with what the image asks for), USBGuard, no SSH server, the audit rules, auto-lock, the sealed journal,
+# the time (NTS), the kiosk's egress; and one boot-integrity line that sums up the boot chain.
+#
 # Paths can be pointed elsewhere for the tests: PURSER_OS_RELEASE, PURSER_EFIVARS, PURSER_PCR_PUBLIC_KEY,
 # PURSER_PCR_SIGNATURE, PURSER_CREDSTORE, PURSER_N2_SEALED, PURSER_N2_STATE, PURSER_RUN, PURSER_VERSION_FLOOR,
-# PURSER_ETC.
+# PURSER_ETC, PURSER_PROC, PURSER_SYS, PURSER_SYSCTL_CONF, PURSER_ROOT (a prefix for the other /etc and /usr files).
 set -uo pipefail
 export LC_ALL=C
 
@@ -29,6 +33,12 @@ N2_STATE="${PURSER_N2_STATE:-/var/lib/purser/notary}"
 RUN="${PURSER_RUN:-/run}"
 FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
 ETC="${PURSER_ETC:-/etc/purser}"
+PROC="${PURSER_PROC:-/proc}"
+SYS="${PURSER_SYS:-/sys}"
+SYSCTL_CONF="${PURSER_SYSCTL_CONF:-/usr/lib/sysctl.d/90-purser.conf}"
+ROOT="${PURSER_ROOT:-}"
+# The kernel command line Purser OS asks for (mkosi.conf, KernelCommandLine=); purser-status says which are missing.
+HARDENING="lockdown=confidentiality module.sig_enforce=1 init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off ia32_emulation=0 iommu=force iommu.strict=1 intel_iommu=on efi=disable_early_pci_dma mitigations=auto,nosmt"
 GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
 LOADER=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
@@ -95,6 +105,7 @@ if have tpm2_pcrread; then
     esac
 fi
 row pcr11_policy "PCR 11 policy" "$pol"
+pol11="$pol"
 
 # --- The TPM ---------------------------------------------------------------------------------------------------------
 if have tpm2_getcap; then
@@ -139,6 +150,77 @@ if [ -e "$EFIVARS/LoaderBootCountPath-$LOADER" ]; then
     row boot_counting "Boot counting" "ON TRIAL: this version is not blessed yet (purser-health-check decides)"
 else
     row boot_counting "Boot counting" "blessed (or booted without a counter)"
+fi
+
+# --- Kernel: lockdown, command line, sysctl ---------------------------------------------------------------------------
+ld="$(cat "$SYS/kernel/security/lockdown" 2>/dev/null)"
+case "$ld" in
+    *"[confidentiality]"*) row lockdown "Lockdown" "confidentiality" ;;
+    *"[integrity]"*) row lockdown "Lockdown" "integrity only (the image asks for confidentiality)" ;;
+    "") row lockdown "Lockdown" "unknown (no $SYS/kernel/security/lockdown)" ;;
+    *) row lockdown "Lockdown" "OFF" ;;
+esac
+cmdline=" $(cat "$PROC/cmdline" 2>/dev/null) "
+miss=()
+for opt in $HARDENING; do
+    case "$cmdline" in *" $opt "*) ;; *) miss+=("$opt") ;; esac
+done
+n_opts="$(wc -w <<<"$HARDENING" | tr -d ' ')"
+if [ "${#miss[@]}" = 0 ]; then row kernel_cmdline "Kernel cmdline" "hardened: all $n_opts options"; else row kernel_cmdline "Kernel cmdline" "MISSING: ${miss[*]}"; fi
+diff_sys=() n_sys=0
+while IFS='=' read -r k v; do
+    k="$(echo "$k" | tr -d ' ')"; v="$(echo "$v" | sed 's/^ *//; s/ *$//')"
+    case "$k" in ""|\#*) continue ;; esac
+    n_sys=$((n_sys + 1))
+    is="$(tr '\t' ' ' <"$PROC/sys/${k//.//}" 2>/dev/null | tr -s ' ')"
+    [ "$is" = "$v" ] || diff_sys+=("$k=${is:-?} (want $v)")
+done <"$SYSCTL_CONF"
+if [ "${#diff_sys[@]}" = 0 ]; then row sysctl "Sysctl" "hardened: all $n_sys settings as set"; else row sysctl "Sysctl" "DIFFERENT: ${diff_sys[*]:0:4}$([ "${#diff_sys[@]}" -gt 4 ] && echo " …")"; fi
+
+# --- Devices, access, records ----------------------------------------------------------------------------------------
+ug="$(systemctl is-active usbguard.service 2>/dev/null | head -1)"
+pol="$(sed -n 's/^ImplicitPolicyTarget=//p' "$ROOT/usr/lib/purser/usbguard/usbguard-daemon.conf" 2>/dev/null | tail -1)"
+if [ "$ug" = active ] && [ "$pol" = block ]; then row usbguard "USBGuard" "active: new devices blocked"; else row usbguard "USBGuard" "${ug:-unknown}, policy ${pol:-unknown}: NOT blocking new devices"; fi
+if [ -e "$ROOT/usr/sbin/sshd" ]; then
+    row ssh "SSH" "sshd present (remote-admin profile): $(systemctl is-active sshd.service 2>/dev/null | head -1), tunnel only"
+else
+    row ssh "SSH" "no SSH server in this image"
+fi
+if have auditctl; then
+    en="$(auditctl -s 2>/dev/null | sed -n 's/^enabled //p')"
+    case "$en" in 2) row audit "Audit" "rules loaded and locked until reboot" ;; 1) row audit "Audit" "on, rules NOT locked" ;; "") row audit "Audit" "unreadable (run0)" ;; *) row audit "Audit" "OFF" ;; esac
+else
+    row audit "Audit" "unknown (auditctl missing)"
+fi
+idle="$(sed -n 's/^StopIdleSessionSec=//p' "$ROOT/usr/lib/systemd/logind.conf.d/50-purser.conf" "$ROOT/etc/systemd/logind.conf.d/60-purser-settings.conf" 2>/dev/null | tail -1)"
+keyrm="on"; [ -f "$ROOT/run/udev/rules.d/90-purser-key-removal.rules" ] && keyrm="OFF"
+row autolock "Auto-lock" "after $(( ${idle:-0} / 60 )) min idle; on security-key removal: $keyrm"
+if compgen -G "$ROOT/var/log/journal/*/fss" >/dev/null; then row journal_seal "Journal" "sealed (Forward Secure Sealing)"; else row journal_seal "Journal" "NOT sealed (no FSS key: journalctl --setup-keys)"; fi
+if have chronyc; then
+    leap="$(chronyc -n -c tracking 2>/dev/null | awk -F, '{print $NF}')"
+    case "$leap" in "") row time "Time" "unreadable (chronyd not running)" ;; "Not synchronised") row time "Time" "NOT synchronised (NTS sources do not agree yet)" ;; *) row time "Time" "synchronised over NTS ($leap)" ;; esac
+else
+    row time "Time" "unknown (chrony missing)"
+fi
+eg="$RUN/purser-egress/state.json"
+if [ -r "$eg" ] && have jq; then
+    row egress "Kiosk egress" "$(jq -r '"only \(.host) on 443; last connection \(if .last_ok == "" then "none yet" else .last_ok end), \(.refused) refused"' "$eg" 2>/dev/null)"
+else
+    row egress "Kiosk egress" "only the Purser Cloud host on 443 (no connection yet)"
+fi
+
+# --- Boot integrity: the boot chain in one line ----------------------------------------------------------------------
+bad=()
+case "${s:-}" in "on (user mode)"|"on (deployed mode)") ;; *) bad+=("Secure Boot") ;; esac
+case "$pol11" in signed:*) ;; *) bad+=("PCR 11 policy") ;; esac
+case "$ld" in *"[confidentiality]"*) ;; *) bad+=("lockdown") ;; esac
+[ "${#miss[@]}" = 0 ] || bad+=("kernel cmdline")
+[ -e "$ROOT/usr/lib/purser/PLACEHOLDER" ] && bad+=("placeholder image")
+if [ "${#bad[@]}" = 0 ]; then
+    row boot_integrity "Boot integrity" "verified: Secure Boot, signed PCR 11 policy, lockdown, hardened kernel"
+else
+    joined="$(printf '%s, ' "${bad[@]}")"
+    row boot_integrity "Boot integrity" "NOT verified: ${joined%, }"
 fi
 
 if [ "$JSON" = 1 ]; then

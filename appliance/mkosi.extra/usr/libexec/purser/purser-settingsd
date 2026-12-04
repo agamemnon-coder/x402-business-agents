@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Purser OS: purser-settingsd (appliance/shell/), bundled by appliance/scripts/prepare-artifacts.sh. Node without its JIT
+# (the unit sets MemoryDenyWriteExecute=yes).
+exec /usr/libexec/purser/node --jitless /usr/lib/purser/shell/purser-settingsd.cjs "$@"

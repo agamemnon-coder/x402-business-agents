@@ -91,7 +91,8 @@ describe("check-components.sh", () => {
   /** A real-shaped stand-in: the files the check looks at, copied from this tree. */
   function standIn(): string {
     const repo = temp("purser-os-repo-");
-    cpSync(join(ROOT, "appliance/scripts"), join(repo, "appliance/scripts"), { recursive: true });
+    // The appliance itself (its own §9 pieces: the shell, the splash, the defences), then the other work streams' files.
+    cpSync(join(ROOT, "appliance"), join(repo, "appliance"), { recursive: true, filter: (src) => !/appliance\/(\.inputs|mkosi\.output|branding\/screens)/.test(src) });
     for (const f of ["node-linux/install.sh", "node-linux/check.sh", "node-linux/pq-key-host/Cargo.toml", "node-linux/pq-key-host/Cargo.lock", "node-linux/systemd/purser-notary-n2.service", "node-linux/systemd/purser-witness.service", "pq-authenticator/package.json", "appliance/research-sandbox/host/proxy.ts"]) {
       mkdirSync(join(repo, f, ".."), { recursive: true });
       copyFileSync(join(ROOT, f), join(repo, f));
@@ -342,9 +343,9 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     writeFileSync(join(dir, "release.pem"), sign(["spki", "--key", join(dir, "release.pub")]));
     return { secret: join(dir, "release.secret"), pub: join(dir, "release.pub"), pem: join(dir, "release.pem") };
   }
-  function release(k: { secret: string; pub: string }, version: string, o: { commit?: string } = {}) {
+  function release(k: { secret: string; pub: string }, version: string, o: { commit?: string; channel?: string } = {}) {
     const dir = temp("purser-os-rel-");
-    writeFileSync(join(dir, `purser-appliance_${version}.image.json`), JSON.stringify({ schema: "purser.appliance-image/v1", version, source_commit: o.commit ?? "0123456789abcdef0123456789abcdef01234567", placeholders: false }));
+    writeFileSync(join(dir, `purser-appliance_${version}.image.json`), JSON.stringify({ schema: "purser.appliance-image/v1", version, ...(o.channel ? { channel: o.channel } : {}), source_commit: o.commit ?? "0123456789abcdef0123456789abcdef01234567", placeholders: false }));
     writeFileSync(join(dir, `purser-appliance_${version}.efi`), "uki stand-in\n");
     expect(run("bash", ["-c", "sha256sum purser-appliance_* > SHA256SUMS"], {}, dir).status).toBe(0);
     writeFileSync(join(dir, "SHA256SUMS.slh-dsa.sig"), sign(["sign", join(dir, "SHA256SUMS"), "--expect-key", k.pub, "--secret-key-file", k.secret]));
@@ -357,7 +358,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     return d;
   }
   const verifyOn = (dev: string, key: string, stage: string, ...extra: string[]) =>
-    run("bash", [VERIFY, ...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor") });
+    run("bash", [VERIFY, ...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf") });
 
   it("accepts a newer release signed with the image's key, and prints its version", () => {
     const k = keys(temp());
@@ -392,6 +393,32 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/older than 2026\.12\.18\.1, which this machine already ran and blessed/);
     expect(verifyOn(device("2026.12.04.1", "2026.12.18.1"), k.pem, release(k, "2026.12.18.1")).status).toBe(0); // the floor itself, again
+  }, 120_000);
+
+  it("--metadata (the update check) verifies the signature and the manifest without the image, and still refuses a rollback", () => {
+    const k = keys(temp());
+    const rel = release(k, "2026.12.18.1");
+    rmSync(join(rel, "purser-appliance_2026.12.18.1.efi")); // only SHA256SUMS, its signature and the manifest were fetched
+    const r = verifyOn(device("2026.12.04.1"), k.pem, "", "--metadata", rel);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.trim()).toBe("2026.12.18.1");
+    expect(r.stderr).toMatch(/metadata only/);
+    expect(verifyOn(device("2026.12.04.1"), k.pem, rel).stderr).toMatch(/does not match SHA256SUMS/); // not enough to install
+    writeFileSync(join(rel, "purser-appliance_2026.12.18.1.image.json"), "{}");
+    expect(verifyOn(device("2026.12.04.1"), k.pem, "", "--metadata", rel).stderr).toMatch(/manifest does not match SHA256SUMS/);
+    expect(verifyOn(device("2026.12.18.1"), k.pem, "", "--metadata", release(k, "2026.12.10.1")).stderr).toMatch(/not newer/);
+  }, 120_000);
+
+  it("refuses a candidate release unless Settings, Updates allows candidates (CHANNEL=candidate)", () => {
+    const k = keys(temp());
+    const dev = device("2026.12.04.1");
+    const cand = release(k, "2026.12.18.1", { channel: "candidate" });
+    expect(verifyOn(dev, k.pem, cand).stderr).toMatch(/a candidate release and this machine takes stable releases only/);
+    writeFileSync(join(dev, "update.conf"), "CHANNEL=stable\n");
+    expect(verifyOn(dev, k.pem, cand).status).toBe(1);
+    writeFileSync(join(dev, "update.conf"), "CHANNEL=candidate\n");
+    expect(verifyOn(dev, k.pem, cand).status).toBe(0);
+    expect(verifyOn(dev, k.pem, release(k, "2026.12.18.1", { channel: "stable" })).status).toBe(0);
   }, 120_000);
 
   it("--raise-floor only ever raises the floor", () => {

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Is a newer signed release out? (appliance/shell/src/update-check.ts). Fetches only the release's signed metadata from
+# the release host (the firewall allows this user there alone), verifies it; never installs.
+[Unit]
+Description=Purser OS update check (signed metadata only; installing needs the operator)
+After=network-online.target purser-egress-sets.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-update-check
+User=purser-update
+Group=purser-update
+StateDirectory=purser/update-check
+RestrictAddressFamilies=AF_INET AF_UNIX
+SocketBindDeny=any
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

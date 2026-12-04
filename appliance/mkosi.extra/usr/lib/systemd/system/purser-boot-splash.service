@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The boot's security states on the Purser splash (platform check, update on trial, fallback). Read-only.
+[Unit]
+Description=Purser OS boot states on the splash
+After=purser-boot-check.service plymouth-start.service
+Before=greetd.service plymouth-quit.service plymouth-quit-wait.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-boot-splash
+
+[Install]
+WantedBy=multi-user.target

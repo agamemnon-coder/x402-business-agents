@@ -7,6 +7,9 @@
 #   purser-update-verify --raise-floor    after a boot is blessed (purser-version-floor.service): floor := max(floor,
 #                                         the running version). It never goes down.
 #   purser-update-verify --floor          print the floor (empty if none yet)
+#   purser-update-verify --metadata <dir> checks 1, 3, 4 and the channel on a release's signed files only (SHA256SUMS,
+#                                         its signature, the manifest): what purser-update-check fetches before an
+#                                         operator brings the image itself; prints the version. Never enough to install.
 #
 # The checks on a release:
 #   1. the post-quantum signature: SLH-DSA-SHA2-192s (FIPS 205) over SHA256SUMS, context purser.appliance-image/v1, by
@@ -17,12 +20,17 @@
 #      this machine ever blessed (/var/lib/purser/update/version-floor, on the encrypted state partition). Booting an
 #      older slot by hand does not lower the floor, so it cannot be used to walk the machine back to an old release.
 #
-# Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR.
+#   5. the channel: a release whose manifest says "candidate" is refused unless Settings, Updates allows candidates
+#      (CHANNEL=candidate in /etc/purser/update.conf); a manifest without a channel is a stable release.
+#
+# Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR,
+# PURSER_UPDATE_CONF.
 set -euo pipefail
 
 KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
 OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
 FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
+UPDATE_CONF="${PURSER_UPDATE_CONF:-/etc/purser/update.conf}"
 CONTEXT=purser.appliance-image/v1
 VERSION_RE='[0-9]+(\.[0-9]+){1,5}'
 
@@ -52,13 +60,18 @@ case "${1:-}" in
     fi
     exit 0
     ;;
+--metadata)
+    METADATA=1
+    shift
+    ;;
 "" | -*)
-    echo "usage: purser-update-verify <staging dir> | --raise-floor | --floor" >&2
+    echo "usage: purser-update-verify <staging dir> | --metadata <dir> | --raise-floor | --floor" >&2
     exit 2
     ;;
 esac
 
-stage="$1"
+METADATA="${METADATA:-0}"
+stage="${1:?usage: purser-update-verify --metadata <dir>}"
 [ -f "$KEY" ] || die "no release key in this image ($KEY)"
 [ -f "$stage/SHA256SUMS" ] || die "$stage/SHA256SUMS is missing"
 sigfile="$stage/SHA256SUMS.slh-dsa.sig"
@@ -82,8 +95,15 @@ echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl p
 while read -r _ f; do
     case "$f" in */* | .* | "") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
 done <"$stage/SHA256SUMS"
-(cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
-echo "ok    every file matches SHA256SUMS" >&2
+if [ "$METADATA" = 1 ]; then
+    # Only the manifest is here: it must match its line; the image files are checked when the operator installs.
+    (cd "$stage" && grep -E '  purser-appliance_[0-9.]+\.image\.json$' SHA256SUMS | sha256sum --strict --check --quiet) ||
+        die "the image manifest does not match SHA256SUMS"
+    echo "ok    the image manifest matches SHA256SUMS (metadata only: the image itself is checked at install)" >&2
+else
+    (cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
+    echo "ok    every file matches SHA256SUMS" >&2
+fi
 
 # 3. The manifest.
 new="$(sed -n 's/^[0-9a-f]\{64\}  purser-appliance_\([0-9][0-9.]*\)\.image\.json$/\1/p' "$stage/SHA256SUMS" | head -1)"
@@ -91,6 +111,15 @@ new="$(sed -n 's/^[0-9a-f]\{64\}  purser-appliance_\([0-9][0-9.]*\)\.image\.json
 jq -e --arg v "$new" '.schema == "purser.appliance-image/v1" and .version == $v and (.placeholders | not)
     and (.source_commit | test("-(dirty|DEV)") | not)' "$stage/purser-appliance_$new.image.json" >/dev/null ||
     die "the image manifest is not a release image of $new"
+
+# 5. The channel.
+allowed=""
+[ -f "$UPDATE_CONF" ] && allowed="$(sed -n 's/^CHANNEL=\(stable\|candidate\)$/\1/p' "$UPDATE_CONF" | tail -1)"
+rel="$(jq -r '.channel // "stable"' "$stage/purser-appliance_$new.image.json")"
+case "$rel:${allowed:-stable}" in
+stable:*|candidate:candidate) ;;
+*) die "release $new is a $rel release and this machine takes ${allowed:-stable} releases only (Settings, Updates)" ;;
+esac
 
 # 4. No rollback.
 cur="$(running)"

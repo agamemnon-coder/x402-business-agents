@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# Purser OS: the boot splash is the "purser" theme (themes/purser/), in the initrd (mkosi.initrd.conf) and in the
+# image. Replaces Fedora's plymouthd.defaults (plymouthd reads /etc/plymouth/plymouthd.conf first, which Purser OS does
+# not have, then this file).
+[Daemon]
+Theme=purser
+ShowDelay=0
+DeviceTimeout=8
