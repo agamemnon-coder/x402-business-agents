@@ -15,6 +15,7 @@ import { CHALLENGE_SCHEME } from "../src/lib/challengeDomain.js";
 import { PQ_GROUP } from "../scripts/pq-tls-check.js";
 import { SUITES as PQENC_SUITES } from "../src/crypto/pqenc/suites.js";
 import { PSI_SUITE } from "../src/fraudintel/suite.js";
+import { FHE_SCHEME } from "../src/fhe/params.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,6 +49,10 @@ describe("what the switch can name is what the code implements", () => {
     expect([...KNOWN_SCHEMES["agent-suite"]].sort()).toEqual(Object.keys(AGENT_SUITES).sort());
     // 4 Dec: the approval channel to Purser's app (src/approve/pqchannel/ratchet.ts).
     expect(KNOWN_SCHEMES["pq-channel-suite"]).toEqual([CHANNEL_SUITE]);
+    // The FHE prototype (src/fhe/params.ts): one parameter set, listed so the switch can take it out; off by default all
+    // the same (PURSER_FHE_PROTOTYPE, src/fhe/gate.ts).
+    expect(KNOWN_SCHEMES["fhe-scheme"]).toEqual([FHE_SCHEME]);
+    expect(CRYPTO_ALLOW_LIST["fhe-scheme"]).toEqual([FHE_SCHEME]);
     expect(unknownSchemes(CRYPTO_ALLOW_LIST)).toBeNull();
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     // Every probe exercises a scheme the switch knows, and every scheme it knows has a probe.

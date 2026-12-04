@@ -409,6 +409,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(/\bFRODOKEM_976_SHAKE\b/, lit("FrodoKEM-976-SHAKE")) },
   },
   {
+    name: "BFV (homomorphic encryption, N=16384, log q=410, t=65537)", ref: "crypto/algorithm/bfv-n16384-q410",
+    algorithm: { primitive: "pke", parameterSetIdentifier: "N=16384, log2 q=410 (7 x 50 + 60 bits), t=65537 (batching), ternary secret, error s.d. 3.2", cryptoFunctions: ["keygen", "encrypt", "decrypt", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Lattice-based (Ring-LWE) fully homomorphic encryption; category 1 is the HomomorphicEncryption.org standard's 128-bit post-quantum estimate, not a NIST evaluation (BFV is not a NIST standard).",
+    detect: { js: any(/["']node-seal["']/) },
+  },
+  {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST in March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published.",

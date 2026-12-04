@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:481101c1-8799-5bff-b910-a4a9b0605a50",
+  "serialNumber": "urn:uuid:715fe32b-ceb4-54cc-b728-09347ae95f77",
   "version": 1,
   "metadata": {
     "component": {
@@ -226,6 +226,9 @@
           },
           {
             "location": "src/evals/simRails.ts"
+          },
+          {
+            "location": "src/fhe/envelope.ts"
           },
           {
             "location": "src/film/premiere.ts"
@@ -1395,6 +1398,9 @@
             "location": "src/e2e/retry.ts"
           },
           {
+            "location": "src/fhe/envelope.ts"
+          },
+          {
             "location": "src/gameday/lostPasskey.ts"
           },
           {
@@ -1530,6 +1536,9 @@
           },
           {
             "location": "src/crypto/threshold/mlDsa.ts"
+          },
+          {
+            "location": "src/fhe/envelope.ts"
           },
           {
             "location": "src/gameday/quantumBreak.ts"
@@ -2724,6 +2733,9 @@
             "location": "src/evals/heldout/seal.ts"
           },
           {
+            "location": "src/fhe/envelope.ts"
+          },
+          {
             "location": "src/fraudintel/client.ts"
           },
           {
@@ -3192,6 +3204,64 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/bfv-n16384-q410",
+      "name": "BFV (homomorphic encryption, N=16384, log q=410, t=65537)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "N=16384, log2 q=410 (7 x 50 + 60 bits), t=65537 (batching), ternary secret, error s.d. 3.2",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/fheDemo.ts"
+          },
+          {
+            "location": "src/fhe/circuit.ts"
+          },
+          {
+            "location": "src/fhe/client.ts"
+          },
+          {
+            "location": "src/fhe/evaluator.ts"
+          },
+          {
+            "location": "src/fhe/seal.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Lattice-based (Ring-LWE): no known quantum attack beyond lattice reduction. log2 q = 410 is within the HomomorphicEncryption.org Security Standard's 128-bit post-quantum bound for N = 16384 (Table 2, BKZ.qsieve, ternary secret: 411); category 1 here is that 128-bit estimate, not a NIST evaluation (BFV is not a NIST standard). IND-CPA only: not CPA-D secure in its basic form (Checri et al., CRYPTO 2024), so decrypted results are never shown to the evaluator."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the FHE prototype, off by default (PURSER_FHE_PROTOTYPE=1 and the crypto-agility switch's fhe-scheme): an evaluator (a partner's fraud service or notary) checks amount <= limit and running total + amount <= limit on ciphertexts it cannot read; the client (Purser) holds the only secret key and decrypts one bit. Every message is signed (Ed25519 and ML-DSA-65): FHE gives no integrity"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node-seal 7.0.0 (MIT; pinned exactly, a dev dependency), which bundles Microsoft SEAL 4.1.2 (MIT) as WebAssembly. SEAL 4.4.0 (critical security update) hardened untrusted deserialization, which this build lacks: nothing reaches SEAL's loader before its signatures and digest verify. Not independently audited"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/protocol/tls-1.3",
       "name": "TLS 1.3 (Cloudflare edge)",
       "cryptoProperties": {
@@ -3370,6 +3440,7 @@
         "crypto/algorithm/stark-winterfell",
         "crypto/algorithm/shamir-gf256",
         "crypto/algorithm/frost-ed25519-sha512",
+        "crypto/algorithm/bfv-n16384-q410",
         "crypto/protocol/tls-1.3",
         "crypto/protocol/tls-1.3-runner-outbound"
       ]

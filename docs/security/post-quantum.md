@@ -1030,7 +1030,8 @@ by kind: `passkey-alg` (COSE -50, -49, -48, -7, -257), `record-suite` (`ed25519+
 and `v0` for approvals made before 1 December 2026) and `tls-group` (`X25519MLKEM768`, what the PQ TLS check counts);
 since the same day also `pq-encryption-suite` (sealed exports and backups, [pq-encryption.md](pq-encryption.md)) and
 `psi-suite` (shared fraud intelligence: an RFC 9497 VOPRF over ristretto255, **classical**, carried in X-Wing HPKE;
-[fraud-intel.md](fraud-intel.md)).
+[fraud-intel.md](fraud-intel.md)); and `fhe-scheme`, the FHE prototype's one parameter set, listed so the switch can
+take it out but off by default all the same ([fhe.md](fhe.md)).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
 crypto-agility switch`): passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,
