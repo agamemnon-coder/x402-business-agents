@@ -104,7 +104,10 @@ Also: what happens when the approval or the payment is interrupted (lost connect
 lost bank answer, a debit Purser missed), each case with its proof and what is still open
 ([approval-resilience.md](approval-resilience.md)); when the approver's passkey breaks or the approver is gone: a
 second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
-signed goes back ([approver-continuity.md](approver-continuity.md)); Claude reviews every pull request's diff for security flaws in
+signed goes back ([approver-continuity.md](approver-continuity.md)); the keys that can approve kept in a signed,
+append-only key log (RFC 9162 Merkle tree, Ed25519 + ML-DSA-65 tree heads) that the execution guard, the CFO's device,
+the SDKs and an outside witness check, so a key added or swapped in the database approves nothing
+([key-transparency.md](key-transparency.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
 
