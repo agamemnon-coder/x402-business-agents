@@ -12,7 +12,9 @@
 //   (their ids, status and dates, read by the CLI);
 // - the library versions in package-lock.json and package.json, and advisories from an OSV-Scanner JSON output when
 //   given, and the OpenVEX statements in docs/security/vex/ (no OSV database is in the repository: without the
-//   scanner's output, advisories are unknown, and said so).
+//   scanner's output, advisories are unknown, and said so);
+// - the post-quantum families the code knows and the crypto-agility switch leaves off, each with why (4 Dec 2026:
+//   FN-DSA, HQC), handed in by the CLI (src/crypto/familyStatus.ts reads the switch; the steward imports no crypto code).
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -57,6 +59,18 @@ export interface TlsFact {
   source: string;
   /** The chain's CA keys as npm run pq-tls-check recorded them (since 4 Dec), when it did. */
   ca?: { result: "ok" | "p256-ca" | "unmeasured"; keys: string[] };
+  /** How the server is authenticated (leaf key, the CA's signature on the leaf), when recorded (since 4 Dec). */
+  auth?: { result: "classical" | "post-quantum" | "mtc" | "unmeasured"; leafKey: string; leafSignature: string };
+}
+
+/** A post-quantum family's scheme on the crypto-agility switch: on or off, and why it is off. */
+export interface FamilyFact {
+  /** kind:id as the switch names it. */
+  scheme: string;
+  family: string;
+  enabled: boolean;
+  /** Why the code cannot run it (no trustworthy implementation), when that is why it is off. */
+  unavailable: string | null;
 }
 
 export interface LibraryFact {
@@ -91,6 +105,8 @@ export interface StewardFacts {
   advisorySource: string | null;
   /** v3: the release key and the rotation inventory (gatherFacts reads them). */
   transition?: TransitionFacts;
+  /** The families beside ML-DSA, ML-KEM and SLH-DSA, as the switch lists them (absent: not read). */
+  families?: FamilyFact[];
 }
 
 const rel = (root: string, p: string) => relative(root, p).split("\\").join("/") || p;
@@ -152,7 +168,8 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
 // --- TLS measurements ------------------------------------------------------------------------------------------------
 
 const TlsCa = z.object({ result: z.enum(["ok", "p256-ca", "unmeasured"]), keys: z.array(z.string().max(300)).max(16) });
-const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]), ca: TlsCa.optional() });
+const TlsAuth = z.object({ result: z.enum(["classical", "post-quantum", "mtc", "unmeasured"]), leafKey: z.string().max(80), leafSignature: z.string().max(120) });
+const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]), ca: TlsCa.optional(), auth: TlsAuth.optional() });
 const TlsPartnerRecord = z.object({
   at: z.iso.datetime(),
   results: z.array(z.object({ host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) })),
@@ -175,7 +192,13 @@ export function readTlsEvidence(root: string): TlsFact[] {
       let raw: unknown;
       try { raw = JSON.parse(line); } catch { continue; }
       const p = TlsLine.safeParse(raw);
-      if (p.success) out.push({ host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f), ...(p.data.ca ? { ca: { result: p.data.ca.result, keys: p.data.ca.keys } } : {}) });
+      if (p.success) {
+        out.push({
+          host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f),
+          ...(p.data.ca ? { ca: { result: p.data.ca.result, keys: p.data.ca.keys } } : {}),
+          ...(p.data.auth ? { auth: { result: p.data.auth.result, leafKey: p.data.auth.leafKey, leafSignature: p.data.auth.leafSignature } } : {}),
+        });
+      }
     }
   }
   // The partner check's record (npm run pq-tls-partners): one file, its time at the top and one result per host.
@@ -349,6 +372,8 @@ export interface GatherOptions {
   osv?: string;
   /** The rotation engine's key inventory, already read (src/cli/cryptoSteward.ts, from the ledger's rotation_keys). */
   rotationKeys?: { rows: unknown[]; source: string };
+  /** The families on the crypto-agility switch (src/crypto/familyStatus.ts, read by the CLI). */
+  families?: FamilyFact[];
 }
 
 /** The release key file: whether it is there and in its format (a public key; its bytes are not kept). */
@@ -385,5 +410,5 @@ export function gatherFacts(o: GatherOptions = {}): StewardFacts {
   const vexPath = join(root, "docs/security/vex/purser.openvex.json");
   const libraries = readLibraries(root, osv, readVexAffected(vexPath));
   const transition: TransitionFacts = { releaseKey: readReleaseKey(root), rotation: o.rotationKeys ? { source: o.rotationKeys.source, keys: rotationKeyFacts(o.rotationKeys.rows) } : null };
-  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null, transition };
+  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null, transition, ...(o.families ? { families: o.families } : {}) };
 }

@@ -28,6 +28,7 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { openDb, type DB } from "../db/open.js";
 import { formatBriefing, writeBriefing, type Briefing } from "../crypto/steward/briefing.js";
+import { readFamilies } from "../crypto/familyStatus.js";
 import { gatherFacts, type IdentityKeyRow } from "../crypto/steward/facts.js";
 import { buildReport, formatReport, type StewardReport } from "../crypto/steward/findings.js";
 import { latestProposals, PROPOSAL_EVENT, proposalRows } from "../crypto/steward/proposals.js";
@@ -77,6 +78,8 @@ export function stewardReport(argv: string[], now = new Date()): StewardReport {
     ...(opt(argv, "--checkpoint-keys") ? { checkpointKeys: opt(argv, "--checkpoint-keys")! } : {}),
     ...(opt(argv, "--osv") ? { osv: opt(argv, "--osv")! } : {}),
     ...(ledger ? { identityKeys: identityKeys(ledger), rotationKeys: rotationKeys(ledger) } : {}),
+    // The families the crypto-agility switch knows and leaves off (4 Dec: FN-DSA, HQC), read here, not by the steward.
+    families: readFamilies(),
   });
   return buildReport(facts, asOf(opt(argv, "--as-of"), now));
 }

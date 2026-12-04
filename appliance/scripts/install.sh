@@ -12,7 +12,8 @@
 #               no existing partition is moved, resized or formatted. Shrink Windows from Windows first (Disk
 #               Management), suspend BitLocker, back the GPT up (--gpt-backup, refused inside the disk being changed).
 #
-# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), then every
+# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), HSS/LMS too
+# once its key is pinned (appliance/pins/appliance-hss-key.pub), then every
 # file's SHA-256, and the manifest must not be DEV, dirty or placeholder. The state partition is NOT made here: the
 # initrd makes it at the first boot of the installed system, so it is sealed to the TPM in the installed boot chain,
 # not the live USB's.

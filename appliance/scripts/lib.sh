@@ -63,8 +63,8 @@ node_bin() {
 }
 
 # verify_release DIR: refuse unless DIR is a signed release build of the appliance, unchanged: the SLH-DSA signature
-# over SHA256SUMS under the committed public key, every file's SHA-256, and an image manifest that is not DEV, dirty or
-# placeholder. Prints the image's base name (purser-appliance_<version>) on success. Shared by install.sh and
+# over SHA256SUMS under the committed public key (and the HSS/LMS one as well once an HSS key is pinned), every file's
+# SHA-256, and an image manifest that is not DEV, dirty or placeholder. Prints the image's base name (purser-appliance_<version>) on success. Shared by install.sh and
 # verify-release.sh (the check of the PURSER-INSTALL stick).
 verify_release() {
     local dir="$1" pub="$APPLIANCE_DIR/pins/appliance-release-key.pub" manifest node
@@ -74,6 +74,12 @@ verify_release() {
     node="$(node_bin)"
     (cd "$REPO_DIR" && "$node" scripts/appliance-pq-sign.ts verify "$dir/SHA256SUMS" "$dir/SHA256SUMS.slh-dsa.sig" --key "$pub" >&2) ||
         die "the release's post-quantum signature does not verify"
+    # The second post-quantum signature (HSS/LMS, RFC 8554, SP 800-208), required once its key is pinned: both must verify.
+    if [ -f "$APPLIANCE_DIR/pins/appliance-hss-key.pub" ]; then
+        [ -f "$dir/SHA256SUMS.hss.sig" ] || die "an HSS key is pinned: the release needs SHA256SUMS.hss.sig too"
+        (cd "$REPO_DIR" && npx --no-install tsx scripts/lms-sign.ts verify "$dir/SHA256SUMS" "$dir/SHA256SUMS.hss.sig" \
+            --key "$APPLIANCE_DIR/pins/appliance-hss-key.pub" --context appliance-image >&2) || die "the release's HSS/LMS signature does not verify"
+    fi
     (cd "$dir" && sha256sum --strict --check --quiet SHA256SUMS) || die "a release file does not match SHA256SUMS"
     manifest="$(find "$dir" -maxdepth 1 -name 'purser-appliance_*.image.json' | head -1)"
     [ -n "$manifest" ] || die "no image manifest in $dir"

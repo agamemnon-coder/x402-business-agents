@@ -9,7 +9,9 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, signCheckpoint, signIntent, verifyCheckpointedLedger } from "../../src/audit/checkpoint.js";
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
-import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
+import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
 import { FHE_PROTOTYPE_ENV, type SchemeKind } from "../../src/config/cryptoAgility.js";
 import { fheRefusal } from "../../src/fhe/gate.js";
@@ -278,6 +280,23 @@ const notaryLink = async (): Promise<ProbeResult> => {
   }
 };
 
+/** An HSS signature file under a throwaway key (index 0, made once: building the key's trees takes seconds). */
+let hssMade: { file: string; publicKey: Uint8Array; message: Uint8Array } | null = null;
+const hss = async (): Promise<ProbeResult> => {
+  if (!hssMade) {
+    const k = generateHssKey(new Uint8Array(48).fill(5));
+    const message = new TextEncoder().encode("drill image SHA256SUMS\n");
+    const signature = signAtReservedIndex(k.secret, 0, HSS_CONTEXTS.applianceImage, message); // a throwaway key: index 0 signs this one message only
+    hssMade = { file: formatSignatureFile({ context: HSS_CONTEXTS.applianceImage, publicKey: k.publicKey, index: 0, message, signature }), publicKey: k.publicKey, message };
+  }
+  const v = verifySignatureFile(hssMade.message, hssMade.file, hssMade.publicKey, HSS_CONTEXTS.applianceImage);
+  return v.ok ? { ok: true, reason: v.summary } : { ok: false, reason: v.reason };
+};
+const artifact = (id: string) => async (): Promise<ProbeResult> => {
+  const off = artifactSignatureRefusal(id);
+  return off ? { ok: false, reason: off } : { ok: true, reason: "available" };
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -300,6 +319,7 @@ export const PROBES: Probe[] = [
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(87) },
   { scheme: `anchor-seal-suite:${SUITE_FULL}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_FULL) },
   { scheme: `anchor-seal-suite:${SUITE_NO_LATTICE}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_NO_LATTICE) },
+  { scheme: `anchor-seal-suite:${SUITE_FN_DSA}`, where: "src/anchor/rootSeal.ts (the anchor seal with an FN-DSA leg)", genuine: false, committedOff: true, run: sealRecord(SUITE_FN_DSA) },
   { scheme: "sealed-format:v1", where: "cloud/src/sealed.ts (a value sealed before 30 Nov)", genuine: true, run: sealed("v1") },
   { scheme: "sealed-format:v2", where: "cloud/src/sealed.ts (a value sealed now)", genuine: true, run: sealed("v2") },
   { scheme: "sealed-format:v3", where: "cloud/src/envelope.ts (a value under a company's own key, BYOK/HYOK)", genuine: true, run: v3 },
@@ -320,6 +340,8 @@ export const PROBES: Probe[] = [
   // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
   { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
+  { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
+  { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

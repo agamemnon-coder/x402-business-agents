@@ -415,6 +415,18 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(/["']node-seal["']/) },
   },
   {
+    name: "HSS/LMS (SHA-256, two levels of H10/W4)", ref: "crypto/algorithm/hss-lms-sha256", oid: "1.2.840.113549.1.9.16.3.17",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "HSS L=2, LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 at both levels (RFC 8554; SP 800-208)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Post-quantum, stateful hash-based (RFC 8554, NIST SP 800-208): rests only on SHA-256; each signature spends a one-time key, so the signer's state must never be reused.",
+    detect: { js: any(/\bLMS_SHA256_M32_H(?:5|10|15|20|25)\b/, /\bLMOTS_SHA256_N32_W[1248]\b/), python: any(/["']LMS_SHA256_M32_H\d+["']/) },
+  },
+  {
+    name: "FN-DSA-512 (Falcon)", ref: "crypto/algorithm/fn-dsa-512",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "FN-DSA-512", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum, NTRU lattice (FIPS 206, not yet published).",
+    detect: { js: any(/@noble\/post-quantum\/falcon(?:\.js)?["']/, /\bfalcon(?:512|1024)\b/) },
+  },
+  {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST in March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published.",
@@ -438,5 +450,5 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
   },
 ];
 
-export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s"]);
+export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512"]);
 export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake"]);

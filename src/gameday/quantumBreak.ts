@@ -53,6 +53,8 @@ async function forge(keys: SealKeys, suite: SealSuite, target: SealSubject, brok
       if (!broken.includes(LEGS[l.alg].family)) return { ...l, sig: lift.legs.find((x) => x.alg === l.alg)?.sig ?? "" };
       if (l.alg === "ed25519") return { ...l, sig: b64u(edSign(null, msg, keys.ed25519)) };
       if (l.alg === "ml-dsa-65") return { ...l, sig: b64u(ml_dsa65.sign(msg, keys.mlDsa65!.secretKey, { context: ctx })) };
+      // FN-DSA has no implementation here (src/crypto/artifactSignature.ts): a suite with its leg cannot seal, so cannot be forged.
+      if (l.alg === "fn-dsa-512") throw new Error("no FN-DSA-512 implementation: a suite with an FN-DSA leg seals nothing to forge");
       return { ...l, sig: b64u(slh_dsa_sha2_192s.sign(msg, keys.slhDsa.secretKey, { context: ctx })) };
     }),
   };

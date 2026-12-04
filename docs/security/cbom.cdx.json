@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:56b7265f-635a-5c09-a009-bf5ac2132a8a",
+  "serialNumber": "urn:uuid:5e7ad5ee-c84d-5303-8392-7e70bfaae3d6",
   "version": 1,
   "metadata": {
     "component": {
@@ -172,6 +172,12 @@
           },
           {
             "location": "src/crypto/frost/frost.ts"
+          },
+          {
+            "location": "src/crypto/lms/hss.ts"
+          },
+          {
+            "location": "src/crypto/lms/signer.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
@@ -2068,6 +2074,95 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hss-lms-sha256",
+      "name": "HSS/LMS (SHA-256, two levels of H10/W4)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "HSS L=2, LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 at both levels (RFC 8554; SP 800-208)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.9.16.3.17"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/lms/hss.ts"
+          },
+          {
+            "location": "src/crypto/lms/signer.ts"
+          },
+          {
+            "location": "src/crypto/lms/state.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, stateful hash-based: rests only on SHA-256 (NIST IR 8547, October 2026, Table 3: LMS/HSS with SHA-256, category 5). Stateful: each signature spends a one-time key, so the index is reserved on disk (journal, monotonic counter, state) before signing, and a restored state is refused (src/crypto/lms/state.ts). Software on an offline machine, not the FIPS 140 level 3 module SP 800-208 section 8.1 requires: not conformant for federal use. Never alone: SLH-DSA signs the same files."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the second post-quantum signature, beside SLH-DSA, over appliance images' SHA256SUMS (context purser.appliance-image/v1) and Purser Key firmware images (purser.key-firmware/v1), made on the owner's offline machine by scripts/lms-sign.ts and checked by appliance/scripts/install.sh; on the kill switch as artifact-signature:hss-lms-sha256 (since 4 Dec 2026)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/lms/ (in this repository, no dependency: node:crypto SHA-256; RFC 8554 Appendix F test cases matched byte for byte, verification and signing; not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/fn-dsa-512",
+      "name": "FN-DSA-512 (Falcon)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "FN-DSA-512",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Disabled here: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change. Its signing needs constant-time floating-point Gaussian sampling (docs/security/post-quantum.md, FN-DSA (Falcon))."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing yet: the optional third leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "none shipped (src/crypto/artifactSignature.ts, UNAVAILABLE)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/algorithm/ecdsa-p256",
       "name": "ECDSA P-256",
       "cryptoProperties": {
@@ -2785,6 +2880,9 @@
           },
           {
             "location": "src/crypto/kek/gcpKmsKek.ts"
+          },
+          {
+            "location": "src/crypto/lms/signer.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
@@ -3531,6 +3629,8 @@
         "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
         "crypto/algorithm/frodokem-976-shake",
+        "crypto/algorithm/hss-lms-sha256",
+        "crypto/algorithm/fn-dsa-512",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",

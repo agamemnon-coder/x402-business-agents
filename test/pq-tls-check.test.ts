@@ -122,3 +122,57 @@ describe("the certificate chain's CA keys", () => {
     } finally { delete process.env[CRYPTO_DISABLE_ENV]; }
   });
 });
+
+describe("server authentication (4 Dec): the CA's signature on each certificate, read from its DER, and the auth verdict", async () => {
+  const { authVerdict, signatureOid, SIGNATURE_ALGORITHMS } = await import("../scripts/pq-tls-check.js");
+  const chain = (f: string) => pemChain(readFileSync(new URL(`./fixtures/tls-chains/${f}`, import.meta.url), "utf8"));
+
+  it("names each certificate's signature algorithm from its own bytes (the fixture chains, made with OpenSSL)", () => {
+    const c = chain("p384-ca-rsa-root.pem");
+    for (const x of c) expect(x.signature).toMatch(/^(ecdsa-with-SHA(256|384)|sha256WithRSAEncryption)$/);
+    expect(c.every((x) => x.signature && !x.signature.startsWith("oid:"))).toBe(true);
+  });
+
+  it("calls today's chains classical: an ECDSA leaf key, a leaf signed with ECDSA", () => {
+    const a = authVerdict(chain("p384-ca.pem"));
+    expect(a.result).toBe("classical");
+    expect(a.why).toMatch(/classical server authentication: the leaf key is EC P-\d+ .* signed the leaf with ecdsa-with-SHA\d+/);
+    expect(authVerdict([]).result).toBe("unmeasured");
+  });
+
+  it("would call an ML-DSA leaf signed with ML-DSA post-quantum, and an MTC over a classical key still classical", () => {
+    const leaf = (key: string, signature: string): ChainCert => ({ position: 0, subject: "CN=x", issuer: "CN=y", key, curve: null, bits: null, signature });
+    expect(authVerdict([leaf("ml-dsa-65", "ML-DSA-65")]).result).toBe("post-quantum");
+    expect(authVerdict([leaf("ml-dsa-65", "ecdsa-with-SHA384")]).result).toBe("classical");
+    expect(authVerdict([leaf("ec", SIGNATURE_ALGORITHMS["1.3.6.1.5.5.7.6.67"]!.name)]).result).toBe("classical");
+    expect(authVerdict([leaf("ml-dsa-44", SIGNATURE_ALGORITHMS["1.3.6.1.5.5.7.6.67"]!.name)]).result).toBe("mtc");
+  });
+
+  it("reads the signatureAlgorithm OID of a DER certificate, long lengths included, and refuses what is not one", () => {
+    // SEQUENCE { SEQUENCE (300 bytes of TBS), SEQUENCE { OID 2.16.840.1.101.3.4.3.18 }, BIT STRING }
+    const tbs = [0x30, 0x82, 0x01, 0x2c, ...new Array(300).fill(0)];
+    const alg = [0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
+    const body = [...tbs, ...alg, 0x03, 0x01, 0x00];
+    const der = new Uint8Array([0x30, 0x82, body.length >> 8, body.length & 0xff, ...body]);
+    expect(signatureOid(der)).toBe("2.16.840.1.101.3.4.3.18");
+    expect(SIGNATURE_ALGORITHMS[signatureOid(der)]).toEqual({ name: "ML-DSA-65", pq: true });
+    expect(() => signatureOid(new Uint8Array([0x02, 0x01, 0x00]))).toThrow(/not a certificate/);
+    expect(() => signatureOid(der.subarray(0, 50))).toThrow(/past its end/);
+  });
+
+  it("the recorded measurement (4 Dec 2026, docs/evidence/pq-tls-2026-12-04-auth.jsonl): hybrid key exchange, classical authentication, on both hosts", () => {
+    const lines = readFileSync(new URL("../docs/evidence/pq-tls-2026-12-04-auth.jsonl", import.meta.url), "utf8").trim().split("\n")
+      .map((l) => JSON.parse(l) as { host: string; result: string; chain: ChainCert[]; auth: { result: string; leafSignature: string }; trace: Record<string, string> });
+    expect(lines.map((l) => l.host).sort()).toEqual([...HOSTS].sort());
+    for (const l of lines) {
+      expect(l.result).toBe("pq-hybrid");
+      expect(l.auth.result).toBe("classical");
+      expect(authVerdict(l.chain)).toMatchObject({ result: "classical", leafSignature: l.auth.leafSignature });
+      expect(l.chain.every((c) => typeof c.signature === "string")).toBe(true);
+      expect(l.trace.ip).toBeUndefined();
+    }
+    const partners = JSON.parse(readFileSync(new URL("../docs/evidence/pq-tls-partners-2026-12-04-auth.json", import.meta.url), "utf8")) as { results: { host: string; auth: { result: string } }[] };
+    expect(partners.results.map((r) => r.host).sort()).toEqual(PARTNERS.map((p) => p.host).sort());
+    expect(partners.results.every((r) => r.auth.result === "classical")).toBe(true);
+  });
+});

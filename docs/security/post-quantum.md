@@ -33,6 +33,9 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Purser's signature on a /try proof bundle | Ed25519 **and** ML-DSA-65 over the whole file, the company's checkpoint keys | Since 4 Dec 2026; `npm run verify-bundle` checks both halves, [/verify in a browser only Ed25519](#pursers-signature-on-a-proof-bundle) (ML-DSA-65 said NOT checked); earlier bundles carry none, labelled |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange); no ECDSA P-256 CA key in the chain ([Chrome distrusts them from 15 March 2027](#the-certificate-chain-chromes-p-256-ca-distrust)), checked nightly |
 | Release files (each release's `SHA256SUMS`) | The maintainer's SSH tag signature, Sigstore attestations and SLSA provenance (ECDSA P-256); **and** SLH-DSA-SHA2-192s (FIPS 205) over `SHA256SUMS` once the maintainer's key is set | Post-quantum signature in the release workflow since 4 Dec 2026; no release carries one yet ([below](#release-signature-slh-dsa)) |
+| TLS server authentication (the certificate) on our hosts and partners | ECDSA P-256 or RSA leaf keys, leaves signed with ECDSA or RSA, measured per host (`auth` in the TLS check's record) | **Classical**, [measured 4 Dec 2026](pq-certificates.md#measured-4-december-2026): no browser trusts a post-quantum WebPKI chain yet; Merkle Tree Certificates are the route ([pq-certificates.md](pq-certificates.md)) |
+| Appliance images and Purser Key firmware | SLH-DSA-SHA2-192s; **and** HSS/LMS (RFC 8554, SP 800-208) beside it once its key is pinned | Code since 4 Dec 2026 ([below](#lmshss-for-firmware-and-images)); stateful, so its signer reserves each index on disk first; no HSS key pinned yet |
+| A third family for the seal and releases: FN-DSA (Falcon, FIPS 206) | Not used | **Disabled**: FIPS 206 is not published ([below](#fn-dsa-falcon)); its slots exist, known to the switch and off |
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet, Sigstore Rekor) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 7 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
 | TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
@@ -884,6 +887,152 @@ The keys that sign money-path records rotate on a schedule and on demand
 - the old key overlaps for a bounded window and is then revoked;
 - never a step down: ML-DSA-65 becomes ML-DSA-65 or ML-DSA-87, never a classical-only key or ML-DSA-44 (tested).
 
+## Families beyond ML-KEM, ML-DSA and SLH-DSA
+
+*4 December 2026. Each family's standard re-read that day, from the source named; the
+[sources](#sources-for-the-families-opened-on-4-december-2026) are at the end of this section.*
+
+| Family | Standard, 4 December 2026 | Implementation here | Where | On the [switch](#crypto-agility) |
+|---|---|---|---|---|
+| ML-KEM (module lattice) | FIPS 203, final (August 2024) | `@noble/post-quantum` 0.7.1 | X-Wing, TLS | on |
+| ML-DSA (module lattice) | FIPS 204, final (August 2024) | `@noble/post-quantum` 0.7.1 | records, passkeys, the seal | on |
+| SLH-DSA (stateless hash-based) | FIPS 205, final (August 2024) | `@noble/post-quantum` 0.7.1; OpenSSL on the appliance | the seal, releases, appliance images | on |
+| **HSS/LMS** (stateful hash-based) | **Final**: NIST SP 800-208 (October 2020, no revision listed), RFC 8554 (April 2019); NIST IR 8547 (final, October 2026) lists LMS/HSS with SHA-256 as category 5 | `src/crypto/lms/` (this repository, no dependency), held to RFC 8554's test vectors | a second signature beside SLH-DSA on appliance images and Purser Key firmware | `artifact-signature:hss-lms-sha256` on |
+| XMSS / XMSS^MT (stateful hash-based) | Final: SP 800-208, RFC 8391 (May 2018) | none | not used: HSS/LMS does the same job, and has OpenSSL's (verify-only) and the secure-element makers' support | not known |
+| **FN-DSA** (Falcon, NTRU lattice) | **Not published**: no FIPS 206, not even an initial public draft (NIST's post-quantum news, last item 27 October 2026; project page, updated 2 December 2026: Falcon's standardization "is underway"; IR 8547 final lists no FN-DSA in its Table 3) | **none**: no FN-DSA known answers exist to hold one to | slots only: a fourth seal leg, a release's third leg | known, **off** (`anchor-seal-suite:…+fn-dsa-512/v1`, `artifact-signature:fn-dsa-512`) |
+| **HQC** (quasi-cyclic codes) | **Not published**: no FIPS 207 draft (same sources); the HQC specification changed again on 2026-11-09 | **none** trusted ([pq-encryption.md](pq-encryption.md#family-diversity-for-kems)) | the slot of the two-family archive suite | known, **off** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1`) |
+| Merkle Tree Certificates (server authentication) | **Internet-Draft**: draft-ietf-plants-merkle-tree-certs-09 (2 December 2026, PLANTS working group document); Chrome's Quantum-resistant Root Program is a draft (policy 0.4.0) | not ours to implement (a CA's) | measured: our certificates are classical | n/a ([pq-certificates.md](pq-certificates.md)) |
+
+Each one is on the one switch, in the [CBOM](cbom.cdx.json) (`npm run cbom`: `HSS/LMS`, `FN-DSA-512`, `HQC-256`) and in
+the [Crypto Steward](#crypto-steward)'s facts (`readFamilies` in `src/crypto/steward/facts.ts`): a family the code knows
+and the switch leaves off is an info finding (`pq-family-disabled`) with the reason it is off, so it is re-checked, not
+forgotten; our hosts' classical server authentication is one too (`tls-classical-auth`).
+
+### LMS/HSS for firmware and images
+
+**Why, and where only.** A stateful hash-based signature is small (5,076 bytes here, against 16,224 for
+SLH-DSA-SHA2-192s), fast to check (at most about 2,100 SHA-256 compressions, which a secure element or a
+microcontroller does at boot) and rests on SHA-256 alone. NIST IR 8547 (final, October 2026) says these schemes are
+"not intended for general use but may be useful for applications like software and firmware signing". Its cost is the
+state: each signature spends a one-time key, and **one OTS key used for two messages gives the key away** (RFC 8554,
+section 4.1; SP 800-208, section 9.1). So it is used only where signing is rare, offline and by one person, and
+**never alone**: on appliance images and Purser Key firmware it is a second signature beside SLH-DSA (both must
+verify), never instead of it; the anchor seal keeps SLH-DSA, which has no state to lose
+([why](#why-a-hash-based-signature-rests-only-on-hashes)).
+
+- **The scheme.** RFC 8554 HSS with two levels, each `LMS_SHA256_M32_H10` with `LMOTS_SHA256_N32_W4` (SP 800-208
+  approved), so 2^20 = 1,048,576 signatures per key, a 60-byte public key (OID `id-alg-hss-lms-hashsig`, RFC 9708).
+  One 32-byte SEED and one 16-byte I make the key; each second-level tree is derived from them (`src/crypto/lms/signer.ts`
+  says how), so nothing but the index is kept. What is signed is `purser.hss/v1`, a zero byte, the context's length and
+  the context (`purser.appliance-image/v1` or `purser.key-firmware/v1`), then the file: a signature made for one
+  purpose is not one for the other.
+- **Verification in TypeScript, held to the RFC.** `hssVerify` (`src/crypto/lms/hss.ts`) is exact: lengths from the
+  types, nothing after the last level, levels equal to the key's, only the SHA-256 n = 32 types (the SHA-256/192 and
+  SHAKE256 sets of SP 800-208 are refused, not guessed). `test/lms-rfc8554.test.ts` verifies RFC 8554 Appendix F's
+  two test cases byte for byte (`test/fixtures/lms/rfc8554-appendix-f.json`, extracted from the RFC's text), refuses
+  every changed byte, a truncation, a trailing byte and a wrong level count, and, from Test Case 2's published private
+  seeds, regenerates the RFC's public keys and **its signature, every byte**, with the same primitives the signer uses.
+- **Reserve, then sign** (`src/crypto/lms/state.ts`, the discipline of the money path's invariant 3). Three files: a
+  write-ahead journal (append-only, each line naming the SHA-256 of the one before), a monotonic counter **on another
+  medium** (the owner's `KEYS-BUILD` stick, while the state and journal live on `HSS-STATE`), and the state. To sign:
+  check all three agree, append `reserve n`, move the counter to n + 1, write the state, each synced (data, then
+  directory) before the next, and only then sign at n, verify what was made and record it. SP 800-208 section 9.1 asks
+  exactly this: the index "in the nonvolatile memory ... before the corresponding signature ... is exported". Signing is
+  **refused** when the state file is missing (it is never re-created by signing), older than its journal (a run stopped
+  between reserving and recording, or the state alone restored), when the journal is older than the state or edited,
+  when the counter is ahead of the state (state and journal restored together from a backup) or behind it, and when
+  another signer holds the lock. `resume` is the person's way out and **only moves forward**: to the highest index any
+  surviving record shows, plus one; every index below is burned. `test/lms-state.test.ts` crashes the signer at each
+  step between reserve and record and shows no index is ever used twice; it restores old state, old state and journal,
+  an old counter, a cut or edited journal, and each is refused.
+- **What no local file catches**, and is tested to show it: the state, the journal **and** the counter all restored
+  together. Against it: the counter's own medium, never backed up, and `lms-sign.ts audit` over the published
+  signatures, which names any index used for two files (`findIndexReuse`); the keys' ceremony says to run it before
+  publishing ([appliance/KEYS.md](../../appliance/KEYS.md), part 6).
+- **Where it is checked.** `appliance/scripts/install.sh` and `verify-release.sh` (both through `lib.sh`'s
+  `verify_release`) require and verify `SHA256SUMS.hss.sig` once `appliance/pins/appliance-hss-key.pub` is committed,
+  and `sign-release.sh` then refuses to sign without it. **Not** `purser-update-verify` on the appliance: Fedora 45's OpenSSL 4.0.3 is built without `enable-lms` (its `openssl.spec`,
+  read on 4 December 2026), and OpenSSL verifies LMS only when built with it (OpenSSL 3.6 added LMS verification,
+  "disabled by default at compile-time"). On the Purser Key, firmware is to be checked at boot by both signatures
+  ([02-architecture.md](../../hardware/purser-key/docs/02-architecture.md)); no device code verifies it yet.
+- **Not SP 800-208 conformant for federal use, and said so.** SP 800-208 section 8.1 requires key and signature
+  generation "only ... within hardware cryptographic modules" validated at FIPS 140 level 3 or higher, with no export of
+  private keys. This is software on an offline machine, and the secret is backed up as Shamir shares. The state
+  discipline above is what makes that safe enough for a second signature; it does not make it a validated module.
+
+```sh
+npx tsx scripts/lms-sign.ts keygen --secret hss.secret --pub hss.pub --state /media/HSS-STATE/hss.state --counter /media/KEYS-BUILD/hss.counter
+npx tsx scripts/lms-sign.ts sign SHA256SUMS --context appliance-image --secret hss.secret --expect-key hss.pub --state /media/HSS-STATE/hss.state --counter /media/KEYS-BUILD/hss.counter
+npx tsx scripts/lms-sign.ts verify SHA256SUMS SHA256SUMS.hss.sig --key hss.pub --context appliance-image
+npx tsx scripts/lms-sign.ts status --key hss.pub --state /media/HSS-STATE/hss.state --counter /media/KEYS-BUILD/hss.counter
+```
+
+### FN-DSA (Falcon)
+
+**Not shipped, and why.** FN-DSA would add a third lattice family that shares no assumption with ML-DSA's module
+lattices (NTRU lattices), with the smallest signatures of the post-quantum standards (666 bytes for Falcon-512's padded
+form). On 4 December 2026 its standard, FIPS 206, **has not been published, not even as an initial public draft**:
+NIST's post-quantum news lists none (its last item is NIST IR 8547's final version, 27 October 2026), its project page
+(updated 2 December 2026) says Falcon's standardization "is underway", and NIST IR 8547's final Table 3 lists ML-DSA,
+SLH-DSA, LMS/HSS and XMSS, not FN-DSA. So there are no FN-DSA known answers and no ACVP vectors to hold any
+implementation to. The library Purser pins, `@noble/post-quantum` 0.7.1 (the latest on npm), implements **Falcon
+round 3**, passes round 3's known answers, and says itself that it "will change in backwards-incompatible way once
+FIPS-206 gets finalized" (`falcon.js`; its README: "This is Falcon Round 3, not FN-DSA"): a signature made with it
+today would not verify under FN-DSA. Upgrading it would change nothing (0.7.1 is the newest). So FN-DSA is **known
+and off**, as HQC is: the anchor seal's four-leg suite
+`purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1` (the three legs **and** FN-DSA-512, added,
+never substituted) and the release's third leg `artifact-signature:fn-dsa-512` exist, are refused by the switch as
+committed, and are refused as unavailable even if listed (`suite_unavailable`; `UNAVAILABLE` in
+`src/crypto/artifactSignature.ts` gives the reason). A verifier that pinned an FN-DSA key would refuse every seal
+without that leg, so pinning one early fails closed. The default suites are unchanged.
+
+**Falcon's signing pitfalls, written down for the day it is enabled.**
+
+- **Floating point in the signer.** Falcon's sampler (fast Fourier sampling over the NTRU lattice, a discrete Gaussian
+  per coefficient) works on IEEE-754 binary64 values. Floating-point operations are not constant time on every CPU
+  (subnormals, some divisions and square roots), and the Gaussian sampler's rejection loop depends on secret values:
+  electromagnetic and power side channels on these steps have recovered Falcon keys in published attacks (*FALCON
+  Down*, Karabulut and Aysu, 2021, on the floating-point multiplications; *The Hidden Parallelepiped Is Back Again*,
+  Guerreau et al., 2022, on the Gaussian sampler). A correct implementation needs constant-time arithmetic, or integer
+  emulation of binary64 (the Falcon reference code's emulated mode), and masking where an attacker can measure.
+- **JavaScript cannot promise either.** `@noble/post-quantum`'s own notes say its Falcon emulates floats on 64-bit
+  integers ("more constant-time", but "in JS there is no fast u64") and that JIT compilers, garbage collection,
+  floating point and `bigint` offer no constant-time guarantee; its signing "uses data-dependent Gaussian and
+  rejection sampling, floating-point operations".
+- **Keys are implementation-specific.** Falcon key generation is not fully specified by the round 3 document: the same
+  seed gives different keys in different implementations (`falcon.js`'s notes), so a key cannot be re-derived from a
+  seed elsewhere, and a deterministic derivation (as Purser's other legs use) is not available.
+- **Randomness is not optional.** Falcon signing is randomized (a fresh 40-byte nonce and sampler seed); its
+  `extraEntropy` option is not ML-DSA's hedged mode. A repeated nonce with a different message leaks.
+- **So: verify-only where Purser only verifies.** Purser's uses of an FN-DSA leg would be verification (a seal or a
+  release checked by anyone, a partner's or the Purser Key's signature); signing would happen only where it can be
+  isolated (the owner's offline machine or a hardware module with a constant-time, standard implementation), never on
+  a Worker or a request path. When FIPS 206 is final: an implementation of FN-DSA (not Falcon round 3), its known
+  answers in the tests byte for byte, verification first, and the suite added to the list in one reviewed change.
+
+### HQC
+
+Unchanged in substance, re-checked: FIPS 207 has no initial public draft either (same sources), the HQC specification
+moved again on 2026-11-09 (v5.1), and the HQC team plans "an improved and unified sampling algorithm" for the draft's
+comment period. The closest JavaScript candidate, `@webpqc/hqc` 0.1.0, implements v5.1 and says it passes the HQC
+team's known answers, but it was published on 3 December 2026, is unaudited and warns its outputs will change with
+FIPS 207. An archive sealed under a pre-standard HQC could need that exact code to open in ten years. The two-family
+suite stays known and off; the reasons, candidate by candidate, are in [pq-encryption.md](pq-encryption.md) and in
+`UNAVAILABLE` (`src/crypto/pqenc/kems.ts`).
+
+### Sources for the families (opened on 4 December 2026)
+
+- NIST CSRC, post-quantum cryptography news (FIPS 203-205 approved 13 August 2024; HQC selected 11 March 2025; SP 800-208 29 October 2020; IR 8547 final 27 October 2026; no FIPS 206 or 207 draft): <https://csrc.nist.gov/news?topics-lg=27651%7Cpost-quantum+cryptography>
+- NIST, Post-Quantum Cryptography project page (updated 2 December 2026): <https://csrc.nist.gov/projects/post-quantum-cryptography>
+- NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*, final, October 2026, Table 3: <https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf>
+- NIST SP 800-208 (October 2020; document history: draft 11 December 2019, final 29 October 2020), sections 1, 8.1 and 9.1: <https://csrc.nist.gov/pubs/sp/800/208/final>, <https://doi.org/10.6028/NIST.SP.800-208>
+- RFC 8554, *Leighton-Micali Hash-Based Signatures*, April 2019, Appendix A and F; its errata (7409 verified, 7994 held, 8907 rejected; none on the test vectors): <https://www.rfc-editor.org/rfc/rfc8554.txt>, <https://www.rfc-editor.org/errata/rfc8554>
+- RFC 8391, *XMSS: eXtended Merkle Signature Scheme*, May 2018: <https://www.rfc-editor.org/rfc/rfc8391.txt>
+- OpenSSL 3.6 `NEWS.md` ("Added LMS signature verification support as per [SP 800-208]") and `EVP_SIGNATURE-LMS(7)` ("verification only", "disabled by default at compile-time"): <https://github.com/openssl/openssl/blob/openssl-3.6/NEWS.md>; Fedora's `openssl.spec`, branch f45 (OpenSSL 4.0.3, no `enable-lms`): <https://src.fedoraproject.org/rpms/openssl/blob/f45/f/openssl.spec>
+- `@noble/post-quantum` 0.7.1, `falcon.js` notes and README ("This is Falcon Round 3, not FN-DSA"), in `node_modules/@noble/post-quantum/`; npm: latest 0.7.1 (27 August 2026)
+- The HQC team, *Update of HQC*, pqc-forum, 12 October 2026: <https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/8frP-TxHTzo>; HQC specifications 2026-11-09: <https://pqc-hqc.org/resources.html>
+- draft-ietf-plants-merkle-tree-certs-09 and Chrome's and Cloudflare's status: [pq-certificates.md](pq-certificates.md#sources-opened-on-4-december-2026)
+
 ## Transition plan
 
 *4 December 2026, re-read the same day after the key-rotation, security-key, notary-link and steward changes: each
@@ -922,7 +1071,10 @@ required.
 | The /try proof bundle (`purser.proof-bundle/v1`) | The engine's `purser_signature`, Ed25519 + ML-DSA-65 over the whole file (the ML-DSA-65 half checked offline by `npm run verify-bundle`, not in a browser) | Hybrid Ed25519 + ML-DSA-65 | **Done** (4 Dec 2026; bundles before carry no signature of ours, labelled) | Purser |
 | Passkey approvals (WebAuthn: payments, four eyes, enrolment) | ES256 (ECDSA P-256); an ML-DSA leg beside it where a company bound one | ML-DSA passkeys (COSE -48/-49/-50, RFC 9964) | Verifying ML-DSA passkeys: **done** (4 Dec 2026; `test/passkey-pq.test.ts`). The ML-DSA leg beside the hardware passkey: **done** (4 Dec 2026, [pq-passkey.md](pq-passkey.md)). Authenticators that make them: **waiting on platform** | Purser (verifier); Apple, Google, Microsoft, security-key makers (authenticators) |
 | A hardware security key as the post-quantum leg | None | An attested ML-DSA security key, checked against the FIDO Metadata Service | Code: **done** (4 Dec 2026), ready for when keys ship. Keys: **waiting on platform** (Yubico's is a beta, "not production use"; [above](#hardware-security-keys-a-post-quantum-leg-kind)) | Purser (verifier); security-key makers |
-| TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA | Hybrid key exchange; post-quantum certificates | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** | Cloudflare (edge), certificate authorities; Purser measures it |
+| TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA (leaf ECDSA P-256 signed with ecdsa-with-SHA384, measured 4 Dec 2026) | Hybrid key exchange; post-quantum certificates: Merkle Tree Certificates ([pq-certificates.md](pq-certificates.md)) | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** (Chrome's public MTC bootstrapping targeted for Q1 2027, its Quantum-resistant Root Store for Q3 2027; Cloudflare's MTC CA targeted for early 2027). The record says classical (`auth`) until then | Cloudflare (edge, CA), Chrome; Purser measures it |
+| Appliance images and Purser Key firmware | SLH-DSA-SHA2-192s over the image's `SHA256SUMS` | SLH-DSA **and** HSS/LMS (SP 800-208), both required | Code **done** (4 Dec 2026: `src/crypto/lms/`, `scripts/lms-sign.ts`, `install.sh`); **waiting on the owner's HSS key** (offline ceremony, [KEYS.md](../../appliance/KEYS.md)); on the appliance itself, **waiting on platform** (Fedora's OpenSSL without LMS); on the Purser Key, the device does not exist yet | Purser (owner's key); Fedora (OpenSSL build) |
+| A third, non-module-lattice family on the seal and releases | none | FN-DSA-512 (FIPS 206) beside the existing legs | Slots, refusals and tests **done**, family **off**: **waiting on the standard** (FIPS 206 not published, 4 Dec 2026) | NIST; then Purser |
+| A second KEM family for 10-year archives | X-Wing (ML-KEM-768 + X25519) | X-Wing **and** HQC-256 | Slot **done**, family **off**: **waiting on the standard** (FIPS 207 not published) and a trustworthy implementation | NIST; then Purser |
 | TLS out of the runner (Airwallex, Alta, Anthropic, Rekor) | X25519MLKEM768 offered first (`src/lib/pqTls.ts`) | X25519MLKEM768 offered by our side | **Done** (4 Dec 2026): all 7 partner hosts accepted it ([measured](#outbound-the-runner-to-partners)) | Purser (client); partners (servers) |
 | TLS out of the Workers (`fetch()` subrequests) | Cloudflare's client | X25519MLKEM768 | **Not measured** (no deployed Worker reports `kex=`; the steward's `hndl-exposure:partner-api-workers`) | Cloudflare; Purser measures it |
 | Requests to the approval notaries and their answers | TLS (and WireGuard for N2), each as negotiated | End to end: X-Wing HPKE, Ed25519 + ML-DSA-65 inside | Code: **done** (4 Dec 2026, [above](#the-link-to-the-approval-notaries)). On N1 and N2: **waiting on the owner** (link keys pinned both ways) | Purser |
@@ -1130,6 +1282,10 @@ three keys of three families:
   set at the same level and 29,792 for SLH-DSA-SHA2-256s, with a 48-byte public key (FIPS 205, Table 2); signing costs
   seconds of CPU, not milliseconds, so a seal is made offline, never on a request. SHA-2 because the roots it seals
   are SHA-256 already (FIPS 205, section 11.2.2, builds this set from SHA-256 and SHA-512).
+- **A fourth leg, known and off.** The suite `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1`
+  adds FN-DSA-512 (NTRU lattice) beside the three legs. It is not in `ANCHOR_SEAL_ALLOWED_SUITES`, so a seal under it
+  is refused (`suite_disabled`), and even listed it is refused as `suite_unavailable`: FIPS 206 is not published and
+  nothing here implements FN-DSA ([FN-DSA (Falcon)](#fn-dsa-falcon)). Tested in `test/anchor-root-seal.test.ts`.
 - **How.** `npm run anchor:seal -- seal <record.json>` recomputes the record's root from the repository (offline) and
   refuses when it differs, then seals it; `npm run anchor:seal -- verify <record.json> <seal.json> --trust <trust.json>`
   recomputes it again and checks every leg against the pinned keys (`npm run anchor:seal -- public` prints them). No
@@ -1148,7 +1304,8 @@ hash-based leg **adds no assumption the evidence did not already need**. That is
 hash-based signatures, but each one-time key must never sign twice: as NIST IR 8547 puts it, their security "relies
 on the signer to ensure that no individual OTS key is ever used to sign more than one message", and they "are not
 intended for general use". A seal made from a CI runner, a restored backup or a second machine could reuse that state;
-SLH-DSA keeps none.
+SLH-DSA keeps none. HSS/LMS is used here only as a second signature on appliance images and firmware, signed rarely
+by one person offline, with its index reserved on disk first ([LMS/HSS for firmware and images](#lmshss-for-firmware-and-images)).
 
 **A hash-based proof, too.** The per-payment STARK ([stark-proofs.md](stark-proofs.md)) is the same family for another
 job: not a signature over a record but a public proof that a payment met its company's committed policy, sound on
@@ -1189,7 +1346,8 @@ since the same day also `pq-encryption-suite` (sealed exports and backups, [pq-e
 `psi-suite` (shared fraud intelligence: an RFC 9497 VOPRF over ristretto255, **classical**, carried in X-Wing HPKE;
 [fraud-intel.md](fraud-intel.md)); and `fhe-scheme`, the FHE prototype's one parameter set, listed so the switch can
 take it out but off by default all the same ([fhe.md](fhe.md)); and `notary-link`
-(`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)).
+(`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)); and
+`artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and off).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
 crypto-agility switch`): the notary link, passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,

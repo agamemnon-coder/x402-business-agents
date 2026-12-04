@@ -13,7 +13,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ANCHOR_SEAL_ALLOWED_SUITES, setCryptoOverride } from "../src/config/cryptoAgility.js";
 import { merkleTree } from "../src/anchor/merkle.js";
 import {
-  LEGS, SEAL_CONTEXT, SEAL_ENV, SEAL_SCHEMA, SUITE_FULL, SUITE_NO_LATTICE, SUITES, sealKeyId, sealKeysFromEnv, sealKeysFromSeeds, sealMessage,
+  LEGS, SEAL_CONTEXT, SEAL_ENV, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, SUITES, suiteUnavailable, sealKeyId, sealKeysFromEnv, sealKeysFromSeeds, sealMessage,
   sealRoot, sealTrustOf, subjectOfRecord, verifySeal, type SealKeys, type SealLeg, type SealRecord, type SealSubject, type SealTrust,
 } from "../src/anchor/rootSeal.js";
 
@@ -213,6 +213,25 @@ describe("the crypto-agility switch (src/config/cryptoAgility.ts)", () => {
       expect(await verifySeal(full, S, trust)).toMatchObject({ ok: true });
       await expect(sealRoot(S, edOnlyKeys)).rejects.toThrow(/no allowed seal suite/);
     } finally { setCryptoOverride(null); }
+  }, SLOW);
+
+  it("FN-DSA (4 Dec): its four-leg suite is known, left off the list, and refused as unavailable even when listed; nothing is sealed under it", async () => {
+    expect(Object.keys(SUITES)).toContain(SUITE_FN_DSA);
+    expect(ANCHOR_SEAL_ALLOWED_SUITES).not.toContain(SUITE_FN_DSA);
+    expect(SUITES[SUITE_FN_DSA]).toEqual([...SUITES[SUITE_FULL], "fn-dsa-512"]); // added beside the three legs, never instead
+    expect(suiteUnavailable(SUITE_FN_DSA)).toMatch(/fn-dsa-512: .*FIPS 206 is not published/);
+    expect(suiteUnavailable(SUITE_FULL)).toBeNull();
+    // A record relabelled to the FN-DSA suite, with a made-up fourth leg: refused by the switch as committed...
+    const relabelled = { ...copy(full), suite: SUITE_FN_DSA, legs: [...copy(full).legs, { alg: "fn-dsa-512", key_id: "0".repeat(32), sig: "AAAA" }] };
+    const fnTrust = { ...trust, "fn-dsa-512": Buffer.alloc(LEGS["fn-dsa-512"].publicKey, 1).toString("base64url") };
+    expect(await verifySeal(relabelled, S, fnTrust)).toMatchObject({ ok: false, reason: "suite_disabled", detail: expect.stringContaining(`anchor-seal-suite:${SUITE_FN_DSA}`) });
+    // ...and, were it listed, as unavailable: no implementation checks the leg, so it never passes.
+    expect(await verifySeal(relabelled, S, fnTrust, { allowedSuites: [SUITE_FN_DSA] })).toMatchObject({ ok: false, reason: "suite_unavailable", detail: expect.stringMatching(/fn-dsa-512/) });
+    await expect(sealRoot(S, keys, { suite: SUITE_FN_DSA, allowedSuites: [SUITE_FN_DSA, SUITE_FULL] })).rejects.toThrow(/not available here: fn-dsa-512/);
+    // Listed first, the default still seals under the first suite it can run: the full one, three legs.
+    expect((await sealRoot(S, keys, { now: T0, allowedSuites: [SUITE_FN_DSA, SUITE_FULL] })).suite).toBe(SUITE_FULL);
+    // A verifier that pins an FN-DSA key refuses every seal without that leg (a downgrade), so pinning one early fails closed.
+    expect(await verifySeal(full, S, fnTrust)).toMatchObject({ ok: false, reason: "downgrade" });
   }, SLOW);
 
   it("without the post-quantum library, a seal is refused, never passed on its Ed25519 leg alone", async () => {
