@@ -260,7 +260,9 @@ describe("docs/security/post-quantum.md, Beyond post-quantum: what it says is th
 });
 
 describe("the seal's keys: from the environment, each its own secret", () => {
-  it("come from the environment's seeds; a missing or malformed one is named, its value never", async () => {
+  // Two SLH-DSA-SHA2-192s key generations (from the environment, from the seeds), each about 2 s in pure JavaScript (the
+  // "s" set trades key generation and signing time for size): over the 5 s default on a busy CI shard (4 Dec).
+  it("come from the environment's seeds; a missing or malformed one is named, its value never", { timeout: 30_000 }, async () => {
     const s = seeds();
     const env = { [SEAL_ENV.ed25519]: s.ed25519.toString("base64url"), [SEAL_ENV.slhDsa]: s.slhDsa.toString("base64url") };
     expect(sealTrustOf(await sealKeysFromEnv(env))).toEqual(sealTrustOf(await sealKeysFromSeeds({ ed25519: s.ed25519, slhDsa: s.slhDsa })));
