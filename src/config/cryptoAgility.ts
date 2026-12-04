@@ -35,6 +35,10 @@
 //   fhe-scheme         the FHE prototype's scheme and parameter set (src/fhe/gate.ts, asked first by every client and
 //                      evaluator entry; docs/security/fhe.md). Listed, so the switch can take it out, but OFF by default
 //                      all the same: it also needs FHE_PROTOTYPE_ENV=1, and it never approves or pays
+//   mpc-tls-proof      the MPC-TLS prototype's receipts (src/proof/mpcTls.ts, docs/security/mpc-tls.md): a TLSNotary
+//                      v0.1.0-beta.1 presentation of a bank's answer (TLS 1.2, ECDHE P-256, AES-128-GCM; the notary's
+//                      ECDSA P-256 signature), all CLASSICAL. Listed, so the switch can take it out, but OFF by default
+//                      all the same: it also needs PURSER_MPC_TLS_PROTOTYPE=1, and it never approves or pays
 //   notary-link        the end-to-end link to the approval notaries: X-Wing HPKE and Ed25519 + ML-DSA-65 signatures on
 //                      every request and answer (src/notary/link.ts). Off: nothing is sent to a linked notary (never in
 //                      plaintext instead), so a payment that needs a notary stops; the link also asks pq-encryption-suite
@@ -61,7 +65,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "notary-link" | "artifact-signature";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "mpc-tls-proof" | "notary-link" | "artifact-signature";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -77,6 +81,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
   "pq-channel-suite": ["purser.pqchannel/x-wing-ratchet/v1"],
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
+  "mpc-tls-proof": ["purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0"],
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
   "artifact-signature": ["hss-lms-sha256", "fn-dsa-512"],
 };
@@ -117,6 +122,9 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   // The FHE prototype (src/fhe/, docs/security/fhe.md): listed so that removing it here, or PURSER_CRYPTO_DISABLE=
   // fhe-scheme:<id>, refuses it everywhere; still off unless FHE_PROTOTYPE_ENV=1 (below).
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
+  // The MPC-TLS prototype (src/proof/mpcTls.ts, docs/security/mpc-tls.md): listed so that removing it here, or
+  // PURSER_CRYPTO_DISABLE=mpc-tls-proof:<id>, refuses every receipt; still off unless MPC_TLS_PROTOTYPE_ENV=1 (below).
+  "mpc-tls-proof": ["purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0"],
   // The notary link (src/notary/link.ts): off, nothing goes to a linked notary, so a payment that needs one stops.
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
   // Not fn-dsa-512: known, disabled (see below).
@@ -164,6 +172,11 @@ export const PQ_ENCRYPTION_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST
  * refuse it when it is on; this can never turn on a scheme the switch refuses. Prototype only: never on the money path.
  */
 export const FHE_PROTOTYPE_ENV = "PURSER_FHE_PROTOTYPE";
+/**
+ * The MPC-TLS prototype's own opt-in (docs/security/mpc-tls.md): off unless this is exactly "1". The switch above can
+ * still refuse it (kind mpc-tls-proof); it never approves or pays.
+ */
+export const MPC_TLS_PROTOTYPE_ENV = "PURSER_MPC_TLS_PROTOTYPE";
 
 export const SCHEME_KINDS = Object.keys(KNOWN_SCHEMES) as SchemeKind[];
 export const CRYPTO_DISABLE_ENV = "PURSER_CRYPTO_DISABLE";

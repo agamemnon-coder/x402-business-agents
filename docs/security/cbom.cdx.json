@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5e7ad5ee-c84d-5303-8392-7e70bfaae3d6",
+  "serialNumber": "urn:uuid:ff3add7d-ee40-5805-bad1-c7f5d812b5c8",
   "version": 1,
   "metadata": {
     "component": {
@@ -388,6 +388,9 @@
           },
           {
             "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/proof/mpcTls.ts"
           },
           {
             "location": "src/proof/starkNode.ts"
@@ -1960,6 +1963,9 @@
           },
           {
             "location": "src/fraudintel/voprf.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
           }
         ]
       },

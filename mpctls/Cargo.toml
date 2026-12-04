@@ -1,0 +1,32 @@
+# Purser's MPC-TLS prototype (docs/security/mpc-tls.md): TLSNotary at a pinned release. Off the money path, off by
+# default (the crypto-agility switch's mpc-tls-proof and PURSER_MPC_TLS_PROTOTYPE=1, src/proof/mpcTlsGate.ts).
+#   demo/    the Purser prover and a notary run one MPC-TLS session to the local fake bank (scripts/mpc-tls/)
+#   verify/  the presentation verifier, built to WebAssembly for src/proof/mpcTls.ts (and natively for its tests)
+[workspace]
+resolver = "2"
+members = ["demo", "verify"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Pinned: the v0.1.0-beta.1 release (2026-11-14, commit 40a069565a2eaecbb5e691dbc634be20e8498daf). Cargo.lock starts
+# from that release's own lock, so every transitive crate is the version TLSNotary tested; build with --locked.
+tlsn = { git = "https://github.com/tlsnotary/tlsn", rev = "40a069565a2eaecbb5e691dbc634be20e8498daf" }
+tlsn-formats = { git = "https://github.com/tlsnotary/tlsn", rev = "40a069565a2eaecbb5e691dbc634be20e8498daf" }
+tlsn-attestation = { git = "https://github.com/tlsnotary/tlsn", rev = "40a069565a2eaecbb5e691dbc634be20e8498daf" }
+tlsn-core = { git = "https://github.com/tlsnotary/tlsn", rev = "40a069565a2eaecbb5e691dbc634be20e8498daf" }
+
+[profile.release]
+debug = false
+
+# The WebAssembly verifier: small, no unwinding.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

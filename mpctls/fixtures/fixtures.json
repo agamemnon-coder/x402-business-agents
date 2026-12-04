@@ -1,0 +1,21 @@
+{
+  "note": "Test world only: a test CA made for the run (its key deleted), notary keys made for the run (deleted), a fake token never written down. Made by npm run mpc-tls:demo -- --fixtures.",
+  "tlsn": "v0.1.0-beta.1",
+  "server_name": "bank.purser.test",
+  "other_server_name": "other-bank.purser.test",
+  "transfer_id": "tr_2",
+  "answer": {
+    "status": "PAID",
+    "amount": "1850.00",
+    "currency": "EUR"
+  },
+  "notary_key": {
+    "alg": "p256",
+    "hex": "04fa6c0413d2bf0372b9af0c37185c55ef548ea72d68d3a6e42fc0a7f390ba3f0afd1b22be9e3e9bf9121a4449e56f9ffb2daaadb24ea03372dbc5a1b56eade23f"
+  },
+  "other_notary_key": {
+    "alg": "p256",
+    "hex": "049b4f483fbcca08f6d578743bc462a3d74859ddbe8cd58619d7df5bfeac48e2dcb1f21b23e52f4cd41131a6860cfdbf69d6ae41909f3a45614cecf3fda86d817e"
+  },
+  "test_ca_sha256": "56edc9be70b103bd6b692e565a4aa4035192bbdbf23a54425f03bf20c7883c44"
+}

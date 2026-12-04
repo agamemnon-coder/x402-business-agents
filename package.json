@@ -231,6 +231,8 @@
     "compliance-map": "tsx src/cli/complianceMap.ts",
     "frost": "tsx src/cli/frost.ts",
     "fhe:demo": "tsx src/cli/fheDemo.ts",
+    "mpc-tls:demo": "tsx scripts/mpc-tls/demo.ts",
+    "mpc-tls:wasm": "bash scripts/mpc-tls/wasm.sh",
     "notary": "tsx src/cli/notary.ts",
     "notary:conformance": "tsx src/cli/notaryConformance.ts",
     "export-sealed": "tsx src/cli/exportSealed.ts",

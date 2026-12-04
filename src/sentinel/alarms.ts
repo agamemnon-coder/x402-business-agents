@@ -106,6 +106,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
   },
   "pq-channel-suite": { "purser.pqchannel/x-wing-ratchet/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"] },
   "fhe-scheme": { "purser.fhe/bfv-n16384-q410-t65537/v1": ["crypto/algorithm/bfv-n16384-q410"] },
+  "mpc-tls-proof": { "purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0": ["crypto/algorithm/ecdh-p256", "crypto/algorithm/aes-128-gcm", "crypto/algorithm/hmac-sha-256", "crypto/algorithm/ecdsa-p256", "crypto/algorithm/sha-256"] },
   "notary-link": { "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/aes-256-gcm"] },
   "artifact-signature": { "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"] },
 };
