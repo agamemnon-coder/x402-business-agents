@@ -19,7 +19,8 @@
 //       ML-DSA-65; pin both, --trust <ed25519 key>,<ml-dsa-65 key>), and writes both beside it as <file>.pub.json
 //
 // Each checkpoint is labelled by how it was signed: Ed25519 only (written before hybrid signatures) or hybrid; a hybrid
-// one passes only when both signatures verify (docs/security/post-quantum.md).
+// one passes only when both signatures verify (docs/security/post-quantum.md). So is each money row's intent (hybrid
+// since 4 Dec; an Ed25519-only intent after the chain went hybrid is a downgrade).
 //
 // Exit code 0 when all is well, 1 on a finding, 2 on a usage or configuration error. Nothing secret is printed: the
 // public key and its id only.
@@ -107,5 +108,8 @@ const res = verifyCheckpointedLedger({
 console.log(`${res.ok ? "ok  " : "FAIL"}  ${res.rows} audit rows, ${res.checkpoints} checkpoint(s)${res.latest ? `; latest ${res.latest.n} covers ${res.latest.entries} rows at ${res.latest.ts}, key ${res.latest.key_id}` : ""}; pinned ${trusted.map(keyIdOf).join(", ")}`);
 if (res.schemes.ed25519) console.log(`note  ${res.schemes.ed25519} checkpoint(s) ${schemeWords("ed25519")}${res.hybridFrom ? `: 1..${res.hybridFrom - 1}` : ""}`);
 if (res.schemes[HYBRID_SCHEME]) console.log(`note  ${res.schemes[HYBRID_SCHEME]} checkpoint(s) ${schemeWords(HYBRID_SCHEME)}${res.hybridFrom ? `, from checkpoint ${res.hybridFrom}` : ""}`);
+// 4 Dec: money rows' intents are hybrid too; those written before are Ed25519 only.
+if (res.intentSchemes.ed25519) console.log(`note  ${res.intentSchemes.ed25519} money row intent(s) Ed25519 only (signed before hybrid intents)`);
+if (res.intentSchemes[HYBRID_SCHEME]) console.log(`note  ${res.intentSchemes[HYBRID_SCHEME]} money row intent(s) ${schemeWords(HYBRID_SCHEME)}`);
 for (const p of res.problems) console.log(`${p.code === "pq_not_checked" ? "NOT CHECKED" : "FAIL"}  ${p.code}  ${p.detail}`);
 process.exit(res.ok ? 0 : 1);

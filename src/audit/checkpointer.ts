@@ -24,9 +24,11 @@
 // (npm run verify-audit -- --known <copy>). Within a running process the latest checkpoint seen is remembered.
 //
 // 30 Nov: hybrid post-quantum signatures (src/audit/pq.ts, docs/security/post-quantum.md). Each checkpoint is signed
-// with Ed25519 and with ML-DSA-65 (FIPS 204), the ML-DSA-65 key derived from the same Ed25519 key (no new secret); a
-// money row's intent stays Ed25519-only (ML-DSA-65 once per checkpoint, never per row). Without the ML-DSA-65 code the
-// configuration is broken (CheckpointConfigError): a hybrid chain is never continued with Ed25519 alone.
+// with Ed25519 and with ML-DSA-65 (FIPS 204), the ML-DSA-65 key derived from the same Ed25519 key (no new secret).
+// 4 Dec: a money row's intent too (it was Ed25519-only), so an intent no longer lets a forger of Ed25519 excuse a forged
+// money row after the latest checkpoint; the cost per money row is measured in docs/security/post-quantum.md. Without
+// the ML-DSA-65 code the configuration is broken (CheckpointConfigError): a hybrid chain is never continued with
+// Ed25519 alone.
 //
 // 30 Nov: a ledger's host can set its checkpoints up itself (useHostedCheckpoints): Purser Cloud's engine, in a Durable
 // Object whose process.env holds the Worker's bindings. Its key, its store, the keys it trusts and its copy of the latest
@@ -349,7 +351,9 @@ export function beforeAuditCommit(db: DB, row: { seq: number; row_hash: string; 
   try {
     const signer = checkpointSigner(db);
     if (!signer) return;
-    const intent = signIntent({ v: INTENT_SCHEMA, seq: row.seq, row_hash: row.row_hash, ts: new Date().toISOString(), key_id: signer.keyId, public_key: signer.publicKey }, signer.key);
+    // Hybrid (4 Dec): Ed25519 and ML-DSA-65, as the checkpoints; a signer without its ML-DSA-65 half is a broken
+    // configuration (withPq), so a hybrid chain never gets an Ed25519-only intent from here.
+    const intent = signIntent({ v: INTENT_SCHEMA, seq: row.seq, row_hash: row.row_hash, ts: new Date().toISOString(), key_id: signer.keyId, public_key: signer.publicKey }, signer.key, signer.pq);
     checkpointStore(db).append(`${JSON.stringify(intent)}\n`);
   } catch { /* no intent: the row stands, uncovered until a checkpoint this process writes covers it */ }
 }

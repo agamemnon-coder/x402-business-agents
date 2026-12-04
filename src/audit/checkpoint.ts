@@ -16,9 +16,9 @@
 // - unknown_key / rotated_out_key: a checkpoint signed by a key the chain never introduced, or by one it retired. A
 //                     new key is introduced only by a checkpoint signed with the old one (rotate_to);
 // - untrusted:        no checkpoint is signed by a key the verifier pinned, so the whole file could be anyone's;
-// - downgrade:        an Ed25519-only checkpoint after the chain went hybrid;
-// - pq_not_checked:   a hybrid checkpoint whose ML-DSA-65 half could not be checked here (the library is not installed):
-//                     its Ed25519 half is checked, and the result is never ok.
+// - downgrade:        an Ed25519-only checkpoint or intent after the chain went hybrid;
+// - pq_not_checked:   a hybrid checkpoint or intent whose ML-DSA-65 half could not be checked here (the library is not
+//                     installed): its Ed25519 half is checked, and the result is never ok.
 //
 // Hybrid post-quantum signatures (30 Nov; src/audit/pq.ts, docs/security/post-quantum.md): a checkpoint signed with a
 // signer's ML-DSA-65 key as well carries sig_scheme "ed25519+ml-dsa-65" and its ML-DSA-65 public key inside the body
@@ -26,9 +26,11 @@
 // checkpoint after it must be hybrid under the chain's ML-DSA-65 key (handed on by rotate_to, as the Ed25519 key is).
 // Checkpoints without the marker are Ed25519-only, verify as before, and are counted as such (schemes). A pinned
 // ML-DSA-65 key (trusted) asks for more: a hybrid checkpoint that carries it, signed by a pinned Ed25519 key.
-// A money row's intent stays Ed25519-only by design: it is written for every money row, and ML-DSA-65 is signed once
-// per checkpoint, not per row (the Worker's CPU budget). An intent only bridges the seconds between a row's commit and
-// the checkpoint after it; what a quantum forger could do with one is in docs/security/post-quantum.md.
+// A money row's intent is hybrid too since 4 Dec (it was Ed25519-only before, for the CPU budget; the cost measured per
+// money row is in docs/security/post-quantum.md): signed with both keys under its own FIPS 204 context
+// (purser.checkpoint-intent/v1), and once a chain has a hybrid checkpoint or intent, an Ed25519-only intent after it is
+// a downgrade. So a forger of Ed25519 can no longer make an intent excuse a forged money row after the latest
+// checkpoint. Intents written before are Ed25519-only, verify as before and are counted as such (intentSchemes).
 
 import { createHash, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
@@ -156,24 +158,42 @@ export function signatureValid(cp: Checkpoint): boolean {
  * holder announced, which is told apart from one appended by someone else, who cannot sign one. An intent whose row was
  * never committed (rolled back, or the crash came first) excuses nothing: it names that row's exact hash.
  */
-export interface IntentBody { v: typeof INTENT_SCHEMA; seq: number; row_hash: string; ts: string; key_id: string; public_key: string }
-export interface Intent extends IntentBody { sig: string }
+export interface IntentBody {
+  v: typeof INTENT_SCHEMA; seq: number; row_hash: string; ts: string; key_id: string; public_key: string;
+  /** A hybrid intent (since 4 Dec): Ed25519 and ML-DSA-65 both sign this body (absent: Ed25519 alone, as before). */
+  sig_scheme?: typeof HYBRID_SCHEME;
+  /** A hybrid intent's raw ML-DSA-65 public key, base64url: the chain's, as its checkpoints carry it. */
+  pq_public_key?: string;
+}
+export interface Intent extends IntentBody {
+  sig: string;
+  /** A hybrid intent's ML-DSA-65 signature over the same body (context purser.checkpoint-intent/v1), base64url. */
+  pq_sig?: string;
+}
 
 export const INTENT_SCHEMA = "purser.checkpoint-intent/v1";
 
 export const intentKey = (seq: number, rowHash: string) => `${seq}:${rowHash}`;
 
-export function signIntent(body: IntentBody, key: KeyObject): Intent {
-  return { ...body, sig: edSign(null, Buffer.from(jcs(body as unknown as Json), "utf8"), key).toString("base64url") };
+/** Ed25519 over the intent's canonical JSON; with `pq`, the body names the hybrid scheme and ML-DSA-65 signs it too. */
+export function signIntent(body: IntentBody, key: KeyObject, pq?: PqSigner): Intent {
+  const b: IntentBody = pq ? { ...body, sig_scheme: HYBRID_SCHEME, pq_public_key: pq.publicKey } : body;
+  const msg = jcs(b as unknown as Json);
+  return { ...b, sig: edSign(null, Buffer.from(msg, "utf8"), key).toString("base64url"), ...(pq ? { pq_sig: pqSign("intent", msg, pq) } : {}) };
 }
 
-function intentSignatureValid(i: Intent): boolean {
-  const { sig, ...body } = i;
+/** As signatureFailure, for a money row's intent. */
+export function intentSignatureFailure(i: Intent, skipPq = false): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
+  const { sig, pq_sig: _pq, ...body } = i;
+  const msg = jcs(body as unknown as Json);
   try {
-    return edVerify(null, Buffer.from(jcs(body as unknown as Json), "utf8"), publicKeyObject(i.public_key), Buffer.from(sig, "base64url"));
+    if (!edVerify(null, Buffer.from(msg, "utf8"), publicKeyObject(i.public_key), Buffer.from(sig, "base64url"))) return "Ed25519";
   } catch {
-    return false;
+    return "Ed25519";
   }
+  if (i.sig_scheme !== HYBRID_SCHEME || skipPq) return null;
+  const pq = i.pq_public_key && i.pq_sig ? pqVerify("intent", msg, i.pq_sig, i.pq_public_key) : false;
+  return pq === true ? null : pq === "unavailable" ? "ML-DSA-65 not checked" : "ML-DSA-65";
 }
 
 /** A checkpoint's hybrid fields: all three or none. */
@@ -188,7 +208,7 @@ function hybridFieldsProblem(c: Record<string, unknown>): string | null {
 }
 
 function parseIntent(c: Record<string, unknown>): Intent | string {
-  const extra = Object.keys(c).filter((k) => !["v", "seq", "row_hash", "ts", "key_id", "public_key", "sig"].includes(k));
+  const extra = Object.keys(c).filter((k) => !["v", "seq", "row_hash", "ts", "key_id", "public_key", "sig", "sig_scheme", "pq_public_key", "pq_sig"].includes(k));
   if (extra.length) return `unknown field(s) ${extra.join(", ")}`;
   if (!Number.isInteger(c.seq) || (c.seq as number) < 1) return "seq is not a positive integer";
   if (typeof c.row_hash !== "string" || !HEX64.test(c.row_hash)) return "row_hash is not a SHA-256 hex digest";
@@ -196,7 +216,7 @@ function parseIntent(c: Record<string, unknown>): Intent | string {
   if (typeof c.public_key !== "string" || !B64URL_32.test(c.public_key)) return "public_key is not a raw Ed25519 key";
   if (typeof c.key_id !== "string" || c.key_id !== keyIdOf(c.public_key)) return "key_id does not match public_key";
   if (typeof c.sig !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(c.sig)) return "sig is not an Ed25519 signature";
-  return c as unknown as Intent;
+  return hybridFieldsProblem(c) ?? (c as unknown as Intent);
 }
 
 export const isIntent = (x: Checkpoint | Intent): x is Intent => x.v === INTENT_SCHEMA;
@@ -234,11 +254,13 @@ export function parseCheckpoint(line: string): Checkpoint | Intent | string {
   return c as unknown as Checkpoint;
 }
 
-/** Never a silent pass: hybrid checkpoints whose ML-DSA-65 half was not checked here, as a problem. */
+/** Never a silent pass: hybrid checkpoints and intents whose ML-DSA-65 half was not checked here, as a problem. */
 export function pqNotChecked(st: ChainState): Problem | null {
-  if (!st.pqUnchecked.length) return null;
-  const ns = st.pqUnchecked;
-  return { code: "pq_not_checked", n: ns[0], detail: `the ML-DSA-65 half of ${ns.length} hybrid checkpoint(s) (${ns.length > 3 ? `${ns[0]}..${ns[ns.length - 1]}` : ns.join(", ")}) was NOT checked: ${PQ_LIBRARY} is not installed here; only their Ed25519 half verified. Install it (npm ci) and verify again` };
+  const ns = st.pqUnchecked, is = st.pqUncheckedIntents;
+  if (!ns.length && !is.length) return null;
+  const list = (xs: number[]) => (xs.length > 3 ? `${xs[0]}..${xs[xs.length - 1]}` : xs.join(", "));
+  const what = [ns.length ? `${ns.length} hybrid checkpoint(s) (${list(ns)})` : "", is.length ? `${is.length} hybrid intent(s) (row ${list(is)})` : ""].filter(Boolean).join(" and ");
+  return { code: "pq_not_checked", ...(ns.length ? { n: ns[0] } : { seq: is[0] }), detail: `the ML-DSA-65 half of ${what} was NOT checked: ${PQ_LIBRARY} is not installed here; only their Ed25519 half verified. Install it (npm ci) and verify again` };
 }
 
 /** Where the walk over the checkpoints stands: what the next one must link to and who may sign it. */
@@ -255,21 +277,28 @@ export interface ChainState {
   latest: Checkpoint | null;
   /** Intents before the first checkpoint: valid only if the first checkpoint's key signed them. */
   early: { key: string; intent: string }[];
-  /** The chain's ML-DSA-65 key once a checkpoint was hybrid: every line after must be hybrid under it. */
+  /** The chain's ML-DSA-65 key once a checkpoint or an intent was hybrid: every line after must be hybrid under it. */
   pqActive: string | null;
   /** The first hybrid checkpoint's number. */
   hybridFrom: number | null;
+  /** The row of the first hybrid intent (since 4 Dec). */
+  hybridIntentFrom: number | null;
   /** The good checkpoints by scheme. */
   schemes: Record<SigScheme, number>;
+  /** The good intents by scheme: Ed25519 only (written before 4 Dec) and hybrid. */
+  intentSchemes: Record<SigScheme, number>;
   /** Hybrid checkpoints whose ML-DSA-65 half could not be checked here (the library is not installed). */
   pqUnchecked: number[];
+  /** The rows of hybrid intents whose ML-DSA-65 half could not be checked here. */
+  pqUncheckedIntents: number[];
 }
 
 // prevId is the genesis hash (GENESIS), spelled out: log.ts imports this module (through the checkpointer) before
 // its own constants exist, so nothing from it may be read while this module loads.
 export const EMPTY_CHAIN: ChainState = {
   count: 0, prevId: "0".repeat(64), entries: 0, active: null, retired: [], trustedSeen: false, ids: [], latest: null, early: [],
-  pqActive: null, hybridFrom: null, schemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 }, pqUnchecked: [],
+  pqActive: null, hybridFrom: null, hybridIntentFrom: null, schemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 }, intentSchemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 },
+  pqUnchecked: [], pqUncheckedIntents: [],
 };
 
 /** Pinned keys split by kind: Ed25519 (32 bytes) and ML-DSA-65 (1952). */
@@ -298,7 +327,14 @@ export interface WalkOptions {
 export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted: string[], from: ChainState = EMPTY_CHAIN, o: WalkOptions = {}): Walk {
   const through = o.pqCheckedThrough && o.pqCheckedThrough.n > from.count ? o.pqCheckedThrough : null;
   let skipped = false;
-  const st: ChainState = { ...from, retired: [...from.retired], ids: [...from.ids], early: [...from.early], schemes: { ...from.schemes }, pqUnchecked: [...from.pqUnchecked] };
+  const st: ChainState = {
+    ...from, retired: [...from.retired], ids: [...from.ids], early: [...from.early], schemes: { ...from.schemes }, intentSchemes: { ...from.intentSchemes },
+    pqUnchecked: [...from.pqUnchecked], pqUncheckedIntents: [...from.pqUncheckedIntents],
+  };
+  // Hybrid intents under the anchor whose ML-DSA-65 half was not verified on the way: checked at the end, those that
+  // could still excuse a row (one after the latest checkpoint), never taken on trust.
+  const deferred: Intent[] = [];
+  const hybridSince = () => (st.hybridFrom !== null ? `at checkpoint ${st.hybridFrom}` : `with the intent for row ${st.hybridIntentFrom}`);
   const pins = splitTrusted(trusted);
   const good: Checkpoint[] = [];
   const intents: string[] = [];
@@ -307,7 +343,22 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     const at = st.count + 1;
     if (typeof cp === "string") return stop({ code: "malformed", n: at, detail: `a line after checkpoint ${st.count}: ${cp}` });
     if (isIntent(cp)) {
-      if (!intentSignatureValid(cp)) return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq} does not verify under key ${cp.key_id}: the line was forged or changed` });
+      const hybridIntent = cp.sig_scheme === HYBRID_SCHEME;
+      // ML-DSA-65 is verified at the end for an intent under the anchor (deferred), here for every other.
+      const skipPq = through !== null && st.count < through.n;
+      const failed = intentSignatureFailure(cp, skipPq);
+      if (failed === "Ed25519") return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq} does not verify under key ${cp.key_id}: the line was forged or changed` });
+      if (!hybridIntent && st.pqActive !== null) {
+        return stop({ code: "downgrade", seq: cp.seq, detail: `the intent for row ${cp.seq} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) ${hybridSince()}: an Ed25519-only intent cannot follow it (a forger who can break Ed25519 would write exactly this to excuse a forged money row)` });
+      }
+      if (hybridIntent && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
+        return stop({ code: "unknown_key", seq: cp.seq, detail: `the intent for row ${cp.seq} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
+      }
+      if (failed === "ML-DSA-65") return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq}: its ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
+      if (failed === "ML-DSA-65 not checked") st.pqUncheckedIntents.push(cp.seq);
+      if (hybridIntent && skipPq) deferred.push(cp);
+      if (hybridIntent && st.pqActive === null) { st.pqActive = cp.pq_public_key!; st.hybridIntentFrom ??= cp.seq; }
+      st.intentSchemes[schemeOf(cp)]++;
       if (st.active === null) st.early.push({ key: cp.public_key, intent: intentKey(cp.seq, cp.row_hash) });
       else if (cp.public_key === st.active) intents.push(intentKey(cp.seq, cp.row_hash));
       else return stop(st.retired.includes(cp.public_key)
@@ -328,7 +379,7 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     }
     const hybrid = cp.sig_scheme === HYBRID_SCHEME;
     if (!hybrid && st.pqActive !== null) {
-      return stop({ code: "downgrade", n: cp.n, detail: `checkpoint ${cp.n} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) at checkpoint ${st.hybridFrom}: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this)` });
+      return stop({ code: "downgrade", n: cp.n, detail: `checkpoint ${cp.n} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) ${hybridSince()}: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this)` });
     }
     if (hybrid && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
       return stop({ code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
@@ -357,6 +408,14 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     good.push(cp);
   }
   if (skipped && through && st.count < through.n) return stop({ code: "replay", n: through.n, detail: `the checkpoints end at checkpoint ${st.count}, but checkpoint ${through.n} was signed and kept before: the store was cut back` });
+  // A deferred intent for a row the latest checkpoint covers excuses nothing (only rows after it are looked up); one for
+  // a row after it is verified now. Written by Purser, there is none: a checkpoint follows each intent.
+  for (const i of deferred) {
+    if (i.seq <= st.entries) continue;
+    const failed = intentSignatureFailure(i);
+    if (failed === "ML-DSA-65 not checked") st.pqUncheckedIntents.push(i.seq);
+    else if (failed) return stop({ code: "bad_signature", seq: i.seq, detail: `the intent for row ${i.seq}: its ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(i.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
+  }
   return { state: st, good, intents, problem: null };
 }
 
@@ -458,6 +517,8 @@ export interface VerifyResult {
   schemes: Record<SigScheme, number>;
   /** The first hybrid checkpoint's number, or null when none is. */
   hybridFrom: number | null;
+  /** The good intents by scheme: Ed25519 only (written before 4 Dec) and Ed25519 + ML-DSA-65. */
+  intentSchemes: Record<SigScheme, number>;
 }
 
 /** The whole check, offline: the chain's own hashes, the checkpoint file, and the one against the other. */
@@ -485,6 +546,6 @@ export function verifyCheckpointedLedger(input: VerifyInput): VerifyResult {
   if (unchecked) problems.push(unchecked);
   return {
     ok: problems.length === 0, problems, latest: walk.state.latest, checkpoints: walk.good.length, rows: sorted.length, keys: [...new Set(walk.good.map((c) => c.key_id))],
-    schemes: walk.state.schemes, hybridFrom: walk.state.hybridFrom,
+    schemes: walk.state.schemes, hybridFrom: walk.state.hybridFrom, intentSchemes: walk.state.intentSchemes,
   };
 }

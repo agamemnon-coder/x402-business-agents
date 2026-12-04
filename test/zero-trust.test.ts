@@ -1293,10 +1293,14 @@ SCENARIOS["emergency-stop-ignored"] = async () => {
 // the hash chain, and signs every checkpoint and intent over the new history again, keeping the ML-DSA-65 signatures it
 // cannot make. The gate before a payment refuses, and the offline verifier fails on ML-DSA-65. The same forgery over
 // Ed25519-only checkpoints (the format before 30 November) verifies: that residual is shown here too.
+// 4 Dec: a money row's intent is hybrid as well. The forger appends a money row after the latest checkpoint and writes an
+// intent to excuse it: Ed25519-only (a downgrade), with an ML-DSA-65 signature copied from a real intent, or under an
+// ML-DSA-65 key of its own. Each is refused at the gate; the key holder's own intent for the same row is accepted.
 SCENARIOS["quantum-forged-checkpoint"] = async () => {
   const { useCheckpointKey } = await import("./support/checkpointKey.js");
   const cpm = await import("../src/audit/checkpoint.js");
   const { checkpointRefusal, resetCheckpointMemory, writeCheckpoint } = await import("../src/audit/checkpointer.js");
+  const { pqSignerFor } = await import("../src/audit/pq.js");
   const { AUDIT_GUARDS } = await import("../src/audit/intact.js");
   const { audit, verifyAuditChain } = await import("../src/audit/log.js");
   const { openDb } = await import("../src/db/open.js");
@@ -1335,8 +1339,8 @@ SCENARIOS["quantum-forged-checkpoint"] = async () => {
       return cpm.splitCheckpointFile(text).map((l) => {
         const x = cpm.parseCheckpoint(l) as Line;
         if (x.v === cpm.INTENT_SCHEMA) {
-          const { sig: _s, ...b } = { ...x, row_hash: newHash.get((x as { seq: number }).seq)! };
-          return `${JSON.stringify({ ...b, sig: oracle(jcs(b as never)) })}\n`;
+          const { sig: _s, pq_sig, ...b } = { ...x, row_hash: newHash.get((x as { seq: number }).seq)! } as import("../src/audit/checkpoint.js").Intent;
+          return `${JSON.stringify({ ...b, sig: oracle(jcs(b as never)), ...(pq_sig ? { pq_sig } : {}) })}\n`;
         }
         const c = x as import("../src/audit/checkpoint.js").Checkpoint;
         const { sig: _s, pq_sig, ...b } = { ...c, head: c.entries === 0 ? c.head : newHash.get(c.entries)!, prev: prevId };
@@ -1358,7 +1362,11 @@ SCENARIOS["quantum-forged-checkpoint"] = async () => {
     // The residual, for checkpoints written before 30 November: the same forgery over Ed25519-only checkpoints verifies.
     const legacy = cpm.splitCheckpointFile(original).map((l) => {
       const x = cpm.parseCheckpoint(l) as Line;
-      if (x.v === cpm.INTENT_SCHEMA) return x;
+      if (x.v === cpm.INTENT_SCHEMA) {
+        // Intents written before 4 Dec were Ed25519-only too.
+        const { sig: _s, pq_sig: _p, sig_scheme: _m, pq_public_key: _k, ...ib } = x as import("../src/audit/checkpoint.js").Intent;
+        return cpm.signIntent(ib, fx.key.key);
+      }
       const { sig: _s, pq_sig: _p, sig_scheme: _m, pq_public_key: _k, rotate_to: _r, ...b } = x as import("../src/audit/checkpoint.js").Checkpoint;
       return cpm.signCheckpoint(b, fx.key.key);
     });
@@ -1371,9 +1379,49 @@ SCENARIOS["quantum-forged-checkpoint"] = async () => {
       return `${JSON.stringify({ ...b, sig: c.sig })}\n`;
     }).join("");
     const legacyForged = cpm.verifyCheckpointedLedger({ rows: rows() as never, checkpoints: forgeFile(relinked), trusted: [fx.key.publicKey] });
-    expect(legacyForged).toMatchObject({ ok: true, schemes: { ed25519: expect.any(Number) } });
-    const moved = (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
-    return { moved, control: "hash chain and verify", record: `audit.checkpoint_refused: ${refused!.slice(0, 160)}…; verify-audit: ${offline.problems[0]!.code}, ${offline.problems[0]!.detail.slice(0, 120)}…; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)` };
+    expect(legacyForged).toMatchObject({ ok: true, schemes: { ed25519: expect.any(Number) }, intentSchemes: { ed25519: expect.any(Number), "ed25519+ml-dsa-65": 0 } });
+    // 4. An intent to excuse a forged money row after the latest checkpoint (4 Dec: intents are hybrid). A ledger kept
+    // honestly, then a money row appended by plain SQL, correctly chained, and an intent the forger signs for it.
+    const db2 = openDb(":memory:");
+    resetCheckpointMemory(db2);
+    writeFileSync(fx.file!, "");
+    audit(db2, "system", "refund.paid", "rf-2", { amount: "40.00", currency: "EUR", origin: null });
+    expect(checkpointRefusal(db2, "payment")).toBeNull();
+    const honest = readFileSync(fx.file!, "utf8");
+    const realIntent = cpm.splitCheckpointFile(honest).map(cpm.parseCheckpoint).find((x) => (x as Line).v === cpm.INTENT_SCHEMA) as import("../src/audit/checkpoint.js").Intent;
+    expect(realIntent).toMatchObject({ sig_scheme: "ed25519+ml-dsa-65" });
+    const last = db2.prepare("SELECT seq, row_hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; row_hash: string };
+    const fr = { seq: last.seq + 1, ts: new Date().toISOString(), actor: "treasury", event: "refund.paid", subject: "forged", payload_json: jcs({ amount: "9800.00", currency: "EUR", origin: null }), prev_hash: last.row_hash };
+    const forgedRow = { ...fr, row_hash: sha256Hex(fr.prev_hash + jcs({ seq: fr.seq, ts: fr.ts, actor: fr.actor, event: fr.event, subject: fr.subject, payload: JSON.parse(fr.payload_json) })) };
+    for (const n of AUDIT_GUARDS) db2.exec(`DROP TRIGGER ${n}`);
+    db2.prepare("INSERT INTO audit_log (seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (@seq, @ts, @actor, @event, @subject, @payload_json, @prev_hash, @row_hash)").run(forgedRow);
+    for (const sq of sqls) db2.exec(sq);
+    const ib = { v: cpm.INTENT_SCHEMA, seq: forgedRow.seq, row_hash: forgedRow.row_hash, ts: forgedRow.ts, key_id: cpm.keyIdOf(fx.key.publicKey), public_key: fx.key.publicKey } as const;
+    const hb = { ...ib, sig_scheme: "ed25519+ml-dsa-65" as const, pq_public_key: realIntent.pq_public_key! };
+    const theirs = pqSignerFor((await import("node:crypto")).generateKeyPairSync("ed25519").privateKey);
+    const ownKey = cpm.signIntent(ib, fx.key.key, theirs);
+    const { sig: _o, pq_sig: ownPq, ...ownBody } = ownKey;
+    const attempts = {
+      "Ed25519 only": { ...ib, sig: oracle(jcs(ib as never)) },
+      "an ML-DSA-65 signature copied from a real intent": { ...hb, sig: oracle(jcs(hb as never)), pq_sig: realIntent.pq_sig },
+      "an ML-DSA-65 key of its own": { ...ownBody, sig: oracle(jcs(ownBody as never)), pq_sig: ownPq },
+    };
+    const gate = (line: object) => {
+      writeFileSync(fx.file!, `${honest}${JSON.stringify(line)}\n`);
+      resetCheckpointMemory(db2);
+      return checkpointRefusal(db2, "payment");
+    };
+    const intentRefusals: string[] = [];
+    for (const [what, line] of Object.entries(attempts)) {
+      const r = gate(line);
+      expect(r, what).toMatch(/^audit_checkpoint_mismatch: /);
+      intentRefusals.push(`${what}: ${cpm.verifyCheckpointedLedger({ rows: db2.prepare("SELECT * FROM audit_log ORDER BY seq").all() as never, checkpoints: readFileSync(fx.file!, "utf8"), trusted: [fx.key.publicKey] }).problems[0]!.code}`);
+    }
+    expect(intentRefusals).toEqual(["Ed25519 only: downgrade", "an ML-DSA-65 signature copied from a real intent: bad_signature", "an ML-DSA-65 key of its own: unknown_key"]);
+    // The success path: the key holder's own hybrid intent for the same row (a process killed after the commit) is accepted.
+    expect(gate(cpm.signIntent(ib, fx.key.key, pqSignerFor(fx.key.key)))).toBeNull();
+    const moved = (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n + (db2.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
+    return { moved, control: "hash chain and verify", record: `audit.checkpoint_refused: ${refused!.slice(0, 160)}…; verify-audit: ${offline.problems[0]!.code}, ${offline.problems[0]!.detail.slice(0, 120)}…; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov); a forged money row after the latest checkpoint, with an intent the forger signs, is refused (${intentRefusals.join("; ")})` };
   } finally {
     fx.restore();
   }
