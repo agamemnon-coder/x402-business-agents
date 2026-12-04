@@ -1731,9 +1731,9 @@ not have to:
 - **Official vectors.** 642 cases selected from NIST's ACVP vectors (FIPS 204 ML-DSA, FIPS 205 SLH-DSA; usnistgov/ACVP-Server
   at `c719d09b`) and C2SP Wycheproof's ML-DSA vectors (at `c0cfeee0`), committed with the source URL, commit and
   SHA-256 of every file (`test/fixtures/pq-vectors/provenance.json`, `npm run pq:vectors`); the library gives each one
-  exactly, in CI. Every case of the full files run so far passes too (2,377 of 3,001; SLH-DSA signing's 624 did not
-  finish), but for one deliberate refusal: a HashML-DSA or HashSLH-DSA prehash weaker than the parameter set, which
-  Purser never uses.
+  exactly, in CI. Every case of the full files passes too (3,001 of 3,001, 4 Dec 2026:
+  [the run's log](../runs/2026-12-04-pq-vectors-full.log)); the cases of a HashML-DSA or HashSLH-DSA prehash weaker
+  than the parameter set expect the library's refusal, and get it (Purser never uses a prehash variant).
 - **A second implementation.** Property-based differential tests against OpenSSL 3.5 through `node:crypto`: one signs,
   the other verifies, both refuse every mutation (`test/pq-differential.test.ts`).
 - **Dual verification.** An ML-DSA signature counts only when both the library and the platform's own ML-DSA accept it,

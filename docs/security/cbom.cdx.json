@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2863387d-977b-59a5-9129-8502c654cfae",
+  "serialNumber": "urn:uuid:a5a5541a-96cf-5129-864a-39c8abaa037b",
   "version": 1,
   "metadata": {
     "component": {
@@ -382,6 +382,9 @@
           },
           {
             "location": "src/passkey/pqKeyHost.ts"
+          },
+          {
+            "location": "src/passkey/pqLegGuard.ts"
           },
           {
             "location": "src/passkey/pqLegPage.ts"
@@ -1215,7 +1218,7 @@
             "location": "src/audit/pq.ts"
           },
           {
-            "location": "src/crypto/pqChannelAuth.ts"
+            "location": "src/crypto/pqChannelRequest.ts"
           },
           {
             "location": "src/crypto/pqenc/hpke.ts"
@@ -1518,6 +1521,9 @@
             "location": "src/crypto/pqChannelAuth.ts"
           },
           {
+            "location": "src/crypto/pqChannelRequest.ts"
+          },
+          {
             "location": "src/crypto/rotation/event.ts"
           },
           {
@@ -1709,6 +1715,12 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/bankkey/release.ts"
+          },
+          {
+            "location": "src/cli/bankKey.ts"
+          },
+          {
             "location": "src/codeTransparency/verify.ts"
           },
           {
@@ -1719,6 +1731,9 @@
           },
           {
             "location": "src/crypto/pqChannelAuth.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelRequest.ts"
           },
           {
             "location": "src/crypto/pqVerify.ts"
@@ -1752,6 +1767,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "notary/src/bankKey.ts"
           },
           {
             "location": "notary/src/cosign.ts"
@@ -3453,6 +3471,9 @@
           },
           {
             "location": "src/chaos/standInAirwallex.ts"
+          },
+          {
+            "location": "src/cli/bankKey.ts"
           },
           {
             "location": "src/cli/judgeTry.ts"
