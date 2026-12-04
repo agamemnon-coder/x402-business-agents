@@ -516,13 +516,13 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Routing
-  // Dispatch tables with no prototype: a name from the location hash can only be one of these keys, never
-  // "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = Object.assign(Object.create(null), { security: viewSecurity, approvals: viewApprovals, cloud: viewCloud, ask: viewAsk, agents: viewAgents, releases: viewReleases, kb: viewKb, socials: viewSocials, settings: viewSettings, welcome: viewWelcome, migrate: viewMigrate, audit: viewAudit });
+  // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
+  // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
+  var VIEWS = new Map([["security", viewSecurity], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
   var TITLES = Object.assign(Object.create(null), { security: "Security Center", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
-  function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && own.call(views, name) && own.call(actions, "open." + name) ? name : null; }
+  function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }
   function route() {
     var hsh = (location.hash || "#security").slice(1).split("/");
     var asked = appOf(hsh[0], VIEWS, ACTIONS);
@@ -531,7 +531,7 @@
     document.getElementById("app-title").textContent = TITLES[APP];
     document.title = TITLES[APP] + " · Purser OS";
     rail();
-    var view = Object.prototype.hasOwnProperty.call(VIEWS, APP) ? VIEWS[APP] : viewSecurity;
+    var view = VIEWS.get(APP) || viewSecurity;
     view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
   }
   api("/api/actions").then(function (r) {

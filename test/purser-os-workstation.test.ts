@@ -572,7 +572,7 @@ describe("no dead zones: every button, palette entry and app is a working action
     expect(desk).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   });
   it("every app has a view and a window, every call a handler in both backends, every task an executor", () => {
-    for (const a of APPS) { expect(desk).toMatch(new RegExp(`\\b${a}: view`)); expect(readFileSync(join(WS, "rootfs/usr/libexec/purser/purser-app"), "utf8")).toMatch(new RegExp(`\\b${a}: "`)); }
+    for (const a of APPS) { expect(desk).toMatch(new RegExp(`\\["${a}", view`)); expect(readFileSync(join(WS, "rootfs/usr/libexec/purser/purser-app"), "utf8")).toMatch(new RegExp(`\\b${a}: "`)); }
     const sample = sampleBackend(NOW), live = liveBackend();
     expect(Object.keys(sample.calls).sort()).toEqual([...CALL_IDS].sort());
     expect(Object.keys(live.calls).sort()).toEqual([...CALL_IDS].sort());
@@ -598,7 +598,7 @@ describe("no dead zones: every button, palette entry and app is a working action
       } catch (e) { reject(e); }
     });
     it("an unknown, inherited or prototype name calls nothing of its own: the Security Center is shown and a warning names it", async () => {
-      expect(desk).toMatch(/var VIEWS = Object\.assign\(Object\.create\(null\)/);
+      expect(desk).toMatch(/var VIEWS = new Map\(\[/);
       expect(desk).toMatch(/var ACTIONS = Object\.create\(null\)/);
       for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf", "nope", "open.approvals"]) {
         const r = await open(`#${name}/x`);
