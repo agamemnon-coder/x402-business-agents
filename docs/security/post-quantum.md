@@ -37,6 +37,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
+| Hybrid post-quantum approval (the default for a passkey with PRF) | The passkey's ES256 **and** ML-DSA-87 (FIPS 204, category 5) over the same terms, the ML-DSA key a software key wrapped under the passkey's PRF output | **Post-quantum hybrid** for every key whose passkey gives a PRF output, since 4 Dec 2026; one without stays "classical (no post-quantum leg)", labelled; a new company requires hybrid approvals ([below](#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
 Every cryptographic asset the code uses, where, and its quantum status: the
@@ -384,6 +385,195 @@ verify-approval`) stays ES256 on Node's own crypto, so an approval made with an 
 (`src/dossier/dossier.ts` makes them for P-256 keys only; `npm run verify` and the proof bundle check it); an ML-DSA
 key cannot be an on-chain account owner (the contract verifies P-256); and composite (hybrid) COSE algorithms are still
 drafts (draft-prabel-jose-pq-composite-sigs).
+
+### Hybrid post-quantum approval (passkey + ML-DSA-87), today
+
+The passkey itself stays classical: platform passkeys (iCloud Keychain with Face ID, Google Password Manager, Windows
+Hello) make their keys inside the authenticator and offer ES256, EdDSA or RS256, so nothing a website does makes Face ID
+sign with ML-DSA. What Purser builds today is a **second, post-quantum key that only the passkey unlocks**: an
+ML-DSA-87 key (FIPS 204, the highest category; ML-DSA-65 is accepted too) made in the browser, whose 32-byte seed is
+wrapped under a key that only this passkey's **PRF output** gives (the WebAuthn PRF extension, W3C WebAuthn Level 3 section 10.1.4 [1]). Its accurate name, in the console
+and the records: **hybrid post-quantum approval (passkey + ML-DSA-87)**. A key without it is labelled **classical
+(no post-quantum leg)**.
+
+**Hybrid is the default** (the owner's decision, 4 December 2026). Every new approval key asks for PRF when it is
+created; when the passkey reports it, the console sets up the ML-DSA-87 key at once (one more Face ID, right after). A
+classical-only key is made only when the passkey gives no PRF output: it is labelled "classical (no post-quantum leg)",
+and the next time that key is used in a ceremony that does give a PRF output, the console offers the upgrade.
+
+**"Require hybrid approvals", per company.** On for a new company (its first approval key enrolled from now on), off
+for an existing company until every one of its approval keys is hybrid, when it turns on by itself (audited, told to
+every owner). It is in force from the day the company has its first post-quantum key, so a new company whose devices
+give no PRF output still approves with its classical keys (labelled) instead of being locked out. In force, an approval
+by a classical key is refused at intake and does not run at the execution guard; a post-quantum key cannot be removed
+(it would leave its passkey unable to approve); and it is turned off only by a change both legs of a hybrid key sign,
+over on or off, the policy's next version and the company (`POST /v1/engine/passkey/pq/policy`; the runner's
+`pq_key` inbox, op `policy`), so neither a forged classical signature nor a replayed old change turns it off
+(`src/passkey/pqLegs.ts`, `src/passkey/pqApproval.ts` setRequireHybrid).
+
+**Why ML-DSA-87.** Measured on 4 December 2026 with `@noble/post-quantum` 0.7.1 on Node 22, one 2.1 GHz Xeon core (the
+average of 50 runs after warm-up, the approval message and context as signed):
+
+| | Public key | Signature | Key generation | Sign | Verify |
+| --- | --- | --- | --- | --- | --- |
+| ML-DSA-65 (category 3) | 1952 B | 3309 B | 4.9 ms | 20.9 ms | 4.7 ms |
+| ML-DSA-87 (category 5) | 2592 B | 4627 B | 7.1 ms | 23.7 ms | 7.6 ms |
+
+The highest category costs about 3 ms more to sign in the worker, 3 ms more to verify in the engine and the guard, and
+1318 bytes more per approval: within every limit (the relay's 16 KB submission, the approve route's 64 KB; the /try pay
+route, which carries the terms, the credential and the leg, went from 8 KB to 16 KB for it). So a new key is ML-DSA-87;
+an ML-DSA-65 key (COSE alg -49) is still accepted and verified the same way. These are server timings; a phone's browser
+signs more slowly, and was not measured here.
+
+**It is never weaker than the passkey alone.** The passkey's signature over SHA-256("purser/approve/v1" ‖ terms_sha256)
+is still required and checked exactly as before, at intake and again by the execution guard (money-path invariants 1
+and 2 unchanged). The ML-DSA leg is added beside it, never instead of it. Once a passkey has a post-quantum key:
+
+- an approval needs **both legs over the same terms_sha256**: ES256 alone is refused (no downgrade), ML-DSA alone is
+  refused (the passkey signature still has to verify), a leg over other terms (0.61 against 0.60), a leg replayed from
+  other terms and a leg by another key are refused (`src/passkey/pqLegs.ts` approvalLeg, in `src/passkey/process.ts`);
+- the execution guard re-verifies the stored leg before any transfer, with the key that was enrolled for that passkey
+  when it signed; a missing, changed or moved leg refuses the payment (`storedLegRefusal`, in
+  `src/policy/signedApproval.ts`), and `npm run verify` checks the same;
+- the key is **bound to exactly this passkey**: at enrolment the passkey signs a binding of SHA-256 of the ML-DSA public
+  key, the credential id and the company's id, and the ML-DSA key signs the same binding (proof of possession). A stolen
+  ML-DSA key cannot be paired with another credential or another company;
+- **removing** the key needs a request both legs signed (over the key id, the credential and the company): a forged
+  classical signature alone cannot strip the leg. A key id is never enrolled twice, so an old enrolment replayed brings
+  nothing back.
+
+An attacker therefore has to defeat **both**: the passkey (the person's Face ID on their device, or a quantum computer
+against ES256) **and** the ML-DSA key, which exists unwrapped only on the person's device, in the browser, during a
+signature (malware on that device at that moment). Against a quantum adversary who forges ES256 it holds while ML-DSA
+holds; against everything else it is at least the passkey it was before.
+
+**The bytes** (`src/passkey/pqShared.ts`, shared by the page and the server; every variable field length-prefixed):
+
+| What | How |
+| --- | --- |
+| PRF input | `eval.first` = SHA-256("purser/pq-approval-key/v1"); the browser hashes it again as SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input) [1] |
+| Wrapping key | HKDF-SHA-256 of the 32-byte PRF output, info "purser/pq-approval-key/wrap/v1", into a non-extractable WebCrypto AES-256-GCM key |
+| Wrapped seed | AES-256-GCM, random 96-bit IV, additional data = credential id ‖ company id ‖ version 1 (48 bytes stored) |
+| Approval leg | ML-DSA-87 (or -65) over "purser/approve-pq/v1" ‖ the 32 bytes of terms_sha256, ML-DSA context "purser/approve-pq/v1" |
+| Enrolment | binding = SHA-256("purser/pq-enrol/v1", SHA-256(public key), credential id, company id, version, alg); the passkey signs SHA-256("purser/approve/v1" ‖ binding) (as an endorsement does), ML-DSA-65 signs "purser/pq-enrol/v1" ‖ binding |
+| Removal | binding = SHA-256("purser/pq-remove/v1", key id, credential id, company id); both legs as for enrolment |
+
+**One Face ID per approval.** The same `navigator.credentials.get()` ceremony signs the unchanged challenge and returns
+the PRF output. Enrolment is one more ceremony (made right after the passkey is created when it reports `prf.enabled`,
+or offered after the first ceremony of a classical key that gave a PRF output, and in Settings under "Your approval
+keys"). Purser does not use a PRF output from `create()`: the enrolment's passkey signature must cover the ML-DSA public
+key, which the enrolment window's `create()` challenge cannot carry, so enrolment is a `get()` ceremony either way. That
+also means it works where an authenticator gives PRF output only at assertion: the specification says "not all
+authenticators support evaluating the PRFs during credential creation" [1], and for security keys evaluation at
+creation is CTAP 2.2's separate `hmac-secret-mc` extension [2].
+
+**Where the key lives.** Never on the server: the engine stores the public key, the wrapped seed, the IV and both
+enrolment signatures (`pq_approval_keys`), and each approval's leg (`pq_approval_signatures`); it never receives the
+seed or the PRF output and cannot unwrap. A credential that still carries the PRF output (`toJSON()` includes it [1]) is
+refused at every door and nothing of it is stored. In the browser the key is handled only in a **dedicated module Web
+Worker** served from Purser Cloud's own origin (`/assets/pq-approval-worker.mjs`, `src/passkey/pqWorker.ts` bundled by
+`npm run pq:worker` with `@noble/post-quantum` and nothing else; no CDN). It has no DOM and runs under a CSP of its own
+that allows no network, no further script and no eval; the console's CSP is unchanged (`script-src 'nonce-…' 'self'`,
+`worker-src 'self'`, no `'unsafe-eval'`). The page hands the PRF output to the worker as a transferred buffer (the page's
+copy is detached) and overwrites the browser's own copy; the worker unwraps the seed, signs, and overwrites the seed,
+the secret key and the PRF output with zeros; a new key's seed is made in the worker and never leaves it unwrapped;
+nothing unwrapped is ever stored.
+
+**Synced passkeys.** WebAuthn associates the PRF with the credential "for the lifetime of the credential" [1], so a
+passkey synced to another device should give the same output there, and with the wrapped seed kept by the server every
+device of that passkey can approve. Whether a given provider syncs it so is the provider's; a device whose passkey gives
+no PRF output cannot unlock the key, says so, and sends nothing.
+
+**Residual risks, honestly.**
+
+- **This is a software ML-DSA key unlocked by the passkey's PRF and Face ID, not a key in the Secure Enclave, a TPM or a
+  security key.** While it signs, the seed and the secret key are in the browser's memory.
+- **A compromised page or dependency (XSS, a supply-chain change of what Purser serves)** runs in the console's origin.
+  It could start the worker itself or ask for a ceremony; the person would still see a Face ID prompt, but in that
+  moment it could obtain the PRF output and so the seed. The mitigations are the strict CSP (nonce scripts, own origin,
+  no eval), the separate worker with no network, the module loaded only when needed, zeroization, and the shortest life
+  in memory; they reduce, they do not remove, this risk. Even then the attacker still needs the passkey signature for
+  every approval (the hybrid is never weaker than the passkey).
+- **JavaScript cannot promise erasure**: the library's internal buffers and any copies the engine made are not zeroed;
+  the derived AES key is a non-extractable CryptoKey that is dropped, not wiped.
+- **Before "require hybrid approvals" is in force** (an existing company with a classical key left, or a new company
+  with no hybrid key yet), the leg is required per passkey: another person's classical key still approves, labelled.
+  Once it is in force, a classical key approves nothing; a new classical approval key can still be enrolled (through the
+  existing endorsement or a second owner, an endorsement being a passkey signature only), but it approves nothing until
+  it is upgraded.
+- **Whoever can write the database** can delete a key row and its legs (a downgrade to the classical check), as they
+  can change other policy rows (`docs/security.md`, accepted risks); the post-quantum key rows are not sealed with the
+  enrolment seal.
+- **Out of this change:** the runner's phone page and the relay route for enrolment (the runner accepts `pq_key`
+  submissions from its inbox and checks every approval's leg; the relay forwards an approval's `pq` field as it is, but
+  has no enrolment route yet); `/try`'s own pages, which stay classical; the second key of high-risk payments (a security
+  key) carries no ML-DSA leg; the offline receipt (`npm run verify-approval`) does not show the leg (`npm run verify` and
+  the proof bundle do).
+
+**Platform support** (feature-detected every time; a ceremony without PRF output never breaks an approval of a classical
+key). From the primary sources opened on 4 December 2026:
+
+- **Safari / iCloud Keychain:** "WebKit for Safari 18.0 adds support for the WebAuthn prf extension", Safari 18.0 on
+  iOS 18, iPadOS 18, macOS Sequoia, Sonoma and Ventura and visionOS 2 [3]. The post does not say whether output is
+  given at creation, or anything about iCloud Keychain specifically: Purser does not rely on either.
+- **Chrome:** the PRF extension shipped in Chrome (Intent to Ship, 28 April 2023), with the caveats it states: "Not every
+  security key supports the underlying hmac_secret functionality", Windows "depends on having a recent version of
+  Windows", and "some passkey providers on Android 14 may not support it" [4]. Google Password Manager's support is not
+  stated there; it is detected, not assumed.
+- **Windows Hello:** the Windows WebAuthn API has PRF fields, including evaluation at creation (`bEnablePrf`,
+  `pPRFGlobalEval`, and `bPrfEnabled` / `pHmacSecret` in the answer) [5]. Whether the Windows Hello authenticator itself
+  returns PRF output depends on the Windows build; Microsoft's notes for KB5077181 (February 2026), which third parties
+  name as the update that added it, say nothing about it [6]. Treated as unknown until detected.
+- **Security keys:** CTAP2 `hmac-secret` (two secrets per credential, one with and one without user verification; the
+  PRF extension uses the user-verified one [1][2]); output at creation only with CTAP 2.2 `hmac-secret-mc` [2]. Yubico
+  documents PRF as the browser name of `hmac-secret`, evaluated "during an authentication ceremony" [7].
+
+**What runs where.** The server needs SHA-256 and ML-DSA-87 / ML-DSA-65 verification only: `node:crypto` (supported in Workers
+under `nodejs_compat` [9]) and `@noble/post-quantum` 0.7.1, loaded lazily as before (a Worker loads it at open for a
+company with any ML-DSA key, now including a hybrid approval key). The browser needs WebCrypto HKDF, AES-GCM and
+`getRandomValues` (Cloudflare documents the same algorithms for Workers [8]; Node 22's global WebCrypto runs the same
+browser code in the tests) and ML-DSA from the bundled worker. WebCrypto ML-DSA is not needed (Workers have it only
+behind the `webcrypto_modern_algorithms` flag [8]).
+
+**The record.** Each approval's audit row names the key (`passkey.pq_key_id`, `pq_alg: "ML-DSA-87"`); `pq_key.enrolled`,
+`pq_key.removed`, `pq_policy.require_hybrid_on` and `pq_policy.require_hybrid_off` are audit events; every owner is
+told of each. A /try proof bundle carries the leg (`pq`: scheme,
+alg -50 or -49, key id, public key, signature) and `/verify` and `npm run verify-bundle` check it as "post-quantum leg"
+(WebCrypto ML-DSA with the context where a browser has it, `@noble/post-quantum` on the command line; where neither is
+there the check fails and says so). `npm run verify` re-checks every key's enrolment and removal (both legs) and every
+approval's leg.
+
+**Tests** (`test/passkey-pq-hybrid.test.ts`, offline, the browser's own worker code with a PRF authenticator in
+`test/support/prfAuthenticator.ts`): enrol with PRF (ML-DSA-87 by default); approve hybrid (runner and Purser Cloud, pay and proof bundle);
+ES256 alone and ML-DSA alone refused; a leg over 0.61 when the terms are 0.60, a leg by another key and a leg replayed
+from other terms refused; a key bound to another passkey or company refused; a wrong PRF output does not unwrap
+(AES-GCM) and no approval is sent; a removal without both legs refused; a passkey without PRF still approves classically
+and is labelled; a tampered, deleted or moved stored leg stops the transfer at the guard; "require hybrid approvals" on by default
+for a new company and refusing a classical key's approval (intake and guard) once a key is hybrid, off for an existing
+company until every key is hybrid, and turned off only with both legs at the next version (a classical signature, another
+key's leg and a replay refused); the console's default path, fallback label and upgrade prompt; a credential carrying the PRF
+output refused; the worker served from this origin under its own CSP, and the committed bundle is what the build makes.
+
+**What a real deployment needs.** Measure PRF on each platform the company uses (iPhone and Mac with iCloud Keychain,
+Chrome with Google Password Manager on Android and desktop, Windows Hello on the company's Windows build, the security
+key model) and record which give output at `get()`; a security review of the worker bundle and the console's script
+supply chain (Subresource Integrity is not available for a worker; the bundle's SHA-256 is in `cloud/src/pqWorker.gen.ts`);
+the runner's phone page and relay route for enrolment; a decision on refusing the enrolment of new classical keys while "require hybrid approvals" is in force
+(today they enrol, labelled, and approve nothing until upgraded); and, when platforms ship ML-DSA passkeys (above), moving from this software
+key to the authenticator's own.
+
+Sources (opened 4 December 2026): [1] W3C, Web Authentication Level 3, Recommendation 25 August 2026, section 10.1.4,
+https://www.w3.org/TR/webauthn-3/#prf-extension · [2] FIDO Alliance, Client to Authenticator Protocol 2.2, Proposed
+Standard 14 July 2025, sections 12.7 and 12.8,
+https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html ·
+[3] WebKit, "WebKit Features in Safari 18.0", 16 September 2024, https://webkit.org/blog/15865/webkit-features-in-safari-18-0/ ·
+[4] Chromium blink-dev, "Intent to Ship: WebAuthn PRF extension", 28 April 2023,
+https://groups.google.com/a/chromium.org/g/blink-dev/c/iTNOgLwD2bI · [5] Microsoft, `webauthn.h` (WebAuthn API version
+9), https://github.com/microsoft/webauthn/blob/master/webauthn.h · [6] Microsoft, "February 10, 2026—KB5077181",
+https://support.microsoft.com/en-us/kb/5077181 · [7] Yubico, "PRF Extension",
+https://developers.yubico.com/WebAuthn/Concepts/PRF_Extension/ · [8] Cloudflare Workers, Web Crypto,
+https://developers.cloudflare.com/workers/runtime-apis/web-crypto/ · [9] Cloudflare Workers, Node.js crypto,
+https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/
 
 ## Harvest now, decrypt later
 

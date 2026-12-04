@@ -26,6 +26,7 @@ import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { approvalRule, assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
+import { storedLegRefusal } from "../passkey/pqLegs.js";
 import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
@@ -94,6 +95,10 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
       else {
         const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at));
         why = v.ok ? null : v.reason;
+        // Hybrid post-quantum approval (4 Dec): a passkey that had an ML-DSA-65 approval key when it signed counts only
+        // with that key's leg over these exact terms, verified here too (src/passkey/pqLegs.ts). Never instead of the
+        // passkey's own signature, which was just checked.
+        if (why === null && table === "passkey_assertions") why = storedLegRefusal(db, s, signed, live);
       }
     }
     // Whose key, as four eyes reads a name (src/lib/personName.ts): a person's added key in Purser Cloud is labelled on

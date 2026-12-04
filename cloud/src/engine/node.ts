@@ -149,6 +149,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person) => (await host()).forgetPasskey(person),
       revokeKey: async (a) => (await host()).revokeKey(a),
+      pqKeys: async (person) => (await host()).pqKeys(person),
+      pqKey: async (a) => (await host()).pqKey(a),
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),
       clearHold: async (id) => (await host()).clearHold(id),
@@ -164,9 +166,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const note = t ? fxNote(t.terms) : null;
         return t && note ? { ...t, fx_quote: note } : t;
       },
-      paySigned: async (id, sent, credential) => {
+      paySigned: async (id, sent, credential, pq) => {
         const h0 = await host();
-        const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential));
+        const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential, pq));
         if (!env.livePayout || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
         const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
         const t = h.terms(id);

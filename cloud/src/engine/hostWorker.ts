@@ -130,6 +130,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareDb(db, SCHEMA, LEDGER);
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
+  // A hybrid passkey's ML-DSA-65 approval key (src/passkey/pqLegs.ts) counts here too (hasMlDsaKey asks both).
   if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
@@ -244,6 +245,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person) => host.forgetPasskey(person),
     revokeKey: async (a) => host.revokeKey(a),
+    pqKeys: async (person) => host.pqKeys(person),
+    pqKey: async (a) => host.pqKey(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
     clearHold: async (id) => host.clearHold(id),
@@ -260,8 +263,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     // Step 2 (./livePayout.ts): a paid test payment, once its signature was verified, also asked of the Airwallex sandbox
     // as one transfer (test money), under the switch awx_payout; the note on it comes with the answer.
-    paySigned: async (id, sent, credential) => {
-      const out = await kept(acts.runAt(id, () => host.paySigned(id, sent, credential)));
+    paySigned: async (id, sent, credential, pq) => {
+      const out = await kept(acts.runAt(id, () => host.paySigned(id, sent, credential, pq)));
       if (!payoutFor || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
       const t = host.terms(id);
       if (!t) return out;

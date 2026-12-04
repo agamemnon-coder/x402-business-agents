@@ -103,15 +103,16 @@ export function simulatePasskeyMlDsaMissing(missing: boolean): void {
 }
 
 /**
- * Whether `signature` is `key`'s ML-DSA signature over `data` (pure ML-DSA, empty context). Synchronous, so the
- * execution guard can call it. Throws only when the library is not loaded; a malformed signature is false.
+ * Whether `signature` is `key`'s ML-DSA signature over `data` (pure ML-DSA; the empty context, as a passkey's is, unless
+ * `context` names one: the hybrid approval key's, src/passkey/pqShared.ts). Synchronous, so the execution guard can call
+ * it. Throws only when the library is not loaded; a malformed signature is false.
  */
-export function mlDsaVerifies(key: MlDsaKey, data: Uint8Array, signature: Uint8Array): boolean {
+export function mlDsaVerifies(key: MlDsaKey, data: Uint8Array, signature: Uint8Array, context?: Uint8Array): boolean {
   const l = ml();
   if (!l) throw new Error(`${key.params.name} cannot be checked here: @noble/post-quantum is not installed or not loaded`);
   if (signature.length !== key.params.signature) return false;
   try {
-    return l[key.params.lib].verify(signature, data, key.pub) === true;
+    return l[key.params.lib].verify(signature, data, key.pub, context ? { context } : undefined) === true;
   } catch {
     return false;
   }

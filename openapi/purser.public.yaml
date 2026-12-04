@@ -3892,6 +3892,203 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq":
+    get:
+      operationId: getPostQuantumApprovalKeys
+      tags:
+        - Engine (payments)
+      summary: "Hybrid post-quantum approval (passkey + ML-DSA-87; a session only): the signed-in person's approval keys' post-quantum keys as the page needs them to unwrap one with the passkey's PRF output: { company_id, policy (the company's require hybrid approvals: on, armed, enforced, how, since, version), keys: [{ key_id, credential_id, company_id, version, alg (-50 ML-DSA-87, or -49 ML-DSA-65), wrapped_seed, iv, enrolled_at }] }. The seed is wrapped with AES-256-GCM under a key only the passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap. A key with none is classical."
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: enrolPostQuantumApprovalKey
+      tags:
+        - Engine (payments)
+      summary: "Enrol a post-quantum approval key for one of the signed-in person's own approval keys (a session only): { credential, version 1, alg (-50 ML-DSA-87, the default, or -49 ML-DSA-65), key_id, public_key, wrapped_seed, iv, pop_signature }. The credential is that passkey's assertion over SHA-256(\"purser/approve/v1\" + binding), binding = SHA-256 of the ML-DSA public key's SHA-256, the credential id, the company id and the alg (src/passkey/pqShared.ts), and pop_signature the ML-DSA signature over the same binding: both legs, so the key is bound to exactly this passkey. A credential carrying the PRF output is refused. From then on that passkey approves only with both legs over the same terms. Answers { key_id, credential_id, kind: hybrid }; 409 with the reason when refused."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                version:
+                  type: number
+                  const: 1
+                alg:
+                  anyOf:
+                    - type: number
+                      const: -50
+                    - type: number
+                      const: -49
+                key_id:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                public_key:
+                  type: string
+                  maxLength: 3456
+                  pattern: "^[A-Za-z0-9_-]+$"
+                wrapped_seed:
+                  type: string
+                  maxLength: 64
+                  pattern: "^[A-Za-z0-9_-]+$"
+                iv:
+                  type: string
+                  maxLength: 16
+                  pattern: "^[A-Za-z0-9_-]+$"
+                pop_signature:
+                  type: string
+                  maxLength: 6170
+                  pattern: "^[A-Za-z0-9_-]+$"
+              required:
+                - credential
+                - version
+                - alg
+                - key_id
+                - public_key
+                - wrapped_seed
+                - iv
+                - pop_signature
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/remove":
+    post:
+      operationId: removePostQuantumApprovalKey
+      tags:
+        - Engine (payments)
+      summary: "Remove the post-quantum approval key of one of the signed-in person's own approval keys (a session only): { key_id, credential, signature }, both legs over the removal binding (SHA-256 of the key id, the credential id and the company id): the passkey's assertion and the key's own ML-DSA signature. Refused while the company requires hybrid approvals (turn that off first). A classical signature alone never removes it. The passkey is classical again; what the key co-signed that has not begun does not run. Answers { removed, credential_id, kind: classical }; 409 with the reason when refused."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                key_id:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                signature:
+                  type: string
+                  maxLength: 6170
+                  pattern: "^[A-Za-z0-9_-]+$"
+              required:
+                - credential
+                - key_id
+                - signature
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/policy":
+    post:
+      operationId: setRequireHybridApprovals
+      tags:
+        - Engine (payments)
+      summary: "The company's \"require hybrid approvals\" (a session only): { on, version (the policy's next), key_id, credential, signature }, both legs of one of the signed-in person's own hybrid keys over SHA-256(\"purser/pq-policy/v1\", on or off, version, company id). On for a new company (in force once a key is hybrid), off for an existing one until every approval key is hybrid; in force, a classical approval key approves nothing. Answers { require_hybrid }; 409 with the reason when refused (a stale or replayed version, a classical signature alone)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                on:
+                  type: boolean
+                version:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000000
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                key_id:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                signature:
+                  type: string
+                  maxLength: 6170
+                  pattern: "^[A-Za-z0-9_-]+$"
+              required:
+                - "on"
+                - version
+                - credential
+                - key_id
+                - signature
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkeys/{credential}/revoke":
     post:
       operationId: revokeApprovalKey
@@ -4054,6 +4251,20 @@ paths:
                   propertyNames:
                     type: string
                   additionalProperties: {}
+                pq:
+                  type: object
+                  properties:
+                    key_id:
+                      type: string
+                      pattern: "^[0-9a-f]{64}$"
+                    signature:
+                      type: string
+                      maxLength: 6170
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - key_id
+                    - signature
+                  additionalProperties: false
               required:
                 - terms_sha256
                 - credential
@@ -4781,7 +4992,7 @@ paths:
       operationId: payProposal
       tags:
         - Engine (payments)
-      summary: "Pay with your signature (a test company of the hands-on demo only; at most 8 KB, 30 a company): { terms, credential } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
+      summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval (and, for a hybrid key, its ML-DSA leg over the same terms: pq { key_id, signature }; both legs are checked over the sent terms). Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
       parameters:
         - name: id
           in: path

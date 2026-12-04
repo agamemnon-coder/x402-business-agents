@@ -18,6 +18,7 @@ import { passkeyById, type EnrolmentWindow, type PasskeyRow } from "./ledger.js"
 import { COSE_KTY_AKP, isAkpKey, loadPasskeyMlDsa, mlDsaKeyOf } from "./mlDsa.js";
 import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, V0_AFTER_SWITCH, verifyStoredSignature, type ChallengeRule } from "./storedSignature.js";
 import { sealRefusal } from "./seal.js";
+import { storedLegRefusal } from "./pqLegs.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 
 /**
@@ -246,7 +247,10 @@ export async function reverifyPasskeyApprovals(db: DB): Promise<Check[]> {
         return (e as Error).message;
       }
       const v = await verifyApprovalSignature(response, signed, pk, 0, approvalRule(a.decision === "APPROVED" ? prop?.kind : null, s.verified_at));
-      return v.ok ? { label: pk.label, id: pk.credential_id } : v.reason;
+      if (!v.ok) return v.reason;
+      // Hybrid post-quantum approval: an approval by a passkey that had an ML-DSA-65 key then is checked with its leg too.
+      const pq = a.decision === "APPROVED" ? storedLegRefusal(db, s, signed, false) : null;
+      return pq ? pq : { label: pk.label, id: pk.credential_id };
     };
     const signers: { label: string; id: string }[] = [];
     let failed: string | null = stored.length === 0 ? "no stored signature" : null;

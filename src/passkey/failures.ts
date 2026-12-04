@@ -13,6 +13,9 @@ export const FAILURE_CODES = [
   "terms_hash_mismatch", "policy_invalid", "policy_exists", "policy_loosens", "not_device_bound",
   // enrolment
   "no_enrol_window", "wrong_enrol_code", "enrol_verify_failed", "enrol_credential_mismatch", "enrol_store_error", "aaguid_not_allowed",
+  // hybrid post-quantum approval (src/passkey/pqLegs.ts): a leg missing or not verifying, a key not enrolled or removed,
+  // and a credential that carried the passkey's PRF output
+  "pq_leg_missing", "pq_leg_invalid", "pq_enrol_refused", "pq_remove_refused", "pq_policy_refused", "prf_output_sent",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 
@@ -54,7 +57,7 @@ export const PASSKEY_WEEK_ALERT = 20;
 export const BASELINE_MIN = 5;
 export const BASELINE_FACTOR = 3;
 /** The refusals that point at someone trying signatures or passkeys: the weekly window and the baseline watch these. */
-const ATTACK: readonly FailureCode[] = ["malformed", "unknown_proposal", "unknown_passkey", "revoked_passkey", "bad_signature", "terms_hash_mismatch", "wrong_account", "not_owner"];
+const ATTACK: readonly FailureCode[] = ["malformed", "unknown_proposal", "unknown_passkey", "revoked_passkey", "bad_signature", "terms_hash_mismatch", "wrong_account", "not_owner", "pq_leg_invalid", "pq_remove_refused", "pq_policy_refused"];
 
 /** Each attack-type code whose last day is far above its average day over the 29 days before (counts are kept 30 days). */
 function aboveBaseline(db: DB, now: Date): { code: FailureCode; day: number; usual: number }[] {

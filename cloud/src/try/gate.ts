@@ -31,6 +31,11 @@ export const TRY_ROUTES: readonly string[] = [
   "GET /v1/engine/proposals/{id}",
   "POST /v1/engine/passkey/start",
   "POST /v1/engine/passkey/finish",
+  // Hybrid post-quantum approval (passkey + ML-DSA-65; src/passkey/pqApproval.ts): the visitor's own key only.
+  "GET /v1/engine/passkey/pq",
+  "POST /v1/engine/passkey/pq",
+  "POST /v1/engine/passkey/pq/remove",
+  "POST /v1/engine/passkey/pq/policy",
   "POST /v1/engine/proposals/{id}/approve",
   "POST /v1/engine/proposals/{id}/retry",
   "GET /v1/engine/events",

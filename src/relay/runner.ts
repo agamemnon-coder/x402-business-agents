@@ -7,7 +7,7 @@ import { mfaOn } from "./config.js";
 import { signApprovals, type DisplayKey } from "./sign.js";
 import { redactSecrets } from "../lib/redact.js";
 import type { DB } from "../db/open.js";
-import { processAssertion, processPolicyRequest, processRegistration, type InboxItem } from "../passkey/process.js";
+import { processAssertion, processPolicyRequest, processPqKey, processRegistration, type InboxItem } from "../passkey/process.js";
 import { expireDue } from "../policy/approvals.js";
 import { cancelWindowOf, cooldownRefusal, dueAfterWindow } from "../policy/cooldown.js";
 import type { RelayConfig } from "./config.js";
@@ -185,6 +185,11 @@ export class RelayRunner {
     const { db } = this.deps;
     if (item.kind === "registration") {
       const out = await processRegistration(db, item, { label: this.deps.label ?? "max" }, this.now());
+      this.ack(item.ticket, out.status, out.message);
+      return;
+    }
+    if (item.kind === "pq_key") {
+      const out = await processPqKey(db, item, this.now());
       this.ack(item.ticket, out.status, out.message);
       return;
     }
