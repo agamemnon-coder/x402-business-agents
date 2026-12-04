@@ -141,6 +141,18 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(await f.host.notaryAttestNonce("purser-n4-thinkpad")).toMatchObject({ ok: true });
   });
 
+  it("refuses: a ledger missing one of the device tables (made before it existed) still refuses an unattested pinned key", async () => {
+    const e = engine();
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("has not attested") });
+    // The newest table gone (an older ledger): before, one try around all four reads skipped the pins and N2 counted.
+    e.db.exec("DROP TABLE notary_device_revocations");
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("has not attested") });
+    // So with the attestation and the key revocation tables gone too: the pin alone keeps refusing.
+    e.db.exec("DROP TABLE notary_device_attestations; DROP TABLE notary_key_revocations");
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("has not attested") });
+  });
+
   it("a device's policy is pinned once; a key is never moved to another device; a malformed policy is refused", async () => {
     const e = engine();
     expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy() })).toMatchObject({ ok: true });

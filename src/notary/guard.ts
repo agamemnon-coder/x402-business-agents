@@ -207,12 +207,19 @@ export function countedNotaries(s: NotarySetting, stored: string[], tier: Quorum
 interface DeviceTrust { revoked: Map<string, string>; lost: Set<string>; deviceOf: Map<string, string>; attested: Map<string, { ok: boolean; at: string; max: number; reason: string | null }> }
 function deviceTrust(db: DB): DeviceTrust {
   const t: DeviceTrust = { revoked: new Map(), lost: new Set(), deviceOf: new Map(), attested: new Map() };
-  try {
-    for (const r of db.prepare("SELECT key_id, device FROM notary_key_revocations").all() as { key_id: string; device: string }[]) { t.revoked.set(r.key_id, r.device); t.lost.add(r.device); }
-    for (const r of db.prepare("SELECT device FROM notary_device_revocations").all() as { device: string }[]) t.lost.add(r.device);
-    for (const r of db.prepare("SELECT key_id, device FROM notary_device_keys").all() as { key_id: string; device: string }[]) t.deviceOf.set(r.key_id, r.device);
-    for (const r of db.prepare("SELECT device, ok, attested_at, max_age_seconds, reason FROM notary_device_attestations").all() as { device: string; ok: number; attested_at: string; max_age_seconds: number; reason: string | null }[]) t.attested.set(r.device, { ok: r.ok === 1, at: r.attested_at, max: r.max_age_seconds, reason: r.reason });
-  } catch { /* no table yet: nothing revoked, no device key */ }
+  // Each table on its own (approval review, 4 Dec): a table that is missing (a ledger from before it existed) only ever
+  // means "nothing of that kind", never that the others go unread. One try around all four let a missing later table
+  // skip every pin read after it, so a pinned, unattested key counted again: fail open. A missing pin table means no key
+  // is pinned (as before); a missing attestation table means no laptop attested (its pinned key does not count).
+  const each = <R>(sql: string, take: (r: R) => void): void => {
+    let rows: R[];
+    try { rows = db.prepare(sql).all() as R[]; } catch { return; /* no such table yet */ }
+    for (const r of rows) take(r);
+  };
+  each<{ key_id: string; device: string }>("SELECT key_id, device FROM notary_key_revocations", (r) => { t.revoked.set(r.key_id, r.device); t.lost.add(r.device); });
+  each<{ device: string }>("SELECT device FROM notary_device_revocations", (r) => t.lost.add(r.device));
+  each<{ key_id: string; device: string }>("SELECT key_id, device FROM notary_device_keys", (r) => t.deviceOf.set(r.key_id, r.device));
+  each<{ device: string; ok: number; attested_at: string; max_age_seconds: number; reason: string | null }>("SELECT device, ok, attested_at, max_age_seconds, reason FROM notary_device_attestations", (r) => t.attested.set(r.device, { ok: r.ok === 1, at: r.attested_at, max: r.max_age_seconds, reason: r.reason }));
   return t;
 }
 
