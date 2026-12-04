@@ -177,7 +177,8 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     const st = (await req("GET", "/v1/engine", { key: A.session })).json;
     expect(st.passkey).toEqual({ credential_id: phone.credentialId, label: "Owner" });
     // Through the Durable Object too: whose key it is, and the caller's own.
-    expect(st.my_passkey).toEqual({ credential_id: phone.credentialId, label: "Owner", person: A.owner, how: "first", cooling_until: null });
+    // Since 4 Dec a key also says whether it has a post-quantum leg (src/engine/host.ts): this one has none.
+    expect(st.my_passkey).toEqual({ credential_id: phone.credentialId, label: "Owner", person: A.owner, how: "first", cooling_until: null, kind: "classical", kind_words: "classical (no post-quantum leg)" });
   });
 
   it("refuses a signature over other terms: nothing is paid", async () => {

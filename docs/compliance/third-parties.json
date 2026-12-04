@@ -346,7 +346,7 @@
     {
       "id": "crt-sh",
       "name": "crt.sh (Sectigo)",
-      "service": "A public search of the Certificate Transparency logs",
+      "service": "A public search of the CT logs (RFC 9162): every publicly trusted TLS key issued for a domain is logged there",
       "functions": ["Lists the certificates issued for Purser's domains, so one from an unexpected issuer raises an alert (npm run domain-check)"],
       "criticality": "optional",
       "hosts": ["crt.sh"],
@@ -355,7 +355,7 @@
       ],
       "location": "Sectigo's public service",
       "contract": "none: a public service, used without an account",
-      "substitutes": "Another Certificate Transparency monitor, or the logs' own APIs",
+      "substitutes": "Another CT log monitor, or the logs' own APIs",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts"]
     },
