@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![274 tables, each once, by protection level](https://img.shields.io/badge/tables-274_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 163 tables](https://img.shields.io/badge/Restricted-163_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 86 tables](https://img.shields.io/badge/Internal-86_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![276 tables, each once, by protection level](https://img.shields.io/badge/tables-276_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 165 tables](https://img.shields.io/badge/Restricted-165_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 86 tables](https://img.shields.io/badge/Internal-86_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 163
+  "Restricted" : 165
   "Internal" : 86
   "Secret" : 25
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 274 tables, each named once; Restricted 163, Internal 86, Secret 25; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 276 tables, each named once; Restricted 165, Internal 86, Secret 25; none Public.</sub>
 
 ### Secret
 
@@ -131,7 +131,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `second_channel_devices` | Secret | `person` | Since 4 December: the second-channel confirmation devices: the person, the device's public key and its web push subscription (`push_json`, endpoint and keys, a credential), sealed like a passkey (src/policy/secondChannel.ts); runner SQLite |
 | `tenant_keys` | Restricted | none | Since 4 December: which customer-held key (BYOK/HYOK) protects a company's secrets: the KMS key's ARN or resource name, never key material, when it was enabled and checked, and its last error (cloud/migrations/0019_tenant_keys.sql); D1 (cloud) |
 | `payee_cooling` | Restricted | `beneficiary_id`, `bic`, `vendor` | Since 4 December: a payee whose bank details changed, cooling off before it can be paid: the supplier, the new and old beneficiary, the account's SHA-256 and last four digits, the BIC, and the micro-deposit check (its code's SHA-256 only) (src/policy/payeeCooling.ts); runner SQLite |
-| `second_channel_challenges`, `second_channel_confirmations` | Restricted | `person` | Since 4 December: the second-channel confirmation of a payment's exact terms: the nonce, the terms' SHA-256, who confirmed and their signed assertion (src/policy/secondChannel.ts); runner SQLite |
+| `second_channel_challenges`, `second_channel_confirmations`, `second_channel_enrolments` | Restricted | `person` | Since 4 December: the second-channel confirmation of a payment's exact terms: the nonce, the terms' SHA-256, who confirmed and their signed assertion; and each device enrolment window (who opened it, with which passkey, its nonces and expiry) (src/policy/secondChannel.ts); runner SQLite |
+| `pq_leg_recoveries` | Restricted | none | Since 4 December: the recovery of a lost post-quantum leg: who asked and why, the nonce, the two owners' signed confirmations, the cooling-off and use window (src/passkey/pqLegRecovery.ts); runner SQLite |
 | `ap2_issuer_keys`, `ap2_attestations`, `ap2_mandate_chains` | Restricted | none | Since 4 December: AP2 mandates: the issuer's public keys, signed agent attestations and each payment's mandate chain (intent, cart and payment mandates, with amounts and payees) (src/ap2/ledger.ts); runner SQLite |
 | `fraud_intel_checks` | Restricted | none | Since 4 December: each shared fraud-intelligence check of a payment: the terms' SHA-256, the outcome and its detail (blinded identifiers' tags, never an IBAN in the clear) (src/fraudintel/ledger.ts); runner SQLite |
 | `ai_provenance` | Restricted | none | Since 4 December: the hash-chained record of each AI step on an invoice (the invoice id, the step, agent, model and template, the input's and output's SHA-256 and the record) (src/provenance/aiRecords.ts); runner SQLite |

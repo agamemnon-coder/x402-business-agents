@@ -63,7 +63,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys"], recipients: ["cloudflare"], retention: BOOKS,
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
