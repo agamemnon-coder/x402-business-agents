@@ -15,6 +15,12 @@
 // The private key never enters the repo, a record or a log line: it is read from PURSER_TRANSPARENCY_KEY (the PEM) or
 // from the file PURSER_TRANSPARENCY_KEY_FILE names (outside the repo, mode 0600), and it must match the committed public
 // key before anything is sent. Errors name the variable or the path, never the key.
+//
+// Post-quantum (4 Dec, ./pqCosign.ts): an entry record also carries an SLH-DSA-SHA2-192s co-signature over the
+// statement's digest, by the anchor seal's hash-based key (PURSER_SEAL_SLH_DSA_SEED), so the statement stays Purser's
+// after ECDSA breaks. The verifier checks it against the pinned key (docs/transparency/purser-transparency-slh-dsa.pub)
+// and reports each entry as post-quantum verified or NOT: an entry without a co-signature, or one it cannot check, is
+// never reported as post-quantum verified, and a forged co-signature fails the entry.
 
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -22,6 +28,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { latestRecordFile, readRecord, type AnchorRecord } from "../anchor/anchor.js";
 import { ANCHOR_SCHEMA, computeAnchorHead, type AnchorSource } from "../anchor/head.js";
+import { checkCosignature, cosignStatement, type PqCheck, type PqCosignature } from "./pqCosign.js";
 import { hashedRekord, keyId, leafHash, parseCheckpoint, readBody, rootFromInclusion, spkiDer, verifyCheckpoint, verifySet, type LogTrust, type RekorClient, type RekorEntry } from "./rekor.js";
 
 export const STATEMENT_SCHEMA = "purser.transparency/v1";
@@ -53,6 +60,8 @@ export interface EntryRecord {
   uuid: string;
   entry: RekorEntry;
   check: string;
+  /** The post-quantum co-signature (./pqCosign.ts), beside the Rekor entry; absent on entries made before 4 Dec. */
+  pq_cosignature?: PqCosignature;
 }
 
 export class TransparencyError extends Error {}
@@ -134,14 +143,17 @@ export function proposeEntry(s: Statement, key: KeyObject, publicKeyPem: string)
 }
 
 export interface Line { ok: boolean; what: string; detail: string }
-export interface EntryCheck { match: boolean; lines: Line[] }
+/** match: the classical checks (and a co-signature, when there is one, verifies). pq: whether it is post-quantum verified. */
+export interface EntryCheck { match: boolean; lines: Line[]; pq: PqCheck }
+/** What a verifier pins: Purser's ECDSA key, the log's key, and the SLH-DSA co-signing key (null: none committed). */
+export interface EntryTrust { purserKeyPem: string; log: LogTrust; pqPublicKey?: string | null }
 
 /**
  * The offline check of one entry record. `root` set: the statement is recomputed from the repo first. Then the body
  * against the statement and Purser's key, the SET and the checkpoint against the log's key, the inclusion proof up to
  * the checkpoint's root. No network.
  */
-export function verifyEntry(r: EntryRecord, trust: { purserKeyPem: string; log: LogTrust }, root?: string): EntryCheck {
+export function verifyEntry(r: EntryRecord, trust: EntryTrust, root?: string, o: { requirePq?: boolean } = {}): EntryCheck {
   const lines: Line[] = [];
   const add = (ok: boolean, what: string, detail: string) => lines.push({ ok, what, detail });
   const s = r.statement;
@@ -158,8 +170,12 @@ export function verifyEntry(r: EntryRecord, trust: { purserKeyPem: string; log: 
   }
   const artifact = artifactOf(s), digest = sha256Hex(artifact);
   add(digest === r.artifact_sha256, "statement digest", digest);
+  // The post-quantum co-signature: over this statement's digest, paired with the pinned ECDSA key, by the pinned SLH-DSA key.
+  const pq = checkCosignature(r.pq_cosignature, { statementSha256: digest, classicalKeyId: keyId(trust.purserKeyPem) }, trust.pqPublicKey ?? null);
+  if (pq.status === "verified" || pq.status === "invalid") add(pq.verified, "post-quantum co-signature", pq.detail);
+  const done = (): EntryCheck => ({ match: lines.every((l) => l.ok) && (!o.requirePq || pq.verified), lines, pq });
   const body = readBody(r.entry?.body ?? "");
-  if (!body) { add(false, "entry body", "not a hashedrekord v0.0.1 entry"); return { match: false, lines }; }
+  if (!body) { add(false, "entry body", "not a hashedrekord v0.0.1 entry"); return done(); }
   add(body.spec.data.hash.value === digest, "entry hash", `the log holds sha256 ${body.spec.data.hash.value}`);
   let bodyKey: Buffer | null = null;
   try { bodyKey = spkiDer(Buffer.from(body.spec.signature.publicKey.content, "base64").toString("utf8")); } catch { /* not a key */ }
@@ -174,31 +190,34 @@ export function verifyEntry(r: EntryRecord, trust: { purserKeyPem: string; log: 
   const leaf = leafHash(r.entry.body);
   add(r.uuid.endsWith(leaf) && r.uuid.length >= 64, "entry uuid", `ends with the leaf hash ${leaf.slice(0, 16)}…`);
   const p = r.entry.verification?.inclusionProof;
-  if (!p) { add(false, "inclusion proof", "none recorded"); return { match: false, lines }; }
+  if (!p) { add(false, "inclusion proof", "none recorded"); return done(); }
   const root2 = rootFromInclusion(leaf, p.logIndex, p.treeSize, p.hashes ?? []);
   add(!!root2 && root2 === p.rootHash, "inclusion proof", `leaf ${p.logIndex} of ${p.treeSize} hashes up to root ${p.rootHash.slice(0, 16)}…`);
   const cp = parseCheckpoint(p.checkpoint ?? "");
   add(!!cp && cp.rootHash === p.rootHash && cp.treeSize === p.treeSize, "checkpoint", cp ? `${cp.origin}, size ${cp.treeSize}` : "malformed");
   add(!!cp && verifyCheckpoint(cp, trust.log), "checkpoint signature", `signed by ${trust.log.origin}`);
-  return { match: lines.every((l) => l.ok), lines };
+  return done();
 }
 
 /**
  * Publishes the statement: signs it, sends the entry to the log, checks what comes back offline with the log's key, and
  * returns the record (not yet written). Refuses an answer that does not verify.
  */
-export async function publish(root: string, key: KeyObject, client: RekorClient, trust: LogTrust, o: { manifests?: string[]; now?: Date; purserKeyPem?: string } = {}): Promise<EntryRecord> {
+export async function publish(root: string, key: KeyObject, client: RekorClient, trust: LogTrust, o: { manifests?: string[]; now?: Date; purserKeyPem?: string; pqKey?: { secretKey: Uint8Array; publicKey: Uint8Array } } = {}): Promise<EntryRecord> {
   const statement = statementFromRepo(root, { manifests: o.manifests });
   const purserKeyPem = o.purserKeyPem ?? readPurserKey(root);
   const { artifactSha256, body } = proposeEntry(statement, key, purserKeyPem);
+  // Co-signed before anything is sent, so a co-signing failure sends nothing.
+  const pq_cosignature = o.pqKey ? cosignStatement(artifactSha256, keyId(purserKeyPem), o.pqKey, o.now) : undefined;
   const { uuid, entry } = await client.createEntry(body);
   const record: EntryRecord = {
     schema: ENTRY_SCHEMA, published_at: (o.now ?? new Date()).toISOString(),
     log: { url: client.url, origin: trust.origin, log_id: keyId(trust.publicKeyPem), public_key: REKOR_KEY_FILE },
     signer: { key_id: keyId(purserKeyPem), public_key: PURSER_KEY_FILE, algorithm: "ECDSA P-256 SHA-256" },
-    statement, artifact_sha256: artifactSha256, uuid, entry, check: VERIFY_COMMAND,
+    statement, artifact_sha256: artifactSha256, uuid, entry, check: VERIFY_COMMAND, ...(pq_cosignature ? { pq_cosignature } : {}),
   };
-  const c = verifyEntry(record, { purserKeyPem, log: trust }, root);
+  const pqPublicKey = o.pqKey ? Buffer.from(o.pqKey.publicKey).toString("base64url") : null;
+  const c = verifyEntry(record, { purserKeyPem, log: trust, pqPublicKey }, root, { requirePq: !!o.pqKey });
   if (!c.match) throw new TransparencyError(`the log's answer does not verify: ${c.lines.filter((l) => !l.ok).map((l) => l.what).join(", ")}`);
   return record;
 }
