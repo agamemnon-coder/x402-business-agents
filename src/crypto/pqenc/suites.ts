@@ -1,0 +1,80 @@
+// The suites of Purser's post-quantum encryption (docs/security/pq-encryption.md), by id, and the one way to get one:
+// resolveSuite, which refuses an unknown suite, a suite the kill switch does not list (src/config/cryptoAgility.ts,
+// PQ_ENCRYPTION_ALLOWED_SUITES) and a suite whose KEM is not available here, in that order, each with its reason.
+//
+//   x-wing-aes256gcm      RFC 9180 HPKE, base mode: KEM X-Wing (0x647a), KDF HKDF-SHA256 (0x0001), AEAD AES-256-GCM
+//                         (0x0002). For exports and audit packs sent to someone, and ledger backups sealed to the owner.
+//   x-wing+hqc-256-...    two families for archives meant to last 10+ years: X-Wing AND HQC-256 (combineFamilies in
+//                         ./kems.ts), so a recorded archive stays secret while lattices hold OR codes hold (and X25519
+//                         until a quantum computer). Purser's own construction (no HPKE codepoint exists for it), on the
+//                         same schedule under its own suite_id. Disabled: no HQC implementation (./kems.ts, UNAVAILABLE).
+//   local-aes256gcm       a 256-bit key the owner keeps (PURSER_LEDGER_KEY_FILE, e.g. a TPM-sealed systemd credential):
+//                         the schedule over HKDF-Extract(salt, key) with a fresh 32-byte salt per envelope. Symmetric
+//                         only: Grover leaves about 128 bits.
+
+import { PQ_ENCRYPTION_ALLOWED_SUITES } from "../../config/cryptoAgility.js";
+import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING } from "./hpke.js";
+import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "./kems.js";
+
+export const SUITE_X_WING = "purser.pqenc/x-wing-aes256gcm/v1";
+export const SUITE_TWO_FAMILY = "purser.pqenc/x-wing+hqc-256-aes256gcm/v1";
+export const SUITE_LOCAL = "purser.pqenc/local-aes256gcm/v1";
+
+export type PqEncErrorCode =
+  | "malformed" | "suite_unknown" | "suite_disabled" | "suite_unavailable" | "suite_mismatch" | "downgrade"
+  | "tenant_mismatch" | "purpose_mismatch" | "wrong_recipient" | "decrypt_failed" | "bad_key";
+
+/** A refusal: nothing was sealed, or nothing was opened. */
+export class PqEncError extends Error {
+  constructor(readonly code: PqEncErrorCode, message: string) { super(`${code}: ${message}`); }
+}
+
+interface SuiteDef {
+  /** The KEM ids, in order, that an envelope under this suite must carry one ciphertext each for (none: local key). */
+  kems: readonly string[];
+  /** The hardness families a recorded envelope rests on (what must ALL fall before it opens without the key). */
+  rests_on: string;
+  /** suite_id inside the RFC 9180 key schedule. */
+  suiteId: Uint8Array;
+}
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+
+/** Every suite Purser knows. The kill switch can only narrow this. */
+export const SUITES: Readonly<Record<string, SuiteDef>> = {
+  [SUITE_X_WING]: { kems: ["x-wing"], rests_on: "ML-KEM-768 (module lattice) OR X25519 (elliptic curve)", suiteId: hpkeSuiteId(KEM_X_WING, KDF_HKDF_SHA256, AEAD_AES_256_GCM) },
+  [SUITE_TWO_FAMILY]: { kems: ["x-wing", "hqc-256"], rests_on: "ML-KEM-768 (module lattice) OR HQC-256 (quasi-cyclic codes) OR X25519", suiteId: utf8(SUITE_TWO_FAMILY) },
+  [SUITE_LOCAL]: { kems: [], rests_on: "the owner's 256-bit key (symmetric: AES-256-GCM, HKDF-SHA256)", suiteId: utf8(SUITE_LOCAL) },
+};
+
+export type ResolvedSuite =
+  | { id: string; kind: "kem"; kems: readonly string[]; kem: Kem; parts: readonly Kem[]; suiteId: Uint8Array; restsOn: string }
+  | { id: string; kind: "local"; kems: readonly []; suiteId: Uint8Array; restsOn: string };
+
+export interface SuiteOptions {
+  /** The kill switch: src/config/cryptoAgility.ts unless a test or a drill narrows it. */
+  allowedSuites?: readonly string[];
+  /** The second-family KEMs that can run: ./kems.ts SECOND_FAMILY_KEMS (none) unless a test gives one. */
+  secondFamily?: Readonly<Record<string, Kem>>;
+}
+
+/** The suite by id, or a refusal: unknown, disabled by the kill switch, or a KEM that is not available. */
+export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
+  const def = Object.hasOwn(SUITES, id) ? SUITES[id] : undefined;
+  if (!def) throw new PqEncError("suite_unknown", `${JSON.stringify(id).slice(0, 120)} is not a suite Purser knows (${Object.keys(SUITES).join(", ")})`);
+  const allowed = o.allowedSuites ?? PQ_ENCRYPTION_ALLOWED_SUITES;
+  if (!allowed.includes(id)) {
+    const why = def.kems.filter((k) => k !== "x-wing" && !(o.secondFamily ?? SECOND_FAMILY_KEMS)[k]).map((k) => `${k}: ${UNAVAILABLE[k] ?? "not available"}`);
+    throw new PqEncError("suite_disabled", `the suite ${id} is disabled (src/config/cryptoAgility.ts lists ${allowed.length ? allowed.join(", ") : "none"}): refused, fail closed${why.length ? `. ${why.join("; ")}` : ""}`);
+  }
+  if (def.kems.length === 0) return { id, kind: "local", kems: [], suiteId: def.suiteId, restsOn: def.rests_on };
+  const second = o.secondFamily ?? SECOND_FAMILY_KEMS;
+  const parts = def.kems.map((k) => {
+    if (k === X_WING.id) return X_WING;
+    const kem = Object.hasOwn(second, k) ? second[k] : undefined;
+    if (!kem || kem.id !== k) throw new PqEncError("suite_unavailable", `the suite ${id} needs ${k}, which is not available here: ${UNAVAILABLE[k] ?? "no implementation"}`);
+    return kem;
+  });
+  const kem = parts.length === 1 ? parts[0]! : combineFamilies(parts[0]!, parts[1]!);
+  return { id, kind: "kem", kems: def.kems, kem, parts, suiteId: def.suiteId, restsOn: def.rests_on };
+}

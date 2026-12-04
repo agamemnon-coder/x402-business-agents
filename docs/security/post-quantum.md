@@ -457,6 +457,10 @@ drafts (draft-prabel-jose-pq-composite-sigs).
   checkpoint key file, whose Ed25519 seed the hybrid Ed25519 + ML-DSA-65 keys come from, and, by the owner, the Purser
   Cloud Worker master secrets. Not done yet: online threshold signing and multi-party computation, so the key is still
   whole where it is used.
+- **What Purser hands out or backs up** (audit packs, evidence archives, exports, the runner's ledger backups) is
+  sealed with RFC 9180 HPKE and X-Wing (ML-KEM-768 + X25519) to its recipient, or with the owner's 256-bit key, since 4
+  December 2026 ([pq-encryption.md](pq-encryption.md)); a two-family mode (X-Wing and HQC) for 10-year archives is
+  designed and disabled until an HQC implementation can be trusted.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
   runner offers it first to every partner (all seven partner hosts accepted it on 4 Dec 2026), so traffic
   recorded today cannot be opened by breaking X25519 later.

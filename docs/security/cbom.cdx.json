@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:363d20c8-dbbc-58cb-a68b-aacfe80a963b",
+  "serialNumber": "urn:uuid:ae8220c4-0f99-52a0-a9bd-b963f9bf957b",
   "version": 1,
   "metadata": {
     "component": {
@@ -126,6 +126,9 @@
           },
           {
             "location": "src/compliance/compile.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/envelope.ts"
           },
           {
             "location": "src/crypto/shamir.ts"
@@ -587,6 +590,12 @@
             "location": "src/chaos/money.ts"
           },
           {
+            "location": "src/crypto/pqenc/envelope.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/hpke.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
           },
           {
@@ -672,6 +681,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/pqenc/hpke.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
           },
           {
@@ -692,7 +704,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)"
+          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
         },
         {
           "name": "purser:implementation",
@@ -730,6 +742,9 @@
             "location": "src/audit/seal.ts"
           },
           {
+            "location": "src/crypto/pqenc/hpke.ts"
+          },
+          {
             "location": "src/icc/auth.ts"
           },
           {
@@ -744,7 +759,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys"
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002)"
         },
         {
           "name": "purser:implementation",
@@ -1092,6 +1107,90 @@
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/x-wing",
+      "name": "X-Wing (ML-KEM-768 + X25519)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "ML-KEM-768+X25519",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 3,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.3.6.1.4.1.62253.25722"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/kems.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family (HQC-256) for 10-year archives is designed and disabled: no implementation Purser trusts yet (docs/security/pq-encryption.md)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hqc-256",
+      "name": "HQC-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "HQC-5",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Disabled here: no JavaScript implementation Purser can trust (src/crypto/pqenc/kems.ts, UNAVAILABLE)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing yet: the second family of the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose slot, combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)"
         }
       ]
     },
@@ -1586,6 +1685,9 @@
             "location": "src/cli/judgeTry.ts"
           },
           {
+            "location": "src/cli/ledgerBackup.ts"
+          },
+          {
             "location": "src/cli/receivables.ts"
           },
           {
@@ -1593,6 +1695,12 @@
           },
           {
             "location": "src/cli/reliability.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/envelope.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/keys.ts"
           },
           {
             "location": "src/crypto/random.ts"
@@ -1994,6 +2102,8 @@
         "crypto/algorithm/slh-dsa-sha2-192s",
         "crypto/algorithm/ml-dsa-44",
         "crypto/algorithm/ml-dsa-87",
+        "crypto/algorithm/x-wing",
+        "crypto/algorithm/hqc-256",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",
