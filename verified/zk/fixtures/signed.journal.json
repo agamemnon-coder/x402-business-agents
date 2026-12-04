@@ -1,0 +1,8 @@
+{
+ "format": "purser.zk-guard/v1",
+ "may_send": true,
+ "ok": true,
+ "policy_commitment": "eab08b54597d06cac48ed96c646453027789539f5233d943e3d746ce1d9bb5df",
+ "terms_sha256": "5e7789c37e3b225103afd6a1e2fd50c5d0b67f7ad33089f11fe3bddfd39c6968",
+ "verdict": "begin"
+}

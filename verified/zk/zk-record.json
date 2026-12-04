@@ -1,0 +1,91 @@
+{
+  "what": "The zk guard (verified/zk): RISC Zero 3.1.0 (r0vm 3.1.0, CPU prover), the guest running the verified guard core and SHA-256 over the canonical terms. Written by verified/zk/record.sh; never by hand.",
+  "date": "2026-12-04T14:47:17.910Z",
+  "machine": "4 vCPU, 16 GiB RAM, shared with other sessions",
+  "executions": [
+    {
+      "input": "cent-changed",
+      "cycles_total": 459579,
+      "exec_ms": 71,
+      "image_id": "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8",
+      "verdict": "Hash"
+    },
+    {
+      "input": "no-quorum",
+      "cycles_total": 441368,
+      "exec_ms": 68,
+      "image_id": "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8",
+      "verdict": "Quorum"
+    },
+    {
+      "input": "revoked-key",
+      "cycles_total": 468281,
+      "exec_ms": 61,
+      "image_id": "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8",
+      "verdict": "Key"
+    },
+    {
+      "input": "signed",
+      "cycles_total": 460757,
+      "exec_ms": 62,
+      "image_id": "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8",
+      "verdict": "begin"
+    }
+  ],
+  "proof": {
+    "cycles_total": 1392640,
+    "cycles_user": 460757,
+    "host_peak_rss_kb": 26340,
+    "image_id": "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8",
+    "journal": {
+      "format": "purser.zk-guard/v1",
+      "may_send": true,
+      "ok": true,
+      "policy_commitment": "eab08b54597d06cac48ed96c646453027789539f5233d943e3d746ce1d9bb5df",
+      "terms_sha256": "5e7789c37e3b225103afd6a1e2fd50c5d0b67f7ad33089f11fe3bddfd39c6968",
+      "verdict": "begin"
+    },
+    "prove_ms": 1851722,
+    "receipt_bytes": 4843460,
+    "segment_po2": 16,
+    "segments": 22,
+    "succinct": false,
+    "verify_ms": 346,
+    "prover_peak_rss_kb": 629236
+  },
+  "compression": {
+    "composite_receipt_bytes": 4843460,
+    "compress_ms": 1732379,
+    "succinct_receipt_bytes": 223714,
+    "verify_ms": 17,
+    "compress_prover_peak_rss_kb": 1504360
+  },
+  "verify_wasm": {
+    "wasm_bytes": 1218653,
+    "receipt_bytes": 223714,
+    "node": {
+      "runs": 20,
+      "first_ms": 99,
+      "median_ms": 89,
+      "node": "v22.23.5"
+    },
+    "workerd": {
+      "ran": true,
+      "verified": true,
+      "flipped_refused": true,
+      "ms_reported": [
+        82,
+        40,
+        44,
+        60,
+        40,
+        39,
+        39,
+        48,
+        40,
+        42
+      ],
+      "miniflare": "5.20261127.1-beta"
+    }
+  }
+}

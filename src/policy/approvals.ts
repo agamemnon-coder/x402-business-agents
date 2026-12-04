@@ -599,11 +599,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   const unanchored = (() => {
     const p = get(db, proposalId);
     if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
-    const t = JSON.parse(p.terms_json) as { kind?: unknown; changes?: unknown };
+    const t = JSON.parse(p.terms_json) as { kind?: unknown };
     if (t.kind !== "policy_change") return checkpointRefusal(db, "payment", now);
-    const changes = Array.isArray(t.changes) ? (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]) : [];
-    const looser = changes.some((c) => loosens({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
-    return looser ? checkpointRefusal(db, "policy change", now) : null;
+    return onlyTightens(p.terms_json) ? null : checkpointRefusal(db, "policy change", now);
   })();
   if (unanchored) throw new Error(`${proposalId}: ${unanchored}`);
   // The hub gate (src/hub/gate.ts), an extra gate on top of every check below, never instead of one; off unless
@@ -712,6 +710,18 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
       return { terms };
     }).immediate();
   }
+}
+
+/**
+ * Whether stored terms are a policy change that only tightens: kind policy_change (inside the hashed terms), and no
+ * change loosens anything (src/policy/loosens.ts; an unreadable change loosens, fail closed). Unreadable terms: no.
+ */
+function onlyTightens(termsJson: string): boolean {
+  let t: { kind?: unknown; changes?: unknown };
+  try { t = JSON.parse(termsJson) as typeof t; } catch { return false; }
+  if (t.kind !== "policy_change") return false;
+  const changes = Array.isArray(t.changes) ? (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]) : [];
+  return !changes.some((c) => loosens({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
 }
 
 /** The audit row of an execution refused because no verifying signature stands behind its approval (finding 1). */

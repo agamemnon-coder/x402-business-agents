@@ -1,0 +1,17 @@
+[package]
+name = "purser-zk-statement"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+license = "MIT"
+description = "What Purser's zkVM guest proves: the verified guard core's verdict and SHA-256 over the canonical terms, with the policy committed"
+
+[dependencies]
+purser-guard-core = { path = "../../guard-core" }
+purser-guard-io = { path = "../../guard-io" }
+serde = { version = "=1.0.228", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+serde_json = { version = "=1.0.145" }

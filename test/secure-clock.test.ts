@@ -153,6 +153,42 @@ describe("time.secure_required: no quorum, nothing begins", () => {
     expect(loosens({ key: "time.secure_max_age_seconds", from: "600", to: "1800" })).toBe(true);
     expect(loosens({ key: "time.secure_max_age_seconds", from: "600", to: "60" })).toBe(false);
   });
+
+  // Found by the verified guard core (docs/security/verified-core.md, property 5): the emergency stop was refused here
+  // while no Roughtime quorum was measured, though the audit-chain and checkpoint gates already let a tightening
+  // policy change through in an incident. A change that only tightens now goes on; one that loosens, and every payment,
+  // still waits for a fresh quorum.
+  const policyChange = (db: DB, changes: { key: string; from: string; to: string }[]): string => {
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "policy_change", proposal_id: id, expires_at: at(60).toISOString().replace(/\.\d{3}Z$/, "Z"), reason: "incident", changes: changes.map((c) => ({ ...c, label: c.key })) } as unknown as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, T0);
+    return id;
+  };
+
+  // Integration (4 Dec): review-fixes' B1 rule is the one kept (secureTimeExempt in src/policy/approvals.ts): switching
+  // secure time off alone, on the CFO's passkey, runs without a quorum (tested below), so proof-layer-2's case of it
+  // being refused is not kept; a stop bundled with a loosening change still is, as here.
+  it("a policy change that loosens anything else (a stop bundled with a looser four-eyes limit) is refused without a quorum, as a payment is", () => {
+    const db = openDb(":memory:");
+    required(db);
+    const mixed = policyChange(db, [{ key: "freeze", from: "off", to: "on" }, { key: "approval.four_eyes_eur", from: "1000.00", to: "" }]);
+    approveSigned(db, mixed, T0);
+    expect(() => beginExecution(db, mixed, () => {}, at(5))).toThrow("secure time: the CFO's policy requires a time a quorum of Roughtime servers agreed on");
+    expect(status(db, mixed)).toBe("APPROVED");
+  });
+
+  it("the emergency stop runs without a quorum: a policy change that only tightens is never held by the time gate", () => {
+    const db = openDb(":memory:");
+    required(db);
+    const stop = policyChange(db, [{ key: "freeze", from: "off", to: "on" }]);
+    approveSigned(db, stop, T0);
+    beginExecution(db, stop, () => {}, at(5));
+    expect(status(db, stop)).toBe("EXECUTING");
+    // Still the CFO's signature over exactly its terms, and its expiry: an unsigned stop does not run.
+    const unsigned = policyChange(db, [{ key: "freeze", from: "off", to: "on" }]);
+    db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(unsigned);
+    expect(() => beginExecution(db, unsigned, () => {}, at(5))).toThrow("has no approval");
+  });
 });
 
 describe("time.secure_required never blocks the emergency stop or a pause (4 Dec review, B1)", () => {

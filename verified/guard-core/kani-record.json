@@ -1,0 +1,100 @@
+{
+  "what": "Kani bounded model checking of verified/guard-core (src/proofs.rs). Written by verified/guard-core/kani.sh; never by hand.",
+  "kani": "Kani Rust Verifier 0.68.0 (cargo plugin)",
+  "machine": "4 vCPU, 15 GiB RAM (shared), CBMC capped at 6000000 kB virtual",
+  "date": "2026-12-04T13:14:27Z",
+  "harnesses": [
+    {
+      "harness": "ok_only_when_the_signed_hash_is_the_terms_hash",
+      "result": "verified",
+      "seconds": 209,
+      "cbmc_peak_rss_kb": 1110176,
+      "failed_of_checks": "0 of 2533"
+    },
+    {
+      "harness": "begin_needs_the_cfo_signature_above_the_limit",
+      "result": "verified",
+      "seconds": 258,
+      "cbmc_peak_rss_kb": 1576384,
+      "failed_of_checks": "0 of 2649"
+    },
+    {
+      "harness": "never_ok_for_a_revoked_key",
+      "result": "verified",
+      "seconds": 222,
+      "cbmc_peak_rss_kb": 2491192,
+      "failed_of_checks": "0 of 2738"
+    },
+    {
+      "harness": "never_ok_twice_for_one_bill",
+      "result": "verified",
+      "seconds": 251,
+      "cbmc_peak_rss_kb": 2920872,
+      "failed_of_checks": "0 of 2580",
+      "date": "2026-12-04T13:57:36Z"
+    },
+    {
+      "harness": "a_stop_is_never_refused_by_time_or_notary",
+      "result": "verified",
+      "seconds": 170,
+      "cbmc_peak_rss_kb": 966860,
+      "failed_of_checks": "0 of 2618"
+    },
+    {
+      "harness": "only_runnable_statuses_go",
+      "result": "verified",
+      "seconds": 219,
+      "cbmc_peak_rss_kb": 975888,
+      "failed_of_checks": "0 of 2525"
+    },
+    {
+      "harness": "expired_never_begins",
+      "result": "verified",
+      "seconds": 210,
+      "cbmc_peak_rss_kb": 961620,
+      "failed_of_checks": "0 of 2536"
+    }
+  ],
+  "mutations": [
+    {
+      "feature": "mut_no_hash",
+      "harness": "ok_only_when_the_signed_hash_is_the_terms_hash",
+      "result": "failed",
+      "caught": true,
+      "seconds": 170,
+      "cbmc_peak_rss_kb": 960780
+    },
+    {
+      "feature": "mut_no_signature",
+      "harness": "begin_needs_the_cfo_signature_above_the_limit",
+      "result": "failed",
+      "caught": true,
+      "seconds": 134,
+      "cbmc_peak_rss_kb": 1133488
+    },
+    {
+      "feature": "mut_no_revocation",
+      "harness": "never_ok_for_a_revoked_key",
+      "result": "failed",
+      "caught": true,
+      "seconds": 252,
+      "cbmc_peak_rss_kb": 2481080
+    },
+    {
+      "feature": "mut_no_bill",
+      "harness": "never_ok_twice_for_one_bill",
+      "result": "failed",
+      "caught": true,
+      "seconds": 298,
+      "cbmc_peak_rss_kb": 2701484
+    },
+    {
+      "feature": "mut_no_policy_exempt",
+      "harness": "a_stop_is_never_refused_by_time_or_notary",
+      "result": "failed",
+      "caught": true,
+      "seconds": 110,
+      "cbmc_peak_rss_kb": 968476
+    }
+  ]
+}
