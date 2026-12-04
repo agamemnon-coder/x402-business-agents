@@ -109,6 +109,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Post-quantum encryption of what Purser hands out or backs up: exports and audit packs sealed to a recipient, ledger backups sealed with the owner's key | **3 of 3** X-Wing test vectors of draft-connolly-cfrg-xwing-kem-11 reproduced byte for byte, and the HPKE vector for X-Wing (draft-ietf-hpke-pq-05, A.5); RFC 9180 HPKE with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, tenant and purpose bound into the key; a two-family archive suite (X-Wing and HQC) designed and disabled, as no HQC implementation can be trusted yet | Offline: on this computer | [pq-encryption.md](pq-encryption.md) |
 | Customer-held keys (BYOK, HYOK) for Purser Cloud's secrets | **19** tests: a company's own AWS KMS or Cloud KMS key wraps a fresh data key per secret, bound to the company and the purpose; a revoked key, another company's wrapped key, a short data key from the KMS, the way back to Purser's key and a platform-sealed value planted after enforcement are each refused | Test world: fake AWS KMS and Cloud KMS, in process | [byok.md](byok.md) |
 | SEV-SNP attestation verifier for the approval notary | **2** real AMD Milan reports verified against AMD's own certificate chain (ARK pinned), 16 tests in all; the notary's co-signature is accepted only under a key bound in a report with a pinned measurement | Test world: offline, AMD's published certificates and a generated hierarchy; no CVM rented yet | [confidential-notary.md](confidential-notary.md) |
+| The Purser Key's firmware, run as an emulator: the approval device shows the terms on its own screen and signs only them, ES256 and ML-DSA in one press | **10** device tests and **6** server tests, refusals first: terms whose hash is not the challenge, a cent changed after the display and a bidi payee refused by the device; no press, no signature; ES256 alone and ML-DSA alone refused by Purser; a replay refused by its counter. ML-DSA-65 signing needs **292 KiB** of stack and no heap (host, release) | Test world: software on this computer, no hardware | [purser-key.md](purser-key.md), [measurements.json](../../hardware/purser-key/firmware/measurements.json) |
 | STRIDE threat model | **40** attacks, each with its STRIDE class | Written down | [security.md](../security.md#attackers-and-attacks) |
 | Security mapping to NIST SSDF, OWASP Top 10 for LLM Applications and DORA | **24** controls mapped; mapped, not certified; 10 gaps named | Written down | [SECURITY-MAPPING.md](SECURITY-MAPPING.md) |
 | Security requirements | **8** requirements, each with where it is enforced and tested | Written down | [requirements.md](requirements.md) |
@@ -132,7 +133,9 @@ context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.m
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
 security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
 systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
-TPM tests run on a software TPM, not yet on the ThinkPad. Written down
+TPM tests run on a software TPM, not yet on the ThinkPad. The Purser Key, Purser Security's own approval device, runs as software only: its firmware on Trussed with a hybrid
+ES256 and ML-DSA leg, as an emulator that draws its e-paper screen as PNG and signs only the terms it shows
+([purser-key.md](purser-key.md), [hardware/purser-key](../../hardware/purser-key/README.md)). Written down
 and tested as code, not yet built or booted (4 December 2026): the Purser Security appliance, an immutable signed OS
 for the owner's dedicated laptop (verity-protected `/usr`, signed UKIs and PCR policy, TPM2+PIN disk, SLH-DSA-signed
 A/B updates), with its threat model and the honest cost of dual-boot ([appliance.md](appliance.md),
@@ -167,6 +170,7 @@ Everything below runs offline on a clone, with no key of ours, unless it says ot
 | An archived file against its evidence record (RFC 4998) | `npm run ers -- verify <file>` |
 | A company's own key: envelope encryption, revocation and no downgrade ([byok.md](byok.md)) | `npx vitest run test/kek-envelope.test.ts test/cloud-customer-key.test.ts` |
 | The SEV-SNP verifier against AMD's real certificates and reports ([confidential-notary.md](confidential-notary.md)) | `npx vitest run test/attest-sev-snp.test.ts` |
+| The Purser Key emulator: what it refuses, what it signs, its screen byte for byte, and Purser's server against it ([purser-key.md](purser-key.md)) | `cd hardware/purser-key/firmware && cargo test -j2 --workspace`, then `npx vitest run test/purser-key-emulator.test.ts` |
 | The figures above against their records | `npx vitest run test/security-page.test.ts test/evidence-wall.test.ts` |
 | A release's files, provenance and bill of materials | below |
 
