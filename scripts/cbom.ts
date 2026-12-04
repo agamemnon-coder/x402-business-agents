@@ -200,6 +200,14 @@ export const ASSETS: Asset[] = [
     implementation: "src/crypto/shamir.ts (in this repository: no dependency offers it; byte-wise over the AES field, coefficients from WebCrypto getRandomValues; tested against FIPS 197's field arithmetic and by property tests; not independently audited)",
   },
   {
+    name: "FROST(Ed25519, SHA-512)", ref: "crypto/algorithm/frost-ed25519-sha512",
+    algorithm: { primitive: "signature", curve: "Edwards25519", parameterSetIdentifier: "t-of-n, n <= 255 (2 of 3 by default); RFC 9591 section 6.1", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: (t, path) => path.startsWith("src/crypto/frost/") || /crypto\/frost\/[a-z]+\.js"/.test(t),
+    usedFor: "threshold signing (npm run frost): a t-of-n quorum of custodians makes an ordinary Ed25519 signature under one group key (the checkpoint key can be split keeping its public key), so the classical key never exists whole after key generation; trusted dealer (RFC 9591 Appendix C) or a Pedersen DKG; offline today, never on the money path (docs/security/key-custody.md)",
+    quantum: "Broken by Shor's algorithm like Ed25519 (RFC 9591 section 7: post-quantum security is not a goal). It protects custody, not quantum resistance: the ML-DSA-65 half of hybrid records answers that, and there is no standardized threshold ML-DSA (NIST IR 8214C, January 2026, calls for submissions; docs/security/key-custody.md).",
+    implementation: "src/crypto/frost/ (in this repository, RFC 9591 Appendix E.1 test vectors matched byte for byte) over @noble/curves 1.9.7's edwards25519 (pinned exactly; MIT); not independently audited",
+  },
+  {
     name: "TLS 1.3 (Cloudflare edge)", ref: "crypto/protocol/tls-1.3",
     protocol: {
       type: "tls", version: "1.3",

@@ -25,9 +25,9 @@
   // System tools the film, record and test scripts call when they are installed; not npm packages.
   "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint"],
   // Imported by tests from what other packages install (esbuild with tsx and vitest, wrangler for the D1 tests from
-  // worker/, @noble/curves with @noble/post-quantum and viem); not listed in package.json. Listing them is a follow-up.
+  // worker/); not listed in package.json. Listing them is a follow-up. (@noble/curves is listed since FROST uses it.)
   // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.
-  "ignoreDependencies": ["esbuild", "wrangler", "@noble/curves", "solc"],
+  "ignoreDependencies": ["esbuild", "wrangler", "solc"],
   // src/redesign (the site) is another work stream's: its two unused files and unused exports are left to it.
   "ignoreFiles": ["src/redesign/evidenceMap.ts", "src/redesign/walk.ts"],
   "ignoreIssues": {
