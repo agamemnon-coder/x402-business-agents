@@ -1,0 +1,142 @@
+// Sentinel Guard's shapes (docs/security/sentinel-guard.md): what it reads (events, parsed with zod: invariant 6), what
+// its detectors find, the fixed list of what it may do, and its model setting. Types, schemas and constants only.
+//
+// The guard may only TIGHTEN. Its action list has no approve, pay, release, lift, resume or limit change; the global
+// emergency stop is not an action at all, only a proposal a person confirms with the passkey.
+
+import { z } from "zod";
+
+export const GUARD_SCHEMA = "purser.guard/v1";
+
+/** The guard's severities: the same words as Sentinel's (src/sentinel/types.ts), without "info" (a detector that finds nothing yields nothing). */
+export const GUARD_SEVERITIES = ["critical", "high", "medium", "low"] as const;
+export type GuardSeverity = (typeof GUARD_SEVERITIES)[number];
+export const SEVERITY_RANK: Readonly<Record<GuardSeverity, number>> = { critical: 3, high: 2, medium: 1, low: 0 };
+export const atLeast = (s: GuardSeverity, min: GuardSeverity): boolean => SEVERITY_RANK[s] >= SEVERITY_RANK[min];
+
+/** What a detector can find: one kind per detector. */
+export const FINDING_KINDS = [
+  "signature-burst", // failed or refused signature / passkey attempts, per company and per credential
+  "payment-refusals", // refused payments, by reason
+  "new-payee", // a payee added, with a payment to it soon after
+  "bank-details-change", // a payee's bank details changed (payee swap)
+  "velocity-spike", // an agent stopped by its velocity limit, or proposing too fast
+  "anomaly-score", // a payment held as an anomaly, or scored high
+  "key-log-event", // the approval key log's alarm, or its signing key rotated
+  "notary-trouble", // notaries that disagree, answer badly or are unavailable
+  "code-transparency-mismatch", // a served script that is not the one in the transparency log
+  "pq-verify-disagreement", // the two post-quantum verifiers disagreed, or a self-test failed
+  "csprng-failure", // the OS CSPRNG failed its health check
+  "api-abuse", // rate-limit hits, auth failures and access refusals on the API
+  "webhook-signature-failure", // inbound webhooks whose HMAC did not check
+  "sentinel-drift", // Purser Sentinel's drift alarms (src/sentinel/alarms.ts), and the guard's own canary
+  "supply-chain-alert", // advisories on dependencies, as recorded
+  "injection-campaign", // documents flagged for prompt injection, canary trips, suspected invoice fraud
+] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
+/** Ids the guard keeps: plain tokens, never free text (a supplier writes free text). */
+export const IdToken = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:@#/-]{0,119}$/);
+
+/**
+ * One event as the guard reads it: from the security log, a company's security events, its audit rows or a committed
+ * record. Every field is checked; a field that is not a plain token is dropped to null by toGuardEvent, never kept.
+ */
+export const GuardEvent = z.strictObject({
+  /** Where it was read, and its id there ("seclog:123", "audit:45", "se_abc"). Evidence ids are these. */
+  id: IdToken,
+  tenant: z.string().regex(/^t_[A-Za-z0-9_-]{1,64}$/),
+  at: z.iso.datetime(),
+  source: z.enum(["security_log", "security_event", "audit", "record", "canary"]),
+  /** The event's kind as its source names it ("passkey.failure", "payee.changed", "pq.verify_disagreement"). */
+  kind: z.string().regex(/^[a-z0-9_.:-]{1,80}$/),
+  credential: IdToken.nullable().default(null),
+  proposal: IdToken.nullable().default(null),
+  agent: IdToken.nullable().default(null),
+  /** The payee as a key (lower case, letters, digits and dashes): never the supplier's own words. */
+  payee: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).nullable().default(null),
+  /** A refusal's reason as a short code ("anomaly", "payee_changed", "bad_signature"). */
+  reason: z.string().regex(/^[a-z0-9_.-]{1,60}$/).nullable().default(null),
+  /** An anomaly score, 0 to 1, or a severity a record carries. */
+  score: z.number().min(0).max(1).nullable().default(null),
+  severity: z.enum(GUARD_SEVERITIES).nullable().default(null),
+  /** Marks a synthetic event the daily canary injected: counted, acted on never. */
+  synthetic: z.boolean().default(false),
+});
+export type GuardEvent = z.infer<typeof GuardEvent>;
+export type GuardEventIn = z.input<typeof GuardEvent>;
+
+/** A payee name as a key (lower case letters, digits, dashes; at most 60): what the guard stores and matches, and what the runner's checks read (src/policy/guardHold.ts). */
+export function payeeKey(name: string | null | undefined): string | null {
+  const k = String(name ?? "").normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+  return k ? k : null;
+}
+
+/** Keeps a field only when it is a plain token; anything else (free text, an injection) becomes null. */
+const tok = (v: unknown, re: RegExp): string | null => (typeof v === "string" && re.test(v) ? v : null);
+
+/** An event from loose input: every field checked, anything unreadable dropped; null when the event itself is unreadable. */
+export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
+  const id = /^[A-Za-z0-9][A-Za-z0-9_.:@#/-]{0,119}$/;
+  const r = GuardEvent.safeParse({
+    id: x.id, tenant: x.tenant, at: x.at, source: x.source, kind: x.kind,
+    credential: tok(x.credential, id), proposal: tok(x.proposal, id), agent: tok(x.agent, id),
+    payee: typeof x.payee === "string" ? payeeKey(x.payee) : null,
+    reason: tok(typeof x.reason === "string" ? x.reason.toLowerCase() : null, /^[a-z0-9_.-]{1,60}$/),
+    score: typeof x.score === "number" && x.score >= 0 && x.score <= 1 ? x.score : null,
+    severity: tok(x.severity, /^(critical|high|medium|low)$/),
+    synthetic: x.synthetic === true,
+  });
+  return r.success ? r.data : null;
+}
+
+/** What a detector found: typed, one company's only, with the ids of the events behind it. */
+export interface GuardFinding {
+  /** Stable for the same kind, company, subject and window. */
+  id: string;
+  kind: FindingKind;
+  tenant: string;
+  severity: GuardSeverity;
+  /** The newest event behind it. */
+  at: string;
+  /** What it is about; each a plain token. */
+  subject: { credential?: string; agent?: string; payee?: string; reason?: string; proposals?: string[] };
+  count: number;
+  /** The ids of the events behind it, all of this company. */
+  evidence: string[];
+  /** Code's words: a template with counts and ids, never a supplier's or a model's text. */
+  summary: string;
+  /** Built from the daily canary's synthetic events only. */
+  synthetic: boolean;
+}
+
+/** What the guard may do: tighten only. Nothing here approves, pays, releases, lifts, resumes or changes a limit. */
+export const GUARD_ACTIONS = ["hold_payment", "pause_agent", "freeze_payee", "require_step_up", "alert_owners", "open_incident"] as const;
+export type GuardAction = (typeof GUARD_ACTIONS)[number];
+/** What the guard may only propose, for an owner to confirm with the passkey: never executed by the guard. */
+export const GUARD_PROPOSALS = ["emergency_stop"] as const;
+export type GuardProposalKind = (typeof GUARD_PROPOSALS)[number];
+
+export interface PlannedAction {
+  action: GuardAction;
+  tenant: string;
+  /** The proposal, agent or payee key it targets; the company for require_step_up, alert_owners and open_incident. */
+  target: string;
+  /** The detector finding that supports it: always one, of this company, of a matching kind and severity. */
+  finding: string;
+  why: string;
+  /** "detector": code's playbook; "triage": the model asked for it and a finding supports it. */
+  from: "detector" | "triage";
+}
+
+export interface PlannedProposal { kind: GuardProposalKind; tenant: string; finding: string; why: string }
+
+/**
+ * The model the triage runs on: the strongest the repository evaluated, pinned, overridable by the owner through
+ * GUARD_MODEL (runner environment, or the Worker's var). A model off the evaluated list is refused (src/claude/models.ts).
+ */
+export const GUARD_MODEL_DEFAULT = "claude-opus-5-5";
+/** Tightening actions a company's guard may take in an hour; past it, only alerts. */
+export const GUARD_ACTIONS_PER_HOUR = 10;
+/** Triage calls per company per hour at most (each only when its findings changed). */
+export const GUARD_TRIAGE_PER_HOUR = 4;

@@ -10,7 +10,8 @@
 //   - research runs: the scope monitor's verdicts (pass, escalate to a person, terminate), each with its flags;
 //   - first, Purser Sentinel's registry: the design score (built and tested) beside the operation score (switched on
 //     and verified live), the drift alarms, the advisor's advice (advice only), and each security layer with its
-//     status as its evidence gives it, its weight, why it is not further along and the owner step that moves it.
+//     status as its evidence gives it, its weight, why it is not further along and the owner step that moves it;
+//   - above all of it, Sentinel Guard (./guardView.ts): its incidents, its actions and what waits for the owner.
 // Nothing on it approves, pays or changes anything. It builds elements only through el(), sets text as text (no HTML
 // from the API), uses the console's light and dark tokens, and lays out in one column on a phone.
 //
@@ -49,7 +50,7 @@ export const SECURITY_WORDS = {
     "rs_live": "Live", "rs_integrated": "Integrated, not live", "rs_in-progress": "In progress", "rs_planned": "Planned",
     reg_weight: "Weight {n}", reg_points: "Design +{d} · operation +{o}", reg_step: "Owner step",
     al_h: "Drift alarms", al_none: "No drift since the record of {day}.", al_first: "No drift alarm; no earlier record to compare with.",
-    "al_status-down": "Status went down", "al_key-over-age": "Key past its rotation age", "al_record-stale": "Record out of date", "al_kill-switch-drift": "Disabled, still used",
+    "al_status-down": "Status went down", "al_key-over-age": "Key past its rotation age", "al_record-stale": "Record out of date", "al_kill-switch-drift": "Disabled, still used", "al_guard-canary-missed": "Guard missed its canary",
     adv_h: "Advisor", adv_by: "By {model}. Advice only: every status, score and alarm is code's.", adv_none: "No advice for this record.",
     adv_weak: "Weakest layers", adv_next: "Next actions", adv_step: "Owner step",
   },
@@ -84,7 +85,7 @@ export const SECURITY_WORDS = {
     "rs_live": "Live", "rs_integrated": "Ingebouwd, niet live", "rs_in-progress": "In uitvoering", "rs_planned": "Gepland",
     reg_weight: "Gewicht {n}", reg_points: "Ontwerp +{d} · werking +{o}", reg_step: "Stap van de eigenaar",
     al_h: "Afwijkingsalarmen", al_none: "Geen afwijking sinds de vastlegging van {day}.", al_first: "Geen afwijkingsalarm; geen eerdere vastlegging om mee te vergelijken.",
-    "al_status-down": "Stand gedaald", "al_key-over-age": "Sleutel over zijn rotatieleeftijd", "al_record-stale": "Vastlegging verouderd", "al_kill-switch-drift": "Uitgeschakeld, nog gebruikt",
+    "al_status-down": "Stand gedaald", "al_key-over-age": "Sleutel over zijn rotatieleeftijd", "al_record-stale": "Vastlegging verouderd", "al_kill-switch-drift": "Uitgeschakeld, nog gebruikt", "al_guard-canary-missed": "Guard miste zijn kanarie",
     adv_h: "Adviseur", adv_by: "Door {model}. Alleen advies: elke stand, score en elk alarm komt van de code.", adv_none: "Geen advies bij deze vastlegging.",
     adv_weak: "Zwakste lagen", adv_next: "Volgende stappen", adv_step: "Stap van de eigenaar",
   },
@@ -279,7 +280,10 @@ async function securityView(){
   if(!securityShown(m)){view().replaceChildren(head(scw('title')),note(scw('only_owner'),'bad'));return}
   const p=await api('/v1/security/posture');
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
-  view().replaceChildren(head(scw('title'),scw('lede')),el('div','sc',securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})));
+  // Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey.
+  let guard=null;try{const g=await api('/v1/security/guard');guard=guardViewOf(g,el,{stamp,btn,quiet:(e)=>e instanceof Expired,
+    undo:(id)=>api('/v1/security/guard/'+encodeURIComponent(id)+'/undo',{method:'POST'}),stop:()=>stopCard()})}catch(e){if(e instanceof Expired)throw e}
+  view().replaceChildren(head(scw('title'),scw('lede')),el('div','sc',[...(guard?[guard]:[]),...securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})]));
 }
 function securityCentreCard(m){
   if(!securityShown(m))return null;

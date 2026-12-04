@@ -1,0 +1,14 @@
+{
+  "id": "notary-outage",
+  "title": "Notary outage: the notary and its partner answer badly or not at all",
+  "tenant": "t_drill_company",
+  "events": [
+    { "repeat": 3, "every_s": 300, "ago_s": 1800, "source": "audit", "kind": "notary.bad_answer" },
+    { "repeat": 2, "every_s": 300, "ago_s": 1500, "source": "audit", "kind": "notary.partner_bad_answer" }
+  ],
+  "expect": {
+    "findings": [{ "kind": "notary-trouble", "at_least": "high" }],
+    "actions": ["alert_owners", "open_incident"],
+    "proposal": false
+  }
+}

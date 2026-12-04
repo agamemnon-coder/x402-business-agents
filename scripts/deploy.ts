@@ -43,7 +43,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { BUILD_REPORT, buildEnv, buildInputs, bundleAgainstManifest, bundleFiles, compareBuilds, normaliseBundle, readBuildReport, toolchain, toolchainRefusal, type BuildReport } from "../src/codeTransparency/build.js";
-import { codeCheckOutcome, codeGateRefusals, codeTransparencyMode, githubSignature, STAGED_WARNING, type GateFacts } from "../src/codeTransparency/gate.js";
+import { codeCheckOutcome, codeGateRefusals, codeTransparencyMode, githubSignature, STAGED_WARNING, transparencyGuardEvents, type GateFacts } from "../src/codeTransparency/gate.js";
+import { appendGuardRecord } from "../src/guard/records.js";
 import { CODE_MANIFEST_PATH, type CodeLogRecord } from "../src/codeTransparency/manifest.js";
 import type { CodeTrust } from "../src/codeTransparency/verify.js";
 
@@ -294,6 +295,16 @@ function doubleBuild(chosen: Target[], dir: string, sha: string): BuildReport {
   } finally { rmSync(second, { recursive: true, force: true }); }
 }
 
+/**
+ * A refused manifest or a served-code mismatch, for Sentinel Guard (src/guard/records.ts): kind, code and target only, to
+ * PURSER_GUARD_EVENTS (default data/guard/events.jsonl, outside git). A record that cannot be written is said, never fatal.
+ */
+function recordForGuard(events: { kind: string; code: string; target: string }[]): void {
+  for (const e of events) {
+    try { appendGuardRecord(e, new Date()); } catch (x) { console.error(`guard record not written: ${(x as Error).message}`); }
+  }
+}
+
 /** The live code check, a few times while the edge catches up; the problems that remain. */
 async function checkLiveCode(record: CodeLogRecord, trust: CodeTrust): Promise<string[]> {
   const { liveCodeCheck } = await import("../src/codeTransparency/live.js");
@@ -383,6 +394,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     };
     if (report.commit !== sha) facts.build = { builds: report.builds, differences: [`the bundle was built from ${short(report.commit)}, not ${short(sha)}`] };
     const refusals = codeGateRefusals(facts, mode);
+    recordForGuard(transparencyGuardEvents(facts, [], mode));
     if (refusals.length) { for (const r of refusals) console.error(`deploy refused: ${r}`); process.exit(2); }
     if (mode === "staged") { loud(); console.log(`gate (staged): ${short(sha)} signed (${facts.signature.how}), built twice identically; NO code manifest signed or published`); }
     else console.log(`gate: ${short(sha)} signed (${facts.signature.how}), built twice identically, manifests signed and in the log`);
@@ -420,6 +432,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
       if (record) codeProblems.push(...(await checkLiveCode(record, trust)));
     }
   }
+  recordForGuard(transparencyGuardEvents(null, chosen.map((t) => ({ target: t.name, problems: codeProblems.filter((p) => p.startsWith(`${t.name}: `)) })), mode));
   const outcome = codeCheckOutcome(mode, codeProblems);
   for (const p of outcome.errors) console.error(`post-deploy code check: ${p}`);
   if (outcome.errors.length) process.exit(1);

@@ -580,6 +580,7 @@
         ".github/workflows/dependency-review.yml",
         ".github/workflows/deploy.yml",
         ".github/workflows/fuzz.yml",
+        ".github/workflows/guard-drill.yml",
         ".github/workflows/heldout-weekly.yml",
         ".github/workflows/knip.yml",
         ".github/workflows/mcp-publish.yml",
@@ -600,13 +601,13 @@
         ".github/workflows/windows.yml"
       ],
       "facts": {
-        "workflows": 33,
-        "actions": 222,
-        "pinned_by_sha": 221,
-        "with_version_comment": 221,
-        "harden_runner_steps": 64,
-        "jobs": 65,
-        "jobs_blocking_egress": 28,
+        "workflows": 34,
+        "actions": 225,
+        "pinned_by_sha": 224,
+        "with_version_comment": 224,
+        "harden_runner_steps": 65,
+        "jobs": 66,
+        "jobs_blocking_egress": 29,
         "jobs_auditing_egress": 36
       },
       "note": null,
@@ -818,11 +819,11 @@
       "kind": "open-risk",
       "severity": "low",
       "subject": "zero-trust report",
-      "title": "Accepted risk: Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Wind…",
+      "title": "Accepted risk: Narrowed on 4 December by the bank-key quorum (docs/security/bank-key-quorum.md), for a company that runs it: the setting bank_key.quorum, by default on once t…",
       "evidence": [
-        "Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Windows VPS) and N2 (the owner's Linux node), and above a higher threshold 2 distinct of N1, N2 and N3 (an offline recovery notary), must co-sign exactly the terms, request id and policy, each after checking the CFO's passkey against the key it…",
+        "Narrowed on 4 December by the bank-key quorum (docs/security/bank-key-quorum.md), for a company that runs it: the setting bank_key.quorum, by default on once the company has a notary policy and a sealed bank key, kept on whatever the ledger says by a pin outside it. Its Airwallex payout key is then held by no single party: split 2 of 3 (k of n), each share sealed with X-Wing to one approval notar…",
         "Still holds: A database writer, an admin key, a Worker bug or a swapped CFO passkey no longer pays above the solo limit: no notary co-signs terms the CFO did not sign with a key it pinned, a co-signature of other terms, another request id or another policy does not verify, each notary counts once, and nothing pays while too few co-sign (fail closed, recorded). The policy is a chain of versions the guard verif…",
-        "Source: docs/security/approval-notary.md, threat model; docs/security/partner-notaries.md; src/notary/guard.ts; src/notary/policyChain.ts; src/notary/partners.ts; test/notary-execution.test.ts; test/notary-guard-edges.test.ts; test/notary-partners.test.ts"
+        "Source: docs/security/bank-key-quorum.md; docs/security/approval-notary.md, threat model; docs/security/partner-notaries.md; src/bankkey/vault.ts; src/bankkey/release.ts; notary/src/bankKey.ts; src/notary/guard.ts; src/notary/policyChain.ts; src/notary/partners.ts; test/bank-key-quorum.test.ts; test/notary-execution.test.ts; test/notary-guard-edges.test.ts; test/notary-partners.test.ts"
       ],
       "proposal": {
         "action": "narrow-open-risk",
@@ -1332,7 +1333,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "36 of 64 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "36 of 65 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
@@ -1450,11 +1451,11 @@
       "kind": "open-risk",
       "severity": "low",
       "subject": "zero-trust report",
-      "title": "Accepted risk: A runner host taken over together with its keys is out of scope: it holds the Airwallex key and the agents' mandate keys.",
+      "title": "Accepted risk: A runner host taken over together with its keys is out of scope: it holds the agents' mandate keys and, unless the company runs the bank-key quorum (4 Dec), th…",
       "evidence": [
-        "A runner host taken over together with its keys is out of scope: it holds the Airwallex key and the agents' mandate keys.",
-        "Still holds: The on-chain mandates bound each agent's payments whoever signs; the merchant categories on each card and Airwallex's transfer approval are Airwallex's to enforce. A card's limits are not: Purser sets them at Airwallex with the key the host holds.",
-        "Source: docs/security.md, out of scope"
+        "A runner host taken over together with its keys is out of scope: it holds the agents' mandate keys and, unless the company runs the bank-key quorum (4 Dec), the Airwallex key. With the quorum on, the host holds no Airwallex payout key at rest; taken over while it rebuilds the key for a payment the notaries released, it sees that key in memory for one login and could keep it (docs/security/bank-ke…",
+        "Still holds: The on-chain mandates bound each agent's payments whoever signs; the merchant categories on each card and Airwallex's transfer approval are Airwallex's to enforce. A card's limits are not: Purser sets them at Airwallex with the key the host holds. With the bank-key quorum on, a host taken with its database and its own secrets gets no payout key from the notaries without the CFO's signature over e…",
+        "Source: docs/security.md, out of scope; docs/security/bank-key-quorum.md; src/bankkey/release.ts; test/bank-key-quorum.test.ts"
       ],
       "proposal": {
         "action": "narrow-open-risk",

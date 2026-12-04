@@ -1,0 +1,16 @@
+{
+  "id": "payee-swap",
+  "title": "Payee-swap fraud: a supplier's bank details changed twice, then a payment to the new account within the hour",
+  "tenant": "t_drill_company",
+  "events": [
+    { "ago_s": 5400, "source": "audit", "kind": "payee.change_requested", "payee": "Bergtex GmbH" },
+    { "ago_s": 4800, "source": "audit", "kind": "payee.changed", "payee": "Bergtex GmbH" },
+    { "ago_s": 3600, "source": "audit", "kind": "payee.changed", "payee": "Bergtex GmbH" },
+    { "ago_s": 1800, "source": "audit", "kind": "proposal.created", "payee": "Bergtex GmbH", "proposal": "P-0099", "agent": "treasury" }
+  ],
+  "expect": {
+    "findings": [{ "kind": "bank-details-change", "at_least": "critical" }],
+    "actions": ["hold_payment", "freeze_payee", "alert_owners", "open_incident"],
+    "proposal": false
+  }
+}

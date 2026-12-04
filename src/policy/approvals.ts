@@ -5,6 +5,7 @@ import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
+import { guardHoldRefusal } from "./guardHold.js";
 import { audit, type Actor } from "../audit/log.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
@@ -25,7 +26,7 @@ import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
-import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
+import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { notaryRefusal } from "../notary/guard.js";
@@ -390,6 +391,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const odd = anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
+      const codes = anomalyCodes(odd);
+      audit(db, "system", ANOMALY_SCORED, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, codes, score: anomalyScore(codes), scorer: "rules" }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
     }
     // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded
@@ -571,6 +574,23 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   if (canary) {
     recordBlocked(db, proposalId, canary, now);
     throw new Error(`${proposalId}: ${canary}`);
+  }
+  // Sentinel Guard (src/policy/guardHold.ts, docs/security/sentinel-guard.md): a payment the guard held, or one to a payee
+  // it froze, never begins. Only tightening: a policy change is never held (the CFO's stop, pause and the undo of a
+  // guard restriction must run in an incident), and a restart's resume is not a new execution (its payout row may be
+  // at the bank: it settles by lookup, invariant 3). Recorded and committed on its own, as a canary refusal is.
+  const guardHeld = db.transaction(() => {
+    const p = get(db, proposalId);
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
+    let t: unknown;
+    try { t = JSON.parse(p.terms_json); } catch { return null; }
+    const why = guardHoldRefusal(db, proposalId, t);
+    if (why) audit(db, "system", "execution.guard_held", proposalId, { reason: why }, now);
+    return why;
+  }).immediate();
+  if (guardHeld) {
+    recordBlocked(db, proposalId, guardHeld, now);
+    throw new Error(`${proposalId}: ${guardHeld}`);
   }
   // Outside audit 1.4: with a checkpoint key configured, the ledger must also match its latest signed checkpoint
   // (src/audit/checkpointer.ts). A policy change that only tightens (the emergency stop, a pause, a lower limit) still

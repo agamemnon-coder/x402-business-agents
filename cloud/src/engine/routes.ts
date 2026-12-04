@@ -57,6 +57,12 @@ export interface EngineKit<C extends EngineCtx> {
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
    */
   tellOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
+  /**
+   * Sentinel Guard's restrictions (cloud/src/guard.ts guardGate): a hold, a frozen payee, a paused paying agent or a
+   * step-up the guard asked for, on the routes that approve, release or pay. It only refuses; null lets the route go on.
+   * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
+   */
+  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][] } | null): Promise<{ status: number; code: string; error: string } | null>;
 }
 
 /** The default cooling-off of a new approval key (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS), and its floor in production. */
@@ -221,6 +227,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     return isHeld(inv) ? inv : err(409, `the invoice is ${inv.status.replace(/_/g, " ")}, not held; only a held invoice is worked here`);
   };
   /** The caller's own company's engine, or 404 when this cloud has none. */
+  /** The guard's answer as a response, or null to go on. */
+  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][] } | null): Promise<Response | null> => {
+    const g = kit.guard ? await kit.guard(c, route, proposal) : null;
+    return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
+  };
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
@@ -278,6 +289,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const paused = await guarded(c, "pay");
+      if (paused) return paused;
       const out = await e.propose(c.params[0]!);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
@@ -432,6 +445,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       signedIn(c);
       const p = await e.proposal(c.params[0]!);
       if (!p) return err(404, "no proposal");
+      const held = await guarded(c, "approve", p);
+      if (held) return held;
       const b = await kit.body(c, Approve, 64_000);
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
       const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
@@ -462,7 +477,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
+      const rp = await e.proposal(c.params[0]!);
+      if (!rp) return err(404, "no proposal");
+      const held = await guarded(c, "release", rp);
+      if (held) return held;
       const out = await e.releaseHold({ proposal_id: c.params[0]!, by: await displayName(c, user) });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "payment.hold_released", { person: user, proposal: c.params[0]! });
@@ -495,6 +513,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {
       const b = await kit.body(c, Batch, 4_000);
+      const paused = await guarded(c, "batch");
+      if (paused) return paused;
       const out = await e.proposeBatch(b.invoice_ids);
       return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },

@@ -1,0 +1,13 @@
+{
+  "id": "pq-disagreement",
+  "title": "The two ML-DSA verifiers disagree on one signature",
+  "tenant": "t_drill_company",
+  "events": [
+    { "ago_s": 240, "source": "audit", "kind": "pq.verify_disagreement" }
+  ],
+  "expect": {
+    "findings": [{ "kind": "pq-verify-disagreement", "at_least": "critical" }],
+    "actions": ["alert_owners", "open_incident"],
+    "proposal": true
+  }
+}

@@ -19,6 +19,8 @@ import { liveConnector } from "../erp/registry.js";
 import { execute } from "../executors/index.js";
 import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { LocalSink } from "../vault/sink.js";
+import { runAgent } from "../agents/loop.js";
+import { GUARD_EVERY_MS, runnerGuardPass, wireGuardSignals } from "../guard/runner.js";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -26,6 +28,8 @@ const all = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] 
 
 async function main(): Promise<number> {
   const db = openDb();
+  // Sentinel Guard hears the process's CSPRNG and post-quantum verifier alarms through this ledger's audit log.
+  if (process.env.PURSER_GUARD !== "off") wireGuardSignals(db);
   // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts), as npm run relay loads it: the execution
   // guard re-checks a passkey approval's seal here, and without the key that check would pass anything (posture review, 4 Dec).
   loadRunnerSealKey();
@@ -75,7 +79,7 @@ async function main(): Promise<number> {
   }
   const seconds = Number(flag("--interval") ?? 30);
   if (!Number.isFinite(seconds) || seconds < 5) throw new Error("--interval is at least 5 seconds");
-  let running = false;
+  let running = false, guardAt = 0;
   const tick = async () => {
     if (running) return;
     running = true;
@@ -83,6 +87,14 @@ async function main(): Promise<number> {
       const r = await autopilotPass(db, deps);
       if (r.lease === "busy") console.log(`another autopilot holds this ledger (${r.holder ? `pid ${r.holder.pid} on ${r.holder.host}` : "unknown"}); waiting`);
       else if (r.moved) console.log(`${new Date().toISOString()}  ${r.moved} step(s)`);
+      // Sentinel Guard (src/guard/runner.ts, docs/security/sentinel-guard.md) every five minutes: it only tightens.
+      // PURSER_GUARD=off leaves it out; with no Claude key it runs on its detectors alone.
+      if (process.env.PURSER_GUARD !== "off" && Date.now() - guardAt >= GUARD_EVERY_MS) {
+        guardAt = Date.now();
+        const g = await runnerGuardPass(db, { run: process.env.KIT11_ANTHROPIC_API_KEY ? (spec) => runAgent(db, spec) : null });
+        const acted = g.report.tenants.reduce((n, t) => n + t.done.length, 0), proposed = g.report.tenants.reduce((n, t) => n + t.proposals.length, 0);
+        if (acted || proposed || g.drift.missed) console.log(`${new Date().toISOString()}  Sentinel Guard: ${acted} action(s), ${proposed} emergency-stop proposal(s) for the CFO${g.drift.missed ? `; DRIFT: ${g.drift.why}` : ""}`);
+      }
     } catch (e) {
       console.error((e as Error).message);
     } finally {
