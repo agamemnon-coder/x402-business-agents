@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f0036661-828c-59e1-9c40-44aa2a902cd5",
+  "serialNumber": "urn:uuid:0019a096-ab92-5504-99e2-0d3f226cbac8",
   "version": 1,
   "metadata": {
     "component": {
@@ -854,6 +854,9 @@
             "location": "src/policy/agentIdentity.ts"
           },
           {
+            "location": "src/proof/bundle.ts"
+          },
+          {
             "location": "src/visa/tap.ts"
           },
           {
@@ -879,11 +882,11 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify); records before are Ed25519-only and labelled; intents stay Ed25519 (per row, short-lived)."
+          "value": "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify), since 4 Dec 2026 money rows' intents and proof bundles' signatures too; records before are Ed25519-only and labelled."
         },
         {
           "name": "purser:used-for",
-          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, agents' signed offers, Visa TAP message signatures, agent identity keys"
+          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, agents' signed offers, Visa TAP message signatures, agent identity keys"
         },
         {
           "name": "purser:implementation",
@@ -929,7 +932,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65)"
         },
         {
           "name": "purser:implementation",
