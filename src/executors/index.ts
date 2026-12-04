@@ -23,6 +23,10 @@ import { pushRuns, type DecisionsRead, type HubDeps } from "../hub/client.js";
 import { hubPushEnabled } from "../hub/config.js";
 import { t0SinkFor } from "../accounting/t0Sink.js";
 import { askNotaries } from "../notary/client.js";
+import { bankKeyApplies } from "../bankkey/vault.js";
+import { BankKeyWaiting, airwallexLogin, bankKeyExecutorFromEnv, quorumAccessToken, releaseBankKey, type BankKeyExecutor, type BankKeyLogin } from "../bankkey/release.js";
+import type { AirwallexAccessToken } from "../airwallex/client.js";
+import type { NotaryTransport } from "../notary/client.js";
 
 /**
  * The Airwallex rails a payment runs on, handed in by a host that holds them (the engine in a Durable Object, with a
@@ -55,7 +59,27 @@ const liveHub: HubDeps = { fetch: (...a) => fetch(...a), log: (line) => console.
  *  beginExecution then decides, on top of the approval, never instead of it. `read`: the hub's decisions as the
  *  runner's hub loop just read them. With HUB_PUSH_ENABLED a run that executed is pushed again (never waited on).
  *  `rails`: the Airwallex rails of a host that holds its own; without them they are made from the environment. */
-export async function execute(db: DB, proposalId: string, read?: DecisionsRead, hub: HubDeps = liveHub, rails?: Rails): Promise<void> {
+/**
+ * How this host pays under the bank-key quorum (docs/security/bank-key-quorum.md): its executor identity (named in the
+ * company's bank-key manifest), the Airwallex login the released key is used for once, and the rails made on the token
+ * that login returns. Without it, a payout under the quorum waits: the host's own rails or key are never used instead.
+ */
+export interface BankKeyDeps {
+  executor: BankKeyExecutor;
+  transport?: NotaryTransport;
+  login?: BankKeyLogin;
+  railsFor?: (access: AirwallexAccessToken) => Rails;
+}
+
+/** The live rails on a released token: the payout role's client, with the token instead of a key. */
+async function liveRailsFor(access: AirwallexAccessToken): Promise<Rails> {
+  const { Airwallex } = await import("../airwallex/client.js");
+  const { AirwallexRest } = await import("../airwallex/adapter.js");
+  const rest = new AirwallexRest(new Airwallex({ oauth: access, role: "payout" }));
+  return { rail: rest, sim: rest };
+}
+
+export async function execute(db: DB, proposalId: string, read?: DecisionsRead, hub: HubDeps = liveHub, rails?: Rails, bankKey?: BankKeyDeps): Promise<void> {
   const asked = await consultHub(db, proposalId, hub, read);
   // The gate in beginExecution refuses these too; stopping here also spares the executor's own reads.
   if (asked === "reject") throw new Error(`${proposalId} was rejected on the hub; nothing runs`);
@@ -63,8 +87,28 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   // 4 Dec: above the first tier of the company's notary policy, the notaries are asked for their co-signatures first;
   // whatever they answer (or if none can be reached), the execution guard decides from what is stored (src/notary/guard.ts).
   await askNotaries(db, proposalId);
+  // The bank-key quorum (src/bankkey/): the payout key is released by the notaries for exactly these terms, used once for
+  // a login, wiped; the payout runs on that token alone, and the token is forgotten when it ends. No release: it waits.
+  // The host's own rails (`rails`) and environment key are never used for such a payout.
+  let forget: (() => void) | null = null;
+  if (bankKeyApplies(db, proposalId)) {
+    const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined)?.kind;
+    if (kind === "payment_batch") throw new BankKeyWaiting("a batch is not released a bank key; pay its lines as single payments");
+    // The runner's identity from its environment when the host passed none (PURSER_BANK_KEY_EXECUTOR, _IDENTITY).
+    const fromEnv = bankKey ? null : bankKeyExecutorFromEnv();
+    if (fromEnv) bankKey = { executor: fromEnv };
+    if (!bankKey) throw new BankKeyWaiting("this host has no executor identity for the bank-key quorum, so no notary releases to it; the payment waits, and never runs on a key this host holds");
+    const held = await releaseBankKey(db, proposalId, { executor: bankKey.executor, ...(bankKey.transport ? { transport: bankKey.transport } : {}) });
+    const access = await quorumAccessToken(held, bankKey.login ?? airwallexLogin());
+    forget = access.forget;
+    rails = bankKey.railsFor ? bankKey.railsFor(access) : await liveRailsFor(access);
+  }
   const origin = approvalOrigin(db, proposalId);
-  await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails)) : executeApproved(db, proposalId, rails));
+  try {
+    await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails)) : executeApproved(db, proposalId, rails));
+  } finally {
+    forget?.();
+  }
   if (hubPushEnabled(hub.env ?? process.env)) void pushRuns(db, hub);
   // Phase E (T0_ENABLED): the books go to T:0 after the action, in the background; T:0 never holds up or fails a payment.
   void t0SinkFor(db).afterMoney();

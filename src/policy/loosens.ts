@@ -10,6 +10,7 @@ import { paymentControlLoosens } from "./paymentControlsRule.js";
 import { FRAUD_INTEL_KEY, fraudIntelLoosens } from "../fraudintel/rule.js";
 import { MANDATE_CHAIN_KEY, mandateChainLoosens } from "../ap2/setting.js";
 import { measuredEngineLoosens } from "./measuredEngineRule.js";
+import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -55,6 +56,9 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
   const measured = measuredEngineLoosens(c.key, c.from, c.to);
   if (measured !== null) return measured;
+  // The bank-key quorum (src/bankkey/rule.ts): on > auto > off; anything looser, or unreadable, loosens; tighter tightens.
+  const bankKey = bankKeyQuorumLoosens(c.key, c.from, c.to);
+  if (bankKey !== null) return bankKey;
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens; on, or a
   // lower one, tightens (so the phone may only lower it).
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));

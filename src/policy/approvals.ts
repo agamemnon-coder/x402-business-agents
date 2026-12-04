@@ -40,6 +40,7 @@ import { learnedRefusal } from "../learning/guard.js";
 import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
+import { BANK_KEY_REFUSED, bankKeyRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { mandateChainGate } from "../ap2/gate.js";
@@ -592,8 +593,8 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     run = guard();
   } catch (e) {
     // A missing second confirmation is a wait too (it comes from the second device), not a block; so is a missing
-    // measured-engine release (the engine attests, and it runs).
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // measured-engine release (the engine attests, and it runs), and a missing bank-key release (the notaries answer).
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`) && !(e as Error).message.includes(`: ${BANK_KEY_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -645,6 +646,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // (src/policy/measuredEngine.ts); off by default.
         const measured = measuredEngineRefusal(db, proposalId, recomputed, now);
         if (measured) throw new Error(`${proposalId}: ${measured}`);
+        // The bank-key quorum (docs/security/bank-key-quorum.md): with it on, an Airwallex payout runs only on a release
+        // of the bank key by the notary quorum for exactly these terms, recent, used once (src/bankkey/vault.ts).
+        const keyed = bankKeyRefusal(db, proposalId, recomputed, now);
+        if (keyed) throw new Error(`${proposalId}: ${keyed}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
