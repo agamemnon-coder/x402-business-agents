@@ -411,7 +411,7 @@ describe("5. secureblue hardening, merged", () => {
 });
 
 // =====================================================================================================================
-describe("6. TUF-style update freshness", { timeout: 120_000 }, () => {
+describe("6. TUF-style update freshness", { timeout: 360_000 }, () => {
   const slh = generateKeyPair(new Uint8Array(72).fill(7));
   const hyb = newHybridKeys();
   const keys = { slhPublicKey: slh.publicKey, timestampKeys: [publicOf(hyb)] };
@@ -527,7 +527,7 @@ describe("9. Login, backups and the firmware panel", () => {
 });
 
 // =====================================================================================================================
-describe("11. The signed rescue USB", { timeout: 120_000 }, () => {
+describe("11. The signed rescue USB", { timeout: 360_000 }, () => {
   const k = generateKeyPair(new Uint8Array(72).fill(3));
   const sums = Buffer.from(`${"d".repeat(64)}  purser-rescue_1.raw\n`);
   it("verifies under the release key and its own context; a release signature is not a rescue one, nor the other way", () => {

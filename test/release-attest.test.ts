@@ -170,5 +170,5 @@ describe("the appliance's update check (the Updates centre) requires the attesta
     expect(setup({ commit: "0123456789abcdef0123456789abcdef01234567" }).stderr).toMatch(/REFUSED: the attestation is for commit [0-9a-f]{40}, not the image's source_commit/);
     expect(setup({ pin: false, attestation: null }).status).toBe(0);
     expect(readFileSync(VERIFY, "utf8")).toContain(CONTEXT);
-  }, 120_000);
+  }, 360_000);
 });

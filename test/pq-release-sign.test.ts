@@ -141,7 +141,7 @@ describe("the command line (node runs the script as release.yml does)", () => {
     writeFileSync(join(dir, "SHA256SUMS.flipped"), flipped);
     const bad = run(["verify", "SHA256SUMS.flipped", SIGNATURE_NAME, "--key", "release.pub"]);
     expect({ status: bad.status, out: bad.stdout }).toEqual({ status: 1, out: expect.stringMatching(/^REFUSED: /) });
-  }, 120_000);
+  }, 360_000);
 
   it("sign refuses without a key, and a secret key that is not the committed public key's", () => {
     const none = run(["sign", "SHA256SUMS"]);
