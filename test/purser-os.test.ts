@@ -12,7 +12,7 @@
 //   - "Purser OS" in os-release; the firewall: nothing comes in for N2, only N2's user goes out to its hub.
 import { spawnSync } from "node:child_process";
 import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
@@ -23,8 +23,8 @@ const ROOT = process.cwd();
 const made: string[] = [];
 const temp = (p = "purser-os-", base = tmpdir()) => { const d = mkdtempSync(join(base, p)); made.push(d); return d; };
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
-// The tool's name goes to the shell as an argument ("$1"), never into the command text.
-const has = (cmd: string) => spawnSync("sh", ["-c", 'command -v "$1"', "sh", cmd]).status === 0;
+// Whether a tool is on PATH, looked up without a shell.
+const has = (cmd: string) => (process.env.PATH ?? "").split(":").some((dir) => dir && existsSync(join(dir, cmd)));
 const run = (cmd: string, args: string[], env: Record<string, string> = {}, cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
 const exe = (path: string, text: string) => { writeFileSync(path, text); chmodSync(path, 0o755); };
 const directives = (text: string) => text.split("\n").filter((l) => /^[A-Z]\w+=/.test(l));
@@ -502,7 +502,8 @@ describe("purser-status: measured boot, read-only", () => {
     mkdirSync(join(d, "run/purser-notary"));
     writeFileSync(join(d, "run/purser-notary/link.json"), JSON.stringify({ state: "authenticated", since: "2026-12-04T10:01:00Z", hub: "203.0.113.10:7443", hub_key_id: "fedcba9876543210", served: 3 }));
     const env = { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_EFIVARS: join(d, "efi"), PURSER_PCR_PUBLIC_KEY: join(d, "pcr.pem"), PURSER_PCR_SIGNATURE: join(d, "sig.json"), PURSER_CREDSTORE: join(d, "cred"), PURSER_N2_SEALED: join(d, "sealed.json"), PURSER_N2_STATE: join(d, "state"), PURSER_RUN: join(d, "run"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ETC: join(d, "etc") };
-    const snapshot = () => spawnSync("bash", ["-c", "find \"$1\" -printf '%p %s %T@\\n' | sort", "bash", d], { encoding: "utf8" }).stdout;
+    // Every path under the machine with its size and modification time, read without a shell.
+    const snapshot = () => readdirSync(d, { recursive: true }).map(String).sort().map((p) => { const st = lstatSync(join(d, p)); return `${p} ${st.size} ${st.mtimeMs}`; }).join("\n");
     return { d, env, snapshot };
   }
   const status = (env: Record<string, string>) => { const r = run("bash", [STATUS, "--json"], env); expect(r.status, r.stderr).toBe(0); return JSON.parse(r.stdout) as Record<string, string>; };
