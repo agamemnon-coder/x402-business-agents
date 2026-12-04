@@ -59,7 +59,7 @@ export function checkPcrs(list: string): PcrCheck {
 }
 
 /** The TPM2_PolicyPCR digest the NV index holds as its authPolicy (src/attest/tpm2.ts, shared with attestation). */
-export { pcrSelection, policyPcrDigest } from "../../../src/attest/tpm2.js";
+export { policyPcrDigest } from "../../../src/attest/tpm2.js";
 
 /** What tpm2_pcrread prints for the SHA-256 bank ("  0 : 0x<hex>"), as a map. */
 export function parsePcrRead(text: string): Map<number, Buffer> {

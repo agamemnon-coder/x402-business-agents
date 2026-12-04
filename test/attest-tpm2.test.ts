@@ -9,10 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { afterAll, describe, expect, it } from "vitest";
-import { attestDevice, checkActivation, mayCoSign, type DevicePolicy } from "../src/attest/deviceAttestation.js";
-import { makeCredential, parsePublic, policyPcrDigest, replayIma, Tpm2Error, TPM_ALG, verifyQuote } from "../src/attest/tpm2.js";
+import { attestDevice, checkActivation, enrolChallenge, mayCoSign, policyId, type DevicePolicy } from "../src/attest/deviceAttestation.js";
+import { makeCredential, parsePublic, pcrValuesFromRead, policyPcrDigest, replayIma, Tpm2Error, TPM_ALG, verifyQuote } from "../src/attest/tpm2.js";
+import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 import type { NotarySetting } from "../src/notary/guard.js";
-import { acceptLostReport, countedWithRevocations, lostReportHash, refusedDevice, verifyLostNotice, type LostReport } from "../src/notary/revocation.js";
+import { acceptLostReport, countedWithRevocations, lostReportHash, refusedDevice, revokedSets, verifyLostNotice, type LostReport } from "../src/notary/revocation.js";
 import type { PasskeyRow } from "../src/passkey/ledger.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -162,7 +163,10 @@ describe("a lost or stolen laptop", () => {
     const expected = { terms_sha256: "ef".repeat(32), request_id: "req-1", expires_at: "2026-12-05T00:00:00Z" };
     const at = "2026-12-04T11:30:00Z";
     const stored = [n1, n2].map((k) => JSON.stringify(cosign(k, expected.terms_sha256, s.policySha256, expected.request_id, at)));
-    const revoked = new Set(ok.revocations.map((r) => r.key_id));
+    // The key log's view (src/notary/revocation.ts revokedSets): the revoked key ids, and the device reported lost.
+    const { keys: revoked, devices } = revokedSets(ok.revocations);
+    expect([...devices]).toEqual(["purser-n2-thinkpad"]);
+    expect(revoked.has(pinOf(n2).key_id) && !revoked.has(pinOf(n1).key_id)).toBe(true);
     const before = countedWithRevocations(s, stored, tier, expected, NOW, new Set());
     expect([...before.names].sort()).toEqual(["N1", "N2"]);
     const after = countedWithRevocations(s, stored, tier, expected, NOW, revoked);
@@ -186,5 +190,23 @@ describe("a lost or stolen laptop", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(readFileSync(log, "utf8")).toBe("tpm2_clear -c l\n");
     expect(existsSync(join(root, "var/lib/purser/vault/approval.sealed"))).toBe(false);
+  });
+});
+
+describe("enrolment and the policy's id", () => {
+  it("reads tpm2_pcrread -o's values in index order, and refuses the wrong length", () => {
+    expect(pcrValuesFromRead(fx("pcrs.bin"), TPM_ALG.SHA256, [11, 0, 7, 2])).toEqual(values());
+    expect(code(() => pcrValuesFromRead(fx("pcrs.bin").subarray(1), TPM_ALG.SHA256, [0, 2, 7, 11]))).toBe("malformed");
+  });
+
+  it("gives no enrolment challenge to an EK whose certificate is for another key", () => {
+    const other = certDer(ephemeralCert().cert);
+    expect(code(() => enrolChallenge({ ekPublic: fx("ek.tss"), ekCertDer: other, ekChainPem: [], ekRootSpkiSha256: [], akPublic: fx("ak.pub"), now: NOW }))).toBe("ek_untrusted");
+  });
+
+  it("names a policy version by its content: the same policy, the same id; one PCR value changed, another", () => {
+    expect(policyId(policy())).toBe(policyId(policy()));
+    expect(policyId(policy())).toMatch(/^[0-9a-f]{16}$/);
+    expect(policyId(policy({ pcrs: { 0: ["11".repeat(32)], 2: [ZERO.toString("hex")], 7: [ZERO.toString("hex")] } }))).not.toBe(policyId(policy()));
   });
 });

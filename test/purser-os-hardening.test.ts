@@ -24,7 +24,7 @@ import { checkPasskeydConf, isPurserOrigin, passkeydConf, passkeydPam } from "..
 import { compare, rebuildStatus } from "../appliance/hardening/src/rebuild.js";
 import { FORBIDDEN_IN_RESCUE, signRescue, verifyRescue } from "../appliance/hardening/src/rescue.js";
 import { defaults as hDefaults, LOCKDOWN_CHROMIUM, propose, render } from "../appliance/hardening/src/settings.js";
-import { checkPcrs, otpauthUri, parsePcrRead, policyPcrDigest, totp } from "../appliance/hardening/src/totp.js";
+import { checkPcrs, DEFAULT_PCRS, otpauthUri, parsePcrRead, policyPcrDigest, splashText, TOTP_SECRET_BYTES, totp } from "../appliance/hardening/src/totp.js";
 import { checkFreshness, signTimestamp, type Signed } from "../appliance/hardening/src/tuf.js";
 
 const ROOT = process.cwd();
@@ -34,7 +34,8 @@ const LIBEXEC = H("mkosi.extra/usr/libexec/purser");
 const temps: string[] = [];
 const temp = (p = "purser-osh-") => { const d = mkdtempSync(join(tmpdir(), p)); temps.push(d); return d; };
 afterAll(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
-const has = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`]).status === 0;
+// Whether a tool is on PATH, looked up without a shell.
+const has = (bin: string) => (process.env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, bin)));
 const NOW = new Date("2026-12-04T12:00:00Z");
 
 /** A small, valid, hostile PDF: a JavaScript OpenAction, a link annotation, an embedded file and a form. */
@@ -144,6 +145,17 @@ describe("1. DisposableVMs for untrusted files", () => {
 
 // =====================================================================================================================
 describe("2. tpm2-totp at boot (anti-evil-maid)", () => {
+  // The TypeScript side and the boot's shell side agree: the enrolment's default PCRs and secret size, and the text
+  // the splash parses (purser.script reads "purser-totp:" and shows the six digits as 3 + 3).
+  it("says what the enrolment script and the boot splash do: PCRs 0,2,7, a 20-byte secret, \"purser-totp:123 456\"", () => {
+    const enrol = readFileSync(H("mkosi.extra/usr/libexec/purser/purser-totp-enrol"), "utf8");
+    expect(enrol).toContain(`pcrs="${DEFAULT_PCRS.join(",")}"`);
+    expect(enrol).toContain(`head -c ${TOTP_SECRET_BYTES} /dev/urandom`);
+    expect(enrol).toContain(`tpm2_nvdefine -C o -s ${TOTP_SECRET_BYTES} `);
+    expect(splashText("123456")).toBe("purser-totp:123 456");
+    expect(readFileSync(A("mkosi.extra/usr/share/plymouth/themes/purser/purser.script"), "utf8")).toContain(`text.SubString(0, 12) == "${splashText("").slice(0, 12)}"`);
+  });
+
   const sh = (script: string, env: Record<string, string> = {}) => spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, ...env } });
 
   it("TOTP is RFC 6238 (its SHA-1 test vectors), and the boot script computes the same codes", () => {
@@ -209,6 +221,10 @@ describe("2. tpm2-totp at boot (anti-evil-maid)", () => {
 
 // =====================================================================================================================
 describe("3. GrapheneOS-style controls", () => {
+  it("refuses a setting it does not have, and names the ones it does", () => {
+    expect(() => propose(hDefaults(), "lockdown.off_forever", true)).toThrow("no hardening setting lockdown.off_forever (the settings are lockdown, auto_reboot_hours, duress.scope, apps.network, apps.perm)");
+  });
+
   const H18 = 18 * 3600_000;
   it("auto reboot: after N hours with nobody unlocked, never while unlocked, never while installing, off at 0", () => {
     const locked = [{ id: "3", cls: "user", active: true, locked: true }];

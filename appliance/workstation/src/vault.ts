@@ -5,7 +5,7 @@
 //
 // Invariant 1 (CLAUDE.md): the signature is over SHA-256("purser/approve/v1" || terms_sha256), with terms_sha256 the
 // vault's own RFC 8785 hash of the exact terms. The desktop's claimed hash is only compared, never used.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { approvalChallengeOf } from "../../../src/lib/challengeDomain.js";
 import { termsHash, type Terms } from "../../../src/lib/terms.js";
@@ -125,5 +125,3 @@ export function createVault(d: VaultDeps): { handle: (line: string) => Promise<s
   return { handle, pending: waiting };
 }
 
-/** A fresh credential id for the vault's passkey (made once, at enrolment). */
-export const newCredentialId = () => randomBytes(24).toString("base64url");
