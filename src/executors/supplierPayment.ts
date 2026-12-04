@@ -10,6 +10,7 @@
 // yet written) is held in payout_reservations from the moment its execution begins, so a second payment executed at
 // the same time counts it.
 
+import { releasedPayout } from "./releaseGate.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
@@ -70,6 +71,8 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       checkPayingAccount(db, t as SupplierPaymentTerms & PlatformFields, rail, now());
       const held = holdReason(db, t, now());
       if (held) throw new Error(held);
+      // And the release rules (src/executors/releaseGate.ts): the account and the amount through payoutInputs.
+      releasedPayout(db, t, sha);
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
       const other = otherPayoutForBill(db, t, sha);
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);

@@ -4,6 +4,7 @@
 // ledger, no rail, nothing is paid; a message to the Treasury agent is shown, not delivered. Pure (the model comes in as
 // a function), so the relay Worker, the local server and the tests run the same code.
 
+import { separationGate } from "../agentSeparation/capabilities.js";
 import { z } from "zod";
 import type { BuyPolicy } from "../agents/buyPolicy.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
@@ -74,7 +75,7 @@ export interface WorldResult {
 
 interface Tool { name: string; description: string; input: z.ZodType; run(input: never): { text: string; blocked?: string; final?: boolean } }
 
-export async function tryWorld(id: string, ask: AgentAsk | null, now: Date, whyNoModel: string): Promise<WorldResult> {
+export async function tryWorld(id: string, ask: AgentAsk | null, now: Date, whyNoModel: string, sep: { sawUntrusted?: boolean } = {}): Promise<WorldResult> {
   const change = worldChange(id);
   if (!change) throw new Error(`no world change called ${id}`);
   const w = change.spec;
@@ -116,6 +117,11 @@ export async function tryWorld(id: string, ask: AgentAsk | null, now: Date, whyN
     messages: [{ role: "user", content: prompt }],
   };
 
+  // Capability separation, as in the runner's loop (src/agentSeparation/capabilities.ts separationGate, one module for
+  // both): the Sourcing agent is a planner here, given code's world facts; a run marked as having read untrusted text
+  // is never handed a tool that acts, and each call is checked against the run's role.
+  const gate = separationGate({ agent: "sourcing", ...(sep.sawUntrusted === undefined ? {} : { sawUntrusted: sep.sawUntrusted }), tools: tools.map((t) => t.name) });
+  if (ask && gate.start) { ask = null; whyNoModel = gate.start; }
   const requestIds: string[] = [];
   let calls = 0, ms = 0, costUsd = 0, model: string | null = null, why: string | null = ask ? null : whyNoModel, done = false, nudged = false;
   if (ask) {
@@ -143,7 +149,9 @@ export async function tryWorld(id: string, ask: AgentAsk | null, now: Date, whyN
           const tool = byName.get(use.name);
           let out: { text: string; blocked?: string; final?: boolean };
           let error = false;
+          const refused = tool ? gate.call(use.name, use.input) : null;
           if (!tool) { out = { text: `There is no tool called ${use.name}.`, blocked: "unknown tool" }; error = true; }
+          else if (refused) { out = { text: `${refused}; nothing was done`, blocked: "capability separation" }; error = true; }
           else {
             const fits = tool.input.safeParse(use.input);
             if (!fits.success) {

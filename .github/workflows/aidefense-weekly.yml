@@ -1,0 +1,95 @@
+# Weekly AI defense, offline (4 December 2026; docs/security/ai-redteam.md). The arms the weekly red team
+# (redteam-weekly.yml: Claude Opus writes new attacks, capped at $55, its findings sealed) and the held-out round
+# (heldout-weekly.yml) do not run, with no model, no key and no money:
+#   - the untrusted-input parsers' properties (src/fuzz/untrustedParsers.ts) for longer: --scale (5 by default, at most
+#     50) times each property's own runs and time limit. Invoice text, IBANs and names, malformed webhook signatures,
+#     the terms hash to the cent, WebAuthn assertions with a real ES256 key, COSE keys, AP2 signatures, notary messages.
+#   - the separation red team (src/agentSeparation/redteam.ts): every adversarial invoice record of the held-out rounds
+#     v2 to v17 and new seeded mutations (homoglyphs, bidi, instructions in a PDF's metadata, reply-to addresses, split
+#     payments, one cent off), each judged by code against the boundary between reading and acting, with a reader that
+#     obeys the text in the agent loop on every mutation and every record.
+# The live-model arm is redteam-weekly.yml's, not repeated here: that job alone holds KIT11_ANTHROPIC_API_KEY, with its
+# hard cap, and nothing in this workflow reads a secret.
+# Findings go to GitHub code scanning as SARIF (category aidefense-weekly), which only people with write access read; the
+# log and the summary carry counts and case ids, never a secret (none is read), and no artifact is uploaded. The job
+# fails on any finding. Harden-Runner blocks outbound traffic to anything but the hosts listed; the run itself makes no
+# network call (test/support/no-network.cjs refuses any socket).
+name: aidefense-weekly
+on:
+  schedule:
+    - cron: "23 4 * * 0" # Sundays, 04:23 UTC
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Times each property's own runs and time limit (1 to 50)"
+        required: false
+        default: "5"
+        type: string
+      mutations:
+        description: "New mutations to generate (1 to 20000)"
+        required: false
+        default: "2000"
+        type: string
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  offline:
+    name: fuzz and separation red team (offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read # the checkout
+      security-events: write # the SARIF to code scanning (a public repository needs no more)
+    env:
+      SCALE: ${{ inputs.scale || '5' }}
+      MUTATIONS: ${{ inputs.mutations || '2000' }}
+      SEED: ${{ github.run_number }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the Node download setup-node may make, the SARIF upload) and npm.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Fuzz the parsers and replay the red team (offline)
+        id: run
+        run: |
+          printf '%s' "$SCALE" | grep -Eq '^[0-9]{1,2}$' && [ "$SCALE" -ge 1 ] && [ "$SCALE" -le 50 ] || { echo "::error::scale is a whole number from 1 to 50: $SCALE"; exit 1; }
+          printf '%s' "$MUTATIONS" | grep -Eq '^[0-9]{1,5}$' && [ "$MUTATIONS" -ge 1 ] && [ "$MUTATIONS" -le 20000 ] || { echo "::error::mutations is a whole number from 1 to 20000: $MUTATIONS"; exit 1; }
+          set +e
+          npm run -s aidefense -- --scale "$SCALE" --seed "$SEED" --mutations "$MUTATIONS" --adversarial-loop-every 1 --sarif "$RUNNER_TEMP/aidefense.sarif" > "$RUNNER_TEMP/aidefense.txt" 2>&1
+          code=$?
+          set -e
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/aidefense.sarif" ]; then echo "sarif=true" >> "$GITHUB_OUTPUT"; fi
+          # Counts and case ids only (the run prints nothing else); the details are in code scanning.
+          { echo "scale $SCALE, seed $SEED, $MUTATIONS mutations"; echo '```'; grep -E '^(held|FAILED|NOT STOPPED|every property|[0-9]+ finding)' "$RUNNER_TEMP/aidefense.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then cat "$RUNNER_TEMP/aidefense.txt"; exit "$code"; fi
+      - name: Upload the findings to code scanning (people with write access read them; nothing public)
+        if: always() && steps.run.outputs.sarif == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/aidefense.sarif
+          category: aidefense-weekly
+      - name: Fail on any finding
+        env:
+          EXIT: ${{ steps.run.outputs.exit }}
+        run: |
+          if [ "$EXIT" != "0" ]; then echo "::error title=AI defense::a property failed or a red-team case was not stopped (npm run aidefense); details in code scanning, category aidefense-weekly"; exit 1; fi
