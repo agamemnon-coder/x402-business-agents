@@ -202,7 +202,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     quantum: "Broken by Shor's algorithm on a large quantum computer: pair it with ML-DSA where a signature must last.",
     detect: {
-      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/, /@noble\/curves\/ed25519(?:\.js)?["']/),
+      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/, /\{[^}]*\bed25519\b[^}]*\}\s*from\s*["']@noble\/curves\/ed25519(?:\.js)?["']/),
       python: any(/\bEd25519PrivateKey\b/, /\bEd25519PublicKey\b/, /nacl\.signing/),
       go: any(/\bed25519\.(?:Sign|Verify|GenerateKey)\(/),
       java: any(/"Ed25519"/),
@@ -371,6 +371,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Symmetric: Grover's search leaves about 128 bits of a 256-bit key, not broken by a known quantum attack.",
     detect: { js: any(lit("SYMMETRIC_DEFAULT")) },
+  },
+  {
+    name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
+    algorithm: { primitive: "other", parameterSetIdentifier: "ristretto255-SHA512", curve: "other/Curve25519", mode: "VOPRF (RFC 9497 mode 0x01)", cryptoFunctions: ["keygen", "keyderive", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "An oblivious PRF over a prime-order group of Curve25519: Shor's algorithm breaks its discrete logarithm, so a recorded exchange can be unblinded later.",
+    detect: { js: any(/\bristretto255\b/) },
   },
   {
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:4dd2b563-c43e-5404-a783-503532d3fa4c",
+  "serialNumber": "urn:uuid:0652be0d-3a0e-5c1a-ba47-3392cae4223d",
   "version": 1,
   "metadata": {
     "component": {
@@ -205,6 +205,9 @@
           },
           {
             "location": "src/film/premiere.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
           },
           {
             "location": "src/fuzz/properties.ts"
@@ -642,6 +645,9 @@
             "location": "src/eidas/tsa.ts"
           },
           {
+            "location": "src/fraudintel/voprf.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           }
         ]
@@ -653,7 +659,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519"
+          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519; the hash of the RFC 9497 VOPRF under shared fraud intelligence (its Finalize and DLEQ seed, src/fraudintel/voprf.ts)"
         },
         {
           "name": "purser:implementation",
@@ -982,6 +988,9 @@
           },
           {
             "location": "src/crypto/pqenc/hpke.ts"
+          },
+          {
+            "location": "src/fraudintel/client.ts"
           },
           {
             "location": "src/keylog/head.ts"
@@ -1683,11 +1692,70 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/)"
+          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts)"
         },
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/voprf-ristretto255-sha512",
+      "name": "VOPRF(ristretto255, SHA-512)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "parameterSetIdentifier": "ristretto255-SHA512",
+          "ellipticCurve": "other/Curve25519",
+          "mode": "VOPRF (RFC 9497 mode 0x01)",
+          "cryptoFunctions": [
+            "keygen",
+            "keyderive",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/suite.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
+          },
+          {
+            "location": "src/fraudintel/voprf.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "CLASSICAL: pseudorandomness rests on One-More Gap CDH in ristretto255 (RFC 9497 section 7.2.1), broken by Shor's algorithm. A quantum attacker recovers the key from the published public key and can then test guessed accounts against any tag it holds, so a list held today is exposed once such a computer exists. Its transport is post-quantum (X-Wing HPKE), its input secrecy unconditional; no lattice OPRF is standardised or mature enough to replace it (docs/security/fraud-intel.md). Each key also loses log2(Q)/2 bits to Q oracle queries (RFC 9497 section 7.2.3): budgeted per participant."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "shared fraud intelligence (src/fraudintel/, docs/security/fraud-intel.md): private set intersection of reported fraud accounts and supplier VAT ids; participants blind identifiers, the evaluator returns them multiplied by its key with a batched DLEQ proof, tags are HKDF-SHA256 of the output. Held to RFC 9497 appendix A.1.2 byte for byte. Suite purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1 on the crypto-agility switch (kind psi-suite)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "Purser's own (src/fraudintel/voprf.ts) on @noble/curves 1.9.7 ristretto255 and hash_to_ristretto255 (RFC 9380); node:crypto SHA-512"
         }
       ]
     },
@@ -2459,6 +2527,18 @@
             "location": "src/evals/heldout/seal.ts"
           },
           {
+            "location": "src/fraudintel/client.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/ledger.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
+          },
+          {
             "location": "src/gameday/quantumBreak.ts"
           },
           {
@@ -2965,6 +3045,7 @@
         "crypto/algorithm/ml-dsa-44",
         "crypto/algorithm/ml-dsa-87",
         "crypto/algorithm/x-wing",
+        "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",

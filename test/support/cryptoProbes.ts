@@ -30,6 +30,9 @@ import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey 
 import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
+import { PSI_SUITE } from "../../src/fraudintel/suite.js";
+import { checkProposal, contributeCase } from "../../src/fraudintel/ledger.js";
+import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, NOW as PSI_NOW, pendingPayment } from "../fakes/fraudIntel.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -204,6 +207,21 @@ const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
   }
 };
 
+/** Shared fraud intelligence (src/fraudintel/): one company reports an account, another's payment to it is checked. */
+const psi = async (): Promise<ProbeResult> => {
+  try {
+    const w = fraudIntelWorld({ storeLimits: { minEntries: 1, minContributors: 1 } });
+    const a = w.company("acme-gmbh"), b = w.company("brightwater-bv");
+    addPayee(a, "ben-mule", "Mule", { iban: FRAUD_IBAN });
+    await contributeCase(a, w.client("acme-gmbh"), confirmedFraud(a, "ben-mule", "Mule").id, { account: { iban: FRAUD_IBAN } }, "invoice_redirect", PSI_NOW);
+    addPayee(b, "ben-bergtex", "Bergtex", { iban: FRAUD_IBAN });
+    const r = await checkProposal(b, w.client("brightwater-bv"), pendingPayment(b, "ben-bergtex", "Bergtex").id, { account: { iban: FRAUD_IBAN } }, PSI_NOW);
+    return r.status === "match" ? { ok: true, reason: "matched" } : { ok: false, reason: "reason" in r ? r.reason : r.status };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -233,6 +251,7 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  { scheme: `psi-suite:${PSI_SUITE}`, where: "src/fraudintel/ (a contribution and a check, client, evaluator and store)", genuine: true, needs: [`pq-encryption-suite:${SUITE_X_WING}`], run: psi },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

@@ -7,6 +7,7 @@ import { aaguidsLoosen } from "./deviceBoundWords.js";
 import { PAYEE_CHECK_AGE_KEY, payeeCheckAgeLoosens } from "./payeeCheckRule.js";
 import { STRUCTURING_KEY, structuringLoosens } from "./structuringRule.js";
 import { paymentControlLoosens } from "./paymentControlsRule.js";
+import { FRAUD_INTEL_KEY, fraudIntelLoosens } from "../fraudintel/rule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -55,6 +56,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === COOLDOWN_KEY) return cooldownLoosens(c.from, c.to);
   // Verification of Payee (v1.7.0, src/policy/payeeCheck.ts): a longer age for a signed payee check loosens.
   if (c.key === PAYEE_CHECK_AGE_KEY) return payeeCheckAgeLoosens(c.from, c.to);
+  // Shared fraud intelligence (src/fraudintel/rule.ts): turning the check off loosens; turning it on tightens.
+  if (c.key === FRAUD_INTEL_KEY) return fraudIntelLoosens(c.from, c.to);
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   // The limit an agent may pay alone up to: set where there was none, or raised, loosens; lowered or removed tightens.
   if (c.key === "ap.alone_eur") return to !== null && (from === null || to > from);

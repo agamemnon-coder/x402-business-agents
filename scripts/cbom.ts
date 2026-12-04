@@ -26,7 +26,7 @@ const root = resolve(import.meta.dirname, "..");
 
 type Primitive = "drbg" | "mac" | "signature" | "hash" | "kdf" | "key-agree" | "kem" | "ae" | "block-cipher" | "pke" | "other";
 /** CycloneDX 1.7 cryptography-defs.schema.json: the values of ellipticCurvesEnum and algorithmFamiliesEnum this file uses. */
-export type EllipticCurve = "other/Ed25519" | "nist/P-256" | "nist/P-384" | "secg/secp256k1";
+export type EllipticCurve = "other/Ed25519" | "other/Curve25519" | "nist/P-256" | "nist/P-384" | "secg/secp256k1";
 export type AlgorithmFamily = "SHA-1" | "SHA-2" | "SHA-3" | "HMAC" | "HKDF" | "AES" | "EdDSA" | "ML-DSA" | "SLH-DSA" | "ECDSA" | "ECDH" | "RSASSA-PKCS1" | "RSAES-OAEP";
 type Fn = "generate" | "keygen" | "encrypt" | "decrypt" | "digest" | "tag" | "keyderive" | "sign" | "verify" | "encapsulate" | "decapsulate" | "other";
 
@@ -50,9 +50,10 @@ interface Asset {
 // browser script inside a TypeScript string, such as crypto.subtle.digest('SHA-256', ...) in cloud/src/console.ts).
 const anyQuote = (r: RegExp) => new RegExp(r.source.replace(/"/g, "[\"'`]"), r.flags);
 const has = (...res: RegExp[]) => { const all = res.map(anyQuote); return (text: string) => all.some((r) => r.test(text)); };
-// The name as a literal, a call on @noble/curves' ed25519, or its import (FROST's own Ed25519 arithmetic in
+// The name as a literal, a call on @noble/curves' ed25519, or an import of that binding (not of the module alone: it
+// also holds x25519 and ristretto255) (FROST's own Ed25519 arithmetic in
 // src/crypto/frost/, the second channel's signed notices, Roughtime's signed responses).
-const ed25519Re = anyQuote(/"(?:Ed25519|ed25519)"|\bed25519\.(?:sign|verify|getPublicKey)\(|@noble\/curves\/ed25519\.js"/);
+const ed25519Re = anyQuote(/"(?:Ed25519|ed25519)"|\bed25519\.(?:sign|verify|getPublicKey)\(|\{[^}]*\bed25519\b[^}]*\}\s*from\s*"@noble\/curves\/ed25519\.js"/);
 
 export const ASSETS: Asset[] = [
   {
@@ -75,7 +76,7 @@ export const ASSETS: Asset[] = [
     name: "SHA-512", ref: "crypto/algorithm/sha-512", oid: "2.16.840.1.101.3.4.2.3",
     algorithm: { primitive: "hash", algorithmFamily: "SHA-2", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/"sha512"/, /digest\("SHA-512"/),
-    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519",
+    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519; the hash of the RFC 9497 VOPRF under shared fraud intelligence (its Finalize and DLEQ seed, src/fraudintel/voprf.ts)",
     quantum: "Not broken by a known quantum attack (NIST category 5).",
     implementation: "node:crypto",
   },
@@ -195,9 +196,17 @@ export const ASSETS: Asset[] = [
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",
     algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
     uses: has(/@noble\/post-quantum\/hybrid\.js/),
-    usedFor: "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/)",
+    usedFor: "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts)",
     quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family (HQC-256) for 10-year archives is designed and disabled: no implementation Purser trusts yet (docs/security/pq-encryption.md).",
     implementation: "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)",
+  },
+  {
+    name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
+    algorithm: { primitive: "other", parameterSetIdentifier: "ristretto255-SHA512", ellipticCurve: "other/Curve25519", mode: "VOPRF (RFC 9497 mode 0x01)", cryptoFunctions: ["keygen", "keyderive", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: has(/\bristretto255\b/),
+    usedFor: "shared fraud intelligence (src/fraudintel/, docs/security/fraud-intel.md): private set intersection of reported fraud accounts and supplier VAT ids; participants blind identifiers, the evaluator returns them multiplied by its key with a batched DLEQ proof, tags are HKDF-SHA256 of the output. Held to RFC 9497 appendix A.1.2 byte for byte. Suite purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1 on the crypto-agility switch (kind psi-suite)",
+    quantum: "CLASSICAL: pseudorandomness rests on One-More Gap CDH in ristretto255 (RFC 9497 section 7.2.1), broken by Shor's algorithm. A quantum attacker recovers the key from the published public key and can then test guessed accounts against any tag it holds, so a list held today is exposed once such a computer exists. Its transport is post-quantum (X-Wing HPKE), its input secrecy unconditional; no lattice OPRF is standardised or mature enough to replace it (docs/security/fraud-intel.md). Each key also loses log2(Q)/2 bits to Q oracle queries (RFC 9497 section 7.2.3): budgeted per participant.",
+    implementation: "Purser's own (src/fraudintel/voprf.ts) on @noble/curves 1.9.7 ristretto255 and hash_to_ristretto255 (RFC 9380); node:crypto SHA-512",
   },
   {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",

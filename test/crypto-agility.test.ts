@@ -14,6 +14,7 @@ import { ML_DSA_COSE } from "../src/passkey/mlDsa.js";
 import { CHALLENGE_SCHEME } from "../src/lib/challengeDomain.js";
 import { PQ_GROUP } from "../scripts/pq-tls-check.js";
 import { SUITES as PQENC_SUITES } from "../src/crypto/pqenc/suites.js";
+import { PSI_SUITE } from "../src/fraudintel/suite.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +40,8 @@ describe("what the switch can name is what the code implements", () => {
     expect([...KNOWN_SCHEMES["pq-encryption-suite"]].sort()).toEqual(Object.keys(PQENC_SUITES).sort());
     expect(CRYPTO_ALLOW_LIST["pq-encryption-suite"]).toEqual(PQ_ENCRYPTION_ALLOWED_SUITES);
     expect(KNOWN_SCHEMES["sealed-format"]).toEqual(["v3", "v2", "v1"]);
+    // 4 Dec: shared fraud intelligence's one suite (src/fraudintel/suite.ts).
+    expect(KNOWN_SCHEMES["psi-suite"]).toEqual([PSI_SUITE]);
     expect(unknownSchemes(CRYPTO_ALLOW_LIST)).toBeNull();
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     // Every probe exercises a scheme the switch knows, and every scheme it knows has a probe.

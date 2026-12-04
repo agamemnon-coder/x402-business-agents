@@ -40,6 +40,7 @@ import { learnedRefusal } from "../learning/guard.js";
 import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { coolingRefusal } from "./payeeCooling.js";
+import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -385,6 +386,14 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
     }
+    // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded
+    // for these exact terms) is never paid alone; with fraud_intel.check on, neither is a payment with no completed check.
+    // It only holds: the CFO sees why and decides with the passkey, as for any payment.
+    const reported = fraudIntelHold(db, p);
+    if (reported) {
+      audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
+    }
     const policy = policyVersion(db, now);
     const approver = "Purser's code";
     db.prepare(
@@ -429,7 +438,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
