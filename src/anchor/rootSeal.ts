@@ -25,6 +25,13 @@
 //   the switch and NOT listed in it, as HQC's archive suite is: SUITE_FN_DSA. FIPS 206 is not published, so no
 //   implementation can be held to its known answers; a seal under it is refused as unavailable (UNAVAILABLE in
 //   src/crypto/artifactSignature.ts says why), whatever the switch says. Added beside the three legs, never instead.
+//   That id is kept for the final standard.
+// - Falcon-512 round 3, PRE-STANDARD (4 Dec 2026; src/crypto/falcon.ts): SUITE_FALCON_R3 adds a falcon-512-round3 leg
+//   beside the full suite's three, AND-combined like every leg, so the seal is at least as strong as the three-leg one
+//   whatever happens to Falcon. Known to the switch and NOT listed (off by default). The leg's id is inside what every
+//   leg signs, so a Falcon seal is never relabelled as an FN-DSA one; when FIPS 206 lands, SUITE_FN_DSA gets its
+//   implementation beside this suite and seals made under this one keep verifying under it. The Falcon leg is signed
+//   on the owner's machine only (npm run anchor:seal -- seal): Falcon signing leaks through timing and power.
 //
 // The record is data, never instructions: verifySeal parses it with zod first and refuses anything it does not expect.
 // The post-quantum code (@noble/post-quantum, pinned in package.json) is loaded only when a seal is made or checked (a
@@ -32,11 +39,12 @@
 
 import { createHash, createPrivateKey, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import type { ml_dsa65 as MlDsa65 } from "@noble/post-quantum/ml-dsa.js";
+import type { ml_dsa65 as MlDsa65, ml_dsa87 as MlDsa87 } from "@noble/post-quantum/ml-dsa.js";
 import type { slh_dsa_sha2_192s as SlhDsa192s } from "@noble/post-quantum/slh-dsa.js";
 import { z } from "zod";
 import { cryptoAllowList } from "../config/cryptoAgility.js";
 import { UNAVAILABLE as ARTIFACT_UNAVAILABLE } from "../crypto/artifactSignature.js";
+import { FALCON_512, FALCON_512_ROUND3, falconKeyFromSecret, falconVerify, loadFalcon, signFalconOffline, type FalconLib } from "../crypto/falcon.js";
 import { ANCHOR_SCHEMA } from "./head.js";
 import { MERKLE_SCHEMA } from "./merkle.js";
 
@@ -44,32 +52,49 @@ export const SEAL_SCHEMA = "purser.anchor-seal/v1";
 /** The domain-separation context every leg signs under (and the FIPS 204/205 context string of the post-quantum legs). */
 export const SEAL_CONTEXT = "purser.anchor-root/v1";
 
-export type LegAlg = "ed25519" | "ml-dsa-65" | "slh-dsa-sha2-192s" | "fn-dsa-512";
+export type LegAlg = "ed25519" | "ml-dsa-65" | "ml-dsa-87" | "slh-dsa-sha2-192s" | "fn-dsa-512" | typeof FALCON_512_ROUND3;
 export type Family = "elliptic-curve" | "module-lattice" | "hash-based" | "ntru-lattice";
 
-/** Each leg's family and its sizes in bytes (RFC 8032, FIPS 204, FIPS 205 Table 2). */
-export const LEGS: Record<LegAlg, { family: Family; publicKey: number; signature: number }> = {
+/**
+ * Each leg's family and its sizes in bytes (RFC 8032, FIPS 204, FIPS 205 Table 2; Falcon round 3 Table 3.3). A leg with
+ * minSignature has variable-length signatures, from minSignature to signature bytes.
+ */
+export const LEGS: Record<LegAlg, { family: Family; publicKey: number; signature: number; minSignature?: number }> = {
   "ed25519": { family: "elliptic-curve", publicKey: 32, signature: 64 },
   "ml-dsa-65": { family: "module-lattice", publicKey: 1952, signature: 3309 },
+  "ml-dsa-87": { family: "module-lattice", publicKey: 2592, signature: 4627 },
   "slh-dsa-sha2-192s": { family: "hash-based", publicKey: 48, signature: 16224 },
   // Falcon-512 round 3's sizes (padded signature), provisional until FIPS 206 fixes FN-DSA-512's: never made or checked here.
   "fn-dsa-512": { family: "ntru-lattice", publicKey: 897, signature: 666 },
+  // Falcon-512 round 3's detached signature as its reference emits it (variable length, compressed).
+  [FALCON_512_ROUND3]: { family: "ntru-lattice", publicKey: FALCON_512.publicKey, signature: FALCON_512.maxSignature, minSignature: FALCON_512.minSignature },
 };
 
 /** The legs no implementation here can make or check, and why: a suite that needs one is refused (sealRoot, verifySeal). */
 export const UNAVAILABLE_LEGS: Readonly<Partial<Record<LegAlg, string>>> = { "fn-dsa-512": ARTIFACT_UNAVAILABLE["fn-dsa-512"] };
 
 export const SUITE_FULL = "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1" as const;
+/**
+ * The full suite at the highest ML-DSA level (4 Dec, after CIRG statement 1: "choose the highest security level each
+ * application can support"): ML-DSA-87 (FIPS 204 category 5) in place of ML-DSA-65. A seal is made once per anchor,
+ * never on a request, so no latency budget binds it; it is the first suite of the switch, used whenever the sealer has
+ * an ML-DSA-87 key (PURSER_SEAL_ML_DSA_87_SEED). Seals under SUITE_FULL still verify.
+ */
+export const SUITE_FULL_87 = "purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1" as const;
 export const SUITE_NO_LATTICE = "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1" as const;
 /** Known, NOT in the switch's list, and refused as unavailable even if listed: FN-DSA-512 beside the full suite's three legs. */
 export const SUITE_FN_DSA = "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1" as const;
-export type SealSuite = typeof SUITE_FULL | typeof SUITE_NO_LATTICE | typeof SUITE_FN_DSA;
+/** PRE-STANDARD, NOT in the switch's list (off by default): Falcon-512 round 3 beside the full suite's three legs. */
+export const SUITE_FALCON_R3 = "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1" as const;
+export type SealSuite = typeof SUITE_FULL_87 | typeof SUITE_FULL | typeof SUITE_NO_LATTICE | typeof SUITE_FN_DSA | typeof SUITE_FALCON_R3;
 
 /** Every suite this code knows, with the legs it requires (all of them, in this order). A versioned id never changes meaning. */
 export const SUITES: Record<SealSuite, readonly LegAlg[]> = {
+  [SUITE_FULL_87]: ["ed25519", "ml-dsa-87", "slh-dsa-sha2-192s"],
   [SUITE_FULL]: ["ed25519", "ml-dsa-65", "slh-dsa-sha2-192s"],
   [SUITE_NO_LATTICE]: ["ed25519", "slh-dsa-sha2-192s"],
   [SUITE_FN_DSA]: ["ed25519", "ml-dsa-65", "slh-dsa-sha2-192s", "fn-dsa-512"],
+  [SUITE_FALCON_R3]: ["ed25519", "ml-dsa-65", "slh-dsa-sha2-192s", FALCON_512_ROUND3],
 };
 /** Why a suite cannot be run here (a leg with no implementation), or null. */
 export function suiteUnavailable(suite: SealSuite): string | null {
@@ -78,12 +103,12 @@ export function suiteUnavailable(suite: SealSuite): string | null {
 }
 const isSuite = (s: string): s is SealSuite => Object.hasOwn(SUITES, s);
 
-interface PqLibs { ml: typeof MlDsa65; slh: typeof SlhDsa192s }
+interface PqLibs { ml: typeof MlDsa65; ml87: typeof MlDsa87; slh: typeof SlhDsa192s }
 let libs: Promise<PqLibs> | null = null;
-/** ML-DSA-65 and SLH-DSA-SHA2-192s, loaded on first use. */
+/** ML-DSA-65, ML-DSA-87 and SLH-DSA-SHA2-192s, loaded on first use. */
 const pqLibs = (): Promise<PqLibs> =>
   (libs ??= Promise.all([import("@noble/post-quantum/ml-dsa.js"), import("@noble/post-quantum/slh-dsa.js")])
-    .then(([a, b]) => ({ ml: a.ml_dsa65, slh: b.slh_dsa_sha2_192s }))
+    .then(([a, b]) => ({ ml: a.ml_dsa65, ml87: a.ml_dsa87, slh: b.slh_dsa_sha2_192s }))
     .catch((e: unknown) => { libs = null; throw e; }));
 
 /** What is sealed: a root of Purser's evidence, its schema, and its count (an anchor's height, a Merkle tree's leaves). */
@@ -99,11 +124,17 @@ export interface SealRecord {
   legs: SealLeg[];
 }
 
-/** The secret keys of a sealer. ml-dsa-65 is optional: without it a seal uses the suite without the lattice leg. */
+/**
+ * The secret keys of a sealer. ml-dsa-87 and ml-dsa-65 are optional: with ML-DSA-87 a seal uses SUITE_FULL_87, with
+ * ML-DSA-65 alone SUITE_FULL, and without either the suite without the lattice leg. falcon512Round3 is optional and
+ * pre-standard: only a suite that is listed and has the leg uses it.
+ */
 export interface SealKeys {
   ed25519: KeyObject;
   mlDsa65?: { secretKey: Uint8Array; publicKey: Uint8Array };
+  mlDsa87?: { secretKey: Uint8Array; publicKey: Uint8Array };
   slhDsa: { secretKey: Uint8Array; publicKey: Uint8Array };
+  falcon512Round3?: { secretKey: Uint8Array; publicKey: Uint8Array };
 }
 
 /** The public keys a verifier pins (raw, base64url). Pinning an ML-DSA-65 key refuses every seal without that leg. */
@@ -126,29 +157,38 @@ const edRawPublic = (key: KeyObject): Uint8Array => Buffer.from(createPublicKey(
 /** FIPS 205 SLH-DSA-SHA2-192s key-generation seed: SK.seed, SK.prf and PK.seed, 24 bytes each. */
 const SLH_SEED_BYTES = 72;
 
-/** Seeds, one per leg, each its own secret: Ed25519 32 bytes, ML-DSA-65 32 bytes (FIPS 204 ξ), SLH-DSA-SHA2-192s 72 bytes (FIPS 205 SK.seed‖SK.prf‖PK.seed). */
-export interface SealSeeds { ed25519: Uint8Array; mlDsa65?: Uint8Array; slhDsa: Uint8Array }
+/**
+ * Seeds, one per leg, each its own secret: Ed25519 32 bytes, ML-DSA-65 32 bytes (FIPS 204 ξ), SLH-DSA-SHA2-192s 72 bytes
+ * (FIPS 205 SK.seed‖SK.prf‖PK.seed). Falcon's is its whole secret key (1,281 bytes), not a seed: round 3 key
+ * generation is implementation-specific, so a seed is not a portable key (src/crypto/falcon.ts).
+ */
+export interface SealSeeds { ed25519: Uint8Array; mlDsa65?: Uint8Array; mlDsa87?: Uint8Array; slhDsa: Uint8Array; falcon512Round3SecretKey?: Uint8Array }
 
 export async function sealKeysFromSeeds(s: SealSeeds): Promise<SealKeys> {
   if (s.ed25519.length !== 32) throw new Error(`the Ed25519 seal seed is 32 bytes, not ${s.ed25519.length}`);
   if (s.mlDsa65 && s.mlDsa65.length !== 32) throw new Error(`the ML-DSA-65 seal seed is 32 bytes, not ${s.mlDsa65.length}`);
+  if (s.mlDsa87 && s.mlDsa87.length !== 32) throw new Error(`the ML-DSA-87 seal seed is 32 bytes, not ${s.mlDsa87.length}`);
   if (s.slhDsa.length !== SLH_SEED_BYTES) throw new Error(`the SLH-DSA seal seed is ${SLH_SEED_BYTES} bytes, not ${s.slhDsa.length}`);
   // Independent secrets: one seed reused across legs (or as a prefix of another) is a configuration error.
-  const ed = Buffer.from(s.ed25519), ml = s.mlDsa65 ? Buffer.from(s.mlDsa65) : null, slh = Buffer.from(s.slhDsa);
+  const seeds = [s.ed25519, s.mlDsa65, s.mlDsa87, s.slhDsa].filter((x): x is Uint8Array => !!x).map((x) => Buffer.from(x));
   const shared = (a: Buffer, b: Buffer) => a.subarray(0, 32).equals(b.subarray(0, 32)) || b.includes(a) || a.includes(b);
-  if ((ml && shared(ed, ml)) || shared(ed, slh) || (ml && shared(ml, slh))) throw new Error("each seal leg needs its own secret: two seeds share bytes");
-  const { ml: mlDsa, slh: slhDsa } = await pqLibs();
+  if (seeds.some((a, i) => seeds.some((b, j) => i < j && shared(a, b)))) throw new Error("each seal leg needs its own secret: two seeds share bytes");
+  const { ml: mlDsa, ml87: mlDsa87, slh: slhDsa } = await pqLibs();
   const ml65 = s.mlDsa65 ? mlDsa.keygen(s.mlDsa65) : undefined;
+  const ml87 = s.mlDsa87 ? mlDsa87.keygen(s.mlDsa87) : undefined;
   const slhKeys = slhDsa.keygen(s.slhDsa);
+  const falcon = s.falcon512Round3SecretKey ? falconKeyFromSecret(await loadFalcon(), s.falcon512Round3SecretKey) : undefined;
   return {
     ed25519: edPrivate(s.ed25519),
     ...(ml65 ? { mlDsa65: { secretKey: ml65.secretKey, publicKey: ml65.publicKey } } : {}),
+    ...(ml87 ? { mlDsa87: { secretKey: ml87.secretKey, publicKey: ml87.publicKey } } : {}),
     slhDsa: { secretKey: slhKeys.secretKey, publicKey: slhKeys.publicKey },
+    ...(falcon ? { falcon512Round3: falcon } : {}),
   };
 }
 
 /** The environment variables a sealer's keys come from (base64url seeds). Never printed, never written to a record. */
-export const SEAL_ENV = { ed25519: "PURSER_SEAL_ED25519_SEED", mlDsa65: "PURSER_SEAL_ML_DSA_65_SEED", slhDsa: "PURSER_SEAL_SLH_DSA_SEED" } as const;
+export const SEAL_ENV = { ed25519: "PURSER_SEAL_ED25519_SEED", mlDsa65: "PURSER_SEAL_ML_DSA_65_SEED", mlDsa87: "PURSER_SEAL_ML_DSA_87_SEED", slhDsa: "PURSER_SEAL_SLH_DSA_SEED", falcon512Round3: "PURSER_SEAL_FALCON_512_ROUND3_KEY" } as const;
 
 /** The sealer's keys from the environment (or a secret store that sets it). Errors name the variable, never its value. */
 export async function sealKeysFromEnv(env: Record<string, string | undefined> = process.env): Promise<SealKeys> {
@@ -161,8 +201,9 @@ export async function sealKeysFromEnv(env: Record<string, string | undefined> = 
     if (!B64URL.test(v)) throw new Error(`${name} is not base64url`);
     return new Uint8Array(Buffer.from(v, "base64url"));
   };
-  const ml = seed(SEAL_ENV.mlDsa65, false);
-  return sealKeysFromSeeds({ ed25519: seed(SEAL_ENV.ed25519, true)!, slhDsa: seed(SEAL_ENV.slhDsa, true)!, ...(ml ? { mlDsa65: ml } : {}) });
+  const ml = seed(SEAL_ENV.mlDsa65, false), ml87 = seed(SEAL_ENV.mlDsa87, false);
+  const falcon = seed(SEAL_ENV.falcon512Round3, false);
+  return sealKeysFromSeeds({ ed25519: seed(SEAL_ENV.ed25519, true)!, slhDsa: seed(SEAL_ENV.slhDsa, true)!, ...(ml ? { mlDsa65: ml } : {}), ...(ml87 ? { mlDsa87: ml87 } : {}), ...(falcon ? { falcon512Round3SecretKey: falcon } : {}) });
 }
 
 /** The public half of a sealer's keys: what a verifier pins and what is published beside the seals. */
@@ -170,7 +211,9 @@ export function sealTrustOf(k: SealKeys): SealTrust {
   return {
     "ed25519": b64u(edRawPublic(k.ed25519)),
     ...(k.mlDsa65 ? { "ml-dsa-65": b64u(k.mlDsa65.publicKey) } : {}),
+    ...(k.mlDsa87 ? { "ml-dsa-87": b64u(k.mlDsa87.publicKey) } : {}),
     "slh-dsa-sha2-192s": b64u(k.slhDsa.publicKey),
+    ...(k.falcon512Round3 ? { [FALCON_512_ROUND3]: b64u(k.falcon512Round3.publicKey) } : {}),
   };
 }
 
@@ -190,32 +233,36 @@ function checkSubject(s: SealSubject): void {
 export interface SealOptions { now?: Date; suite?: SealSuite; allowedSuites?: readonly string[] }
 
 /**
- * Seals a root with every leg of the suite (by default the first allowed suite the keys can sign: with an ML-DSA-65
- * key, the full one). Refuses a suite that is not allowed (src/config/cryptoAgility.ts) or that the keys cannot sign.
+ * Seals a root with every leg of the suite (by default the first allowed suite the keys can sign: with an ML-DSA-87
+ * key, the full suite at ML-DSA-87; with an ML-DSA-65 key alone, the full one at ML-DSA-65). Refuses a suite that is not allowed (src/config/cryptoAgility.ts) or that the keys cannot sign.
  * SLH-DSA-SHA2-192s signing takes seconds of CPU: a seal is made once per anchor, never on a request.
  */
 export async function sealRoot(subject: SealSubject, keys: SealKeys, o: SealOptions = {}): Promise<SealRecord> {
   checkSubject(subject);
   const allowed = o.allowedSuites ?? allowedNow();
-  const canSign = (s: SealSuite) => !suiteUnavailable(s) && SUITES[s].every((a) => a !== "ml-dsa-65" || keys.mlDsa65);
+  const canSign = (s: SealSuite) => !suiteUnavailable(s) && SUITES[s].every((a) => (a !== "ml-dsa-65" || keys.mlDsa65) && (a !== "ml-dsa-87" || keys.mlDsa87) && (a !== FALCON_512_ROUND3 || keys.falcon512Round3));
   const suite = o.suite ?? allowed.filter(isSuite).find(canSign);
   if (!suite) throw new Error("no allowed seal suite these keys can sign (src/config/cryptoAgility.ts)");
   if (!allowed.includes(suite)) throw new Error(`the seal suite ${suite} is disabled (src/config/cryptoAgility.ts)`);
   const unavailable = suiteUnavailable(suite);
   if (unavailable) throw new Error(`the seal suite ${suite} is not available here: ${unavailable}`);
-  if (!canSign(suite)) throw new Error(`the seal suite ${suite} needs an ML-DSA-65 key (${SEAL_ENV.mlDsa65})`);
+  if (!canSign(suite)) throw new Error(`the seal suite ${suite} needs ${SUITES[suite].includes(FALCON_512_ROUND3) && !keys.falcon512Round3 ? `a Falcon-512 round 3 key (${SEAL_ENV.falcon512Round3})` : SUITES[suite].includes("ml-dsa-87") ? `an ML-DSA-87 key (${SEAL_ENV.mlDsa87})` : `an ML-DSA-65 key (${SEAL_ENV.mlDsa65})`}`);
   const pub = sealTrustOf(keys);
   const legs = SUITES[suite].map((alg) => ({ alg, key_id: sealKeyId(alg, Buffer.from(pub[alg]!, "base64url")) }));
   const head = { schema: SEAL_SCHEMA, suite, context: SEAL_CONTEXT, subject: { schema: subject.schema, root: subject.root, count: subject.count }, sealed_at: (o.now ?? new Date()).toISOString() } as const;
   const msg = sealMessage({ ...head, legs });
   const ctx = enc.encode(SEAL_CONTEXT);
-  const { ml, slh } = await pqLibs();
+  const { ml, ml87, slh } = await pqLibs();
+  const falcon = SUITES[suite].includes(FALCON_512_ROUND3) ? await loadFalcon() : null;
   const sigOf = (alg: LegAlg): Uint8Array => {
     if (alg === "ed25519") return edSign(null, msg, keys.ed25519);
     // Hedged signing (FIPS 204 and 205's default: fresh randomness mixed in), so a fault or a timing leak in one
     // signature gives less away; a seal need not be byte-reproducible.
     if (alg === "ml-dsa-65") return ml.sign(msg, keys.mlDsa65!.secretKey, { context: ctx });
+    if (alg === "ml-dsa-87") return ml87.sign(msg, keys.mlDsa87!.secretKey, { context: ctx });
     if (alg === "slh-dsa-sha2-192s") return slh.sign(msg, keys.slhDsa.secretKey, { context: ctx });
+    // Falcon round 3 takes no context string: SEAL_CONTEXT is already the prefix of msg. Randomized, fresh OS randomness.
+    if (alg === FALCON_512_ROUND3 && falcon) return signFalconOffline(falcon, msg, keys.falcon512Round3!.secretKey);
     throw new Error(`no implementation of ${alg}`);
   };
   return { ...head, legs: legs.map((l) => ({ ...l, sig: b64u(sigOf(l.alg)) })) };
@@ -244,12 +291,14 @@ const RecordSchema = z.strictObject({
   legs: z.array(LegSchema).max(8),
 });
 
-function verifyLeg(l: PqLibs, alg: LegAlg, msg: Uint8Array, sig: Uint8Array, pub: Uint8Array): boolean {
+function verifyLeg(l: PqLibs, falcon: FalconLib | null, alg: LegAlg, msg: Uint8Array, sig: Uint8Array, pub: Uint8Array): boolean {
   try {
     if (alg === "ed25519") return edVerify(null, msg, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: b64u(pub) }, format: "jwk" }), sig);
     const ctx = enc.encode(SEAL_CONTEXT);
     if (alg === "ml-dsa-65") return l.ml.verify(sig, msg, pub, { context: ctx });
+    if (alg === "ml-dsa-87") return l.ml87.verify(sig, msg, pub, { context: ctx });
     if (alg === "slh-dsa-sha2-192s") return l.slh.verify(sig, msg, pub, { context: ctx });
+    if (alg === FALCON_512_ROUND3) return falcon !== null && falconVerify(falcon, sig, msg, pub);
     return false; // a leg with no implementation never verifies (and its suite is refused before this)
   } catch {
     return false;
@@ -285,8 +334,11 @@ export async function verifySeal(record: unknown, expected: SealSubject, trust: 
   }
   const missing = required.filter((a) => !seen.has(a));
   if (missing.length) return no("missing_leg", `the suite ${r.suite} requires ${required.join(", ")}; the record lacks ${missing.join(", ")} (fewer legs than its suite claims: refused as a downgrade)`);
-  // A verifier that pins a key for a family accepts no suite without that family's leg.
-  const pinnedNotRequired = (Object.keys(trust) as LegAlg[]).filter((a) => trust[a] !== undefined && !required.includes(a));
+  // A verifier that pins a key for a family accepts no suite without a leg of that family. ML-DSA-65 and ML-DSA-87 are
+  // one family (module lattices): a verifier that pins both accepts a seal at either level (older seals are at 65), and
+  // still refuses a suite with no lattice leg at all.
+  const families = new Set(required.map((a) => LEGS[a].family));
+  const pinnedNotRequired = (Object.keys(trust) as LegAlg[]).filter((a) => trust[a] !== undefined && Object.hasOwn(LEGS, a) && !families.has(LEGS[a].family));
   if (pinnedNotRequired.length) return no("downgrade", `the verifier pins ${pinnedNotRequired.join(", ")}, which the suite ${r.suite} does not carry`);
   const legs = required.map((a) => r.legs.find((l) => l.alg === a)! as SealLeg);
   const msg = sealMessage({ ...r, suite: r.suite, context: SEAL_CONTEXT, subject: expected, schema: SEAL_SCHEMA, legs });
@@ -300,12 +352,18 @@ export async function verifySeal(record: unknown, expected: SealSubject, trust: 
     if (pub.length !== LEGS[alg].publicKey) return no("no_trusted_key", `the pinned ${alg} key is ${pub.length} bytes, not ${LEGS[alg].publicKey}`);
     if (l.key_id !== sealKeyId(alg, pub)) return no("untrusted_key", `the ${alg} leg is under key ${l.key_id}, not the pinned ${sealKeyId(alg, pub)}`);
     const sig = Buffer.from(l.sig, "base64url");
-    if (sig.length !== LEGS[alg].signature || b64u(sig) !== l.sig) return no("malformed", `the ${alg} signature is ${sig.length} bytes, not ${LEGS[alg].signature}`);
+    const { signature: max, minSignature: min } = LEGS[alg];
+    const sizeOk = min === undefined ? sig.length === max : sig.length >= min && sig.length <= max;
+    if (!sizeOk || b64u(sig) !== l.sig) return no("malformed", `the ${alg} signature is ${sig.length} bytes, not ${min === undefined ? max : `${min} to ${max}`}`);
     checked.push({ alg, pub, sig });
   }
   let l: PqLibs;
-  try { l = await pqLibs(); } catch { return no("bad_signature", "the post-quantum legs were NOT checked: @noble/post-quantum is not available"); }
-  for (const c of checked) if (!verifyLeg(l, c.alg, msg, c.sig, c.pub)) return no("bad_signature", `the ${c.alg} leg does not verify`);
+  let falcon: FalconLib | null = null;
+  try {
+    l = await pqLibs();
+    if (required.includes(FALCON_512_ROUND3)) falcon = await loadFalcon();
+  } catch { return no("bad_signature", "the post-quantum legs were NOT checked: @noble/post-quantum is not available"); }
+  for (const c of checked) if (!verifyLeg(l, falcon, c.alg, msg, c.sig, c.pub)) return no("bad_signature", `the ${c.alg} leg does not verify`);
   return { ok: true, suite: r.suite, legs: [...required], families: required.map((a) => LEGS[a].family) };
 }
 

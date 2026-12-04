@@ -10,7 +10,7 @@ import { Drill, GAMEDAY_SCHEMA, recordOf, SCENARIOS, type CryptoBreakDrill, type
 import { BATCH } from "../src/gameday/promptInjection.js";
 import { cutover, suiteFalls } from "../src/gameday/quantumBreak.js";
 import { runGameday, SCENARIO_LIST } from "../src/gameday/run.js";
-import { SUITE_FULL, SUITE_NO_LATTICE } from "../src/anchor/rootSeal.js";
+import { SUITE_FULL, SUITE_FULL_87, SUITE_NO_LATTICE } from "../src/anchor/rootSeal.js";
 import { ANCHOR_SEAL_ALLOWED_SUITES } from "../src/config/cryptoAgility.js";
 
 const NOW = () => new Date("2026-12-04T12:00:00Z");
@@ -51,7 +51,8 @@ describe("quantum break: the cutover and the interface a fuller crypto drill plu
     expect(suiteFalls(SUITE_NO_LATTICE, ["elliptic-curve", "hash-based"])).toBe(true);
     expect(suiteFalls(SUITE_FULL, ["elliptic-curve", "hash-based"])).toBe(false);
     expect(suiteFalls(SUITE_FULL, ["elliptic-curve", "hash-based", "module-lattice"])).toBe(true);
-    expect(cutover(ANCHOR_SEAL_ALLOWED_SUITES, ["elliptic-curve", "hash-based"])).toEqual({ allowed: [SUITE_FULL], disabled: [SUITE_NO_LATTICE] });
+    // The ML-DSA-87 suite (pq-closeout, 4 Dec) is listed first and stands as the ML-DSA-65 one does.
+    expect(cutover(ANCHOR_SEAL_ALLOWED_SUITES, ["elliptic-curve", "hash-based"])).toEqual({ allowed: [SUITE_FULL_87, SUITE_FULL], disabled: [SUITE_NO_LATTICE] });
     expect(cutover(ANCHOR_SEAL_ALLOWED_SUITES, ["elliptic-curve", "hash-based", "module-lattice"]).allowed).toEqual([]);
     expect(cutover(["unknown-suite"], ["elliptic-curve"])).toEqual({ allowed: ["unknown-suite"], disabled: [] });
   });

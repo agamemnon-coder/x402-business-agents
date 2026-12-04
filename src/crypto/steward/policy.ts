@@ -4,28 +4,36 @@
 // it was computed under. Facts only: nothing here is a key, a secret or a configuration value.
 
 /** Bumped on any change to a rule below. */
-export const POLICY_VERSION = "purser.crypto-policy/v3 (2026-12-04)";
+export const POLICY_VERSION = "purser.crypto-policy/v4 (2026-12-04)";
 
 /**
- * NIST IR 8547 (initial public draft, 12 November 2024, "Transition to Post-Quantum Cryptography Standards"):
- * quantum-vulnerable public-key algorithms (RSA, ECDSA, EdDSA, DH, ECDH) at 112 bits of classical security are
- * deprecated after 2030, and every quantum-vulnerable algorithm, whatever its strength, is disallowed after 2035.
- * "After 2030" is read as from 1 January 2031 (UTC), "after 2035" as from 1 January 2036. A draft: when NIST finalises
- * it, these dates are re-read and the version bumped.
+ * NIST IR 8547, final (published 27 October 2026, "Transition to Post-Quantum Cryptography Standards";
+ * https://csrc.nist.gov/pubs/ir/8547/final, https://doi.org/10.6028/NIST.IR.8547), section 4.1, Tables 2 and 4: every
+ * quantum-vulnerable digital signature (ECDSA, EdDSA, RSA) and key-establishment scheme (finite-field and elliptic-curve
+ * DH and MQV, RSA) is "Deprecated after 2030" and "Disallowed after 2035", whatever its classical strength (at or above
+ * 112 bits). The draft of 12 November 2024 (ipd), which policy v3 pinned, deprecated only the 112-bit ones after 2030;
+ * the final report deprecates them all, so 128-bit ECDSA, EdDSA and ECDH P-256 now become deprecated from 2031 too.
+ * "After 2030" is read as from 1 January 2031 (UTC), "after 2035" as from 1 January 2036. The report also points
+ * federal high-value assets to the earlier dates of EO 14412 and OMB M-26-15 (key establishment by 31 December 2030,
+ * signatures 2031); Purser is not a federal system, and the general dates are the ones enforced here, the earlier ones
+ * cited in docs/security/post-quantum.md for whoever must meet them.
  */
 export const NIST_IR_8547 = {
-  document: "NIST IR 8547 ipd (12 Nov 2024)",
-  /** Below this classical strength a quantum-vulnerable algorithm is deprecated from `deprecatedFrom`. */
-  deprecatedBelowBits: 128,
+  document: "NIST IR 8547 (final, 27 Oct 2026)",
+  source: "https://csrc.nist.gov/pubs/ir/8547/final",
+  /** Every quantum-vulnerable public-key algorithm at or above the minimum strength is deprecated from `deprecatedFrom` (Tables 2 and 4). */
   deprecatedFrom: "2031-01-01T00:00:00.000Z",
   disallowedFrom: "2036-01-01T00:00:00.000Z",
+  /** What the final report replaced: the draft's dates, kept so a reader of an old report can tell why it differed. */
+  supersedes: "NIST IR 8547 ipd (12 Nov 2024): 112-bit deprecated after 2030, all disallowed after 2035",
 } as const;
 
 /** The post-quantum standards Purser moves to, each beside its classical counterpart while the transition lasts. */
 export const PQ_TARGETS = {
   kem: "ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768)",
   signature: "ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
-  longLivedSignature: "ML-DSA-65 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
+  // The highest level each application supports for what must last (CIRG statement 1, https://cirg.org/statements/1/).
+  longLivedSignature: "ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
 } as const;
 
 /** Minimum sizes for anything Purser itself chooses. */
@@ -70,9 +78,9 @@ export const ALGORITHM_RULES: Readonly<Record<string, AlgorithmRule>> = {
   ecdsa_p256: {
     target: "ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them", owner: "platform",
   },
-  ecdh_p256: { target: `${PQ_TARGETS.kem}, when the Web Push standard (RFC 8291) defines one`, owner: "platform" },
+  ecdh_p256: { target: `${PQ_TARGETS.kem}, when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)`, owner: "platform" },
   rsa: { target: "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move", owner: "partner" },
-  rsa_oaep: { target: "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it", owner: "partner" },
+  rsa_oaep: { target: "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)", owner: "partner" },
   ecdsa_secp256k1: { target: "the chain's own post-quantum signature scheme, when the EVM chain has one", owner: "chain" },
   // The confidential notary's attestation (src/attest/; docs/security/confidential-notary.md): AMD's chain, checked at
   // the time a notary key is accepted, so what matters is a forgery then, not later.
@@ -265,6 +273,7 @@ export const DATA_CLASSES: readonly DataClass[] = [
   { id: "sealed-at-rest", what: "sealed values at rest in Purser Cloud (tokens, webhook secrets) and a company's BYOK values", confidentialYears: 7, paths: [{ hop: "at rest", assets: ["aes_256_gcm", "kms_symmetric_wrap"] }] },
   { id: "exports-and-backups", what: "exported audit packs, evidence archives and ledger backups", confidentialYears: 10, paths: [{ hop: "sealed to the recipient", assets: ["x_wing", "aes_256_gcm"] }] },
   { id: "root-key-backups", what: "the root keys' offline backups", confidentialYears: 10, paths: [{ hop: "Shamir shares, offline", assets: ["shamir_gf256"] }] },
-  { id: "web-push-notices", what: "approval notices pushed to the CFO's phone (no terms, no keys)", confidentialYears: 0, paths: [{ hop: "Web Push (RFC 8291) through the browser's push service", assets: ["ecdh_p256"], unmeasured: "the push services' TLS is the browser vendors'" }] },
-  { id: "icc-exchange-tokens", what: "the ICC exchange's short-lived tokens", confidentialYears: 0, paths: [{ hop: "RSA-OAEP key transport, inside TLS", assets: ["rsa_oaep"], unmeasured: "the TLS around it is not measured for this partner" }] },
+  { id: "web-push-notices", what: "approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)", confidentialYears: 0, paths: [{ hop: "Web Push (RFC 8291) through the browser's push service", assets: ["ecdh_p256"], unmeasured: "the push services' TLS is the browser vendors'" }] },
+  // Since 4 Dec (policy v4): the ICC client sends nothing unless its TLS negotiates X25519MLKEM768 (src/icc/pqTransport.ts).
+  { id: "icc-exchange-tokens", what: "the ICC exchange's short-lived tokens", confidentialYears: 0, paths: [{ hop: "RSA-OAEP key transport (the service's format), inside TLS 1.3 offering X25519MLKEM768 alone", assets: ["rsa_oaep", "tls_1.3_runner_outbound"] }] },
 ];

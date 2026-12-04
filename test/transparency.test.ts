@@ -4,12 +4,14 @@
 // in the test with its own key, the way Rekor builds its answers (RFC 6962 tree, RFC 8785 SET payload, signed-note
 // checkpoint); nothing here touches the network. Any entry committed under docs/transparency/entries/ is checked
 // against the committed keys too.
-import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import * as hybridMod from "../src/transparency/hybridCosign.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SEAL_CONTEXT } from "../src/anchor/rootSeal.js";
+import { checkHybridCosignature, HYBRID_KEY_ENV, hybridKeyFromPem, hybridPublicOf, loadHybridKey, parseHybridPublic } from "../src/transparency/hybridCosign.js";
 import { checkCosignature, COSIGN_CONTEXT, cosignKeyFromSeed, cosignMessage, readPinnedCosignKey, simulateCosignLibMissing } from "../src/transparency/pqCosign.js";
 import { hashedRekord, httpRekor, keyId, leafHash, parseCheckpoint, readBody, rootFromInclusion, setPayload, verifyCheckpoint, verifySet, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
 import { artifactOf, entryFiles, generateKeyFile, KEY_ENV, KEY_FILE_ENV, loadSigner, proposeEntry, publish, readEntry, readPurserKey, rekorTrust, statementFromRepo, TransparencyError, verifyEntry, type EntryRecord, type EntryTrust } from "../src/transparency/transparency.js";
@@ -25,6 +27,7 @@ const path = (m: number, h: Buffer[]): Buffer[] => {
   return m < k ? [...path(m, h.slice(0, k)), mth(h.slice(k))] : [...path(m - k, h.slice(k)), mth(h.slice(0, k))];
 };
 const ecKey = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const createPrivateKeyPem = (der: Buffer) => createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ type: "pkcs8", format: "pem" }).toString();
 const pemOf = (k: KeyObject) => k.export({ type: "spki", format: "pem" }).toString();
 
 /** A fake Rekor: its own key, a tree of leaves, answers built the way the log builds them. */
@@ -379,6 +382,81 @@ describe("the post-quantum co-signature", () => {
     expect(slh_dsa_sha2_192s.verify(sig, cosignMessage(c), pq.publicKey, { context: new TextEncoder().encode(COSIGN_CONTEXT) })).toBe(true);
     expect(slh_dsa_sha2_192s.verify(sig, cosignMessage(c), pq.publicKey, { context: new TextEncoder().encode(SEAL_CONTEXT) })).toBe(false);
     expect(checkCosignature(c, { statementSha256: r.artifact_sha256, classicalKeyId: keyId(SIGNER_PEM) }, pinned).verified).toBe(true);
+  });
+});
+
+// The hybrid co-signature (src/transparency/hybridCosign.ts): Ed25519 AND ML-DSA-87 by the owner's hybrid transparency
+// key, beside the Rekor entry (which stays ECDSA P-256: Rekor's format). Refusals first, as for the SLH-DSA one; old
+// entries, with neither co-signature, still verify classically.
+describe("the hybrid co-signature (Ed25519 + ML-DSA-87)", () => {
+  const edPem = (seed: number) => {
+    const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, seed)]);
+    return createPrivateKeyPem(der);
+  };
+  const key = hybridKeyFromPem(edPem(11));
+  const pinned = hybridPublicOf(key);
+  let r: EntryRecord, old: EntryRecord, trust: EntryTrust;
+  beforeAll(async () => {
+    const log = fakeLog();
+    r = await publish(ROOT, signer.privateKey, log.client, log.trust, { purserKeyPem: SIGNER_PEM, now: new Date("2026-12-04T12:00:00Z"), hybridKey: key });
+    old = await publish(ROOT, signer.privateKey, log.client, log.trust, { purserKeyPem: SIGNER_PEM, now: new Date("2026-11-26T12:00:00Z") });
+    trust = { purserKeyPem: SIGNER_PEM, log: log.trust, hybridKey: pinned };
+  });
+
+  it("is ML-DSA-87 for a new key, both halves over the statement's digest, paired with the ECDSA key; the entry is post-quantum verified", () => {
+    expect(pinned.suite).toBe("ed25519+ml-dsa-87");
+    expect(r.hybrid_cosignature).toMatchObject({ schema: "purser.transparency-hybrid-cosign/v1", sig_scheme: "ed25519+ml-dsa-87", statement_sha256: r.artifact_sha256, classical_key_id: keyId(SIGNER_PEM) });
+    expect(Buffer.from(r.hybrid_cosignature!.pq_sig, "base64url")).toHaveLength(4627);
+    const c = verifyEntry(r, trust, ROOT, { requirePq: true });
+    expect(c.match).toBe(true);
+    expect(c.hybrid).toMatchObject({ verified: true, detail: expect.stringMatching(/Ed25519 \+ ML-DSA-87/) });
+    expect(c.pq.verified).toBe(true);
+  });
+
+  it("old signatures still verify: an entry with neither co-signature passes its classical checks, reported NOT post-quantum verified", () => {
+    const c = verifyEntry(old, trust, ROOT);
+    expect(failed(c)).toEqual([]);
+    expect(c.hybrid).toMatchObject({ verified: false, status: "missing" });
+    expect(c.pq.verified).toBe(false);
+    expect(verifyEntry(old, trust, ROOT, { requirePq: true }).match).toBe(false);
+  });
+
+  it("refuses each half forged, another statement, another ECDSA key, another key, a relabelled level, and checks nothing without a pinned key", () => {
+    const flip = (field: "sig" | "pq_sig") => { const x = clone(r); const b = Buffer.from(x.hybrid_cosignature![field], "base64url"); b[10] = b[10]! ^ 1; x.hybrid_cosignature![field] = b.toString("base64url"); return x; };
+    for (const [x, why] of [
+      [flip("sig"), /Ed25519 half does not verify/],
+      [flip("pq_sig"), /ML-DSA-87 half does not verify/],
+      [{ ...clone(r), hybrid_cosignature: { ...r.hybrid_cosignature!, statement_sha256: "0".repeat(64) } }, /another statement/],
+      [{ ...clone(r), hybrid_cosignature: { ...r.hybrid_cosignature!, classical_key_id: "0".repeat(64) } }, /another ECDSA key/],
+      [{ ...clone(r), hybrid_cosignature: { ...r.hybrid_cosignature!, sig_scheme: "ed25519+ml-dsa-65" as const } }, /names ed25519\+ml-dsa-65; the pinned key is ed25519\+ml-dsa-87/],
+      [{ ...clone(r), hybrid_cosignature: { ...r.hybrid_cosignature!, extra: 1 } as never }, /malformed/],
+    ] as const) {
+      const c = verifyEntry(x, trust, ROOT);
+      expect(c.hybrid, String(why)).toMatchObject({ verified: false, status: "invalid", detail: expect.stringMatching(why) });
+      expect(c.match).toBe(false);
+      expect(failed(c)).toContain("hybrid co-signature");
+    }
+    // Pinned: another hybrid key. The record never brings its own key.
+    const other = hybridPublicOf(hybridKeyFromPem(edPem(12)));
+    expect(verifyEntry(r, { ...trust, hybridKey: other }, ROOT).hybrid).toMatchObject({ verified: false, status: "invalid", detail: expect.stringMatching(/another key/) });
+    expect(verifyEntry(r, { ...trust, hybridKey: null }, ROOT).hybrid).toMatchObject({ verified: false, status: "no-pinned-key" });
+  });
+
+  it("both levels verify: a key whose public file names ML-DSA-65 still checks, under its own label", () => {
+    const k65 = hybridKeyFromPem(edPem(13), 65);
+    const pub65 = hybridPublicOf(k65);
+    expect(pub65.suite).toBe("ed25519+ml-dsa-65");
+    expect(k65.pq.publicKey).not.toBe(hybridKeyFromPem(edPem(13), 87).pq.publicKey);
+    const { hybridCosign } = hybridMod;
+    const cos = hybridCosign(r.artifact_sha256, keyId(SIGNER_PEM), k65);
+    expect(checkHybridCosignature(cos, { statementSha256: r.artifact_sha256, classicalKeyId: keyId(SIGNER_PEM) }, pub65)).toMatchObject({ verified: true });
+    // A 65 key file whose ML-DSA key is the size of another level is not a key file.
+    expect(parseHybridPublic({ ...pub65, ml_dsa: pinned.ml_dsa })).toBeNull();
+  });
+
+  it("loads only the committed key, and never a key file inside the repository; nothing set: null", () => {
+    expect(loadHybridKey(ROOT, {})).toBeNull();
+    expect(() => loadHybridKey(ROOT, { [HYBRID_KEY_ENV]: edPem(11) })).toThrow(/no docs\/transparency\/purser-transparency-hybrid\.pub\.json|is not the key/);
   });
 });
 

@@ -39,6 +39,11 @@ export interface CbomAsset {
    * whether the committed list has it on (as the CBOM records it; an override can only narrow that further).
    */
   experimental?: { why: string; killSwitch: string; enabled: boolean };
+  /**
+   * For an algorithm the CBOM marks pre-standard (purser:status "pre-standard: ..."; 4 Dec 2026: Falcon round 3, HQC
+   * v5.1): why, every kill-switch entry that uses it, and whether any of them is on (as the CBOM records it).
+   */
+  preStandard?: { why: string; killSwitches: string[]; enabled: boolean };
 }
 
 export interface KeyFact {
@@ -71,6 +76,8 @@ export interface FamilyFact {
   enabled: boolean;
   /** Why the code cannot run it (no trustworthy implementation), when that is why it is off. */
   unavailable: string | null;
+  /** Set when it is implemented before its standard (Falcon round 3, HQC v5.1): what it is instead. */
+  preStandard?: string;
 }
 
 export interface LibraryFact {
@@ -149,6 +156,18 @@ function experimentalOf(props: readonly { name: string; value: string }[]): Pick
   return { experimental: { why: status.slice("experimental: ".length), killSwitch: entry ?? "(none named)", enabled: !/\(not listed: off;/.test(line) } };
 }
 
+/**
+ * A pre-standard asset's status from its CBOM properties (purser:status "pre-standard: ...", one purser:kill-switch per
+ * entry that uses it). On when any entry does not say "not listed: off": the steward warns rather than assume.
+ */
+function preStandardOf(props: readonly { name: string; value: string }[]): Pick<CbomAsset, "preStandard"> {
+  const status = props.find((p) => p.name === "purser:status")?.value;
+  if (!status?.startsWith("pre-standard: ")) return {};
+  const lines = props.filter((p) => p.name === "purser:kill-switch").map((p) => p.value);
+  const killSwitches = lines.map((l) => /^([a-z-]+:\S+)/.exec(l)?.[1] ?? "(none named)");
+  return { preStandard: { why: status.slice("pre-standard: ".length), killSwitches: killSwitches.length ? killSwitches : ["(none named)"], enabled: !lines.length || lines.some((l) => !/\(not listed: off;/.test(l)) } };
+}
+
 export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom"] {
   const bom = Cbom.parse(JSON.parse(readFileSync(path, "utf8")));
   const assets = bom.components.map((c): CbomAsset => {
@@ -160,6 +179,7 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
       classicalBits: alg?.classicalSecurityLevel ?? null, quantumCategory: alg?.nistQuantumSecurityLevel ?? 0, kexGroups,
       occurrences: c.evidence?.occurrences.length ?? 0,
       ...experimentalOf(c.properties ?? []),
+      ...preStandardOf(c.properties ?? []),
     };
   });
   return { source: rel(root, path), assets };
@@ -219,6 +239,8 @@ const TransparencyEntry = z.object({
   signer: z.object({ key_id: z.string(), algorithm: z.string() }),
   // The post-quantum co-signature beside the Rekor entry (src/transparency/pqCosign.ts), when the entry has one.
   pq_cosignature: z.object({ alg: z.literal("slh-dsa-sha2-192s") }).loose().optional(),
+  // The hybrid co-signature (src/transparency/hybridCosign.ts): Ed25519 + ML-DSA-87 (or -65), when the entry has one.
+  hybrid_cosignature: z.object({ sig_scheme: z.enum(["ed25519+ml-dsa-87", "ed25519+ml-dsa-65"]) }).loose().optional(),
 });
 
 /** The transparency key: its id, algorithm and the first entry it signed (docs/transparency/entries/). */
@@ -231,7 +253,11 @@ export function readTransparencyKeys(root: string): { keys: KeyFact[]; sources: 
     if (!p.success) continue;
     const id = shortId(p.data.signer.key_id);
     const seen = first.get(id);
-    const algorithm = p.data.pq_cosignature ? `${p.data.signer.algorithm} + SLH-DSA-SHA2-192s co-signature` : p.data.signer.algorithm;
+    const cosigned = [
+      ...(p.data.pq_cosignature ? ["SLH-DSA-SHA2-192s co-signature"] : []),
+      ...(p.data.hybrid_cosignature ? [`Ed25519 + ML-DSA-${p.data.hybrid_cosignature.sig_scheme.slice(-2)} co-signature`] : []),
+    ];
+    const algorithm = [p.data.signer.algorithm, ...cosigned].join(" + ");
     // The key counts as co-signed only when its first entry is: an earlier entry without one stays classical.
     if (!seen || p.data.published_at < seen.firstSeen) first.set(id, { kind: "transparency", keyId: id, algorithm, firstSeen: p.data.published_at, retired: false, source: rel(root, f) });
   }

@@ -19,7 +19,7 @@ function files(dir: string): string[] {
 }
 
 /** @noble/post-quantum's modules: the asset each import means (ml-dsa.js: none by itself, the parameter set's name does). */
-const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"]]);
+const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"]]);
 
 /**
  * Token (regex over the source) → the asset it means, or a function of the match; null: the token alone names no asset
@@ -52,6 +52,8 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
   [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
   [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
+  // Pre-standard (4 Dec 2026): HQC of the specification v5.1 by its library, Falcon round 3 by its module (above).
+  [/"@webpqc\/hqc"/g, () => "HQC-256 (specification v5.1)"],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   // RFC 9497's OPRF over the ristretto255 group (src/fraudintel/voprf.ts): the group's name in the code.
   [/\bristretto255\b/g, () => "VOPRF(ristretto255, SHA-512)"],

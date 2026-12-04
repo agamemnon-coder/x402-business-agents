@@ -17,7 +17,7 @@ export type FindingKind =
   | "classical-key" | "key-over-age" | "key-age-unknown"
   | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
   | "library-advisory" | "library-advisory-unknown" | "library-unpinned"
-  | "experimental-asset"
+  | "experimental-asset" | "pre-standard-asset"
   // v3 (4 Dec 2026): post-quantum readiness.
   | "classical-long-lived" | "rotation-over-age" | "rotation-overlap-ended" | "rotation-unwitnessed" | "rotation-age-unknown" | "release-key-absent" | "hndl-exposure"
   | "pq-family-disabled" | "tls-classical-auth";
@@ -27,7 +27,7 @@ export type ProposalAction =
   | "rotate-key" | "measure-key-ages"
   | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
   | "update-library" | "pin-library" | "check-advisories"
-  | "review-experimental"
+  | "review-experimental" | "review-pre-standard"
   | "set-release-key" | "sweep-rotations" | "witness-rotation" | "close-hndl"
   | "recheck-pq-family" | "plan-pq-certificates";
 
@@ -55,10 +55,14 @@ const days = (from: string, to: Date) => Math.floor((to.getTime() - Date.parse(f
 
 // --- Algorithms (the CBOM) -------------------------------------------------------------------------------------------
 
-/** Where a quantum-vulnerable algorithm of this classical strength stands under NIST IR 8547 on this date. */
-export function transitionStage(classicalBits: number | null, now: Date): "acceptable" | "deprecated" | "disallowed" {
+/**
+ * Where a quantum-vulnerable algorithm stands under final NIST IR 8547 on this date: the same dates whatever its
+ * classical strength (Tables 2 and 4 of the final report; the strength is kept in the signature for the reports that
+ * name it). A strength below the policy's minimum is its own finding (below-minimum).
+ */
+export function transitionStage(_classicalBits: number | null, now: Date): "acceptable" | "deprecated" | "disallowed" {
   if (now.getTime() >= Date.parse(NIST_IR_8547.disallowedFrom)) return "disallowed";
-  if ((classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits && now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
+  if (now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
   return "acceptable";
 }
 
@@ -103,7 +107,7 @@ function assetFindings(assets: readonly CbomAsset[], cbomSource: string, now: Da
     if (stage === "disallowed") severity = "critical";
     const target = rule?.target ?? (HNDL.has(a.primitive) ? PQ_TARGETS.kem : PQ_TARGETS.signature);
     const stageWords = stage === "acceptable"
-      ? `acceptable under ${NIST_IR_8547.document} until ${(a.classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits ? "the end of 2030 (deprecated after), " : ""}the end of 2035 (disallowed after)`
+      ? `acceptable under ${NIST_IR_8547.document} until the end of 2030 (deprecated after), the end of 2035 (disallowed after)`
       : stage === "deprecated" ? `deprecated under ${NIST_IR_8547.document} since 2031, disallowed after 2035` : `disallowed under ${NIST_IR_8547.document} since 2036`;
     const evidence = [where, `${a.name} is quantum-vulnerable (Shor's algorithm); ${stageWords}`];
     if (paired) evidence.push(`already paired with ${pair.name} (category ${pair.quantumCategory}) where Purser signs to last${rule?.notCovered ? `; not covered: ${rule.notCovered}` : ""}`);
@@ -158,6 +162,45 @@ function experimentalFindings(assets: readonly CbomAsset[], cbomSource: string):
         proposal: {
           action: "review-experimental", summary: `Keep ${a.name} off until its standing changes; re-read it then`,
           steps: ["Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)", "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"],
+        },
+      };
+  });
+}
+
+// --- Pre-standard algorithms (shipped before their standard, behind the kill switch) --------------------------------
+
+/**
+ * An algorithm the CBOM marks pre-standard (4 Dec 2026: Falcon round 3 before FIPS 206, HQC v5.1 before FIPS 207): info
+ * while every kill-switch entry that uses it is off, medium once any is on, so the person who turned it on sees it named
+ * every day, with what changes when its standard lands.
+ */
+function preStandardFindings(assets: readonly CbomAsset[], cbomSource: string): Finding[] {
+  return assets.filter((a) => a.preStandard).map((a): Finding => {
+    const x = a.preStandard!;
+    const switches = x.killSwitches.join(", ");
+    const evidence = [`${cbomSource}: ${a.name} (${a.ref}) is pre-standard: ${x.why}`, `kill switch ${switches}: ${x.enabled ? "at least one listed (or not stated as off), so treated as ON" : "none listed, so off (fail closed)"} (src/config/cryptoAgility.ts, as the CBOM records it)`];
+    return x.enabled
+      ? {
+        id: `pre-standard-asset:${a.ref}`, kind: "pre-standard-asset", severity: "medium", subject: a.name,
+        title: `Pre-standard ${a.name} is turned ON (${switches}): confirm it is meant to be, and plan for its standard`,
+        evidence,
+        proposal: {
+          action: "review-pre-standard", summary: `Confirm that ${a.name} is meant to be on; records made under it need this exact version to verify or open`,
+          steps: [
+            "A person confirms the reviewed change that listed it (docs/security/post-quantum.md and pq-encryption.md, \"Pre-standard\")",
+            `To turn it off: remove it from the list in src/config/cryptoAgility.ts, or PURSER_CRYPTO_DISABLE=${x.killSwitches[0]} at once (records made under it then stop verifying or opening until it is listed again)`,
+            "It is only ever an additional leg: check the suite still carries every standard leg beside it",
+            "When the standard is published: implement it under its own id beside this one, list that first for new records, keep this one for old records",
+          ],
+        },
+      }
+      : {
+        id: `pre-standard-asset:${a.ref}`, kind: "pre-standard-asset", severity: "info", subject: a.name,
+        title: `Pre-standard ${a.name} is shipped and off (${switches} not listed)`,
+        evidence,
+        proposal: {
+          action: "review-pre-standard", summary: `Keep ${a.name} off unless an extra leg is wanted before its standard; re-check when the standard is published`,
+          steps: ["Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status", "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"],
         },
       };
   });
@@ -485,6 +528,7 @@ export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
   const all = [
     ...assetFindings(facts.cbom.assets, facts.cbom.source, now),
     ...experimentalFindings(facts.cbom.assets, facts.cbom.source),
+    ...preStandardFindings(facts.cbom.assets, facts.cbom.source),
     ...keyFindings(facts.keys, facts.keySources, now),
     ...tlsFindings(facts.tls, now),
     ...authFindings(facts.tls),

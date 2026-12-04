@@ -2,6 +2,7 @@
 // npm run transparency -- verify [<docs/transparency/entries/<file>.json>] [--require-pq]
 // npm run transparency -- keygen --out <file outside the repo> [--replace]
 // npm run transparency -- cosign <entry file>     (adds the post-quantum co-signature to a committed entry)
+// npm run transparency -- cosign-hybrid <entry file>   (adds the hybrid Ed25519 + ML-DSA co-signature to a committed entry)
 // npm run transparency -- pq-public [--replace]   (pins the SLH-DSA co-signing key's public half)
 // (src/transparency/transparency.ts.) publish: the statement (the anchor head recomputed from the repo, its Alta
 // transaction, the manifests' SHA-256) signed with the Purser transparency key and sent to Sigstore's public Rekor log
@@ -13,10 +14,14 @@
 // PURSER_SEAL_SLH_DSA_SEED is set (the anchor seal's hash-based key); verify reports each entry as post-quantum verified
 // or NOT (--require-pq: exit 1 unless every entry is); cosign adds the co-signature to an entry logged before; pq-public
 // writes the pinned public key, docs/transparency/purser-transparency-slh-dsa.pub. The seed is never printed.
+// Hybrid (src/transparency/hybridCosign.ts): publish also co-signs with the owner's Ed25519 + ML-DSA-87 key when
+// PURSER_TRANSPARENCY_HYBRID_KEY (or _FILE) is set, pinned in docs/transparency/purser-transparency-hybrid.pub.json
+// (made by npm run go-live:keys); cosign-hybrid adds it to an entry logged before. The key is never printed.
 
 import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { checkHybridCosignature, HYBRID_KEY_ENV, HYBRID_PUB_FILE, hybridCosign, loadHybridKey, readHybridPublic } from "../transparency/hybridCosign.js";
 import { checkCosignature, cosignKeyFromEnv, cosignStatement, PQ_PUBLIC_KEY_FILE, PQ_SEED_ENV, readPinnedCosignKey } from "../transparency/pqCosign.js";
 import { keyId } from "../transparency/rekor.js";
 import { httpRekor, REKOR_URL } from "../transparency/rekor.js";
@@ -26,7 +31,7 @@ const root = resolve(import.meta.dirname, "../..");
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const many = (name: string) => args.flatMap((a, i) => (a === name ? [args[i + 1] ?? ""] : []));
-const usage = () => { console.error("usage: npm run transparency -- publish [--dry] [--manifest <file>]... | verify [<entry file>] [--require-pq] | keygen --out <file> [--replace] | cosign <entry file> | pq-public [--replace]"); process.exit(2); };
+const usage = () => { console.error("usage: npm run transparency -- publish [--dry] [--manifest <file>]... | verify [<entry file>] [--require-pq] | keygen --out <file> [--replace] | cosign <entry file> | cosign-hybrid <entry file> | pq-public [--replace]"); process.exit(2); };
 const pqKey = () => { try { return cosignKeyFromEnv(); } catch (e) { console.error((e as Error).message); return process.exit(2); } };
 
 if (cmd === "publish") {
@@ -41,9 +46,12 @@ if (cmd === "publish") {
   let key;
   try { key = loadSigner(root); } catch (e) { console.error(`\nnot sent: ${(e as Error).message}`); process.exit(2); }
   const pq = pqKey();
-  if (!pq) console.log(`\nNOT post-quantum co-signed: ${PQ_SEED_ENV} is not set (the entry will be ECDSA P-256 alone; npm run transparency -- cosign adds it later)`);
+  let hybrid;
+  try { hybrid = loadHybridKey(root); } catch (e) { console.error(`\nnot sent: ${(e as Error).message}`); process.exit(2); }
+  if (!pq) console.log(`\nNOT SLH-DSA co-signed: ${PQ_SEED_ENV} is not set (npm run transparency -- cosign adds it later)`);
+  if (!hybrid) console.log(`NOT hybrid co-signed: ${HYBRID_KEY_ENV} is not set (the owner's Ed25519 + ML-DSA-87 key, ${HYBRID_PUB_FILE})`);
   try {
-    const record = await publish(root, key, httpRekor(process.env.REKOR_URL ?? REKOR_URL), rekorTrust(root), { manifests: many("--manifest"), ...(pq ? { pqKey: pq } : {}) });
+    const record = await publish(root, key, httpRekor(process.env.REKOR_URL ?? REKOR_URL), rekorTrust(root), { manifests: many("--manifest"), ...(pq ? { pqKey: pq } : {}), ...(hybrid ? { hybridKey: hybrid } : {}) });
     const file = writeEntry(root, record);
     console.log(`\nlogged   ${record.log.url}  index ${record.entry.logIndex}  uuid ${record.uuid}\n         integrated ${new Date(record.entry.integratedTime * 1000).toISOString()}\nwrote    ${relative(root, file)}\ncheck    ${VERIFY_COMMAND}`);
   } catch (e) {
@@ -54,7 +62,7 @@ if (cmd === "publish") {
   const named = args.filter((a) => !a.startsWith("--"));
   const files = named[0] ? [resolve(named[0])] : entryFiles(root);
   if (!files.length) { console.error("no transparency entry yet (docs/transparency/entries/): nothing is logged live. `npm run transparency -- publish` makes one."); process.exit(2); }
-  const trust = { purserKeyPem: readPurserKey(root), log: rekorTrust(root), pqPublicKey: readPinnedCosignKey(root) };
+  const trust = { purserKeyPem: readPurserKey(root), log: rekorTrust(root), pqPublicKey: readPinnedCosignKey(root), hybridKey: readHybridPublic(root) };
   const requirePq = args.includes("--require-pq");
   let all = true;
   for (const f of files) {
@@ -64,7 +72,7 @@ if (cmd === "publish") {
     console.log(`${relative(root, f)}`);
     for (const l of c.lines) console.log(`  ${l.ok ? "ok  " : "FAIL"}  ${l.what.padEnd(24)} ${l.detail}`);
     if (!c.pq.verified && c.pq.status !== "invalid") console.log(`  NOPQ  ${"post-quantum".padEnd(24)} ${c.pq.detail}`);
-    console.log(`  ${c.match ? "VERIFIED" : "NOT VERIFIED"}: Rekor index ${r.entry.logIndex}; ${c.pq.verified ? "post-quantum verified (SLH-DSA-SHA2-192s co-signature)" : "NOT post-quantum verified"}\n`);
+    console.log(`  ${c.match ? "VERIFIED" : "NOT VERIFIED"}: Rekor index ${r.entry.logIndex}; ${c.pq.verified ? `post-quantum verified (${[c.slh.verified ? "SLH-DSA-SHA2-192s" : "", c.hybrid.verified ? c.hybrid.detail.split(" by ")[0] : ""].filter(Boolean).join(" and ")} co-signature)` : "NOT post-quantum verified"}\n`);
     all &&= c.match;
   }
   process.exit(all ? 0 : 1);
@@ -92,6 +100,24 @@ if (cmd === "publish") {
   if (!back.verified) { console.error(`not co-signed: ${back.detail}${pinned ? " (is the pinned key this seed's? npm run transparency -- pq-public)" : ""}`); process.exit(1); }
   writeFileSync(resolve(file!), `${JSON.stringify({ ...r, pq_cosignature: cos }, null, 2)}\n`);
   console.log(`co-signed ${relative(root, resolve(file!))} with SLH-DSA-SHA2-192s key ${cos.key_id}${pinned ? "" : `; pin its public key: npm run transparency -- pq-public`}`);
+} else if (cmd === "cosign-hybrid") {
+  // An entry logged before the hybrid key existed: checked first (classically, offline), then co-signed with the owner's
+  // Ed25519 + ML-DSA key against its committed public halves.
+  const file = args[0];
+  if (!file) usage();
+  let hk;
+  try { hk = loadHybridKey(root); } catch (e) { console.error((e as Error).message); process.exit(2); }
+  if (!hk) { console.error(`${HYBRID_KEY_ENV} is not set: nothing co-signed`); process.exit(2); }
+  let r;
+  try { r = readEntry(resolve(file!)); } catch (e) { console.error((e as Error).message); process.exit(2); }
+  const purserKeyPem = readPurserKey(root);
+  const c = verifyEntry(r, { purserKeyPem, log: rekorTrust(root) }, root);
+  if (!c.match) { console.error(`not co-signed: the entry does not verify (${c.lines.filter((l) => !l.ok).map((l) => l.what).join(", ")})`); process.exit(1); }
+  const cos = hybridCosign(r.artifact_sha256, keyId(purserKeyPem), hk);
+  const back = checkHybridCosignature(cos, { statementSha256: r.artifact_sha256, classicalKeyId: keyId(purserKeyPem) }, readHybridPublic(root));
+  if (!back.verified) { console.error(`not co-signed: ${back.detail}`); process.exit(1); }
+  writeFileSync(resolve(file!), `${JSON.stringify({ ...r, hybrid_cosignature: cos }, null, 2)}\n`);
+  console.log(`co-signed ${relative(root, resolve(file!))} with the hybrid key ${cos.key_id}/${cos.pq_key_id} (${cos.sig_scheme})`);
 } else if (cmd === "pq-public") {
   const key = pqKey();
   if (!key) { console.error(`${PQ_SEED_ENV} is not set`); process.exit(2); }

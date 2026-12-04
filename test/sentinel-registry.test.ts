@@ -143,10 +143,12 @@ describe("drift alarms", () => {
     }
     // Today (after the 4 Dec rounds): FN-DSA-512 and HQC-256 are disabled and nothing uses them; FrodoKEM-976 is disabled
     // and its code is there, kept off on purpose: the CBOM marks it experimental, so it is no drift.
-    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256"]);
+    // Pre-standard (4 Dec 2026): Falcon round 3 and HQC v5.1 are off too, and marked pre-standard in the CBOM, so no drift.
+    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/falcon-512-round3", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256", "crypto/algorithm/hqc-256-v5.1"]);
     expect(killSwitchDrift(fsTree("."))).toEqual([]);
     const frodo = (props: { name: string; value: string }[]) => memTree({ "docs/security/cbom.cdx.json": JSON.stringify({ components: [{ "bom-ref": "crypto/algorithm/frodokem-976-shake", name: "FrodoKEM-976-SHAKE", properties: props, evidence: { occurrences: [{ location: "src/crypto/pqenc/frodokem.ts" }] } }] }), "src/crypto/pqenc/frodokem.ts": "frodo" });
     expect(killSwitchDrift(frodo([{ name: "purser:status", value: "experimental: off" }, { name: "purser:kill-switch", value: "pq-encryption-suite:x" }]))).toEqual([]);
+    expect(killSwitchDrift(frodo([{ name: "purser:status", value: "pre-standard: off" }, { name: "purser:kill-switch", value: "pq-encryption-suite:x" }]))).toEqual([]);
     // Not marked experimental: the same disabled-but-used entry is drift.
     expect(killSwitchDrift(frodo([]))).toMatchObject([{ kind: "kill-switch-drift", subject: "FrodoKEM-976-SHAKE", severity: "high" }]);
     const used = memTree({ "docs/security/cbom.cdx.json": JSON.stringify({ components: [{ "bom-ref": "crypto/algorithm/hqc-256", name: "HQC-256", evidence: { occurrences: [{ location: "src/crypto/pqenc/kems.ts" }] } }, { "bom-ref": "crypto/algorithm/ml-dsa-65", name: "ML-DSA-65", evidence: { occurrences: [{ location: "src/x.ts" }] } }] }), "src/crypto/pqenc/kems.ts": "hqc", "src/x.ts": "x" });

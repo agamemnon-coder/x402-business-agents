@@ -47,6 +47,11 @@ interface Asset {
   implementation: string;
   /** Set for an algorithm Purser ships but keeps off: why it is experimental, and the kill-switch entry that keeps it off. */
   experimental?: { why: string; killSwitch: { kind: SchemeKind; id: string } };
+  /**
+   * Set for an algorithm Purser ships before its standard exists (purser:status "pre-standard: ..."): why, and every
+   * kill-switch entry that uses it (each off by default; one purser:kill-switch property each).
+   */
+  preStandard?: { why: string; killSwitch: { kind: SchemeKind; id: string }[] };
 }
 
 // A pattern names a string literal with double quotes; it matches any quote style (single quotes and backticks too: a
@@ -208,7 +213,7 @@ export const ASSETS: Asset[] = [
     algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
     uses: has(/@noble\/post-quantum\/hybrid\.js/, /\bX_WING\.(?:keygen|encap|decap)\(/),
     usedFor: "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts); since 4 Dec 2026 the approval channel to Purser's app: HPKE with X-Wing to open it, a fresh X-Wing encapsulation at every round trip and every 8 messages after (src/approve/pqchannel/ratchet.ts, suite purser.pqchannel/x-wing-ratchet/v1); since 4 Dec also every request to an approval notary and its answer, end to end (src/notary/link.ts, notary/src/link.ts)",
-    quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family (HQC-256) for 10-year archives is designed and disabled: no implementation Purser trusts yet (docs/security/pq-encryption.md).",
+    quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family for 10-year archives exists pre-standard and off (HQC-256 v5.1, beside X-Wing, never instead); its FIPS 207 slot waits for the standard (docs/security/pq-encryption.md).",
     implementation: "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)",
   },
   {
@@ -223,9 +228,21 @@ export const ASSETS: Asset[] = [
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/@noble\/post-quantum\/hqc\.js/, /\bhqc256\b/),
-    usedFor: "nothing yet: the second family of the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose slot, combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts)",
-    quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Disabled here: no JavaScript implementation Purser can trust (src/crypto/pqenc/kems.ts, UNAVAILABLE).",
-    implementation: "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)",
+    usedFor: "nothing yet: the slot of HQC as FIPS 207 will standardise it, in the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts). The pre-standard HQC of specification v5.1 is its own entry, under its own id (hqc-256-v5.1)",
+    quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Unavailable under this id until the standard exists (src/crypto/pqenc/kems.ts, UNAVAILABLE).",
+    implementation: "none under this id (FIPS 207 not published); the v5.1 specification's HQC-5 is shipped pre-standard as hqc-256-v5.1 (the next entry)",
+  },
+  {
+    name: "HQC-256 (specification v5.1)", ref: "crypto/algorithm/hqc-256-v5.1",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5 (HQC specification v5.1, 2026-11-09)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/"@webpqc\/hqc"/, /\bHQC_256_V5_1\b/),
+    usedFor: "nothing by default: the second, code-based family of the pre-standard archive suite purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (X-Wing AND HQC-5 v5.1, the two-family combiner of src/crypto/pqenc/kems.ts), for archives meant to last 10+ years; through the asynchronous envelope API (sealToRecipientAsync, openWithRecipientAsync)",
+    quantum: "Post-quantum, code-based (quasi-cyclic codes): the HQC team's specification v5.1, which FIPS 207 (not published, 4 December 2026) will change. Only ever beside X-Wing, so an archive under it stays secret while ML-KEM-768 OR HQC OR X25519 holds: it cannot weaken X-Wing; what it risks is availability (the archive needs this v5.1 code to open). FIPS 207's HQC gets its own id (hqc-256) beside it.",
+    implementation: "@webpqc/hqc 0.1.0 (pinned exactly; MIT; TypeScript, no dependencies; npm provenance from github.com/dajiaji/webpqc e303bd06; not audited), held here to all 100 counts of the HQC team's v5.1.0 KAT files for HQC-1, HQC-3 and HQC-5 (src/crypto/pqenc/hqc.ts, test/hqc.test.ts)",
+    preStandard: {
+      why: "HQC specification v5.1, not FIPS 207 (unpublished): kept off by the kill switch until a person enables it, and named with its version so the standard gets its own id",
+      killSwitch: [{ kind: "pq-encryption-suite", id: "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1" }],
+    },
   },
   {
     name: "FrodoKEM-976-SHAKE", ref: "crypto/algorithm/frodokem-976-shake",
@@ -250,10 +267,22 @@ export const ASSETS: Asset[] = [
   {
     name: "FN-DSA-512 (Falcon)", ref: "crypto/algorithm/fn-dsa-512",
     algorithm: { primitive: "signature", parameterSetIdentifier: "FN-DSA-512", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
-    uses: has(/@noble\/post-quantum\/falcon\.js/, /\bfalcon(?:512|1024)\b/),
-    usedFor: "nothing yet: the optional third leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts)",
-    quantum: "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Disabled here: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change. Its signing needs constant-time floating-point Gaussian sampling (docs/security/post-quantum.md, FN-DSA (Falcon)).",
-    implementation: "none shipped (src/crypto/artifactSignature.ts, UNAVAILABLE)",
+    uses: has(/@noble\/post-quantum\/fn-dsa\.js/, /\bfn_dsa(?:512|1024)\b/),
+    usedFor: "nothing yet: the slot of FN-DSA as FIPS 206 will standardise it, an optional leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts). Falcon round 3 is its own entry, under its own id (falcon-512-round3)",
+    quantum: "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Unavailable under this id: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change, so it is shipped pre-standard under falcon-512-round3 instead (docs/security/post-quantum.md).",
+    implementation: "none under this id (src/crypto/artifactSignature.ts, UNAVAILABLE)",
+  },
+  {
+    name: "Falcon-512 (round 3)", ref: "crypto/algorithm/falcon-512-round3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "Falcon-512 (round 3 specification v1.2, detached, variable length)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    uses: has(/@noble\/post-quantum\/falcon\.js/, /\bFALCON_512_ROUND3\b/),
+    usedFor: "nothing by default: an ADDITIONAL leg, verify-first, on the anchor seal (suite purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1, all four legs required) and on a release's or an image's signatures (artifact-signature:falcon-512-round3, beside SLH-DSA); signed only on the owner's machine (npm run anchor:seal, src/crypto/falcon.ts)",
+    quantum: "Post-quantum, NTRU lattice: Falcon as submitted to NIST's round 3, not FIPS 206 (unpublished, 4 December 2026), which will change its encoding. Only ever beside legs that stand on their own (AND), so it cannot weaken a seal or a release; what it risks is availability (verifying needs round 3 code). Its signing uses floating-point Gaussian sampling that leaks through timing and power, and JavaScript is not constant-time: never on a request path. FIPS 206's FN-DSA gets its own id (fn-dsa-512) beside it.",
+    implementation: "@noble/post-quantum 0.7.1 falcon512 (pinned exactly; MIT; self-audited at 0.6.1 in April 2026, not independently audited), held here to all 100 counts of the official round 3 falcon512-KAT.rsp: verification (attached and detached), key generation and signing byte for byte (test/falcon.test.ts)",
+    preStandard: {
+      why: "Falcon round 3, not FIPS 206 (unpublished): kept off by the kill switch until a person enables it, and named with its round so FN-DSA gets its own id",
+      killSwitch: [{ kind: "artifact-signature", id: "falcon-512-round3" }, { kind: "anchor-seal-suite", id: "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1" }],
+    },
   },
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
@@ -268,7 +297,7 @@ export const ASSETS: Asset[] = [
     algorithm: { primitive: "key-agree", algorithmFamily: "ECDH", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"ECDH"/),
     usedFor: "Web Push message encryption (RFC 8291), as the push standard fixes it",
-    quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data.",
+    quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. Since 4 Dec 2026 a push carries only that something waits and an opaque reference, checked before every send (src/lib/pushPayload.ts: no amount, payee, IBAN or account); the terms are fetched over Purser's own hybrid TLS.",
     implementation: "WebCrypto",
   },
   {
@@ -308,7 +337,7 @@ export const ASSETS: Asset[] = [
     algorithm: { primitive: "pke", algorithmFamily: "RSAES-OAEP", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
     uses: has(/"RSA-OAEP(?:-256)?"/),
     usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
-    quantum: "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge.",
+    quantum: "Broken by Shor's algorithm. The partner's format fixes it (the service opens no other key transport). Since 4 Dec 2026 every ICC call carries the JWE inside TLS 1.3 that offers X25519MLKEM768 alone (src/icc/pqTransport.ts, icc-mle on the kill switch): a host that will not negotiate it gets nothing, so a recording opens only if both the hybrid key exchange and RSA break.",
     implementation: "node:crypto",
   },
   {
@@ -397,8 +426,8 @@ export const ASSETS: Asset[] = [
         { name: "Node's default TLS 1.3 suites; key exchange: OpenSSL 3.5's default groups with X25519MLKEM768 required, first, key shares for X25519MLKEM768 and X25519", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x001E", "group 0x0018", "group 0x0019", "group 0x0100", "group 0x0101"], tlsGroups: ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"] },
       ],
     },
-    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/),
-    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS)",
+    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/, /\becdhCurve:\s*ICC_PQ_GROUP\b/),
+    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); and the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts)",
     quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519 from its key share at once (no HelloRetryRequest), or P-256, X448, P-384, P-521, ffdhe2048/3072; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before.",
     implementation: "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)",
   },
@@ -446,6 +475,12 @@ export function buildCbom(): Record<string, unknown> {
         ? [
           { name: "purser:status", value: `experimental: ${a.experimental.why}` },
           { name: "purser:kill-switch", value: `${a.experimental.killSwitch.kind}:${a.experimental.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.experimental.killSwitch.kind].includes(a.experimental.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
+        ]
+        : []),
+      ...(a.preStandard
+        ? [
+          { name: "purser:status", value: `pre-standard: ${a.preStandard.why}` },
+          ...a.preStandard.killSwitch.map((k) => ({ name: "purser:kill-switch", value: `${k.kind}:${k.id} (${CRYPTO_ALLOW_LIST[k.kind].includes(k.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` })),
         ]
         : []),
     ],

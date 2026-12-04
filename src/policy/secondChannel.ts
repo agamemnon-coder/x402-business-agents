@@ -4,9 +4,12 @@
 // Above a per-company threshold (approval.second_channel_eur; empty: off), the execution guard now also asks for a
 // confirmation over a channel that page does not control:
 //
-//   (a) device   a second registered device (Web Push today, the native app later) gets a signed notice of the same
-//                terms and their hash; the CFO confirms on that device with a second passkey assertion. Its credential
-//                is not the one that approved: a credential that signed the approval never confirms it.
+//   (a) device   a second registered device (Web Push today, the native app later) is woken by a push that carries
+//                only an opaque reference (since 4 Dec: Web Push is ECDH P-256, RFC 8291, classical, so no amount,
+//                payee or account ever travels in it; src/lib/pushPayload.ts), then fetches the signed notice of the
+//                same terms and their hash over Purser's own TLS (hybrid X25519MLKEM768; signedNoticeByRef) and checks
+//                it against the pinned notice key; the CFO confirms on that device with a second passkey assertion.
+//                Its credential is not the one that approved: a credential that signed the approval never confirms it.
 //   (b) person   a second approver (four eyes, where the company has one) confirms with their own passkey: another
 //                person than every approver named, and another credential.
 //
@@ -19,13 +22,14 @@
 //
 // What this does not do: a person who holds both the CFO's phone and the second device unlocked can still confirm both.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
+import { pushPayloadRefusal } from "../lib/pushPayload.js";
 import { personName } from "../lib/personName.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { passkeyById } from "../passkey/ledger.js";
@@ -279,16 +283,56 @@ export function verifyNotice(s: SignedNotice, publicKey: Uint8Array): boolean {
 /** How a notice reaches a device: worker/src/webPush.ts pushSender has this shape (status 201: sent). */
 export type NoticeSend = (subscription: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<number>;
 
-/** Opens a device challenge and sends the signed notice to every active second device with a push subscription. */
+/** What a wake-up push says: that a confirmation waits, and an opaque reference to fetch the notice by. Nothing else. */
+export const WAKE_SCHEME = "purser/second-channel-wake/v1";
+export interface Wake { type: typeof WAKE_SCHEME; title: string; body: string; ref: string }
+
+/**
+ * The opaque reference of a device challenge: SHA-256 over a tag and its nonce, 32 hex. It names the challenge to whoever
+ * holds the push and reveals nothing of the nonce, the proposal or the terms; it opens the notice only while the challenge
+ * is open (15 minutes), so a push recorded today and decrypted once P-256 falls points at nothing.
+ */
+export const noticeRef = (nonce: string): string => createHash("sha256").update("purser/second-channel-ref/v1\0").update(nonce, "utf8").digest("hex").slice(0, 32);
+
+export function wakeOf(c: OpenedChallenge): Wake {
+  return { type: WAKE_SCHEME, title: "A payment waits for your second confirmation", body: "Open Purser on this device to see the exact terms and confirm with your passkey.", ref: noticeRef(c.nonce) };
+}
+
+/**
+ * The signed notice for an open device challenge, by the reference its wake-up push carried: what the second device
+ * fetches over Purser's own TLS (hybrid X25519MLKEM768), never what a push carries. Throws for a reference that names no
+ * open, unexpired device challenge (used, expired, a person's channel, or made up), and when the terms no longer hash.
+ */
+export function signedNoticeByRef(db: DB, ref: string, seed: Uint8Array, now = new Date()): SignedNotice {
+  ensureSecondChannelTables(db);
+  if (!/^[0-9a-f]{32}$/.test(ref)) throw new Error("not a notice reference");
+  const want = Buffer.from(ref, "hex");
+  const rows = db.prepare("SELECT nonce, proposal_id, terms_sha256, channel, expires_at FROM second_channel_challenges WHERE status = 'OPEN' AND channel = 'device'").all() as { nonce: string; proposal_id: string; terms_sha256: string; channel: Channel; expires_at: string }[];
+  const row = rows.find((r) => timingSafeEqual(Buffer.from(noticeRef(r.nonce), "hex"), want));
+  if (!row) throw new Error("no open second-device challenge has this reference (used, expired or unknown): no notice");
+  if (Date.parse(row.expires_at) <= now.getTime()) throw new Error("this second-device challenge expired: no notice");
+  const c: OpenedChallenge = { proposal_id: row.proposal_id, terms_sha256: row.terms_sha256, nonce: row.nonce, challenge: confirmationChallenge(row.terms_sha256, row.nonce), channel: row.channel, expires_at: row.expires_at };
+  return signNotice(noticeOf(db, c), seed);
+}
+
+/**
+ * Opens a device challenge and wakes every active second device with a push subscription: the push carries the wake-up
+ * (wakeOf) and nothing of the terms, checked by pushPayloadRefusal against the notice's own amount, payee and account
+ * before anything is sent (a refusal sends nothing and throws). The device then fetches the signed notice by its
+ * reference (signedNoticeByRef) over Purser's TLS.
+ */
 export async function notifySecondDevices(db: DB, proposalId: string, deps: { send: NoticeSend; seed: Uint8Array; now?: Date }): Promise<{ challenge: OpenedChallenge; sent: number[] }> {
   const now = deps.now ?? new Date();
   const c = openSecondChannel(db, proposalId, "device", now);
-  const signed = signNotice(noticeOf(db, c), deps.seed);
+  const notice = noticeOf(db, c);
+  const payload = JSON.stringify(wakeOf(c));
+  const refused = pushPayloadRefusal(payload, [notice.amount, notice.payee, notice.account_last4, c.terms_sha256, c.nonce, proposalId]);
+  if (refused) throw new Error(`no push sent for ${proposalId}: ${refused}`);
   const devices = db.prepare("SELECT push_json FROM second_channel_devices WHERE status = 'ACTIVE' AND push_json IS NOT NULL").all() as { push_json: string }[];
   const sent: number[] = [];
   for (const d of devices) {
     const s = PushSchema.parse(JSON.parse(d.push_json));
-    sent.push(await deps.send({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }, JSON.stringify(signed)));
+    sent.push(await deps.send({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }, payload));
   }
   return { challenge: c, sent };
 }

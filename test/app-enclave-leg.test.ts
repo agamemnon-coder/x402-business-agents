@@ -268,6 +268,31 @@ describe("approving with the app: the passkey's and the app's ML-DSA signature o
     expect(await approve(c, "P-0006", next, { hw: hw(nch), pq: app.sign({ challenge: nch, rpId: RP }, { attestCounter: 12 }) })).toMatchObject({ status: "approved" });
   });
 
+  it("App Attest is Apple's and classical (ECDSA P-256): a genuine App Attest assertion does not carry an ML-DSA signature that is not the pinned key's, nor stand in for the passkey", async () => {
+    // Model a break of App Attest's ECDSA: the attacker has a valid App Attest assertion over this very client data
+    // (here, the genuine app's own), with an ML-DSA signature of their own key. What decides is the ML-DSA key pinned at
+    // binding: refused at the approval, and, stored by force beside a real approval, by the execution guard, which
+    // checks no App Attest at all.
+    const { c, app } = await bound();
+    const rogue = new SoftAppEnclave(ca, APP_ID);
+    const hash = propose(c.db, "P-0008");
+    const ch = challengeFor(hash);
+    const hw = () => c.hw.sign({ challenge: ch, ...C, counter: ++c.counter });
+    const genuine = app.sign({ challenge: ch, rpId: RP }, { attestCounter: 20 });
+    const theirs = rogue.sign({ challenge: ch, rpId: RP }, { attestCounter: 20 });
+    const forged = { ...genuine, response: { ...genuine.response, signature: theirs.response.signature } };
+    expect(await approve(c, "P-0008", hash, { hw: hw(), pq: forged })).toMatchObject({ status: "refused", message: expect.stringMatching(/does not verify/) });
+    // The rogue key's own complete signature, App Attest and all, under the bound leg's id: not the pinned key either.
+    expect(await approve(c, "P-0008", hash, { hw: hw(), pq: { ...theirs, id: app.id, rawId: app.id } })).toMatchObject({ status: "refused" });
+    // Without the hardware passkey, a perfect App Attest assertion and leg signature approve nothing.
+    expect(await approve(c, "P-0008", hash, { pq: app.sign({ challenge: ch, rpId: RP }, { attestCounter: 21 }) })).toMatchObject({ status: "refused", message: expect.stringMatching(/alone approves nothing/) });
+    // Stored by force: the guard re-verifies the leg's ML-DSA signature with the pinned key, and refuses.
+    expect(await approve(c, "P-0008", hash, { hw: hw(), pq: app.sign({ challenge: ch, rpId: RP }, { attestCounter: 22 }) })).toMatchObject({ status: "approved" });
+    c.db.prepare("UPDATE pq_leg_assertions SET assertion_json = ? WHERE proposal_id = 'P-0008'").run(JSON.stringify(forged));
+    expect(pqLegRefusal(c.db, "P-0008", hash, true)).toMatch(/does not verify/);
+    expect(() => beginExecution(c.db, "P-0008", undefined, t0)).toThrow();
+  });
+
   it("an app-enclave leg with no attested App Attest key approves nothing (a row put there by hand)", async () => {
     const { c, app } = await bound();
     c.db.prepare("DELETE FROM app_enclave_legs").run();

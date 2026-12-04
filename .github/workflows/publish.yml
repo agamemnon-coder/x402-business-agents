@@ -1,5 +1,6 @@
 # Publishes the client packages (docs/releasing.md, "Packages"): purser-client to npm (sdk/typescript), the n8n
-# community node n8n-nodes-purser to npm (integrations/n8n) and purser-client to PyPI (sdk/python). No registry token is
+# community node n8n-nodes-purser to npm (integrations/n8n), Purser Security's two libraries purser-pq-webauthn and
+# purser-pq-scan to npm (packages/pq-webauthn, packages/pq-scan) and purser-client to PyPI (sdk/python). No registry token is
 # stored anywhere: npm and PyPI trust this repository's GitHub OIDC token (trusted publishing), and npm adds provenance.
 #
 # Run by hand (Actions, publish, Run workflow) or called by another workflow (workflow_call, for release.yml later).
@@ -81,7 +82,9 @@ jobs:
           ts="$(node -p 'require("./sdk/typescript/package.json").version')"
           py="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' sdk/python/purser_client/__init__.py)"
           n8n="$(node -p 'require("./integrations/n8n/package.json").version')"
-          echo "purser-client (npm) $ts, purser-client (PyPI) $py, n8n-nodes-purser $n8n" | tee -a "$GITHUB_STEP_SUMMARY"
+          pqw="$(node -p 'require("./packages/pq-webauthn/package.json").version')"
+          pqs="$(node -p 'require("./packages/pq-scan/package.json").version')"
+          echo "purser-client (npm) $ts, purser-client (PyPI) $py, n8n-nodes-purser $n8n, purser-pq-webauthn $pqw, purser-pq-scan $pqs" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$ts" != "$py" ]; then echo "::error::the TypeScript client is $ts and the Python client $py: give them one version"; exit 1; fi
           if [ "$DRY_RUN" != "true" ]; then
             tag="${REF#refs/tags/}"
@@ -98,6 +101,23 @@ jobs:
           npm pack --pack-destination ../../dist/npm
       - name: Build, check and pack n8n-nodes-purser (npm)
         working-directory: integrations/n8n
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check-pack
+          npm pack --pack-destination ../../dist/npm
+      # Purser Security's two libraries, each with its own version. check-pack (packages/check-pack.mjs) packs the
+      # package and checks the tarball: only dist/, README, CHANGELOG, LICENSE and package.json; types, sideEffects,
+      # engines, exact pins and no install script; nothing that looks like a secret; the size budget; then it runs the
+      # README's example from the tarball in an empty folder outside the checkout, its dependencies copied from the
+      # install above at the pinned versions. purser-pq-webauthn builds with the repository's tsc; purser-pq-scan with
+      # its own, from its lockfile.
+      - name: Build, check and pack purser-pq-webauthn (npm)
+        working-directory: packages/pq-webauthn
+        run: |
+          npm run check-pack
+          npm pack --pack-destination ../../dist/npm
+      - name: Build, check and pack purser-pq-scan (npm)
+        working-directory: packages/pq-scan
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check-pack
@@ -182,7 +202,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       # The tarballs the build job made and checked, as they are. A version already on npm is skipped (npm never lets a
       # version be replaced); provenance links each package to this workflow run.
-      - name: Publish purser-client and n8n-nodes-purser (trusted publishing, with provenance)
+      - name: Publish purser-client, n8n-nodes-purser, purser-pq-webauthn and purser-pq-scan (trusted publishing, with provenance)
         run: |
           for f in dist/npm/*.tgz; do
             id="$(tar -xOzf "$f" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(`${p.name}@${p.version}`)')"

@@ -9,7 +9,8 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, signCheckpoint, signIntent, verifyCheckpointedLedger } from "../../src/audit/checkpoint.js";
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
-import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { ICC_MLE_CLASSICAL, ICC_MLE_HYBRID, iccMleRefusal } from "../../src/icc/pqTransport.js";
+import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FALCON_R3, SUITE_FN_DSA, SUITE_FULL, SUITE_FULL_87, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
 import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
 import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
@@ -31,7 +32,7 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, SUITE_X_WING_HQC_V51, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
 import { publicKeyOf } from "../../src/ap2/sign.js";
 import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
@@ -317,9 +318,12 @@ export const PROBES: Probe[] = [
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/audit/checkpoint.ts (money rows' intents)", genuine: true, run: intent(87) },
   { scheme: "record-suite:ed25519+ml-dsa-65", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(65) },
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(87) },
+  { scheme: `anchor-seal-suite:${SUITE_FULL_87}`, where: "src/anchor/rootSeal.ts (the anchor seal at ML-DSA-87)", genuine: false, run: sealRecord(SUITE_FULL_87) },
   { scheme: `anchor-seal-suite:${SUITE_FULL}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_FULL) },
   { scheme: `anchor-seal-suite:${SUITE_NO_LATTICE}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_NO_LATTICE) },
   { scheme: `anchor-seal-suite:${SUITE_FN_DSA}`, where: "src/anchor/rootSeal.ts (the anchor seal with an FN-DSA leg)", genuine: false, committedOff: true, run: sealRecord(SUITE_FN_DSA) },
+  // Pre-standard (Falcon round 3, not FIPS 206): known, off as committed, refused naming the switch.
+  { scheme: `anchor-seal-suite:${SUITE_FALCON_R3}`, where: "src/anchor/rootSeal.ts (the anchor seal with a Falcon-512 round 3 leg)", genuine: false, committedOff: true, run: sealRecord(SUITE_FALCON_R3) },
   { scheme: "sealed-format:v1", where: "cloud/src/sealed.ts (a value sealed before 30 Nov)", genuine: true, run: sealed("v1") },
   { scheme: "sealed-format:v2", where: "cloud/src/sealed.ts (a value sealed now)", genuine: true, run: sealed("v2") },
   { scheme: "sealed-format:v3", where: "cloud/src/envelope.ts (a value under a company's own key, BYOK/HYOK)", genuine: true, run: v3 },
@@ -336,12 +340,16 @@ export const PROBES: Probe[] = [
   { scheme: `pq-channel-suite:${CHANNEL_SUITE}`, where: "src/approve/pqchannel/ratchet.ts (the approval channel to the app, opened and used)", genuine: true, run: pqChannel },
   // Experimental (FrodoKEM, ISO not NIST): known, off as committed, refused naming the switch.
   { scheme: `pq-encryption-suite:${SUITE_X_WING_FRODO}`, where: "src/crypto/pqenc/ (the experimental X-Wing + FrodoKEM-976 suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_FRODO) },
+  // Pre-standard (HQC specification v5.1, not FIPS 207): known, off as committed, refused naming the switch.
+  { scheme: `pq-encryption-suite:${SUITE_X_WING_HQC_V51}`, where: "src/crypto/pqenc/ (the pre-standard X-Wing + HQC-5 v5.1 suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_HQC_V51) },
   // The FHE prototype's gate (src/fhe/gate.ts), which every client and evaluator entry asks first; opted in here, so the
   // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
   { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
   { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
+  ...([ICC_MLE_HYBRID, ICC_MLE_CLASSICAL] as const).map((id): Probe => ({ scheme: `icc-mle:${id}`, where: "src/icc/pqTransport.ts (the ICC exchange's transport, asked when its client is made)", genuine: true, run: async () => { const r = iccMleRefusal(id); return { ok: r === null, reason: r ?? "" }; } })),
   { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },
+  { scheme: "artifact-signature:falcon-512-round3", where: "src/crypto/falcon.ts (a release's pre-standard Falcon-512 round 3 leg)", genuine: false, committedOff: true, run: artifact("falcon-512-round3") },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

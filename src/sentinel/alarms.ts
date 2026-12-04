@@ -79,9 +79,11 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     ed25519: ["crypto/algorithm/ed25519"],
   },
   "anchor-seal-suite": {
+    "purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/fn-dsa-512"],
+    "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/falcon-512-round3"],
   },
   "sealed-format": { v3: ["crypto/algorithm/kms-symmetric-wrap", "crypto/algorithm/aes-256-gcm"], v2: ["crypto/algorithm/aes-256-gcm"], v1: ["crypto/algorithm/aes-256-gcm"] },
   "challenge-version": { v1: ["crypto/algorithm/sha-256"], v0: ["crypto/algorithm/sha-256"] },
@@ -91,6 +93,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.pqenc/local-aes256gcm/v1": ["crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+hqc-256-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/aes-256-gcm"],
+    "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/aes-256-gcm"],
   },
   // The kinds the rounds after Sentinel's added (4 Dec 2026), each with the CBOM entries it rests on.
   "psi-suite": { "purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1": ["crypto/algorithm/voprf-ristretto255-sha512", "crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"] },
@@ -107,7 +110,12 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
   "pq-channel-suite": { "purser.pqchannel/x-wing-ratchet/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"] },
   "fhe-scheme": { "purser.fhe/bfv-n16384-q410-t65537/v1": ["crypto/algorithm/bfv-n16384-q410"] },
   "notary-link": { "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/aes-256-gcm"] },
-  "artifact-signature": { "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"] },
+  // The ICC exchange's message-level encryption (pq-closeout): the service's RSA-OAEP JWE, inside hybrid TLS or not.
+  "icc-mle": {
+    "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1": ["crypto/algorithm/rsa-oaep", "crypto/protocol/tls-1.3-runner-outbound"],
+    "purser.icc-mle/rsa-oaep-jwe/v1": ["crypto/algorithm/rsa-oaep"],
+  },
+  "artifact-signature": { "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"], "falcon-512-round3": ["crypto/algorithm/falcon-512-round3"] },
 };
 
 export type AllowList = Readonly<Record<SchemeKind, readonly string[]>>;
@@ -130,10 +138,11 @@ export function disabledAssets(allow: AllowList = CRYPTO_ALLOW_LIST): Map<string
 
 interface CbomComponent { "bom-ref"?: string; name?: string; evidence?: { occurrences?: { location?: string }[] }; properties?: { name?: string; value?: string }[] }
 
-/** A CBOM entry marked experimental and tied to the switch (scripts/cbom.ts `experimental`): its code is there and kept
- * off on purpose until a person enables it (the Crypto Steward reports it, experimental-asset), so it is no drift. */
+/** A CBOM entry marked experimental or pre-standard and tied to the switch (scripts/cbom.ts `experimental`,
+ * `preStandard`): its code is there and kept off on purpose until a person enables it (the Crypto Steward reports it,
+ * experimental-asset or pre-standard-asset), so it is no drift. */
 const experimentalOff = (c: CbomComponent): boolean =>
-  (c.properties ?? []).some((p) => p.name === "purser:status" && (p.value ?? "").startsWith("experimental")) &&
+  (c.properties ?? []).some((p) => p.name === "purser:status" && /^(?:experimental|pre-standard)/.test(p.value ?? "")) &&
   (c.properties ?? []).some((p) => p.name === "purser:kill-switch");
 
 export function killSwitchDrift(tree: Tree, cbomPath = "docs/security/cbom.cdx.json", allow: AllowList = CRYPTO_ALLOW_LIST): Alarm[] {

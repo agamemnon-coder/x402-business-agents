@@ -3,17 +3,18 @@
 // report names the version it was computed under, and a change to a rule is a new version. Facts only.
 
 /** Bumped on any change to a rule below. */
-export const POLICY_VERSION = "purser-pq-scan.policy/v1 (2026-12-04)";
+export const POLICY_VERSION = "purser-pq-scan.policy/v2 (2026-12-04)";
 
 /**
- * NIST IR 8547 (initial public draft, 12 November 2024, "Transition to Post-Quantum Cryptography Standards"):
- * quantum-vulnerable public-key algorithms at 112 bits of classical security are deprecated after 2030, and every
- * quantum-vulnerable algorithm is disallowed after 2035. "After 2030" is read as from 1 January 2031 (UTC), "after
- * 2035" as from 1 January 2036. A draft: when NIST finalises it, these dates are re-read and the version bumped.
+ * NIST IR 8547, final (27 October 2026, "Transition to Post-Quantum Cryptography Standards",
+ * https://csrc.nist.gov/pubs/ir/8547/final), section 4.1, Tables 2 and 4: every quantum-vulnerable signature and
+ * key-establishment scheme at or above 112 bits is "Deprecated after 2030" and "Disallowed after 2035", whatever its
+ * classical strength. "After 2030" is read as from 1 January 2031 (UTC), "after 2035" as from 1 January 2036. Policy v1
+ * pinned the initial public draft (12 November 2024), which deprecated only the 112-bit ones after 2030 (the Crypto
+ * Steward's policy v4 reads the final report the same way: src/crypto/steward/policy.ts).
  */
 export const NIST_IR_8547 = {
-  document: "NIST IR 8547 ipd (12 Nov 2024)",
-  deprecatedBelowBits: 128,
+  document: "NIST IR 8547 (final, 27 Oct 2026)",
   deprecatedFrom: "2031-01-01",
   disallowedFrom: "2036-01-01",
 } as const;

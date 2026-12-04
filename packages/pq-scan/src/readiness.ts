@@ -61,7 +61,10 @@ const atLeast = (a: Severity, b: Severity): Severity => (RANK[a] <= RANK[b] ? a 
 /** Where a quantum-vulnerable algorithm of this classical strength stands under NIST IR 8547 on this date. */
 export function transitionStage(classicalBits: number | null, now: Date): Stage {
   if (now.getTime() >= Date.parse(NIST_IR_8547.disallowedFrom)) return "disallowed";
-  if ((classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits && now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
+  // The final report deprecates them all from 2031, whatever their strength (policy v2); the strength is kept in the
+  // signature for callers that read it.
+  void classicalBits;
+  if (now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
   return "acceptable";
 }
 
@@ -101,7 +104,7 @@ export function readiness(scan: ScanResult, now: Date, catalogue: readonly Catal
     out.push({
       ...common, status: hybridWith.length ? "hybrid" : "classical", pqAlongside, hybridWith,
       target: scan.config.targets[a.ref] ?? DEFAULT_TARGETS[a.ref] ?? (HNDL_PRIMITIVES.has(alg.primitive) ? PQ_TARGETS.kem : PQ_TARGETS.signature),
-      nistIr8547: { deprecatedFrom: (bits ?? 0) < NIST_IR_8547.deprecatedBelowBits ? NIST_IR_8547.deprecatedFrom : null, disallowedFrom: NIST_IR_8547.disallowedFrom, stage: transitionStage(bits, now) },
+      nistIr8547: { deprecatedFrom: NIST_IR_8547.deprecatedFrom, disallowedFrom: NIST_IR_8547.disallowedFrom, stage: transitionStage(bits, now) },
     });
   }
   return out;

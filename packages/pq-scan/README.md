@@ -1,24 +1,74 @@
-# @purser/pq-scan
+# purser-pq-scan
 
-**Scan a repository's cryptography: a CycloneDX CBOM, a post-quantum readiness report with NIST IR 8547 deadlines and
-a score, and SARIF for GitHub code scanning.** Part of [Purser Security](../../docs/security/products.md)'s open tools,
-generalised from Purser's own CBOM generator (`scripts/cbom.ts`) and its Crypto Steward's deterministic policy
-(`src/crypto/steward/policy.ts`, `findings.ts`).
+**Find the cryptography in a repository and how ready it is for quantum computers.** `purser-pq-scan` reads your
+source and writes a CycloneDX 1.6 CBOM (cryptographic bill of materials), a post-quantum readiness report with NIST
+IR 8547 deadlines and a score, and SARIF for GitHub code scanning.
 
-> **Status: experimental.** Version 0.1.0, not published to npm yet. It reads source text with patterns: it finds the
-> cryptography a repository calls by name, not what a library does underneath, and it cannot see keys, certificates,
-> the TLS of the hosts you talk to or advisories. JavaScript/TypeScript is supported; **Python, Go and Java/Kotlin are
-> partial regex stubs** (common standard-library and well-known library calls only), and the report says so.
+> **Status: experimental, version 0.1.0.** It reads source text with patterns: it finds the cryptography a repository
+> calls by name, not what a library does underneath, and it cannot see keys, certificates, the TLS of the hosts you
+> talk to or advisories. JavaScript/TypeScript is supported; **Python, Go and Java/Kotlin are partial** (common
+> standard-library and well-known library calls only), and the report says so.
+
+## Why
+
+- **Harvest now, decrypt later.** Traffic protected by RSA, ECDH or X25519 key exchange today can be recorded and
+  decrypted once a large enough quantum computer exists; signatures (RSA, ECDSA, Ed25519, ES256 passkeys) can be
+  forged from then on. The replacements are standardised: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205).
+- **Deadlines.** NIST IR 8547 (final, 27 Oct 2026) deprecates every quantum-vulnerable algorithm from 2031 and
+  disallows all of them from 2036. A migration starts with an inventory.
+- **Hybrid is a state worth seeing.** Many teams move through hybrids first (X25519MLKEM768 for TLS, ES256 beside an
+  ML-DSA passkey as RFC 9964 COSE AKP keys make possible, Ed25519 beside ML-DSA). The scanner reports a classical
+  algorithm the repository declares paired with a post-quantum one as `hybrid`, and says when a post-quantum algorithm
+  merely sits beside a classical one (`pqAlongside`) rather than guessing which it is.
+- **One file auditors and tools read.** CycloneDX's CBOM is the standard format for a cryptographic inventory; SARIF
+  puts each finding on its line in GitHub code scanning.
+
+## Install
+
+```sh
+npm install --save-dev purser-pq-scan     # or run it once: npx purser-pq-scan .
+```
+
+Node.js `^22.20.0 || >=24.5.0`; ESM with TypeScript declarations; **no runtime dependencies**. Offline: it reads files
+and writes its three outputs, nothing else.
 
 ## Use it
 
 ```sh
-npx tsx packages/pq-scan/src/cli.ts path/to/repo --out pq-scan-out        # from this repository, no build
-# or, built:  cd packages/pq-scan && npm run build && node dist/cli.js path/to/repo
+npx purser-pq-scan . --out pq-scan-out            # writes cbom.cdx.json, pq-readiness.json, pq-scan.sarif
+npx purser-pq-scan . --fail-under 50              # exit 1 under a score of 50, for CI
 ```
 
-Options: `--roots src,lib` (directories to scan), `--as-of YYYY-MM-DD` (the day the deadlines are measured on;
-default today), `--fail-under <0-100>` (exit 1 under that score), `--json` (print the report as JSON). It writes:
+From code (runs as is: save it as `example.mjs` and run `node example.mjs`):
+
+<!-- example: run by check-pack -->
+```js
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { analyse, formatReport } from "purser-pq-scan";
+
+// A two-file repository: ECDSA P-256 through WebCrypto, and ML-DSA-65 from @noble/post-quantum.
+const repo = mkdtempSync(join(tmpdir(), "pq-scan-demo-"));
+mkdirSync(join(repo, "src"));
+writeFileSync(join(repo, "src/sign.js"), `export const key = () => crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);\n`);
+writeFileSync(join(repo, "src/pq.js"), `import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";\nexport const pq = () => ml_dsa65.keygen();\n`);
+
+const { report, cbom, sarif } = analyse(repo, { asOf: new Date() });
+console.log(formatReport(report)); // Score 50/100 (grade C); 2 asset(s): 1 post-quantum, 0 hybrid, 1 classical, ...
+console.log(cbom.components.length, "CBOM components,", sarif.runs[0].results.length, "SARIF result(s)");
+```
+
+This exact block is run from the packed tarball, outside the repository, before every publish
+(`npm run check-pack`).
+
+### Command line
+
+`purser-pq-scan [path] [--out <dir>] [--roots a,b] [--as-of YYYY-MM-DD] [--fail-under <0-100>] [--json]`
+
+`path` defaults to `.` and `--out` to `pq-scan-out`. `--roots` lists the directories to scan (instead of
+`.pq-scan.json`'s), `--as-of` the day the deadlines are measured on (default today), `--fail-under` exits 1 under
+that score, `--json` prints the report as JSON. It writes:
 
 | File | What |
 |---|---|
@@ -26,8 +76,7 @@ default today), `--fail-under <0-100>` (exit 1 under that score), `--json` (prin
 | `pq-readiness.json` | Each asset's status (below), its NIST IR 8547 dates, the findings with evidence and a proposed action, and the score. |
 | `pq-scan.sarif` | SARIF 2.1.0: one result per file that uses a finding's asset, at the line of its first use. |
 
-Exit codes: 0; 1 under `--fail-under`; 2 for a usage or configuration error. It reads files and writes those three;
-nothing else, and no network.
+Exit codes: 0; 1 under `--fail-under`; 2 for a usage or configuration error.
 
 ### In GitHub Actions
 
@@ -42,12 +91,25 @@ steps:
       fail-under: "50"            # optional
 ```
 
-The composite action ([`action.yml`](action.yml)) sets up Node with `actions/setup-node` pinned by SHA, installs its
-only build tool (TypeScript) with `npm ci` from its own lockfile, scans, uploads the SARIF with
-`github/codeql-action/upload-sarif` pinned by SHA, then holds the score. No secret is needed. Inputs: `path`,
-`roots`, `out`, `fail-under`, `upload-sarif`, `category`; outputs: `score`, `grade`, `cbom`, `sarif`. The SARIF's
-paths are relative to `path`: leave it at the repository root (the default; narrow the scan with `roots`) so code
-scanning places each result on its file.
+The composite action ([`action.yml`](https://github.com/agamemnon-coder/x402-business-agents/blob/main/packages/pq-scan/action.yml))
+sets up Node with `actions/setup-node` pinned by SHA, installs its only build tool (TypeScript) with `npm ci` from its
+own lockfile, scans, uploads the SARIF with `github/codeql-action/upload-sarif` pinned by SHA, then holds the score.
+No secret is needed. Inputs: `path`, `roots`, `out`, `fail-under`, `upload-sarif`, `category`; outputs: `score`,
+`grade`, `cbom`, `sarif`. The SARIF's paths are relative to `path`: leave it at the repository root (the default;
+narrow the scan with `roots`) so code scanning places each result on its file.
+
+## API
+
+| Export | What it does |
+|---|---|
+| `analyse(repo, { asOf, config?, roots?, component? })` | The whole run: reads `.pq-scan.json` (unless `config` is given), scans, and returns `{ scan, report, cbom, sarif }`. `component` names the scanned component in the CBOM. |
+| `formatReport(report)` | The report as plain text, as the command prints it. |
+| `loadConfig(repo)`, `parseConfig(json)`, `EMPTY_CONFIG`, `ConfigError` | `.pq-scan.json`, read and validated strictly; the defaults; what an invalid one throws. |
+| `scanRepository(repo, config?, catalogue?)` | The walk alone: every catalogue asset found, with its files and lines. Skips dependencies, builds, generated files, symbolic links and files over `MAX_FILE_BYTES` (1 MB). |
+| `readiness(scan, asOf)`, `findings(assets, scan)`, `score(assets, findings)` | Each asset's status and dates; the findings by severity; the score and grade. |
+| `buildCbom(scan, assets, options?)`, `toSarif(scan, findings, informationUri?)` | The CycloneDX 1.6 CBOM and the SARIF 2.1.0 log as plain objects. |
+| `CATALOGUE`, `LANGUAGE_SUPPORT`, `languageOf(path)` | The algorithms and protocols it knows, with their patterns per language, and which languages are supported or partial. |
+| `NIST_IR_8547`, `MINIMUMS`, `PQ_TARGETS`, `POLICY_VERSION`, `SCORE_RULE`, `SEVERITIES`, `transitionStage`, `TOOL`, `CONFIG_FILE` | The policy's facts and version strings. |
 
 ## Status, deadlines, findings
 
@@ -60,12 +122,13 @@ Each asset found is one of:
 | `classical` | quantum-vulnerable (RSA, ECDSA, Ed25519, ECDH, X25519, secp256k1) with no declared pairing. `pqAlongside` says when a post-quantum algorithm of its family is in the same file: hybrid or algorithm-agile, which a pattern cannot tell apart, so it is reported, not assumed |
 | `not-affected` | hashes, MACs, KDFs, symmetric ciphers, randomness: Grover's search at most halves their strength |
 
-NIST IR 8547 (initial public draft, 12 Nov 2024): quantum-vulnerable algorithms under 128 bits of classical strength
-(RSA-2048) are deprecated from 2031-01-01, and all are disallowed from 2036-01-01. Findings follow Purser's Crypto
+NIST IR 8547 (final, 27 Oct 2026; policy v2): every quantum-vulnerable algorithm, whatever its classical strength, is
+deprecated from 2031-01-01 and disallowed from 2036-01-01 (the initial public draft of 12 Nov 2024 deprecated only those
+under 128 bits). Findings follow Purser's Crypto
 Steward rule for rule: a classical asset is medium (low when an outside party owns it or it is hybrid; harvest-now-
 decrypt-later key exchange stays medium), high once deprecated, critical once disallowed; an algorithm below the
 minimum sizes (hash 256, symmetric 128, public key 112 bits) is high, or low where `.pq-scan.json` says an outside
-format fixes it. `test/purser.test.ts` holds the findings on Purser to the steward's own, today, in 2031 and 2036.
+format fixes it.
 
 ### The score
 
@@ -97,18 +160,50 @@ does not compile is refused):
 }
 ```
 
-`patterns` teaches the scanner the repository's own wrappers. Purser's own file is [`/.pq-scan.json`](../../.pq-scan.json).
+`patterns` teaches the scanner the repository's own wrappers. A worked example: [Purser's own file](https://github.com/agamemnon-coder/x402-business-agents/blob/main/.pq-scan.json).
 
-## Tests
+## Security model and limits
 
-`packages/pq-scan/test/` (from the repository root: `npx vitest run packages/pq-scan`; no network): a classical-only
-toy repository and a hybrid one (files, lines, statuses, deadlines, findings, score, CBOM, SARIF), the partial
-Python/Go/Java stubs, weak algorithms, 2031 and 2036, the walk's limits (dependencies, builds, generated files,
-symbolic links, large files), configuration refusals, the command's exit codes, the packed bin under plain `node`,
-the action's pins, and Purser itself: the scan agrees with `docs/security/cbom.cdx.json` (every asset and file it
-lists, and nothing more: the single-quoted `SHA-256` calls in browser scripts it found first are in the CBOM since
-4 December 2026) and with
-the Crypto Steward's findings.
+- **It reads, it does not run.** The scanner reads text files under the roots and writes three files; it executes
+  nothing from the scanned repository, follows no symbolic links, never leaves the repository (a root such as `../..`
+  is refused) and makes no network call. `.pq-scan.json` is data, validated strictly.
+- **Patterns, not proofs.** It finds the cryptography the code names. It misses cryptography reached through
+  indirection it has not been taught (teach it with `patterns`), inside dependencies, in binaries, or chosen at run
+  time, and a pattern can match code that never runs. A clean report is not evidence that no vulnerable cryptography
+  is in use.
+- **Not covered:** keys, certificates and their sizes in files or stores, the TLS configuration of hosts you talk to,
+  vulnerability advisories, and languages beyond the partial Python, Go and Java/Kotlin stubs.
+- **The score measures what the code shows.** A high score is not an audit.
+
+Report a vulnerability privately: [SECURITY.md](https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md).
+
+## Test vectors and tests
+
+There are no standard test vectors for a scanner (ACVP and Wycheproof test cryptographic implementations, and this
+package implements none). Its tests, run from the repository root with `npx vitest run packages/pq-scan` (no network):
+
+- A classical-only toy repository and a hybrid one: files, lines, statuses, deadlines, findings, score, CBOM, SARIF.
+- The partial Python, Go and Java stubs, weak algorithms, the dates in 2031 and 2036, the walk's limits
+  (dependencies, builds, generated files, symbolic links, large files), configuration refusals and the command's exit
+  codes.
+- The Purser repository itself: the scan agrees with Purser's committed CBOM (`docs/security/cbom.cdx.json`, every
+  asset and file it lists, and nothing more) and with its Crypto Steward's findings, today, in 2031 and 2036.
+- The GitHub Action's pins.
+- The packed tarball: only `dist/`, README, CHANGELOG, LICENSE and package.json; the bin runs under plain `node`, and
+  the example above runs from the tarball outside the repository (`npm run check-pack`).
+
+## Provenance
+
+Published from GitHub Actions ([publish.yml](https://github.com/agamemnon-coder/x402-business-agents/blob/main/.github/workflows/publish.yml))
+with npm **trusted publishing** (OpenID Connect, no npm token stored anywhere) and **npm provenance**: each version
+after the first carries a Sigstore-signed statement of the repository, commit and workflow run that built it. Check
+it on the package's npm page, or with `npm audit signatures` in a project that installs it. The first version, 0.1.0,
+is published by hand by the maintainer (npm only lets a trusted publisher be added to a package that exists), so it has
+no provenance statement.
+
+Source: [packages/pq-scan](https://github.com/agamemnon-coder/x402-business-agents/tree/main/packages/pq-scan) in the
+Purser repository, generalised from Purser's own CBOM generator and its Crypto Steward's deterministic policy.
+Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
