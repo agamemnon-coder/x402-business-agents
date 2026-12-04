@@ -6,6 +6,7 @@
 use core::fmt::{self, Write};
 
 use crate::jcs::{self, JcsError, Member};
+use crate::sanitize::{self, Marks, Unsafe};
 
 /// Why the terms cannot be shown (and so will not be signed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub enum DisplayError {
     BadIban,
     /// A value too long for the screen's pages.
     TooLong(&'static str),
+    /// Untrusted text with a character that changes what the screen seems to say (control, bidi, invisible).
+    Unsafe(&'static str, Unsafe),
 }
 
 impl From<JcsError> for DisplayError {
@@ -168,6 +171,23 @@ pub fn fingerprint(terms_sha256: &[u8; 32]) -> Line<24> {
     out
 }
 
+/// The first and last 8 hex characters of terms_sha256 (`0f2bc96f...b266b1b5`): what the person compares with the
+/// hash Purser shows beside the proposal (its first 8 characters are the prefix Purser accepts typed).
+pub fn hash_ends(terms_sha256: &[u8; 32]) -> Line<24> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = Line::<24>::new();
+    let put = |out: &mut Line<24>, bytes: &[u8]| {
+        for byte in bytes {
+            let _ = out.write_char(char::from(HEX[usize::from(byte >> 4)]));
+            let _ = out.write_char(char::from(HEX[usize::from(byte & 0x0f)]));
+        }
+    };
+    put(&mut out, &terms_sha256[..4]);
+    let _ = out.write_str("...");
+    put(&mut out, &terms_sha256[28..]);
+    out
+}
+
 /// What a Verification of Payee provider answered, as signed into v2 terms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PayeeCheck {
@@ -181,10 +201,18 @@ pub enum PayeeCheck {
     NotChecked,
 }
 
-/// Every page of the approval screen.
+/// The longest payee name the device accepts at all; longer than its place on the screen, it is cut visibly
+/// (`+N`) by the renderer.
+pub const MAX_PAYEE: usize = 256;
+/// The longest account text: shown whole or not at all on every target screen (it is where the money goes).
+pub const MAX_ACCOUNT: usize = 36;
+/// The longest invoice number accepted (shown cut visibly when longer than its place).
+pub const MAX_INVOICE: usize = 64;
+
+/// Every line of the approval screen.
 #[derive(Debug)]
 pub struct Screen<'t> {
-    /// Who is paid, exactly as in the terms (shown in full, wrapped over two lines if needed, never cut).
+    /// Who is paid, exactly as in the terms (and so as hashed); checked by [`sanitize::check`].
     pub payee: &'t str,
     /// The account: a masked, checked IBAN when the terms carry `iban`, else the terms' `account` text as is.
     pub account: Line<96>,
@@ -192,16 +220,20 @@ pub struct Screen<'t> {
     pub amount: Line<48>,
     /// The amount in integer cents.
     pub amount_cents: u64,
-    /// What is sold when the payment converts currency (`conversion`), shown on its own page.
+    /// What is sold when the payment converts currency (`conversion`).
     pub sells: Option<Line<48>>,
     /// The payee check of v2 terms.
     pub payee_check: Option<PayeeCheck>,
-    /// The invoice number, when there is one.
+    /// The invoice number, when there is one; checked by [`sanitize::check`].
     pub invoice_no: Option<&'t str>,
     /// Until when the approval may be used (the device has no trusted clock: it shows this, Purser enforces it).
     pub expires_at: &'t str,
-    /// The terms-hash fingerprint.
+    /// The terms-hash fingerprint (first 8 bytes, grouped): what the host protocol reports.
     pub fingerprint: Line<24>,
+    /// The first and last 8 hex characters of terms_sha256, as the screen shows them.
+    pub hash_ends: Line<24>,
+    /// Characters flagged in the untrusted text (payee, invoice number, account text).
+    pub marks: Marks,
 }
 
 /// The members `invoice_payment` terms may carry (src/ap/payerCore.ts PaymentTerms, src/lib/terms.ts). Sorted.
@@ -229,8 +261,6 @@ const KNOWN: &[&str] = &[
     "schema",
     "vendor",
 ];
-/// The longest payee name the screen pages show in full.
-pub const MAX_PAYEE: usize = 70;
 
 fn text<'t>(terms: &'t [u8], key: &'static str) -> Result<Option<&'t str>, DisplayError> {
     match jcs::member(terms, key)? {
@@ -242,6 +272,10 @@ fn text<'t>(terms: &'t [u8], key: &'static str) -> Result<Option<&'t str>, Displ
 
 fn required<'t>(terms: &'t [u8], key: &'static str) -> Result<&'t str, DisplayError> {
     text(terms, key)?.ok_or(DisplayError::Missing(key))
+}
+
+fn checked(field: &'static str, t: &str) -> Result<Marks, DisplayError> {
+    sanitize::check(t).map_err(|u| DisplayError::Unsafe(field, u))
 }
 
 /// The screen for canonical terms (checked with [`jcs::check_canonical`]) whose hash is `terms_sha256`.
@@ -267,14 +301,24 @@ pub fn screen_for<'t>(terms: &'t [u8], terms_sha256: &[u8; 32]) -> Result<Screen
         Some(p) => p,
         None => required(terms, "vendor")?,
     };
+    let mut marks = checked("payee", payee)?;
+    if payee.trim().is_empty() {
+        return Err(DisplayError::Missing("payee"));
+    }
     if payee.chars().count() > MAX_PAYEE {
         return Err(DisplayError::TooLong("payee"));
     }
     let account = match text(terms, "iban")? {
         Some(iban) => mask_iban(iban)?,
         None => {
+            let a = required(terms, "account")?;
+            marks.add(&checked("account", a)?);
+            // The account is shown whole or not at all: it is what the money goes to.
+            if a.chars().count() > MAX_ACCOUNT {
+                return Err(DisplayError::TooLong("account"));
+            }
             let mut l = Line::<96>::new();
-            l.write_str(required(terms, "account")?).map_err(|_| DisplayError::TooLong("account"))?;
+            l.write_str(a).map_err(|_| DisplayError::TooLong("account"))?;
             l
         }
     };
@@ -304,6 +348,20 @@ pub fn screen_for<'t>(terms: &'t [u8], terms_sha256: &[u8; 32]) -> Result<Screen
         (true, Member::Absent) => return Err(DisplayError::Missing("payee_check")),
         _ => return Err(DisplayError::NotText("payee_check")),
     };
+    let invoice_no = match text(terms, "invoice_no")? {
+        Some(i) => {
+            marks.add(&checked("invoice_no", i)?);
+            if i.chars().count() > MAX_INVOICE {
+                return Err(DisplayError::TooLong("invoice_no"));
+            }
+            Some(i)
+        }
+        None => None,
+    };
+    let expires_at = required(terms, "expires_at")?;
+    if !expires_at.bytes().all(|b| b.is_ascii_graphic()) || expires_at.len() > 32 {
+        return Err(DisplayError::NotText("expires_at"));
+    }
     Ok(Screen {
         payee,
         account,
@@ -311,9 +369,11 @@ pub fn screen_for<'t>(terms: &'t [u8], terms_sha256: &[u8; 32]) -> Result<Screen
         amount_cents,
         sells,
         payee_check,
-        invoice_no: text(terms, "invoice_no")?,
-        expires_at: required(terms, "expires_at")?,
+        invoice_no,
+        expires_at,
         fingerprint: fingerprint(terms_sha256),
+        hash_ends: hash_ends(terms_sha256),
+        marks,
     })
 }
 
@@ -348,5 +408,7 @@ mod tests {
         let mut h = [0u8; 32];
         h[..8].copy_from_slice(&[0xa3, 0xf9, 0x1c, 0x07, 0x5b, 0xe2, 0x90, 0xd4]);
         assert_eq!(fingerprint(&h), "a3f9 1c07 5be2 90d4");
+        h[28..].copy_from_slice(&[0x5b, 0x26, 0x6b, 0x1b]);
+        assert_eq!(hash_ends(&h), "a3f91c07...5b266b1b");
     }
 }

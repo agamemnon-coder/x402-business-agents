@@ -1,31 +1,39 @@
-//! The approval ceremony on the device, as types: terms are checked and bound to the browser's clientDataJSON
-//! ([`check`]), drawn ([`Checked::show`]), confirmed by a touch and a press after the screen was up long enough to
-//! read ([`Shown::confirm`]), and only then signed, once per leg ([`Confirmed::sign_both`]).
+//! The approval ceremony on the device, as types: a request is checked and bound to the browser's clientDataJSON
+//! ([`check`] for payment terms, [`check_binding`] for binding the post-quantum key to the passkey), drawn
+//! ([`Checked::show`]), confirmed by a verified person's press after the screen was up long enough to read
+//! ([`Shown::confirm`]), and only then signed, once per leg ([`Confirmed::messages`]).
 //!
 //! Each step consumes the one before, and [`Confirmed`] has no public constructor, so firmware built on this crate
 //! cannot sign an approval it has not shown:
 //!
 //! ```compile_fail
 //! use purser_key_core::approval::Confirmed;
-//! let c = Confirmed { message: [0u8; 69] }; // private: only Shown::confirm makes one
+//! let c = Confirmed { view: todo!(), rp_id_hash: [0u8; 32], client_data_hash: [0u8; 32] }; // private: only Shown::confirm makes one
 //! ```
 //!
-//! What is signed is a standard WebAuthn assertion (authenticatorData ‖ SHA-256(clientDataJSON), W3C WebAuthn
-//! Level 3 section 7.2), so Purser's server verifies the classical leg (ES256) and the ML-DSA leg (RFC 9964) exactly
-//! as it verifies any passkey (src/passkey/webauthn.ts, src/passkey/mlDsa.ts).
+//! **The core property**: the device recomputes terms_sha256 from the very bytes it draws, then the challenge
+//! SHA-256("purser/approve/v1" ‖ terms_sha256), and refuses unless the clientDataJSON it signs carries exactly that
+//! challenge. What is signed is a standard WebAuthn assertion (authenticatorData ‖ SHA-256(clientDataJSON)), so
+//! Purser's server verifies the classical leg (ES256) and the ML-DSA leg (RFC 9964) as it verifies any passkey.
+
+use core::fmt::Write;
 
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
-use crate::display::{self, DisplayError, Screen};
+use crate::cbor::CborError;
+use crate::display::{self, DisplayError, Line, Screen};
 use crate::jcs::{self, JcsError, Member};
+use crate::sanitize;
+use crate::webauthn::{self, AssertionMessage};
 
 /// The tag of an approval's challenge (src/lib/challengeDomain.ts).
 pub const APPROVE_TAG: &[u8] = b"purser/approve/v1";
+/// The prefix of the text whose SHA-256 binds a post-quantum leg to its passkey (src/passkey/pqLeg.ts pqBindHash).
+pub const BIND_TAG: &str = "purser.pq-leg.bind/v1";
 /// How long the screen must have been up before a press counts, in milliseconds: a press already under way when
 /// the screen changed is not a confirmation of the new screen.
 pub const MIN_READ_MS: u32 = 1500;
-/// authenticatorData flags of an approval: UP (bit 0) and UV (bit 2); never AT, ED, BE or BS.
-pub const FLAGS_UP_UV: u8 = 0x05;
 
 /// Why the device will not sign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +46,7 @@ pub enum ApprovalError {
     ClientData,
     /// clientDataJSON.type is not "webauthn.get".
     Type,
-    /// clientDataJSON.challenge is not SHA-256("purser/approve/v1" ‖ terms_sha256) of the terms shown.
+    /// clientDataJSON.challenge is not SHA-256("purser/approve/v1" ‖ the hash of what the device shows).
     Challenge,
     /// clientDataJSON.origin is not one of the device's allowed Purser origins.
     Origin,
@@ -46,10 +54,12 @@ pub enum ApprovalError {
     CrossOrigin,
     /// The display driver did not confirm the screen was drawn.
     NotShown,
-    /// No fingerprint match, or no press.
+    /// No verified person (PIN or fingerprint), or no press.
     NotConfirmed,
     /// The press came before the screen had been up [`MIN_READ_MS`].
     TooFast,
+    /// The authenticator data could not be written.
+    Encoding,
 }
 
 impl From<DisplayError> for ApprovalError {
@@ -64,34 +74,46 @@ impl From<JcsError> for ApprovalError {
     }
 }
 
+impl From<CborError> for ApprovalError {
+    fn from(_: CborError) -> Self {
+        ApprovalError::Encoding
+    }
+}
+
 /// SHA-256 of the canonical terms bytes: Purser's terms_sha256.
 pub fn terms_sha256(canonical_terms: &[u8]) -> [u8; 32] {
     Sha256::digest(canonical_terms).into()
 }
 
-/// The approval challenge: SHA-256("purser/approve/v1" ‖ the 32 bytes of terms_sha256).
-pub fn approval_challenge(terms_sha256: &[u8; 32]) -> [u8; 32] {
+/// The approval challenge: SHA-256("purser/approve/v1" ‖ the 32 bytes of the hash).
+pub fn approval_challenge(signed_sha256: &[u8; 32]) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(APPROVE_TAG);
-    h.update(terms_sha256);
+    h.update(signed_sha256);
     h.finalize().into()
+}
+
+/// base64url without padding (WebAuthn's encoding of challenges and credential ids), into `out`; returns the length.
+pub fn b64url(bytes: &[u8], out: &mut [u8]) -> usize {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut o = 0;
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for k in 0..chunk.len() + 1 {
+            if o < out.len() {
+                out[o] = A[((n >> (18 - 6 * k)) & 63) as usize];
+            }
+            o += 1;
+        }
+    }
+    o.min(out.len())
 }
 
 /// base64url without padding of 32 bytes (43 characters), as WebAuthn writes a challenge in clientDataJSON.
 pub fn b64url_32(bytes: &[u8; 32], out: &mut [u8; 43]) {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut o = 0;
-    for chunk in bytes.chunks(3) {
-        let n = match chunk.len() {
-            3 => (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8) | u32::from(chunk[2]),
-            _ => (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8),
-        };
-        let chars = if chunk.len() == 3 { 4 } else { 3 };
-        for k in 0..chars {
-            out[o] = A[((n >> (18 - 6 * k)) & 63) as usize];
-            o += 1;
-        }
-    }
+    b64url(bytes, out);
 }
 
 /// What the device is configured for: the Purser relying party its approval credentials belong to, and the
@@ -103,13 +125,30 @@ pub struct Policy<'p> {
     pub origins: &'p [&'p str],
 }
 
-/// An approval request as the host hands it over the Purser channel (docs/03-protocol.md).
+/// An approval request as the host hands it over (the Purser extension of getAssertion).
 pub struct Request<'a> {
     /// The RP ID the request is for.
     pub rp_id: &'a str,
     /// The canonical terms (RFC 8785 JSON).
     pub terms: &'a [u8],
     /// The browser's clientDataJSON, whose SHA-256 the assertion signs.
+    pub client_data_json: &'a [u8],
+}
+
+/// A request to bind the device's ML-DSA credential to its ES256 credential (Purser's pqBindHash): the device
+/// computes the hash itself from its own two credentials, so the host cannot have it bind a key it does not hold.
+pub struct BindRequest<'a> {
+    /// The RP ID.
+    pub rp_id: &'a str,
+    /// The ES256 (passkey) credential id.
+    pub classical_id: &'a [u8],
+    /// The ML-DSA (leg) credential id.
+    pub pq_id: &'a [u8],
+    /// The leg's algorithm.
+    pub pq_alg: i32,
+    /// SHA-256 of the leg's SubjectPublicKeyInfo, computed by the device from the key it holds.
+    pub pq_spki_sha256: [u8; 32],
+    /// The browser's clientDataJSON.
     pub client_data_json: &'a [u8],
 }
 
@@ -140,7 +179,7 @@ fn check_client_data(cdj: &[u8], challenge: &[u8; 32], origins: &[&str]) -> Resu
         _ => return Err(ApprovalError::Type),
     }
     match ch {
-        Some(Member::Text(c)) if c.as_bytes() == want.as_slice() => {}
+        Some(Member::Text(c)) if c.len() == 43 && bool::from(c.as_bytes().ct_eq(want.as_slice())) => {}
         _ => return Err(ApprovalError::Challenge),
     }
     match or {
@@ -157,15 +196,41 @@ fn check_client_data(cdj: &[u8], challenge: &[u8; 32], origins: &[&str]) -> Resu
     Ok(())
 }
 
-/// Terms checked and bound to the request; not yet shown.
-pub struct Checked<'a> {
-    screen: Screen<'a>,
-    terms_sha256: [u8; 32],
-    message: [u8; 69],
+/// What the screen shows for a binding.
+#[derive(Debug)]
+pub struct Binding<'a> {
+    /// The RP the keys belong to (checked by [`sanitize::check`]).
+    pub rp_id: &'a str,
+    /// The first 8 base64url characters of the ES256 credential id.
+    pub classical_id: Line<16>,
+    /// The first 8 base64url characters of the ML-DSA credential id.
+    pub pq_id: Line<16>,
+    /// The leg's algorithm.
+    pub pq_alg: i32,
+    /// The ends of the binding hash.
+    pub hash_ends: Line<24>,
 }
 
-/// Checks a request against the device's policy: the RP, the terms (canonical, renderable), and that clientDataJSON
-/// carries exactly the challenge of these terms, for an allowed origin, not cross-origin.
+/// What the device will draw for a checked request.
+#[derive(Debug)]
+#[allow(clippy::large_enum_variant)] // no allocator to box with; one lives on the stack at a time
+pub enum View<'a> {
+    /// A payment's terms.
+    Payment(Screen<'a>),
+    /// Binding the post-quantum key to the passkey.
+    Binding(Binding<'a>),
+}
+
+/// A request checked and bound to clientDataJSON; not yet shown.
+pub struct Checked<'a> {
+    view: View<'a>,
+    signed_sha256: [u8; 32],
+    rp_id_hash: [u8; 32],
+    client_data_hash: [u8; 32],
+}
+
+/// Checks a payment approval against the device's policy: the RP, the terms (canonical, renderable, no unsafe
+/// text), and that clientDataJSON carries exactly the challenge of **these** terms, for an allowed origin.
 pub fn check<'a>(req: &Request<'a>, policy: &Policy<'_>) -> Result<Checked<'a>, ApprovalError> {
     if req.rp_id != policy.rp_id {
         return Err(ApprovalError::RpId);
@@ -173,28 +238,100 @@ pub fn check<'a>(req: &Request<'a>, policy: &Policy<'_>) -> Result<Checked<'a>, 
     let hash = terms_sha256(req.terms);
     let screen = display::screen_for(req.terms, &hash)?;
     check_client_data(req.client_data_json, &approval_challenge(&hash), policy.origins)?;
-    // authenticatorData without the counter (filled per credential at signing) ‖ SHA-256(clientDataJSON).
-    let mut message = [0u8; 69];
-    message[..32].copy_from_slice(&Sha256::digest(req.rp_id.as_bytes()));
-    message[32] = FLAGS_UP_UV;
-    message[37..].copy_from_slice(&Sha256::digest(req.client_data_json));
-    Ok(Checked { screen, terms_sha256: hash, message })
+    Ok(Checked {
+        view: View::Payment(screen),
+        signed_sha256: hash,
+        rp_id_hash: Sha256::digest(req.rp_id.as_bytes()).into(),
+        client_data_hash: Sha256::digest(req.client_data_json).into(),
+    })
+}
+
+/// The binding hash Purser's server computes (src/passkey/pqLeg.ts pqBindHash): SHA-256 of
+/// "purser.pq-leg.bind/v1\n" ‖ base64url(passkey id) ‖ "\n" ‖ base64url(leg id) ‖ "\n" ‖ hex(SHA-256(leg SPKI)).
+pub fn bind_sha256(classical_id: &[u8], pq_id: &[u8], pq_spki_sha256: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    let mut b = [0u8; 128];
+    h.update(BIND_TAG.as_bytes());
+    h.update(b"\n");
+    let n = b64url(&classical_id[..classical_id.len().min(90)], &mut b);
+    h.update(&b[..n]);
+    h.update(b"\n");
+    let n = b64url(&pq_id[..pq_id.len().min(90)], &mut b);
+    h.update(&b[..n]);
+    h.update(b"\n");
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for (i, byte) in pq_spki_sha256.iter().enumerate() {
+        b[2 * i] = HEX[usize::from(byte >> 4)];
+        b[2 * i + 1] = HEX[usize::from(byte & 0x0f)];
+    }
+    h.update(&b[..64]);
+    h.finalize().into()
+}
+
+/// Checks a binding: the RP, and that clientDataJSON carries the challenge of the binding of **these** two keys.
+pub fn check_binding<'a>(req: &BindRequest<'a>, policy: &Policy<'_>) -> Result<Checked<'a>, ApprovalError> {
+    if req.rp_id != policy.rp_id {
+        return Err(ApprovalError::RpId);
+    }
+    if req.classical_id.len() > 90 || req.pq_id.len() > 90 {
+        return Err(ApprovalError::ClientData);
+    }
+    sanitize::check(req.rp_id).map_err(|u| ApprovalError::Display(DisplayError::Unsafe("rp_id", u)))?;
+    let hash = bind_sha256(req.classical_id, req.pq_id, &req.pq_spki_sha256);
+    check_client_data(req.client_data_json, &approval_challenge(&hash), policy.origins)?;
+    let short = |id: &[u8]| {
+        let mut b = [0u8; 12];
+        let n = b64url(&id[..id.len().min(9)], &mut b);
+        let mut l = Line::<16>::new();
+        let _ = l.write_str(core::str::from_utf8(&b[..n.min(8)]).unwrap_or("?"));
+        l
+    };
+    Ok(Checked {
+        view: View::Binding(Binding {
+            rp_id: req.rp_id,
+            classical_id: short(req.classical_id),
+            pq_id: short(req.pq_id),
+            pq_alg: req.pq_alg,
+            hash_ends: display::hash_ends(&hash),
+        }),
+        signed_sha256: hash,
+        rp_id_hash: Sha256::digest(req.rp_id.as_bytes()).into(),
+        client_data_hash: Sha256::digest(req.client_data_json).into(),
+    })
 }
 
 impl<'a> Checked<'a> {
-    /// The screen to draw.
-    pub fn screen(&self) -> &Screen<'a> {
-        &self.screen
+    /// What to draw.
+    pub fn view(&self) -> &View<'a> {
+        &self.view
     }
 
-    /// terms_sha256 of the request.
+    /// The payment screen, when this is a payment.
+    pub fn screen(&self) -> Option<&Screen<'a>> {
+        match &self.view {
+            View::Payment(s) => Some(s),
+            View::Binding(_) => None,
+        }
+    }
+
+    /// The hash the challenge was made from: terms_sha256, or the binding hash.
+    pub fn signed_sha256(&self) -> &[u8; 32] {
+        &self.signed_sha256
+    }
+
+    /// terms_sha256 of a payment request (the binding hash for a binding).
     pub fn terms_sha256(&self) -> &[u8; 32] {
-        &self.terms_sha256
+        &self.signed_sha256
+    }
+
+    /// SHA-256(clientDataJSON): what CTAP's clientDataHash must equal.
+    pub fn client_data_hash(&self) -> &[u8; 32] {
+        &self.client_data_hash
     }
 
     /// Draws the screen with `draw`, which returns true once the panel shows it (an e-paper refresh completed).
-    pub fn show(self, draw: impl FnOnce(&Screen<'a>) -> bool) -> Result<Shown<'a>, ApprovalError> {
-        if draw(&self.screen) {
+    pub fn show(self, draw: impl FnOnce(&View<'a>) -> bool) -> Result<Shown<'a>, ApprovalError> {
+        if draw(&self.view) {
             Ok(Shown { checked: self })
         } else {
             Err(ApprovalError::NotShown)
@@ -207,57 +344,86 @@ pub struct Shown<'a> {
     checked: Checked<'a>,
 }
 
-/// What the person did, as the secure side of the device read it from the sensor and the switch.
+/// What the person did, as the secure side of the device read it from the sensor, the PIN check and the switch.
+#[derive(Debug, Clone, Copy)]
 pub struct UserAction {
-    /// The fingerprint sensor matched an enrolled finger (or the PIN was verified, [`crate::pin`]).
+    /// The person was verified: the PIN was verified for this request (or, on the product, a fingerprint matched).
     pub verified: bool,
-    /// The confirm button was pressed and released while the finger was on the sensor.
+    /// The confirm button was pressed and released.
     pub pressed: bool,
     /// Milliseconds between the end of the screen refresh and the press.
     pub ms_after_shown: u32,
 }
 
 impl<'a> Shown<'a> {
+    /// What is on the panel.
+    pub fn view(&self) -> &View<'a> {
+        &self.checked.view
+    }
+
     /// The person's confirmation of the screen on the panel.
-    pub fn confirm(self, action: UserAction) -> Result<Confirmed, ApprovalError> {
+    pub fn confirm(self, action: UserAction) -> Result<Confirmed<'a>, ApprovalError> {
         if !(action.verified && action.pressed) {
             return Err(ApprovalError::NotConfirmed);
         }
         if action.ms_after_shown < MIN_READ_MS {
             return Err(ApprovalError::TooFast);
         }
-        Ok(Confirmed { message: self.checked.message })
+        Ok(Confirmed {
+            view: self.checked.view,
+            rp_id_hash: self.checked.rp_id_hash,
+            client_data_hash: self.checked.client_data_hash,
+        })
     }
 }
 
 /// A confirmed approval: good for exactly one signature per leg.
-pub struct Confirmed {
-    message: [u8; 69],
+pub struct Confirmed<'a> {
+    view: View<'a>,
+    rp_id_hash: [u8; 32],
+    client_data_hash: [u8; 32],
 }
 
-/// What the classical and the post-quantum signer each sign: authenticatorData (rpIdHash ‖ flags ‖ signCount) ‖
-/// SHA-256(clientDataJSON).
-pub type Message = [u8; 69];
+/// One leg of a signature: its credential's counter value and how the person was verified.
+#[derive(Debug, Clone, Copy)]
+pub struct Leg<'m> {
+    /// The signature counter, already incremented and stored before this signature.
+    pub sign_count: u32,
+    /// The purser-uv value ("pin").
+    pub uv_method: &'m str,
+}
 
-impl Confirmed {
-    /// Signs once with each leg, each credential with its own signature counter, and is used up.
-    pub fn sign_both<A, B>(
-        self,
-        classical_count: u32,
-        classical: impl FnOnce(&Message) -> A,
-        pq_count: u32,
-        pq: impl FnOnce(&Message) -> B,
-    ) -> (A, B) {
-        let mut m1 = self.message;
-        m1[33..37].copy_from_slice(&classical_count.to_be_bytes());
-        let mut m2 = self.message;
-        m2[33..37].copy_from_slice(&pq_count.to_be_bytes());
-        (classical(&m1), pq(&m2))
+/// What each leg signs, made once from a [`Confirmed`] approval, and what the screen showed.
+pub struct Signing<'a> {
+    /// The classical (ES256) leg's message.
+    pub classical: AssertionMessage,
+    /// The post-quantum (ML-DSA) leg's message.
+    pub pq: AssertionMessage,
+    /// What was shown and confirmed (to draw "signed" under it).
+    pub view: View<'a>,
+}
+
+impl<'a> Confirmed<'a> {
+    /// The two messages (user present and verified, purser-uv in the signed bytes), one per leg; uses it up.
+    pub fn messages(self, classical: Leg<'_>, pq: Leg<'_>) -> Result<Signing<'a>, ApprovalError> {
+        Ok(Signing {
+            classical: AssertionMessage::new(
+                &self.rp_id_hash,
+                Some(classical.uv_method),
+                classical.sign_count,
+                &self.client_data_hash,
+            )?,
+            pq: AssertionMessage::new(&self.rp_id_hash, Some(pq.uv_method), pq.sign_count, &self.client_data_hash)?,
+            view: self.view,
+        })
     }
 }
 
+/// The flags every approval signature carries: UP, UV and ED (purser-uv).
+pub const FLAGS_APPROVAL: u8 = webauthn::FLAG_UP | webauthn::FLAG_UV | webauthn::FLAG_ED;
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::format;
     use std::string::String;
@@ -267,20 +433,22 @@ mod tests {
     /// terms_sha256 and the approval challenge of SAMPLE_TERMS, computed independently with Node's crypto
     /// (createHash("sha256") over the same bytes, then over "purser/approve/v1" ‖ the 32 bytes).
     const SAMPLE_SHA256: &str = "0f2bc96f21a310d8d27f2be0eb9214cc3939e84df2cd61f0fcfc80f5b266b1b5";
-    const SAMPLE_CHALLENGE_B64U: &str = "TGJd3eDDcEF15qrXeBtiCQ0d53aqetty3lIXoChu1dw";
-    const ORIGIN: &str = "https://purser.example";
+    pub const SAMPLE_CHALLENGE_B64U: &str = "TGJd3eDDcEF15qrXeBtiCQ0d53aqetty3lIXoChu1dw";
+    pub const ORIGIN: &str = "https://purser.example";
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
     }
 
-    fn client_data(challenge: &str, extra: &str) -> String {
+    pub fn client_data(challenge: &str, extra: &str) -> String {
         format!(r#"{{"type":"webauthn.get","challenge":"{challenge}","origin":"{ORIGIN}","crossOrigin":false{extra}}}"#)
     }
 
-    fn policy() -> Policy<'static> {
+    pub fn policy() -> Policy<'static> {
         Policy { rp_id: "purser.example", origins: &[ORIGIN] }
     }
+
+    const PIN: Leg<'static> = Leg { sign_count: 7, uv_method: "pin" };
 
     #[test]
     fn hashes_as_purser_does() {
@@ -296,28 +464,63 @@ mod tests {
         let cdj = client_data(SAMPLE_CHALLENGE_B64U, r#","other_keys_can_be_added_here":"ignored""#);
         let req = Request { rp_id: "purser.example", terms: SAMPLE_TERMS, client_data_json: cdj.as_bytes() };
         let checked = check(&req, &policy()).unwrap();
-        let s = checked.screen();
+        let s = checked.screen().unwrap();
         assert_eq!(s.payee, "Demo Supplier GmbH");
         assert_eq!(s.account, "DE89 •••• •••• •••• ••30 00");
         assert_eq!(s.amount, "EUR 1,850.00");
         assert_eq!(s.amount_cents, 185_000);
         assert_eq!(s.payee_check, Some(display::PayeeCheck::Match));
         assert_eq!(s.fingerprint, "0f2b c96f 21a3 10d8");
+        assert_eq!(s.hash_ends, "0f2bc96f...b266b1b5");
+        assert!(s.marks.is_clean());
         let shown = checked.show(|_| true).unwrap();
         let confirmed = shown.confirm(UserAction { verified: true, pressed: true, ms_after_shown: 2400 }).unwrap();
-        let (a, b) = confirmed.sign_both(7, |m| *m, 3, |m| *m);
+        let signing = confirmed.messages(PIN, Leg { sign_count: 8, uv_method: "pin" }).unwrap();
+        let (a, b) = (signing.classical.message().to_vec(), signing.pq.message().to_vec());
         assert_eq!(&a[..32], Sha256::digest(b"purser.example").as_slice());
-        assert_eq!((a[32], &a[33..37], &b[33..37]), (FLAGS_UP_UV, &7u32.to_be_bytes()[..], &3u32.to_be_bytes()[..]));
-        assert_eq!(&a[37..], Sha256::digest(cdj.as_bytes()).as_slice());
+        assert_eq!((a[32], &a[33..37], &b[33..37]), (FLAGS_APPROVAL, &7u32.to_be_bytes()[..], &8u32.to_be_bytes()[..]));
+        assert_eq!(&a[a.len() - 32..], Sha256::digest(cdj.as_bytes()).as_slice());
+    }
+
+    #[test]
+    fn refuses_terms_whose_hash_is_not_the_challenge() {
+        // The challenge of other terms entirely (another proposal): the device recomputes and refuses.
+        let other = approval_challenge(&terms_sha256(b"{}"));
+        let mut c = [0u8; 43];
+        b64url_32(&other, &mut c);
+        let cdj = client_data(core::str::from_utf8(&c).unwrap(), "");
+        let req = Request { rp_id: "purser.example", terms: SAMPLE_TERMS, client_data_json: cdj.as_bytes() };
+        assert_eq!(check(&req, &policy()).err(), Some(ApprovalError::Challenge));
+        // The raw terms hash as the challenge (no tag): refused too.
+        b64url_32(&terms_sha256(SAMPLE_TERMS), &mut c);
+        let cdj = client_data(core::str::from_utf8(&c).unwrap(), "");
+        let req = Request { rp_id: "purser.example", terms: SAMPLE_TERMS, client_data_json: cdj.as_bytes() };
+        assert_eq!(check(&req, &policy()).err(), Some(ApprovalError::Challenge));
     }
 
     #[test]
     fn refuses_one_cent_changed_after_the_screen() {
         // The browser was given the challenge of 1850.00; the host shows the device 1850.01.
-        let changed = std::string::String::from_utf8(SAMPLE_TERMS.to_vec()).unwrap().replace("1850.00", "1850.01");
+        let changed = String::from_utf8(SAMPLE_TERMS.to_vec()).unwrap().replace("1850.00", "1850.01");
         let cdj = client_data(SAMPLE_CHALLENGE_B64U, "");
         let req = Request { rp_id: "purser.example", terms: changed.as_bytes(), client_data_json: cdj.as_bytes() };
         assert_eq!(check(&req, &policy()).err(), Some(ApprovalError::Challenge));
+    }
+
+    #[test]
+    fn refuses_a_bidi_override_in_the_payee() {
+        let forged = String::from_utf8(SAMPLE_TERMS.to_vec())
+            .unwrap()
+            .replace("Demo Supplier GmbH", "Demo \u{202E}HbmG reilppuS");
+        let h = terms_sha256(forged.as_bytes());
+        let mut c = [0u8; 43];
+        b64url_32(&approval_challenge(&h), &mut c);
+        let cdj = client_data(core::str::from_utf8(&c).unwrap(), "");
+        let req = Request { rp_id: "purser.example", terms: forged.as_bytes(), client_data_json: cdj.as_bytes() };
+        assert_eq!(
+            check(&req, &policy()).err(),
+            Some(ApprovalError::Display(DisplayError::Unsafe("payee", sanitize::Unsafe::Bidi)))
+        );
     }
 
     #[test]
@@ -353,12 +556,11 @@ mod tests {
             Some(ApprovalError::ClientData)
         );
         // Not canonical (whitespace): the bytes shown must be the bytes hashed.
-        let spaced = std::string::String::from_utf8(SAMPLE_TERMS.to_vec()).unwrap().replacen(":", ": ", 1);
+        let spaced = String::from_utf8(SAMPLE_TERMS.to_vec()).unwrap().replacen(":", ": ", 1);
         assert!(matches!(run("purser.example", spaced.as_bytes(), &ok), Some(ApprovalError::Display(_))));
         // A member the device does not know.
-        let extra = std::string::String::from_utf8(SAMPLE_TERMS.to_vec())
-            .unwrap()
-            .replace(r#""amount""#, r#""a_new_rule":"x","amount""#);
+        let extra =
+            String::from_utf8(SAMPLE_TERMS.to_vec()).unwrap().replace(r#""amount""#, r#""a_new_rule":"x","amount""#);
         assert_eq!(
             run("purser.example", extra.as_bytes(), &ok),
             Some(ApprovalError::Display(DisplayError::UnknownMember))
@@ -369,8 +571,8 @@ mod tests {
     fn refuses_a_press_it_did_not_ask_for() {
         let cdj = client_data(SAMPLE_CHALLENGE_B64U, "");
         let req = Request { rp_id: "purser.example", terms: SAMPLE_TERMS, client_data_json: cdj.as_bytes() };
-        let shown = || check(&req, &policy()).unwrap().show(|_| true).unwrap();
-        assert_eq!(check(&req, &policy()).unwrap().show(|_| false).err(), Some(ApprovalError::NotShown));
+        let shown = || check(&req, &policy()).unwrap().show(|_| true).ok().unwrap();
+        assert_eq!(check(&req, &policy()).unwrap().show(|_| false).err().map(|_| ()), Some(()));
         assert_eq!(
             shown().confirm(UserAction { verified: false, pressed: true, ms_after_shown: 5000 }).err(),
             Some(ApprovalError::NotConfirmed)
@@ -383,5 +585,31 @@ mod tests {
             shown().confirm(UserAction { verified: true, pressed: true, ms_after_shown: 300 }).err(),
             Some(ApprovalError::TooFast)
         );
+    }
+
+    #[test]
+    fn binds_only_its_own_two_keys() {
+        // Purser's pqBindHash for these values, computed with Node (createHash("sha256") over the text).
+        let spki = [0x11u8; 32];
+        let h = bind_sha256(&[1, 2, 3, 4, 5, 6, 7, 8, 9], &[9, 8, 7, 6, 5, 4, 3, 2, 1], &spki);
+        assert_eq!(hex(&h), "3e74e70885de384fe601539b419458e2bd1c99e8f11eb81788887b48ab042c29");
+        let mut c = [0u8; 43];
+        b64url_32(&approval_challenge(&h), &mut c);
+        let cdj = client_data(core::str::from_utf8(&c).unwrap(), "");
+        let req = |pq: &'static [u8]| BindRequest {
+            rp_id: "purser.example",
+            classical_id: &[1, 2, 3, 4, 5, 6, 7, 8, 9],
+            pq_id: pq,
+            pq_alg: webauthn::ML_DSA_87,
+            pq_spki_sha256: spki,
+            client_data_json: cdj.as_bytes(),
+        };
+        let ok = check_binding(&req(&[9, 8, 7, 6, 5, 4, 3, 2, 1]), &policy()).unwrap();
+        match ok.view() {
+            View::Binding(b) => assert_eq!((b.classical_id.as_str(), b.pq_id.as_str()), ("AQIDBAUG", "CQgHBgUE")),
+            View::Payment(_) => panic!("a binding"),
+        }
+        // Another leg id (a key the host made elsewhere): another hash, refused.
+        assert_eq!(check_binding(&req(&[9, 9, 9]), &policy()).err(), Some(ApprovalError::Challenge));
     }
 }

@@ -1,26 +1,19 @@
 [package]
 name = "purser-key-core"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.95"
-license = "MIT"
-publish = false
-description = "Purser Key: the checks the approval device runs before it signs. A skeleton, not a product: no USB, no display, no secure element."
+version = "0.2.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Purser Key: the checks the approval device runs before it signs, the screen it draws, and the bytes it signs. no_std, no hardware in it."
 
-# Exact pins: firmware is rebuilt from this lock file and nothing else (docs/04-dev-kit.md).
 [dependencies]
-sha2 = { version = "=0.11.3", default-features = false }
-subtle = { version = "=2.6.1", default-features = false }
-# ML-DSA (FIPS 204) from libcrux: its field arithmetic, NTT and serialization are formally verified (hax + F*); the
-# portable code is what a Cortex-M33 runs. Only ML-DSA-65 and -87, the two Purser's leg accepts (RFC 9964 -49, -50).
-libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["mldsa65", "mldsa87"], optional = true }
+sha2.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+embedded-graphics.workspace = true
+libcrux-ml-dsa = { workspace = true, optional = true }
 
 [features]
 default = []
 ml-dsa = ["dep:libcrux-ml-dsa"]
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
