@@ -124,8 +124,12 @@ describe("what it agrees to sign: only a challenge the shown claim hashes to", (
   });
 });
 
+// Each PIN unlock key is the production scrypt (N = 2^17, r = 8, p = 1, 128 MiB) in pure JavaScript (@noble/hashes, as
+// the extension runs it): about 2 s on a developer machine, up to about 6 s on a busy CI runner. Each test's time is
+// that cost times the derivations it makes, not the 5 s default (the CI test shards timed out here on 4 Dec).
+const SCRYPT_BUDGET_MS = 15_000;
 describe("the key store: PRF or PIN, nothing unwrapped at rest", () => {
-  it("a wrong PRF unlock key and a wrong PIN unwrap nothing; a seed opens only under its own id and RP", async () => {
+  it("a wrong PRF unlock key and a wrong PIN unwrap nothing; a seed opens only under its own id and RP", { timeout: 2 * SCRYPT_BUDGET_MS }, async () => {
     const prfKek = await kekFromPrf(rand(32));
     const { vault, vk } = await createVault({ prf: { kek: prfKek, credentialId: "prf-cred", salt: b64u(rand(32)) }, pin: "correct horse 1" });
     expect(await unwrapVk(vault.prf!.vk, prfKek)).not.toBeNull();
@@ -142,7 +146,7 @@ describe("the key store: PRF or PIN, nothing unwrapped at rest", () => {
     await expect(createVault({ pin: "short" })).rejects.toThrow(/at least 8/);
   });
 
-  it("each try is counted before it is made; 8 wrong PINs erase the PIN; the right one resets the count", { timeout: 60_000 }, async () => {
+  it("each try is counted before it is made; 8 wrong PINs erase the PIN; the right one resets the count", { timeout: 11 * SCRYPT_BUDGET_MS }, async () => {
     const { vault } = await createVault({ pin: "correct horse 1" });
     const saved: Vault[] = [];
     const save = async (v: Vault) => { saved.push(structuredClone(v)); };
@@ -175,7 +179,8 @@ describe("the authenticator, without Chrome: what it takes, what it falls throug
     expect(await a.takeGet("r1abcdefg", ORIGIN, { challenge: b64u(ch), allowCredentials: [{ type: "public-key", id: "someone-else" }] })).toEqual({ answer: { fallthrough: true } });
   });
 
-  it("sets up with PRF, makes ML-DSA-87, signs only shown terms; the server verifies; a wrong unlock key signs nothing", async () => {
+  // No PIN here, but ML-DSA-87 key generation and signatures in pure JavaScript, which timed out at 5 s on a CI shard.
+  it("sets up with PRF, makes ML-DSA-87, signs only shown terms; the server verifies; a wrong unlock key signs nothing", { timeout: 30_000 }, async () => {
     const store = memory();
     const a = new Authenticator(store);
     const prf = rand(32);

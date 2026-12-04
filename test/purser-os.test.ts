@@ -17,12 +17,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 
 const ROOT = process.cwd();
 const made: string[] = [];
 const temp = (p = "purser-os-", base = tmpdir()) => { const d = mkdtempSync(join(base, p)); made.push(d); return d; };
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
-const has = (cmd: string) => spawnSync("sh", ["-c", `command -v ${cmd}`]).status === 0;
+// The tool's name goes to the shell as an argument ("$1"), never into the command text.
+const has = (cmd: string) => spawnSync("sh", ["-c", 'command -v "$1"', "sh", cmd]).status === 0;
 const run = (cmd: string, args: string[], env: Record<string, string> = {}, cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
 const exe = (path: string, text: string) => { writeFileSync(path, text); chmodSync(path, 0o755); };
 const directives = (text: string) => text.split("\n").filter((l) => /^[A-Z]\w+=/.test(l));
@@ -251,15 +253,17 @@ esac
   it("--configure-link writes the hub, its key and the unit's one allowed address; --firewall fills N2's set; bad values refused", () => {
     const m = machine("dedicated");
     const key = "ab".repeat(32);
-    expect(m.n2("--configure-link", "203.0.113.10", "7443", key).status).toBe(0);
-    expect(readFileSync(join(m.root, "etc/notary-link.conf"), "utf8")).toContain(`HUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=${key}\n`);
+    const cert = certDer(ephemeralCert().cert).toString("base64"); // the hub's TLS certificate, pinned (since 4 Dec)
+    expect(m.n2("--configure-link", "203.0.113.10", "7443", key, cert).status).toBe(0);
+    expect(readFileSync(join(m.root, "etc/notary-link.conf"), "utf8")).toContain(`HUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=${key}\nHUB_CERT=${cert}\n`);
     expect(readFileSync(join(m.root, "dropin/50-link.conf"), "utf8")).toMatch(/^\[Service\]\nIPAddressAllow=203\.0\.113\.10$/m);
     expect(m.n2("--firewall").status).toBe(0);
     expect(readFileSync(m.log, "utf8")).toContain("nft add element inet purser notary_link { 203.0.113.10 . 7443 }");
-    expect(m.n2("--configure-link", "2001:db8::7", "7443", key).status).toBe(0);
+    expect(m.n2("--configure-link", "2001:db8::7", "7443", key, cert).status).toBe(0);
     m.n2("--firewall");
     expect(readFileSync(m.log, "utf8")).toContain("nft add element inet purser notary_link6 { 2001:db8::7 . 7443 }");
-    for (const bad of [["notary1.example", "7443", key], ["203.0.113.10", "70000", key], ["203.0.113.10", "7443", key.slice(2)], ["203.0.113.10; rm -rf /", "7443", key]]) {
+    for (const bad of [["notary1.example", "7443", key, cert], ["203.0.113.10", "70000", key, cert], ["203.0.113.10", "7443", key.slice(2), cert], ["203.0.113.10; rm -rf /", "7443", key, cert],
+      ["203.0.113.10", "7443", key], ["203.0.113.10", "7443", key, "not;a$(cert)"], ["203.0.113.10", "7443", key, cert.slice(0, 40)]]) {
       expect(m.n2("--configure-link", ...bad).status, bad.join(" ")).toBe(1);
     }
     writeFileSync(join(m.root, "etc/notary-link.conf"), "HUB_ADDRESS=$(reboot)\nHUB_PORT=7443\n");
@@ -498,7 +502,7 @@ describe("purser-status: measured boot, read-only", () => {
     mkdirSync(join(d, "run/purser-notary"));
     writeFileSync(join(d, "run/purser-notary/link.json"), JSON.stringify({ state: "authenticated", since: "2026-12-04T10:01:00Z", hub: "203.0.113.10:7443", hub_key_id: "fedcba9876543210", served: 3 }));
     const env = { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_EFIVARS: join(d, "efi"), PURSER_PCR_PUBLIC_KEY: join(d, "pcr.pem"), PURSER_PCR_SIGNATURE: join(d, "sig.json"), PURSER_CREDSTORE: join(d, "cred"), PURSER_N2_SEALED: join(d, "sealed.json"), PURSER_N2_STATE: join(d, "state"), PURSER_RUN: join(d, "run"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ETC: join(d, "etc") };
-    const snapshot = () => spawnSync("bash", ["-c", `find ${d} -printf '%p %s %T@\\n' | sort`], { encoding: "utf8" }).stdout;
+    const snapshot = () => spawnSync("bash", ["-c", "find \"$1\" -printf '%p %s %T@\\n' | sort", "bash", d], { encoding: "utf8" }).stdout;
     return { d, env, snapshot };
   }
   const status = (env: Record<string, string>) => { const r = run("bash", [STATUS, "--json"], env); expect(r.status, r.stderr).toBe(0); return JSON.parse(r.stdout) as Record<string, string>; };

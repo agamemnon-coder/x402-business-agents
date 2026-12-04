@@ -20,7 +20,7 @@
 //   npm run pq:timing -- --n 4000 --pool 64             fewer
 //   npm run pq:timing -- --out docs/evidence/pq-timing-YYYY-MM-DD.json
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { cpus, loadavg, platform, release } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -60,15 +60,17 @@ export interface TimingResult {
 export function run(n: number, poolSize: number, onProgress?: (i: number) => void): TimingResult {
   const fixed = ml_dsa65.keygen(new Uint8Array(randomBytes(32))).secretKey;
   const pool = Array.from({ length: poolSize }, () => ml_dsa65.keygen(new Uint8Array(randomBytes(32))).secretKey);
-  const classes = randomBytes(n);
+  // Each measurement's class and pool key, uniform (crypto.randomInt draws by rejection: no modulo or scaling bias).
+  const classes = Uint8Array.from({ length: n }, () => randomInt(2));
+  const picks = Uint32Array.from({ length: n }, () => randomInt(poolSize));
   const msgs = randomBytes(32 * n);
   // Warm the JIT on both classes before measuring.
   for (let i = 0; i < 200; i++) ml_dsa65.sign(msgs.subarray(0, 32), i % 2 ? fixed : pool[i % poolSize]!, { extraEntropy: false });
   const times = new Float64Array(n);
   const cls = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const c = (classes[i]! & 1) as 0 | 1;
-    const sk = c === 0 ? fixed : pool[(classes[(i * 7) % n]! + i) % poolSize]!;
+    const c = classes[i] === 1 ? 1 : 0;
+    const sk = c === 0 ? fixed : pool[picks[i]!]!;
     const m = msgs.subarray(32 * i, 32 * i + 32);
     const a = process.hrtime.bigint();
     ml_dsa65.sign(m, sk, { extraEntropy: false });

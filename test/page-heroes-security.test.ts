@@ -106,7 +106,7 @@ describe("what the picture says: the records' words, and a refusal when they cha
     for (const t of ["dark", "light"]) {
       const svg = read(`docs/assets/pages/${SLUG}-${t}.svg`);
       for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
-      expect(svg).toContain(classicalLine(f).replace(/'/g, "'"));
+      expect(svg).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
     }
     // The honest line is post-quantum.md's: the passkeys stay classical, a money row's intent is hybrid; nothing is quantum-proof.

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b56582de-3f7a-5dd2-a235-c7da8b5d55a4",
+  "serialNumber": "urn:uuid:7cc78b57-12be-59b6-962a-28a3b06a5d64",
   "version": 1,
   "metadata": {
     "component": {
@@ -607,6 +607,9 @@
           },
           {
             "location": "notary/src/link.ts"
+          },
+          {
+            "location": "notary/src/selfCert.ts"
           },
           {
             "location": "notary/src/webauthn.ts"

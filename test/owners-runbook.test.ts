@@ -184,7 +184,8 @@ describe("the runbook of the live Face ID run", () => {
     expect(prose).not.toMatch(/Alta calls/);
     // Both signed, relayed too late: the approval is void and the proposal expired, as beginExecution has it.
     expect(prose).toMatch(/Signed in time but relayed too late \([^)]*\): the approval is void and the proposal is EXPIRED\. Either way, run the same propose command again/);
-    expect(read("src/policy/approvals.ts")).toMatch(/expireIfDue\(db, p, now\), p\.expires_at\) : null;[\s\S]{0,120}expired at \$\{expired\}; approval void/);
+    // Since 4 Dec expiry is judged on the secure clock's later bound (src/time/secureClock.ts), never earlier than now.
+    expect(read("src/policy/approvals.ts")).toMatch(/expireIfDue\(db, p, clock\.expiry\), p\.expires_at\) : null;[\s\S]{0,120}expired at \$\{expired\}; approval void/);
     // The page's word for the second approver is said once, so the two names are known to be one.
     expect(prose).toContain("\"Needs your approval, and the second owner's\" (the page's name for the second approver)");
     expect(prose).not.toMatch(/two people|second person|the controller/);

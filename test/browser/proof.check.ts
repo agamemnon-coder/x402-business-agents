@@ -19,7 +19,8 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { APPROVE, BOOKS, PAY, TAMPER, VERIFY_YOURSELF, WORK } from "../../cloud/src/tryCopy.js";
-import { verifyProofBundle, type ProofBundle } from "../../src/proof/bundle.js";
+import type { ProofBundle } from "../../src/proof/bundle.js";
+import { verifyProofBundleNode } from "../../src/proof/bundleNode.js";
 import { VERIFY_BUNDLE_VERDICT, verifyBundlePage } from "../../src/proof/verifyPage.js";
 
 const args = process.argv.slice(2);
@@ -114,7 +115,9 @@ const take = async (page: Page, click: () => Promise<void>): Promise<{ name: str
   const paidFile = await take(page, () => dlPaid.click());
   bundles.paid = JSON.parse(paidFile.text) as ProofBundle;
   ok(paidFile.name === VERIFY_YOURSELF.file && bundles.paid.decision.outcome === "paid" && bundles.paid.rp_id === new URL(TRY_ORIGIN).hostname && bundles.paid.origin === TRY_ORIGIN, `the paid proof downloads as ${paidFile.name}: outcome paid, rpId ${bundles.paid.rp_id}`);
-  const nodeOk = await verifyProofBundle(bundles.paid);
+  // The Node checks are npm run verify-bundle's (src/proof/bundleNode.ts): since 4 Dec /try offers ML-DSA first, and a
+  // browser's virtual authenticator that makes an ML-DSA passkey signs with it, which only the Node verifier checks.
+  const nodeOk = await verifyProofBundleNode(bundles.paid);
   ok(nodeOk.ok, `the paid proof passes the Node checks too (${nodeOk.checks.filter((c) => !c.ok).map((c) => c.check).join(", ") || "all"})`);
 
   // The one-cent change, with the kept signature: refused, and the refusal has its own proof.

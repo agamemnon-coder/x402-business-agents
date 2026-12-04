@@ -14,6 +14,7 @@
 //       NOTARY_RATE_PER_CLIENT, NOTARY_RATE_TOTAL, NOTARY_ENROL_DELAY_HOURS   as for the server (main.ts)
 // A missing key pair is a refusal in `run`: the running notary never makes keys (they would not be sealed).
 
+import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
@@ -23,18 +24,20 @@ import { ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, publicKeys, type NotaryKey
 import { keySha256 } from "./dialout.js";
 import { startLinkClient } from "./dialoutClient.js";
 import { NotaryStore } from "./store.js";
+import { certPem } from "./selfCert.js";
 
-export interface LinkConf { host: string; port: number; keySha256: string }
+export interface LinkConf { host: string; port: number; keySha256: string; cert: string }
 
 /** /etc/purser/notary-link.conf: HUB_ADDRESS (an IP literal: the firewall allows that address only, and no DNS is
- * needed outside a tunnel), HUB_PORT, HUB_KEY_SHA256 (the hub's key hash, 64 hex). Comments with #; nothing else. */
+ * needed outside a tunnel), HUB_PORT, HUB_KEY_SHA256 (the hub's key hash, 64 hex), HUB_CERT (the hub's TLS
+ * certificate, base64 of its DER: pinned). Comments with #; nothing else. */
 export function parseLinkConf(text: string): LinkConf {
   const v: Record<string, string> = {};
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const m = /^(HUB_ADDRESS|HUB_PORT|HUB_KEY_SHA256)=(\S+)$/.exec(line);
-    if (!m) throw new Error(`notary-link.conf: an unknown or malformed line (only HUB_ADDRESS=, HUB_PORT=, HUB_KEY_SHA256=)`);
+    const m = /^(HUB_ADDRESS|HUB_PORT|HUB_KEY_SHA256|HUB_CERT)=(\S+)$/.exec(line);
+    if (!m) throw new Error(`notary-link.conf: an unknown or malformed line (only HUB_ADDRESS=, HUB_PORT=, HUB_KEY_SHA256=, HUB_CERT=)`);
     if (v[m[1]!] !== undefined) throw new Error(`notary-link.conf: ${m[1]} twice`);
     v[m[1]!] = m[2]!;
   }
@@ -43,7 +46,13 @@ export function parseLinkConf(text: string): LinkConf {
   const port = Number(v.HUB_PORT);
   if (!/^\d{1,5}$/.test(v.HUB_PORT ?? "") || port < 1 || port > 65535) throw new Error("notary-link.conf: HUB_PORT must be 1-65535");
   if (!/^[0-9a-f]{64}$/.test(v.HUB_KEY_SHA256 ?? "")) throw new Error("notary-link.conf: HUB_KEY_SHA256 must be 64 lowercase hex (the hub's key_sha256)");
-  return { host, port, keySha256: v.HUB_KEY_SHA256! };
+  // The hub's TLS certificate, pinned (notary/src/dialoutClient.ts): base64 of its DER, as N1 prints it at start
+  // (event "notary.link_tls_cert", hub_cert). Required: the link never connects with certificate validation off.
+  const certB64 = v.HUB_CERT ?? "";
+  if (!/^[A-Za-z0-9+/]{100,4000}={0,2}$/.test(certB64)) throw new Error("notary-link.conf: HUB_CERT must be the hub's TLS certificate, base64 of its DER (N1's notary.link_tls_cert hub_cert)");
+  let cert: string;
+  try { cert = certPem(Buffer.from(certB64, "base64")); new X509Certificate(cert); } catch { throw new Error("notary-link.conf: HUB_CERT is not a certificate"); }
+  return { host, port, keySha256: v.HUB_KEY_SHA256!, cert };
 }
 
 const sha = (k: NotaryKeys) => keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic });

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp } from "../cloud/src/console.js";
+import { PERMISSIONS_POLICY } from "../cloud/src/baseHeaders.js";
 import * as COPY from "../cloud/src/tryCopy.js";
 import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
 import { FILM_URL } from "../src/config/brand.js";
@@ -49,8 +50,12 @@ describe("GET /try", () => {
     // The same headers as the console's page, the policy's nonce aside, and /try's canonical address (20 Nov: the
     // public pages are indexable; src/lib/siteIndex.ts).
     const cons = await c.fetch(`${ORIGIN}/`);
-    const rest = (r: Response) => Object.fromEntries([...r.headers].filter(([k]) => k !== "content-security-policy" && k !== "link" && k !== "x-request-id"));
+    const rest = (r: Response) => Object.fromEntries([...r.headers].filter(([k]) => k !== "content-security-policy" && k !== "link" && k !== "x-request-id" && k !== "permissions-policy"));
     expect(rest(a)).toEqual(rest(cons));
+    // But the Payment Request API (4 Dec, spc-approvals): the console approves through Secure Payment Confirmation
+    // (payment=(self)); /try does not, so it keeps it off (payment=()), the rest of the policy the same.
+    expect(a.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
+    expect(cons.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)"));
     expect(a.headers.get("link")).toBe('<https://kit11.max-31b.workers.dev/try>; rel="canonical"');
     expect(cons.headers.get("link")).toBeNull();
   });
