@@ -147,11 +147,14 @@ writer without the checkpoint key, which the pin already stops, so it is not don
 
 **Kinds the notaries do not co-sign.** A payment out of a kind that is neither co-signed (`invoice_payment`,
 `supplier_payment`) nor exempt (a policy change, which is how a pause and the emergency stop are made; a payee change or
-addition; an agent onboarding; a mandate replacement; a firewall call; the enrolment itself; a conversion between the
-company's own balances) is, once a policy is in force: run as before at or below the first tier in the policy's currency;
-refused above it, in another currency, or with no amount the guard can read. That covers a task card, an owners' execute
-on Alta, a quarantine release, an Airi or ICC purchase, a bank file payment, a dev test, a token financing, a payment
-batch and a refund batch (`test/notary-guard-edges.test.ts`). A line of a signed batch runs as its own payment and needs
+addition; an agent onboarding; a mandate replacement; an MCP firewall call that changes a payee; the enrolment itself; a
+conversion between the company's own balances) is, once a policy is in force: run as before at or below the first tier in
+the policy's currency; refused above it, in another currency, or with no amount the guard can read. That covers a task
+card, an owners' execute on Alta, a quarantine release, an Airi or ICC purchase, a bank file payment, a dev test, a token
+financing, a payment batch, a refund batch, and an MCP firewall call whose signed action is `money_out` (or cannot be
+read): it forwards a transfer, so it is tiered by its amount like any payment (`movesNoMoneyOut` in
+`src/notary/guard.ts`; `test/notary-guard-edges.test.ts`, with a EUR 500,000.00 firewall transfer refused on the CFO's
+passkey alone). A line of a signed batch runs as its own payment and needs
 its own co-signatures, which no notary gives without the CFO's signature over that line: batch lines above the first tier
 are refused.
 

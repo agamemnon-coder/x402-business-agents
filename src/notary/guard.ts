@@ -26,9 +26,11 @@
 //
 //   kinds the notaries co-sign (a transfer to one payee under one request id): invoice_payment, supplier_payment;
 //   kinds that move no money out (exempt): a policy change, a payee change or addition, an agent onboarding, a mandate
-//     replacement, a firewall call, the notary enrolment itself, a conversion between the company's own balances;
-//   any other kind (a batch, refunds, a bank file, a card or a purchase): paid at or below the first tier as before;
-//     above it, or with no amount the guard can read, refused while a notary policy is in force.
+//     replacement, a firewall call that changes a payee, the notary enrolment itself, a conversion between the company's
+//     own balances;
+//   any other kind (a batch, refunds, a bank file, a card or a purchase, a firewall call that moves money out): paid at
+//     or below the first tier as before, by its amount in the policy's currency; above it, or with no amount the guard
+//     can read, refused while a notary policy is in force (no notary co-signs those kinds).
 
 import { createHash } from "node:crypto";
 import { audit, type Actor } from "../audit/log.js";
@@ -41,6 +43,19 @@ export { readPolicyDoc, type NotaryPolicyDoc, type QuorumTier };
 
 export const NOTARIZED_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
 export const NO_MONEY_OUT_KINDS: ReadonlySet<string> = new Set(["policy_change", "payee_change", "payee_add", "agent_onboard", "mandate_replace", "mcp_firewall_call", "notary_enrolment", "fx_conversion"]);
+/** The firewall's held call (src/mcpFirewall/firewall.ts FIREWALL_KIND): exempt only when it changes a payee, never when it moves money. */
+const FIREWALL_KIND = "mcp_firewall_call";
+
+/**
+ * Whether terms move no money out, so no notary tier applies (4 Dec review, B2): their kind is one of NO_MONEY_OUT_KINDS,
+ * except a firewall call whose signed action is anything but a payee change ("money_out", or one that cannot be read):
+ * that one forwards a transfer to the upstream, and is tiered by its amount like any payment.
+ */
+export function movesNoMoneyOut(terms: { kind?: unknown; action?: unknown }): boolean {
+  const kind = String(terms.kind);
+  if (kind === FIREWALL_KIND) return terms.action === "payee_change";
+  return NO_MONEY_OUT_KINDS.has(kind);
+}
 
 export const NOTARY_TABLES = `
 CREATE TABLE IF NOT EXISTS notary_policy_links (
@@ -126,8 +141,8 @@ export function tierOf(s: NotarySetting, terms: { amount?: unknown; currency?: u
  * Whether terms of this kind and amount need the notaries under `s`: null (they do not), or the words why they do. A
  * kind that moves no money out never does; an amount in the policy's currency at or below the first tier never does.
  */
-export function notaryNeed(s: NotarySetting, terms: { kind?: unknown; amount?: unknown; currency?: unknown }): string | null {
-  if (NO_MONEY_OUT_KINDS.has(String(terms.kind))) return null;
+export function notaryNeed(s: NotarySetting, terms: { kind?: unknown; action?: unknown; amount?: unknown; currency?: unknown }): string | null {
+  if (movesNoMoneyOut(terms)) return null;
   const cur = s.doc.policy.currency;
   if (!tierOf(s, terms)) return null;
   const { amount, currency } = terms;
@@ -176,7 +191,7 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
   if (!s) return null;
   const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
   if (!p) return `${proposalId}: no such proposal`;
-  let terms: Terms & { amount?: unknown; currency?: unknown; transfer_request_id?: unknown };
+  let terms: Terms & { action?: unknown; amount?: unknown; currency?: unknown; transfer_request_id?: unknown };
   let sha: string;
   try {
     terms = JSON.parse(p.terms_json) as typeof terms;
@@ -185,7 +200,7 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
     return `${proposalId}: the stored terms cannot be read, so the notaries' co-signatures cannot be checked`;
   }
   const kind = String(terms.kind);
-  if (NO_MONEY_OUT_KINDS.has(kind)) return null;
+  if (movesNoMoneyOut(terms)) return null;
   // A policy on record that does not stand decides nothing, not even that a payment is below its tiers: fail closed.
   const policy = policyRefusal(s, now);
   if (policy) return `${proposalId}: a notary policy is on record, and ${policy}; no payment out runs until it stands, and no notary co-signature counts`;

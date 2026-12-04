@@ -19,7 +19,8 @@ import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/no
 import { adoptNotaryPolicy, notaryRefusal } from "../src/notary/guard.js";
 import { readPolicyDoc, useNotaryGenesis } from "../src/notary/policyChain.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
-import { notaryWorld, routed, URLS } from "./support/notaryWorld.js";
+import { mcpFirewall, type Upstream } from "../src/mcpFirewall/firewall.js";
+import { approveWith, notaryWorld, routed, termsOf, URLS } from "./support/notaryWorld.js";
 
 afterEach(() => { chaos.at = null; });
 
@@ -108,9 +109,14 @@ describe("a policy document is read strictly (finding 3)", () => {
 });
 
 describe("kinds that are neither exempt nor co-signed, once a policy is in force (finding 4)", () => {
-  const KINDS = ["task_card", "owners_execute", "quarantine_release", "airi_purchase", "icc_purchase", "bank_file_payment", "dev_test", "token_financing", "payment_batch", "refund_batch"];
+  // Each kind with the terms it always carries: a firewall call that moves money out (4 Dec review, B2) is tiered like any
+  // payment, though a firewall call that changes a payee is exempt.
+  const KINDS: [string, Record<string, string>][] = [
+    ...["task_card", "owners_execute", "quarantine_release", "airi_purchase", "icc_purchase", "bank_file_payment", "dev_test", "token_financing", "payment_batch", "refund_batch"].map((k): [string, Record<string, string>] => [k, {}]),
+    ["mcp_firewall_call", { action: "money_out" }],
+  ];
   /** Files a proposal of `kind` with `extra` terms straight into the ledger (the guard reads only the stored terms). */
-  function file(db: DB, kind: string, extra: Record<string, string>): string {
+  function file(db: DB, kind: string, extra: Record<string, string | null>): string {
     const id = `P-${kind}`;
     const terms = { schema: TERMS_SCHEMA, kind, proposal_id: id, expires_at: new Date(Date.now() + 600_000).toISOString(), ...extra } as Terms;
     db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'cli', 'APPROVED', ?, ?)")
@@ -119,16 +125,57 @@ describe("kinds that are neither exempt nor co-signed, once a policy is in force
   }
   it("each is refused above the first tier and with no amount the guard can read; at or below the first tier it runs as before", async () => {
     const w = await notaryWorld();
-    for (const kind of KINDS) {
-      expect(notaryRefusal(w.db, file(w.db, kind, {})), kind).toContain(`no notary co-signs a ${kind}`);
+    for (const [kind, always] of KINDS) {
+      expect(notaryRefusal(w.db, file(w.db, kind, { ...always })), kind).toContain(`no notary co-signs a ${kind}`);
       w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
-      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "100.01", currency: "EUR" })), kind).toContain(`no notary co-signs a ${kind}`);
+      expect(notaryRefusal(w.db, file(w.db, kind, { ...always, amount: "100.01", currency: "EUR" })), kind).toContain(`no notary co-signs a ${kind}`);
       w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
-      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "5.00", currency: "USD" })), kind).toContain("another currency");
+      expect(notaryRefusal(w.db, file(w.db, kind, { ...always, amount: "5.00", currency: "USD" })), kind).toContain("another currency");
       w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
-      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "100.00", currency: "EUR" })), kind).toBeNull();
+      expect(notaryRefusal(w.db, file(w.db, kind, { ...always, amount: "100.00", currency: "EUR" })), kind).toBeNull();
       w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
     }
+  }, 60_000);
+
+  it("a firewall call that moves money with an amount the guard cannot read is refused; one that changes a payee is exempt", async () => {
+    const w = await notaryWorld();
+    const unreadable: Record<string, string | null>[] = [{ amount: null, currency: "EUR" }, { amount: "1,000.00", currency: "EUR" }, { amount: "50.000", currency: "EUR" }, { amount: "50.00", currency: null }];
+    for (const extra of unreadable) {
+      expect(notaryRefusal(w.db, file(w.db, "mcp_firewall_call", { action: "money_out", ...extra })), JSON.stringify(extra)).toContain("no notary co-signs a mcp_firewall_call");
+      w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run("P-mcp_firewall_call");
+    }
+    // An action the guard cannot read is not a payee change: tiered, not exempt.
+    expect(notaryRefusal(w.db, file(w.db, "mcp_firewall_call", { action: "MONEY_OUT", amount: "500.00", currency: "EUR" }))).toContain("no notary co-signs a mcp_firewall_call");
+    w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run("P-mcp_firewall_call");
+    expect(notaryRefusal(w.db, file(w.db, "mcp_firewall_call", { action: "payee_change", amount: null, currency: null }))).toBeNull();
+  }, 60_000);
+
+  it("a EUR 500,000.00 transfer through the MCP firewall, under a tier C policy, is never forwarded on the CFO's passkey alone", async () => {
+    const w = await notaryWorld();
+    const forwarded: unknown[] = [];
+    const upstream: Upstream = {
+      listTools: async () => ({ tools: [{ name: "create_transfer", inputSchema: { type: "object" } }] }),
+      callTool: async (c) => { forwarded.push(c); return { content: [{ type: "text", text: "transfer created" }] }; },
+    };
+    const fw = mcpFirewall({ db: w.db, upstream, upstreamId: "https://bank.test/mcp" });
+    const args = { amount: "500000.00", currency: "EUR", beneficiary_id: w.terms.beneficiary_id, reference: "INV-500K" };
+    const first = await fw.callTool("create_transfer", args);
+    const id = String(first.structuredContent?.proposal_id);
+    expect(termsOf(w.db, id)).toMatchObject({ kind: "mcp_firewall_call", action: "money_out", amount: "500000.00", currency: "EUR" });
+    await approveWith(w.db, w.cfo, id);
+    expect(status(w.db, id)).toBe("APPROVED");
+    const again = await fw.callTool("create_transfer", args);
+    expect(again.isError).toBe(true);
+    expect(again.content.map((c) => c.text).join(" ")).toContain("above EUR 1000.00");
+    expect(again.content.map((c) => c.text).join(" ")).toContain("no notary co-signs a mcp_firewall_call");
+    expect(forwarded).toEqual([]);
+    expect(status(w.db, id)).toBe("APPROVED");
+    // Below the first tier, the same firewall forwards on the passkey alone, as before.
+    const small = { ...args, amount: "100.00", reference: "INV-100" };
+    const p = String((await fw.callTool("create_transfer", small)).structuredContent?.proposal_id);
+    await approveWith(w.db, w.cfo, p);
+    expect((await fw.callTool("create_transfer", small)).isError).toBeFalsy();
+    expect(forwarded).toHaveLength(1);
   }, 60_000);
 
   it("a pause or the emergency stop (a policy change) stays possible, even when the notary policy does not stand", async () => {
