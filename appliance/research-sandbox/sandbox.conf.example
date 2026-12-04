@@ -1,0 +1,20 @@
+# /etc/purser/sandbox.conf: the research sandbox's settings (KEY=VALUE; read as data, never sourced).
+# Installed once from /usr/share/factory/etc/purser/sandbox.conf; the operator edits it with run0.
+
+# The countries your Cyber Verification Program approval covers, as ISO 3166-1 alpha-2 codes, comma-separated.
+# Empty = every run is refused. At the start of each run the operator states the country they are in now; there is no
+# geolocation. Do not use the sandbox for CVP work while travelling to a country that is not listed here.
+ALLOWED_COUNTRIES=
+
+# How long transcripts and egress logs are kept, in days. 30 is the minimum: a lower value is refused.
+RETENTION_DAYS=90
+
+# The staging Purser inside the VM listens on 127.0.0.1:<this port>; it is the only target in scope.
+STAGING_PORT=8787
+
+# The hard kill switch's key combination (Linux key names, joined by +). Held together: every sandbox VM is SIGKILLed.
+KILL_COMBO=KEY_LEFTCTRL+KEY_LEFTALT+KEY_LEFTSHIFT+KEY_K
+
+# The microVM's size.
+VM_VCPUS=2
+VM_MEMORY_MIB=4096

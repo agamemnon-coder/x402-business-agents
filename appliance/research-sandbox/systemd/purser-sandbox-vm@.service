@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# The research sandbox's microVM for run %i: Firecracker (pinned release, SHA-256 checked by the preflight) under its
+# jailer: chroot, its own user (purser-sbx), Firecracker's default seccomp filters; the jailer execs Firecracker in place
+# (no --new-pid-ns, whose parent would exit and end this Type=simple unit). The CPU, memory
+# and task limits are this unit's own (systemd's cgroup), not the jailer's, so the VM never leaves the unit's cgroup:
+# systemctl kill (the kill switch) and BindsTo= reach every process of it.
+# No network device (vm-config.json has none); vsock to the host only (the proxy, the stream, the broker).
+# BindsTo the proxy: when the scope monitor terminates the proxy, or the kill switch stops it, this stops at once.
+[Unit]
+Description=Purser research sandbox: microVM for run %i
+BindsTo=purser-sandbox-proxy@%i.service
+After=purser-sandbox-proxy@%i.service
+Requires=dev-kvm.device
+After=dev-kvm.device
+
+[Service]
+Type=simple
+EnvironmentFile=/run/purser-sandbox/env/%i.env
+ExecStart=/usr/lib/purser/sandbox/bin/jailer \
+    --id %i \
+    --exec-file /usr/lib/purser/sandbox/bin/firecracker \
+    --uid ${SBX_UID} --gid ${SBX_GID} \
+    --chroot-base-dir /run/purser-sandbox/jail \
+    -- \
+    --config-file /vm-config.json \
+    --no-api \
+    --level Warn \
+    --log-path /run/firecracker.log
+Restart=no
+MemoryMax=6G
+CPUQuota=200%
+TasksMax=64
+KillMode=control-group
+TimeoutStopSec=5
+# The jailer needs root to set up the chroot, then drops to purser-sbx before Firecracker runs.
+NoNewPrivileges=no
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+IPAddressDeny=any

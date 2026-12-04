@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The tooling-availability check, run first in every sandbox VM (best practice 2): every tool in tools.json must run.
+# Prints one JSON line {"type":"tooling","ok":...,"results":[...]} (the host's ToolingReport schema) and exits 1 if a
+# tool is missing. Nothing is installed here, ever: a missing tool means a new VM image, not a download.
+set -u
+manifest=/usr/lib/purser-vm/tools.json
+results="[]"
+ok=true
+n="$(jq '.tools | length' "$manifest")"
+for ((i = 0; i < n; i++)); do
+    name="$(jq -r ".tools[$i].name" "$manifest")"
+    mapfile -t cmd < <(jq -r ".tools[$i].command[]" "$manifest")
+    if out="$(timeout 20 "${cmd[@]}" 2>&1 | head -1 | cut -c1-200)"; then
+        r=true
+    else
+        r=false
+        ok=false
+    fi
+    results="$(jq -c --arg n "$name" --argjson r "$r" --arg v "$out" '. + [{name: $n, ok: $r, version: $v}]' <<<"$results")"
+done
+jq -cn --argjson ok "$ok" --argjson results "$results" '{type: "tooling", ok: $ok, results: $results}'
+[ "$ok" = true ]

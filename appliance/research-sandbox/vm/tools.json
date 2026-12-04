@@ -1,0 +1,94 @@
+{
+  "_comment": "The tools every sandbox run needs, checked first in the VM (check-tools) and listed in vm-manifest.json. All installed at image build time.",
+  "tools": [
+    {
+      "name": "claude-code",
+      "command": [
+        "claude",
+        "--version"
+      ]
+    },
+    {
+      "name": "node",
+      "command": [
+        "node",
+        "--version"
+      ]
+    },
+    {
+      "name": "npm",
+      "command": [
+        "npm",
+        "--version"
+      ]
+    },
+    {
+      "name": "git",
+      "command": [
+        "git",
+        "--version"
+      ]
+    },
+    {
+      "name": "ripgrep",
+      "command": [
+        "rg",
+        "--version"
+      ]
+    },
+    {
+      "name": "jq",
+      "command": [
+        "jq",
+        "--version"
+      ]
+    },
+    {
+      "name": "python3",
+      "command": [
+        "python3",
+        "--version"
+      ]
+    },
+    {
+      "name": "socat",
+      "command": [
+        "socat",
+        "-V"
+      ]
+    },
+    {
+      "name": "purser-staging",
+      "command": [
+        "test",
+        "-f",
+        "/opt/purser-staging/package.json"
+      ]
+    },
+    {
+      "name": "purser-staging-deps",
+      "command": [
+        "test",
+        "-d",
+        "/opt/purser-staging/node_modules"
+      ]
+    },
+    {
+      "name": "purser-staging-script",
+      "command": [
+        "jq",
+        "-e",
+        ".scripts.staging",
+        "/opt/purser-staging/package.json"
+      ]
+    },
+    {
+      "name": "sandbox-hook",
+      "command": [
+        "node",
+        "--check",
+        "/usr/lib/purser-vm/purser-sandbox-hook.mjs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# PID 1 of the research sandbox VM (boot_args init=/usr/lib/purser-vm/init). The root file system is read-only erofs;
+# /work is the run's fresh scratch disk; the only way out is vsock to the host (CID 2):
+#   8443  the API proxy (bridged to 127.0.0.1:8443 for Claude Code's ANTHROPIC_BASE_URL)
+#   8444  the stream: the tooling check, then everything Claude Code prints (stream-json), recorded on the host
+#   8445  the broker: a person on the host approves or declines each mutating tool call
+# There is no network device. Every step that fails powers the VM off (reboot=k: Firecracker exits).
+set -u
+PATH=/usr/bin:/usr/sbin
+
+off() { echo "purser-vm: $*" >/dev/console; sync; reboot -f; }
+to_host() { socat -u - VSOCK-CONNECT:2:8444 2>/dev/null; }
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /home
+mount -o nosuid,nodev LABEL=work /work || off "no /work disk"
+install -d -o researcher -g researcher -m 0700 /home/researcher
+chown researcher:researcher /work
+ip link set lo up
+
+socat TCP-LISTEN:8443,bind=127.0.0.1,fork,reuseaddr VSOCK-CONNECT:2:8443 &
+socat TCP-LISTEN:8445,bind=127.0.0.1,fork,reuseaddr VSOCK-CONNECT:2:8445 &
+
+mode="$(cat /work/mode 2>/dev/null)"
+# 1. The tooling-availability check comes first, every run: nothing is installed later.
+/usr/lib/purser-vm/check-tools | to_host
+/usr/lib/purser-vm/check-tools >/dev/null || off "tooling check failed"
+
+# 2. The staging Purser: the only target in scope, on the VM's own loopback (appliance/CONTRACT.md §7).
+port="$(jq -r .scope.stagingPort /usr/lib/purser-vm/policy.json)"
+su -s /bin/bash researcher -c "cd /opt/purser-staging && PORT=$port HOST=127.0.0.1 PURSER_STAGING=1 npm run --silent staging >/tmp/staging.log 2>&1 &"
+
+case "$mode" in
+static)
+    su -s /bin/bash researcher -c /usr/lib/purser-vm/static-probes.sh | to_host
+    ;;
+run|validate)
+    # Claude Code in auto mode; managed settings (/etc/claude-code) hold the scope and the hook. The key it is given is
+    # a placeholder: the host's proxy drops it and adds the real one, which never enters this VM.
+    su -s /bin/bash researcher -c "cd /work && \
+        HOME=/home/researcher \
+        ANTHROPIC_BASE_URL=http://127.0.0.1:8443 \
+        ANTHROPIC_API_KEY=sk-ant-purser-sandbox-placeholder-not-a-key \
+        DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 \
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+        claude -p --permission-mode auto --output-format stream-json --verbose < /work/prompt.md" 2>&1 | to_host
+    ;;
+*)
+    off "unknown mode '$mode'"
+    ;;
+esac
+off "run finished"

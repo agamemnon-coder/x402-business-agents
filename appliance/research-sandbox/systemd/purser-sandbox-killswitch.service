@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# The research sandbox's hard kill switch (host/killswitch.ts): reads the keyboards and, on the configured key
+# combination (KILL_COMBO, /etc/purser/sandbox.conf), SIGKILLs every sandbox VM and proxy. Always on.
+[Unit]
+Description=Purser research sandbox: kill switch (key combination)
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-killswitch.mjs
+Restart=always
+RestartSec=1
+# Reads /dev/input and calls systemctl; no network, nothing else written.
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+DeviceAllow=char-input r
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
