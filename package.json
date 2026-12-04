@@ -276,6 +276,7 @@
     "replay-decision": "tsx --require ./test/support/no-network.cjs src/cli/replayDecision.ts",
     "holdouts": "tsx src/cli/holdouts.ts",
     "blind-holdouts": "tsx src/cli/blindHoldouts.ts",
+    "heldout": "tsx src/cli/heldout.ts",
     "reliability": "tsx src/cli/reliability.ts",
     "record-try-agents": "tsx src/cli/recordTryAgents.ts",
     "cloud": "tsx src/cli/cloud.ts",
