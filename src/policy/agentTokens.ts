@@ -13,8 +13,9 @@
 // Airwallex except inside a window Purser opens (freeze by default, 19 Nov). Revoking the agent revokes its tokens at
 // once (src/policy/principals.ts); its card is frozen by the next card sync, and a closed card is closed for good.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { audit, type Actor } from "../audit/log.js";
+import { secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import type { CardTransaction, IssuingSim } from "../airwallex/issuing.js";
 import { cardControls, cardOf, chargeInWindow, ingestCardTransaction, policyAllowsCard } from "./cards.js";
@@ -84,7 +85,7 @@ export function issueToken(db: DB, agent: string, now = new Date(), by = "system
   tokenTables(db);
   if (!policyAllowsCard(db, agent)) throw new Error(`the ${agent} agent may not pay now (revoked, paused or stopped); no token`);
   const mandate = mandateFor(db, agent, now);
-  const token = `ptok_${randomBytes(20).toString("hex")}`;
+  const token = `ptok_${secureRandomHex(20)}`;
   const hash = sha256(token);
   const token_id = `tok_${hash.slice(0, 16)}`;
   const mandate_sha256 = mandateHash(mandate);

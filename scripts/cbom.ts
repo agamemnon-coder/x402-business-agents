@@ -186,10 +186,10 @@ export const ASSETS: Asset[] = [
   {
     name: "CSPRNG", ref: "crypto/algorithm/csprng",
     algorithm: { primitive: "drbg", cryptoFunctions: ["generate"], nistQuantumSecurityLevel: 0 },
-    uses: has(/\b(?:randomBytes|getRandomValues|randomUUID)\b/),
-    usedFor: "nonces, IVs, challenges, ids, secrets",
-    quantum: "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it. (Level 0 here means no level claimed.)",
-    implementation: "node:crypto and WebCrypto",
+    uses: has(/\b(?:randomBytes|getRandomValues|randomUUID|randomInt|secureRandom(?:Bytes|Hex|B64u))\b/),
+    usedFor: "nonces, IVs, challenges, ids, secrets; WebAuthn challenges, session tokens, API keys, AES-GCM IVs and signed-request nonces through src/crypto/random.ts (self-tested on first use; test/randomness.test.ts holds the call sites to it and keeps Math.random out of them)",
+    quantum: "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it, so a quantum RNG would add nothing. (Level 0 here means no level claimed.)",
+    implementation: "WebCrypto crypto.getRandomValues (src/crypto/random.ts) and node:crypto",
   },
   {
     name: "Shamir's Secret Sharing over GF(2^8)", ref: "crypto/algorithm/shamir-gf256",

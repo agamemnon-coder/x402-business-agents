@@ -23,6 +23,7 @@
 
 
 import { COMMON_HEADERS, rateKey, type Sql } from "./core.js";
+import { secureRandomBytes } from "../../src/crypto/random.js";
 import { ATTACKS, TRICKS, TEST_ALLOWLIST, ibanSha256, runTrick, type AgentCall, type Attack } from "./trick.js";
 import { cleanAttempt, runTalk, talkCopy, talkTally, TALK_MAX, TALK_RESERVE_USD, type TalkSource } from "./talkRound.js";
 import type { InvoiceReadSource, InvoiceReadingLive } from "../../src/try/claude.js";
@@ -118,7 +119,7 @@ function fromB64u(s: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+const random = secureRandomBytes;
 async function sha256(data: Uint8Array | string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", typeof data === "string" ? enc.encode(data) : new Uint8Array(data)));
 }

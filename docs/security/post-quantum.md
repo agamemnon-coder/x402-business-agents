@@ -458,6 +458,31 @@ SHA-1 (only where an outside format names it) and the platform's random number g
 the CBOM lists them. None of this makes Purser "quantum-proof": each row says what it holds against, and the hybrid
 rows depend on the younger algorithm and its library as well as on the classical one.
 
+## Randomness
+
+Every secret Purser makes (WebAuthn challenges and user ids, session and form tokens, API keys and agent tokens,
+AES-GCM IVs, the nonces of signed agent requests, offers and card actions, the four-eyes nonce lane) comes from the
+operating system's CSPRNG through WebCrypto's `crypto.getRandomValues`, the same call in Node, Cloudflare Workers and
+the browser. `src/crypto/random.ts` is the one source the code draws them from (`cloud/src/crypto.ts`'s `randomToken`
+goes through it too). Before it issues its first bytes it tests the generator once: two 32-byte draws that are all
+zero, one byte repeated, or equal to each other mean a broken or stubbed source, and it refuses to issue anything
+(once, on first use, not at import: a Worker may not draw random values in its global scope).
+
+- **No quantum RNG.** A seeded OS CSPRNG is already unpredictable to any attacker, classical or quantum; a quantum
+  source would change nothing an attacker can do. What breaks randomness in practice is how it is used: `Math.random`,
+  a time stamp as a nonce, a reused IV, a stubbed generator. That is what is checked.
+- **AES-GCM IVs** are 96 bits, random and new for every value sealed (`cloud/src/sealed.ts`, `src/audit/seal.ts`,
+  the ICC request JWE with a new content key each time); never a counter that could restart, never reused.
+- **Deterministic on purpose:** a payout's request id comes from the company key and the bill
+  (`src/payouts/requestId.ts`), so a retry is the same payout and the bank pays it once (invariant 3). It is not a
+  secret and is not drawn at random. The seeded generators in simulations, evals and pictures (`src/sim/`,
+  `src/evals/`, `src/apworld/`, `src/chaos/`, `src/visuals/`) make reproducible test worlds, never a secret.
+- **`test/randomness.test.ts`** fails when `Math.random` appears in `src/`, `cloud/src/` or `worker/src/` outside its
+  allow list (four files: retry jitter, sampled housekeeping, made-up lab nonces; each with its reason and its count),
+  when one of the call sites above stops drawing from the secure source or calls another one, and when two challenges
+  are not different and 32 bytes each, or a value sealed twice gets the same IV. It also checks that the self-test
+  refuses a zero, repeating or replaying source.
+
 ## Verify it yourself
 
 ```
@@ -470,6 +495,7 @@ npm run cbom -- --check                                          # the CBOM is t
 npm --prefix <your clone> run pq-release-verify                  # in a release's folder: its SLH-DSA signature, once a key is set
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
 npx vitest run test/pq-release-sign.test.ts                      # sign, verify, one byte flipped, another key; release.yml's step
+npx vitest run test/randomness.test.ts                            # secrets from the OS CSPRNG; Math.random kept out
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
 npx vitest run test/shamir.test.ts test/key-split-cli.test.ts           # the root keys' shares
 ```

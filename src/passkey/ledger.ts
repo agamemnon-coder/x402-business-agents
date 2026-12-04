@@ -2,10 +2,11 @@
 // code, the phone creates a passkey against the window's challenge, and the runner pins the verified public key
 // here. Only the code's hash is stored, and one passkey is active at a time.
 
-import { createHash, createPublicKey, randomBytes, randomInt, type webcrypto } from "node:crypto";
+import { createHash, createPublicKey, randomInt, type webcrypto } from "node:crypto";
 type JsonWebKey = webcrypto.JsonWebKey;
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { checkpointRefusal } from "../audit/checkpointer.js";
+import { secureRandomB64u, secureRandomHex } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -99,9 +100,9 @@ export function openEnrolment(db: DB, args: { rpId: string; origin: string; repl
     db.prepare("UPDATE passkey_enrolments SET status = 'CLOSED' WHERE status = 'OPEN'").run();
     const code = newCode();
     const window: EnrolmentWindow = {
-      window_id: `E-${randomBytes(4).toString("hex")}`,
-      challenge: randomBytes(32).toString("base64url"),
-      user_id: randomBytes(16).toString("base64url"),
+      window_id: `E-${secureRandomHex(4)}`,
+      challenge: secureRandomB64u(32),
+      user_id: secureRandomB64u(16),
       code_sha256: codeSha256(code)!,
       rp_id: args.rpId,
       origin: args.origin,

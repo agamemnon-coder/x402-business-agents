@@ -19,6 +19,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { jcs } from "@metalntwx/metal-pay/mandates";
 import type { InvoicePaymentTerms } from "../src/agents/euroBill.js";
+import { secureRandomBytes } from "../src/crypto/random.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { ENROLMENT_TTL_MS, openEnrolment, passkeyById, recordPasskey } from "../src/passkey/ledger.js";
@@ -60,9 +61,15 @@ function rawKey() {
 }
 type RawKey = ReturnType<typeof rawKey>;
 
-/** Stands in for the CSPRNG: every byte asked of crypto.getRandomValues is `byte`. */
-const csprngGives = (byte: number) => vi.spyOn(globalThis.crypto, "getRandomValues")
-  .mockImplementation(((a: ArrayBufferView) => { new Uint8Array(a.buffer, a.byteOffset, a.byteLength).fill(byte); return a; }) as typeof crypto.getRandomValues);
+/**
+ * Stands in for the CSPRNG: every byte asked of crypto.getRandomValues is `byte`. The secure source's one self-test
+ * (src/crypto/random.ts) runs first, on the real CSPRNG: under this stub it would refuse to issue anything, as it should.
+ */
+const csprngGives = (byte: number) => {
+  secureRandomBytes(1);
+  return vi.spyOn(globalThis.crypto, "getRandomValues")
+    .mockImplementation(((a: ArrayBufferView) => { new Uint8Array(a.buffer, a.byteOffset, a.byteLength).fill(byte); return a; }) as typeof crypto.getRandomValues);
+};
 
 // ── The runner's side ──
 

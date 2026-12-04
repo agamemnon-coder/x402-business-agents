@@ -14,9 +14,10 @@
 // owner sets it (agentApiIdentityMode). optional checks a proof when there is one and audits a request without one
 // (principal.identity_absent); required refuses it; an unknown value counts as required.
 
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { audit } from "../audit/log.js";
+import { secureRandomB64u } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { identityHook } from "./identityHook.js";
 
@@ -112,7 +113,7 @@ export function currentIdentityKey(db: DB, principalId: string): { key_id: strin
 export function signAgentRequest(privatePem: string, r: { agent: string; keyId?: string; method: string; target: string; body: unknown; now?: Date; nonce?: string }): IdentityProof {
   const env: IdentityEnvelope = {
     v: 1, agent: r.agent, key_id: r.keyId ?? identityKeyId(privatePem), method: r.method, target: r.target, body_sha256: bodyHash(r.body),
-    ts: (r.now ?? new Date()).toISOString(), nonce: r.nonce ?? randomBytes(18).toString("base64url"),
+    ts: (r.now ?? new Date()).toISOString(), nonce: r.nonce ?? secureRandomB64u(18),
   };
   return { ...env, sig: sign(null, Buffer.from(jcs(env as unknown as Json), "utf8"), createPrivateKey(privatePem)).toString("base64url") };
 }

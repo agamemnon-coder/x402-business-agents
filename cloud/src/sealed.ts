@@ -16,6 +16,7 @@
 // job (./sealedFields.ts resealAll) seals every value under the current key again; once it reports none left under the
 // previous key, OAUTH_TOKEN_KEY_PREVIOUS is deleted (docs/security/key-management.md, docs/runbook.md).
 
+import { secureRandomBytes } from "../../src/crypto/random.js";
 import { fromB64, toB64u } from "./crypto.js";
 
 const enc = new TextEncoder();
@@ -67,7 +68,7 @@ export const aadOf = (tenantId: string, provider: string, field: string) => `pur
 
 /** v1, kept for what was sealed before 30 Nov and for tests of it: the raw key, no key id. */
 export async function seal(key: CryptoKey, plain: string, aad: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, key, enc.encode(plain)));
   return `${V1}.${toB64u(iv)}.${toB64u(ct)}`;
 }
@@ -86,7 +87,7 @@ export async function unseal(key: CryptoKey, sealed: string, aad: string): Promi
 
 /** Seals under the keyring's current secret, its subkey for `purpose`, with its key id: v2.<kid>.<iv>.<ct>. */
 export async function sealWith(ring: SealKeyring, purpose: SealPurpose, plain: string, aad: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, ring.current.sub[purpose], enc.encode(plain)));
   return `${V2}.${ring.current.id}.${toB64u(iv)}.${toB64u(ct)}`;
 }
