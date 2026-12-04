@@ -18,6 +18,8 @@
 // with the pinned library). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
 // field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
 
+import type { AiProvenanceBundle } from "../provenance/aiRecords.js";
+
 /** The bundle's format name. */
 export const PROOF_FORMAT = "purser.proof-bundle/v1";
 
@@ -134,6 +136,12 @@ export interface ProofBundle {
    * (src/proof/bundleNode.ts), not by the /verify page (its ML-DSA legs need the pinned library).
    */
   ap2?: Record<string, unknown>;
+  /**
+   * Since 4 Dec (docs/security/ai-provenance.md): the AI provenance of the invoice this payment pays, its records signed by
+   * each agent's hybrid key, the keys, and the AI steps the ledger shows. Checked by npm run verify-ai-provenance; covered
+   * by Purser's countersignature like the rest of the file. Context beside the signed terms, never part of them.
+   */
+  ai_provenance?: AiProvenanceBundle;
   /** Since 4 Dec: the engine's countersignature over the whole file, Ed25519 + ML-DSA-65 (src/proof/bundleSignature.ts). */
   purser_signature?: ProofSignature;
 }

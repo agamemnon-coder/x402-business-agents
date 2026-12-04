@@ -64,6 +64,8 @@ export const AGENT_CONTEXT = {
   // type (its vct) is inside what both legs sign, so an intent is never valid as a payment mandate, nor the reverse.
   attestation: "purser.agent-attestation/v1",
   mandate: "purser.ap2-mandate/v1",
+  /** A record of what an AI agent ran to produce an output that influences a payment (src/provenance/ai.ts, 4 Dec). */
+  provenance: "purser.ai-provenance/v1",
 } as const;
 export type AgentContext = keyof typeof AGENT_CONTEXT;
 

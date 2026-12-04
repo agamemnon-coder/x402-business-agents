@@ -10,6 +10,8 @@ import "../policy/taskMandates.js";
 import "../policy/agentIdentity.js";
 // AP2 mandate chains (src/ap2/ledger.ts): the execution guard's check and the filing hook register themselves.
 import "../ap2/ledger.js";
+// AI provenance (docs/security/ai-provenance.md): the recorder registers itself on src/provenance/aiHook.ts.
+import "../provenance/ai.js";
 
 // The schema and its migrations live in ./migrate.ts, which imports nothing from Node: a Durable Object runs the same
 // steps over its own SQLite (src/db/doSql.ts).

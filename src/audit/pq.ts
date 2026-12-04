@@ -79,6 +79,8 @@ export const PQ_CONTEXT = {
   keyLogHead: "purser.keylog.head/v1",
   /** A deploy's code manifest (4 Dec; src/codeTransparency/, docs/security/code-transparency.md). */
   codeManifest: "purser.code-manifest/v1",
+  /** The measured engine's image manifest (4 Dec; src/attest/engineManifest.ts, docs/security/confidential-engine.md). */
+  engineImage: "purser.engine-image-manifest/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

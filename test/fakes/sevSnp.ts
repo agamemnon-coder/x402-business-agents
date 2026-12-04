@@ -51,6 +51,9 @@ function time(d: Date): Uint8Array {
   return d.getUTCFullYear() < 2050 ? tlv(0x17, Buffer.from(`${s.slice(2)}Z`)) : tlv(0x18, Buffer.from(`${s}Z`));
 }
 
+/** The DER writer, for the other generated worlds (test/fakes/tdx.ts). */
+export const der = { len, tlv, seq, set, ctx, nul, int, oid, ia5, utf8, octets, bits, time };
+
 const SHA384 = seq(oid("2.16.840.1.101.3.4.2.2"), nul());
 const PSS = seq(oid("1.2.840.113549.1.1.10"), seq(ctx(0, SHA384), ctx(1, seq(oid("1.2.840.113549.1.1.8"), SHA384)), ctx(2, int(48))));
 const name = (cn: string) => seq(set(seq(oid("2.5.4.11"), utf8("Engineering"))), set(seq(oid("2.5.4.10"), utf8("Test Micro Devices"))), set(seq(oid("2.5.4.3"), utf8(cn))));

@@ -35,7 +35,11 @@ export type AttestErrorCode =
   | "untrusted_root" | "bad_chain" | "certificate_not_valid_now" | "endorsement_mismatch" | "chip_mismatch" | "tcb_mismatch"
   | "bad_report_signature" | "debug_enabled" | "migration_agent" | "vmpl_mismatch" | "measurement_mismatch" | "tcb_too_old"
   | "guest_svn_too_old" | "abi_too_old" | "host_data_mismatch" | "smt_enabled" | "report_data_mismatch" | "bad_policy"
-  | "untrusted_key" | "bad_cosignature";
+  | "untrusted_key" | "bad_cosignature"
+  // Intel TDX (src/attest/tdx.ts, 4 Dec).
+  | "bad_quote" | "bad_quote_signature" | "bad_qe_report_signature" | "qe_binding_mismatch" | "pck_revoked" | "collateral_missing"
+  | "bad_collateral" | "collateral_expired" | "qe_identity_mismatch" | "tcb_unsupported" | "tcb_revoked" | "tcb_out_of_date"
+  | "tcb_status_not_accepted" | "tdx_module_mismatch" | "td_attributes_mismatch" | "td_config_mismatch";
 
 export class AttestError extends Error {
   constructor(readonly code: AttestErrorCode, message: string) { super(message); this.name = "AttestError"; }
