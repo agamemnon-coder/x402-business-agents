@@ -210,3 +210,13 @@ export function bankKeyRefusal(db: DB, proposalId: string, termsSha256: string, 
   audit(db, "system", "bank_key.release_used", proposalId, { terms_sha256: termsSha256, nonce_sha256: usable.nonce_sha256 }, now);
   return null;
 }
+
+/**
+ * A restart's resume of a payout under the quorum (src/policy/saga.ts resumeInterrupted) is refused: it would run on
+ * whatever key the host holds, and the notaries release one key per payout. The payout's row stays SUBMITTING and the
+ * reconciliation looks it up by its request id and adopts it, reading only (src/payouts/reconcileOpen.ts). Null: may resume.
+ */
+export function bankKeyResumeRefusal(db: DB, proposalId: string): string | null {
+  if (!bankKeyApplies(db, proposalId)) return null;
+  return `${BANK_KEY_REFUSED}: a payout under the bank-key quorum is not resumed after a restart (the notaries release one key per payout, and this host holds none); the reconciliation looks it up by request id and adopts it, reading only`;
+}

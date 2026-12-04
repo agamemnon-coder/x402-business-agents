@@ -16,6 +16,7 @@ import { execute, type BankKeyDeps } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { executePauseChange, type PauseChain } from "../src/policy/pause.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
 import { useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import { frozen, loosens, paused, PAYMENT_CONTROL_RULES } from "../src/policy/rules.js";
@@ -303,6 +304,20 @@ describe("refusals: wait, never fall back; zeroise; no plaintext", () => {
     // A second run is a new execution: it needs a new release, which the notaries refuse (one per payout): no resend.
     await w.run().catch(() => undefined);
     expect(w.rail.transfers).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("a restart never resumes a payout on the host's own key", () => {
+  it("an Airwallex payout left EXECUTING by a crash is not resumed under the quorum: nothing is sent, the reconciliation adopts it", async () => {
+    const w = await world();
+    // The crash: the payout had begun (EXECUTING) when the process died. The host still holds a key and its own rail.
+    w.db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(w.proposalId);
+    process.env.AIRWALLEX_CLIENT_ID = TEST_CLIENT_ID;
+    process.env.AIRWALLEX_API_KEY = TEST_API_KEY;
+    const out = await resumeInterrupted(w.db, async (d, id) => { await executeInvoicePayment(d, w.rail, w.rail, id); });
+    expect(out.find((o) => o.id === w.proposalId)?.outcome).toContain("is not resumed after a restart");
+    expect(w.rail.transfers).toEqual([]);
+    expect(w.calls.filter((c) => c.path === "/v1/bank-key/release")).toEqual([]);
   }, 60_000);
 });
 

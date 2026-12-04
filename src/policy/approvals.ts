@@ -40,7 +40,7 @@ import { learnedRefusal } from "../learning/guard.js";
 import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
-import { BANK_KEY_REFUSED, bankKeyRefusal } from "../bankkey/vault.js";
+import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { mandateChainGate } from "../ap2/gate.js";
@@ -658,6 +658,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         const chain = mandateChainGate(db, proposalId, String(terms.kind), now);
         if (chain) throw new Error(`${proposalId}: ${chain}`);
       }
+      // A resume never runs a payout under the bank-key quorum on this host's own key (src/bankkey/vault.ts).
+      const unkeyed = resume ? bankKeyResumeRefusal(db, proposalId) : null;
+      if (unkeyed) throw new Error(`${proposalId}: ${unkeyed}`);
       preconditions(terms);
       if (resume) return { terms };
       transition(db, proposalId, p.status, "EXECUTING");

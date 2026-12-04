@@ -7,7 +7,7 @@ check before it. Test money only: the Airwallex sandbox and the Alta testnet.
 
 **Status, 4 December 2026: built and tested with in-process notaries and a stand-in bank, not live.** No notary is
 deployed with its keys pinned and no ceremony has sealed a real sandbox key. Everything below that says "does" is what
-the code and its tests do (`test/bank-key-quorum.test.ts`, 20 tests); nothing here claims a live run.
+the code and its tests do (`test/bank-key-quorum.test.ts`, 21 tests); nothing here claims a live run.
 
 ## What the banks' APIs let us do
 
@@ -82,7 +82,8 @@ per payout (execute(), src/executors/index.ts)
   against the notary's keys pinned in the notary policy; that the share opens and is that notary's share of this set.
 - **The execution guard** (`src/policy/approvals.ts beginExecution` calls `bankKeyRefusal`): with the quorum on, an
   Airwallex payout begins only on a release for exactly its terms hash, at most five minutes old, used once. A path that
-  skips `execute()` (a CLI, a resume) cannot begin a payout without one. A batch of payouts is refused while it is on
+  skips `execute()` (a CLI) cannot begin a payout without one, and a restart's resume of a payout under the quorum is
+  refused (`bankKeyResumeRefusal`): it would run on the host's own key; the reconciliation adopts it by request id. A batch of payouts is refused while it is on
   (pay its lines). Other rails hold other credentials and are not changed by the setting: a bank file holds none,
   Alta's are on-chain keys, the agents' cards use the issuing key.
 - **Login and wipe**: the rebuilt key is a `HeldBankKey`, used once for `POST /authentication/login`, then zeroed; the
