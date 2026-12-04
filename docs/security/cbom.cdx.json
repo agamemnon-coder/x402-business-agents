@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:eac2edb0-7127-5c00-99a4-d802c98ca8ba",
+  "serialNumber": "urn:uuid:d93656a4-2556-5e76-a528-58d851b30438",
   "version": 1,
   "metadata": {
     "component": {
@@ -216,6 +216,9 @@
           },
           {
             "location": "src/notary/guard.ts"
+          },
+          {
+            "location": "src/notary/policyChain.ts"
           },
           {
             "location": "src/openBanking/pis.ts"
@@ -1423,6 +1426,9 @@
           },
           {
             "location": "src/notary/enrolment.ts"
+          },
+          {
+            "location": "src/notary/policyChain.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"

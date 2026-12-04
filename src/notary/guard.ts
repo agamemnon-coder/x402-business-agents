@@ -9,17 +9,20 @@
 //
 // (the defaults; the tiers, k and the pinned notaries are the company's own). Each notary is pinned by its own hybrid
 // key and counts once, however many co-signatures it gave. The policy is the company's enrolment with the notaries
-// (src/notary/enrolment.ts): signed by the CFO's passkey, recorded by every online notary, whose signed receipts
-// Purser keeps beside it and re-verifies at every payment; and each notary names the hash of the policy it holds in
-// every co-signature, so a co-signature counts only under the policy every online notary recorded. A policy written
-// into Purser's database alone (lowered k, other keys) has no receipts and none of the notaries' co-signatures name it.
+// (src/notary/enrolment.ts), kept as a chain of versions that the guard verifies in full at every payment from a
+// genesis pin held OUTSIDE the database (src/notary/policyChain.ts; money-path review, 4 Dec, finding 1): each later
+// version approved by the CFO passkeys and recorded by the online notaries the version before it pinned. Each notary
+// names the hash of the policy it holds in every co-signature, so a co-signature counts only under the version in force.
+// A policy written into Purser's database alone (lowered k, its own notary keys and receipts, even a hash-chained audit
+// row) does not chain to the pin, and refuses every payment out.
 //
 // The hook in the execution guard is one call: notaryRefusal, beside approvalSignatureRefusal, in beginExecution (inside
 // the write lock) and hashFirst (before any outside call), and for a replacement payout. It is synchronous: it reads
 // co-signatures stored before (askNotaries, src/notary/client.ts, asks from execute() before the executor runs) and
 // verifies them here and now. Fail closed: too few distinct pinned notaries co-signing exactly these terms, this
 // request id, under this policy, with both halves valid, and the payment is refused as unsigned: no money moves.
-// Off unless the company adopted a notary policy (adoptNotaryPolicy); below the first tier nothing changes.
+// Off unless a notary policy is in the database or a genesis pin is set (adoptNotaryPolicy); below the first tier nothing
+// changes.
 //
 //   kinds the notaries co-sign (a transfer to one payee under one request id): invoice_payment, supplier_payment;
 //   kinds that move no money out (exempt): a policy change, a payee change or addition, an agent onboarding, a mandate
@@ -28,120 +31,84 @@
 //     above it, or with no amount the guard can read, refused while a notary policy is in force.
 
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
-import { pinnedProblem, verifyCosignature, verifyReceipt, type Cosignature, type PolicyReceipt } from "./cosignature.js";
+import { verifyCosignature, type Cosignature, type PolicyReceipt } from "./cosignature.js";
+import { cents, genesisPins, readPolicyDoc, verifyChain, type NotaryPolicyDoc, type PolicyLink, type QuorumTier } from "./policyChain.js";
+
+export { readPolicyDoc, type NotaryPolicyDoc, type QuorumTier };
 
 export const NOTARIZED_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
 export const NO_MONEY_OUT_KINDS: ReadonlySet<string> = new Set(["policy_change", "payee_change", "payee_add", "agent_onboard", "mandate_replace", "mcp_firewall_call", "notary_enrolment", "fx_conversion"]);
 
 export const NOTARY_TABLES = `
-CREATE TABLE IF NOT EXISTS notary_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  company TEXT NOT NULL, policy_terms TEXT NOT NULL, policy_sha256 TEXT NOT NULL, receipts_json TEXT NOT NULL,
-  urls_json TEXT NOT NULL, set_at TEXT NOT NULL, set_by TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS notary_policy_links (
+  version INTEGER PRIMARY KEY, policy_terms TEXT NOT NULL, policy_sha256 TEXT NOT NULL,
+  assertions_json TEXT NOT NULL, receipts_json TEXT NOT NULL, adopted_at TEXT NOT NULL, adopted_by TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notary_urls (name TEXT PRIMARY KEY, url TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notary_cosignatures (
   cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
   key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
 );`;
 
 const MONEY = /^(0|[1-9]\d{0,14})\.\d{2}$/;
-const cents = (s: string): bigint => { const [w, f] = s.split(".") as [string, string]; return BigInt(w) * 100n + BigInt(f); };
 /** A clock difference a notary's time may be ahead of Purser's by. */
 const SKEW_MS = 5 * 60_000;
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
-const policyDoc = z.object({
-  kind: z.literal("notary_enrolment"),
-  company: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),
-  version: z.string().regex(/^[1-9]\d{0,8}$/),
-  policy: z.object({ currency: z.string().regex(/^[A-Z]{3}$/) }).passthrough(),
-  quorum: z.object({
-    notaries: z.array(z.object({ name: z.string().regex(NAME), key_id: z.string(), ed25519: z.string(), ml_dsa_65: z.string(), online: z.enum(["yes", "no"]) })).min(1).max(5),
-    tiers: z.array(z.object({ above: z.string().regex(MONEY), k: z.enum(["1", "2", "3", "4", "5"]), from: z.array(z.string().regex(NAME)).min(1).max(5) })).min(1).max(4),
-  }),
-}).passthrough();
-export type NotaryPolicyDoc = z.infer<typeof policyDoc>;
-export type QuorumTier = NotaryPolicyDoc["quorum"]["tiers"][number];
-
-/** The company's notary policy as Purser keeps it: the signed enrolment, its hash, the notaries' receipts, their URLs. */
+/**
+ * The company's notary policy as Purser keeps it: the last version of the chain, verified from the genesis pin held
+ * outside the database (src/notary/policyChain.ts), or why it does not stand (`problem`), and where each notary is.
+ */
 export interface NotarySetting {
   company: string; policyTerms: string; policySha256: string; doc: NotaryPolicyDoc; receipts: PolicyReceipt[]; urls: Record<string, string>;
-  /** The policy hash the audit log's last notary.policy_adopted names (null: none on record, as for a candidate). */
-  adopted?: string | null;
+  /** When the online notaries let the last version count. */
+  activeFrom: string;
+  /** Why the chain does not stand (no pin, a link that does not verify); null when it does. */
+  problem: string | null;
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const brokenDoc = (): NotaryPolicyDoc => ({ kind: "notary_enrolment", company: "?", version: "1", passkeys: [], policy: { currency: "XXX", min_people: "2" }, quorum: { notaries: [], tiers: [{ above: "0.00", k: "5", from: ["unreadable"] }] } });
 
-/** Reads a policy document; throws when it is not one. */
-export function readPolicyDoc(text: string): NotaryPolicyDoc {
-  const doc = policyDoc.parse(JSON.parse(text));
-  for (const n of doc.quorum.notaries) { const why = pinnedProblem(n); if (why) throw new Error(`${n.name}: ${why}`); }
-  return doc;
+function linksOf(db: DB): PolicyLink[] {
+  try {
+    return db.prepare("SELECT version, policy_terms, policy_sha256, assertions_json, receipts_json FROM notary_policy_links ORDER BY version").all() as PolicyLink[];
+  } catch {
+    return []; // the table was never made
+  }
 }
 
-/** The policy on record, or null when the company has none (the default: no row, or no table yet). Not yet verified. */
+function urlsOf(db: DB): Record<string, string> {
+  try {
+    return Object.fromEntries((db.prepare("SELECT name, url FROM notary_urls").all() as { name: string; url: string }[]).map((r) => [r.name, r.url]));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The policy in force, or null when the company has none: no version in the database AND no genesis pin outside it
+ * (the default: off). A version without a pin, a pin without a version, or a chain that does not verify is a policy
+ * that refuses (`problem`), never one that is off.
+ */
 export function notaryRequirement(db: DB): NotarySetting | null {
-  let r: { company: string; policy_terms: string; policy_sha256: string; receipts_json: string; urls_json: string } | undefined;
-  try {
-    r = db.prepare("SELECT company, policy_terms, policy_sha256, receipts_json, urls_json FROM notary_settings WHERE id = 1").get() as typeof r;
-  } catch {
-    r = undefined; // the table was never made
-  }
-  const adopted = adoptedOnRecord(db);
-  if (!r) {
-    // No policy row: off, unless the audit log says one was adopted (the row was deleted): then it refuses, never off.
-    return adopted === null ? null : { ...settingOf({ company: "?", policy_terms: "", policy_sha256: "", receipts_json: "[]", urls_json: "{}" }), adopted };
-  }
-  return { ...settingOf(r), adopted };
+  const links = linksOf(db);
+  const pins = genesisPins(db);
+  if (links.length === 0 && pins.length === 0) return null;
+  return settingOf(verifyChain(links, pins), urlsOf(db));
 }
 
-/**
- * The policy adopted last, by the hash-chained audit log (notary.policy_adopted), or null when none ever was. The audit
- * chain and its signed checkpoints are checked before every payment (src/audit/intact.ts, src/audit/checkpointer.ts), so
- * a policy row deleted or replaced in the database alone no longer matches it.
- */
-function adoptedOnRecord(db: DB): string | null {
-  try {
-    const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'notary.policy_adopted' ORDER BY seq DESC LIMIT 1").get() as { payload_json: string } | undefined;
-    if (!row) return null;
-    const sha = (JSON.parse(row.payload_json) as { policy_sha256?: unknown }).policy_sha256;
-    return typeof sha === "string" ? sha : "unreadable";
-  } catch {
-    return null;
-  }
+function settingOf(c: ReturnType<typeof verifyChain>, urls: Record<string, string>): NotarySetting {
+  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason };
+  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null };
 }
 
-function settingOf(r: { company: string; policy_terms: string; policy_sha256: string; receipts_json: string; urls_json: string }): NotarySetting {
-  let doc: NotaryPolicyDoc | null;
-  let receipts: PolicyReceipt[] = [];
-  let urls: Record<string, string> = {};
-  try { doc = readPolicyDoc(r.policy_terms); receipts = JSON.parse(r.receipts_json) as PolicyReceipt[]; urls = JSON.parse(r.urls_json) as Record<string, string>; } catch { doc = null; }
-  // A row that cannot be read is still a policy in force: it refuses (policyRefusal), it never switches the notaries off.
-  return { company: r.company, policyTerms: r.policy_terms, policySha256: r.policy_sha256, doc: doc ?? brokenDoc(r.company), receipts: Array.isArray(receipts) ? receipts : [], urls };
-}
-
-const brokenDoc = (company: string): NotaryPolicyDoc => ({ kind: "notary_enrolment", company, version: "1", policy: { currency: "XXX" }, quorum: { notaries: [], tiers: [{ above: "0.00", k: "5", from: ["unreadable"] }] } });
-
-/**
- * Why the policy on record does not stand, or null: its document hashes to its hash, names this company, and every
- * online notary it pins recorded exactly it (a receipt verifying with that notary's key), in force by `now`.
- */
+/** Why the policy in force does not stand at `now`, or null: its chain verifies from the genesis pin, and it counts by now. */
 export function policyRefusal(s: NotarySetting, now = new Date()): string | null {
-  if (s.policyTerms === "") return "the notary policy adopted on record is missing from the database";
-  if (sha256(s.policyTerms) !== s.policySha256) return "the notary policy on record does not hash to its hash";
-  if (s.adopted !== undefined && s.adopted !== null && s.adopted !== s.policySha256) return "the notary policy on record is not the one the audit log says was adopted last";
-  if (s.adopted === null) return "no adoption of the notary policy on record is in the audit log";
-  if (s.doc.company !== s.company || s.doc.quorum.notaries.length === 0) return "the notary policy on record cannot be read";
-  for (const n of s.doc.quorum.notaries.filter((x) => x.online === "yes")) {
-    const own = s.receipts.filter((r) => r && r.key_id === n.key_id);
-    const good = own.find((r) => verifyReceipt(r, n, { company: s.company, policy_sha256: s.policySha256 }).ok);
-    if (!good) return `${n.name} has not recorded the notary policy on record (no receipt of it verifies with ${n.name}'s pinned key)`;
-    if (Date.parse(good.active_from) > now.getTime()) return `the notary policy is in force at ${n.name} only from ${good.active_from}`;
-  }
+  if (s.problem) return s.problem;
+  if (Date.parse(s.activeFrom) > now.getTime()) return `the notary policy counts at the notaries only from ${s.activeFrom}`;
   return null;
 }
 
@@ -237,51 +204,45 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
 }
 
 /**
- * Adopts a notary policy: the signed enrolment (its exact canonical terms) and the notaries' receipts of it. It stands
- * only when every online notary it pins recorded it; a CHANGE also needs the receipts of every online notary of the
- * policy in force, with the keys pinned there (so neither a database writer nor a single notary can lower it), and a
- * higher version. `urls`: where Purser reaches each notary by name (not a trust anchor: a notary is its pinned key).
+ * Adopts a version of the notary policy: its exact canonical terms, the CFO's passkey assertions over them and the
+ * notaries' receipts. It is adopted only when the chain with it verifies from the genesis pin (src/notary/policyChain.ts):
+ * the first version must be the pinned one; a later one approved by the CFO's passkeys and recorded by the online
+ * notaries both of the version before it and its own; and it counts by `now`. `urls`: where Purser reaches each notary
+ * by name (not a trust anchor: a notary is its pinned key).
  */
-export function adoptNotaryPolicy(db: DB, a: { terms: string; receipts: PolicyReceipt[]; urls: Record<string, string> }, by: Actor, now = new Date()): void {
+export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknown[]; receipts: PolicyReceipt[]; urls: Record<string, string> }, by: Actor, now = new Date()): void {
   const doc = readPolicyDoc(a.terms);
   for (const [name, url] of Object.entries(a.urls)) {
     if (!doc.quorum.notaries.some((n) => n.name === name)) throw new Error(`a URL is given for ${name}, which the policy does not pin`);
     if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error(`${name}'s URL is https://host[:port], with no path`);
   }
-  const candidate: NotarySetting = { company: doc.company, policyTerms: a.terms, policySha256: sha256(a.terms), doc, receipts: a.receipts, urls: a.urls };
-  const why = policyRefusal(candidate, now);
-  if (why) throw new Error(`the notary policy is not adopted: ${why}`);
-  const current = notaryRequirement(db);
-  if (current && current.policySha256 !== candidate.policySha256) {
-    if (current.company !== doc.company) throw new Error("the notary policy is not adopted: it is another company's");
-    if (Number(doc.version) <= Number(current.doc.version)) throw new Error(`the notary policy is not adopted: version ${doc.version} is not above version ${current.doc.version} in force`);
-    for (const n of current.doc.quorum.notaries.filter((x) => x.online === "yes")) {
-      if (!a.receipts.some((r) => r && r.key_id === n.key_id && verifyReceipt(r, n, { company: doc.company, policy_sha256: candidate.policySha256 }).ok)) {
-        throw new Error(`the notary policy is not adopted: ${n.name} of the policy in force has not recorded the change (both online notaries must, with the CFO's signature they verify themselves)`);
-      }
-    }
-  }
+  const link: PolicyLink = { version: Number(doc.version), policy_terms: a.terms, policy_sha256: sha256(a.terms), assertions_json: JSON.stringify(a.assertions), receipts_json: JSON.stringify(a.receipts) };
+  const links = linksOf(db);
+  if (links.some((l) => l.version >= link.version)) throw new Error(`the notary policy is not adopted: version ${doc.version} is not above the versions on record`);
+  const chain = verifyChain([...links, link], genesisPins(db));
+  if (!chain.ok) throw new Error(`the notary policy is not adopted: ${chain.reason}`);
+  if (Date.parse(chain.activeFrom) > now.getTime()) throw new Error(`the notary policy is not adopted: it counts at the notaries only from ${chain.activeFrom}`);
   db.exec(NOTARY_TABLES);
-  db.prepare(`INSERT INTO notary_settings (id, company, policy_terms, policy_sha256, receipts_json, urls_json, set_at, set_by) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET company = excluded.company, policy_terms = excluded.policy_terms, policy_sha256 = excluded.policy_sha256,
-    receipts_json = excluded.receipts_json, urls_json = excluded.urls_json, set_at = excluded.set_at, set_by = excluded.set_by`)
-    .run(doc.company, a.terms, candidate.policySha256, JSON.stringify(a.receipts), JSON.stringify(a.urls), now.toISOString(), by);
-  audit(db, by, "notary.policy_adopted", doc.company, {
-    policy_sha256: candidate.policySha256, version: doc.version,
-    notaries: doc.quorum.notaries.map((n) => `${n.name} ${n.key_id}${n.online === "no" ? " (offline)" : ""}`),
-    tiers: doc.quorum.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} of ${t.from.join(", ")}`),
-  }, now);
+  db.transaction(() => {
+    db.prepare("INSERT INTO notary_policy_links (version, policy_terms, policy_sha256, assertions_json, receipts_json, adopted_at, adopted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(link.version, link.policy_terms, link.policy_sha256, link.assertions_json, link.receipts_json, now.toISOString(), by);
+    for (const [name, url] of Object.entries(a.urls)) db.prepare("INSERT INTO notary_urls (name, url) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url").run(name, url);
+    audit(db, by, "notary.policy_adopted", doc.company, {
+      policy_sha256: link.policy_sha256, version: doc.version,
+      notaries: doc.quorum.notaries.map((n) => `${n.name} ${n.key_id}${n.online === "no" ? " (offline)" : ""}`),
+      tiers: doc.quorum.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} of ${t.from.join(", ")}`),
+    }, now);
+  })();
 }
 
 /** Where Purser reaches a notary (a recovery ceremony brings N3 online; a moved notary keeps its key). Not a trust anchor. */
 export function setNotaryUrl(db: DB, name: string, url: string | null, by: Actor, now = new Date()): void {
   const s = notaryRequirement(db);
-  if (!s) throw new Error("no notary policy is in force");
+  if (!s || s.problem) throw new Error(`no notary policy stands: ${s?.problem ?? "none is in force"}`);
   if (!s.doc.quorum.notaries.some((n) => n.name === name)) throw new Error(`${name} is not pinned in the notary policy`);
   if (url !== null && !/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error("a notary's URL is https://host[:port], with no path");
-  const urls = { ...s.urls };
-  if (url === null) delete urls[name]; else urls[name] = url;
-  db.prepare("UPDATE notary_settings SET urls_json = ? WHERE id = 1").run(JSON.stringify(urls));
+  if (url === null) db.prepare("DELETE FROM notary_urls WHERE name = ?").run(name);
+  else db.prepare("INSERT INTO notary_urls (name, url) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url").run(name, url);
   audit(db, by, "notary.url_set", name, { url }, now);
 }
 

@@ -1,0 +1,171 @@
+// The approval notaries' guard at its edges (money-path review of 4 Dec, findings 2 to 4, and invariant 3):
+//   - nothing is asked of a notary for a proposal the execution guard would refuse anyway (tampered, unsigned, not
+//     runnable) nor for a restart's resume;
+//   - a policy document is read strictly: names and key material pinned once, key ids derived from their keys, tiers
+//     strictly rising, each tier's notaries pinned and no more than it names;
+//   - a kind that is neither exempt nor co-signed is refused above the first tier (or with no amount the guard can read)
+//     once a policy is in force, while a pause or the emergency stop (policy changes) stays possible, even when the
+//     policy does not stand;
+//   - a payout submitted before a notary policy was adopted is, on a restart's resume, looked up and adopted: never
+//     refused, never sent again.
+// The notaries run in-process through a counting fake transport: no network.
+import Database from "better-sqlite3";
+import { afterEach, describe, expect, it } from "vitest";
+import type { DB } from "../src/db/open.js";
+import { execute } from "../src/executors/index.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { termsHash, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
+import { adoptNotaryPolicy, notaryRefusal } from "../src/notary/guard.js";
+import { readPolicyDoc, useNotaryGenesis } from "../src/notary/policyChain.js";
+import { chaos, resumeInterrupted } from "../src/policy/saga.js";
+import { notaryWorld, routed, URLS } from "./support/notaryWorld.js";
+
+afterEach(() => { chaos.at = null; });
+
+type World = Awaited<ReturnType<typeof notaryWorld>>;
+type Quorum = { notaries: { name: string; key_id: string; [k: string]: string }[]; tiers: { above: string; k: string; from: string[] }[] };
+const hub = { fetch: () => { throw new Error("no network in tests"); }, log: () => {}, env: {} } as unknown as Parameters<typeof execute>[3];
+const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+
+/** A transport that counts every call and forwards it to the in-process notaries. */
+function counting(w: World): NotaryTransport & { calls: string[] } {
+  const calls: string[] = [];
+  const t = (async (url: string, body: string) => { calls.push(url); return routed(w.notaries)(url, body); }) as NotaryTransport & { calls: string[] };
+  t.calls = calls;
+  return t;
+}
+
+describe("nothing is asked of a notary for a proposal the guard would refuse (finding 2)", () => {
+  it("terms changed by one cent after the approval: no call, and the payment is refused", async () => {
+    const w = await notaryWorld();
+    const t = counting(w);
+    useNotaryTransport(w.db, t);
+    const row = JSON.parse((w.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(w.proposalId) as { terms_json: string }).terms_json) as Record<string, unknown>;
+    w.db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify({ ...row, amount: "240.01" }), w.proposalId);
+    expect(await askNotaries(w.db, w.proposalId)).toMatchObject({ outcome: "not_runnable" });
+    await expect(execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail })).rejects.toThrow("terms do not match the approved hash");
+    expect(t.calls).toEqual([]);
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("an approval row no signature stands behind: no call", async () => {
+    const w = await notaryWorld();
+    const t = counting(w);
+    useNotaryTransport(w.db, t);
+    w.db.prepare("DELETE FROM passkey_assertions WHERE proposal_id = ?").run(w.proposalId);
+    expect(await askNotaries(w.db, w.proposalId)).toMatchObject({ outcome: "not_runnable", detail: expect.stringContaining("no passkey signature is stored") as unknown as string });
+    await expect(execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail })).rejects.toThrow("execution_refused_unsigned");
+    expect(t.calls).toEqual([]);
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("a proposal that is not runnable (pending, rejected, expired, executed, executing): no call", async () => {
+    const w = await notaryWorld({ approve: false });
+    const t = counting(w);
+    useNotaryTransport(w.db, t);
+    for (const s of ["PENDING_APPROVAL", "REJECTED", "EXPIRED", "EXECUTED", "EXECUTING"]) {
+      w.db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(s, w.proposalId);
+      expect(await askNotaries(w.db, w.proposalId)).toMatchObject({ outcome: "not_runnable", detail: `${w.proposalId} is ${s}` });
+    }
+    expect(t.calls).toEqual([]);
+  }, 60_000);
+
+  it("the same approved proposal is asked for, once it is runnable and signed", async () => {
+    const w = await notaryWorld();
+    const t = counting(w);
+    expect(await askNotaries(w.db, w.proposalId, { transport: t })).toMatchObject({ outcome: "cosigned" });
+    expect(t.calls).toEqual([`${URLS.N1}/v1/notarize`]);
+  }, 60_000);
+});
+
+describe("a policy document is read strictly (finding 3)", () => {
+  /** The world's version 1 with `change` applied to its quorum, as text. */
+  async function variant(change: (q: Quorum) => void) {
+    const w = await notaryWorld({ adopt: false });
+    const doc = JSON.parse(w.bundle.terms) as { quorum: Quorum };
+    change(doc.quorum);
+    return { w, text: JSON.stringify(doc) };
+  }
+  const cases: [string, (q: Quorum) => void, string][] = [
+    ["a notary named twice", (q) => { q.notaries[1]!.name = q.notaries[0]!.name; }, "a notary is named twice"],
+    ["the same key material pinned twice under two names", (q) => { q.notaries[1] = { ...q.notaries[0]!, name: "N2" }; }, "the same notary key material is pinned twice"],
+    ["a key id that is not the one its keys give (a relabelled notary)", (q) => { q.notaries[0]!.key_id = q.notaries[1]!.key_id; q.notaries[1]!.key_id = "0123456789abcdef"; }, "key id is not the one its keys give"],
+    ["tiers that do not rise strictly", (q) => { q.tiers[1]!.above = q.tiers[0]!.above; }, "the tiers must rise strictly"],
+    ["a tier naming a notary that is not pinned", (q) => { q.tiers[0]!.from = ["N1", "N9"]; }, "a tier names a notary that is not pinned"],
+    ["a tier naming a notary twice", (q) => { q.tiers[0]!.from = ["N1", "N1"]; }, "a tier names a notary twice"],
+    ["k above the notaries a tier names", (q) => { q.tiers[0]!.k = "3"; }, "a tier asks for more notaries than it names"],
+  ];
+  for (const [what, change, words] of cases) {
+    it(`refuses ${what}`, async () => {
+      const { w, text } = await variant(change);
+      expect(() => readPolicyDoc(text)).toThrow(words);
+      // And no such version is ever adopted, whatever is pinned.
+      useNotaryGenesis(w.db, [termsHash(JSON.parse(text) as Terms)]);
+      expect(() => adoptNotaryPolicy(w.db, { terms: text, assertions: w.bundle.assertions, receipts: w.receipts, urls: {} }, "cli")).toThrow(words);
+    }, 60_000);
+  }
+});
+
+describe("kinds that are neither exempt nor co-signed, once a policy is in force (finding 4)", () => {
+  const KINDS = ["task_card", "owners_execute", "quarantine_release", "airi_purchase", "icc_purchase", "bank_file_payment", "dev_test", "token_financing", "payment_batch", "refund_batch"];
+  /** Files a proposal of `kind` with `extra` terms straight into the ledger (the guard reads only the stored terms). */
+  function file(db: DB, kind: string, extra: Record<string, string>): string {
+    const id = `P-${kind}`;
+    const terms = { schema: TERMS_SCHEMA, kind, proposal_id: id, expires_at: new Date(Date.now() + 600_000).toISOString(), ...extra } as Terms;
+    db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'cli', 'APPROVED', ?, ?)")
+      .run(id, kind, JSON.stringify(terms), termsHash(terms), terms.expires_at, new Date().toISOString());
+    return id;
+  }
+  it("each is refused above the first tier and with no amount the guard can read; at or below the first tier it runs as before", async () => {
+    const w = await notaryWorld();
+    for (const kind of KINDS) {
+      expect(notaryRefusal(w.db, file(w.db, kind, {})), kind).toContain(`no notary co-signs a ${kind}`);
+      w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
+      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "100.01", currency: "EUR" })), kind).toContain(`no notary co-signs a ${kind}`);
+      w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
+      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "5.00", currency: "USD" })), kind).toContain("another currency");
+      w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
+      expect(notaryRefusal(w.db, file(w.db, kind, { amount: "100.00", currency: "EUR" })), kind).toBeNull();
+      w.db.prepare("DELETE FROM proposals WHERE proposal_id = ?").run(`P-${kind}`);
+    }
+  }, 60_000);
+
+  it("a pause or the emergency stop (a policy change) stays possible, even when the notary policy does not stand", async () => {
+    const w = await notaryWorld();
+    const id = file(w.db, "policy_change", {});
+    expect(notaryRefusal(w.db, id)).toBeNull();
+    w.db.exec("DELETE FROM notary_policy_links"); // the policy gone: every payment out is refused...
+    expect(notaryRefusal(w.db, w.proposalId)).toContain("no payment out runs");
+    expect(notaryRefusal(w.db, id)).toBeNull(); // ...the stop is not
+  }, 60_000);
+});
+
+describe("a payout submitted before a notary policy was adopted, on a restart's resume (invariant 3)", () => {
+  it("is looked up by its request id and adopted: never refused, never sent again, no notary asked", async () => {
+    const w = await notaryWorld({ adopt: false });
+    // The process dies right after the bank made the transfer, before its answer was recorded.
+    let image: DB | null = null;
+    chaos.at = (at) => { if (at === "transfer:after-create") { image = new Database(w.db.serialize()) as unknown as DB; throw new Error("killed"); } };
+    await expect(executeInvoicePayment(w.db, w.rail, w.rail, w.proposalId)).rejects.toThrow("killed");
+    chaos.at = null;
+    expect(w.rail.transfers).toHaveLength(1);
+    const ledger = image! as DB;
+    ledger.pragma("foreign_keys = ON");
+    expect(status(ledger, w.proposalId)).toBe("EXECUTING");
+    // The notary policy is adopted after the payout went out (and before the restart).
+    useNotaryGenesis(ledger, [w.bundle.terms_sha256]);
+    adoptNotaryPolicy(ledger, { terms: w.bundle.terms, assertions: w.bundle.assertions, receipts: w.receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli");
+    expect(notaryRefusal(ledger, w.proposalId)).toContain("none did"); // a fresh run would be refused...
+    const t = counting(w);
+    useNotaryTransport(ledger, t);
+    const resumed = await resumeInterrupted(ledger, (d, id) => execute(d, id, undefined, hub, { rail: w.rail, sim: w.rail }));
+    // ...the resume is not: it adopts exactly the payout it sent.
+    // (The approved enrolment runs too: it moves no money.)
+    expect(resumed).toEqual([{ id: w.proposalId, outcome: "EXECUTED" }, { id: w.enrolProposalId, outcome: "EXECUTED" }]);
+    expect(w.rail.transfers).toHaveLength(1);
+    expect((ledger.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.adopted'").get() as { n: number }).n).toBe(1);
+    expect(t.calls).toEqual([]);
+  }, 60_000);
+});
+

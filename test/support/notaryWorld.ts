@@ -14,6 +14,7 @@ import { openDb, type DB } from "../../src/db/open.js";
 import type { NotaryTransport } from "../../src/notary/client.js";
 import { defaultQuorum, notaryEnrolmentBundle, proposeNotaryEnrolment, type NotaryPolicy, type Quorum } from "../../src/notary/enrolment.js";
 import { adoptNotaryPolicy } from "../../src/notary/guard.js";
+import { useNotaryGenesis } from "../../src/notary/policyChain.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../../src/passkey/ledger.js";
 import { processAssertion, processRegistration } from "../../src/passkey/process.js";
 import { challengeFor } from "../../src/passkey/webauthn.js";
@@ -118,7 +119,11 @@ export async function notaryWorld(o: { tiers?: [string, string]; policy?: Partia
     if (!r.ok) throw new Error(`a notary did not enrol the company: ${r.reason}`);
     receipts.push(r.receipt);
   }
-  if (o.adopt !== false) adoptNotaryPolicy(db, { terms: bundle.terms, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli");
+  if (o.adopt !== false) {
+    // The genesis pin, outside the ledger (the runner's PURSER_NOTARY_GENESIS; here set for this ledger alone).
+    useNotaryGenesis(db, [bundle.terms_sha256]);
+    adoptNotaryPolicy(db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli");
+  }
   if (o.approve !== false) await approveWith(db, cfo, proposalId);
   return { db, rail, cfo, proposalId, terms, notaries, enrolProposalId: enrol.proposal_id, bundle, receipts };
 }

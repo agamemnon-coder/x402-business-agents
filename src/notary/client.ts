@@ -12,6 +12,8 @@ import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
+import { signedHashRefusal } from "../policy/hashFirst.js";
+import { approvalSignatureRefusal } from "../policy/signedApproval.js";
 import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
 import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, policyRefusal, tierOf } from "./guard.js";
 
@@ -42,23 +44,34 @@ const answerSchema = z.union([
   z.object({ ok: z.literal(false), code: z.string().max(60), reason: z.string().max(400).optional() }),
 ]);
 
-export type AskOutcome = "not_needed" | "on_record" | "cosigned" | "short" | "policy_not_in_force";
+export type AskOutcome = "not_needed" | "not_runnable" | "on_record" | "cosigned" | "short" | "policy_not_in_force";
 
 /**
  * Asks the notaries for `proposalId` when its tier needs them and too few verifying co-signatures are stored. `short`:
  * not enough notaries co-signed; `detail` says what each answered.
+ *
+ * Nothing leaves Purser for a proposal the execution guard would refuse anyway (money-path review, 4 Dec, finding 2):
+ * only an APPROVED proposal, or a FAILED run of one, whose stored terms still hash to the approved hash and whose
+ * approval stands on verifying signatures (hashFirst's own checks). Never for an EXECUTING one: a restart's resume was
+ * checked when it began, and adopts what it sent (`not_runnable`).
  */
 export async function askNotaries(db: DB, proposalId: string, o: { transport?: NotaryTransport; now?: () => Date } = {}): Promise<{ outcome: AskOutcome; detail?: string }> {
   const now = o.now ?? (() => new Date());
   const s = notaryRequirement(db);
   if (!s) return { outcome: "not_needed" };
-  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
+  const p = db.prepare("SELECT terms_json, status FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string; status: string } | undefined;
   if (!p) return { outcome: "not_needed" };
-  const terms = JSON.parse(p.terms_json) as Terms & { transfer_request_id?: unknown; amount?: unknown; currency?: unknown };
+  if (p.status !== "APPROVED" && p.status !== "FAILED") return { outcome: "not_runnable", detail: `${proposalId} is ${p.status}` };
+  const tampered = signedHashRefusal(db, proposalId);
+  if (tampered) return { outcome: "not_runnable", detail: tampered };
+  let terms: Terms & { transfer_request_id?: unknown; amount?: unknown; currency?: unknown };
+  try { terms = JSON.parse(p.terms_json) as typeof terms; } catch { return { outcome: "not_runnable", detail: "the stored terms cannot be read" }; }
   // A kind the notaries do not co-sign is refused by the guard; nothing to ask.
   if (!notaryNeed(s, terms) || !NOTARIZED_KINDS.has(String(terms.kind)) || typeof terms.transfer_request_id !== "string") return { outcome: "not_needed" };
   const policy = policyRefusal(s, now());
   if (policy) return { outcome: "policy_not_in_force", detail: policy };
+  const unsigned = approvalSignatureRefusal(db, proposalId);
+  if (unsigned) return { outcome: "not_runnable", detail: unsigned };
   await loadNotaryPq();
   if (notaryRefusal(db, proposalId, now()) === null) return { outcome: "on_record" };
   const sha = termsHash(terms);
