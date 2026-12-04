@@ -16,7 +16,7 @@ import { agentId, executeAgentOnboard } from "../src/platform/externalAgents.js"
 import { principal, revokePrincipal, rotatePrincipalKey } from "../src/policy/principals.js";
 import {
   agentApiIdentityMode,
-  currentIdentityKey, heldIdentityKey, IDENTITY_HEADER, identityMode, proofFromHeader, proofHeader, signAgentRequest, verifyAgentIdentity, type IdentityMode,
+  currentIdentityKey, heldIdentityKey, IDENTITY_HEADER, identityMode, identityTenant, newHybridKeyText, proofFromHeader, proofHeader, signAgentRequest, verifyAgentIdentity, type IdentityMode,
 } from "../src/policy/agentIdentity.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 
@@ -43,11 +43,12 @@ async function setup(mode: IdentityMode) {
 }
 
 describe("the agents' signing keys", () => {
-  it("gives each agent principal an Ed25519 key pair at creation and at rotation; the ledger keeps only the public key", () => {
+  it("gives each agent principal a hybrid key (Ed25519 + ML-DSA-65) at creation and at rotation; the ledger keeps only the public keys", () => {
     const db = openDb(":memory:");
     principal(db, "sourcing");
     const first = currentIdentityKey(db, "sourcing")!;
-    expect(first.key_id).toMatch(/^aik_[0-9a-f]{16}$/);
+    expect(first.key_id).toMatch(/^aik2_[0-9a-f]{32}$/);
+    expect(first.suite).toBe("purser.agent-id/ed25519+ml-dsa-65/v1");
     // The private half is held by the process that made it (the in-process agent), never in the ledger.
     const held = heldIdentityKey("sourcing")!;
     expect(held.key_id).toBe(first.key_id);
@@ -125,8 +126,12 @@ describe("signed agent requests over the agent API, required mode", () => {
 
   it("refuses a signature made with another key", async () => {
     const s = await setup("required");
-    const other = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    // Another hybrid key of the same company and agent, signing under this agent's key id.
+    const other = newHybridKeyText({ tenant: identityTenant(s.db), agent: s.id });
     await refusedWith(s, await s.call("request_company_card", ARGS, s.sign("request_company_card", ARGS, { pem: other })), "identity_bad_signature");
+    // An Ed25519-only key from an agent that has a hybrid one: a downgrade.
+    const classical = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    await refusedWith(s, await s.call("request_company_card", ARGS, signAgentRequest(classical, { agent: s.id, method: "tools/call", target: "request_company_card", body: ARGS })), "identity_downgrade");
   });
 
   it("refuses an altered body, and a signature for another tool", async () => {
