@@ -193,6 +193,24 @@ none accepted), an undisclosed field claimed as disclosed, and another notary's 
 other refusals on synthetic transcripts (the credential disclosed, a second request, a field quoted out of context, a
 duplicated key, a nested object, a wrong status code, a short body).
 
+### Licensing of the WebAssembly verifier
+
+The `.wasm` links 91 crates besides Purser's own. Every one, with its version, source, declared licence and the
+licence it is taken under, is in [mpctls/wasm/THIRD-PARTY.txt](../../mpctls/wasm/THIRD-PARTY.txt), generated from
+`mpctls/Cargo.lock` by `npm run mpc-tls:third-party` (cargo tree for the verifier on the wasm target, proc-macros left
+out; cross-checked against `cargo-license` 0.7: the same 91 crates and licences, which also lists 18 compile-time
+crates). REUSE.toml gives the file `MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND CC0-1.0 AND
+CDLA-Permissive-2.0 AND Unicode-3.0`, each text under `LICENSES/`; `reuse lint` passes, and
+`test/mpc-tls-licensing.test.ts` holds the notice, the annotation and the texts to each other.
+
+GitHub's dependency review will see `mpctls/Cargo.lock` (320 crates, the demo's native tree included) and, with
+`allow-licenses` as it stands, has two concerns: **CDLA-Permissive-2.0** (`webpki-roots` and `webpki-root-certs` 1.0.7,
+Mozilla's root certificates, linked into the `.wasm` through TLSNotary's core crate) and **Zlib** (`foldhash` 0.1.5 and
+0.2.0, native only). 27 crates from TLSNotary's git repositories (`mpz-*`, `tlsn-attestation`, `tlsn-deap`,
+`tlsn-formats`, `futures-plex`, `clmul`, `matrix-transpose`) declare no licence in their manifests; their repositories
+state MIT OR Apache-2.0. Admitting the first two is an owner's change to `.github/workflows/dependency-review.yml`
+(both are permissive); this branch does not edit workflows.
+
 ## Off by default, behind the switch
 
 Two locks, both must open, as for the FHE prototype ([fhe.md](fhe.md)):

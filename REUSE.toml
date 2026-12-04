@@ -58,3 +58,17 @@ path = "stark/wasm/purser_stark_verify.wasm"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Max Geurtsen", "Facebook, Inc. and its affiliates (Winterfell)", "The Rust Project Developers", "Erick Tryzelaar and David Tolnay (serde, serde_json)", "The RustCrypto Project Developers (sha2)"]
 SPDX-License-Identifier = "MIT"
+
+# The MPC-TLS presentation verifier compiled to WebAssembly (npm run mpc-tls:wasm, docs/security/mpc-tls.md): Purser's
+# code linked with TLSNotary v0.1.0-beta.1 and 90 other crates. Every crate, its version and its licence, and the
+# alternative taken where a crate offers a choice, are in mpctls/wasm/THIRD-PARTY.txt (npm run mpc-tls:third-party,
+# from mpctls/Cargo.lock): Apache-2.0 only (bcs; ring with ISC; blake3 and constant_time_eq taken under it), ISC
+# (rustls-webpki, untrusted, ring), BSD-2-Clause (arrayref), BSD-3-Clause (subtle), CC0-1.0 (tiny-keccak) and
+# CDLA-Permissive-2.0 (webpki-roots and webpki-root-certs: Mozilla's root certificates as data), Unicode-3.0 (the
+# Unicode data tables in unicode-ident, beside MIT, through wasm-bindgen-shared), the rest MIT.
+# test/mpc-tls-licensing.test.ts holds this expression to the notice's.
+[[annotations]]
+path = "mpctls/wasm/purser_mpctls_verify.wasm"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The TLSNotary Developers (tlsn, mpz, tlsn-utils)", "Brian Smith (ring, rustls-webpki, untrusted)", "The BoringSSL Authors (ring)", "The Rust Project Developers", "Mozilla and the webpki-roots contributors (webpki-roots, webpki-root-certs)", "The respective authors of the crates listed in mpctls/wasm/THIRD-PARTY.txt"]
+SPDX-License-Identifier = "MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND CC0-1.0 AND CDLA-Permissive-2.0 AND Unicode-3.0"
