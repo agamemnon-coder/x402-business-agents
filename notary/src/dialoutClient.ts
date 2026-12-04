@@ -9,6 +9,9 @@ import type { NotaryKeys } from "./keys.js";
 import { frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./dialout.js";
 import { certDer, certPem, certSha256 } from "./selfCert.js";
 
+/** id-ml-dsa-65 (2.16.840.1.101.3.4.3.18) as DER, the AlgorithmIdentifier's OID of an ML-DSA-65 certificate. */
+const ML_DSA_65_ALG_OID = Buffer.from("0609608648016503040312", "hex");
+
 export interface LinkStatus { state: "connecting" | "authenticated" | "down"; since: string; hub_key_id: string; last_error?: string; served: number }
 
 export interface LinkClientOptions {
@@ -34,9 +37,17 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
   const { minMs, maxMs } = o.backoff ?? { minMs: 1_000, maxMs: 60_000 };
   const pingMs = o.pingMs ?? 25_000, idleMs = o.idleMs ?? 75_000, handshakeMs = o.handshakeMs ?? 15_000;
   const hubKeyId = o.hub.keySha256.slice(0, 16);
-  const pinnedDer = certDer(o.hub.cert);
+  // HUB_CERT is the hub's certificate, or (Purser's private CA, npm run pq-ca) the hub's certificate followed by the CA
+  // certificate that issued it: then the CA is the trust anchor and the hub's own certificate is still the pinned one.
+  const blocks = o.hub.cert.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [o.hub.cert];
+  const pinnedDer = certDer(blocks[0]!);
   if (pinnedDer.length < 64) throw new Error("the hub's pinned TLS certificate is not a certificate");
-  const pinnedPem = certPem(pinnedDer), pinnedSha = certSha256(pinnedDer);
+  const pinnedSha = certSha256(pinnedDer);
+  const anchors = blocks.map((b) => certPem(certDer(b)));
+  // A hub certificate from Purser's private CA is ML-DSA-65 (src/crypto/pqCa.ts, npm run pq-ca): then the hub's
+  // CertificateVerify must be an ML-DSA-65 signature too (OpenSSL 3.5 and later), so the TLS layer itself is
+  // post-quantum authenticated. An Ed25519 certificate (selfCert.ts) keeps the default list.
+  const pinnedMlDsa = pinnedDer.includes(ML_DSA_65_ALG_OID);
   let status: LinkStatus = { state: "connecting", since: now().toISOString(), hub_key_id: hubKeyId, served: 0 };
   const set = (s: Partial<LinkStatus>) => { status = { ...status, ...s }; o.onStatus?.(status); };
   let stopped = false;
@@ -54,7 +65,7 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
     // be exactly it (its SHA-256). The hub's address is an IP literal its certificate does not name, so the name check
     // is this comparison. A man in the middle with another certificate fails the TLS handshake, before any frame.
     const s = connect({
-      host: o.hub.host, port: o.hub.port, ...TLS_OPTIONS, rejectUnauthorized: true, ca: [pinnedPem],
+      host: o.hub.host, port: o.hub.port, ...TLS_OPTIONS, ...(pinnedMlDsa ? { sigalgs: "mldsa65" } : {}), rejectUnauthorized: true, ca: anchors,
       checkServerIdentity: (_host: string, cert: PeerCertificate) => (cert.raw && certSha256(cert.raw) === pinnedSha ? undefined : new Error("not the pinned hub certificate")),
     });
     socket = s;

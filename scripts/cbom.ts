@@ -395,8 +395,8 @@ export const ASSETS: Asset[] = [
   {
     name: "RSA-OAEP", ref: "crypto/algorithm/rsa-oaep", oid: "1.2.840.113549.1.1.7",
     algorithm: { primitive: "pke", algorithmFamily: "RSAES-OAEP", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
-    uses: has(/"RSA-OAEP(?:-256)?"/),
-    usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
+    uses: has(/"RSA-OAEP(?:-256)?"/, /\bRSA_PKCS1_OAEP_PADDING\b/),
+    usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it; and Purser OS's device attestation, which makes a TPM 2.0 credential for the device's RSA endorsement key in software (TPM2_MakeCredential, OAEP as the TCG's default EK template fixes it; src/attest/tpm2.ts)",
     quantum: "Broken by Shor's algorithm. The partner's format fixes it (the service opens no other key transport). Since 4 Dec 2026 every ICC call carries the JWE inside TLS 1.3 that offers X25519MLKEM768 alone (src/icc/pqTransport.ts, icc-mle on the kill switch): a host that will not negotiate it gets nothing, so a recording opens only if both the hybrid key exchange and RSA break.",
     implementation: "node:crypto",
   },
@@ -486,10 +486,23 @@ export const ASSETS: Asset[] = [
         { name: "Node's default TLS 1.3 suites; key exchange: OpenSSL 3.5's default groups with X25519MLKEM768 required, first, key shares for X25519MLKEM768 and X25519", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x001E", "group 0x0018", "group 0x0019", "group 0x0100", "group 0x0101"], tlsGroups: ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"] },
       ],
     },
-    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/, /\becdhCurve:\s*ICC_PQ_GROUP\b/),
-    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); and the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts)",
+    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/, /\becdhCurve:\s*ICC_PQ_GROUP\b/, /\becdhCurve:\s*PQ_TLS_GROUP\b/),
+    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts); and mutual TLS between Purser's own Node endpoints, X25519MLKEM768 as the only group (src/crypto/pqCa.ts; its ML-DSA-65 certificates are the next asset)",
     quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519 from its key share at once (no HelloRetryRequest), or P-256, X448, P-384, P-521, ffdhe2048/3072; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before.",
     implementation: "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)",
+  },
+  {
+    name: "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels)", ref: "crypto/protocol/tls-1.3-pq-mtls-own-channels",
+    protocol: {
+      type: "tls", version: "1.3",
+      cipherSuites: [
+        { name: "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 only; signature scheme mldsa65 only (ML-DSA-65 certificates from Purser's private CA, both ends)", algorithms: ["crypto/algorithm/ml-dsa-65"], identifiers: ["group 0x11EC", "signature scheme 0x0905"], tlsGroups: ["X25519MLKEM768"] },
+      ],
+    },
+    uses: has(/\bsigalgs:\s*PQ_TLS_SIGALG\b/, /sigalgs:\s*"mldsa65"/),
+    usedFor: "the channels where Purser runs both ends (4 Dec 2026): the notary dial-out (N2 to N1's hub) when the hub's certificate is from Purser's private CA (notary/src/dialoutClient.ts asks for an ML-DSA-65 CertificateVerify then), and mutual TLS between Purser's own Node endpoints (src/crypto/pqCa.ts, npm run pq-ca). On top of either, each end signs the TLS exporter with Ed25519 AND ML-DSA-65 under a pinned key (src/crypto/pqChannelAuth.ts; the dial-out speaks the same bytes)",
+    quantum: "Post-quantum end to end: key exchange hybrid (X25519MLKEM768, FIPS 203) and authentication ML-DSA-65 (FIPS 204) in the handshake, plus the hybrid Ed25519 + ML-DSA-65 exporter proof above it. Measured on Node 22.23.5 with OpenSSL 3.5.9 (test/pq-channel-auth.test.ts: a real loopback handshake, shared signature scheme id-ml-dsa-65). Not for public hosts or Purser Cloud: no browser trusts a post-quantum WebPKI chain, and a Worker can neither present nor check such a certificate",
+    implementation: "Node's OpenSSL 3.5 (node:tls); certificates made by src/crypto/pqCa.ts (DER by hand, ML-DSA-65 by @noble/post-quantum 0.7.1, RFC 9881 identifiers)",
   },
 ];
 

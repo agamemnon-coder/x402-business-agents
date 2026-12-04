@@ -151,11 +151,11 @@
     }
   ],
   "pq_coverage": {
-    "percent": 61,
+    "percent": 63,
     "pq": 7,
-    "hybrid": 4,
+    "hybrid": 5,
     "classical": 7,
-    "counted": 18,
+    "counted": 19,
     "symmetric": 20,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
@@ -349,6 +349,11 @@
         "ref": "crypto/protocol/tls-1.3-runner-outbound",
         "name": "TLS 1.3 (runner, outbound to partners)",
         "class": "hybrid"
+      },
+      {
+        "ref": "crypto/protocol/tls-1.3-pq-mtls-own-channels",
+        "name": "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels)",
+        "class": "hybrid"
       }
     ]
   },
@@ -363,10 +368,10 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v4 (2026-12-04)",
-        "cbom_assets": 48,
-        "pq_coverage_percent": 61,
-        "pq_or_hybrid": 11,
-        "public_key_assets": 18,
+        "cbom_assets": 49,
+        "pq_coverage_percent": 63,
+        "pq_or_hybrid": 12,
+        "public_key_assets": 19,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
@@ -664,7 +669,7 @@
       "subject": "RSA-OAEP",
       "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 1 file(s)",
+        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 2 file(s)",
         "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -710,7 +715,7 @@
       "subject": "bank and model API traffic from Purser Cloud's Workers",
       "title": "Harvest now, decrypt later: bank and model API traffic from Purser Cloud's Workers: not established whether a recording could be opened later (to stay secret 7 year(s))",
       "evidence": [
-        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)"
+        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured: no Worker was deployed to measure it; the probe is GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), run once deployed (docs/security/post-quantum.md, Outbound: the Workers to partners)"
       ],
       "proposal": {
         "action": "close-hndl",
@@ -1086,7 +1091,7 @@
       "subject": "SHA-1",
       "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
       "evidence": [
-        "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
+        "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 5 file(s)",
         "policy purser.crypto-policy/v4 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
       ],
       "proposal": {
@@ -1154,7 +1159,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 63 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 65 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1202,7 +1207,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 14 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 15 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

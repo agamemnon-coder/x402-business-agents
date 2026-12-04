@@ -38,7 +38,11 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | A further family for the seal and releases: Falcon-512 **round 3** (NTRU lattice), an extra leg | Not used by default | **Pre-standard, off** ([below](#pre-standard-families-falcon-512-round-3-and-hqc-v51)): `falcon-512-round3` implemented and held to the round 3 KATs, known to the switch and off; FN-DSA's own slots (FIPS 206, not published) wait for the standard ([below](#fn-dsa-falcon)) |
 | Every remaining family, as extra legs: MAYO-1 and UOV-Is (multivariate), SQIsign (isogeny), FAEST-128s (VOLE-in-the-head over AES) on the seal and releases; Classic McEliece mceliece6688128f (Goppa codes) in an archive suite beside X-Wing | Not used | **Built, experimental, off by default** (4 Dec 2026, the owner's decision): liboqs 0.17.0-rc1 in WebAssembly, every official known answer matched; known to the switch and not listed; never on the payment approval path ([below](#the-experimental-families-every-remaining-family-as-an-extra-leg)) |
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet, Sigstore Rekor) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 7 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
-| TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
+| TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured**: no Worker deployed to measure it; the probe route `GET /v1/admin/tls-probe` (platform operator only) measures it once deployed ([below](#outbound-the-workers-to-partners)) |
+| Our own channels: the notary dial-out (N2 to N1's hub) and the notary link | TLS 1.3 with X25519MLKEM768 only, each end signing the TLS exporter with Ed25519 **and** ML-DSA-65 under a pinned key; the hub's certificate ML-DSA-65 from Purser's private CA where set | **Post-quantum end to end**: a forged classical certificate does not impersonate an end; ML-DSA-65 mutual TLS measured on Node 22.23.5 / OpenSSL 3.5.9, 4 Dec 2026 ([below](#our-own-channels)) |
+| The runner's sync with Purser Cloud (`/v1/sync`, `/v1/sync/state`) | Cloudflare's classical certificate and a bearer API key, **and** a per-request Ed25519 + ML-DSA-65 proof by the runner key pinned to that API key | **Post-quantum authentication** since 4 Dec 2026: required for every new company, optional for one made before ([below](#our-own-channels)) |
+| Admin SSH (N1, N2, the appliance) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512` only; host and user keys Ed25519 | Key exchange **post-quantum hybrid** in every committed config, `go-live:status` checks it; signatures classical, waiting on OpenSSH ([below](#admin-ssh)) |
+| Release tags and their tree | A detached attestation: Ed25519 **and** ML-DSA-87 **and** SLH-DSA-SHA2-192s over the tag object, the commit and a SHA-256 of every file | Code and checks since 4 Dec 2026 (`npm run verify-release`, the appliance's update check); no key made yet, so no release carries one ([below](#release-attestation-tags-and-trees)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
@@ -470,8 +474,24 @@ with Cloudflare's TLS client, which code here does not configure (a Worker has n
 Both speak of Workers **on a zone**; neither page mentions `workers.dev` or subrequests to third-party hosts outside
 the zone's origins, which is what ours are (`purser-cloud` declares no zone route in this repository either). So: **not measured, and not claimed**. All seven partner hosts above accept
 X25519MLKEM768, so a Cloudflare client that offers it would get it; whether ours does is unknown. Measuring it needs a
-Worker that fetches a Cloudflare-fronted host's `/cdn-cgi/trace` and reports `kex=`; no deployed Worker does, and none
-was deployed for this.
+Worker that fetches a Cloudflare-fronted host's `/cdn-cgi/trace` and reports `kex=`.
+
+**The probe (4 December 2026), not run yet.** It cannot be measured from here: this sandbox deploys nothing, and a
+Worker's subrequest is made by Cloudflare's TLS client, which no code outside a deployed Worker can observe. So Purser
+Cloud has a probe route, `GET /v1/admin/tls-probe` (`cloud/src/tlsProbe.ts`; `need: "platform"`, so only the platform
+operator's key reaches it). From the Worker it fetches `https://<host>/cdn-cgi/trace` for a fixed list (the seven partner
+hosts above, and `www.cloudflare.com` as a control), with no credential and never an address from the request. It reads
+the trace as data (`key=value` lines of a fixed alphabet; the rest is dropped) and answers per host `pq-hybrid`
+(`kex=X25519MLKEM768`), `classical`, `not-measurable` (no trace: the host is not fronted by Cloudflare, so its group
+from a Worker stays unknown) or `error`. To measure, after a deploy:
+
+```sh
+curl -s -H "authorization: Bearer $PURSER_PLATFORM_ADMIN_KEY" https://<purser-cloud host>/v1/admin/tls-probe | jq .
+```
+
+Then commit the answer as `docs/evidence/pq-tls-workers-<date>.json` and update the row above. What it cannot show: a
+subrequest between two Cloudflare-fronted zones may never leave Cloudflare's network, so the `kex=` there describes a
+hop Cloudflare chooses. Tests: `test/cloud-tls-probe.test.ts`.
 
 ### The ICC exchange: RSA-OAEP inside hybrid TLS
 
@@ -501,6 +521,145 @@ sent"), never as an unknown outcome. A recording of the exchange opens only if b
   refuses, and nothing is sent.
 - Tests: `test/icc-pq-transport.test.ts`. Loopback stand-ins check that a classical-only host receives nothing, that a
   hybrid host receives the JWE, that an untrusted certificate is refused, and that the switch chooses the suite.
+
+## Our own channels
+
+**Where Purser runs both ends, it authenticates post-quantum today.** Public TLS server authentication stays classical
+until Merkle Tree Certificates or a post-quantum WebPKI arrive, and browsers decide when that happens
+([pq-certificates.md](pq-certificates.md)). On the channels below, nothing waits on a browser. Since 4 December 2026 the
+aim on each of them is the same: a quantum attacker who forges the classical certificate at connection time still cannot
+impersonate an end, because each end also proves itself with a pinned hybrid key, bound to that one TLS session.
+
+| Channel | Ends | TLS | Above TLS | Status |
+|---|---|---|---|---|
+| Notary dial-out | N2 (the appliance) to N1's hub | 1.3, X25519MLKEM768 only; the hub's certificate pinned, Ed25519 or **ML-DSA-65** from Purser's private CA | Ed25519 **and** ML-DSA-65 over the TLS exporter, both ends, pinned keys | Post-quantum end to end |
+| Notary link | Purser to N1 and N2 | as the host serves it | X-Wing HPKE end to end, Ed25519 **and** ML-DSA-65 inside | Post-quantum end to end ([below](#the-link-to-the-approval-notaries)) |
+| Node-to-Node mutual TLS (`pqMtlsServerOptions`) | any two of Purser's Node endpoints | 1.3, X25519MLKEM768 only, **ML-DSA-65 certificates both ways**, the private CA the only trust anchor | the exporter proof, as on the dial-out | Built and tested; the dial-out is its first user |
+| Runner to Purser Cloud sync | the runner to a Worker | Cloudflare's edge, classical certificate | the request proof: Ed25519 **and** ML-DSA-65 by the runner key pinned to the sync API key, single-use nonce | Post-quantum authentication; required for new companies |
+| Appliance to Purser Cloud | none | - | - | No such link: the appliance's only link is the dial-out |
+
+**What the runtimes support** (checked 4 December 2026):
+
+- **Node 22** (22.23.5 here, with OpenSSL 3.5.9; `.nvmrc`): TLS 1.3 with ML-DSA-65 certificates works, in both
+  directions. `test/pq-channel-auth.test.ts` measures it: a loopback handshake with ML-DSA-65 certificates on both sides
+  and `sigalgs: "mldsa65"` completes, both ends are `authorized`, and the shared signature scheme is `id-ml-dsa-65`.
+  Node 22's own key API does not know the key type: `generateKeyPairSync("ml-dsa-65")` is refused, and a parsed ML-DSA
+  key has no `asymmetricKeyType`. TLS does not need either, because the PEM goes to OpenSSL as it is. OpenSSL 3.5 is the
+  first release with ML-DSA, in X.509 and as the TLS 1.3 signature schemes `mldsa44/65/87`.
+- **Node 24**: the same OpenSSL 3.5 line, plus key support in Node's own crypto API. Node's history lists "Add support
+  for ML-DSA key pairs" in v24.6.0, ML-KEM in v24.7.0 and SLH-DSA in v24.8.0
+  ([Node.js crypto](https://nodejs.org/api/crypto.html), asymmetric key types `ml-dsa-44/65/87`, "requires OpenSSL 3.5").
+- **workerd (Cloudflare Workers)**: no. TLS ends at Cloudflare's edge, with Cloudflare's certificate. A Worker cannot
+  present an ML-DSA certificate, check a client's, or read an RFC 8446 exporter. `request.cf` carries
+  `tlsExportedAuthenticator` (the client's and server's handshake and Finished hashes, per `@cloudflare/workers-types`),
+  which is not a keying-material exporter, and which TLS hop it describes is Cloudflare's choice. So for Purser Cloud the
+  TLS certificate stays classical, and the proof moves into the request (below).
+- **Composite signatures**: no OpenSSL release Purser runs has the composite ML-DSA draft
+  (draft-ietf-lamps-pq-composite-sigs), so no certificate here is composite. The hybrid sits one layer up instead: the
+  exporter proof needs both Ed25519 and ML-DSA-65.
+
+**Purser's private CA** (`src/crypto/pqCa.ts`, `npm run pq-ca`) has an ML-DSA-65 root, valid ten years, made from a
+32-byte seed the owner keeps offline. It issues ML-DSA-65 endpoint certificates, valid a year, with the RFC 9881
+identifiers: `id-ml-dsa-65` with parameters absent, pure ML-DSA with the empty context, and the private key in the
+seed-only PKCS#8 form that OpenSSL 3.5 reads. The DER is built by hand, as in `notary/src/selfCert.ts`: no dependency
+and no openssl command. To use it on the dial-out:
+
+1. Issue `n1-hub` with `--use server`.
+2. Put its `.pem` (the hub's certificate, then the CA's) and its `.key` in N1's key folder as `link-tls-cert.pem` and
+   `link-tls-key.pem`.
+3. Pin the same `.pem` as `HUB_CERT` on N2.
+
+N2 then trusts only that CA, requires the hub's certificate to be exactly the pinned one (by SHA-256), and asks for an
+ML-DSA-65 CertificateVerify (`notary/src/dialoutClient.ts`). A hub still on its old Ed25519 certificate keeps working as
+before.
+
+**The hybrid proof** (`src/crypto/pqChannelAuth.ts`) is the dial-out's handshake, generalised. Each end sends its public
+keys and a nonce, checks the other's role and pinned key hash, then signs
+
+```
+context ‖ 0x00 ‖ role ‖ 0x00 ‖ TLS exporter (32) ‖ nonce A ‖ nonce B ‖ SHA-256(A's keys) ‖ SHA-256(B's keys)
+```
+
+with Ed25519 and with ML-DSA-65 under the channel's context string (FIPS 204). Both must verify. A man in the middle
+holds two TLS sessions with two different exporters, so a recorded or relayed proof verifies in neither.
+`notary/src/dialout.ts` stays self-contained (the notary imports nothing from Purser) and speaks the same bytes; the test
+runs the module against the notary's own handshake in both roles.
+
+Where no exporter reaches the code (a Worker), the **request form** applies instead. It signs the method, the path, the
+SHA-256 of the body, the time and a 16-byte single-use nonce, plus the TLS binding when one exists. A man in the middle
+may read the traffic under a classical certificate, but cannot forge or replay a request.
+
+Refusals, each tested in `test/pq-channel-auth.test.ts` (real TLS on 127.0.0.1, no other network):
+
+- **A wrong ML-DSA key**:
+  - a certificate signed by another CA, on either side;
+  - an unpinned peer key;
+  - the right Ed25519 key with another ML-DSA key (the pinned hash covers both);
+  - a proof whose ML-DSA leg another key made;
+  - a request signed by another runner.
+- **A classical-only peer, when PQ auth is required**:
+  - a server with a classical certificate;
+  - a client offering no ML-DSA signature scheme;
+  - a hello without an ML-DSA key;
+  - an auth or a request proof with Ed25519 alone;
+  - a request with no proof.
+- **A replayed exporter proof**:
+  - an auth recorded in one session fails in the next (another exporter);
+  - the same exporter twice is refused by the process's guard;
+  - a second auth in one session;
+  - a request proof used twice;
+  - a stale time.
+- **The kill switch fails closed** (`pq-channel-auth:purser.pq-channel/ed25519+ml-dsa-65/v1` on the crypto-agility
+  switch). Off, no handshake starts, none in progress completes, and no request is signed or verified. There is never a
+  classical fallback.
+
+**Not done, said plainly.**
+
+- Purser Cloud verifies the request proof on `POST /v1/sync` and `GET /v1/sync/state` (`cloud/src/syncChannel.ts`,
+  migration `0020_sync_channel.sql`). An admin pins a runner's public keys to one sync API key, once
+  (`POST /v1/keys/{id}/pq-channel`; `npm run cloud -- channel-key` prints them from `PURSER_CLOUD_CHANNEL_SEED`). Each
+  nonce is kept in D1 until it would have expired and swept on use; every query is tenant-scoped. Every company made
+  from 4 Dec 2026 requires the proof (`GET/POST /v1/security/sync-pq`); a company made before is optional until an admin
+  turns it on, and a key with a pinned runner key must prove it either way. Turning it off is a loosening
+  (`sync.pq_channel` in `src/policy/loosens.ts`): only a signed-in owner, with a fresh passkey check. Tests:
+  `test/cloud-sync-pq.test.ts` (a wrong key, a replayed nonce, another tenant's key, a missing proof when required, the
+  setting, the runner's own client). The other sync-scope routes (mail, health report, the connect token) do not ask
+  for the proof yet, and the TLS certificate stays Cloudflare's: a man in the middle who forges it can read a sync, not
+  forge or replay one.
+- No N1 or N2 has an ML-DSA-65 certificate deployed yet: the owner runs `npm run pq-ca` once.
+- Caddy (Go's `crypto/tls`) in front of N1's HTTPS takes no ML-DSA certificate. The notary link therefore keeps relying
+  on its own end-to-end layer there, which does not depend on TLS.
+
+### Admin SSH
+
+Every SSH configuration Purser commits for its own machines offers only hybrid post-quantum key exchange:
+`mlkem768x25519-sha256` (ML-KEM-768 + X25519) and `sntrup761x25519-sha512` (Streamlined NTRU Prime + X25519). Nothing
+classical is offered, so a peer without either cannot connect. Authentication is by key only: the owner's FIDO2 key,
+with touch and PIN.
+
+| Machine | File | OpenSSH needed |
+|---|---|---|
+| N1, the Windows VPS (server) | [`ops/go-live/ssh/n1-sshd_config`](../../ops/go-live/ssh/n1-sshd_config) | Win32-OpenSSH **10.0.0.0p2-Preview** or later, whose release notes say "add support for mlkem768x25519-sha256 and sntrup761x25519-sha512" ([PowerShell/Win32-OpenSSH releases](https://github.com/PowerShell/Win32-OpenSSH/releases), #2391; the latest is 10.4.0.0p1-Preview, 15 Oct 2026). The OpenSSH that Windows installs as an optional feature is an older port: its sshd refuses this file and does not start |
+| N2, the ThinkPad (server) | [`node-linux/ssh/50-purser-node.conf`](../../node-linux/ssh/50-purser-node.conf) | Fedora 45 ships 10.6p1 ([linux-node.md](linux-node.md)) |
+| The appliance (server, remote-admin profile only) | `appliance/mkosi.profiles/remote-admin/.../10-purser.conf` | OpenSSH 10.x in Fedora 45. **sshd is off by default**: `10-purser.preset` disables `sshd.service` and `sshd.socket` |
+| The owner's client | [`ops/go-live/ssh/admin-ssh_config`](../../ops/go-live/ssh/admin-ssh_config) | 9.9 or later: `mlkem768x25519-sha256` arrived in 9.9 and became the default in 10.0 ([openssh.com/pq.html](https://www.openssh.org/pq.html)); `sntrup761x25519-sha512` was 9.0's default |
+
+`npm run go-live:status` has a layer for this (`ssh-pq`, `ops/go-live/sshPq.ts`). It reads `staged` while every
+committed file is post-quantum only and the appliance keeps sshd off. It reads **`wrong`** (exit 1) if any of these
+happens:
+
+- a file offers a classical exchange;
+- a file edits the default list (`+`, `-`, `^`) instead of replacing it;
+- a file has no `KexAlgorithms` at all;
+- a server file takes passwords;
+- the appliance enables sshd.
+
+What a machine actually runs is checked on that machine: `sshd -V` and `sshd -T | findstr kexalgorithms` on N1, and
+`node-linux/check.sh` on the ThinkPad. Tests: `test/ssh-pq.test.ts`.
+
+What stays classical: the host keys and the owner's FIDO key sign with Ed25519, because OpenSSH has no post-quantum
+signature in any release through 10.6. Forging one needs a quantum computer at connection time, not later, and the
+Crypto Steward lists it as waiting on OpenSSH.
 
 ## Release signature (SLH-DSA)
 
@@ -599,6 +758,43 @@ releases signed before stay verifiable with the public key their tag holds.
   signature is category 3. The library is not independently audited ([above](#the-library)).
 - Releases made before the key is set carry no post-quantum signature, and the nightly
   [release-verify.yml](../../.github/workflows/release-verify.yml) does not check this one yet.
+
+### Release attestation (tags and trees)
+
+The SLH-DSA signature above covers the release *files*. The **tag** itself, and the source it names, were vouched for
+only by git's classical signature. Git signs with OpenPGP, X.509 or SSH keys (`gpg.format`), none of them post-quantum,
+and it cannot carry ML-DSA. Since 4 December 2026 a release tag can carry a detached attestation
+(`scripts/release-attest.ts`):
+
+- **What it states**: the tag name, the tag object's id and the SHA-256 of its bytes, the commit's id and the SHA-256 of
+  its object, the tree's id, and `tree-sha256`. That last one is a SHA-256 over every file's *content* in git's order
+  (`mode type sha256(content) path`), so the attestation does not rest on git's SHA-1 object ids. A lightweight tag is
+  refused: a release tag is an annotated tag object.
+- **Who signs**: one key from each of three families, and **all three must verify**: Ed25519, ML-DSA-87 (FIPS 204,
+  category 5) and SLH-DSA-SHA2-192s (FIPS 205). The post-quantum legs sign under the context
+  `purser.release-attestation/v1`. The attestation stands while lattices OR SHA-2 hold. All three keys are derived from
+  one 64-byte secret the maintainer makes offline (`npm run release-attest -- keygen`). Its public line goes to
+  `docs/security/release-attest-key.pub`.
+- **Where it is checked**:
+  - `npm run verify-release -- <tag>.purser-attestation --tag <tag>` recomputes the statement from the clone and checks
+    the three signatures.
+  - The appliance's update check (`purser-update-verify`, the Updates centre's verifier) requires a
+    `*.purser-attestation` with all three legs once the image pins the three keys (`/usr/lib/purser/release-attest/<leg>.pem`,
+    from `npm run release-attest -- spki`). It verifies them with OpenSSL and refuses an attestation whose `commit` is not
+    the image manifest's `source_commit`.
+- **Per commit on main (optional)**: `sign --commit <rev>` attests one commit and its tree. The result is kept as a git
+  note: `git notes --ref=purser-attestation add -F <file> <commit>`.
+
+Refusals tested in `test/release-attest.test.ts`:
+
+- a wrong tree (another tag's, or a statement edited to name it);
+- a wrong tag (the same name re-tagged);
+- each missing leg, a broken leg, and another key;
+- on the appliance: no attestation when one is required, a missing leg, a broken leg and another commit.
+
+**Not done.** No attestation key exists yet. The release workflow does not make or upload the file either, because
+workflows were not changed here. Until it does, the maintainer signs a tag with
+`npm run release-attest -- sign --tag vX.Y.Z > vX.Y.Z.purser-attestation` and attaches the file to the release.
 
 ## Passkeys: not post-quantum yet
 
@@ -1480,7 +1676,13 @@ the same day: 21 findings, 0 critical, 0 high, 5 medium, 12 low, 4 info. Under v
 channel, the opaque Web Push and the hybrid transparency code, the same day gives 25 findings: 0 critical, 0 high,
 5 medium, 11 low, 9 info. The ICC exchange's harvest-now-decrypt-later finding is gone. The five medium ones stay:
 the two outside formats, which are now wrapped or emptied, though their algorithms remain classical; the transparency
-key, until the owner's hybrid key co-signs its entry; the Workers; and the release key. Under v3, the medium ones were ECDH P-256 (Web Push),
+key, until the owner's hybrid key co-signs its entry; the Workers; and the release key. Since the own-channels change (4 December 2026, same day and policy), the Steward also reads `OWN_CHANNELS` in its
+policy: the channels where Purser runs both ends, each `pq-hybrid` or `classical`. Four are post-quantum: the notary
+dial-out, the notary link, admin SSH's key exchange and release tags. The runner's sync with Purser Cloud joined them the same day, once
+Purser Cloud verified the request proof; a channel left classical would be a medium finding (`own-channel-classical-auth`). SSH's and
+git's own signatures move to `waiting_on_outside` (OpenSSH, git). That day's report: 27 findings, 0 critical, 0 high,
+5 medium, 11 low, 11 info, as before the change: no own channel is left on classical authentication alone, and the two
+signatures that stay classical are named as waiting on OpenSSH and git. Under v3, the medium ones were ECDH P-256 (Web Push),
 RSA-OAEP (the ICC exchange), the transparency key (ECDSA P-256 alone), the Workers' subrequests to partners (not
 measured), and the release key (absent). Rules: `test/crypto-steward-pq-readiness.test.ts`. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,

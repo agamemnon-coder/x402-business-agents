@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { SUITES as AGENT_SUITES } from "../src/crypto/agentIdentitySuite.js";
 import { namesSwitch, PROBES } from "./support/cryptoProbes.js";
 import { CHANNEL_SUITE } from "../src/approve/pqchannel/ratchet.js";
+import { PQ_CHANNEL_SCHEME } from "../src/crypto/pqChannelAuth.js";
 
 const SLOW = 120_000;
 afterEach(() => {
@@ -51,6 +52,8 @@ describe("what the switch can name is what the code implements", () => {
     expect([...KNOWN_SCHEMES["agent-suite"]].sort()).toEqual(Object.keys(AGENT_SUITES).sort());
     // 4 Dec: the approval channel to Purser's app (src/approve/pqchannel/ratchet.ts).
     expect(KNOWN_SCHEMES["pq-channel-suite"]).toEqual([CHANNEL_SUITE]);
+    // 4 Dec: our own channels' hybrid proof over the TLS exporter or the request (src/crypto/pqChannelAuth.ts).
+    expect(KNOWN_SCHEMES["pq-channel-auth"]).toEqual([PQ_CHANNEL_SCHEME]);
     // The FHE prototype (src/fhe/params.ts): one parameter set, listed so the switch can take it out; off by default all
     // the same (PURSER_FHE_PROTOTYPE, src/fhe/gate.ts).
     expect(KNOWN_SCHEMES["fhe-scheme"]).toEqual([FHE_SCHEME]);

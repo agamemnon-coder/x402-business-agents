@@ -38,14 +38,17 @@ const COLUMNS = {
   awx_accounts: ["id", "account_id", "status", "business_name", "country_code", "created_at", "created_by", "updated_at", "event_at", "request_id", "attempt", "consent_by", "consent_at", "consent_terms"],
   invoice_work: ["id", "invoice_id", "kind", "by_user", "at", "text"],
   tenant_keys: ["id", "mode", "provider", "key_ref", "kref", "enabled_at", "enabled_by", "enforced_at", "checked_at", "unavailable_since", "last_error"],
+  sync_channel_keys: ["key_id", "pub_sha256", "ed25519", "ml_dsa_65", "pinned_at", "pinned_by"],
+  sync_channel_nonces: ["pub_sha256", "nonce", "expires_at"],
+  sync_channel_settings: ["id", "required", "updated_at", "updated_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
 export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
- *  hook, an unlinked sign-in identity; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks"]);
+ *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired; nothing else). */
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] };
 export type Where = Record<string, Cond>;

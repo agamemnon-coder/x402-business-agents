@@ -51,6 +51,11 @@
 //                      run with plain Node (scripts/pq-release-sign.ts, scripts/appliance-pq-sign.ts) and by OpenSSL on
 //                      the appliance, outside this module's reach: they are not on this switch
 //
+//   pq-channel-auth    the hybrid proof on Purser's own channels (src/crypto/pqChannelAuth.ts): each end signs the TLS
+//                      exporter (or, where no TLS session reaches the code, the request) with Ed25519 AND ML-DSA-65 under
+//                      a pinned key; the notary dial-out speaks the same bytes (notary/src/dialout.ts). Off: every
+//                      handshake and request proof is refused, never accepted classically instead (fail closed)
+//
 //   icc-mle            the ICC exchange's Message-Level Encryption (src/icc/pqTransport.ts): the service's RSA-OAEP JWE
 //                      (its format, which only it can change) carried in TLS 1.3 offering X25519MLKEM768 alone (the
 //                      hybrid wrapper, the default), or over ordinary TLS (the migration path while the test host is not
@@ -72,7 +77,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "notary-link" | "artifact-signature" | "icc-mle" | "mpc-tls-proof";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite" | "agent-suite" | "threshold-signature" | "pq-channel-suite" | "fhe-scheme" | "notary-link" | "artifact-signature" | "icc-mle" | "mpc-tls-proof" | "pq-channel-auth";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -92,6 +97,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
   "artifact-signature": ["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3", "mayo-1-r3", "uov-Is-pkc-skc-r3", "sqisign-p324-3-r3", "faest-128s-r3"],
   "icc-mle": ["purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1", "purser.icc-mle/rsa-oaep-jwe/v1"],
+  "pq-channel-auth": ["purser.pq-channel/ed25519+ml-dsa-65/v1"],
 };
 
 /**
@@ -146,6 +152,8 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   // path (the overrides can only narrow, so it must be here for the owner to fall back to it); remove it once the ICC
   // test host is measured to negotiate X25519MLKEM768.
   "icc-mle": ["purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1", "purser.icc-mle/rsa-oaep-jwe/v1"],
+  // Our own channels' hybrid proof (src/crypto/pqChannelAuth.ts): off, no channel that requires it connects.
+  "pq-channel-auth": ["purser.pq-channel/ed25519+ml-dsa-65/v1"],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */

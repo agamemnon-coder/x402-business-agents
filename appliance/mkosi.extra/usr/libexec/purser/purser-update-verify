@@ -95,6 +95,36 @@ openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$stage/SHA256SUMS" -sig
     die "the SLH-DSA signature over SHA256SUMS does not verify with this image's release key"
 echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl pkey -pubin -in "$KEY" -outform DER | sha256sum | cut -c1-16)…)" >&2
 
+# 1b. The release attestation (scripts/release-attest.ts; docs/security/post-quantum.md, "Release attestation"): the
+# release tag's commit and tree signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s. Required once this image pins
+# the three keys (/usr/lib/purser/release-attest/<leg>.pem, from `npm run release-attest -- spki`); every leg must
+# verify, a missing leg is refused, and its commit must be the image manifest's source_commit (checked in step 3).
+ATTEST_KEYS="${PURSER_ATTEST_KEYS:-/usr/lib/purser/release-attest}"
+ATTEST_CONTEXT=purser.release-attestation/v1
+attested_commit=""
+if [ -d "$ATTEST_KEYS" ]; then
+    att=""
+    for f in "$stage"/*.purser-attestation; do [ -f "$f" ] && att="$f" && break; done
+    [ -n "$att" ] || die "this image requires a release attestation (*.purser-attestation) and the release carries none"
+    [ "$(head -1 "$att")" = "purser-release-attestation-file-v1" ] || die "not a Purser release attestation file"
+    grep -qx "context: $ATTEST_CONTEXT" "$att" || die "the attestation is not for $ATTEST_CONTEXT"
+    stmt="$(mktemp)"
+    asig="$(mktemp)"
+    trap 'rm -f "$sig" "$stmt" "$asig"' EXIT
+    awk 'f{print} /^--- statement$/{f=1}' "$att" >"$stmt"
+    [ "$(head -1 "$stmt")" = "purser-release-attestation-v1" ] || die "the attestation carries no statement"
+    for leg in ed25519 ml-dsa-87 slh-dsa-sha2-192s; do
+        [ -f "$ATTEST_KEYS/$leg.pem" ] || die "this image pins no $leg attestation key"
+        sed -n "s/^$leg: //p" "$att" | head -1 | base64 -d >"$asig" 2>/dev/null || die "the $leg signature is not base64"
+        [ -s "$asig" ] || die "the attestation's $leg leg is missing: all three legs are required"
+        if [ "$leg" = ed25519 ]; then opt=(); else opt=(-pkeyopt "context-string:$ATTEST_CONTEXT"); fi
+        openssl pkeyutl -verify -pubin -inkey "$ATTEST_KEYS/$leg.pem" -rawin -in "$stmt" -sigfile "$asig" "${opt[@]}" >/dev/null 2>&1 ||
+            die "the attestation's $leg signature does not verify with this image's key"
+    done
+    attested_commit="$(sed -n 's/^commit: //p' "$stmt" | head -1)"
+    echo "ok    release attestation: Ed25519, ML-DSA-87 and SLH-DSA-SHA2-192s over commit $attested_commit" >&2
+fi
+
 # The HSS/LMS signature (SHA256SUMS.hss.sig, once an HSS key is pinned) is NOT checked here: Fedora 45's OpenSSL 4.0.3
 # is built without enable-lms (its openssl.spec, 4 Dec 2026), and OpenSSL verifies LMS only with it, and the repository's
 # own verifier (src/crypto/lms/) is not in this image. install.sh and verify-release.sh check it (appliance/scripts/lib.sh
@@ -120,6 +150,10 @@ new="$(sed -n 's/^[0-9a-f]\{64\}  purser-appliance_\([0-9][0-9.]*\)\.image\.json
 jq -e --arg v "$new" '.schema == "purser.appliance-image/v1" and .version == $v and (.placeholders | not)
     and (.source_commit | test("-(dirty|DEV)") | not)' "$stage/purser-appliance_$new.image.json" >/dev/null ||
     die "the image manifest is not a release image of $new"
+if [ -n "$attested_commit" ]; then
+    [ "$(jq -r .source_commit "$stage/purser-appliance_$new.image.json")" = "$attested_commit" ] ||
+        die "the attestation is for commit $attested_commit, not the image's source_commit"
+fi
 
 # 5. The channel.
 allowed=""

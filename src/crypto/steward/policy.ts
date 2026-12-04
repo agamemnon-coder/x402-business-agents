@@ -139,6 +139,31 @@ export const WAITING_ON_OUTSIDE: readonly OutsideUse[] = [
     algorithm: "ECDSA secp256k1 (ERC-7913 signers over the EIP-712 Execute digest)", fixedBy: "MetalAccount's executeSigned (Alta, formerly Metal)", owner: "chain", who: "Alta and the chain",
     target: "post-quantum ERC-7913 signers on the smart account",
   },
+  {
+    id: "ssh-signatures", use: "admin SSH: the host keys (ssh-ed25519) and the owner's FIDO key (sk-ssh-ed25519) that authenticate a session whose key exchange is post-quantum",
+    algorithm: "Ed25519", fixedBy: "OpenSSH (no post-quantum signature algorithm in any release through 10.6)", owner: "partner", who: "the OpenSSH project; FIDO authenticators",
+    target: "a post-quantum or hybrid SSH signature algorithm in OpenSSH, with FIDO keys that make one",
+  },
+  {
+    id: "git-signatures", use: "git's own tag and commit signatures (the maintainer's SSH key)",
+    algorithm: "Ed25519 (SSH signatures)", fixedBy: "git (gpg.format: openpgp, x509 or ssh)", owner: "partner", who: "git, OpenSSH and OpenPGP implementations",
+    target: "a post-quantum git signature format; until then Purser's hybrid release attestation (scripts/release-attest.ts) stands beside it",
+  },
+];
+
+/**
+ * Purser's own channels, where Purser runs both ends, so Purser alone decides how each end proves who it is (4 Dec 2026,
+ * docs/security/post-quantum.md, "Our own channels"). A channel still authenticated by classical keys alone is a
+ * finding (own-channel-classical-auth) until it is bound to a hybrid proof; the public TLS certificate (browsers, the
+ * Cloudflare edge) is tls-classical-auth, not this.
+ */
+export interface OwnChannel { id: string; what: string; auth: "pq-hybrid" | "classical"; how: string; next?: string }
+export const OWN_CHANNELS: readonly OwnChannel[] = [
+  { id: "notary-dial-out", what: "N2 (the appliance) dialing out to N1's hub", auth: "pq-hybrid", how: "TLS 1.3, X25519MLKEM768 only; each end signs the TLS exporter with Ed25519 AND ML-DSA-65 under a pinned key (notary/src/dialout.ts, the same bytes as src/crypto/pqChannelAuth.ts); the hub's certificate may be ML-DSA-65 from Purser's private CA (npm run pq-ca), then N2 asks for an ML-DSA-65 CertificateVerify" },
+  { id: "notary-link", what: "Purser's requests to the approval notaries and their answers", auth: "pq-hybrid", how: "X-Wing HPKE end to end, signed inside with Ed25519 AND ML-DSA-65 under pinned keys, whatever TLS negotiated (src/notary/link.ts)" },
+  { id: "admin-ssh-kex", what: "admin SSH to N1, N2 and the appliance (key exchange)", auth: "pq-hybrid", how: "mlkem768x25519-sha256 and sntrup761x25519-sha512 only, on every committed server and client configuration (ops/go-live/sshPq.ts, go-live:status ssh-pq); the SSH signatures stay classical, waiting on OpenSSH (WAITING_ON_OUTSIDE)" },
+  { id: "release-tags", what: "release tags and their tree", auth: "pq-hybrid", how: "a detached attestation over the tag object, the commit and a SHA-256 of every file, signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s (scripts/release-attest.ts, npm run verify-release, the appliance's update check); git's own tag signature stays classical, waiting on git (WAITING_ON_OUTSIDE)" },
+  { id: "cloud-sync", what: "the runner's sync with Purser Cloud (/v1/sync)", auth: "pq-hybrid", how: "each POST /v1/sync and GET /v1/sync/state carries a proof by the runner's hybrid key pinned to its sync API key: Ed25519 AND ML-DSA-65 over the method, path, body, time and a single-use nonce (cloud/src/syncChannel.ts); required for every company made from 4 Dec 2026, optional for one made before (turning it off is a loosening only a signed-in owner makes with a fresh passkey). The TLS certificate stays Cloudflare's, classical" },
 ];
 
 /**
@@ -269,7 +294,7 @@ export const DATA_CLASSES: readonly DataClass[] = [
   { id: "payment-terms-to-notaries", what: "a payment's terms, request id and the CFO's assertions, sent to the approval notaries", confidentialYears: 7, paths: [{ hop: "Purser to N1/N2, end to end (the notary link)", assets: ["x_wing"] }] },
   { id: "approval-pages", what: "the CFO's approval pages and their terms (our hosts)", confidentialYears: 7, paths: [{ hop: "browser to our hosts (TLS at Cloudflare's edge)", assets: ["tls_1.3"] }] },
   { id: "partner-api-runner", what: "bank and model API traffic from the runner (Airwallex sandbox, Anthropic, Alta testnet)", confidentialYears: 7, paths: [{ hop: "runner to partners (TLS, Node's client)", assets: ["tls_1.3_runner_outbound"] }] },
-  { id: "partner-api-workers", what: "bank and model API traffic from Purser Cloud's Workers", confidentialYears: 7, paths: [{ hop: "Workers to partners (Cloudflare's fetch)", assets: [], unmeasured: "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)" }] },
+  { id: "partner-api-workers", what: "bank and model API traffic from Purser Cloud's Workers", confidentialYears: 7, paths: [{ hop: "Workers to partners (Cloudflare's fetch)", assets: [], unmeasured: "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured: no Worker was deployed to measure it; the probe is GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), run once deployed (docs/security/post-quantum.md, Outbound: the Workers to partners)" }] },
   { id: "sealed-at-rest", what: "sealed values at rest in Purser Cloud (tokens, webhook secrets) and a company's BYOK values", confidentialYears: 7, paths: [{ hop: "at rest", assets: ["aes_256_gcm", "kms_symmetric_wrap"] }] },
   { id: "exports-and-backups", what: "exported audit packs, evidence archives and ledger backups", confidentialYears: 10, paths: [{ hop: "sealed to the recipient", assets: ["x_wing", "aes_256_gcm"] }] },
   { id: "root-key-backups", what: "the root keys' offline backups", confidentialYears: 10, paths: [{ hop: "Shamir shares, offline", assets: ["shamir_gf256"] }] },

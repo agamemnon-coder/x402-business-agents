@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:480e1ec1-67e5-5fe8-b32b-9e7fe4429459",
+  "serialNumber": "urn:uuid:71772877-197f-5a08-aac0-75134b95917f",
   "version": 1,
   "metadata": {
     "component": {
@@ -120,6 +120,9 @@
             "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
+            "location": "src/attest/deviceAttestation.ts"
+          },
+          {
             "location": "src/attest/engineRelease.ts"
           },
           {
@@ -130,6 +133,9 @@
           },
           {
             "location": "src/attest/tdx.ts"
+          },
+          {
+            "location": "src/attest/tpm2.ts"
           },
           {
             "location": "src/audit/checkpoint.ts"
@@ -187,6 +193,12 @@
           },
           {
             "location": "src/crypto/lms/signer.ts"
+          },
+          {
+            "location": "src/crypto/pqCa.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelAuth.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
@@ -343,6 +355,9 @@
           },
           {
             "location": "src/notary/policyChain.ts"
+          },
+          {
+            "location": "src/notary/revocation.ts"
           },
           {
             "location": "src/openBanking/pis.ts"
@@ -711,6 +726,9 @@
             "location": "src/attest/sevSnp.ts"
           },
           {
+            "location": "src/attest/tpm2.ts"
+          },
+          {
             "location": "src/codeTransparency/build.ts"
           },
           {
@@ -770,6 +788,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/tpm2.ts"
+          },
           {
             "location": "src/crypto/frost/dkg.ts"
           },
@@ -1017,6 +1038,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/tpm2.ts"
+          },
+          {
             "location": "src/eidas/tsa.ts"
           },
           {
@@ -1189,6 +1213,9 @@
           },
           {
             "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelAuth.ts"
           },
           {
             "location": "src/crypto/pqenc/hpke.ts"
@@ -1488,6 +1515,9 @@
             "location": "src/crypto/frost/frost.ts"
           },
           {
+            "location": "src/crypto/pqChannelAuth.ts"
+          },
+          {
             "location": "src/crypto/rotation/event.ts"
           },
           {
@@ -1602,6 +1632,9 @@
             "location": "cloud/src/cardSignature.ts"
           },
           {
+            "location": "cloud/src/tenant.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -1680,6 +1713,12 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/pqCa.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelAuth.ts"
           },
           {
             "location": "src/crypto/pqVerify.ts"
@@ -2926,6 +2965,9 @@
             "location": "src/attest/sevSnp.ts"
           },
           {
+            "location": "src/attest/tpm2.ts"
+          },
+          {
             "location": "src/crypto/steward/policy.ts"
           },
           {
@@ -3149,6 +3191,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/tpm2.ts"
+          },
+          {
             "location": "src/icc/auth.ts"
           }
         ]
@@ -3160,7 +3205,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it"
+          "value": "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it; and Purser OS's device attestation, which makes a TPM 2.0 credential for the device's RSA endorsement key in software (TPM2_MakeCredential, OAEP as the TCG's default EK template fixes it; src/attest/tpm2.ts)"
         },
         {
           "name": "purser:implementation",
@@ -3386,6 +3431,12 @@
             "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
+            "location": "src/attest/deviceAttestation.ts"
+          },
+          {
+            "location": "src/attest/tpm2.ts"
+          },
+          {
             "location": "src/audit/seal.ts"
           },
           {
@@ -3426,6 +3477,12 @@
           },
           {
             "location": "src/crypto/lms/signer.ts"
+          },
+          {
+            "location": "src/crypto/pqCa.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelAuth.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
@@ -4129,6 +4186,9 @@
             "location": "src/cli/redteamNight.ts"
           },
           {
+            "location": "src/crypto/pqCa.ts"
+          },
+          {
             "location": "src/icc/pqTransport.ts"
           },
           {
@@ -4155,11 +4215,62 @@
         },
         {
           "name": "purser:used-for",
-          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); and the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts)"
+          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts); and mutual TLS between Purser's own Node endpoints, X25519MLKEM768 as the only group (src/crypto/pqCa.ts; its ML-DSA-65 certificates are the next asset)"
         },
         {
           "name": "purser:implementation",
           "value": "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls-1.3-pq-mtls-own-channels",
+      "name": "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels)",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.3",
+          "cipherSuites": [
+            {
+              "name": "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 only; signature scheme mldsa65 only (ML-DSA-65 certificates from Purser's private CA, both ends)",
+              "algorithms": [
+                "crypto/algorithm/ml-dsa-65"
+              ],
+              "identifiers": [
+                "group 0x11EC",
+                "signature scheme 0x0905"
+              ],
+              "tlsGroups": [
+                "X25519MLKEM768"
+              ]
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqCa.ts"
+          },
+          {
+            "location": "notary/src/dialoutClient.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum end to end: key exchange hybrid (X25519MLKEM768, FIPS 203) and authentication ML-DSA-65 (FIPS 204) in the handshake, plus the hybrid Ed25519 + ML-DSA-65 exporter proof above it. Measured on Node 22.23.5 with OpenSSL 3.5.9 (test/pq-channel-auth.test.ts: a real loopback handshake, shared signature scheme id-ml-dsa-65). Not for public hosts or Purser Cloud: no browser trusts a post-quantum WebPKI chain, and a Worker can neither present nor check such a certificate"
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the channels where Purser runs both ends (4 Dec 2026): the notary dial-out (N2 to N1's hub) when the hub's certificate is from Purser's private CA (notary/src/dialoutClient.ts asks for an ML-DSA-65 CertificateVerify then), and mutual TLS between Purser's own Node endpoints (src/crypto/pqCa.ts, npm run pq-ca). On top of either, each end signs the TLS exporter with Ed25519 AND ML-DSA-65 under a pinned key (src/crypto/pqChannelAuth.ts; the dial-out speaks the same bytes)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "Node's OpenSSL 3.5 (node:tls); certificates made by src/crypto/pqCa.ts (DER by hand, ML-DSA-65 by @noble/post-quantum 0.7.1, RFC 9881 identifiers)"
         }
       ]
     }
@@ -4215,7 +4326,8 @@
         "crypto/algorithm/frost-ed25519-sha512",
         "crypto/algorithm/bfv-n16384-q410",
         "crypto/protocol/tls-1.3",
-        "crypto/protocol/tls-1.3-runner-outbound"
+        "crypto/protocol/tls-1.3-runner-outbound",
+        "crypto/protocol/tls-1.3-pq-mtls-own-channels"
       ]
     }
   ]

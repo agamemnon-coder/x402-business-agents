@@ -20,8 +20,12 @@ import { analyse, CATALOGUE, findings, readiness } from "../src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const CBOM_PATH = "docs/security/cbom.cdx.json";
-/** Purser's name for the TLS its runner configures in code, and the scanner's. */
-const REF_MAP: Record<string, string> = { "crypto/protocol/tls-1.3-runner-outbound": "crypto/protocol/tls-key-exchange" };
+/** Purser's names for the TLS it configures in code (the key exchange; its own channels' pinned ML-DSA-65 signature
+ * scheme), and the scanner's. */
+const REF_MAP: Record<string, string> = {
+  "crypto/protocol/tls-1.3-runner-outbound": "crypto/protocol/tls-key-exchange",
+  "crypto/protocol/tls-1.3-pq-mtls-own-channels": "crypto/protocol/tls-signature-algorithms",
+};
 
 interface Component { "bom-ref": string; name: string; properties?: { name: string; value: string }[]; cryptoProperties: { assetType: string; oid?: string; algorithmProperties?: { primitive: string; classicalSecurityLevel?: number; nistQuantumSecurityLevel: number } }; evidence?: { occurrences: { location: string }[] } }
 const committed = (JSON.parse(readFileSync(join(ROOT, CBOM_PATH), "utf8")) as { components: Component[] }).components;

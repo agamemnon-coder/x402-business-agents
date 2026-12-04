@@ -3243,6 +3243,80 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/keys/{id}/pq-channel":
+    post:
+      operationId: pinRunnerChannelKey
+      tags:
+        - Access
+      summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/sync-pq":
+    get:
+      operationId: getSyncPqSetting
+      tags:
+        - Access
+      summary: "Whether the company requires the runner's post-quantum proof on every sync request (required: true for every company made from 4 Dec 2026)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setSyncPqSetting
+      tags:
+        - Access
+      summary: "Require the runner's post-quantum sync proof, or stop requiring it: { required: boolean }. Requiring it is a tightening any admin may make; stopping is a loosening only a signed-in owner makes, with a fresh passkey check (x-purser-step-up)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/keys/{id}":
     delete:
       operationId: revokeApiKey

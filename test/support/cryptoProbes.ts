@@ -47,6 +47,7 @@ import { checkProposal, contributeCase } from "../../src/fraudintel/ledger.js";
 import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, NOW as PSI_NOW, pendingPayment } from "../fakes/fraudIntel.js";
 import { dealerKeygen, THRESHOLD_SCHEME_IDS, type Level } from "../../src/crypto/threshold/mlDsa.js";
 import { accept, CHANNEL_SUITE, channelServerKey, initiate, open as channelOpen, seal as channelSeal } from "../../src/approve/pqchannel/ratchet.js";
+import { MemoryNonceStore, PQ_CHANNEL_SCHEME, signerFromSeed, signRequest, verifyRequest } from "../../src/crypto/pqChannelAuth.js";
 import { LINK_SCHEME, linkIdentityFromSeed, openRequest, openResponse, pinOf, sealRequest, sealResponse } from "../../src/notary/link.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
@@ -284,6 +285,19 @@ const notaryLink = async (): Promise<ProbeResult> => {
   }
 };
 
+/** Our own channels' hybrid proof (src/crypto/pqChannelAuth.ts): a sync request signed by the runner, checked by the cloud. */
+const pqChannelAuthProbe = async (): Promise<ProbeResult> => {
+  try {
+    const runner = signerFromSeed(new Uint8Array(randomBytes(32)));
+    const request = { method: "POST", path: "/v1/sync", body: "{}" };
+    const header = signRequest({ channel: "cloud-sync", role: "runner", signer: runner, request });
+    await verifyRequest({ channel: "cloud-sync", role: "runner", header, request, pinned: runner, nonces: new MemoryNonceStore() });
+    return { ok: true, reason: "verified" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
 /** An HSS signature file under a throwaway key (index 0, made once: building the key's trees takes seconds). */
 let hssMade: { file: string; publicKey: Uint8Array; message: Uint8Array } | null = null;
 const hss = async (): Promise<ProbeResult> => {
@@ -371,6 +385,7 @@ export const PROBES: Probe[] = [
   // verifier, then Purser's policy); opted in here, so the switch is what decides. Off by default otherwise.
   { scheme: `mpc-tls-proof:${MPC_TLS_SCHEME}`, where: "src/proof/mpcTls.ts (a bank receipt made by MPC-TLS, verified)", genuine: true, run: mpcTls },
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
+  { scheme: `pq-channel-auth:${PQ_CHANNEL_SCHEME}`, where: "src/crypto/pqChannelAuth.ts (a hybrid proof on Purser's own channels)", genuine: true, run: pqChannelAuthProbe },
   { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
   ...([ICC_MLE_HYBRID, ICC_MLE_CLASSICAL] as const).map((id): Probe => ({ scheme: `icc-mle:${id}`, where: "src/icc/pqTransport.ts (the ICC exchange's transport, asked when its client is made)", genuine: true, run: async () => { const r = iccMleRefusal(id); return { ok: r === null, reason: r ?? "" }; } })),
   { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },

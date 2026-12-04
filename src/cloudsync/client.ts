@@ -21,6 +21,7 @@ import { storeBinding } from "../airwallex/binding.js";
 import type { AuthorityMap } from "../policy/authorityMap.js";
 import type { ComplianceSnapshot } from "../compliance/evidence.js";
 import type { MoneyLoopSnapshot } from "../treasury/cloudSnapshot.js";
+import { signRequest, REQUEST_HEADER, type ChannelSigner } from "../crypto/pqChannelAuth.js";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -28,16 +29,24 @@ export interface CloudTarget {
   url: string;
   key: string;
   fetch?: Fetch;
+  /** The runner's hybrid key (PURSER_CLOUD_CHANNEL_SEED): signs each sync request (cloud/src/syncChannel.ts). */
+  channel?: ChannelSigner;
 }
+
+/** The routes whose requests carry the runner's post-quantum proof (cloud/src/syncChannel.ts PQ_SYNC_ROUTES). */
+const SIGNED = new Set(["POST /v1/sync", "GET /v1/sync/state"]);
 
 export interface CloudState { audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }
 
 async function call(t: CloudTarget, method: string, path: string, body?: unknown): Promise<Response> {
   const f = t.fetch ?? ((i, init) => fetch(i, init));
+  const text = body !== undefined ? JSON.stringify(body) : null;
+  const proof: Record<string, string> = t.channel && SIGNED.has(`${method} ${path}`) ? { [REQUEST_HEADER]: signRequest({ channel: "cloud-sync", role: "runner", signer: t.channel, request: { method, path, body: text } }) } : {};
+  const headers: Record<string, string> = { authorization: `Bearer ${t.key}`, ...(text !== null ? { "content-type": "application/json" } : {}), ...proof };
   const res = await f(`${t.url.replace(/\/$/, "")}${path}`, {
     method,
-    headers: { authorization: `Bearer ${t.key}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    headers,
+    ...(text !== null ? { body: text } : {}),
   });
   return res;
 }

@@ -13,6 +13,7 @@ import { measuredEngineLoosens } from "./measuredEngineRule.js";
 import { pqPolicyLoosens } from "./pqPolicyRule.js";
 import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
 import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
+import { syncPqLoosens } from "./syncPqRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -66,6 +67,9 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
   const measured = measuredEngineLoosens(c.key, c.from, c.to);
   if (measured !== null) return measured;
+  // The runner's sync proof (src/policy/syncPqRule.ts): required to anything else loosens; to required tightens.
+  const syncPq = syncPqLoosens(c.key, c.from, c.to);
+  if (syncPq !== null) return syncPq;
   // The bank-key quorum (src/bankkey/rule.ts): on > auto > off; anything looser, or unreadable, loosens; tighter tightens.
   const bankKey = bankKeyQuorumLoosens(c.key, c.from, c.to);
   if (bankKey !== null) return bankKey;

@@ -6,6 +6,8 @@ report's schema or the score rule; each carries its own version string).
 
 ## [Unreleased]
 
+- A TLS signature-algorithms asset (`crypto/protocol/tls-signature-algorithms`): code that pins the TLS signature
+  schemes (`sigalgs:` in Node), post-quantum only when the list holds ML-DSA or SLH-DSA.
 - Policy v2: NIST IR 8547's final report (27 Oct 2026) deprecates every quantum-vulnerable algorithm from 2031, not
   only those under 128 bits; findings and scores change for 128-bit ECDSA, EdDSA and ECDH from 2031.
 

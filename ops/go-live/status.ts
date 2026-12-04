@@ -23,6 +23,7 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { z } from "zod";
 import { APPLIANCE_PUB_FILE } from "./owner-keys.js";
+import { sshPqFindings } from "./sshPq.js";
 import * as appliance from "../../scripts/appliance-pq-sign.js";
 import { TARGETS } from "../../scripts/deploy.js";
 import * as release from "../../scripts/pq-release-sign.js";
@@ -162,6 +163,20 @@ export async function goLiveStatus(o: StatusOptions): Promise<Layer[]> {
   const left = [...(appKey ? [] : [`${APPLIANCE_PUB_FILE} (KEYS.md, part 2)`]), ...missing.map((m) => `${m} (appliance/CONTRACT.md)`), ...(lock ? [] : ["appliance/pins/packages.lock (the first build's --write-lock)"])];
   layers.push({ id: "appliance-image", name: "Appliance image (mkosi, signed /usr, signed UKI)", state: left.length === 0 ? "on" : appKey ? "staged" : "off", detail: left.length ? `missing: ${left.join("; ")}` : `release key committed (key-sha256 ${appKey!.slice(0, 16)}…), every component present, packages locked` });
   layers.push({ id: "secure-boot", name: "Appliance Secure Boot keys (owner's PK, KEK, db)", state: appKey ? "staged" : "off", detail: appKey ? "made in the key ceremony; whether they are enrolled is only visible on the device: bootctl status (Secure Boot: enabled (user)) and purser-boot-check" : "the key ceremony has not run (appliance/KEYS.md, parts 1 to 3)" });
+
+  // 7b. Admin SSH, post-quantum key exchange only (ops/go-live/ssh/, node-linux/ssh/, the appliance's remote-admin profile).
+  const ssh = sshPqFindings(root);
+  const absent = ssh.configs.filter((c) => c.problems.includes("missing"));
+  const bad = ssh.configs.filter((c) => !c.ok && !c.problems.includes("missing"));
+  layers.push({
+    id: "ssh-pq", name: "Admin SSH: post-quantum key exchange only",
+    // A committed configuration that offers a classical exchange is a regression: wrong (exit 1).
+    state: bad.length || (!absent.length && !ssh.applianceOffByDefault) ? "wrong" : absent.length ? "off" : "staged",
+    detail: bad.length ? bad.map((c) => `${c.file}: ${c.problems.join("; ")}`).join(" | ")
+      : absent.length ? `not committed: ${absent.map((c) => c.file).join(", ")}`
+      : !ssh.applianceOffByDefault ? "the appliance image no longer disables sshd by default"
+      : `${ssh.configs.length} committed configurations offer only mlkem768x25519-sha256 and sntrup761x25519-sha512, keys only; the appliance keeps sshd off by default. What each machine runs is checked there: on N1 sshd -V (Win32-OpenSSH 10.0.0.0p2-Preview or later) and sshd -T | findstr kexalgorithms; on the ThinkPad node-linux/check.sh`,
+  });
 
   // 8. The payment controls: a CFO policy per company; here the defaults Purser Cloud and /try start a company with.
   const controls: [string, string, (v: string | undefined) => boolean][] = [

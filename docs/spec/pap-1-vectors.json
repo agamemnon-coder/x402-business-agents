@@ -139,6 +139,9 @@
       "icc-mle": [
         "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1",
         "purser.icc-mle/rsa-oaep-jwe/v1"
+      ],
+      "pq-channel-auth": [
+        "purser.pq-channel/ed25519+ml-dsa-65/v1"
       ]
     },
     "allowed": {
@@ -202,6 +205,9 @@
       "icc-mle": [
         "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1",
         "purser.icc-mle/rsa-oaep-jwe/v1"
+      ],
+      "pq-channel-auth": [
+        "purser.pq-channel/ed25519+ml-dsa-65/v1"
       ]
     },
     "notary_link": "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"

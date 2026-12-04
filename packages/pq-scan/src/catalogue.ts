@@ -490,6 +490,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
       go: any(/CurvePreferences\s*:/, /tls\.X25519MLKEM768/),
     },
   },
+  {
+    name: "TLS signature algorithms (configured in code)", ref: "crypto/protocol/tls-signature-algorithms",
+    protocol: { type: "tls", version: "1.3" },
+    quantum: "Post-quantum authentication only when the pinned list holds an ML-DSA or SLH-DSA scheme (mldsa65, for example) and the certificates carry that key; a classical scheme (ECDSA, RSA-PSS, Ed25519) is broken by Shor's algorithm.",
+    detect: { js: any(/\bsigalgs\s*:/) },
+  },
 ];
 
 export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/falcon-512-round3", "crypto/algorithm/mayo-1-r3", "crypto/algorithm/uov-is-pkc-skc-r3", "crypto/algorithm/sqisign-p324-3-r3", "crypto/algorithm/faest-128s-r3"]);

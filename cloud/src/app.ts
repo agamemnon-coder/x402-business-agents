@@ -46,6 +46,9 @@ import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
+import { probeWorkerTls } from "./tlsProbe.js";
+import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
+import { ChannelRefusal } from "../../src/crypto/pqChannelAuth.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
@@ -284,16 +287,32 @@ async function textBody(c: Ctx, types: readonly string[], maxBytes: number): Pro
 /** application/json, with any parameters (a charset), in any case; nothing else (not text/json, not application/jsonp). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
 
-async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000): Promise<T> {
+/** The JSON body's text, as sent (a sync proof signs these bytes), after the type and size checks. */
+async function rawJson(c: Ctx, maxBytes: number): Promise<string> {
   if (!isJsonType(c.req.headers.get("content-type"))) throw new UnsupportedMediaType("send the body as JSON with Content-Type: application/json");
   const len = Number(c.req.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
-  const text = await readCapped(c.req, maxBytes);
+  return readCapped(c.req, maxBytes);
+}
+
+async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000, text?: string): Promise<T> {
+  text ??= await rawJson(c, maxBytes);
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { throw new BadRequest("the body is not JSON"); }
   const r = schema.safeParse(parsed);
   if (!r.success) throw new BadRequest(`the body does not fit: ${r.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ")}`);
   return r.data;
+}
+
+/** The runner's post-quantum proof on a sync route (./syncChannel.ts): null when it passes, else the refusal. */
+async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null> {
+  try {
+    await checkSyncChannel({ sql: c.env.sql, tenantId: c.caller!.tenantId, caller: c.caller!, method: c.req.method, path: c.url.pathname, header: c.req.headers.get(PQ_SYNC_HEADER), body: text, now: wallClock(c) });
+    return null;
+  } catch (e) {
+    if (e instanceof ChannelRefusal) return json(401, { error: `post-quantum sync proof refused (${e.code}): ${e.message}`, code: "unauthorized" });
+    throw e;
+  }
 }
 
 const db = (c: Ctx) => c.db!;
@@ -726,6 +745,10 @@ export const ROUTES: Route[] = [
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
     return json(200, await readSecurityLog(c.env.sql, { kind: c.url.searchParams.get("kind"), since, limit: Number(c.url.searchParams.get("limit") ?? 100) || 100 }));
   } },
+  { method: "GET", path: "/v1/admin/tls-probe", summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request.", need: "platform", run: async (c) => {
+    if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
+    return json(200, await probeWorkerTls(c.env.outbound));
+  } },
   { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict() }).strict());
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
@@ -744,6 +767,8 @@ export const ROUTES: Route[] = [
     const ownerId = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     await t.apply([t.insert("users", { id: ownerId, display_name: b.owner.display_name, email: b.owner.email ?? null, role: "owner", created_at: iso })]);
     // The starter key (red team round 5): good only to make the first owner's passkey, for a week; that passkey revokes it.
+    // Every new company requires the runner's post-quantum sync proof (./syncChannel.ts, 4 Dec 2026).
+    await setSyncPqRequired(c.env.sql, id, true, "platform", c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
     return json(201, { tenant: { id, slug: b.slug, name: b.name }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
@@ -1073,7 +1098,10 @@ export const ROUTES: Route[] = [
   } },
 
   { method: "POST", path: "/v1/sync", summary: "The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows. Idempotent. Never passkeys.", need: "sync", run: async (c) => {
-    const b = await body(c, SyncBatch, 50_000_000);
+    const text = await rawJson(c, 50_000_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const b = await body(c, SyncBatch, 50_000_000, text);
     // What the push changes is compared before and after it: the company's webhook hears payment.paid, approval.needed
     // and books.closed (cloud/src/connections.ts), once, for a change this push made.
     const before = await statusesBefore(db(c), b);
@@ -1098,7 +1126,7 @@ export const ROUTES: Route[] = [
     else await Promise.all(alerts);
     return json(200, { applied });
   } },
-  { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => json(200, await syncState(db(c))) },
+  { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
   { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "inbound_mail", "id", { status: "queued" }, c.url.searchParams, (r) => r)) },
   { method: "GET", path: "/v1/mail/{id}/raw", summary: "One inbound e-mail, raw (RFC 822).", need: "sync", run: async (c) => {
@@ -1162,6 +1190,29 @@ export const ROUTES: Route[] = [
     // person revokes the whole chain.
     const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now });
     return json(201, { id: k.id, api_key: k.key, expires_at: k.expires_at, note: "shown once" });
+  } },
+  { method: "POST", path: "/v1/keys/{id}/pq-channel", summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key.", need: "admin", run: async (c) => {
+    // The key first (404 for one this company does not hold), then the body.
+    if (!(await db(c).one("api_keys", { id: c.params[0]! }))) return notFound("API key");
+    const b = await body(c, PinBody, 4_000);
+    try {
+      return json(201, await pinRunnerKey(c.env.sql, c.caller!.tenantId, c.params[0]!, b, c.caller!.principal, c.now));
+    } catch (e) {
+      if (e instanceof ChannelPinRefused) return err(e.status, e.message);
+      throw e;
+    }
+  } },
+  { method: "GET", path: "/v1/security/sync-pq", summary: "Whether the company requires the runner's post-quantum proof on every sync request (required: true for every company made from 4 Dec 2026).", need: "admin", run: async (c) =>
+    json(200, { required: await syncPqRequired(c.env.sql, c.caller!.tenantId) }) },
+  { method: "POST", path: "/v1/security/sync-pq", summary: "Require the runner's post-quantum sync proof, or stop requiring it: { required: boolean }. Requiring it is a tightening any admin may make; stopping is a loosening only a signed-in owner makes, with a fresh passkey check (x-purser-step-up).", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ required: z.boolean() }).strict(), 1_000);
+    if (!b.required) {
+      if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner stops requiring the post-quantum sync proof, with their passkey (a loosening)");
+      if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+    }
+    const out = await setSyncPqRequired(c.env.sql, c.caller!.tenantId, b.required, c.caller!.principal, c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
+    await tellWhoHears(c, b.required ? "security.sync_pq_required" : "security.sync_pq_optional", { setting: "Post-quantum proof on the runner's sync" }, false);
+    return json(200, out);
   } },
   { method: "DELETE", path: "/v1/keys/{id}", summary: "Revoke an API key.", need: "admin", run: async (c) => {
     const t = db(c);
