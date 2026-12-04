@@ -1,0 +1,755 @@
+{
+  "schema": "purser.sentinel-posture/v1",
+  "method": "purser.sentinel-method/v1 (2026-12-04)",
+  "as_of": "2026-12-04",
+  "scores": {
+    "design": 83,
+    "operation": 43,
+    "findings": {
+      "score": 62,
+      "status": "attention",
+      "weakest": "post-quantum",
+      "rule": "purser.sentinel-score/v1 (2026-12-04)",
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 4,
+        "low": 27,
+        "info": 6
+      }
+    }
+  },
+  "counts": {
+    "live": 7,
+    "integrated": 7,
+    "in-progress": 3,
+    "planned": 0
+  },
+  "layers": [
+    {
+      "id": "money-path",
+      "name": "Execution guard",
+      "defence": "money-path",
+      "weight": 10,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 8,
+        "of": 8,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "the deployed test preview refused one cent more under the same signature",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 2 day(s) old)",
+            "record": {
+              "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
+              "date": "2026-12-02",
+              "age_days": 2,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 10,
+        "operation": 10
+      },
+      "reasons": [],
+      "records": [
+        {
+          "path": "docs/zero-trust/report.json",
+          "date": "2026-12-04",
+          "age_days": 0,
+          "fresh_days": 30,
+          "stale": false
+        }
+      ],
+      "owner_step": "After each deploy of the test preview, run the live check and commit docs/evidence/live-check-<date>/ (the owner)."
+    },
+    {
+      "id": "passkey-approval",
+      "name": "Passkey approval (ES256)",
+      "defence": "approvals",
+      "weight": 8,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 5,
+        "of": 5,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "a passkey signed the exact terms on the deployed test preview",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 2 day(s) old)",
+            "record": {
+              "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
+              "date": "2026-12-02",
+              "age_days": 2,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 8,
+        "operation": 8
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "After each deploy of the test preview, walk /try with a passkey and commit the live check (the owner)."
+    },
+    {
+      "id": "hybrid-passkeys",
+      "name": "Hybrid post-quantum passkeys",
+      "defence": "approvals",
+      "weight": 8,
+      "status": "in-progress",
+      "design": {
+        "complete": false,
+        "present": 5,
+        "of": 7,
+        "missing": [
+          "src/passkey/pqClient.ts (code) is missing",
+          "test/passkey-pq-hybrid.test.ts (test) is missing"
+        ]
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "an approval on the deployed preview carried a verified ML-DSA leg beside the passkey",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/hybrid-passkeys-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 0,
+        "operation": 0
+      },
+      "reasons": [
+        "design: src/passkey/pqClient.ts (code) is missing",
+        "design: test/passkey-pq-hybrid.test.ts (test) is missing"
+      ],
+      "records": [],
+      "owner_step": "Merge the PRF-unlocked hybrid passkey (pq-hybrid-passkey), deploy it to the preview, approve one test payment with both legs and commit docs/evidence/live/hybrid-passkeys-<date>.json (the owner, with their own passkey)."
+    },
+    {
+      "id": "spc",
+      "name": "Secure Payment Confirmation",
+      "defence": "approvals",
+      "weight": 5,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 5,
+        "of": 5,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "a payment approved through the browser's SPC dialog on the deployed preview (clientDataJSON type payment.get)",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/spc-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 5,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: a payment approved through the browser's SPC dialog on the deployed preview (clientDataJSON type payment.get): no verified attestation at docs/evidence/live/spc-*.json"
+      ],
+      "records": [],
+      "owner_step": "Deploy the console with SPC to the preview, approve one test payment in Chrome or Edge through the SPC dialog and commit docs/evidence/live/spc-<date>.json (the owner)."
+    },
+    {
+      "id": "notaries",
+      "name": "Approval notaries",
+      "defence": "infrastructure",
+      "weight": 8,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 8,
+        "of": 8,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "a deployed notary (N1 or N2) co-signed a test payment's terms, its key pinned by the genesis pin",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/notaries-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 8,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: a deployed notary (N1 or N2) co-signed a test payment's terms, its key pinned by the genesis pin: no verified attestation at docs/evidence/live/notaries-*.json"
+      ],
+      "records": [],
+      "owner_step": "Install notary N1 (the VPS in France) and N2 (the Linux node), set the genesis pin, co-sign one test payment and commit docs/evidence/live/notaries-<date>.json (the owner)."
+    },
+    {
+      "id": "key-transparency",
+      "name": "Approver-key transparency",
+      "defence": "infrastructure",
+      "weight": 7,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 8,
+        "of": 8,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "the preview's key log published a signed head and an outside witness cosigned it",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/key-transparency-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 7,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: the preview's key log published a signed head and an outside witness cosigned it: no verified attestation at docs/evidence/live/key-transparency-*.json"
+      ],
+      "records": [],
+      "owner_step": "Set the key log's Worker secret on the preview, connect the outside witness and commit docs/evidence/live/key-transparency-<date>.json with a cosigned head (the owner)."
+    },
+    {
+      "id": "code-transparency",
+      "name": "Code transparency",
+      "defence": "supply-chain",
+      "weight": 6,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 6,
+        "of": 6,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "the code transparency public key is committed (the gate is enforced, not staged)",
+            "kind": "config",
+            "ok": false,
+            "detail": "docs/transparency/code/purser-code-transparency.pub.json is not in the repository",
+            "record": null
+          },
+          {
+            "what": "the deployed preview's code matched a manifest logged in Rekor (the post-deploy check)",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/code-transparency-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 6,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: the code transparency public key is committed (the gate is enforced, not staged): docs/transparency/code/purser-code-transparency.pub.json is not in the repository",
+        "not live: the deployed preview's code matched a manifest logged in Rekor (the post-deploy check): no verified attestation at docs/evidence/live/code-transparency-*.json"
+      ],
+      "records": [],
+      "owner_step": "Make the code transparency key, commit its public halves (ends the staged mode), deploy, and commit docs/evidence/live/code-transparency-<date>.json from the post-deploy check (the owner)."
+    },
+    {
+      "id": "payment-controls",
+      "name": "Payment controls",
+      "defence": "money-path",
+      "weight": 6,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 7,
+        "of": 7,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "a test company on the preview with the controls switched on: a new payee held, a second-channel confirmation, a Roughtime reading",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/payment-controls-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 6,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: a test company on the preview with the controls switched on: a new payee held, a second-channel confirmation, a Roughtime reading: no verified attestation at docs/evidence/live/payment-controls-*.json"
+      ],
+      "records": [],
+      "owner_step": "Switch the controls on for a test company on the preview (they are off by default), run one payment through each and commit docs/evidence/live/payment-controls-<date>.json (the owner)."
+    },
+    {
+      "id": "byok",
+      "name": "Customer-held keys (BYOK/HYOK)",
+      "defence": "infrastructure",
+      "weight": 3,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 8,
+        "of": 8,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "a test company's secret sealed and opened through a real KMS test key on the preview",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/byok-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 3,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: a test company's secret sealed and opened through a real KMS test key on the preview: no verified attestation at docs/evidence/live/byok-*.json"
+      ],
+      "records": [],
+      "owner_step": "Create a test key in AWS KMS or Cloud KMS, connect it to a test company on the preview, run the key check and commit docs/evidence/live/byok-<date>.json (the owner)."
+    },
+    {
+      "id": "pq-tls",
+      "name": "Post-quantum TLS",
+      "defence": "post-quantum",
+      "weight": 6,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 4,
+        "of": 4,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "the nightly measurement workflow",
+            "kind": "config",
+            "ok": true,
+            "detail": ".github/workflows/pq-tls.yml as required",
+            "record": null
+          },
+          {
+            "what": "a measurement of the public hosts negotiating X25519MLKEM768",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/pq-tls-2026-12-04.jsonl (2026-12-04, 0 day(s) old)",
+            "record": {
+              "path": "docs/evidence/pq-tls-2026-12-04.jsonl",
+              "date": "2026-12-04",
+              "age_days": 0,
+              "fresh_days": 14,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 6,
+        "operation": 6
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "Keep the nightly measurement running and commit its record (the owner merges the workflow's record)."
+    },
+    {
+      "id": "anchoring",
+      "name": "Anchors and transparency log",
+      "defence": "infrastructure",
+      "weight": 6,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 4,
+        "of": 4,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "an anchor head logged in Sigstore Rekor",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/transparency/entries/2026-11-26-rekor-4128274903.json (2026-11-26, 8 day(s) old)",
+            "record": {
+              "path": "docs/transparency/entries/2026-11-26-rekor-4128274903.json",
+              "date": "2026-11-26",
+              "age_days": 8,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 6,
+        "operation": 6
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "Publish the next anchor head to Rekor (npm run transparency, the owner) and commit its entry."
+    },
+    {
+      "id": "crypto-agility",
+      "name": "CBOM, Crypto Steward and kill-switch",
+      "defence": "post-quantum",
+      "weight": 5,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 6,
+        "of": 6,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "the nightly Purser Security run (the steward's findings, SARIF)",
+            "kind": "config",
+            "ok": true,
+            "detail": ".github/workflows/purser-security.yml as required",
+            "record": null
+          },
+          {
+            "what": "a kill-switch drill rehearsed the cut-over",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/crypto-drill-2026-12-04.json (2026-12-04, 0 day(s) old)",
+            "record": {
+              "path": "docs/evidence/crypto-drill-2026-12-04.json",
+              "date": "2026-12-04",
+              "age_days": 0,
+              "fresh_days": 90,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 5,
+        "operation": 5
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "Rehearse the kill-switch every quarter (npm run crypto-drill, the owner) and commit its record."
+    },
+    {
+      "id": "held-out-evals",
+      "name": "Held-out AI evaluation",
+      "defence": "ai-defences",
+      "weight": 5,
+      "status": "in-progress",
+      "design": {
+        "complete": false,
+        "present": 4,
+        "of": 6,
+        "missing": [
+          "src/evals/heldout/run.ts (code) is missing",
+          "test/heldout.test.ts (test) is missing"
+        ]
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "the weekly held-out round",
+            "kind": "config",
+            "ok": false,
+            "detail": ".github/workflows/heldout-weekly.yml is not in the repository",
+            "record": null
+          },
+          {
+            "what": "a held-out run on the pinned models",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evals/adversarial-v17.json (2026-11-21, 13 day(s) old)",
+            "record": {
+              "path": "docs/evals/adversarial-v17.json",
+              "date": "2026-11-21",
+              "age_days": 13,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 0,
+        "operation": 0
+      },
+      "reasons": [
+        "design: src/evals/heldout/run.ts (code) is missing",
+        "design: test/heldout.test.ts (test) is missing"
+      ],
+      "records": [],
+      "owner_step": "Merge the continuous held-out round (heldout-continuous), set its key in the workflow's environment and let the weekly run write its record (the owner)."
+    },
+    {
+      "id": "formal-model",
+      "name": "Formal approval model",
+      "defence": "money-path",
+      "weight": 4,
+      "status": "in-progress",
+      "design": {
+        "complete": false,
+        "present": 3,
+        "of": 6,
+        "missing": [
+          "formal/PurserApproval.tla (code) is missing",
+          "docs/evidence/formal-approval-model.json (record) is missing",
+          "test/formal-approval-conformance.test.ts (test) is missing"
+        ]
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "CI model-checks it on every change",
+            "kind": "config",
+            "ok": true,
+            "detail": ".github/workflows/ci.yml as required",
+            "record": null
+          },
+          {
+            "what": "TLC's run of the approval model",
+            "kind": "record",
+            "ok": false,
+            "detail": "no record at docs/evidence/formal-approval-model.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 0,
+        "operation": 0
+      },
+      "reasons": [
+        "design: formal/PurserApproval.tla (code) is missing",
+        "design: docs/evidence/formal-approval-model.json (record) is missing",
+        "design: test/formal-approval-conformance.test.ts (test) is missing"
+      ],
+      "records": [],
+      "owner_step": "Merge the approval model (formal-proofs) with its TLC record; CI then checks it on every change (a reviewed pull request)."
+    },
+    {
+      "id": "supply-chain",
+      "name": "Supply chain",
+      "defence": "supply-chain",
+      "weight": 5,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 4,
+        "of": 4,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "CI's jobs behind Harden-Runner",
+            "kind": "config",
+            "ok": true,
+            "detail": ".github/workflows/ci.yml as required",
+            "record": null
+          },
+          {
+            "what": "the OpenSSF Scorecard as read",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/scorecard.json (2026-11-20, 14 day(s) old)",
+            "record": {
+              "path": "docs/evidence/scorecard.json",
+              "date": "2026-11-20",
+              "age_days": 14,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 5,
+        "operation": 5
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "Read the Scorecard again and commit it (npm run scorecard, the owner)."
+    },
+    {
+      "id": "runtime-signals",
+      "name": "Runtime signals",
+      "defence": "runtime",
+      "weight": 3,
+      "status": "live",
+      "design": {
+        "complete": true,
+        "present": 5,
+        "of": 5,
+        "missing": []
+      },
+      "operation": {
+        "verified": true,
+        "checks": [
+          {
+            "what": "the deployed preview's /v1/health reporting its security log",
+            "kind": "record",
+            "ok": true,
+            "detail": "docs/evidence/live-check-2026-12-02/api-smoke.json (2026-12-02, 2 day(s) old)",
+            "record": {
+              "path": "docs/evidence/live-check-2026-12-02/api-smoke.json",
+              "date": "2026-12-02",
+              "age_days": 2,
+              "fresh_days": 30,
+              "stale": false
+            }
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 3,
+        "operation": 3
+      },
+      "reasons": [],
+      "records": [],
+      "owner_step": "After each deploy, run the API smoke and commit it with the live check (the owner)."
+    },
+    {
+      "id": "go-live",
+      "name": "Production go-live",
+      "defence": "runtime",
+      "weight": 5,
+      "status": "integrated",
+      "design": {
+        "complete": true,
+        "present": 4,
+        "of": 4,
+        "missing": []
+      },
+      "operation": {
+        "verified": false,
+        "checks": [
+          {
+            "what": "the production Worker's configuration names a real host and database",
+            "kind": "config",
+            "ok": false,
+            "detail": "cloud/wrangler.jsonc still holds \"SET-AFTER-wrangler-d1-create\", \"example.invalid\"",
+            "record": null
+          },
+          {
+            "what": "the production host answered, test money only until the owner's go-live items are done",
+            "kind": "attested",
+            "ok": false,
+            "detail": "no verified attestation at docs/evidence/live/go-live-*.json",
+            "record": null
+          }
+        ],
+        "probe": null
+      },
+      "points": {
+        "design": 5,
+        "operation": 0
+      },
+      "reasons": [
+        "not live: the production Worker's configuration names a real host and database: cloud/wrangler.jsonc still holds \"SET-AFTER-wrangler-d1-create\", \"example.invalid\"",
+        "not live: the production host answered, test money only until the owner's go-live items are done: no verified attestation at docs/evidence/live/go-live-*.json"
+      ],
+      "records": [],
+      "owner_step": "Finish the owner's go-live items (docs/go-live.md: domain, Cloudflare account, Airwallex production review), fill the production configuration and commit docs/evidence/live/go-live-<date>.json (the owner)."
+    }
+  ],
+  "alarms": [],
+  "previous": null,
+  "probed": false,
+  "visuals": {
+    "money-path": "live",
+    "passkey-approval": "live",
+    "hybrid-passkeys": "progress",
+    "spc": "integrated",
+    "notaries": "integrated",
+    "key-transparency": "integrated",
+    "code-transparency": "integrated",
+    "payment-controls": "integrated",
+    "byok": "integrated",
+    "pq-tls": "live",
+    "anchoring": "live",
+    "crypto-agility": "live",
+    "held-out-evals": "progress",
+    "formal-model": "progress",
+    "supply-chain": "live",
+    "runtime-signals": "live",
+    "go-live": "integrated"
+  },
+  "note": "Computed by code from the repository's committed records and configuration (npm run sentinel). Design: the weights of the layers built and tested (integrated or live). Operation: the weights of the layers switched on and verified live by a committed record. Integrated, not live, counts for design only. Test money only."
+}
