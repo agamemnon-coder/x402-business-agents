@@ -95,8 +95,11 @@ jobs:
       - name: The change as files Claude reads (no command for Claude)
         if: env.HAS_KEY == 'true'
         run: |
-          # Inside the checkout, so Read reaches it with no extra directory; untracked, and Claude cannot write.
-          mkdir -p .pr-change
+          # Inside the checkout, so Read reaches it with no extra directory; untracked, and Claude cannot write. The pull
+          # request controls the checkout, so it could commit .pr-change, or a file in it, as a symbolic link that `>`
+          # would follow: remove whatever is there (rm removes a link, not its target), then a fresh directory (no -p).
+          rm -rf .pr-change
+          mkdir .pr-change
           git diff --stat HEAD^1 HEAD > .pr-change/files.txt
           git diff HEAD^1 HEAD > .pr-change/change.diff
       - name: Claude reviews the pull request's diff (read-only tools)

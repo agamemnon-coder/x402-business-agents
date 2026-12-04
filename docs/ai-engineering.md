@@ -82,10 +82,10 @@ writes `@claude` in a new issue, an issue or pull request comment, or a review c
   its own (`claude/...`), or on the pull request's own branch when asked there, and never on `main`: it pushes, then
   offers the pull request with one link, and the person who asked opens it. That pull request goes through CI and the
   AI security review like any other, and a maintainer reviews and merges it.
-- **A trusted trigger can still carry untrusted text.** Of the thread, Claude reads earlier comments only from the
-  maintainer and its own App (`include_comments_by_actor`), but the issue's or pull request's own title and body are
-  read whoever wrote them: a maintainer who writes `@claude` under a stranger's issue hands Claude that stranger's
-  text. Read it before you ask.
+- **The thread's author must be trusted too.** The issue's or pull request's own title and body are read whoever
+  wrote them, so a comment starts a run only under an issue or pull request whose author is also `OWNER`, `MEMBER` or
+  `COLLABORATOR`: `@claude` under a stranger's issue does nothing, even from a maintainer. Of the thread, Claude reads
+  earlier comments only from the maintainer and its own App (`include_comments_by_actor`).
 - **What it knows:** [CLAUDE.md](../CLAUDE.md) at the root: what Purser is, the money-path rules it must never weaken,
   test money only, and the checks to run.
 - **What it may do without asking, and nothing else:** `--permission-mode default`, so a call outside this list is

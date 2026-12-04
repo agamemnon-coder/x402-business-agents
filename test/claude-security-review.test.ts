@@ -57,7 +57,7 @@ describe("the AI security review", () => {
     expect(text).not.toMatch(/id-token|contents: write|issues: write|actions: (read|write)/);
   });
 
-  it("gives Claude this job's read-only token and read-only tools: Read, Grep, Glob, git diff and git log, nothing left to auto mode", () => {
+  it("gives Claude this job's read-only token and read-only tools: Read, Grep and Glob, no command, nothing left to auto mode", () => {
     expect(claude.with?.github_token).toBe("${{ github.token }}");
     expect(claude.with?.anthropic_api_key).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY }}");
     expect(claude.with?.display_report).toBe("false");
@@ -67,6 +67,9 @@ describe("the AI security review", () => {
     expect(args).toContain('--allowedTools "Read,Grep,Glob"\n');
     expect(args).toMatch(/--disallowedTools Bash,/);
     expect(text).toContain("git diff HEAD^1 HEAD > .pr-change/change.diff");
+    // A symbolic link the pull request commits at .pr-change is removed first, never written through.
+    expect(text).toMatch(/rm -rf \.pr-change\n\s*mkdir \.pr-change\n/);
+    expect(text).not.toContain("mkdir -p .pr-change");
     expect(args).toContain("--permission-mode default\n");
     const denied = /--disallowedTools (\S+)/.exec(args)![1]!.split(",");
     for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]) expect(denied).toContain(t);

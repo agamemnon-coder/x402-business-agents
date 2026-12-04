@@ -35,6 +35,15 @@ describe("@claude in issues and pull requests", () => {
       const b = branches.find((x) => x.includes(`github.event_name == '${event}'`))!;
       expect({ event, phrase: b.includes("'@claude')"), trusted: b.includes(`${TRUSTED}${who})`) }).toEqual({ event, phrase: true, trusted: true });
     }
+    // A comment under a stranger's issue or pull request starts nothing: its title and body would reach the model.
+    const thread: Record<string, string> = {
+      issue_comment: "github.event.issue.author_association",
+      pull_request_review_comment: "github.event.pull_request.author_association",
+    };
+    for (const [event, who] of Object.entries(thread)) {
+      const b = branches.find((x) => x.includes(`github.event_name == '${event}'`))!;
+      expect({ event, threadTrusted: b.includes(`${TRUSTED}${who})`) }).toEqual({ event, threadTrusted: true });
+    }
     // A stranger, a first-timer or a past contributor is never let in, and no association is named but the three.
     for (const a of ["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR", "MANNEQUIN"]) expect(job.if).not.toContain(`"${a}"`);
     expect(action.with?.allowed_non_write_users).toBeUndefined();
@@ -121,11 +130,11 @@ describe("@claude in issues and pull requests", () => {
     expect(text).not.toMatch(/allowed-endpoints: \|/);
   });
 
-  it("reads earlier comments in the thread only from the maintainer and Claude's own App; says the rest is still read", () => {
+  it("reads earlier comments in the thread only from the maintainer and Claude's own App; the thread's author must be trusted", () => {
     expect(action.with?.include_comments_by_actor).toBe("agamemnon-coder,claude[bot]");
     expect(read("GOVERNANCE.md")).toContain("**[@agamemnon-coder](https://github.com/agamemnon-coder)**");
-    expect(text).toContain("the issue's or pull request's own title and body are read whoever wrote them");
-    expect(read("docs/ai-engineering.md")).toContain("A trusted trigger can still carry untrusted text");
+    expect(text).toContain("are read whoever wrote them, so the thread's author must be trusted too");
+    expect(read("docs/ai-engineering.md")).toContain("The thread's author must be trusted too");
   });
 
   it("puts no event text inside a script: no run step reads the comment, the issue or the pull request", () => {

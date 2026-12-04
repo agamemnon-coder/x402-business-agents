@@ -8,10 +8,11 @@
 # Who can start it: only a comment or an issue whose author is the repository's OWNER, a MEMBER of its organisation or
 # a COLLABORATOR (the event's author_association). A stranger's text never starts a run: a model that can push code
 # must not take instructions from just anyone (prompt injection). The action checks write access again itself, refuses
-# bots, and skips a pull request from a fork (allow_fork_prs: "false"). A trusted trigger can still carry untrusted
-# text: of the thread, Claude reads earlier comments only from the maintainer and its own App (include_comments_by_actor),
-# but the issue's or pull request's own title and body are read whoever wrote them, so a maintainer who writes @claude
-# under a stranger's issue hands Claude that stranger's text (docs/ai-engineering.md).
+# bots, and skips a pull request from a fork (allow_fork_prs: "false"). The issue's or pull request's own title and body
+# are read whoever wrote them, so the thread's author must be trusted too (4 December 2026): a comment, even a
+# maintainer's, starts no run under an issue or pull request a stranger opened, whose text would reach a model that can
+# edit and push. Of the thread, Claude reads earlier comments only from the maintainer and its own App
+# (include_comments_by_actor) (docs/ai-engineering.md).
 #
 # What it may do without asking, a strict list (--permission-mode default, 4 December 2026): the action's default is
 # auto mode, where a safety review may pass a tool call that no rule allows; in default mode a call outside the list is
@@ -55,10 +56,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   claude:
-    # Each event: the trigger phrase, and an author the repository trusts (never NONE, FIRST_TIMER or CONTRIBUTOR).
+    # Each event: the trigger phrase, an author the repository trusts (never NONE, FIRST_TIMER or CONTRIBUTOR), and for a
+    # comment, a trusted author of the issue or pull request it is under, whose title and body Claude reads.
     if: >-
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
