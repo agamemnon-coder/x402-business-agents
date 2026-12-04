@@ -172,9 +172,11 @@ describe("a suggestion never applies itself", () => {
     expect(() => executePolicyChange(db, p.proposal_id, t)).toThrow();
     expect(policyValue(db, "card.sourcing.per_tx")).toBe(before);
 
-    decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, t);
-    executePolicyChange(db, p.proposal_id, t);
-    expect(policyValue(db, "card.sourcing.per_tx")).toBe("45.00");
+    // 4 Dec (posture review): it loosens, so not even the CFO approves it inside its cooling-off, and a typed hash never
+    // does; the CFO's passkey after the cooling-off is test/learning-slow-ramp.test.ts.
+    expect(() => decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, t)).toThrow(/cooling-off/);
+    expect(() => decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, new Date(t.getTime() + 25 * 60 * 60_000))).toThrow(/Face ID/);
+    expect(policyValue(db, "card.sourcing.per_tx")).toBe(before);
   });
 
   it("refuses to propose a pattern that has no setting", () => {
