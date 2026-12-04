@@ -6,7 +6,7 @@
 
 **The 2-minute path, what is real and what is sandbox, how to verify it yourself, and the honest limits.**
 
-[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](https://img.shields.io/badge/T%3A0-sandbox_ledger-475569?style=flat-square&labelColor=0b1730)](docs/t0.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#what-is-real-and-what-is-sandbox)&nbsp;[![Tests: from docs/assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)
+[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](https://img.shields.io/badge/T%3A0-sandbox_ledger-475569?style=flat-square&labelColor=0b1730)](docs/t0.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#what-is-real-and-what-is-sandbox)&nbsp;[![Tests: from docs/assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-15663%20passing-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Verify: offline, no keys](https://img.shields.io/badge/verify-offline%2C_no_keys-15803d?style=flat-square&labelColor=0b1730)](#how-to-verify-it-yourself)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=0b1730)](LICENSE)
 
@@ -77,7 +77,7 @@ figure below is from the records at that tag or on `main`; nothing after the tag
 |---|---|---|
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |
-| Tests, last full run | 7,044 passing, 634 files | 10,239 passing, 969 files (20 Nov) |
+| Tests, last full run | 7,044 passing, 634 files | 15,663 passing, 1,393 files (4 Dec) |
 | Files in `docs/runs/` (run records) | 143 | 223 |
 | Rails | Airwallex sandbox, Alta testnet, Visa via Airi sandbox, T:0 sandbox ledger | The same rails; test money throughout |
 
