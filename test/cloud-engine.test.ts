@@ -82,6 +82,9 @@ describe("the route table", () => {
       "POST /v1/engine/passkey/pq/finish approve",
       "GET /v1/engine/passkey/pq/wraps read",
       "POST /v1/engine/passkey/pq/{credential}/revoke approve",
+      "POST /v1/engine/passkey/pq/recovery admin",
+      "POST /v1/engine/passkey/pq/recovery/{id}/confirm admin",
+      "POST /v1/engine/passkey/pq/recovery/{id}/cancel admin",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
       // own cooling-off, for another's key in its cooling-off; the key's own person for their own) and a fresh passkey.
       "POST /v1/engine/passkeys/{credential}/revoke read",
@@ -359,7 +362,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(25); // 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(28); // 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -574,7 +577,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(38); // 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(41); // 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

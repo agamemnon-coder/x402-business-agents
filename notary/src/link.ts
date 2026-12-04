@@ -114,7 +114,7 @@ export type Opened = { ok: true; req: LinkRequest } | { ok: false; code: string;
 const HEX64 = /^[0-9a-f]{64}$/;
 const isMsg = (m: Record<string, unknown>) =>
   m.v === LINK_V && m.kind === "request" && typeof m.from === "string" && typeof m.to === "string" && typeof m.id === "string" && /^[0-9a-f]{32}$/.test(m.id)
-  && typeof m.at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(m.at) && typeof m.path === "string" && /^\/v1\/[a-z-]{1,40}$/.test(m.path)
+  && typeof m.at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(m.at) && typeof m.path === "string" && /^\/v1\/[a-z-]{1,40}(\/[a-z-]{1,40})?$/.test(m.path)
   && typeof m.body === "string" && typeof m.reply_kem === "string" && Buffer.from(m.reply_kem, "base64url").length === 1216
   && Object.keys(m).every((k) => ["v", "kind", "from", "to", "id", "at", "path", "body", "reply_kem"].includes(k));
 

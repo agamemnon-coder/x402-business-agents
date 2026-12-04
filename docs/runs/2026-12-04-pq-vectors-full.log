@@ -1,0 +1,39 @@
+
+> x402-business-agents@1.7.1 pq:vectors
+> tsx scripts/pq-vectors-fetch.ts --all --cache <cache dir>
+
+acvp-ml-dsa-keygen: 9 of 75 cases (103 KiB)
+  all cases: 75/75 pass
+acvp-ml-dsa-siggen: 30 of 360 cases (660 KiB)
+  all cases: 360/360 pass (49 of them noble's refusal of a prehash weaker than the parameter set)
+acvp-ml-dsa-sigver: 60 of 180 cases (860 KiB)
+  all cases: 180/180 pass (25 of them noble's refusal of a prehash weaker than the parameter set)
+acvp-slh-dsa-keygen: 14 of 120 cases (8 KiB)
+  all cases: 120/120 pass
+acvp-slh-dsa-siggen: 2 of 624 cases (65 KiB)
+  all cases: 624/624 pass (152 of them noble's refusal of a prehash weaker than the parameter set)
+acvp-slh-dsa-sigver: 32 of 504 cases (1451 KiB)
+  all cases: 504/504 pass (88 of them noble's refusal of a prehash weaker than the parameter set)
+wycheproof-mldsa-44-verify: 110 of 180 cases (620 KiB)
+  all cases: 180/180 pass
+wycheproof-mldsa-44-sign-seed: 12 of 86 cases (60 KiB)
+  all cases: 86/86 pass
+wycheproof-mldsa-44-sign-noseed: 11 of 73 cases (89 KiB)
+  all cases: 73/73 pass
+wycheproof-mldsa-65-verify: 138 of 210 cases (1033 KiB)
+  all cases: 210/210 pass
+wycheproof-mldsa-65-sign-seed: 12 of 105 cases (81 KiB)
+  all cases: 105/105 pass
+wycheproof-mldsa-65-sign-noseed: 11 of 78 cases (130 KiB)
+  all cases: 78/78 pass
+wycheproof-mldsa-87-verify: 178 of 241 cases (1804 KiB)
+  all cases: 241/241 pass
+wycheproof-mldsa-87-sign-seed: 12 of 96 cases (109 KiB)
+  all cases: 96/96 pass
+wycheproof-mldsa-87-sign-noseed: 11 of 69 cases (167 KiB)
+  all cases: 69/69 pass
+
+real	61m34.383s
+user	52m28.868s
+sys	0m6.662s
+EXIT=0

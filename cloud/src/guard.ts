@@ -256,13 +256,22 @@ export async function activeRestrictions(sql: Sql, tenantId: string): Promise<{ 
 
 /**
  * Whether the guard stops this call, and why. Tightens only: it can refuse, never allow what the route would refuse.
- * A policy change (the emergency stop, a pause, a limit) is never gated. `fresh` says whether the session carries a
- * fresh passkey assertion (./stepUp.ts freshPasskey with signIn false), for a step-up the guard asked for.
+ * A policy change that only tightens (the emergency stop, a pause, a lower limit) is never gated, so the guard never
+ * stands in the way of stopping money. A policy change that loosens (`loosens` not false: unknown counts as loosening)
+ * is held to an active require_step_up, as an approval is; the payment restrictions (a hold, a frozen payee, a paused
+ * agent) name payments, not policy, and do not apply to it. `fresh` says whether the session carries a fresh passkey
+ * assertion (./stepUp.ts freshPasskey with signIn false), for a step-up the guard asked for.
  */
-export async function guardGate(sql: Sql, tenantId: string, a: { route: GateRoute; proposal?: { id: string; kind: string; facts: [string, string][] } | null; fresh: () => Promise<boolean> }): Promise<GateAnswer> {
-  if (a.proposal?.kind === "policy_change") return null;
+export async function guardGate(sql: Sql, tenantId: string, a: { route: GateRoute; proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null; fresh: () => Promise<boolean> }): Promise<GateAnswer> {
+  if (a.proposal?.kind === "policy_change" && a.proposal.loosens === false) return null;
   const rs = await activeRestrictions(sql, tenantId);
   if (!rs.length) return null;
+  if (a.proposal?.kind === "policy_change") {
+    if ((a.route === "approve" || a.route === "release") && rs.some((r) => r.action === "require_step_up") && !(await a.fresh())) {
+      return { status: 403, code: "step_up_required", error: "Sentinel Guard asks for a fresh Face ID check of this session before a change that loosens the policy: confirm it, then approve again" };
+    }
+    return null;
+  }
   const undo = "an owner reviews it in Security and undoes it with the passkey";
   if (a.route === "pay" || a.route === "batch") {
     const p = rs.find((r) => r.action === "pause_agent" && PAYING_AGENTS.has(r.target));

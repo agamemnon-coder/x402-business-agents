@@ -8,7 +8,7 @@
 // Refusals first: the deployment alone cannot pay; t-1 shares are not enough; a share bound to other terms or another
 // payment is useless; a replayed release is refused; one cent changed and a notary refuses its share; zeroisation and no
 // plaintext anywhere; notaries down means wait, never a fallback; a stop or a pause works without the notaries.
-import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,9 +27,12 @@ import { airwallexLogin, BankKeyWaiting, bankKeyReleaseLog, quorumAccessToken, r
 import * as wire from "../src/bankkey/wire.js";
 import { handler } from "../notary/src/http.js";
 import * as nk from "../notary/src/bankKey.js";
-import { approveWith, COMPANY, notaryWorld, URLS, type NotaryName } from "./support/notaryWorld.js";
+import { approveWith, COMPANY, notaryWorld, pinOf, URLS, type NotaryName } from "./support/notaryWorld.js";
+import { linkIdentityFromSeed, linkTransport, pinOf as linkPin, type LinkPin } from "../src/notary/link.js";
+import { linkKemFromSeed } from "../notary/src/link.js";
 import { FakeAirwallexAuth, TEST_API_KEY, TEST_CLIENT_ID } from "./fakes/airwallexAuth.js";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import type { DB } from "../src/db/open.js";
 
 const hub = { fetch: () => { throw new Error("no network in tests"); }, log: () => {}, env: {} } as unknown as Parameters<typeof execute>[3];
@@ -56,11 +59,13 @@ async function world(o: { tiers?: [string, string]; aloneDayMax?: string } = {})
     return { status: a.status, text: answer };
   };
   const exec = generateKeyPairSync("ed25519");
-  const executor = { name: "runner", identity: exec.privateKey };
+  const pqSeed = new Uint8Array(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+  const pq = ml_dsa65.keygen(pqSeed);
+  const executor = { name: "runner", identity: exec.privateKey, mlDsaSeed: pqSeed };
   const sealed = sealBankKey(wire.encodeAirwallexCredential(TEST_CLIENT_ID, TEST_API_KEY), {
     company: COMPANY, currency: "EUR", k: 2,
     notaries: NAMES.map((n) => ({ name: n, key_id: w.notaries[n].keys.keyId, kemPublic: bk[n].kem.publicKey })),
-    executors: [{ name: "runner", ed25519: rawEd(exec.publicKey) }], ...(o.aloneDayMax ? { aloneDayMax: o.aloneDayMax } : {}),
+    executors: [{ name: "runner", ed25519: rawEd(exec.publicKey), ml_dsa_65: Buffer.from(pq.publicKey).toString("base64url") }], ...(o.aloneDayMax ? { aloneDayMax: o.aloneDayMax } : {}),
   });
   NAMES.forEach((n, i) => {
     const r = nk.installBankKey(w.notaries[n].deps, bk[n], { manifest: manifestText(sealed.manifest), share: sealed.shares[i] }, { replace: false });
@@ -71,24 +76,29 @@ async function world(o: { tiers?: [string, string]; aloneDayMax?: string } = {})
   const auth = new FakeAirwallexAuth();
   const deps = (down?: Set<NotaryName>, extra: Partial<BankKeyDeps> = {}): BankKeyDeps => ({ executor, transport: transport(down), login: airwallexLogin({ fetchImpl: auth.fetchImpl }), railsFor: (a) => auth.guardedRails(w.rail, a), ...extra });
   const run = (down?: Set<NotaryName>, extra?: Partial<BankKeyDeps>) => execute(w.db, w.proposalId, undefined, hub, undefined, deps(down, extra));
-  return { ...w, bk, logs, calls, transport, executor, exec, sealed, auth, deps, run };
+  return { ...w, bk, logs, calls, transport, executor, exec, pq, sealed, auth, deps, run };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
 /** A release request to one notary, made by hand: the test holds the executor's identity and the one-use key. */
-function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string; identity?: World["executor"]["identity"]; cosignatures?: unknown[] } = {}) {
+function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string; identity?: World["executor"]["identity"]; pqSecret?: Uint8Array | null; cosignatures?: unknown[] } = {}) {
   const kem = wire.oneUseKem();
   const terms = o.terms ?? canonicalTerms(w.terms as unknown as Terms);
   const sha = o.sha ?? wire.sha256Hex(terms);
   const nonce = o.nonce ?? wire.b64u(globalThis.crypto.getRandomValues(new Uint8Array(32)));
   const sentAt = new Date().toISOString();
   const rid = w.terms.transfer_request_id;
-  const msg = wire.executorKeyMessage({ company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: sha, request_id: rid, nonce, executor_kid: kem.kid, sent_at: sentAt });
+  const msg = wire.executorKeyMessageV3({ company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: sha, request_id: rid, nonce, executor: "runner", executor_kid: kem.kid, sent_at: sentAt });
+  const pqSecret = o.pqSecret === undefined ? w.pq.secretKey : o.pqSecret;
   const assertions = (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
   const cosignatures = o.cosignatures ?? (w.db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ?").all(w.proposalId) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown);
-  // The release request's v2 wire format (PAP-1 D1, as the notarize request): both legs' signatures and the hybrid flag.
-  const body = { v: "purser.bank-key.release/v2", company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms, terms_sha256: sha, request_id: rid, assertions, hybrid_required: false, cosignatures, nonce, executor: "runner", executor_key: wire.b64u(kem.publicKey), executor_sig: sign(null, msg, o.identity ?? w.executor.identity).toString("base64url"), sent_at: sentAt };
-  return { body, kem, sha, nonce, rid };
+  // The release request's v3 wire format: both CFO legs and the hybrid flag (v2, PAP-1 D1), and both executor keys' signatures over the same bytes.
+  const body: Record<string, unknown> = {
+    v: "purser.bank-key.release/v3", company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms, terms_sha256: sha, request_id: rid, assertions, hybrid_required: false, cosignatures, nonce, executor: "runner",
+    executor_key: wire.b64u(kem.publicKey), executor_sig: sign(null, msg, o.identity ?? w.executor.identity).toString("base64url"),
+    ...(pqSecret ? { executor_sig_ml_dsa_65: Buffer.from(ml_dsa65.sign(msg, pqSecret, { context: new TextEncoder().encode(wire.EXECUTOR_CONTEXT) })).toString("base64url") } : {}), sent_at: sentAt,
+  };
+  return { body, kem, sha, nonce, rid, sentAt, msg };
 }
 const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((await w.transport()(`${URLS[name]}/v1/bank-key/release`, JSON.stringify(body))).text) as { ok: boolean; code?: string; release?: nk.Release };
 /** The CFO's co-signature from N1, as askNotaries stores it before any release is asked. */
@@ -149,6 +159,92 @@ describe("refusals: the deployment alone cannot pay", () => {
     // Without the tier's co-signature quorum either.
     expect(await ask(w, "N2", releaseBody(w, { cosignatures: [] }).body)).toMatchObject({ ok: false, code: "quorum_short" });
   }, 60_000);
+});
+
+describe("refusals: the executor signs its release request with both pinned keys (Ed25519 and ML-DSA-65)", () => {
+  it("an Ed25519-only request is refused: no ML-DSA-65 half, or a v2 request against a manifest that pins one", async () => {
+    const w = await world();
+    await cosigned(w);
+    // v3 without the ML-DSA-65 half.
+    expect(await ask(w, "N1", releaseBody(w, { pqSecret: null }).body)).toMatchObject({ ok: false, code: "executor_signature_pq" });
+    // An old v2 request, signed the v2 way with the genuine Ed25519 identity: the manifest pins an ML-DSA-65 key, so v2 is refused.
+    const b = releaseBody(w, { pqSecret: null });
+    const v2msg = wire.executorKeyMessage({ company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: b.sha, request_id: b.rid, nonce: b.nonce, executor_kid: wire.kemKid(b.kem.publicKey), sent_at: b.sentAt });
+    expect(await ask(w, "N1", { ...b.body, v: "purser.bank-key.release/v2", executor_sig: sign(null, v2msg, w.executor.identity).toString("base64url") })).toMatchObject({ ok: false, code: "executor_not_hybrid" });
+    // And a v2 request carrying a genuine ML-DSA-65 half too is still v2: refused.
+    expect(await ask(w, "N2", { ...releaseBody(w).body, v: "purser.bank-key.release/v2" })).toMatchObject({ ok: false, code: "executor_not_hybrid" });
+    // Purser's client on a host without its ML-DSA-65 key waits; nothing is sent.
+    await expect(w.run(undefined, { executor: { name: "runner", identity: w.executor.identity } })).rejects.toThrow("holds no ML-DSA-65 identity key");
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("an ML-DSA-only request is refused: the Ed25519 half is another key's, or missing", async () => {
+    const w = await world();
+    await cosigned(w);
+    const other = generateKeyPairSync("ed25519").privateKey;
+    expect(await ask(w, "N1", releaseBody(w, { identity: other }).body)).toMatchObject({ ok: false, code: "executor_signature" });
+    const { executor_sig: _e, ...noEd } = releaseBody(w).body;
+    expect(await ask(w, "N1", noEd)).toMatchObject({ ok: false, code: "bad_request" });
+    expect(w.bk.N1.store.head().size).toBe(0);
+  }, 60_000);
+
+  it("a wrong ML-DSA-65 key is refused, at the notary and in Purser's client", async () => {
+    const w = await world();
+    await cosigned(w);
+    const wrong = ml_dsa65.keygen(new Uint8Array(32).fill(7));
+    expect(await ask(w, "N1", releaseBody(w, { pqSecret: wrong.secretKey }).body)).toMatchObject({ ok: false, code: "executor_signature_pq" });
+    // A genuine ML-DSA-65 signature over other bytes (the v2 message) does not count either.
+    const b = releaseBody(w);
+    expect(await ask(w, "N1", { ...b.body, executor_sig_ml_dsa_65: Buffer.from(ml_dsa65.sign(new TextEncoder().encode("other bytes"), w.pq.secretKey, { context: new TextEncoder().encode(wire.EXECUTOR_CONTEXT) })).toString("base64url") })).toMatchObject({ ok: false, code: "executor_signature_pq" });
+    await expect(w.run(undefined, { executor: { name: "runner", identity: w.executor.identity, mlDsaSeed: new Uint8Array(32).fill(7) } })).rejects.toThrow("is not the one the bank-key manifest pins");
+    expect(w.rail.transfers).toEqual([]);
+    expect(w.bk.N1.store.head().size).toBe(0);
+  }, 60_000);
+
+  it("a manifest without an ML-DSA-65 executor key is neither sealed, installed nor adopted", async () => {
+    const w = await world();
+    const legacy = { ...w.sealed.manifest, executors: [{ name: "runner", ed25519: rawEd(w.exec.publicKey) }] };
+    expect(() => adoptBankKeyManifest(w.db, legacy, "cli")).toThrow("needs an Ed25519 and an ML-DSA-65 identity key");
+    expect(nk.installBankKey(w.notaries.N1.deps, w.bk.N1, { manifest: manifestText(legacy as never), share: w.sealed.shares[0] }, { replace: true })).toMatchObject({ ok: false, code: "executor_not_hybrid" });
+    const notaries = [0, 1].map((i) => ({ name: `N${i + 1}`, key_id: String(i).repeat(16), kemPublic: wire.oneUseKem().publicKey }));
+    expect(() => sealBankKey(wire.encodeAirwallexCredential(TEST_CLIENT_ID, TEST_API_KEY), { company: "co", currency: "EUR", k: 2, notaries, executors: [{ name: "runner", ed25519: rawEd(w.exec.publicKey), ml_dsa_65: "AA" }] })).toThrow("ML-DSA-65 identity key");
+  }, 60_000);
+
+  it("over the notary link: a notary that requires it refuses a plaintext release; sealed and signed, the release goes through and pays", async () => {
+    const w = await world();
+    await cosigned(w);
+    const purser = linkIdentityFromSeed(new Uint8Array(randomBytes(32)));
+    const purserPin = { ed25519: linkPin(purser).ed25519, ml_dsa_65: linkPin(purser).ml_dsa_65, key_id: purser.keyId };
+    const linked = Object.fromEntries(NAMES.map((n) => {
+      const kem = linkKemFromSeed(new Uint8Array(randomBytes(32)));
+      const handle = handler(w.notaries[n].deps, { log: () => {}, bankKey: w.bk[n], link: { kem, purser: purserPin, required: true } });
+      const pin: LinkPin = { ...pinOf(w.notaries[n].keys), kem_public_key: Buffer.from(kem.publicKey).toString("base64url") };
+      return [n, { handle, pin }];
+    })) as Record<NotaryName, { handle: ReturnType<typeof handler>; pin: LinkPin }>;
+    // Plaintext, with every signature genuine: refused before anything is checked or released.
+    expect(linked.N1.handle("POST", "/v1/bank-key/release", JSON.stringify(releaseBody(w).body), "purser-test")).toMatchObject({ status: 403, body: { code: "link_required" } });
+    await expect(w.run(undefined, { transport: async (url, body) => { const n = NAMES.find((k) => url.startsWith(URLS[k]))!; const a = linked[n].handle("POST", new URL(url).pathname, body, "purser-test"); return { status: a.status, text: JSON.stringify(a.body) }; } })).rejects.toThrow(BankKeyWaiting);
+    expect(w.bk.N1.store.head().size).toBe(0);
+    expect(w.rail.transfers).toEqual([]);
+    // Over the link (src/notary/link.ts linkTransport): the same request, sealed to each notary and signed, is released.
+    const raw = async (url: string, body: string) => { const n = NAMES.find((k) => url.startsWith(URLS[k]))!; const a = linked[n].handle("POST", new URL(url).pathname, body, "purser-test"); return { status: a.status, text: JSON.stringify(a.body) }; };
+    const pins = (base: string): LinkPin | null => { const n = NAMES.find((k) => URLS[k] === base); return n ? linked[n].pin : null; };
+    await w.run(undefined, { transport: linkTransport(raw, purser, pins) });
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(w.bk.N1.store.head().size).toBe(1);
+  }, 120_000);
+
+  it("the success path: both halves verify, the notary releases, and Purser's client sends v3", async () => {
+    const w = await world();
+    await cosigned(w);
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: true });
+    const w2 = await world();
+    await w2.run();
+    expect(w2.rail.transfers).toHaveLength(1);
+    const sent = w2.calls.filter((c) => c.path === "/v1/bank-key/release").map((c) => JSON.parse(c.body) as { v: string; executor_sig_ml_dsa_65?: string });
+    expect(sent.length).toBeGreaterThan(0);
+    for (const b of sent) expect({ v: b.v, pq: typeof b.executor_sig_ml_dsa_65 }).toEqual({ v: "purser.bank-key.release/v3", pq: "string" });
+  }, 120_000);
 });
 
 describe("refusals: the threshold and the binding", () => {
@@ -403,7 +499,7 @@ describe("the two sides agree on the bytes", () => {
     expect(Buffer.from(wire.combineShareBytes([split.shares[4]!, split.shares[0]!, split.shares[2]!], { setId: split.setId, commitment: split.commitment, k: 3 }))).toEqual(Buffer.from(cred));
     const notaries = [0, 1, 2].map((i) => { const k = wire.oneUseKem(); return { name: `N${i + 1}`, key_id: String(i).repeat(16), kemPublic: k.publicKey }; });
     const given = new Uint8Array(cred);
-    const out = sealBankKey(given, { company: "co", currency: "EUR", k: 2, notaries, executors: [{ name: "runner", ed25519: "A".repeat(43) }] });
+    const out = sealBankKey(given, { company: "co", currency: "EUR", k: 2, notaries, executors: [{ name: "runner", ed25519: "A".repeat(43), ml_dsa_65: "A".repeat(2603) }] });
     expect(given.every((x) => x === 0)).toBe(true);
     expect(out.shares.map((s: SealedShareFile) => s.notary)).toEqual(["N1", "N2", "N3"]);
     expect(JSON.stringify(out)).not.toContain(TEST_API_KEY);

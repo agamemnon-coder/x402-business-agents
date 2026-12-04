@@ -135,7 +135,9 @@ A restriction is an active row of `guard_actions`. `guardGate` reads it on four 
 | `POST /v1/engine/invoices/{id}/pay` | everything, while the `payer` or `treasury` agent is paused (423) |
 | `POST /v1/engine/batch` | everything, while the `payer` or `treasury` agent is paused (423) |
 
-A **policy change is never gated**, so the CFO's own stop and pause work in an incident.
+A **policy change that only tightens is never gated**, so the CFO's own stop and pause work in an incident. One that
+loosens the policy (src/policy/loosens.ts; unknown counts as loosening) meets an active `require_step_up` like an
+approval; the payment restrictions (a hold, a frozen payee, a paused agent) do not apply to it (`cloud/src/guard.ts guardGate`).
 
 A held payment is also held **inside the company's engine** (the engine method `guardHold`, which sets the same
 `guard.hold.<proposal>` setting the runner reads). A payment the CFO approved before the hold, waiting out its cancel

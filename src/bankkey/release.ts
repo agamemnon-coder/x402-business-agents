@@ -2,8 +2,9 @@
 // Airwallex payout credential: the ledger holds the manifest only, each notary one share sealed to its own key. For one
 // approved payout, execute() (src/executors/index.ts) asks here, before the executor runs:
 //
-//   1. a one-use X-Wing key pair and a 32-byte nonce are made in memory; the executor's pinned identity key (Ed25519,
-//      named in the manifest) signs the one-use key with the nonce, the terms hash, the request id and the time;
+//   1. a one-use X-Wing key pair and a 32-byte nonce are made in memory; the executor's two pinned identity keys (Ed25519
+//      and ML-DSA-65, named in the manifest) both sign the same bytes, the one-use key with the nonce, the terms hash,
+//      the request id and the time (purser.bank-key.release/v3; a notary refuses a request either half is missing from);
 //   2. each notary the manifest names, in order, is sent the exact canonical terms, the CFO's stored passkey assertions
 //      and the notaries' stored co-signatures (askNotaries got them), until k have released; each checks it all itself
 //      (notary/src/bankKey.ts) and answers its share sealed to the one-use key, bound to these terms, this request id,
@@ -41,19 +42,32 @@ import { SANDBOX_BASE } from "../airwallex/client.js";
 import { apiVersionHeader } from "../airwallex/apiVersion.js";
 import { BANK_KEY_KINDS, BANK_KEY_REFUSED, bankKeyManifest, ensureBankKeyTables } from "./vault.js";
 
-/** The release request's wire version (notary/src/bankKey.ts BANK_KEY_RELEASE_V): both legs and the hybrid requirement. */
-export const BANK_KEY_RELEASE_V = "purser.bank-key.release/v2";
 import {
-  b64u, canonicalJson, combineShareBytes, decodeAirwallexCredential, executorKeyMessage, oneUseKem, openBound, RELEASE_CONTEXT, releaseBinding, releaseMessage, sha256Hex, shareHeader, wipe,
+  b64u, BANK_KEY_RELEASE_V2, BANK_KEY_RELEASE_V3, canonicalJson, combineShareBytes, decodeAirwallexCredential, EXECUTOR_CONTEXT, executorKeyMessage, executorKeyMessageV3, oneUseKem, openBound, RELEASE_CONTEXT,
+  releaseBinding, releaseMessage, sha256Hex, shareHeader, wipe,
 } from "./wire.js";
+
+// The release request's wire version (./wire.ts, notary/src/bankKey.ts): v3, both CFO legs and the hybrid requirement
+// (as v2), and the executor's signature by both of its pinned identity keys. v2 (Ed25519 alone) is sent only for a
+// manifest sealed before the executor's ML-DSA-65 key was pinned; such a manifest is no longer adopted.
 
 /** A payment that waits for the notaries: nothing was sent to the bank, and the same approval runs once they answer. */
 export class BankKeyWaiting extends Error {
   constructor(message: string) { super(`${BANK_KEY_REFUSED}: ${message}`); this.name = "BankKeyWaiting"; }
 }
 
-/** The host that rebuilds the key: its name in the manifest and its identity key (a secret of that host). */
-export interface BankKeyExecutor { name: string; identity: KeyObject }
+/**
+ * The host that rebuilds the key: its name in the manifest and its identity keys (secrets of that host): Ed25519, and
+ * the 32-byte seed of its ML-DSA-65 key (FIPS 204 keygen), both of which sign every release request.
+ */
+export interface BankKeyExecutor { name: string; identity: KeyObject; mlDsaSeed?: Uint8Array }
+
+/** The executor's ML-DSA-65 key from its seed. A dynamic import: the engine bundle never loads ML-DSA code statically (test/passkey-pq.test.ts). */
+async function executorMlDsa(seed: Uint8Array): Promise<{ publicKey: Uint8Array; sign: (m: Uint8Array) => Uint8Array; wipe: () => void }> {
+  const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+  const k = ml_dsa65.keygen(seed);
+  return { publicKey: k.publicKey, sign: (m) => ml_dsa65.sign(m, k.secretKey, { context: new TextEncoder().encode(EXECUTOR_CONTEXT) }), wipe: () => k.secretKey.fill(0) };
+}
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const releaseAnswer = z.union([
@@ -133,6 +147,12 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const ex = m.executors.find((e) => e.name === o.executor.name);
   const mine = Buffer.from(createPublicKey(o.executor.identity).export({ format: "jwk" }).x ?? "", "base64url").toString("base64url");
   if (!ex || ex.ed25519 !== mine) throw new BankKeyWaiting(`this host (${o.executor.name}) is not an executor the bank-key manifest pins: no notary releases to it`);
+  let pq: Awaited<ReturnType<typeof executorMlDsa>> | null = null;
+  if (ex.ml_dsa_65 !== undefined) {
+    if (!o.executor.mlDsaSeed) throw new BankKeyWaiting(`this host (${o.executor.name}) holds no ML-DSA-65 identity key, and the manifest pins one: a release request is signed with both keys (PURSER_BANK_KEY_IDENTITY_PQ)`);
+    pq = await executorMlDsa(o.executor.mlDsaSeed);
+    if (Buffer.from(pq.publicKey).toString("base64url") !== ex.ml_dsa_65) { pq.wipe(); throw new BankKeyWaiting(`this host's ML-DSA-65 identity key is not the one the bank-key manifest pins for ${o.executor.name}: no notary releases to it`); }
+  }
   await loadNotaryPq();
   const sha = termsHash(terms);
   const rid = terms.transfer_request_id;
@@ -151,10 +171,16 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   wipe(nonceBytes);
   const nonceSha = sha256Hex(nonce);
   const sentAt = now().toISOString();
-  const signed = { company: m.company, manifest_sha256: vault.sha256, terms_sha256: sha, request_id: rid, nonce, executor_kid: kem.kid, sent_at: sentAt };
+  const signed = { company: m.company, manifest_sha256: vault.sha256, terms_sha256: sha, request_id: rid, nonce, executor: ex.name, executor_kid: kem.kid, sent_at: sentAt };
+  // Both executor keys over the same bytes (v3); v2's Ed25519 alone only for a manifest that pins no ML-DSA-65 key.
+  const signedBytes = pq ? executorKeyMessageV3(signed) : executorKeyMessage(signed);
+  let executorSigs: { executor_sig: string; executor_sig_ml_dsa_65?: string };
+  try {
+    executorSigs = { executor_sig: sign(null, signedBytes, o.executor.identity).toString("base64url"), ...(pq ? { executor_sig_ml_dsa_65: Buffer.from(pq.sign(signedBytes)).toString("base64url") } : {}) };
+  } finally { pq?.wipe(); }
   const body = JSON.stringify({
-    v: BANK_KEY_RELEASE_V, company: m.company, manifest_sha256: vault.sha256, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired, cosignatures,
-    nonce, executor: ex.name, executor_key: b64u(kem.publicKey), executor_sig: sign(null, executorKeyMessage(signed), o.executor.identity).toString("base64url"), sent_at: sentAt,
+    v: pq ? BANK_KEY_RELEASE_V3 : BANK_KEY_RELEASE_V2, company: m.company, manifest_sha256: vault.sha256, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired, cosignatures,
+    nonce, executor: ex.name, executor_key: b64u(kem.publicKey), ...executorSigs, sent_at: sentAt,
   });
   const send = o.transport ?? notaryTransportOf(db);
   const record = (event: string, payload: Record<string, string>) => audit(db, "system", event, proposalId, { terms_sha256: sha, request_id: rid, nonce_sha256: nonceSha, ...payload }, now());
@@ -266,17 +292,25 @@ export async function quorumAccessToken(held: HeldBankKey, login: BankKeyLogin, 
 
 
 /**
- * This host's executor identity from its environment: PURSER_BANK_KEY_EXECUTOR (its name in the manifest) and
- * PURSER_BANK_KEY_IDENTITY (an Ed25519 private key, PKCS#8 PEM, mode 0600, made by npm run bank-key -- executor-key).
- * Null when either is unset: then a payout under the quorum waits on this host.
+ * This host's executor identity from its environment: PURSER_BANK_KEY_EXECUTOR (its name in the manifest),
+ * PURSER_BANK_KEY_IDENTITY (an Ed25519 private key, PKCS#8 PEM, mode 0600) and PURSER_BANK_KEY_IDENTITY_PQ (its
+ * ML-DSA-65 key's 32-byte seed in hex, mode 0600), both made by npm run bank-key -- executor-key. Null when the name or
+ * the Ed25519 key is unset: then a payout under the quorum waits on this host (as it does without the ML-DSA-65 key,
+ * when the manifest pins one).
  */
 export function bankKeyExecutorFromEnv(env: NodeJS.ProcessEnv = process.env): BankKeyExecutor | null {
   const name = env.PURSER_BANK_KEY_EXECUTOR;
   const file = env.PURSER_BANK_KEY_IDENTITY;
   if (!name || !file) return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/.test(name)) throw new Error("PURSER_BANK_KEY_EXECUTOR is a short name, as in the bank-key manifest");
-  if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) throw new Error(`${file} is readable by others; chmod 600 it`);
+  const privateFile = (f: string) => { if (process.platform !== "win32" && (statSync(f).mode & 0o077) !== 0) throw new Error(`${f} is readable by others; chmod 600 it`); };
+  privateFile(file);
   const identity = createPrivateKey(readFileSync(file));
   if (identity.asymmetricKeyType !== "ed25519") throw new Error(`${file} is not an Ed25519 key`);
-  return { name, identity };
+  const pqFile = env.PURSER_BANK_KEY_IDENTITY_PQ;
+  if (!pqFile) return { name, identity };
+  privateFile(pqFile);
+  const hex = readFileSync(pqFile, "utf8").trim();
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error(`${pqFile} is not an ML-DSA-65 seed (32 bytes, hex)`);
+  return { name, identity, mlDsaSeed: new Uint8Array(Buffer.from(hex, "hex")) };
 }

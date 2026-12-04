@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { activeRestrictions, guardCron, guardGate, guardLogIntact, guardTables, tenantEvents } from "../cloud/src/guard.js";
+import { onlyTightens } from "../src/policy/approvals.js";
 import { recordSecurityEvent } from "../cloud/src/securityLog.js";
 import { ASSERTION_ROUTES, SESSION_ONLY_ROUTES } from "../cloud/src/stepUp.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -68,7 +69,7 @@ describe("one company's attack acts on that company only", () => {
   });
 });
 
-describe("the gate refuses, and never gates a policy change", () => {
+describe("the gate refuses, never gates a policy change that tightens, and holds one that loosens to the step-up", () => {
   beforeEach(async () => { await payeeSwap(B.id); await signatureBurst(B.id, 12); await pass(); });
   const facts: [string, string][] = [["Amount", "EUR 10.00"], ["Payee", "Bergtex GmbH"]];
 
@@ -83,8 +84,27 @@ describe("the gate refuses, and never gates a policy change", () => {
     expect(await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-9", kind: "invoice_payment", facts: other }, fresh: async () => true })).toBeNull();
   });
 
-  it("the CFO's emergency stop (a policy change) is never gated, whatever the guard holds", async () => {
-    expect(await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-SWAP", kind: "policy_change", facts }, fresh: async () => false })).toBeNull();
+  it("the CFO's emergency stop (a policy change that only tightens) is never gated, whatever the guard holds", async () => {
+    expect(await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-SWAP", kind: "policy_change", facts, loosens: false }, fresh: async () => false })).toBeNull();
+    expect(await guardGate(c.env.sql, B.id, { route: "release", proposal: { id: "P-SWAP", kind: "policy_change", facts, loosens: false }, fresh: async () => false })).toBeNull();
+    // The engine's reading: the stop on, a lower limit, tighten; lifting the stop or a higher limit loosens.
+    const terms = (changes: { key: string; from: string; to: string }[]) => JSON.stringify({ kind: "policy_change", changes });
+    expect(onlyTightens(terms([{ key: "freeze", from: "off", to: "on" }]))).toBe(true);
+    expect(onlyTightens(terms([{ key: "cap.single_payment_eur", from: "5000.00", to: "1000.00" }]))).toBe(true);
+    expect(onlyTightens(terms([{ key: "freeze", from: "on", to: "off" }]))).toBe(false);
+    expect(onlyTightens(terms([{ key: "cap.single_payment_eur", from: "1000.00", to: "5000.00" }]))).toBe(false);
+  });
+
+  it("a policy change that loosens is held to the step-up the guard asked for (refused without a fresh passkey assertion, as an approval is)", async () => {
+    expect((await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-LOOSE", kind: "policy_change", facts, loosens: true }, fresh: async () => false }))).toEqual(expect.objectContaining({ status: 403, code: "step_up_required" }));
+    expect((await guardGate(c.env.sql, B.id, { route: "release", proposal: { id: "P-LOOSE", kind: "policy_change", facts, loosens: true }, fresh: async () => false }))?.code).toBe("step_up_required");
+    // Unknown whether it loosens: counted as loosening (fail closed).
+    expect((await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-LOOSE", kind: "policy_change", facts }, fresh: async () => false }))?.code).toBe("step_up_required");
+    // With the fresh assertion it goes on; and the payment restrictions (a hold of this id, a frozen payee) do not name policy.
+    expect(await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-LOOSE", kind: "policy_change", facts, loosens: true }, fresh: async () => true })).toBeNull();
+    expect(await guardGate(c.env.sql, B.id, { route: "approve", proposal: { id: "P-SWAP", kind: "policy_change", facts, loosens: true }, fresh: async () => true })).toBeNull();
+    // A company without an active step-up: a loosening change goes on as before.
+    expect(await guardGate(c.env.sql, A.id, { route: "approve", proposal: { id: "P-LOOSE", kind: "policy_change", facts, loosens: true }, fresh: async () => false })).toBeNull();
   });
 
   it("a paused paying agent stops the pay and batch routes", async () => {

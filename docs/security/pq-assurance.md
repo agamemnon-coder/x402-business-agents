@@ -23,7 +23,7 @@ approval. This page is what we do so that it would not go unnoticed, and so that
 | | Result | Where |
 |---|---|---|
 | NIST ACVP and C2SP Wycheproof vectors, committed subset | **642** cases from 15 source files at pinned commits; noble gives every one exactly (bytes and verdicts) | `test/pq-vectors.test.ts`, `test/pq-vectors-slh.test.ts` (CI) |
-| The same, every case of the full source files | **2,377** of the 3,001 run, all pass: ML-DSA 615 of 615 ACVP and 1,138 of 1,138 Wycheproof; SLH-DSA key generation 120 of 120 and verification 504 of 504. SLH-DSA signing (624 cases) [did not finish](#the-full-source-files) | `npm run pq:vectors -- --all` (opt-in, slow) |
+| The same, every case of the full source files | **3,001** of 3,001, all pass: ML-DSA 615 of 615 ACVP and 1,138 of 1,138 Wycheproof; SLH-DSA key generation 120 of 120, signing 624 of 624 and verification 504 of 504 ([the full source files](#the-full-source-files); the run's output: [docs/runs/2026-12-04-pq-vectors-full.log](../runs/2026-12-04-pq-vectors-full.log)) | `npm run pq:vectors -- --all` (opt-in, slow) |
 | noble against OpenSSL 3.5 (property-based, fast-check) | noble signs, OpenSSL verifies; OpenSSL signs, noble verifies (Node 24); both refuse every mutation; every committed Wycheproof verification case gives OpenSSL the expected verdict | `test/pq-differential.test.ts` |
 | Dual verification of ML-DSA | On by default where both implementations are available: the runner's passkey checks today (Node 22), every ML-DSA check on Node 24; Purser Cloud's passkey checks on a December 2026 workerd | `src/crypto/pqVerify.ts`, `test/pq-verify-dual.test.ts` |
 | Malformed keys, signatures, hint encodings, contexts | Never accepted; Purser's verifiers never throw | `test/pq-robustness.test.ts` |
@@ -87,9 +87,10 @@ Everything else is byte for byte. Any case that fails fails CI.
 `npm run pq:vectors -- --all` runs every case of the full source files, not just the committed ones (4 December 2026,
 Node 22.23.5, this repository's VM): ML-DSA ACVP keyGen 75/75, sigGen 360/360, sigVer 180/180; Wycheproof ML-DSA
 1,138/1,138 (verify 631, sign with seed 287, sign with expanded key 220); SLH-DSA ACVP keyGen 120/120, sigVer 504/504;
-SLH-DSA sigGen (624 cases): **not finished**. The run was stopped at its 2-hour limit: on this VM, with a load average near
-40 from other work, signing an "s" parameter set took 5 to 25 seconds a case. Its 2 committed cases pass in CI
-(`test/pq-vectors-slh.test.ts`); the rest is still to be run on a quiet machine.
+SLH-DSA sigGen 624/624 (152 of them noble's refusal of a prehash weaker than the parameter set, as the cases expect).
+All 3,001 cases pass; the run took 61 minutes and exited 0. Its output is committed as
+[docs/runs/2026-12-04-pq-vectors-full.log](../runs/2026-12-04-pq-vectors-full.log). The 2 committed SLH-DSA sigGen
+cases also pass in CI (`test/pq-vectors-slh.test.ts`).
 
 ## 2. Differential tests against OpenSSL
 

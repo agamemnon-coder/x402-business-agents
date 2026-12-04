@@ -44,6 +44,7 @@ import { processAssertion, processRegistration, type InboxItem } from "../passke
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
+import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
@@ -76,7 +77,7 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
@@ -222,6 +223,12 @@ export interface ProposalView {
    * passkey signature for it (approval.browser_confirmed_eur). The engine checks what the browser signed against the terms.
    */
   spc?: SpcRequest & { required?: true };
+  /**
+   * A policy change only: whether it loosens the policy (any change that src/policy/loosens.ts counts as loosening, or
+   * terms that cannot be read). Sentinel Guard's gate (cloud/src/guard.ts guardGate) lets a tightening one through
+   * always, and holds a loosening one to its active require_step_up.
+   */
+  loosens?: boolean;
 }
 
 /**
@@ -789,7 +796,8 @@ export class EngineHost {
     }
     const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
     const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}) };
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+      ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
   /**
@@ -1081,6 +1089,31 @@ export class EngineHost {
    */
   pqLegWraps(person: string): Promise<ReturnType<typeof legWraps>> {
     return this.act(async () => legWraps(this.deps.db, this.keysOf(person).map((k) => k.credential_id), this.now()));
+  }
+
+  /**
+   * 4 Dec: recovering a lost post-quantum leg (src/passkey/pqLegRecovery.ts). The cloud's routes take a signed-in owner
+   * after a fresh passkey assertion; here: a confirmation counts only with the signed-in person's own approval key (the
+   * account behind it decides who is a person), and every step is in the audit log. It never lifts the requirement.
+   */
+  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try { return { ok: true as const, ...requestLegRecovery(this.deps.db, { partner: a.partner, by: a.by, reason: a.reason }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const id = (a.response as { id?: unknown } | null)?.id;
+      if (typeof id !== "string" || !this.keysOf(a.person).some((k) => k.credential_id === id)) return { ok: false as const, reason: "a recovery is confirmed with your own approval passkey only: this one is not yours, or not active" };
+      try { return { ok: true as const, ...confirmLegRecovery(this.deps.db, { recoveryId: a.recovery_id, response: a.response }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  pqLegRecoveryCancel(a: { by: string; recovery_id: string }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try { cancelLegRecovery(this.deps.db, a.recovery_id, { by: a.by }, "human", this.now()); return { ok: true as const, cancelled: a.recovery_id }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
   }
 
   /** Removes a post-quantum leg, only with its own signature; the company keeps requiring one. */

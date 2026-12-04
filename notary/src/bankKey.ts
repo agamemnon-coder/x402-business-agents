@@ -8,8 +8,10 @@
 // install a manifest that names an executor of its own. Per payment, on POST /v1/bank-key/release, it releases its
 // share only when, from what IT holds:
 //   1. the manifest named is the one installed for the company, and this notary holds a share of it;
-//   2. the request comes from an executor the manifest pins (its Ed25519 identity signs the one-use key the share will
-//      be sealed to, the nonce, the terms hash and the request id), sent within 120 s of this clock;
+//   2. the request comes from an executor the manifest pins (its Ed25519 AND ML-DSA-65 identity keys both sign the same
+//      bytes: the one-use key the share will be sealed to, the nonce, the terms hash and the request id; neither alone
+//      counts), sent within 120 s of this clock. A manifest installed before executors pinned an ML-DSA-65 key is still
+//      answered on the v2 request (Ed25519 only); one that pins it answers only v3, so a v2 request is refused;
 //   3. the payment passes every check it makes before co-signing (notarize.ts paymentChecks: the canonical terms and their
 //      recomputed hash, a payment kind, the signed request id, the window, the currency, the most for one payment, the
 //      payee on the CFO's allow-list); one cent changed and the hash differs: refused;
@@ -27,6 +29,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, wr
 import { join } from "node:path";
 import { z } from "zod";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { both, cosignatureVerifies, type Cosignature } from "./cosign.js";
 import { canonical, cents, HEX64, ISO_UTC, REQUEST_ID, sha256Hex, B64URL, MONEY } from "./canonical.js";
 import { approvedBy, assertionSchema } from "./enrolment.js";
@@ -75,6 +78,10 @@ export const releaseBinding = (b: { company: string; manifest_sha256: string; te
   framed("release-seal", [b.company, b.manifest_sha256, b.terms_sha256, b.request_id, b.nonce, b.not_after, b.notary_key_id, b.executor_kid]);
 const executorKeyMessage = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor_kid: string; sent_at: string }) =>
   framed("executor-key", [r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor_kid, r.sent_at]);
+/** The v3 request's bytes, signed by BOTH of the executor's pinned keys (ML-DSA-65 under EXECUTOR_CONTEXT): a new kind, so a v2 signature is not one. */
+export const EXECUTOR_CONTEXT = "purser.bank-key/executor-key/v3";
+export const executorKeyMessageV3 = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor: string; executor_kid: string; sent_at: string }) =>
+  framed("executor-key-v3", [BANK_KEY_RELEASE_V3, r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor, r.executor_kid, r.sent_at]);
 export const releaseMessage = (r: { company: string; manifest_sha256: string; terms_sha256: string; request_id: string; nonce: string; executor_kid: string; sealed_sha256: string; released_at: string; not_after: string; key_id: string }) =>
   framed("release", [r.company, r.manifest_sha256, r.terms_sha256, r.request_id, r.nonce, r.executor_kid, r.sealed_sha256, r.released_at, r.not_after, r.key_id]);
 
@@ -137,7 +144,8 @@ export const manifestSchema = z.strictObject({
   set_id: HEX(32), commitment: HEX(64),
   k: z.enum(["2", "3", "4", "5"]), n: z.enum(["2", "3", "4", "5"]),
   notaries: z.array(z.strictObject({ name: z.string().regex(NAME), key_id: HEX(16), kem_kid: HEX(64), x: z.enum(["1", "2", "3", "4", "5"]) })).min(2).max(5),
-  executors: z.array(z.strictObject({ name: z.string().regex(NAME), ed25519: z.string().regex(B64URL) })).min(1).max(5),
+  /** ml_dsa_65: the executor's ML-DSA-65 identity key (raw, base64url). Absent only on a manifest sealed before it was pinned. */
+  executors: z.array(z.strictObject({ name: z.string().regex(NAME), ed25519: z.string().regex(B64URL), ml_dsa_65: z.string().regex(B64URL).optional() })).min(1).max(5),
   window_seconds: z.enum(["60", "120", "300"]),
   alone_day_max: z.string().regex(MONEY),
   created_at: z.string().regex(ISO_UTC),
@@ -231,6 +239,9 @@ export function installBankKey(d: NotaryDeps, bk: BankKeyNotary, body: unknown, 
     if (canonical(raw) !== p.data.manifest) return refuse(400, "not_canonical", "the manifest is not in canonical form");
     m = manifestSchema.parse(raw);
   } catch { return refuse(400, "bad_manifest", "the manifest is not a purser.bank-key/v1 manifest"); }
+  if (!m.executors.every((e) => e.ml_dsa_65 !== undefined && Buffer.from(e.ml_dsa_65, "base64url").length === ML_DSA_65_PUBLIC && Buffer.from(e.ed25519, "base64url").length === 32)) {
+    return refuse(403, "executor_not_hybrid", "every executor the manifest pins needs an Ed25519 and an ML-DSA-65 identity key (32 and 1952 bytes): seal the bank key again with both");
+  }
   const sha = sha256Hex(p.data.manifest);
   const s = p.data.share;
   if (s.manifest_sha256 !== sha || s.company !== m.company) return refuse(409, "manifest_mismatch", "the share is sealed for another manifest or company");
@@ -265,8 +276,14 @@ const cosignatureSchema = z.strictObject({
  * each CFO signature's bound post-quantum leg and the company's hybrid requirement, so both legs are checked here too.
  */
 export const BANK_KEY_RELEASE_V = "purser.bank-key.release/v2";
+/**
+ * v3: as v2, and the executor signs with both of its pinned identity keys (Ed25519 and ML-DSA-65, executor_sig and
+ * executor_sig_ml_dsa_65) over executorKeyMessageV3. A manifest that pins an ML-DSA-65 key for the executor answers v3 only.
+ */
+export const BANK_KEY_RELEASE_V3 = "purser.bank-key.release/v3";
+export const ML_DSA_65_PUBLIC = 1952;
 export const releaseSchema = z.strictObject({
-  v: z.literal(BANK_KEY_RELEASE_V),
+  v: z.enum([BANK_KEY_RELEASE_V, BANK_KEY_RELEASE_V3]),
   company: z.string().min(1).max(64),
   manifest_sha256: z.string().regex(HEX64),
   terms: z.string().min(2).max(64 * 1024),
@@ -281,6 +298,7 @@ export const releaseSchema = z.strictObject({
   executor: z.string().regex(NAME),
   executor_key: z.string().regex(B64URL).max(2000),
   executor_sig: z.string().regex(B64URL).max(200),
+  executor_sig_ml_dsa_65: z.string().regex(B64URL).max(6000).optional(),
   sent_at: z.string().regex(ISO_UTC),
 });
 
@@ -306,12 +324,23 @@ export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): R
   const executorKey = unb64u(req.executor_key);
   if (executorKey.length !== 1216) return refuse(400, "bad_request", "the executor's one-use key is not an X-Wing public key");
   const executorKid = kemKid(executorKey);
+  // The version the manifest allows: v3 (both keys) where it pins the executor's ML-DSA-65 key, v2 only where it pins none.
+  const hybrid = ex.ml_dsa_65 !== undefined;
+  if (hybrid && req.v !== BANK_KEY_RELEASE_V3) return refuse(403, "executor_not_hybrid", `the manifest pins an ML-DSA-65 key for ${ex.name}: a ${req.v} request (Ed25519 only) is refused; send ${BANK_KEY_RELEASE_V3}, signed with both keys`);
+  if (!hybrid && req.v !== BANK_KEY_RELEASE_V) return refuse(403, "executor_not_hybrid", `the manifest pins no ML-DSA-65 key for ${ex.name}, so its ${req.v} signature cannot be checked here; seal the bank key again with both keys`);
+  const facts = { company: req.company, manifest_sha256: req.manifest_sha256, terms_sha256: req.terms_sha256, request_id: req.request_id, nonce: req.nonce, executor: ex.name, executor_kid: executorKid, sent_at: req.sent_at };
+  const signedBytes = hybrid ? executorKeyMessageV3(facts) : executorKeyMessage(facts);
   let sigOk: boolean;
   try {
     const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: ex.ed25519 }, format: "jwk" });
-    sigOk = edVerify(null, executorKeyMessage({ company: req.company, manifest_sha256: req.manifest_sha256, terms_sha256: req.terms_sha256, request_id: req.request_id, nonce: req.nonce, executor_kid: executorKid, sent_at: req.sent_at }), pub, Buffer.from(req.executor_sig, "base64url"));
+    sigOk = edVerify(null, signedBytes, pub, Buffer.from(req.executor_sig, "base64url"));
   } catch { sigOk = false; }
-  if (!sigOk) return refuse(403, "executor_signature", `the one-use key is not signed by ${ex.name}'s pinned identity key`);
+  if (!sigOk) return refuse(403, "executor_signature", `the one-use key is not signed by ${ex.name}'s pinned Ed25519 identity key`);
+  if (hybrid) {
+    let pqOk: boolean;
+    try { pqOk = req.executor_sig_ml_dsa_65 !== undefined && ml_dsa65.verify(Buffer.from(req.executor_sig_ml_dsa_65, "base64url"), signedBytes, Buffer.from(ex.ml_dsa_65!, "base64url"), { context: enc.encode(EXECUTOR_CONTEXT) }) === true; } catch { pqOk = false; }
+    if (!pqOk) return refuse(403, "executor_signature_pq", `the one-use key is not signed by ${ex.name}'s pinned ML-DSA-65 identity key: both halves must verify`);
+  } else if (req.executor_sig_ml_dsa_65 !== undefined) return refuse(400, "bad_request", "a v2 request carries no ML-DSA-65 executor signature");
   if (Math.abs(Date.parse(req.sent_at) - now.getTime()) > SENT_SKEW_MS) return refuse(409, "stale", "the request was not sent within 120 s of this notary's clock");
   // 3. Every check the notary makes before co-signing.
   const c = paymentChecks(d, req, now);
