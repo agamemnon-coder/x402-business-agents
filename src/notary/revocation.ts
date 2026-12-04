@@ -16,43 +16,16 @@
 //   - the laptop, if it boots online again and receives the report over its N2 link, verifies the same signature with
 //     the owner's pinned passkey and wipes its sealed vault keys (appliance/hardening, purser-hardening lost-check).
 // Revocation only ever removes trust; nothing here can add a key.
-import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { z } from "zod";
 import type { PasskeyRow } from "../passkey/ledger.js";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { verifyApprovalSignature } from "../passkey/webauthn.js";
 import { countedNotaries, type NotarySetting } from "./guard.js";
 import type { QuorumTier } from "./policyChain.js";
+import { LostNonce, LostReport, lostChallengeOf, lostReportHash, type Revocation } from "./lostReport.js";
 
-export const LOST_TAG = "purser/device-lost/v1";
-const keyId = z.string().regex(/^[0-9a-f]{16,64}$/);
-export const LostReport = z.object({
-  schema: z.literal(LOST_TAG),
-  company: z.string().min(1).max(80),
-  device: z.string().regex(/^[a-z0-9-]{1,64}$/),
-  reported_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
-  revoke: z.object({ notary_key_ids: z.array(keyId).max(4), vault_key_ids: z.array(keyId).max(16) }).strict(),
-  wipe: z.boolean(),
-}).strict();
-export type LostReport = z.infer<typeof LostReport>;
-
-export interface Revocation { key_id: string; kind: "notary" | "vault"; device: string; company: string; revoked_at: string; report_sha256: string }
-
-/** JCS (RFC 8785) for the plain strings, booleans and arrays a report holds. */
-function jcs(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(jcs).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${jcs((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(v);
-}
-/** The one-time nonce a report is signed with: 32 bytes, base64url. */
-export const LostNonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-/** What the owner's passkey signs for a report (its own domain: 0x01 after the tag, the report's hash, the nonce). */
-export function lostChallengeOf(reportSha256: string, nonceB64u: string): string {
-  if (!/^[0-9a-f]{64}$/.test(reportSha256) || !LostNonce.safeParse(nonceB64u).success) throw new Error("a report hash is 64 hex and a nonce 32 bytes of base64url");
-  return createHash("sha256").update(LOST_TAG, "utf8").update(Buffer.from([1])).update(Buffer.from(reportSha256, "hex")).update(Buffer.from(nonceB64u, "base64url")).digest("base64url");
-}
-export const lostReportHash = (r: LostReport) => createHash("sha256").update(LOST_TAG, "utf8").update(Buffer.from([0])).update(jcs(LostReport.parse(r)), "utf8").digest("hex");
+// The report's shape and hashes live in ./lostReport.ts (light enough for the Worker); here, as before, too.
+export { LostReport, lostChallengeOf, lostReportHash, refusedDevice, type Revocation } from "./lostReport.js";
 
 export type LostVerdict = { ok: true; revocations: Revocation[]; report_sha256: string } | { ok: false; reason: string };
 
@@ -114,5 +87,3 @@ export function countedWithRevocations(s: NotarySetting, stored: string[], tier:
   return { names: r.names, problem: problem ?? r.problem };
 }
 
-/** Attestation from a laptop reported lost is refused, whatever its quote says. */
-export const refusedDevice = (device: string, log: readonly Revocation[]) => log.some((x) => x.device === device);

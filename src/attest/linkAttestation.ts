@@ -11,7 +11,7 @@
 // co-signatures it counts (src/notary/guard.ts countedQuorum: revoked keys, and laptop keys without a recent passing
 // attestation).
 import { attestDevice, DevicePolicy, mayCoSign, policyId, type Attestation } from "./deviceAttestation.js";
-import { refusedDevice, type Revocation } from "../notary/revocation.js";
+import { refusedDevice, type Revocation } from "../notary/lostReport.js";
 
 export type Verdict = { ok: true } | { ok: false; reason: string };
 

@@ -16,7 +16,7 @@
 // the caller's, and every query carries the tenant id (invariant 4). The report is data, parsed with zod (invariant 6).
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { LostNonce, LostReport, lostChallengeOf, lostReportHash, type Revocation } from "../../src/notary/revocation.js";
+import { LostNonce, LostReport, lostChallengeOf, lostReportHash, type Revocation } from "../../src/notary/lostReport.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import type { Sql } from "./store.js";
 

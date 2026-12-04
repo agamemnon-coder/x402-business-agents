@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5ca0722a-bf1d-529f-8c3e-f43bce80cbca",
+  "serialNumber": "urn:uuid:913ab0cb-51f4-5d15-b679-c8f379c21bf7",
   "version": 1,
   "metadata": {
     "component": {
@@ -351,13 +351,13 @@
             "location": "src/notary/link.ts"
           },
           {
+            "location": "src/notary/lostReport.ts"
+          },
+          {
             "location": "src/notary/partners.ts"
           },
           {
             "location": "src/notary/policyChain.ts"
-          },
-          {
-            "location": "src/notary/revocation.ts"
           },
           {
             "location": "src/openBanking/pis.ts"
