@@ -1,0 +1,202 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+# Payment controls: secure time, a second channel, payee cooling-off
+
+**Three controls at the execution guard, each against an attack that a valid passkey signature does not stop: a clock set back, a page that showed other terms, and a fraudster's new bank account.**
+
+[Secure time](#1-secure-time-roughtime) · [Second channel](#2-a-second-channel-for-large-payments) · [Payee cooling-off](#3-new-payee-cooling-off) · [Where the time is measured](#where-the-time-is-measured) · [Policy keys](#policy-keys) · [Residual risks](#residual-risks)
+
+</div>
+
+All three sit in the same place: `beginExecution` in [`src/policy/approvals.ts`](../../src/policy/approvals.ts), the
+execution guard every executor calls before money moves, after the hash, the signature and the window are checked
+again (CLAUDE.md, invariants 1 and 2). None of them approves anything; each can only refuse. Each is a CFO policy key
+(changed through a policy change; switching one off or weakening it loosens the policy and needs the CFO's Face ID,
+[`paymentControlLoosens`](../../src/policy/paymentControlsRule.ts)). Test money only: the tests use fake Roughtime
+servers and the Airwallex fake; nothing here was run against a live server or a live bank.
+
+```mermaid
+flowchart LR
+  A["Approved payment<br/>(CFO's passkey over the terms hash)"] --> G{"beginExecution"}
+  G -->|"expiry on max(local, verified floor)"| T["1. Secure time"]
+  G -->|"at or above the threshold"| S["2. Second channel:<br/>second device or second approver<br/>over the same hash + fresh nonce"]
+  G -->|"payee account new or changed"| C["3. Cooling-off:<br/>wait, micro-verification,<br/>CFO's signed change"]
+  T & S & C -->|"all hold"| P["Transfer"]
+  T & S & C -.->|"any refuses"| R["Nothing moves"]
+```
+
+| Control | Threat it stops | Enforced in | Refusal tests |
+|---|---|---|---|
+| Secure time | A clock set back revives an expired approval; a clock set forward ends a cancel window or a cooling-off early | [`secureTimes`](../../src/time/secureClock.ts), [`secureTimeRefusal`](../../src/time/secureClock.ts), [`verifyResponse`](../../src/time/roughtime.ts), [`decide`](../../src/time/roughtime.ts) | [secure-clock.test.ts](../../test/secure-clock.test.ts), [roughtime.test.ts](../../test/roughtime.test.ts) |
+| Second channel | A swapped page gets the CFO's passkey to sign other terms than the ones shown; one device in an attacker's hands | [`secondChannelRefusal`](../../src/policy/secondChannel.ts), [`confirmSecondChannel`](../../src/policy/secondChannel.ts) | [second-channel.test.ts](../../test/second-channel.test.ts) |
+| Payee cooling-off | Invoice fraud by a "change of bank details": the first large payment to the fraudster's account | [`coolingRefusal`](../../src/policy/payeeCooling.ts), [`startCooling`](../../src/policy/payeeCooling.ts), [`confirmMicroVerification`](../../src/policy/payeeCooling.ts) | [payee-cooling.test.ts](../../test/payee-cooling.test.ts) |
+
+## 1. Secure time (Roughtime)
+
+**What it stops.** Every window Purser enforces compares a moment with "now": a proposal's expiry, the cancel window,
+the payee cooling-off, a second-channel challenge. "Now" was the machine's clock, and whoever holds the machine can set
+it back and make an expired approval valid again, or set it forward and end a wait early.
+
+**What it does.** A Roughtime client ([`src/time/roughtime.ts`](../../src/time/roughtime.ts)) after RFC 10049
+(October 2026), the published form of draft-ietf-ntp-roughtime (last draft: -15, 17 December 2025):
+
+- Each request carries a 32-byte nonce and names the server's pinned key (SRV = H(0xff ‖ key)). A response is valid
+  only when the delegation is signed by the pinned long-term Ed25519 key, the signed response by the delegated key,
+  MIDP lies inside the delegation's window, and the Merkle path (PATH, INDX) leads from the hash of our own request
+  packet to ROOT (RFC 10049 5.4). So it was made after we asked, by the server we pinned.
+- A measurement asks at least three servers of three different operators, in sequence, and the sequence twice; every
+  nonce after the first is H(previous response ‖ rand), so the responses are chained (8.2). Every pair must keep causal
+  order; a break is a malfeasance report in the RFC's format (8.4.1), recorded as `time.malfeasance`.
+- The verdict is the largest set of operators whose intervals agree within a tolerance (10 s), carried forward with the
+  monotonic clock; it must be a quorum (a majority of the operators asked, at least two). A lying server is outvoted;
+  without a quorum there is no time (`time.no_quorum`), and nothing changes.
+- The pinned servers ([`roughtimeServers.ts`](../../src/time/roughtimeServers.ts)): Cloudflare, int08h, Netnod
+  (roughtime.se) and txryan, the IETF-Roughtime servers in Cloudflare's published ecosystem list. A key changes only by
+  a reviewed commit.
+- The result is a time with its uncertainty (`lo`, `hi`) and a proof bundle (every request and response, the verdict)
+  that [`verifyProofBundle`](../../src/time/roughtime.ts) checks again offline. The bundle's SHA-256 is in the
+  hash-chained audit row `time.verified`.
+
+At the guard ([`secureClock.ts`](../../src/time/secureClock.ts)):
+
+| Question | Time used | So |
+|---|---|---|
+| Has it expired? (a proposal, a challenge) | the later of the local clock and the verified floor | a clock set back revives nothing |
+| Is the wait over? (cancel window, cooling-off) | the earlier of the local clock and the verified ceiling, while a measurement is fresh | a clock set forward ends nothing early |
+
+The floor of every verified measurement is stored (`secure_time_readings`) and survives a restart: true time only moves
+forward, so an old floor is still a floor. The ceiling is only carried with this process's monotonic clock and never
+read back from the database. With `time.secure_required` on, nothing begins unless this process holds a measurement
+younger than `time.secure_max_age_seconds` that a quorum agreed on: no quorum, no payment. Audit timestamps: a row
+stamped before a verified floor recorded earlier in the chain is listed by `auditTimeAnomalies`.
+
+**RFC detail worth knowing.** The RFC's prose spells the signature context strings "Roughtime v1 …"; its own Appendix B
+responses, and the deployed servers, sign "RoughTime v1 …". The client uses the wire's bytes; the test verifies the
+Appendix B responses with them and shows the prose spelling does not verify.
+
+**Refusal tests.** [roughtime.test.ts](../../test/roughtime.test.ts): the RFC's Appendix B responses verify, their
+chain holds and the quorum outvotes the server a day ahead; one changed byte, another key or another request is
+refused; with fake servers a liar is outvoted, a bad signature and another nonce count as no answer, no quorum gives no
+time, fewer than three operators is refused, a bundle with an unpinned key or a broken chain is refused.
+[secure-clock.test.ts](../../test/secure-clock.test.ts): a clock set back cannot revive an expired approval (at the
+guard, at `decide`, in `expireDue`, and after a restart); a clock set forward cannot end the cancel window; with
+`time.secure_required` on, no measurement or no quorum refuses and a quorum lets it run.
+
+### Where the time is measured
+
+Roughtime is UDP first. **Cloudflare Workers cannot send UDP**, so Purser Cloud's engine cannot measure the way the
+runner does. What is in place:
+
+- **The runner** measures over UDP (falling back to TCP, as RFC 10049 5 allows) before it hands an approved proposal to
+  the executor, when the policy requires it ([`src/cli/relay.ts`](../../src/cli/relay.ts), the runner's `secureTime`
+  hook in [`src/relay/runner.ts`](../../src/relay/runner.ts)).
+- **A Worker** can only use TCP: [`socketTransport`](../../src/time/roughtimeTransport.ts) takes `connect` from
+  `cloudflare:sockets`. RFC 10049 says servers SHOULD answer over TCP, but the published list names UDP addresses
+  only, and no TCP answer from the pinned servers has been seen: this path is written, not exercised, and not wired into
+  the engine.
+- **A bundle measured elsewhere** (the runner, the notary) can be recorded in any ledger with
+  [`recordProofBundle`](../../src/time/secureClock.ts), which verifies it again against the pinned keys first. It
+  gives a floor only.
+
+So in Purser Cloud the floor applies whenever a bundle was recorded, and `time.secure_required` must stay off until a
+TCP measurement from a Worker is seen to work: switched on there today it would refuse every payment (fail closed). Not
+measured live here either: this build's sandbox has no UDP and no TCP route to the servers.
+
+## 2. A second channel for large payments
+
+**What it stops.** The passkey proves the CFO's device signed the exact terms; it does not prove the CFO saw them.
+A relay or Cloudflare account that serves a swapped script can show one payment and get the signature for another
+([security.md, accepted risks](../security.md#accepted-risks-and-what-is-out-of-scope)). Above a per-company
+threshold, the guard now asks for a second confirmation over a channel that page does not control.
+
+**What it does** ([`src/policy/secondChannel.ts`](../../src/policy/secondChannel.ts)), with
+`approval.second_channel_eur` set (at or above it; a payment with no euro value counts as above; a batch by its sum):
+
+- **(a) A second device.** A person registers the device's own passkey credential and its Web Push subscription
+  ([`registerSecondDevice`](../../src/policy/secondChannel.ts); never a credential that approves payments, sealed like
+  a passkey when a seal key is set). Purser issues a fresh 32-byte nonce for the approved proposal and pushes a notice
+  signed with Purser's Ed25519 notice key: amount, payee, account's last four, the terms hash and the nonce, as the
+  device checks with the pinned key ([`signNotice`](../../src/policy/secondChannel.ts), sent with the relay's Web Push,
+  [`worker/src/webPush.ts`](../../worker/src/webPush.ts)). The CFO confirms on that device with a second passkey
+  assertion. The native app is the same flow later.
+- **(b) A second approver** (four eyes, where the company has one): another person's own enrolled passkey confirms the
+  same challenge. Never a person the approval names, never a credential that signed it.
+- **What is signed** (scheme v1): `SHA-256("purser/confirm/v1" ‖ terms_sha256 ‖ nonce)`, under its own tag, so no
+  approval or sign-in assertion is a confirmation and no confirmation an approval. The nonce is used once and lives 15
+  minutes on the secure clock.
+- **At the guard** ([`secondChannelRefusal`](../../src/policy/secondChannel.ts)) the stored assertion is verified again
+  against the challenge recomputed from the current terms hash and its nonce, with the key as registered, and the rules
+  again (another credential, another person, the key still active). Without one, the payment waits (not recorded as a
+  block): it runs once confirmed, or expires.
+
+**Refusal tests** ([second-channel.test.ts](../../test/second-channel.test.ts)): no confirmation; a replay (the same
+assertion again, or an old assertion for a new nonce); the approving credential confirming (same device), or
+registered as a second device; the approver as their own second person; another proposal's confirmation moved onto
+this one; an expired challenge; a device revoked before the payment began; an agent registering a device. A notice
+changed in transit does not verify.
+
+## 3. New-payee cooling-off
+
+**What it stops.** Invoice fraud's classic way in is a letter announcing new bank details. The change already needs a
+person's out-of-band verification and the CFO's approval (E3, [`payeeChange.ts`](../../src/policy/payeeChange.ts));
+this adds what banks do after a change: no large payment to the new account at once.
+
+**What it does** ([`src/policy/payeeCooling.ts`](../../src/policy/payeeCooling.ts)):
+
+- **A waiting period.** When Purser makes an account a payee's (a bank-detail change applied, or a new payee added,
+  [`startCooling`](../../src/policy/payeeCooling.ts) in the same transaction), the account cools off for
+  `payee.cooling_hours`. Until then no payment above `payee.cooling_small_eur` (default 0.00) goes to it, on the secure
+  clock's waiting time. The period recorded at the change and the policy's now: the longer counts, so lowering the
+  policy shortens nothing already started.
+- **Micro-verification** (optional, `payee.micro_verify`): one cent to the new account with a code in its reference,
+  sent with a request id derived from the company's key, the row written SUBMITTING before the bank is called and only
+  exactly that payment adopted after a lost answer (invariant 3). The payee reads the code on their statement and tells
+  it back on a contact the company already had; a person enters it. Five wrong codes lock the account until a new
+  change. Modelled in the Airwallex fake (`statementOf`).
+- **The CFO's own confirmation of the change**, showing the old account beside the new one: the `payee_change` terms
+  (old `…last4`, the new IBAN, who verified it and how; four eyes at any amount) and
+  [`accountChangeView`](../../src/policy/payeeCooling.ts). At the guard, the change behind a cooling account must have
+  run, be this vendor's change to this very account, hash to what was approved, and stand on signatures that verify.
+- **Nobody shortens it.** There is no call that ends a cooling-off early; the code's confirmation takes a person (actor
+  `human`), a code that matches, and input parsed with zod. An agent, a tool or a model is refused and recorded
+  (`payee.cooling_refused`). Everything is in the ledger (`payee_cooling`), so a restart forgets nothing.
+
+**Refusal tests** ([payee-cooling.test.ts](../../test/payee-cooling.test.ts)): a payment to a changed account inside
+the window (recorded as a block); the window after a restart; the policy lowered afterwards; a clock set forward; a
+change whose approved terms were edited; micro-verification not done, started or confirmed by an agent, a model or an
+outside agent, text that is no code, a wrong code, five wrong codes; and no second micro payment after a lost answer.
+
+## Policy keys
+
+| Key | Default | Tighten | Loosen (Face ID) |
+|---|---|---|---|
+| `time.secure_required` | off | `on` | off |
+| `time.secure_max_age_seconds` | 600 | shorter | longer |
+| `approval.second_channel_eur` | off (empty) | set, or lower | off, or higher |
+| `payee.cooling_hours` | 0 (off) | longer | shorter, off |
+| `payee.cooling_small_eur` | 0.00 | lower | higher |
+| `payee.micro_verify` | off | `on` | off |
+
+All off by default, like the cancel window on the runner, so a company that has not chosen them pays as before.
+Recommended for a real company: `payee.cooling_hours` 72 with `payee.micro_verify` on, `approval.second_channel_eur`
+at the four-eyes threshold, and `time.secure_required` on on the runner. None is yet among Purser Cloud's defaults
+([`companyDefaults.ts`](../../src/policy/companyDefaults.ts)); that is the owner's decision.
+
+## Residual risks
+
+- **Secure time trusts the pinned servers as a group.** A quorum of them lying together, or their operators' keys
+  taken, gives a wrong time; the RFC's answer is more servers and malfeasance reports, which are recorded but not sent
+  anywhere yet. The floor cannot be pushed into the future by fewer than a quorum.
+- **Secure time in Purser Cloud** is a floor from recorded bundles only, until a TCP measurement from a Worker works
+  (above).
+- **Wiring not done here.** The notary's and witness's timestamps, the passkey ceremony windows and the console's
+  approval flow are other modules; they can call `secureTimes` and `refreshSecureTime`, and do not yet.
+- **A second channel is as independent as its device.** A person holding both the CFO's phone and the second device
+  unlocked confirms both. Registering a second device takes a person; its enrolment ceremony on the device is the
+  passkey ceremony's, not new code here. The Web Push send and the notice's signature are tested with a fake sender.
+- **Cooling-off covers accounts Purser itself added or changed.** An account written into the ledger file directly has
+  no cooling record (the database file is already outside every layer of Purser's own code: see
+  [zero-trust.md](../zero-trust.md#open-risks)). A payee paid only through the MCP approval firewall names no
+  beneficiary and is not covered.

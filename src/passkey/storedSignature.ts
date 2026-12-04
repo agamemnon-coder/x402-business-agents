@@ -52,10 +52,16 @@ export function signInChallengeFor(nonceB64u: string): string {
  * (an owners_execute's on-chain digest, which the contract checks as is). `signedAt`: when the record says it was
  * signed; before CHALLENGE_V1_SINCE a v0 (raw hash) signature is accepted too, as it was made then; after, never.
  */
-export interface ChallengeRule { raw?: boolean; signedAt?: string | null }
+export interface ChallengeRule {
+  raw?: boolean;
+  signedAt?: string | null;
+  /** This exact challenge and no other (4 Dec: a second-channel confirmation, under its own tag, src/policy/secondChannel.ts). */
+  exact?: string;
+}
 
 /** The challenges `rule` accepts for `hashHex`, the expected one first. */
 export function acceptedChallenges(hashHex: string, rule: ChallengeRule = {}): string[] {
+  if (rule.exact !== undefined) return [rule.exact];
   if (rule.raw) return [rawChallengeFor(hashHex)];
   return legacyChallengeAllowed(rule.signedAt) ? [challengeFor(hashHex), rawChallengeFor(hashHex)] : [challengeFor(hashHex)];
 }

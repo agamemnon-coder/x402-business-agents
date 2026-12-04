@@ -50,6 +50,12 @@ export interface RunnerDeps {
     /** 30 Nov (layer 4): after an approval, what was signed, from the signed terms, with how to cancel. */
     confirm?(db: DB, proposalId: string, now: Date): Promise<void>;
   };
+  /**
+   * 4 Dec (secure time, src/time/secureClock.ts): measures the time with Roughtime before an approved proposal is handed
+   * to the executor, when the CFO's policy requires it. Its failure is no failure here: the guard refuses without a
+   * fresh quorum.
+   */
+  secureTime?: (db: DB) => Promise<unknown>;
 }
 
 export class RelayRunner {
@@ -236,7 +242,8 @@ export class RelayRunner {
     const { db } = this.deps;
     this.windowRuns.add(id);
     const done = (status: string, message: string) => (ticket ? this.ack(ticket, status, message) : this.deps.log(`${status.padEnd(8)} ${redactSecrets(message)}`));
-    const run = this.deps.execute(db, id).then(
+    const timed = this.deps.secureTime;
+    const run = (timed ? timed(db).catch(() => undefined).then(() => this.deps.execute(db, id)) : this.deps.execute(db, id)).then(
       () => done("executed", `${id} executed`),
       (e: unknown) => done("failed", `${id} was approved, but execution stopped: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`),
     );
