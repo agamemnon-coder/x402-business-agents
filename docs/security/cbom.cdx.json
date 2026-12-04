@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9b81a050-3a22-5ab1-b248-94db6a20de65",
+  "serialNumber": "urn:uuid:5011642f-f1bc-5ddd-ab2d-423bab3be7ec",
   "version": 1,
   "metadata": {
     "component": {
@@ -182,6 +182,9 @@
             "location": "src/fuzz/properties.ts"
           },
           {
+            "location": "src/gameday/quantumBreak.ts"
+          },
+          {
             "location": "src/icc/auth.ts"
           },
           {
@@ -227,6 +230,9 @@
             "location": "src/passkey/ledger.ts"
           },
           {
+            "location": "src/passkey/pqKeyHost.ts"
+          },
+          {
             "location": "src/passkey/storedSignature.ts"
           },
           {
@@ -270,6 +276,9 @@
           },
           {
             "location": "src/pwa/manifest.ts"
+          },
+          {
+            "location": "src/recovery/drill.ts"
           },
           {
             "location": "src/redesign/verifyTerms.ts"
@@ -1070,6 +1079,9 @@
             "location": "src/crypto/signer/signer.ts"
           },
           {
+            "location": "src/domainCheck/checks.ts"
+          },
+          {
             "location": "src/e2e/checkpointDrill.ts"
           },
           {
@@ -1080,6 +1092,15 @@
           },
           {
             "location": "src/e2e/retry.ts"
+          },
+          {
+            "location": "src/gameday/lostPasskey.ts"
+          },
+          {
+            "location": "src/gameday/quantumBreak.ts"
+          },
+          {
+            "location": "src/gameday/stolenCheckpointKey.ts"
           },
           {
             "location": "src/negotiate/offers.ts"
@@ -1182,6 +1203,9 @@
             "location": "src/crypto/signer/signer.ts"
           },
           {
+            "location": "src/gameday/quantumBreak.ts"
+          },
+          {
             "location": "src/notary/cosignature.ts"
           },
           {
@@ -1244,6 +1268,9 @@
         "occurrences": [
           {
             "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/gameday/quantumBreak.ts"
           }
         ]
       },
@@ -1659,6 +1686,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/domainCheck/checks.ts"
+          },
+          {
             "location": "src/eidas/csc.ts"
           },
           {
@@ -2015,6 +2045,9 @@
             "location": "src/erp/moneybird.ts"
           },
           {
+            "location": "src/gameday/quantumBreak.ts"
+          },
+          {
             "location": "src/icc/auth.ts"
           },
           {
@@ -2243,7 +2276,16 @@
             "location": "src/cli/keySplit.ts"
           },
           {
+            "location": "src/cli/recoveryDrill.ts"
+          },
+          {
             "location": "src/crypto/shamir.ts"
+          },
+          {
+            "location": "src/gameday/lostPasskey.ts"
+          },
+          {
+            "location": "src/recovery/drill.ts"
           }
         ]
       },
@@ -2378,13 +2420,17 @@
           "version": "1.3",
           "cipherSuites": [
             {
-              "name": "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 offered first, then X25519, P-256, P-384",
+              "name": "Node's default TLS 1.3 suites; key exchange: OpenSSL 3.5's default groups with X25519MLKEM768 required, first, key shares for X25519MLKEM768 and X25519",
               "algorithms": [],
               "identifiers": [
                 "group 0x11EC",
                 "group 0x001D",
                 "group 0x0017",
-                "group 0x0018"
+                "group 0x001E",
+                "group 0x0018",
+                "group 0x0019",
+                "group 0x0100",
+                "group 0x0101"
               ]
             }
           ]
@@ -2424,11 +2470,11 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519/P-256/P-384; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before."
+          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519 from its key share at once (no HelloRetryRequest), or P-256, X448, P-384, P-521, ffdhe2048/3072; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before."
         },
         {
           "name": "purser:used-for",
-          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process)"
+          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change)"
         },
         {
           "name": "purser:implementation",
