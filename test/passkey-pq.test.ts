@@ -94,14 +94,14 @@ describe("the COSE key, exactly as RFC 9964 defines it", () => {
     }
   });
 
-  it("asks the browser for ML-DSA-65, -87, -44 first and ES256, RS256 after: every engine enrolment page and the relay", () => {
-    expect(PASSKEY_ALGORITHMS).toEqual([-49, -50, -48, -7, -257]);
+  it("asks the browser for ML-DSA-87, -65, -44 first and ES256, RS256 after: every engine enrolment page and the relay", () => {
+    expect(PASSKEY_ALGORITHMS).toEqual([-50, -49, -48, -7, -257]);
     const literal = `pubKeyCredParams:[${PASSKEY_ALGORITHMS.map((a) => `{type:'public-key',alg:${a}}`).join(",")}]`;
     const count = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8").split(literal).length - 1;
     expect({ console: count("cloud/src/console.ts"), try: count("cloud/src/tryPage.ts"), negotiate: count("cloud/src/try/negotiatePage.ts") }).toEqual({ console: 2, try: 1, negotiate: 1 });
     // ES256 alone where the verifier is ES256 alone (a Cloud sign-in key, the relay's MFA sign-in, the /try desk Worker).
     expect(readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8")).toContain("pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection");
-    expect(readFileSync(new URL("../worker/src/core.ts", import.meta.url), "utf8")).toContain("[-49, -50, -48, -7, -257].map((alg) => ({ type: \"public-key\", alg }))");
+    expect(readFileSync(new URL("../worker/src/core.ts", import.meta.url), "utf8")).toContain("[-50, -49, -48, -7, -257].map((alg) => ({ type: \"public-key\", alg }))");
   });
 });
 

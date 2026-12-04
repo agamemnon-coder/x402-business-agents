@@ -31,11 +31,23 @@
 // (purser.checkpoint-intent/v1), and once a chain has a hybrid checkpoint or intent, an Ed25519-only intent after it is
 // a downgrade. So a forger of Ed25519 can no longer make an intent excuse a forged money row after the latest
 // checkpoint. Intents written before are Ed25519-only, verify as before and are counted as such (intentSchemes).
+//
+// 4 Dec: a second hybrid suite, "ed25519+ml-dsa-87" (src/audit/pq.ts), for checkpoints and intents alike; a new chain
+// takes the first hybrid suite of the crypto-agility list (src/config/cryptoAgility.ts), an existing one keeps its
+// own. The suites are ranked (Ed25519 alone < ML-DSA-65 < ML-DSA-87): once a chain has a record at one rank, a line at a
+// lower rank is a downgrade, so an ML-DSA-87 chain refuses an ML-DSA-65 or an Ed25519-only line after it. A record whose
+// sig_scheme is neither suite, or whose ML-DSA key or signature is not of its suite's size (an ML-DSA-87 leg with an
+// ML-DSA-65 key), is malformed. And every line's suite must be on the crypto-agility list: one taken off it is refused
+// (scheme_disabled, naming the switch), fail closed.
 
 import { createHash, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { sha256Hex } from "../lib/terms.js";
-import { ED25519_ONLY, HYBRID_SCHEME, isMlDsaPublicKey, isMlDsaSignature, ML_DSA_65, PQ_LIBRARY, pqKeyIdOf, pqSign, pqVerify, type PqSigner, type SigScheme } from "./pq.js";
+import { cryptoRefusal } from "../config/cryptoAgility.js";
+import {
+  ED25519_ONLY, HYBRID_SCHEMES, isHybridScheme, isMlDsaPublicKey, isMlDsaSignature, levelOf, levelOfScheme, ML_DSA_65, ML_DSA_87, mlDsaKeyLevel, PQ_LIBRARY,
+  pqKeyIdOf, pqSign, pqVerify, type HybridScheme, type PqSigner, type SigScheme,
+} from "./pq.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
 
@@ -59,9 +71,9 @@ export interface CheckpointBody {
   prev: string;
   /** Key rotation: the key that signs every checkpoint after this one. This one is still signed by the old key. */
   rotate_to?: { key_id: string; public_key: string; pq_public_key?: string };
-  /** A hybrid checkpoint: Ed25519 and ML-DSA-65 both sign this body (absent: Ed25519 alone, as before 30 Nov). */
-  sig_scheme?: typeof HYBRID_SCHEME;
-  /** A hybrid checkpoint's raw ML-DSA-65 public key, base64url (1952 bytes). */
+  /** A hybrid checkpoint: Ed25519 and ML-DSA-65 (or, since 4 Dec, ML-DSA-87) both sign this body (absent: Ed25519 alone, as before 30 Nov). */
+  sig_scheme?: HybridScheme;
+  /** A hybrid checkpoint's raw ML-DSA public key, base64url (1952 bytes; ML-DSA-87: 2592). */
   pq_public_key?: string;
 }
 
@@ -72,11 +84,15 @@ export interface Checkpoint extends CheckpointBody {
 }
 
 /** The scheme a checkpoint or an intent is signed with. */
-export const schemeOf = (x: { sig_scheme?: string }): SigScheme => (x.sig_scheme === HYBRID_SCHEME ? HYBRID_SCHEME : ED25519_ONLY);
+export const schemeOf = (x: { sig_scheme?: string }): SigScheme => (isHybridScheme(x.sig_scheme) ? x.sig_scheme : ED25519_ONLY);
+/** A suite's rank on a chain: Ed25519 alone 0, ML-DSA-65 65, ML-DSA-87 87. A line below the chain's rank is a downgrade. */
+export const schemeRank = (s: SigScheme): number => levelOfScheme(s) ?? 0;
+const pqName = (s: SigScheme) => `ML-DSA-${levelOfScheme(s) ?? 65}`;
 
 export type ProblemCode =
   | "malformed" | "bad_signature" | "unknown_key" | "rotated_out_key" | "broken_link" | "replay" | "rollback" | "untrusted"
-  | "no_checkpoint" | "chain_broken" | "truncated" | "rewritten" | "uncovered_money" | "stale_tail" | "key_rotated" | "downgrade" | "pq_not_checked";
+  | "no_checkpoint" | "chain_broken" | "truncated" | "rewritten" | "uncovered_money" | "stale_tail" | "key_rotated" | "downgrade" | "pq_not_checked"
+  | "scheme_disabled";
 
 export interface Problem { code: ProblemCode; n?: number; seq?: number; detail: string }
 
@@ -99,14 +115,15 @@ export function keyIdOf(publicKey: string): string {
 
 /**
  * A public key given as base64url raw bytes, standard base64, or a PEM (SPKI): its base64url raw form. An Ed25519 key
- * is 32 bytes; an ML-DSA-65 key (a hybrid chain's, pinned beside it) 1952, optionally prefixed ml-dsa-65:.
+ * is 32 bytes; an ML-DSA-65 key (a hybrid chain's, pinned beside it) 1952, optionally prefixed ml-dsa-65:; an ML-DSA-87
+ * key 2592, optionally prefixed ml-dsa-87:.
  */
 export function normalisePublicKey(text: string): string {
   const t = text.trim();
   if (t.includes("BEGIN PUBLIC KEY")) return rawPublicKey(createPublicKey(t));
-  const bare = t.replace(/^(ed25519|ml-dsa-65):/, "");
+  const bare = t.replace(/^(ed25519|ml-dsa-65|ml-dsa-87):/, "");
   const raw = Buffer.from(bare, /[+/=]/.test(bare) ? "base64" : "base64url");
-  if (raw.length !== 32 && raw.length !== ML_DSA_65.publicKey) throw new Error(`a checkpoint public key is 32 bytes, base64url; got ${raw.length} bytes (an ML-DSA-65 key is ${ML_DSA_65.publicKey})`);
+  if (raw.length !== 32 && raw.length !== ML_DSA_65.publicKey && raw.length !== ML_DSA_87.publicKey) throw new Error(`a checkpoint public key is 32 bytes, base64url; got ${raw.length} bytes (an ML-DSA-65 key is ${ML_DSA_65.publicKey}, an ML-DSA-87 key ${ML_DSA_87.publicKey})`);
   return raw.toString("base64url");
 }
 
@@ -119,9 +136,9 @@ function bodyOf(cp: Checkpoint): CheckpointBody {
   return body;
 }
 
-/** Ed25519 over the body's canonical JSON; with `pq`, the body names the hybrid scheme and ML-DSA-65 signs it too. */
+/** Ed25519 over the body's canonical JSON; with `pq`, the body names its hybrid suite and ML-DSA (its level) signs it too. */
 export function signCheckpoint(body: CheckpointBody, key: KeyObject, pq?: PqSigner): Checkpoint {
-  const b: CheckpointBody = pq ? { ...body, sig_scheme: HYBRID_SCHEME, pq_public_key: pq.publicKey } : body;
+  const b: CheckpointBody = pq ? { ...body, sig_scheme: HYBRID_SCHEMES[levelOf(pq)], pq_public_key: pq.publicKey } : body;
   const msg = jcs(b as unknown as Json);
   return { ...b, sig: edSign(null, Buffer.from(msg, "utf8"), key).toString("base64url"), ...(pq ? { pq_sig: pqSign("checkpoint", msg, pq) } : {}) };
 }
@@ -131,20 +148,26 @@ export function checkpointId(cp: Checkpoint): string {
   return sha256Hex(jcs(cp as unknown as Json));
 }
 
+/** Which signature of a record did not verify: Ed25519, its ML-DSA half, or its ML-DSA half was not checked here. */
+export type SignatureFailure = "Ed25519" | "ML-DSA-65" | "ML-DSA-87" | "ML-DSA-65 not checked" | "ML-DSA-87 not checked";
+const pqFailed = (f: SignatureFailure | null): boolean => f === "ML-DSA-65" || f === "ML-DSA-87";
+const pqUnchecked = (f: SignatureFailure | null): boolean => f === "ML-DSA-65 not checked" || f === "ML-DSA-87 not checked";
+
 /**
- * Which of a checkpoint's signatures does not verify (Ed25519 first), "ML-DSA-65 not checked" when a hybrid
- * checkpoint's Ed25519 half verifies and the ML-DSA-65 code is not here, or null when every one it carries verifies.
+ * Which of a checkpoint's signatures does not verify (Ed25519 first), "ML-DSA-65 not checked" (or -87) when a hybrid
+ * checkpoint's Ed25519 half verifies and the ML-DSA code is not here, or null when every one it carries verifies.
  */
-export function signatureFailure(cp: Checkpoint, skipPq = false): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
+export function signatureFailure(cp: Checkpoint, skipPq = false): SignatureFailure | null {
   const msg = jcs(bodyOf(cp) as unknown as Json);
   try {
     if (!edVerify(null, Buffer.from(msg, "utf8"), publicKeyObject(cp.public_key), Buffer.from(cp.sig, "base64url"))) return "Ed25519";
   } catch {
     return "Ed25519";
   }
-  if (cp.sig_scheme !== HYBRID_SCHEME || skipPq) return null;
-  const pq = cp.pq_public_key && cp.pq_sig ? pqVerify("checkpoint", msg, cp.pq_sig, cp.pq_public_key) : false;
-  return pq === true ? null : pq === "unavailable" ? "ML-DSA-65 not checked" : "ML-DSA-65";
+  const level = levelOfScheme(cp.sig_scheme);
+  if (level === null || skipPq) return null;
+  const pq = cp.pq_public_key && cp.pq_sig ? pqVerify("checkpoint", msg, cp.pq_sig, cp.pq_public_key, level) : false;
+  return pq === true ? null : pq === "unavailable" ? `ML-DSA-${level} not checked` : `ML-DSA-${level}`;
 }
 
 /** Whether every signature a checkpoint carries verifies: Ed25519, and ML-DSA-65 too on a hybrid one (checked, not assumed). */
@@ -160,8 +183,8 @@ export function signatureValid(cp: Checkpoint): boolean {
  */
 export interface IntentBody {
   v: typeof INTENT_SCHEMA; seq: number; row_hash: string; ts: string; key_id: string; public_key: string;
-  /** A hybrid intent (since 4 Dec): Ed25519 and ML-DSA-65 both sign this body (absent: Ed25519 alone, as before). */
-  sig_scheme?: typeof HYBRID_SCHEME;
+  /** A hybrid intent (since 4 Dec): Ed25519 and ML-DSA-65 (or ML-DSA-87) both sign this body (absent: Ed25519 alone, as before). */
+  sig_scheme?: HybridScheme;
   /** A hybrid intent's raw ML-DSA-65 public key, base64url: the chain's, as its checkpoints carry it. */
   pq_public_key?: string;
 }
@@ -175,15 +198,15 @@ export const INTENT_SCHEMA = "purser.checkpoint-intent/v1";
 
 export const intentKey = (seq: number, rowHash: string) => `${seq}:${rowHash}`;
 
-/** Ed25519 over the intent's canonical JSON; with `pq`, the body names the hybrid scheme and ML-DSA-65 signs it too. */
+/** Ed25519 over the intent's canonical JSON; with `pq`, the body names its hybrid suite and ML-DSA (its level) signs it too. */
 export function signIntent(body: IntentBody, key: KeyObject, pq?: PqSigner): Intent {
-  const b: IntentBody = pq ? { ...body, sig_scheme: HYBRID_SCHEME, pq_public_key: pq.publicKey } : body;
+  const b: IntentBody = pq ? { ...body, sig_scheme: HYBRID_SCHEMES[levelOf(pq)], pq_public_key: pq.publicKey } : body;
   const msg = jcs(b as unknown as Json);
   return { ...b, sig: edSign(null, Buffer.from(msg, "utf8"), key).toString("base64url"), ...(pq ? { pq_sig: pqSign("intent", msg, pq) } : {}) };
 }
 
 /** As signatureFailure, for a money row's intent. */
-export function intentSignatureFailure(i: Intent, skipPq = false): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
+export function intentSignatureFailure(i: Intent, skipPq = false): SignatureFailure | null {
   const { sig, pq_sig: _pq, ...body } = i;
   const msg = jcs(body as unknown as Json);
   try {
@@ -191,19 +214,29 @@ export function intentSignatureFailure(i: Intent, skipPq = false): "Ed25519" | "
   } catch {
     return "Ed25519";
   }
-  if (i.sig_scheme !== HYBRID_SCHEME || skipPq) return null;
-  const pq = i.pq_public_key && i.pq_sig ? pqVerify("intent", msg, i.pq_sig, i.pq_public_key) : false;
-  return pq === true ? null : pq === "unavailable" ? "ML-DSA-65 not checked" : "ML-DSA-65";
+  const level = levelOfScheme(i.sig_scheme);
+  if (level === null || skipPq) return null;
+  const pq = i.pq_public_key && i.pq_sig ? pqVerify("intent", msg, i.pq_sig, i.pq_public_key, level) : false;
+  return pq === true ? null : pq === "unavailable" ? `ML-DSA-${level} not checked` : `ML-DSA-${level}`;
 }
 
-/** A checkpoint's hybrid fields: all three or none. */
+/**
+ * A checkpoint's or an intent's hybrid fields: all three or none, sig_scheme one of the two suites (an unknown suite is
+ * refused), and the ML-DSA key and signature of exactly that suite's sizes (an ML-DSA-87 leg with an ML-DSA-65 key is refused).
+ */
 function hybridFieldsProblem(c: Record<string, unknown>): string | null {
   const has = [c.sig_scheme, c.pq_public_key, c.pq_sig].filter((x) => x !== undefined).length;
   if (has === 0) return null;
-  if (c.sig_scheme !== HYBRID_SCHEME) return c.sig_scheme === undefined ? `pq_public_key and pq_sig need sig_scheme ${HYBRID_SCHEME}` : `sig_scheme is not ${HYBRID_SCHEME}`;
-  if (has !== 3) return `sig_scheme ${HYBRID_SCHEME} needs pq_public_key and pq_sig`;
-  if (!isMlDsaPublicKey(c.pq_public_key)) return "pq_public_key is not a raw ML-DSA-65 key";
-  if (!isMlDsaSignature(c.pq_sig)) return "pq_sig is not an ML-DSA-65 signature";
+  const suites = Object.values(HYBRID_SCHEMES).join(" or ");
+  if (c.sig_scheme === undefined) return `pq_public_key and pq_sig need sig_scheme ${suites}`;
+  const level = levelOfScheme(c.sig_scheme);
+  if (level === null) return `sig_scheme ${JSON.stringify(String(c.sig_scheme).slice(0, 60))} is not a suite this code knows (${suites})`;
+  if (has !== 3) return `sig_scheme ${String(c.sig_scheme)} needs pq_public_key and pq_sig`;
+  if (!isMlDsaPublicKey(c.pq_public_key, level)) {
+    const other = mlDsaKeyLevel(c.pq_public_key);
+    return other !== null ? `pq_public_key is an ML-DSA-${other} key, but sig_scheme ${String(c.sig_scheme)} is ML-DSA-${level}` : `pq_public_key is not a raw ML-DSA-${level} key`;
+  }
+  if (!isMlDsaSignature(c.pq_sig, level)) return `pq_sig is not an ML-DSA-${level} signature`;
   return null;
 }
 
@@ -246,10 +279,13 @@ export function parseCheckpoint(line: string): Checkpoint | Intent | string {
     const r = c.rotate_to as Record<string, unknown> | null;
     const keys = r && typeof r === "object" ? Object.keys(r) : [];
     if (!r || typeof r !== "object" || typeof r.public_key !== "string" || !B64URL_32.test(r.public_key) || r.key_id !== keyIdOf(r.public_key)
-      || keys.some((k) => !["key_id", "public_key", "pq_public_key"].includes(k)) || (r.pq_public_key !== undefined && !isMlDsaPublicKey(r.pq_public_key))) return "rotate_to is not {key_id, public_key}";
+      || keys.some((k) => !["key_id", "public_key", "pq_public_key"].includes(k)) || (r.pq_public_key !== undefined && mlDsaKeyLevel(r.pq_public_key) === null)) return "rotate_to is not {key_id, public_key}";
     if (r.public_key === c.public_key) return "rotate_to names the key that signs it";
-    if (c.sig_scheme === HYBRID_SCHEME && r.pq_public_key === undefined) return "a hybrid checkpoint's rotate_to names the new ML-DSA-65 key (pq_public_key)";
-    if (c.sig_scheme !== HYBRID_SCHEME && r.pq_public_key !== undefined) return "rotate_to names an ML-DSA-65 key, but the checkpoint is signed with Ed25519 alone";
+    const level = levelOfScheme(c.sig_scheme);
+    if (level !== null && r.pq_public_key === undefined) return `a hybrid checkpoint's rotate_to names the new ML-DSA-${level} key (pq_public_key)`;
+    if (level === null && r.pq_public_key !== undefined) return "rotate_to names an ML-DSA key, but the checkpoint is signed with Ed25519 alone";
+    // A rotation keeps the chain's suite: the new ML-DSA key is of the same level (a step down would be a downgrade).
+    if (level !== null && !isMlDsaPublicKey(r.pq_public_key, level)) return `rotate_to names an ML-DSA-${mlDsaKeyLevel(r.pq_public_key)} key, but the checkpoint is ML-DSA-${level}: a rotation keeps the chain's suite`;
   }
   return c as unknown as Checkpoint;
 }
@@ -260,7 +296,7 @@ export function pqNotChecked(st: ChainState): Problem | null {
   if (!ns.length && !is.length) return null;
   const list = (xs: number[]) => (xs.length > 3 ? `${xs[0]}..${xs[xs.length - 1]}` : xs.join(", "));
   const what = [ns.length ? `${ns.length} hybrid checkpoint(s) (${list(ns)})` : "", is.length ? `${is.length} hybrid intent(s) (row ${list(is)})` : ""].filter(Boolean).join(" and ");
-  return { code: "pq_not_checked", ...(ns.length ? { n: ns[0] } : { seq: is[0] }), detail: `the ML-DSA-65 half of ${what} was NOT checked: ${PQ_LIBRARY} is not installed here; only their Ed25519 half verified. Install it (npm ci) and verify again` };
+  return { code: "pq_not_checked", ...(ns.length ? { n: ns[0] } : { seq: is[0] }), detail: `the ML-DSA half of ${what} was NOT checked: ${PQ_LIBRARY} is not installed here; only their Ed25519 half verified. Install it (npm ci) and verify again` };
 }
 
 /** Where the walk over the checkpoints stands: what the next one must link to and who may sign it. */
@@ -277,8 +313,13 @@ export interface ChainState {
   latest: Checkpoint | null;
   /** Intents before the first checkpoint: valid only if the first checkpoint's key signed them. */
   early: { key: string; intent: string }[];
-  /** The chain's ML-DSA-65 key once a checkpoint or an intent was hybrid: every line after must be hybrid under it. */
+  /** The chain's ML-DSA key once a checkpoint or an intent was hybrid: every line after must be hybrid under it. */
   pqActive: string | null;
+  /**
+   * The highest suite a line of the chain has had (absent in a state from before 4 Dec: read from pqActive's size). A
+   * line of a lower rank after it is a downgrade: Ed25519 alone after a hybrid line, ML-DSA-65 after ML-DSA-87.
+   */
+  rank?: SigScheme;
   /** The first hybrid checkpoint's number. */
   hybridFrom: number | null;
   /** The row of the first hybrid intent (since 4 Dec). */
@@ -297,14 +338,18 @@ export interface ChainState {
 // its own constants exist, so nothing from it may be read while this module loads.
 export const EMPTY_CHAIN: ChainState = {
   count: 0, prevId: "0".repeat(64), entries: 0, active: null, retired: [], trustedSeen: false, ids: [], latest: null, early: [],
-  pqActive: null, hybridFrom: null, hybridIntentFrom: null, schemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 }, intentSchemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 },
+  pqActive: null, rank: ED25519_ONLY, hybridFrom: null, hybridIntentFrom: null,
+  schemes: { "ed25519": 0, "ed25519+ml-dsa-65": 0, "ed25519+ml-dsa-87": 0 }, intentSchemes: { "ed25519": 0, "ed25519+ml-dsa-65": 0, "ed25519+ml-dsa-87": 0 },
   pqUnchecked: [], pqUncheckedIntents: [],
 };
 
-/** Pinned keys split by kind: Ed25519 (32 bytes) and ML-DSA-65 (1952). */
+/** Pinned keys split by kind: Ed25519 (32 bytes) and ML-DSA (ML-DSA-65: 1952; ML-DSA-87: 2592). */
 export function splitTrusted(trusted: string[]): { ed: string[]; pq: string[] } {
-  return { ed: trusted.filter((k) => !isMlDsaPublicKey(k)), pq: trusted.filter((k) => isMlDsaPublicKey(k)) };
+  return { ed: trusted.filter((k) => mlDsaKeyLevel(k) === null), pq: trusted.filter((k) => mlDsaKeyLevel(k) !== null) };
 }
+
+/** The chain's rank so far: what the state says, or (a state from before 4 Dec) its ML-DSA key's suite. */
+const rankOf = (st: ChainState): SigScheme => st.rank ?? (st.pqActive === null ? ED25519_ONLY : HYBRID_SCHEMES[mlDsaKeyLevel(st.pqActive) ?? 65]);
 
 export interface Walk { state: ChainState; good: Checkpoint[]; intents: string[]; problem: Problem | null }
 
@@ -334,7 +379,23 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
   // Hybrid intents under the anchor whose ML-DSA-65 half was not verified on the way: checked at the end, those that
   // could still excuse a row (one after the latest checkpoint), never taken on trust.
   const deferred: Intent[] = [];
+  st.rank = rankOf(st);
   const hybridSince = () => (st.hybridFrom !== null ? `at checkpoint ${st.hybridFrom}` : `with the intent for row ${st.hybridIntentFrom}`);
+  const rankWords = () => (st.rank === ED25519_ONLY ? "Ed25519 alone" : `Ed25519 + ${pqName(st.rank!)}`);
+  /** Why a line's suite may not stand here: off the crypto-agility list, or a step down from the chain's rank. */
+  const suiteProblem = (scheme: SigScheme, where: { n?: number; seq?: number }, what: string): Problem | null => {
+    const off = cryptoRefusal("record-suite", scheme);
+    if (off) return { code: "scheme_disabled", ...where, detail: `${what} is signed with ${scheme}: ${off}` };
+    if (schemeRank(scheme) < schemeRank(st.rank!)) {
+      return {
+        code: "downgrade", ...where,
+        detail: scheme === ED25519_ONLY
+          ? `${what} is signed with Ed25519 alone, but the chain went hybrid (${rankWords()}) ${hybridSince()}: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this${where.seq !== undefined ? " to excuse a forged money row" : ""})`
+          : `${what} is signed with Ed25519 + ${pqName(scheme)}, but the chain has had ${rankWords()} lines ${hybridSince()}: a lower security level cannot follow a higher one`,
+      };
+    }
+    return null;
+  };
   const pins = splitTrusted(trusted);
   const good: Checkpoint[] = [];
   const intents: string[] = [];
@@ -343,22 +404,23 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     const at = st.count + 1;
     if (typeof cp === "string") return stop({ code: "malformed", n: at, detail: `a line after checkpoint ${st.count}: ${cp}` });
     if (isIntent(cp)) {
-      const hybridIntent = cp.sig_scheme === HYBRID_SCHEME;
-      // ML-DSA-65 is verified at the end for an intent under the anchor (deferred), here for every other.
+      const scheme = schemeOf(cp);
+      const hybridIntent = scheme !== ED25519_ONLY;
+      // ML-DSA is verified at the end for an intent under the anchor (deferred), here for every other.
       const skipPq = through !== null && st.count < through.n;
       const failed = intentSignatureFailure(cp, skipPq);
       if (failed === "Ed25519") return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq} does not verify under key ${cp.key_id}: the line was forged or changed` });
-      if (!hybridIntent && st.pqActive !== null) {
-        return stop({ code: "downgrade", seq: cp.seq, detail: `the intent for row ${cp.seq} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) ${hybridSince()}: an Ed25519-only intent cannot follow it (a forger who can break Ed25519 would write exactly this to excuse a forged money row)` });
-      }
+      const suite = suiteProblem(scheme, { seq: cp.seq }, `the intent for row ${cp.seq}`);
+      if (suite) return stop(suite);
       if (hybridIntent && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
-        return stop({ code: "unknown_key", seq: cp.seq, detail: `the intent for row ${cp.seq} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
+        return stop({ code: "unknown_key", seq: cp.seq, detail: `the intent for row ${cp.seq} carries ${pqName(scheme)} key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ${pqName(st.rank!)} key ${pqKeyIdOf(st.pqActive)} signs now` });
       }
-      if (failed === "ML-DSA-65") return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq}: its ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
-      if (failed === "ML-DSA-65 not checked") st.pqUncheckedIntents.push(cp.seq);
+      if (pqFailed(failed)) return stop({ code: "bad_signature", seq: cp.seq, detail: `the intent for row ${cp.seq}: its ${pqName(scheme)} signature does not verify under ${pqName(scheme)} key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
+      if (pqUnchecked(failed)) st.pqUncheckedIntents.push(cp.seq);
       if (hybridIntent && skipPq) deferred.push(cp);
       if (hybridIntent && st.pqActive === null) { st.pqActive = cp.pq_public_key!; st.hybridIntentFrom ??= cp.seq; }
-      st.intentSchemes[schemeOf(cp)]++;
+      if (schemeRank(scheme) > schemeRank(st.rank!)) st.rank = scheme;
+      st.intentSchemes[scheme] = (st.intentSchemes[scheme] ?? 0) + 1;
       if (st.active === null) st.early.push({ key: cp.public_key, intent: intentKey(cp.seq, cp.row_hash) });
       else if (cp.public_key === st.active) intents.push(intentKey(cp.seq, cp.row_hash));
       else return stop(st.retired.includes(cp.public_key)
@@ -377,20 +439,20 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
         ? { code: "rotated_out_key", n: cp.n, detail: `checkpoint ${cp.n} is signed by key ${cp.key_id}, rotated out earlier; key ${keyIdOf(st.active)} signs now` }
         : { code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} is signed by key ${cp.key_id}, which no checkpoint introduced; key ${keyIdOf(st.active)} signs now` });
     }
-    const hybrid = cp.sig_scheme === HYBRID_SCHEME;
-    if (!hybrid && st.pqActive !== null) {
-      return stop({ code: "downgrade", n: cp.n, detail: `checkpoint ${cp.n} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) ${hybridSince()}: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this)` });
-    }
+    const scheme = schemeOf(cp);
+    const hybrid = scheme !== ED25519_ONLY;
+    const suite = suiteProblem(scheme, { n: cp.n }, `checkpoint ${cp.n}`);
+    if (suite) return stop(suite);
     if (hybrid && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
-      return stop({ code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
+      return stop({ code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} carries ${pqName(scheme)} key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ${pqName(st.rank!)} key ${pqKeyIdOf(st.pqActive)} signs now` });
     }
     const skip = through !== null && cp.n <= through.n;
     if (skip && cp.n === through.n && id !== through.id) return stop({ code: "replay", n: cp.n, detail: `checkpoint ${cp.n} is not the one signed and kept before (${through.id.slice(0, 12)}…): the store was replaced` });
-    skipped ||= skip && cp.sig_scheme === HYBRID_SCHEME;
+    skipped ||= skip && hybrid;
     const failed = signatureFailure(cp, skip);
     if (failed === "Ed25519") return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s signature does not verify under key ${cp.key_id}: the line was forged or changed` });
-    if (failed === "ML-DSA-65 not checked") st.pqUnchecked.push(cp.n);
-    else if (failed) return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid checkpoint)` });
+    if (pqUnchecked(failed)) st.pqUnchecked.push(cp.n);
+    else if (failed) return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s ${pqName(scheme)} signature does not verify under ${pqName(scheme)} key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid checkpoint)` });
     if (cp.entries < st.entries) return stop({ code: "rollback", n: cp.n, detail: `checkpoint ${cp.n} covers ${cp.entries} rows; checkpoint ${st.count} already covered ${st.entries}` });
     if (cp.entries === 0 && cp.head !== GENESIS) return stop({ code: "malformed", n: cp.n, detail: `checkpoint ${cp.n} covers no rows but its head is not the genesis hash` });
     if (st.active === null) {
@@ -401,7 +463,8 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     }
     // A pinned ML-DSA-65 key asks for a hybrid checkpoint that carries it, signed by a pinned Ed25519 key.
     if (pins.ed.includes(cp.public_key) && (!pins.pq.length || (hybrid && pins.pq.includes(cp.pq_public_key!)))) st.trustedSeen = true;
-    st.schemes[schemeOf(cp)]++;
+    st.schemes[scheme] = (st.schemes[scheme] ?? 0) + 1;
+    if (schemeRank(scheme) > schemeRank(st.rank!)) st.rank = scheme;
     if (hybrid) { st.hybridFrom ??= cp.n; st.pqActive = cp.rotate_to?.pq_public_key ?? cp.pq_public_key!; }
     if (cp.rotate_to) { st.retired.push(cp.public_key); st.active = cp.rotate_to.public_key; } else st.active = cp.public_key;
     st.count = cp.n; st.prevId = id; st.entries = cp.entries; st.ids.push(id); st.latest = cp;
@@ -413,8 +476,8 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
   for (const i of deferred) {
     if (i.seq <= st.entries) continue;
     const failed = intentSignatureFailure(i);
-    if (failed === "ML-DSA-65 not checked") st.pqUncheckedIntents.push(i.seq);
-    else if (failed) return stop({ code: "bad_signature", seq: i.seq, detail: `the intent for row ${i.seq}: its ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(i.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
+    if (pqUnchecked(failed)) st.pqUncheckedIntents.push(i.seq);
+    else if (failed) return stop({ code: "bad_signature", seq: i.seq, detail: `the intent for row ${i.seq}: its ${pqName(schemeOf(i))} signature does not verify under ${pqName(schemeOf(i))} key ${pqKeyIdOf(i.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid intent)` });
   }
   return { state: st, good, intents, problem: null };
 }

@@ -12,7 +12,7 @@ import type { PasskeyRow } from "../passkey/ledger.js";
 import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
 import { signProofBundle } from "../proof/bundleSignature.js";
-import { checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.js";
+import { checkpointSigner, checkpointStore, signerForChain, type CheckpointSigner } from "../audit/checkpointer.js";
 
 const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
 /** At most this many of the invoice's entries travel in the file. */
@@ -93,6 +93,6 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
   };
   // This company's key (its host's, in Purser Cloud): a broken or absent one signs nothing, and the bundle says so.
   let signer: CheckpointSigner | null;
-  try { signer = checkpointSigner(db); } catch { signer = null; }
+  try { signer = checkpointSigner(db); if (signer) signer = signerForChain(signer, checkpointStore(db).read()); } catch { signer = null; }
   return signer ? signProofBundle(bundle, signer) : bundle;
 }

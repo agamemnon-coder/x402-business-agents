@@ -61,13 +61,13 @@ export const PROOF_UNSIGNED = {
 } as const;
 
 /**
- * Purser's countersignature (4 Dec): the engine's Ed25519 and ML-DSA-65 signatures over
+ * Purser's countersignature (4 Dec): the engine's Ed25519 and ML-DSA-65 (or, a chain made since 4 Dec, ML-DSA-87) signatures over
  * PROOF_SIGNATURE_V + "\n" + SHA-256 (hex) of the bundle's canonical JSON (RFC 8785), this field included without sig and
  * pq_sig. The keys are the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys).
  */
 export interface ProofSignature {
   v: typeof PROOF_SIGNATURE_V;
-  sig_scheme: "ed25519+ml-dsa-65";
+  sig_scheme: "ed25519+ml-dsa-65" | "ed25519+ml-dsa-87";
   key_id: string; public_key: string;
   pq_key_id: string; pq_public_key: string;
   sig: string; pq_sig: string;
@@ -143,10 +143,12 @@ export interface ProofResult {
   purser: { state: "verified" | "unchecked" | "failed" | "none"; words: string };
 }
 
-/** What the caller can add to the checks: an ML-DSA-65 verifier (npm run verify-bundle's), and keys it pins. */
+/** What the caller can add to the checks: an ML-DSA verifier (npm run verify-bundle's), and keys it pins. */
 export interface ProofVerifyOptions {
-  /** ML-DSA-65 (FIPS 204) under the context, over the message (UTF-8): true, false, or "unavailable". */
-  pqVerify?: (context: string, message: string, signature: string, publicKey: string) => boolean | "unavailable";
+  /** ML-DSA (FIPS 204) of the signature's suite (sig_scheme) under the context, over the message (UTF-8): true, false, or "unavailable". */
+  pqVerify?: (context: string, message: string, signature: string, publicKey: string, sigScheme: string) => boolean | "unavailable";
+  /** The crypto-agility switch (src/config/cryptoAgility.ts), handed in by Node: why a suite is refused, or null. */
+  suiteRefusal?: (sigScheme: string) => string | null;
   /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
   trusted?: string[];
   /**
@@ -261,10 +263,12 @@ function verifyProofBundle(b, o) {
     return { ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "error", ok: false, detail: e && e.message ? e.message : String(e) }] };
   });
 }
-// Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 over the context, a line
-// break and SHA-256 of the whole file in canonical form, this field without its two signatures. Ed25519 is checked with
-// WebCrypto; ML-DSA-65 only with the verifier the caller hands in (o.pqVerify), else it is NOT checked: never a pass.
-var PV_SIG_V = "purser.proof-bundle/v2", PV_HYBRID = "ed25519+ml-dsa-65", PV_SIGNED_SINCE = "2026-12-04T00:00:00.000Z";
+// Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 (or ML-DSA-87, the suite
+// "ed25519+ml-dsa-87") over the context, a line break and SHA-256 of the whole file in canonical form, this field
+// without its two signatures. Ed25519 is checked with WebCrypto; ML-DSA only with the verifier the caller hands in
+// (o.pqVerify), else it is NOT checked: never a pass. Each suite: its ML-DSA name, key and signature lengths (base64url).
+var PV_SIG_V = "purser.proof-bundle/v2", PV_SIGNED_SINCE = "2026-12-04T00:00:00.000Z";
+var PV_HYBRIDS = { "ed25519+ml-dsa-65": ["ML-DSA-65", 2603, 4412], "ed25519+ml-dsa-87": ["ML-DSA-87", 3456, 6170] };
 var PV_UNSIGNED_BEFORE = "no Purser signature (before hybrid bundles)";
 var PV_UNSIGNED_AFTER = "no Purser signature: the engine that made this file signed none (its checkpoint key was off), or the signature was taken off; it proves only what the passkey signed";
 var PV_SIG_FIELDS = ["v", "sig_scheme", "key_id", "public_key", "pq_key_id", "pq_public_key", "sig", "pq_sig"];
@@ -288,11 +292,15 @@ function pvPurser(b, o, r) {
     return finish(unchecked ? "unchecked" : ok ? "verified" : "failed", detail);
   }
   var B = /^[A-Za-z0-9_-]+$/, H16 = /^[0-9a-f]{16}$/;
-  var shaped = pvIsObj(s) && Object.keys(s).every(function (k) { return PV_SIG_FIELDS.indexOf(k) >= 0; }) && s.v === PV_SIG_V && s.sig_scheme === PV_HYBRID
-    && typeof s.public_key === "string" && s.public_key.length === 43 && B.test(s.public_key) && typeof s.pq_public_key === "string" && s.pq_public_key.length === 2603 && B.test(s.pq_public_key)
-    && typeof s.sig === "string" && s.sig.length === 86 && B.test(s.sig) && typeof s.pq_sig === "string" && s.pq_sig.length === 4412 && B.test(s.pq_sig)
+  var suite = pvIsObj(s) && typeof s.sig_scheme === "string" && Object.prototype.hasOwnProperty.call(PV_HYBRIDS, s.sig_scheme) ? PV_HYBRIDS[s.sig_scheme] : null;
+  var shaped = suite !== null && Object.keys(s).every(function (k) { return PV_SIG_FIELDS.indexOf(k) >= 0; }) && s.v === PV_SIG_V
+    && typeof s.public_key === "string" && s.public_key.length === 43 && B.test(s.public_key) && typeof s.pq_public_key === "string" && s.pq_public_key.length === suite[1] && B.test(s.pq_public_key)
+    && typeof s.sig === "string" && s.sig.length === 86 && B.test(s.sig) && typeof s.pq_sig === "string" && s.pq_sig.length === suite[2] && B.test(s.pq_sig)
     && H16.test(String(s.key_id)) && H16.test(String(s.pq_key_id));
-  if (!shaped) return Promise.resolve(add(false, "purser_signature is not Purser's Ed25519 + ML-DSA-65 signature (" + PV_SIG_V + "): a field is missing, unknown or of the wrong size"));
+  if (!shaped) return Promise.resolve(add(false, "purser_signature is not Purser's Ed25519 + ML-DSA-65 or ML-DSA-87 signature (" + PV_SIG_V + "): a field is missing, unknown or of the wrong size for its suite"));
+  var off = typeof o.suiteRefusal === "function" ? o.suiteRefusal(s.sig_scheme) : null;
+  if (off) return Promise.resolve(add(false, "Purser's signature is " + s.sig_scheme + ": " + off));
+  var PQ = suite[0];
   var body = {}, head = {}, text;
   Object.keys(b).forEach(function (k) { body[k] = b[k]; });
   Object.keys(s).forEach(function (k) { if (k !== "sig" && k !== "pq_sig") head[k] = s[k]; });
@@ -300,21 +308,21 @@ function pvPurser(b, o, r) {
   try { text = pvJcs(body); } catch (e) { return Promise.resolve(add(false, "the file has no canonical form to check the signature over: " + e.message)); }
   var pub = pvB64u(s.public_key), pqPub = pvB64u(s.pq_public_key), sig = pvB64u(s.sig);
   return Promise.all([pvShaHex(text), pvSha(pub).then(pvHex), pvSha(pqPub).then(pvHex)]).then(function (x) {
-    var h = x[0], msg = PV_SIG_V + "\n" + h, keys = "Ed25519 key " + s.key_id + " and ML-DSA-65 key " + s.pq_key_id;
+    var h = x[0], msg = PV_SIG_V + "\n" + h, keys = "Ed25519 key " + s.key_id + " and " + PQ + " key " + s.pq_key_id;
     if (x[1].slice(0, 16) !== s.key_id || x[2].slice(0, 16) !== s.pq_key_id) return add(false, "the key ids do not match the keys (" + keys + ")");
     return pvEd(pub, sig, pvUtf8(msg)).then(function (ed) {
       var pq;
-      try { pq = typeof o.pqVerify === "function" ? o.pqVerify(PV_SIG_V, msg, s.pq_sig, s.pq_public_key) : "unavailable"; } catch (e) { pq = false; }
+      try { pq = typeof o.pqVerify === "function" ? o.pqVerify(PV_SIG_V, msg, s.pq_sig, s.pq_public_key, s.sig_scheme) : "unavailable"; } catch (e) { pq = false; }
       var over = " over SHA-256 " + pvShort(h) + " of the whole file";
       if (ed === false) return add(false, "Ed25519 (key " + s.key_id + ") does not verify" + over + ": the file was changed after Purser signed it, or another key signed it");
-      if (pq === false) return add(false, "ML-DSA-65 (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
+      if (pq === false) return add(false, PQ + " (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
       var pins = Array.isArray(o.trusted) ? o.trusted : null;
       if (pins && (pins.indexOf(s.public_key) < 0 || pins.indexOf(s.pq_public_key) < 0)) return add(false, "signed by " + keys + ", which " + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "are" : "is") + " not the pinned key" + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "s" : ""));
       if (ed !== true || pq !== true) {
         return add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
-          + "; ML-DSA-65 (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no ML-DSA-65 in WebCrypto; npm run verify-bundle checks both halves"), true);
+          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves"), true);
       }
-      return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and ML-DSA-65 (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
+      return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
         + (pins ? "; both keys pinned" : "; compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys)"));
     });
   });

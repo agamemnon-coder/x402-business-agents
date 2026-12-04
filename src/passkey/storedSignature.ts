@@ -10,10 +10,13 @@
 // test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs. For an ML-DSA passkey,
 // which @simplewebauthn/server cannot check without WebCrypto ML-DSA, verifyApprovalSignature uses this check itself.
 // Nothing runs at import: no key is parsed until a signature is checked.
+// The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts): a passkey whose COSE algorithm, or a signature whose
+// challenge version (v1, v0), is taken off the list is refused here and in src/passkey/webauthn.ts, naming the switch.
 
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { cryptoRefusal, KNOWN_SCHEMES } from "../config/cryptoAgility.js";
 import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
 import { isAkpKey, mlDsaKeyOf, mlDsaVerifies } from "./mlDsa.js";
 
@@ -57,7 +60,32 @@ export interface ChallengeRule { raw?: boolean; signedAt?: string | null }
 /** The challenges `rule` accepts for `hashHex`, the expected one first. */
 export function acceptedChallenges(hashHex: string, rule: ChallengeRule = {}): string[] {
   if (rule.raw) return [rawChallengeFor(hashHex)];
-  return legacyChallengeAllowed(rule.signedAt) ? [challengeFor(hashHex), rawChallengeFor(hashHex)] : [challengeFor(hashHex)];
+  // The switch: a challenge version taken off the list is accepted nowhere; with none left, every approval is refused.
+  const v1 = cryptoRefusal("challenge-version", "v1") ? [] : [challengeFor(hashHex)];
+  const v0 = legacyChallengeAllowed(rule.signedAt) && !cryptoRefusal("challenge-version", "v0") ? [rawChallengeFor(hashHex)] : [];
+  if (!v1.length && !v0.length) throw new Error(cryptoRefusal("challenge-version", "v1")!);
+  return [...v1, ...v0];
+}
+
+/** Why a raw-hash (v0) signature is refused: made after the switch to v1, or v0 taken off the crypto-agility list. */
+export function v0Refusal(rule: ChallengeRule = {}): string {
+  return (legacyChallengeAllowed(rule.signedAt) ? cryptoRefusal("challenge-version", "v0") : null) ?? V0_AFTER_SWITCH;
+}
+
+/**
+ * Why a passkey (its COSE public key, base64url) may not sign: its algorithm is one this code knows and it is off the
+ * crypto-agility list; or null. An algorithm the code does not know is left to the verifier, which refuses it in its
+ * own words (naming the key's type and algorithm).
+ */
+export function passkeyAlgRefusal(cosePublicKey: string): string | null {
+  let alg: unknown;
+  try { alg = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url"))).get(3); } catch { return null; } // unreadable: the verifier refuses it
+  return switchedOff(alg);
+}
+
+/** The switch's refusal of a known COSE algorithm, or null (unknown ones are the verifier's to refuse). */
+function switchedOff(alg: unknown): string | null {
+  return KNOWN_SCHEMES["passkey-alg"].includes(String(alg)) ? cryptoRefusal("passkey-alg", String(alg)) : null;
 }
 
 /** The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). */
@@ -99,6 +127,8 @@ function keyOf(cose: Map<number, number | Uint8Array>): KeyObject {
  */
 function signedBy(cosePublicKey: string, data: Buffer, signature: Buffer): boolean {
   const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+  const off = switchedOff(cose.get(3));
+  if (off) throw new Error(`the passkey's algorithm: ${off}`);
   if (isAkpKey(cose)) {
     const key = mlDsaKeyOf(cose);
     if (key instanceof Error) throw key;
@@ -125,7 +155,7 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown; topOrigin?: unknown; tokenBinding?: unknown };
     if (client.type !== "webauthn.get") return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
     if (!acceptedChallenges(signedSha256, rule).includes(String(client.challenge))) {
-      return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? V0_AFTER_SWITCH : "the passkey signed other terms");
+      return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? v0Refusal(rule) : "the passkey signed other terms");
     }
     if (client.crossOrigin === true) return no("the passkey was used inside a frame on another site (cross-origin)");
     if (client.topOrigin) return no("the stored signature names a top origin outside a frame");

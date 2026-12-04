@@ -1,4 +1,4 @@
-// npm run cbom: the Cryptography Bill of Materials (CycloneDX 1.6, docs/security/cbom.cdx.json). Every cryptographic
+// npm run cbom: the Cryptography Bill of Materials (CycloneDX 1.7, docs/security/cbom.cdx.json). Every cryptographic
 // asset the product code uses (src, cloud/src, worker/src; generated *.gen.ts copies aside), where each is used (the
 // files, found by scanning the code with each asset's own patterns, never typed by hand), and its quantum status: what a
 // large quantum computer would do to it, and what stands against that here (docs/security/post-quantum.md).
@@ -6,6 +6,12 @@
 //
 //   npm run cbom            writes docs/security/cbom.cdx.json
 //   npm run cbom -- --check exits 1 when the committed file is not what this generates
+//
+// CycloneDX 1.7 (4 Dec 2026; released 21 Oct 2025, ECMA-424 2nd edition, https://cyclonedx.org/specification/overview/;
+// schema https://cyclonedx.org/schema/bom-1.7.schema.json and cryptography-defs.schema.json): what changed for this
+// file is that algorithmProperties.curve is deprecated for ellipticCurve (a value from the cryptography-defs enum, e.g.
+// "other/Ed25519", "nist/P-256", "secg/secp256k1"), algorithmProperties gains algorithmFamily (from the same file's
+// enum: "SHA-2", "ML-DSA", "EdDSA"...), and a protocol's cipher suite gains tlsGroups.
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -18,15 +24,18 @@ export const SCAN_ROOTS = ["src", "cloud/src", "worker/src"] as const;
 const root = resolve(import.meta.dirname, "..");
 
 type Primitive = "drbg" | "mac" | "signature" | "hash" | "kdf" | "key-agree" | "kem" | "ae" | "block-cipher" | "pke" | "other";
+/** CycloneDX 1.7 cryptography-defs.schema.json: the values of ellipticCurvesEnum and algorithmFamiliesEnum this file uses. */
+export type EllipticCurve = "other/Ed25519" | "nist/P-256" | "secg/secp256k1";
+export type AlgorithmFamily = "SHA-1" | "SHA-2" | "HMAC" | "HKDF" | "AES" | "EdDSA" | "ML-DSA" | "SLH-DSA" | "ECDSA" | "ECDH" | "RSASSA-PKCS1" | "RSAES-OAEP";
 type Fn = "generate" | "keygen" | "encrypt" | "decrypt" | "digest" | "tag" | "keyderive" | "sign" | "verify" | "other";
 
 interface Asset {
   name: string;
   ref: string;
-  /** Algorithm properties (CycloneDX 1.6 cryptoProperties.algorithmProperties), or a protocol. */
-  algorithm?: { primitive: Primitive; parameterSetIdentifier?: string; curve?: string; mode?: string; cryptoFunctions: Fn[]; classicalSecurityLevel?: number; nistQuantumSecurityLevel: number };
+  /** Algorithm properties (CycloneDX 1.7 cryptoProperties.algorithmProperties), or a protocol. */
+  algorithm?: { primitive: Primitive; algorithmFamily?: AlgorithmFamily; parameterSetIdentifier?: string; ellipticCurve?: EllipticCurve; mode?: string; cryptoFunctions: Fn[]; classicalSecurityLevel?: number; nistQuantumSecurityLevel: number };
   oid?: string;
-  protocol?: { type: "tls"; version: string; cipherSuites: { name: string; algorithms: string[]; identifiers: string[] }[] };
+  protocol?: { type: "tls"; version: string; cipherSuites: { name: string; algorithms: string[]; identifiers: string[]; tlsGroups?: string[] }[] };
   /** Whether a file uses it (its text); none: no file in this repository (a property of a platform). */
   uses?: (text: string, path: string) => boolean;
   usedFor: string;
@@ -41,7 +50,7 @@ const ed25519Re = /"(?:Ed25519|ed25519)"/;
 export const ASSETS: Asset[] = [
   {
     name: "SHA-256", ref: "crypto/algorithm/sha-256", oid: "2.16.840.1.101.3.4.2.1",
-    algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    algorithm: { primitive: "hash", algorithmFamily: "SHA-2", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/createHash\("sha256"/, /digest\("SHA-256"/, /hash: "SHA-256"/),
     usedFor: "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes",
     quantum: "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages; collisions stay out of reach (NIST category 2). Kept.",
@@ -49,7 +58,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "SHA-384", ref: "crypto/algorithm/sha-384", oid: "2.16.840.1.101.3.4.2.2",
-    algorithm: { primitive: "hash", parameterSetIdentifier: "384", cryptoFunctions: ["digest"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 4 },
+    algorithm: { primitive: "hash", algorithmFamily: "SHA-2", parameterSetIdentifier: "384", cryptoFunctions: ["digest"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 4 },
     uses: has(/"sha384"/, /digest\("SHA-384"/),
     usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it",
     quantum: "Not broken by a known quantum attack (NIST category 4).",
@@ -57,7 +66,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "SHA-512", ref: "crypto/algorithm/sha-512", oid: "2.16.840.1.101.3.4.2.3",
-    algorithm: { primitive: "hash", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    algorithm: { primitive: "hash", algorithmFamily: "SHA-2", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/"sha512"/, /digest\("SHA-512"/),
     usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519",
     quantum: "Not broken by a known quantum attack (NIST category 5).",
@@ -65,7 +74,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "SHA-1", ref: "crypto/algorithm/sha-1", oid: "1.3.14.3.2.26",
-    algorithm: { primitive: "hash", parameterSetIdentifier: "160", cryptoFunctions: ["digest"], classicalSecurityLevel: 63, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "hash", algorithmFamily: "SHA-1", parameterSetIdentifier: "160", cryptoFunctions: ["digest"], classicalSecurityLevel: 63, nistQuantumSecurityLevel: 0 },
     uses: has(/"sha1"/, /digest\("SHA-1"/),
     usedFor: "only where an outside format requires it: Apple Wallet pass manifests, and certificate or time-stamp identifiers that name it; never for a signature Purser relies on",
     quantum: "Already weak against collisions without a quantum computer; used only as the outside formats require, never to sign or to pin anything here.",
@@ -73,7 +82,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "HMAC-SHA-256", ref: "crypto/algorithm/hmac-sha-256", oid: "1.2.840.113549.2.9",
-    algorithm: { primitive: "mac", parameterSetIdentifier: "256", cryptoFunctions: ["tag", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 2 },
+    algorithm: { primitive: "mac", algorithmFamily: "HMAC", parameterSetIdentifier: "256", cryptoFunctions: ["tag", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 2 },
     uses: has(/createHmac\("sha256"/, /"HMAC"/),
     usedFor: "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens",
     quantum: "Symmetric: Grover's search at most halves the key's strength; a 256-bit key keeps about 128 bits. Kept.",
@@ -81,15 +90,15 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
-    algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    algorithm: { primitive: "kdf", algorithmFamily: "HKDF", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/),
-    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)",
+    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1); the sealing subkeys; Web Push content keys (RFC 8291)",
     quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
     implementation: "node:crypto and WebCrypto",
   },
   {
     name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
-    algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    algorithm: { primitive: "ae", algorithmFamily: "AES", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
     usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys",
     quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
@@ -97,7 +106,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "AES-128-GCM", ref: "crypto/algorithm/aes-128-gcm", oid: "2.16.840.1.101.3.4.1.6",
-    algorithm: { primitive: "ae", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    algorithm: { primitive: "ae", algorithmFamily: "AES", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
     uses: (t) => /"AES-GCM"/.test(t) && /aes128gcm/.test(t),
     usedFor: "Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone",
     quantum: "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice. The ECDH P-256 key agreement in front of it is the weaker part (below).",
@@ -105,7 +114,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "Ed25519", ref: "crypto/algorithm/ed25519", oid: "1.3.101.112",
-    algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "signature", algorithmFamily: "EdDSA", ellipticCurve: "other/Ed25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: (t) => ed25519Re.test(t),
     usedFor: "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, agents' signed offers, Visa TAP message signatures, agent identity keys",
     quantum: "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify), since 4 Dec 2026 money rows' intents and proof bundles' signatures too; records before are Ed25519-only and labelled.",
@@ -113,15 +122,15 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
-    algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
     uses: has(/@noble\/post-quantum\/ml-dsa\.js/),
-    usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)",
+    usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)",
     quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
   },
   {
     name: "SLH-DSA-SHA2-192s", ref: "crypto/algorithm/slh-dsa-sha2-192s", oid: "2.16.840.1.101.3.4.3.22",
-    algorithm: { primitive: "signature", parameterSetIdentifier: "192s", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    algorithm: { primitive: "signature", algorithmFamily: "SLH-DSA", parameterSetIdentifier: "192s", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
     uses: has(/@noble\/post-quantum\/slh-dsa\.js/),
     usedFor: "the hash-based leg of the anchor seal over anchor heads and Merkle roots (purser.anchor-seal/v1, context purser.anchor-root/v1); its own key from PURSER_SEAL_SLH_DSA_SEED, never derived from another",
     quantum: "Post-quantum (FIPS 205, stateless hash-based): rests only on SHA-2 (SHA-256 and SHA-512), no lattice or group assumption. Paired with Ed25519 and, in the full suite, ML-DSA-65; every leg must verify.",
@@ -129,7 +138,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "ML-DSA-44", ref: "crypto/algorithm/ml-dsa-44", oid: "2.16.840.1.101.3.4.3.17",
-    algorithm: { primitive: "signature", parameterSetIdentifier: "44", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "44", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/\bml_dsa44\b/),
     usedFor: "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 2. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
@@ -137,23 +146,23 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "ML-DSA-87", ref: "crypto/algorithm/ml-dsa-87", oid: "2.16.840.1.101.3.4.3.19",
-    algorithm: { primitive: "signature", parameterSetIdentifier: "87", cryptoFunctions: ["verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "87", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/\bml_dsa87\b/),
-    usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts)",
-    quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
+    usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1)",
+    quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5: the highest level, as CIRG statement 1 advises. On the audit record paired with Ed25519, never alone; a chain at ML-DSA-87 refuses a later ML-DSA-65 or Ed25519-only line. A passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
   },
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
-    algorithm: { primitive: "signature", curve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "signature", algorithmFamily: "ECDSA", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/),
     usedFor: "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens",
-    quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -49, -50, -48, RFC 9964) before ES256, and the verifiers check it, so a platform that ships one is used at once.",
+    quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -50, -49, -48, RFC 9964; the highest level first) before ES256, and the verifiers check it, so a platform that ships one is used at once.",
     implementation: "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device",
   },
   {
     name: "ECDH P-256", ref: "crypto/algorithm/ecdh-p256", oid: "1.2.840.10045.2.1",
-    algorithm: { primitive: "key-agree", curve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "key-agree", algorithmFamily: "ECDH", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"ECDH"/),
     usedFor: "Web Push message encryption (RFC 8291), as the push standard fixes it",
     quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data.",
@@ -161,7 +170,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "RSA", ref: "crypto/algorithm/rsa", oid: "1.2.840.113549.1.1.11",
-    algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["verify", "sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "signature", algorithmFamily: "RSASSA-PKCS1", parameterSetIdentifier: "2048+", cryptoFunctions: ["verify", "sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
     uses: has(/"RSASSA-PKCS1-v1_5"/, /"RS256"/, /"rsa"/, /generateKeyPair(?:Sync)?\("rsa"/),
     usedFor: "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing",
     quantum: "Broken by Shor's algorithm. Used only where an outside party chose it; nothing of Purser's own is signed with it to last.",
@@ -169,7 +178,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "RSA-OAEP", ref: "crypto/algorithm/rsa-oaep", oid: "1.2.840.113549.1.1.7",
-    algorithm: { primitive: "pke", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "pke", algorithmFamily: "RSAES-OAEP", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
     uses: has(/"RSA-OAEP(?:-256)?"/),
     usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
     quantum: "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge.",
@@ -177,7 +186,7 @@ export const ASSETS: Asset[] = [
   },
   {
     name: "ECDSA secp256k1", ref: "crypto/algorithm/ecdsa-secp256k1",
-    algorithm: { primitive: "signature", curve: "secg/secp256k1", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    algorithm: { primitive: "signature", algorithmFamily: "ECDSA", ellipticCurve: "secg/secp256k1", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/),
     usedFor: "on-chain mandates and x402 payments (EIP-712 typed data, Alta/Metal testnet; test money only)",
     quantum: "Broken by Shor's algorithm, as for every EVM chain today; the chain, not Purser, would have to move. Testnet only.",
@@ -212,12 +221,12 @@ export const ASSETS: Asset[] = [
     protocol: {
       type: "tls", version: "1.3",
       cipherSuites: [
-        { name: "TLS_AES_128_GCM_SHA256 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-128-gcm", "crypto/algorithm/sha-256"], identifiers: ["0x13,0x01", "group 0x11EC"] },
-        { name: "TLS_AES_256_GCM_SHA384 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-256-gcm", "crypto/algorithm/sha-384"], identifiers: ["0x13,0x02", "group 0x11EC"] },
+        { name: "TLS_AES_128_GCM_SHA256 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-128-gcm", "crypto/algorithm/sha-256"], identifiers: ["0x13,0x01", "group 0x11EC"], tlsGroups: ["X25519MLKEM768"] },
+        { name: "TLS_AES_256_GCM_SHA384 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-256-gcm", "crypto/algorithm/sha-384"], identifiers: ["0x13,0x02", "group 0x11EC"], tlsGroups: ["X25519MLKEM768"] },
       ],
     },
     usedFor: "every connection to kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev (terminated by Cloudflare, not by code here)",
-    quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later.",
+    quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later. The chain (4 Dec 2026, recorded nightly): leaf ECDSA P-256, CAs ECDSA P-384 (Let's Encrypt YE2, ISRG Root YE, ISRG Root X2) and RSA 4096 (ISRG Root X1): no P-256 CA key, which Chrome distrusts from 15 March 2027; the nightly check fails on one.",
     implementation: "Cloudflare's edge (BoringSSL)",
   },
   {
@@ -225,7 +234,7 @@ export const ASSETS: Asset[] = [
     protocol: {
       type: "tls", version: "1.3",
       cipherSuites: [
-        { name: "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 offered first, then X25519, P-256, P-384", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x0018"] },
+        { name: "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 offered first, then X25519, P-256, P-384", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x0018"], tlsGroups: ["X25519MLKEM768", "x25519", "secp256r1", "secp384r1"] },
       ],
     },
     uses: has(/\bensurePqTls\(/),
@@ -277,7 +286,7 @@ export function buildCbom(): Record<string, unknown> {
   }));
   const body = {
     bomFormat: "CycloneDX",
-    specVersion: "1.6",
+    specVersion: "1.7",
     version: 1,
     metadata: {
       component: { type: "application", "bom-ref": "purser", name: pkg.name, version: pkg.version },

@@ -4,7 +4,7 @@
 // it was computed under. Facts only: nothing here is a key, a secret or a configuration value.
 
 /** Bumped on any change to a rule below. */
-export const POLICY_VERSION = "purser.crypto-policy/v1 (2026-12-04)";
+export const POLICY_VERSION = "purser.crypto-policy/v2 (2026-12-04)";
 
 /**
  * NIST IR 8547 (initial public draft, 12 November 2024, "Transition to Post-Quantum Cryptography Standards"):
@@ -111,6 +111,18 @@ export const TLS_RULES = {
   ],
   /** A measurement older than this is stale: the nightly check should have renewed it. */
   maxAgeDays: 14,
+} as const;
+
+/**
+ * Certificate authorities' keys in our own hosts' chains (v2, 4 Dec 2026). Chrome stops trusting CA keys that are ECDSA
+ * P-256 (secp256r1) from 15 March 2027 and shows a full-page interstitial for a site whose chain has one ("Keeping HTTPS
+ * Connections Safe in Chrome", 3 Dec 2026, https://blog.google/security/keeping-https-connections-safe-in-chrome/). On
+ * our hosts that is the page where the CFO approves with Face ID. Read from the chains npm run pq-tls-check records.
+ */
+export const CA_KEY_RULES = {
+  document: "Chrome Security Team, Keeping HTTPS Connections Safe in Chrome (3 Dec 2026)",
+  /** From this moment a P-256 CA key in our chain is an outage in Chrome (critical); before it, high. */
+  p256DistrustFrom: "2027-03-15T00:00:00.000Z",
 } as const;
 
 /** Cryptographic libraries whose versions and advisories are watched (package-lock.json). */

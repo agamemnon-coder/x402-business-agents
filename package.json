@@ -201,6 +201,8 @@
     "metal-inspect": "tsx src/cli/metalInspect.ts",
     "zero-trust": "tsx src/cli/zeroTrust.ts",
     "pq-tls-check": "tsx scripts/pq-tls-check.ts",
+    "pq-cost": "tsx scripts/pq-cost.ts",
+    "crypto-drill": "tsx scripts/crypto-drill.ts",
     "pq-release-keygen": "node scripts/pq-release-sign.ts keygen",
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",

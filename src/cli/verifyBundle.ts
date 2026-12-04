@@ -21,7 +21,7 @@ const file = args.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1)
 if (!file || trust === "") { console.error("usage: npm run verify-bundle -- purser-proof.json [--trust <ed25519 key>,<ml-dsa-65 key>]"); process.exit(1); }
 let json: unknown;
 try { json = JSON.parse(readFileSync(file, "utf8")); } catch (e) { console.error(`cannot read ${file} as JSON: ${(e as Error).message}`); process.exit(1); }
-const r = await verifyProofBundle(json, { pqVerify: pqProofVerify, ...(trust ? { trusted: trust.split(",").map((k) => k.trim().replace(/^(ed25519|ml-dsa-65):/, "")).filter(Boolean) } : {}) });
+const r = await verifyProofBundle(json, { pqVerify: pqProofVerify, ...(trust ? { trusted: trust.split(",").map((k) => k.trim().replace(/^(ed25519|ml-dsa-65|ml-dsa-87):/, "")).filter(Boolean) } : {}) });
 for (const c of r.checks) console.log(`${c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"}  ${c.check.padEnd(15)} ${c.detail}`);
 if (r.purser.state === "none") console.log(`note  ${r.purser.words}`);
 const failed = r.checks.filter((c) => !c.ok && !c.unchecked).map((c) => c.check);

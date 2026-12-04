@@ -1616,7 +1616,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     if(s.status!==200||!s.json.user){said.replaceChildren(note(words(s.json,A.failed)));stage();return}
     let made;busy(A.waiting);const t0=performance.now();
     try{made=await withTimeout((signal)=>navigator.credentials.create({signal,publicKey:{rp:{id:s.json.rp.id,name:s.json.rp.name},user:{id:new TextEncoder().encode(s.json.user.id),name:s.json.user.name,displayName:s.json.user.displayName},
-      challenge:fromB64u(s.json.challenge),pubKeyCredParams:[{type:'public-key',alg:-49},{type:'public-key',alg:-50},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
+      challenge:fromB64u(s.json.challenge),pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
       authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}}))}
     catch(e){failedPasskey(e,t0);return}
     busy(A.saving);saves.hidden=true;

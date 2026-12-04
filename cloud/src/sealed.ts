@@ -16,6 +16,7 @@
 // job (./sealedFields.ts resealAll) seals every value under the current key again; once it reports none left under the
 // previous key, OAUTH_TOKEN_KEY_PREVIOUS is deleted (docs/security/key-management.md, docs/runbook.md).
 
+import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { fromB64, toB64u } from "./crypto.js";
 
@@ -78,10 +79,17 @@ async function open(key: CryptoKey, iv: string, ct: string, aad: string): Promis
   return new TextDecoder().decode(plain);
 }
 
+/** The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts, kind sealed-format): a format off the list opens nothing. */
+function formatAllowed(v: typeof V1 | typeof V2): void {
+  const off = cryptoRefusal("sealed-format", v);
+  if (off) throw new SealError(`a ${v} sealed value: ${off}`);
+}
+
 /** Opens a v1 value with one key; a wrong key, a tampered value or another company's/field's value throws (and says no more). */
 export async function unseal(key: CryptoKey, sealed: string, aad: string): Promise<string> {
   const [v, iv, ct, extra] = sealed.split(".");
   if (v !== V1 || !iv || !ct || extra !== undefined) throw new SealError("not a sealed value");
+  formatAllowed(V1);
   try { return await open(key, iv, ct, aad); } catch { throw new SealError("a sealed token does not open for this company"); }
 }
 
@@ -110,6 +118,7 @@ export const needsReseal = (ring: SealKeyring, sealed: string): boolean => seale
  */
 export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed: string, aad: string): Promise<string> {
   const p = sealed.split(".");
+  if (p[0] === V1 || p[0] === V2) formatAllowed(p[0]);
   const fail = () => new SealError("a sealed value does not open for this company with this cloud's keys");
   if (p[0] === V2 && p.length === 4 && p[2] && p[3]) {
     const entry = p[1] === ring.current.id ? ring.current : ring.previous && p[1] === ring.previous.id ? ring.previous : null;
