@@ -11,6 +11,10 @@ import { evidenceWall } from "../src/redesign/evidenceWallData.js";
 import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
 import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
+import { MARK_ART_CSS, SITE_HERO_CSS, pqFacts, securityLayers, siteFigureHtml } from "../src/redesign/securityHero.js";
+import { ADVISORY_NEW, DEFENCES_CSS, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
+import { countOf, esc, icon } from "../src/redesign/ui.js";
+import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
@@ -224,5 +228,73 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     expect(readme).toMatch(/^## How to verify$/m);
     // Its figures are the page's, each in bold in its row.
     for (const i of items) expect({ id: i.id, fig: readme.includes(`**${i.fig}**`) }).toEqual({ id: i.id, fig: true });
+  });
+});
+
+// 4 Dec 2026 (owner: "put the security page on our site, where the Purser logo turns into a shield, animated, with
+// visuals"): the hero's animated mark beside the heading with the four layers it names (src/redesign/securityHero.ts),
+// then four layers of defence, what is still classical, and at the end how to report a vulnerability
+// (src/redesign/securityDefences.ts). Every quote is the doc's, word for word; every figure is its record's.
+describe("the mark turns into a shield; four layers of defence; what is still classical; how to report", () => {
+  const page = securityPage(), main = /<main[\s\S]*<\/main>/.exec(page)![0], text = textOf(main);
+
+  it("shows the animated mark in the hero, as an image with its own words, with no style or script of its own", () => {
+    const hero = main.slice(main.indexOf('<section class="sxh"'), main.indexOf('<ul class="sxstats"'));
+    expect(hero).toContain(siteFigureHtml(icon, esc));
+    expect(hero).toMatch(/<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Purser's mark turns into a shield[^"]+\(animated\)">/);
+    expect(hero).not.toMatch(/<style|<script|\sstyle="/);
+    for (const l of securityLayers()) expect(text).toContain(`${l.title} ${l.line}`);
+    expect(page).toContain(MARK_ART_CSS);
+    expect(SITE_HERO_CSS).toContain("@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }");
+    // The mark's colours follow the site's theme selectors, both ways.
+    expect(SITE_HERO_CSS).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sxm {');
+    expect(SITE_HERO_CSS).toContain(':root[data-theme="dark"] .sxm {');
+    for (const css of [SITE_HERO_CSS, DEFENCES_CSS]) for (const m of css.matchAll(/font-size: ([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(14);
+  });
+
+  it("runs: the hero, the four layers, what is still classical, the architecture, the categories, the limits, then how to report", () => {
+    const order = ['class="sxm"', 'class="sxstats"', 'id="defences"', 'id="classical"', 'id="arch"', 'id="c-approval"', 'id="s-notyet"', 'id="not-finished"', 'id="report"'].map((s) => page.indexOf(s));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const id of ["defences", "classical", "report"]) expect(main).toContain(`<a href="#${id}">`);
+  });
+
+  it("gives each layer in its doc's words, one figure from its record, and the evidence it rests on", () => {
+    const ds = securityDefences(), items = evidenceItems(), f = pqFacts();
+    expect(ds.map((d) => [d.id, d.title])).toEqual([["d-money", "The money path"], ["d-pq", "Post-quantum"], ["d-ai", "AI-model defences"], ["d-supply", "Supply chain"]]);
+    for (const d of ds) {
+      for (const q of d.quotes) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+      expect(d.evidence.length).toBeGreaterThanOrEqual(3);
+      for (const e of d.evidence) expect(main).toContain(`href="${REPO}${e.to}"`);
+      expect(main).toContain(`<b>${esc(d.fig.fig)}</b><span>${esc(d.fig.label)}</span>`);
+    }
+    const fig = (id: string) => ds.find((d) => d.id === id)!.fig.fig;
+    expect(fig("d-money")).toBe(items.find((i) => i.id === "e-chaos")!.fig);
+    expect(fig("d-ai")).toBe(items.find((i) => i.id === "e-hostile")!.fig);
+    expect(fig("d-supply")).toBe(items.find((i) => i.id === "e-pinned")!.fig);
+    expect(fig("d-pq")).toBe(countOf(f.tlsHosts, f.tlsOf));
+    expect(() => quoteOk({ doc: "docs/assurance.md", quote: "A model approves a payment." })).toThrow(/no longer says/);
+  });
+
+  it("says plainly what is still classical, in post-quantum.md's words, with the algorithms read from it", () => {
+    const c = stillClassical(), f = pqFacts();
+    expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["A money row's intent", f.intent], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
+    expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519"]);
+    for (const q of [c.intro, c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+    expect(read("docs/security/cbom.cdx.json")).toMatch(/secp256k1/);
+    expect(() => otherClassical(read("docs/security/post-quantum.md").replace("ECDH P-256, RSA, secp256k1 | Classical", "ECDH P-256 | Hybrid"))).toThrow(/other classical/);
+  });
+
+  it("says how to report, with SECURITY.md's own timeline and GitHub's private form; refuses a SECURITY.md that changed it", () => {
+    const t = reportTimeline();
+    expect(t).toEqual({ ack: ROOT_FACTS.security.ackDays, assess: ROOT_FACTS.security.assessDays, disclose: ROOT_FACTS.security.discloseDays });
+    const report = main.slice(main.indexOf('id="report"'));
+    expect(report).toContain(`href="${ADVISORY_NEW}"`);
+    expect(report).toContain(`href="${REPO}SECURITY.md"`);
+    expect(report).toContain('href="https://kit11.max-31b.workers.dev/.well-known/security.txt"');
+    expect(read("SECURITY.md")).toContain("https://kit11.max-31b.workers.dev/.well-known/security.txt");
+    expect(textOf(report)).toContain(`Within ${t.ack} working days`);
+    expect(textOf(report)).toContain("“Never report a vulnerability in a public issue, pull request or discussion.”");
+    expect(() => reportTimeline(read("SECURITY.md").replace("| Within 3 working days of the report |", "| Soon |"))).toThrow(/acknowledged/);
   });
 });

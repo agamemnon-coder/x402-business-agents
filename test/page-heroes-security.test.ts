@@ -1,0 +1,156 @@
+// The Purser Security mark and its animated picture (4 December 2026, owner: "put the security page on our site, where
+// the Purser logo turns into a shield, animated, with visuals; and also on our repo and README"). scripts/page-heroes/
+// security.ts draws them from src/redesign/securityHero.ts. Each file is what the script draws; the mark is the header's
+// own feather inside the reference shield, and the animation starts from Purser's own mark; it stands still in its end
+// state for a reader who asks for reduced motion; every layer it names is read from the records, and a record that no
+// longer says it is refused; the picture is where PLACES says, and every path it uses resolves.
+import { existsSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { describe, expect, it } from "vitest";
+import { svgRules } from "../scripts/page-kit.js";
+import { ALT, BRAND, PLACES, SITE, SLUG, alt, classicalLine, picture, place, securitySvgs } from "../scripts/page-heroes/security.js";
+import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
+import { HYBRID_SCHEME } from "../src/audit/pq.js";
+import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
+import { countOf } from "../src/redesign/ui.js";
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const there = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
+const paths = (svg: string) => [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]);
+
+describe("the Purser Security files", () => {
+  it("are what the script draws", () => {
+    const files = securitySvgs();
+    expect(Object.keys(files).sort()).toEqual([...Object.keys(BRAND), `docs/assets/pages/${SLUG}-dark.svg`, `docs/assets/pages/${SLUG}-light.svg`].sort());
+    for (const [f, svg] of Object.entries(files)) expect({ f, same: there(f) && read(f) === svg }).toEqual({ f, same: true });
+  });
+
+  it("keep the kit's rules: no script, nothing loaded from outside, reduced motion, a name, small", () => {
+    for (const [f, svg] of Object.entries(securitySvgs())) {
+      if (f.startsWith("docs/assets/pages/")) {
+        expect({ f, bad: svgRules(svg) }).toEqual({ f, bad: [] });
+        expect(svg).toMatch(/@keyframes sxa-draw/);
+      } else {
+        expect({ f, bad: svgRules(svg).filter((b) => b !== "no prefers-reduced-motion") }).toEqual({ f, bad: [] });
+        expect(svg).not.toMatch(/animation|@keyframes/); // the brand files stand still
+      }
+    }
+  });
+});
+
+describe("the mark: the header's feather inside the reference shield", () => {
+  const nav = read("src/ui/nav.ts"), header = /const MARK = '([^']+)'/.exec(nav)![1]!;
+
+  it("draws the feather of the site header and of purser-mark.svg, and Lucide's shield as /proof's icons have it", () => {
+    expect(FEATHER).toEqual(paths(header));
+    expect(FEATHER).toEqual(paths(read("docs/assets/brand/purser-mark.svg")));
+    expect(read("src/redesign/proofIcons.ts")).toContain(`shield: [["path", { d: "${SHIELD}" }]]`);
+  });
+
+  it("keeps the reference geometry: a 30-unit tile, the shield in translate(3 3), the feather at 0.48 inside it, the gradient", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const svg = securityMarkSvg(theme);
+      expect(svg).toContain('viewBox="0 0 30 30"');
+      expect(svg).toContain(`<rect width="30" height="30" rx="9" fill="${TILE[theme]}"/>`);
+      expect(svg).toContain('<g transform="translate(3 3) scale(1)" fill="none" stroke-linecap="round" stroke-linejoin="round">');
+      expect(svg).toContain(`<path d="${SHIELD}" stroke="url(#psm${theme === "dark" ? "d" : "l"})" stroke-width="1.6"/>`);
+      expect(svg).toContain('<g transform="translate(6.25 6.6) scale(0.48)" stroke="#ffffff" stroke-width="3.1">');
+      expect(paths(svg).slice(1)).toEqual([...FEATHER]);
+      for (const [o, c] of GRADIENT) expect(svg).toContain(`<stop offset="${o}" stop-color="${c}"/>`);
+    }
+    expect(GRADIENT.map(([, c]) => c)).toEqual(["#a8c6ff", "#6ea0ff", "#34d399"]);
+    expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
+  });
+
+  it("turns Purser's own mark into the shield: the feather starts where purser-mark.svg draws it and ends where the mark has it", () => {
+    const mark = read("docs/assets/brand/purser-mark.svg");
+    const P = GEOMETRY.purser, S = GEOMETRY.security;
+    expect(mark).toContain(`transform="translate(${P.at[0]} ${P.at[1]}) scale(${P.scale})"`);
+    expect(mark).toContain(`stroke-width="${P.stroke}"`);
+    // Inside the shield's translate(3 3) group, so the start is Purser's place less (3, 3).
+    expect(MARK_ART_CSS).toContain(`0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; }`);
+    expect(MARK_ART_CSS).toContain(`100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; }`);
+    const art = markArt("t");
+    expect(art).toContain(`class="sxa-fe" transform="translate(${S.at[0]} ${S.at[1]}) scale(${S.scale})"`);
+    // The shield draws itself: a path length of 100, from all dash to none.
+    expect((art.match(/pathLength="100"/g) ?? []).length).toBe(2);
+    expect(MARK_ART_CSS).toMatch(/@keyframes sxa-draw \{ 0% \{ stroke-dasharray: 100 100; stroke-dashoffset: 100;[^}]*\}[^}]*\} 100% \{ stroke-dasharray: 100 100; stroke-dashoffset: 0;/);
+  });
+
+  it("stands still in its end state for a reader who asks for reduced motion", () => {
+    const animated = [...MARK_ART_CSS.matchAll(/^(\.[a-z-]+) \{[^}]*\banimation:/gm)].map((m) => m[1]!);
+    expect(animated.sort()).toEqual([".sxa-fe", ".sxa-glow", ".sxa-halo", ".sxa-node", ".sxa-pop", ".sxa-ring", ".sxa-scan", ".sxa-sh"]);
+    const still = /@media \(prefers-reduced-motion: reduce\) \{ ([^{]+) \{ animation: none; \} \}/.exec(MARK_ART_CSS)![1]!.split(", ");
+    expect(still.sort()).toEqual(animated);
+    // Without the animations: the shield whole (no dash of its own), the feather where the attribute puts it, the scan gone.
+    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-sh \{[^}]*stroke-dash/m);
+    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-fe \{[^}]*transform:/m);
+    expect(MARK_ART_CSS).toMatch(/^\.sxa-scan \{ opacity: 0;/m);
+    for (const t of ["dark", "light"]) expect(read(`docs/assets/pages/${SLUG}-${t}.svg`)).toContain("@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }");
+  });
+});
+
+describe("what the picture says: the records' words, and a refusal when they change", () => {
+  it("reads each layer from post-quantum.md and the CBOM, the same as the code and the post-quantum picture", () => {
+    const f = pqFacts();
+    expect(f).toEqual({ passkey: "ES256", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519" });
+    expect(securityLayers(f).map((l) => [l.title, l.line])).toEqual([
+      ["Passkey over exact terms", "ES256 (classical) · SHA-256 of the terms"],
+      ["Hybrid ML-DSA signatures", "Ed25519 + ML-DSA-65 · audit checkpoints"],
+      ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`],
+      ["Crypto inventory", "CBOM · CycloneDX 1.6"],
+    ]);
+    for (const t of ["dark", "light"]) {
+      const svg = read(`docs/assets/pages/${SLUG}-${t}.svg`);
+      for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
+      expect(svg).toContain(classicalLine(f).replace(/'/g, "'"));
+      expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
+    }
+    // The honest line is post-quantum.md's: passkeys and a money row's intent stay classical; nothing is quantum-proof.
+    const doc = read(PQ_DOC);
+    expect(doc).toContain("A money row's intent stays Ed25519.");
+    expect(doc).toContain('nothing here is\n"quantum-proof"');
+  });
+
+  it("refuses a doc that no longer says what a label states, and counts a host that fails", () => {
+    const doc = read(PQ_DOC), cbom = read(CBOM);
+    expect(() => pqFacts(doc.replace("Every approval is a WebAuthn passkey signature", "An approval is a signature"), cbom)).toThrow(/passkey/);
+    expect(() => pqFacts(doc.replace(/sig_scheme: "[^"]+"/g, "sig_scheme: x"), cbom)).toThrow(/sig_scheme/);
+    expect(() => pqFacts(doc.replace("verifies only\n  when **both** do", "verifies when either does"), cbom)).toThrow(/both signatures/);
+    expect(() => pqFacts(doc.replace("A money row's intent stays Ed25519.", "A money row's intent is hybrid."), cbom)).toThrow(/intent/);
+    expect(() => pqFacts(doc, cbom.replace('"CycloneDX"', '"SPDX"'))).toThrow(/CycloneDX/);
+    expect(() => pqFacts(doc.replace(/^\| \d{4}-\d\d-\d\d \| `[^\n]*\n/gm, ""), cbom)).toThrow(/no TLS measurement/);
+    const failed = pqFacts(doc.replace("| `X25519MLKEM768` | pq-hybrid |", "| `X25519MLKEM768` | classical |"), cbom);
+    expect([failed.tlsHosts, failed.tlsOf]).toEqual([1, 2]);
+    expect(securityLayers(failed)[2]!.line).toBe("X25519MLKEM768 · 1 of 2 public hosts");
+  });
+});
+
+describe("where the picture is shown", () => {
+  it("each page shows it two lines under its place, and the paths resolve; placing it again changes nothing", () => {
+    for (const p of PLACES) {
+      const md = read(p.page), lines = md.split("\n"), at = lines.indexOf(p.after);
+      expect({ page: p.page, at: at >= 0 }).toEqual({ page: p.page, at: true });
+      expect(lines.slice(at + 1, at + 3)).toEqual(["", picture(p.page)]);
+      expect(place(md, p.page, p.after)).toBe(md);
+      for (const src of [...picture(p.page).matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1]!)) expect({ src, there: there(posix.join(posix.dirname(p.page), src)) }).toEqual({ src, there: true });
+    }
+    expect(picture("README.md")).toBe(`<a href="${SITE}"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/${SLUG}-dark.svg"><img src="docs/assets/pages/${SLUG}-light.svg" alt="${ALT}" width="100%"></picture></a>`);
+  });
+
+  it("the README's Security section says what the records say, and links what exists", () => {
+    const readme = read("README.md"), f = pqFacts();
+    const block = readme.slice(readme.indexOf("\n## Security\n"), readme.indexOf("\n## The proof\n"));
+    expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
+    expect(block).toContain(`audit checkpoints carry ${f.schemeWords.replace(" + ", " and ")} signatures, both must verify`);
+    expect(block).toContain(`Still classical: the passkeys (${f.passkey}) and a money row's intent (${f.intent}); nothing here is quantum-proof.`);
+    for (const h of [...block.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });
+    expect(block).toContain(`](${SITE})`);
+  });
+
+  it("the brand README names each file and shows it", () => {
+    const brand = read("docs/assets/brand/README.md");
+    for (const f of Object.keys(BRAND)) expect({ f, shown: brand.includes(`<img src="${f.split("/").pop()}"`) }).toEqual({ f, shown: true });
+    expect(brand).toContain("`scripts/page-heroes/security.ts`");
+  });
+});

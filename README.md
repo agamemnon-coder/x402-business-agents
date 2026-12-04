@@ -72,6 +72,12 @@
 - No customers: no pilots and no revenue yet.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
+## Security
+
+<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-dark.svg"><img src="docs/assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys and a money row's intent still classical (animated)" width="100%"></picture></a>
+
+**Above its limit, the CFO's passkey signs the exact terms; audit checkpoints carry Ed25519 and ML-DSA-65 signatures, both must verify; TLS to both public hosts uses X25519MLKEM768.** Still classical: the passkeys (ES256) and a money row's intent (Ed25519); nothing here is quantum-proof. [/security](https://kit11.max-31b.workers.dev/security) · [post-quantum, measured](docs/security/post-quantum.md) · [every measure, with its record](docs/security/README.md) · [report a vulnerability privately](SECURITY.md)
+
 ## The proof
 
 <a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 10,239 tests passing (20 Nov); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 2 Dec, test world)." width="100%"></picture></a>
