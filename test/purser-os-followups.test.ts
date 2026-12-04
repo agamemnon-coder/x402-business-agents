@@ -505,6 +505,17 @@ describe("7. small fixes: the GDM background, the agents hub's side panel", () =
     expect(css).toContain('#lockDialogGroup { background: #05070d url("file:///usr/share/backgrounds/purser/purser-globe-night.jpg")');
     expect(readFileSync(join(WS, "Containerfile"), "utf8")).toContain("/usr/libexec/purser/purser-gdm-background;");
   });
+  it("the full profile installs the tools the script runs (gresource, glib-compile-resources: glib2-devel); without them the build fails", () => {
+    const cf = readFileSync(join(WS, "Containerfile"), "utf8");
+    const full = cf.split("\n").find((l) => /dnf -y install .*chromium/.test(l)) ?? "";
+    for (const p of ["glib2-devel", "plymouth-scripts", "plymouth-plugin-script", "plymouth-plugin-label"]) expect(full.replace(/;/g, " ").split(/\s+/)).toContain(p);
+    expect(readFileSync(script, "utf8")).toMatch(/for t in gresource glib-compile-resources; do/);
+    // Neither tool on PATH: refused, saying which, before anything else.
+    const bash = spawnSync("sh", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+    const r = spawnSync(bash, [script, tmp()], { encoding: "utf8", env: { PATH: tmp() } });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/gresource is not in the image \(glib2-devel\): refused/);
+  });
   it("the hub's side-panel buttons wrap inside their column", () => {
     const css = readFileSync(join(WS, "ui/desk.css"), "utf8");
     expect(css).toContain(".hub > * { min-width: 0; }");

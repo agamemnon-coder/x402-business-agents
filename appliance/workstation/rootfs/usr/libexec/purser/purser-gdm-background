@@ -7,6 +7,10 @@
 # them, the build fails (it never ships a half-themed login).
 #   purser-gdm-background [root]     (Containerfile, full profile; root defaults to /)
 set -euo pipefail
+# The tools it needs (glib2-devel on Fedora, installed by the Containerfile's full profile): missing, the build fails.
+for t in gresource glib-compile-resources; do
+  command -v "$t" >/dev/null 2>&1 || { echo "purser-gdm-background: $t is not in the image (glib2-devel): refused" >&2; exit 1; }
+done
 root="${1:-}"
 res="$root/usr/share/gnome-shell/gnome-shell-theme.gresource"
 img="/usr/share/backgrounds/purser/purser-globe-night.jpg"
