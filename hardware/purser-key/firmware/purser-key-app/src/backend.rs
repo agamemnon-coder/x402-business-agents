@@ -114,10 +114,19 @@ impl ExtensionImpl<MlDsaExtension> for MlDsaBackend {
                 let mut rnd = [0u8; 32];
                 ks.rng().fill_bytes(&mut rnd);
                 let n = mldsa::sign(alg, seed, &r.message, rnd, &mut ctx.out).map_err(|_| Error::FunctionFailed);
-                seed.zeroize();
                 rnd.zeroize();
-                ctx.len = n.unwrap_or(0);
-                Ok(MlDsaReply::Ready(ReadyReply { alg, len: n? as u16 }))
+                // A faulted ML-DSA signature can leak the key: every signature is verified before it leaves
+                // (hardware/purser-key/docs/06-threat-model-and-certification.md, section 2).
+                let pk_len = mldsa::public_key(alg, seed, &mut pk).map_err(|_| Error::FunctionFailed);
+                seed.zeroize();
+                let (n, pk_len) = (n?, pk_len?);
+                if mldsa::verify(alg, &pk[..pk_len], &r.message, &ctx.out[..n]).is_err() {
+                    ctx.out.zeroize();
+                    ctx.len = 0;
+                    return Err(Error::FunctionFailed);
+                }
+                ctx.len = n;
+                Ok(MlDsaReply::Ready(ReadyReply { alg, len: n as u16 }))
             }
             MlDsaRequest::Read(r) => {
                 let start = usize::from(r.offset);
