@@ -19,6 +19,7 @@ import { COSE_KTY_AKP, isAkpKey, loadPasskeyMlDsa, mlDsaKeyOf } from "./mlDsa.js
 import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, V0_AFTER_SWITCH, verifyStoredSignature, type ChallengeRule } from "./storedSignature.js";
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
+import { checkSpcClientData, isSpcAssertion, SPC_TYPE } from "./spc.js";
 
 /**
  * ES256 (every phone passkey) and RS256 (some Windows Hello keys), checked by @simplewebauthn/server. A post-quantum
@@ -79,9 +80,16 @@ export async function verifyApprovalSignature(
     return { ok: false, reason: reasonOf(e) };
   }
   if (akpPinned(pk.public_key)) return verifyMlDsaAssertion(response, termsSha256, pk, counter, rule);
+  // Secure Payment Confirmation (src/passkey/spc.ts): what the browser showed must be the signed terms' payee and amount.
+  const spc = isSpcAssertion(response);
+  if (spc) {
+    const shown = checkSpcClientData(response.response.clientDataJSON, { terms: rule.spc, rpId: pk.rp_id, origin: pk.origin });
+    if (!shown.ok) return shown;
+  }
   try {
     const r = await verifyAuthenticationResponse({
       response,
+      expectedType: spc ? SPC_TYPE : "webauthn.get",
       expectedChallenge: expected,
       expectedOrigin: pk.origin,
       expectedRPID: pk.rp_id,
@@ -245,7 +253,10 @@ export async function reverifyPasskeyApprovals(db: DB): Promise<Check[]> {
       } catch (e) {
         return (e as Error).message;
       }
-      const v = await verifyApprovalSignature(response, signed, pk, 0, approvalRule(a.decision === "APPROVED" ? prop?.kind : null, s.verified_at));
+      // An approval's own terms, so a browser-confirmed (SPC) signature is checked against their payee and amount.
+      let terms: unknown;
+      try { terms = a.decision === "APPROVED" && prop ? (JSON.parse(prop.terms_json) as unknown) : undefined; } catch { terms = undefined; }
+      const v = await verifyApprovalSignature(response, signed, pk, 0, approvalRule(a.decision === "APPROVED" ? prop?.kind : null, s.verified_at, terms));
       return v.ok ? { label: pk.label, id: pk.credential_id } : v.reason;
     };
     const signers: { label: string; id: string }[] = [];

@@ -49,7 +49,9 @@ import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js"
 import { isBlocked } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
-import { challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
+import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
+import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
+import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
 import { closedPeriods, invoiceDocs, receipts } from "../vault/data.js";
@@ -202,6 +204,12 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean } };
+  /**
+   * Secure Payment Confirmation (src/passkey/spc.ts), while it waits: what the browser's own dialog must show for these
+   * terms (payee, total, instrument with our icon), from the signed terms, and `required` when the company refuses a plain
+   * passkey signature for it (approval.browser_confirmed_eur). The engine checks what the browser signed against the terms.
+   */
+  spc?: SpcRequest & { required?: true };
 }
 
 /**
@@ -756,7 +764,9 @@ export class EngineHost {
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
       second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed };
     }
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}) };
+    const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
+    const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}) };
   }
 
   /**
@@ -1771,7 +1781,8 @@ export class EngineHost {
       if (!pk) signature = { verified: false, reason: "This company has no approval passkey. Nothing was paid." };
       else {
         try {
-          const v = await verifyApprovalSignature(credential as AuthenticationResponseJSON, sentSha, pk, 0);
+          // With the sent terms: a signature the browser confirmed (SPC) is checked against the payee and amount sent.
+          const v = await verifyApprovalSignature(credential as AuthenticationResponseJSON, sentSha, pk, 0, approvalRule(String((sent as { kind?: unknown }).kind ?? ""), undefined, sent));
           signature = v.ok ? { verified: true, reason: "Your signature is over exactly these terms." } : { verified: false, reason: plainRefusal(v.reason) };
         } catch {
           signature = { verified: false, reason: "This signature could not be read. Nothing was paid." };

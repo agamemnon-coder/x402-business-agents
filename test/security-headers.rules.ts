@@ -25,6 +25,9 @@ export const HEADER_PATHS: { path: string; kind: AnswerKind; status: number }[] 
 export const WATCH_FRAME = "; frame-src https://www.youtube-nocookie.com";
 export const cspWithoutWatchFrame = (csp: string, path = "") => (path === "/watch" && csp.endsWith(WATCH_FRAME) ? csp.slice(0, -WATCH_FRAME.length) : csp);
 
+/** The pages that may ask for Secure Payment Confirmation (payment=(self)): the approval and enrolment pages. */
+export const SPC_PAGE = /^\/(approve\/[^/]+|enrol)$/;
+
 /** What is wrong with one answer's headers; empty when nothing is. `path`: the answer's path (/watch may frame the demo). */
 export function headerFaults(kind: AnswerKind, h: Headers, path = ""): string[] {
   const faults: string[] = [];
@@ -44,7 +47,11 @@ export function headerFaults(kind: AnswerKind, h: Headers, path = ""): string[] 
   // Each HTML document, the 404 included: passkeys for this site only, no camera, microphone or location; its own window.
   if (kind === "page" || kind === "not-found") {
     want("content-type", (v) => v.startsWith("text/html"), "text/html");
-    want("permissions-policy", (v) => ["publickey-credentials-get=(self)", "camera=()", "microphone=()", "geolocation=()", "payment=()", "usb=()"].every((p) => v.includes(p)), "passkeys for self; camera, microphone, geolocation, payment and usb off");
+    // The approval and enrolment pages only may use the Payment Request API for this site: Secure Payment Confirmation,
+    // where the browser itself shows the payee and amount the passkey signs (src/passkey/spc.ts). Every other page: off.
+    const payment = SPC_PAGE.test(path) ? "payment=(self)" : "payment=()";
+    want("permissions-policy", (v) => ["publickey-credentials-get=(self)", "camera=()", "microphone=()", "geolocation=()", payment, "usb=()"].every((p) => v.includes(p)) && !/payment=\([^)]*\*/.test(v),
+      `passkeys for self; camera, microphone, geolocation and usb off; ${payment}`);
     want("cross-origin-opener-policy", (v) => v === "same-origin", "same-origin");
   }
   if (kind === "json") want("content-type", (v) => v.startsWith("application/json"), "application/json");

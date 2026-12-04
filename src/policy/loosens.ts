@@ -30,6 +30,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "approval.policy_sod_eur") return from !== null && (to === null || to > from);
   // A second key for high-risk payments: off, or a higher amount, loosens; on, or a lower amount, tightens.
   if (c.key === "approval.second_key_eur") return from !== null && (to === null || to > from);
+  // Browser-confirmed approvals (src/policy/browserConfirmed.ts): off, or a higher amount, loosens; on, or lower, tightens.
+  if (c.key === "approval.browser_confirmed_eur") return from !== null && (to === null || to > from);
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
   // The anomaly hold (src/policy/anomaly.ts): off, or a higher multiple, loosens; on, or a lower one, tightens. A higher
   // amount for a first payment, or none, loosens. A different history length is a change the CFO signs either way.

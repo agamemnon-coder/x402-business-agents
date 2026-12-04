@@ -288,7 +288,7 @@ export async function verifyJades(file: unknown): Promise<EidasResult> {
       seen.add(p.credential_id);
       const row: PasskeyRow = { credential_id: p.credential_id, public_key: p.public_key.cose, counter: 0, transports: null, rp_id: p.rp_id, origin: p.origin, label: "", aaguid: null, registration_json: "", enrolled_at: "", status: "ACTIVE" };
       const response: AuthenticationResponseJSON = { id: p.credential_id, rawId: p.credential_id, type: "public-key", response: { ...p.assertion }, clientExtensionResults: {} };
-      const v = await verifyApprovalSignature(response, p.signed_sha256, row, 0, approvalRule(typeof e.terms.kind === "string" ? e.terms.kind : null, p.signed_at));
+      const v = await verifyApprovalSignature(response, p.signed_sha256, row, 0, approvalRule(typeof e.terms.kind === "string" ? e.terms.kind : null, p.signed_at, e.terms));
       const alg = coseAlgName(coseAlg(p.public_key.cose));
       add(name, v.ok && coseAlg(p.public_key.cose) === p.public_key.alg, !v.ok ? v.reason : coseAlg(p.public_key.cose) !== p.public_key.alg ? "the key's stated algorithm is not its COSE algorithm"
         : `${alg} WebAuthn signature by passkey ${p.credential_id.slice(0, 8)}… over ${p.signed_sha256.slice(0, 12)}…, user verified, for ${p.rp_id} (${p.origin})`);

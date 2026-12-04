@@ -22,6 +22,8 @@ import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
 import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/deviceBound.js";
+import { browserConfirmRequired, notBrowserConfirmed } from "../policy/browserConfirmed.js";
+import { isSpcAssertion } from "./spc.js";
 
 /** One submission as the relay queued it. Only `ticket` and `body` are used; the body is checked from scratch. */
 export interface InboxItem {
@@ -173,10 +175,14 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     try { owner = ownerSignerOf(JSON.parse(p.terms_json) as OwnersExecuteTerms, pk.public_key); } catch { owner = null; }
     if (!owner) return refuse("not_owner", p.proposal_id, "this passkey is not an owner of the account, so it cannot sign this on chain");
   }
-  const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind));
+  // With the signed terms, so a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts).
+  const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind, undefined, JSON.parse(p.terms_json) as unknown));
   if (!v.ok) return refuse("bad_signature", p.proposal_id, v.reason);
   // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
   if (v.backupEligible && deviceBoundOn(db)) return refuseAudited("not_device_bound", p.proposal_id, NOT_DEVICE_BOUND, pk.credential_id);
+  // Above the company's amount, only a passkey signature the browser itself confirmed (SPC) approves a payment; a
+  // security key, which cannot do SPC, is the second key of a high-risk payment and never the first (src/policy/browserConfirmed.ts).
+  if (!sk && !isSpcAssertion(response) && browserConfirmRequired(db, p)) return refuseAudited("not_browser_confirmed", p.proposal_id, notBrowserConfirmed(db), pk.credential_id);
 
   const approver = `${pk.label} (${sk ? "security key" : "passkey"} ${pk.credential_id.slice(0, 8)})`;
   const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const };

@@ -40,6 +40,11 @@ export const API_SCHEMAS: Record<string, Schema> = {
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
       facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 }, description: "[label, value] pairs a person reads" },
       warnings: { type: "array", items: S },
+      spc: {
+        type: "object", required: ["payeeName", "currency", "value", "displayName", "icon"],
+        description: "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur).",
+        properties: { payeeName: S, currency: S, value: { type: "string", description: "The amount as integer cents written with two decimals, like 1850.00" }, displayName: S, icon: S, required: { type: "boolean" } },
+      },
     },
   },
   ProposalAnswer: { type: "object", required: ["proposal"], properties: { proposal: { $ref: "#/components/schemas/Proposal" } } },

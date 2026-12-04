@@ -50,6 +50,9 @@ describe("the console page", () => {
     expect(a.headers.get("x-content-type-options")).toBe("nosniff");
     expect(a.headers.get("referrer-policy")).toBe("no-referrer");
     expect(a.headers.get("permissions-policy")).toContain("publickey-credentials-get=(self)");
+    // Secure Payment Confirmation (cloud/src/consoleSpc.ts): the Payment Request API for this site only, never another origin.
+    expect(a.headers.get("permissions-policy")).toContain("payment=(self)");
+    expect(a.headers.get("permissions-policy")).not.toMatch(/payment=\([^)]*(\*|https?:)/);
   });
 
   it("has no inline handlers, no javascript: links and no style attributes, and its script parses", () => {

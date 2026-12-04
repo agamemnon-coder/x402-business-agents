@@ -29,7 +29,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "payout.funding_currency" | `floor.${string}` | `fee_reserve.${"LOCAL" | "SWIFT"}.${string}` | "platform.fee_bps" | "ap.alone_eur" | `pay_from.${string}`
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
-  | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
+  | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY;
 
 export interface Rule {
@@ -102,6 +102,9 @@ const STATIC: Rule[] = [
   // Device-bound approval keys (30 Nov, finding 5, src/policy/deviceBound.ts): off by default, recommended.
   { key: "approval.device_bound", label: "Approval keys must be device-bound (a synced passkey is refused)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   { key: "approval.aaguids", label: "Approval keys: only these authenticator models (AAGUIDs, comma-separated)", unit: "", kind: "text", fallback: "" },
+  // Browser-confirmed approvals (Secure Payment Confirmation, src/policy/browserConfirmed.ts): above this, the browser
+  // itself must show the payee and amount the passkey signs. Off by default: Safari and Firefox do not implement SPC.
+  { key: "approval.browser_confirmed_eur", label: "Payments above this must be approved in the browser's own payment confirmation (Secure Payment Confirmation: Chrome or Edge)", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "eur_floor", label: "EUR reserve floor", unit: "EUR", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   { key: "usd_floor", label: "USD reserve floor", unit: "USD", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   // Each agent's company card at Airwallex (K2). The card itself is synced to these, so Airwallex declines the rest.
@@ -308,6 +311,7 @@ function display(r: Rule, value: string): string {
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";
   if (r.key === SOD_RULE.key && value === "") return "off (one person approves a policy change)";
   if (r.key === "approval.second_key_eur" && value === "") return "off (Face ID alone)";
+  if (r.key === "approval.browser_confirmed_eur" && value === "") return "off (a passkey approves in any browser)";
   if (r.key === COOLDOWN_KEY) return value === "0" ? "off (an approved payment runs at once)" : `${value} minutes (an approved payment waits, and the CFO can cancel it)`;
   if (cardControlOf(r.key)?.control === "hours") return cardHoursWords(value);
   if (r.kind === "optional_money" && value === "") return "no extra limit (the mandate's cap applies)";

@@ -152,6 +152,29 @@ components:
           type: array
           items:
             type: string
+        spc:
+          type: object
+          required:
+            - payeeName
+            - currency
+            - value
+            - displayName
+            - icon
+          description: "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur)."
+          properties:
+            payeeName:
+              type: string
+            currency:
+              type: string
+            value:
+              type: string
+              description: "The amount as integer cents written with two decimals, like 1850.00"
+            displayName:
+              type: string
+            icon:
+              type: string
+            required:
+              type: boolean
     ProposalAnswer:
       type: object
       required:

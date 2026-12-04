@@ -33,6 +33,8 @@ import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { personName } from "../lib/personName.js";
+import { isSpcAssertion } from "../passkey/spc.js";
+import { browserConfirmRequired, BROWSER_CONFIRMED_KEY } from "./browserConfirmed.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
 interface Approval { approved_sha256: string; approver: string; method: string; created_at: string }
@@ -70,7 +72,10 @@ function named(approver: string): { people: string[]; securityKey: boolean } {
  * run, even if nothing sent the proposal back (src/engine/host.ts voidSignedBy). Once a payment is EXECUTING or EXECUTED
  * its signatures stand as they were made: a resume finishes it, and verify still reads what ran as signed.
  */
-function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean): { labels: Set<string>; problem: string | null; rows: number } {
+function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean, browserConfirmed = false): { labels: Set<string>; problem: string | null; rows: number } {
+  // The signed terms, so a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts).
+  let terms: unknown;
+  try { terms = JSON.parse(p.terms_json) as unknown; } catch { terms = null; }
   const where = table === "passkey_assertions" ? "AND outcome = 'APPROVED'" : "";
   let stored: { assertion_sha256: string; credential_id: string; assertion_json: string; verified_at: string }[];
   try {
@@ -92,8 +97,10 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
       try { response = JSON.parse(s.assertion_json) as AuthenticationResponseJSON; } catch { /* below */ }
       if (!response || assertionSha256(response) !== s.assertion_sha256) why = "the stored signature was changed";
       else {
-        const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at));
+        const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at, terms));
         why = v.ok ? null : v.reason;
+        // Above the company's amount (approval.browser_confirmed_eur) only a signature the browser itself confirmed counts.
+        if (why === null && browserConfirmed && !isSpcAssertion(response)) why = `signed by ${s.credential_id.slice(0, 8)} without the browser's own payment confirmation (Secure Payment Confirmation), which the company requires above its amount (${BROWSER_CONFIRMED_KEY})`;
       }
     }
     // Whose key, as four eyes reads a name (src/lib/personName.ts): a person's added key in Purser Cloud is labelled on
@@ -121,10 +128,14 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   let needs = people.length;
   try { if (fourEyes(db, p)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
+  // Browser-confirmed approvals (src/policy/browserConfirmed.ts), read live as a revoked key is: before the payment
+  // begins, a passkey signature counts above the company's amount only if the browser itself showed the payee and amount.
+  let spcNeeded: boolean;
+  try { spcNeeded = live && browserConfirmRequired(db, p); } catch { spcNeeded = live; }
   const own = verifiedSigners(db, "passkey_assertions", p, signed, (cid) => {
     const pk = passkeyById(db, cid);
     return pk ? sealRefusal(db, pk) ?? pk : null;
-  }, live);
+  }, live, spcNeeded);
   if (own.labels.size === 0 && own.rows === 0 && depth === 0) {
     // A line of a signed batch has no signature of its own: the CFO signed the batch, whose terms list this line's hash.
     const viaBatch = batchRefusal(db, p, live);
