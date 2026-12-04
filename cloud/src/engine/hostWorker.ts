@@ -43,6 +43,8 @@ import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { companyKeyLog, keyLogging } from "../keylog/setup.js";
+import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { resendEmail } from "../alerts.js";
 import { docChunks } from "./docChunks.js";
@@ -137,6 +139,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const outbound = (url: string, init: RequestInit) => fetch(url, init);
   const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
   const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice });
+  // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
+  // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
+  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
   useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
@@ -280,6 +285,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     dossierPdf: async (id) => host.dossierPdf(id),
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
+    keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
@@ -293,7 +299,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   }, checkpoints), { db, sql, tenantId, state });
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
   // account found in it (src/policy/canary.ts) is this company's tamper alarm in the security log (./canaryAlarm.ts).
-  return { api: canaryReporting(anchoring(api, checkpoints), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
+  // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
+  return { api: canaryReporting(keyLogging(anchoring(api, checkpoints), keyLog), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

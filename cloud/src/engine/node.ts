@@ -29,6 +29,9 @@ import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { frozen } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
+import { keyLogAnswer } from "../../../src/keylog/log.js";
+import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
+import type { OwnerNoticeEnv } from "../ownerNotice.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -53,6 +56,11 @@ export interface NodeEngineEnv {
   livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> };
   /** Tests only: told each company's ledger once its engine has started, to lay down records no route makes (a filed bank file). */
   onLedger?: (tenantId: string, db: DB) => void;
+  /**
+   * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
+   * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
+   */
+  keyLog?: { secret: string; notice?: Omit<OwnerNoticeEnv, "sql"> };
 }
 
 /** A ledger's documents in memory: no file is written anywhere. */
@@ -64,7 +72,7 @@ function memoryDocs(): DocStore {
   };
 }
 
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string> }
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -91,9 +99,11 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS }),
   });
+  // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
+  const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map() };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -113,7 +123,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       return (await e).host;
     };
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
-    return {
+    const api: EngineApi = {
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
@@ -194,11 +204,19 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       dossierPdf: async (id) => (await host()).dossierPdf(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
       importBankStatement: async (xml, by) => (await host()).importBankStatement(xml, by),
+      keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);
         if (e) await e.then((x) => x.db.close(), () => undefined);
       },
     };
+    if (!env.keyLog) return api;
+    // After each action, the company's key log flushed (../keylog/setup.ts), as the Durable Object does.
+    return keyLogging(api, { on: true, flush: async () => {
+      const e = engines.get(tenantId);
+      const kl = e ? (await e.catch(() => null))?.keyLog : null;
+      if (kl?.on) await kl.flush();
+    } });
   };
 }

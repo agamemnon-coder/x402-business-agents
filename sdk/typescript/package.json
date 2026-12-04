@@ -20,6 +20,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./keylog": {
+      "types": "./dist/keylog.d.ts",
+      "default": "./dist/keylog.js"
+    },
     "./guard": {
       "types": "./dist/adapters/guard.d.ts",
       "default": "./dist/adapters/guard.js"

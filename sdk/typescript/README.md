@@ -153,6 +153,25 @@ sequenceDiagram
   P-->>Y: APPROVED, then EXECUTED (or REJECTED, EXPIRED)
 ```
 
+## Check which keys can approve (key transparency)
+
+Purser Cloud keeps every approval key ever added, replaced or removed in a signed, append-only key log: an RFC 9162
+Merkle tree whose heads are signed with Ed25519 and ML-DSA-65. Do not take the server's word for which keys can
+approve. Check it yourself, against keys you pinned once and the head you kept last time:
+
+```ts
+import { checkKeyLog } from "purser-client/keylog";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js"; // or any ML-DSA-65 verifier
+
+const answer = await purser.getKeyLog({ from: seen?.size });
+const r = checkKeyLog(answer, { pins, previous: seen, mlDsa65: (pub, msg, sig, ctx) => ml_dsa65.verify(sig, msg, pub, { context: ctx }) });
+if (!r.ok) alarm(r.reason);                      // a fork, a rollback, a changed entry, another company's log
+else { seen = { size: r.head.size, root: r.head.root }; console.log(r.keys.filter((k) => k.can_approve)); }
+```
+
+`pins` is `{ logId, ed25519, mlDsa65 }`, taken from `log_id` and `public_keys` the first time. `checkInclusion` checks
+one entry with its proof. See [docs/security/key-transparency.md](../../docs/security/key-transparency.md).
+
 ## Notes
 
 - `baseUrl` must be https (http only for localhost). The key is sent as `Authorization: Bearer` and never logged.
