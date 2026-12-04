@@ -285,3 +285,8 @@ published to the Chrome Web Store, and an unpacked extension is a trust decision
   enrolled as the leg; or the Yubico PQC YubiKey when it ships.
 
 These are described, not written: no Android or iOS SDK is available here to build them.
+
+Since 4 December 2026 a third kind of leg exists on the server: **app-enclave**, an ML-DSA-65 key Purser's own iOS app
+makes in the Secure Enclave (`SecureEnclave.MLDSA65`, iOS 26) behind `.biometryCurrentSet`, bound through Apple App
+Attest instead of a WebAuthn registration, with a post-quantum approval channel to the app and a Swift reference
+(`apps/ios/PurserApproveKit/`, code only): [app-enclave.md](app-enclave.md).
