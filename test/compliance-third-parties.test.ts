@@ -55,6 +55,28 @@ const NOT_CALLED: Record<string, string> = {
   "zeeland-betalen.nl": "a made-up payment page in an eval case",
   "mueller-zahlung.de": "a made-up payment page in an eval case",
   "www.mueller-soehne-gurtband.de": "a made-up supplier in an eval case",
+  // 4 Dec (the merge of the post-quantum, attestation, witness and BYOK branches): sources cited in comments, and
+  // names that are identifiers, not hosts called.
+  "signal.org": "links to Signal's PQXDH, Double Ratchet and SPQR specifications, in comments",
+  "security.apple.com": "a link to Apple's iMessage PQ3 article, in a comment",
+  "certificates.trustedservices.intel.com": "where Intel's root CA and CRL were downloaded from, in comments; the root is pinned in the code",
+  "kdsintf.amd.com": "AMD's Key Distribution Service named in a comment; the certificates come from the guest's report",
+  "download.01.org": "links to Intel's DCAP specifications, in comments",
+  "api.portal.trustedservices.intel.com": "a link to Intel's PCS API documentation, in a comment",
+  "cirg.org": "a link to the CIRG statement, in comments",
+  "engineering.fb.com": "a link to Meta's Code Verify article, in a comment",
+  "slsa.dev": "SLSA provenance's predicate type, a name in a written statement, never fetched",
+  "docs.aws.amazon.com": "links to AWS KMS's documentation, in comments",
+  "docs.cloud.google.com": "links to Cloud KMS's documentation, in comments",
+  "blog.google": "a link to Google's article on post-quantum HTTPS in Chrome, in a comment",
+  "www.rfc-editor.org": "a link to RFC 9116, in a comment",
+  "developer.apple.com": "links to Apple's App Attest documentation, in comments",
+  "www.apple.com": "where Apple's App Attestation root was downloaded from, in a comment; the root is pinned in the code",
+  "www.w3.org": "links to the WebAuthn and Secure Payment Confirmation specifications, in comments",
+  "fidoalliance.org": "a link to the FIDO Metadata Service specification, in a comment",
+  "mds3.fidoalliance.org": "where the owner downloads the MDS BLOB, in a comment; the code reads a file and fetches nothing",
+  "secure.globalsign.com": "where the MDS root certificate was downloaded from, in a comment; the root is pinned in the code",
+  "opentimestamps.org": "a link to OpenTimestamps' site, in a comment; the calendars it calls are in the register",
 };
 /** Placeholders, tests and Purser's own deployments, by the shape of the name. */
 const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\./;
