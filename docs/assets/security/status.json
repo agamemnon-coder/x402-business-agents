@@ -378,9 +378,15 @@
   ],
   "network": [
     {
+      "id": "cloud",
+      "label": "Purser Cloud",
+      "detail": "Cloudflare edge · engine, checkpoints",
+      "status": "live"
+    },
+    {
       "id": "n1",
       "label": "N1 · France",
-      "detail": "Windows VPS: notary + C2SP witness",
+      "detail": "Windows VPS · notary + C2SP witness",
       "status": "progress",
       "lat": 48.6,
       "lon": 2.4
@@ -388,7 +394,7 @@
     {
       "id": "n2",
       "label": "N2 · Netherlands",
-      "detail": "Linux appliance: notary, TPM key host",
+      "detail": "Linux appliance · notary, TPM key host",
       "status": "progress",
       "lat": 52.2,
       "lon": 5.3
@@ -396,21 +402,21 @@
     {
       "id": "rekor",
       "label": "Sigstore Rekor",
-      "detail": "public transparency log",
+      "detail": "Public log · entry 4128274903",
       "status": "live",
-      "orbit": 0
+      "orbit": -15
     },
     {
       "id": "ots",
       "label": "OpenTimestamps",
       "detail": "Bitcoin-anchored time-stamps",
       "status": "integrated",
-      "orbit": 1
+      "orbit": 55
     },
     {
       "id": "p1",
       "label": "Partner notary",
-      "detail": "planned; location illustrative",
+      "detail": "Location illustrative",
       "status": "planned",
       "lat": 40.7,
       "lon": -74
@@ -418,10 +424,48 @@
     {
       "id": "p2",
       "label": "Partner notary",
-      "detail": "planned; location illustrative",
+      "detail": "Location illustrative",
       "status": "planned",
       "lat": 1.35,
       "lon": 103.8
+    }
+  ],
+  "arcs": [
+    {
+      "from": "cloud",
+      "to": "n1",
+      "what": "terms to co-sign · Ed25519 + ML-DSA-65",
+      "status": "progress"
+    },
+    {
+      "from": "cloud",
+      "to": "n2",
+      "what": "terms to co-sign · Ed25519 + ML-DSA-65",
+      "status": "progress"
+    },
+    {
+      "from": "cloud",
+      "to": "rekor",
+      "what": "anchor head · ECDSA P-256",
+      "status": "live"
+    },
+    {
+      "from": "cloud",
+      "to": "ots",
+      "what": "checkpoint-head batches · SHA-256",
+      "status": "integrated"
+    },
+    {
+      "from": "cloud",
+      "to": "p1",
+      "what": "co-signature",
+      "status": "planned"
+    },
+    {
+      "from": "cloud",
+      "to": "p2",
+      "what": "co-signature",
+      "status": "planned"
     }
   ]
 }
