@@ -77,6 +77,8 @@ const NOT_CALLED: Record<string, string> = {
   "mds3.fidoalliance.org": "where the owner downloads the MDS BLOB, in a comment; the code reads a file and fetches nothing",
   "secure.globalsign.com": "where the MDS root certificate was downloaded from, in a comment; the root is pinned in the code",
   "opentimestamps.org": "a link to OpenTimestamps' site, in a comment; the calendars it calls are in the register",
+  "csrc.nist.gov": "NIST IR 8547's address, the source the crypto steward's policy cites (a comment and a source field), never fetched",
+  "doi.org": "NIST IR 8547's DOI, in a comment",
 };
 /** Placeholders, tests and Purser's own deployments, by the shape of the name. */
 const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\./;
