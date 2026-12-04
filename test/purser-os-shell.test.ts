@@ -15,7 +15,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { request, type IncomingHttpHeaders } from "node:http";
 import { connect, createServer as createTcp, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { challengeFor, fidoTouch, hashPin, type OperatorKey, type Touch, verifyPin } from "../appliance/shell/src/auth.js";
 import { createEgress, isPublicIPv4 } from "../appliance/shell/src/egress.js";
@@ -212,7 +212,10 @@ function machine(o: { enrolled?: boolean; touch?: "ok" | "fail" } = {}) {
   const touch: Touch = (challenge, k) => { touches.push(challenge); expect(k).toEqual(key); return (o.touch ?? "ok") === "ok" ? { ok: true } : { ok: false, reason: "the security key was not touched (or refused)" }; };
   const env: Env = { root, run: (cmd) => { ran.push(cmd); return { status: 0, stdout: "", stderr: "" }; }, touch, now: () => now, log: (e) => logs.push(e), hostname: () => "purser-security" };
   const d = settingsd(env);
-  const files = () => spawnSync("bash", ["-c", `cd ${root} && find . -type f ! -path './var/lib/purser/settings/*' | sort | xargs -r sha256sum`], { encoding: "utf8" }).stdout;
+  // Every file under the machine but settingsd's own folder, with its SHA-256, read without a shell.
+  const files = () => readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => relative(root, join(e.parentPath, e.name))).filter((f) => !f.startsWith("var/lib/purser/settings/")).sort()
+    .map((f) => `${createHash("sha256").update(readFileSync(join(root, f))).digest("hex")}  ${f}`).join("\n");
   return { root, PIN, d, touches, logs, ran, files, tick: (ms: number) => { now += ms; } };
 }
 
@@ -444,7 +447,12 @@ describe("the sysctl and kernel command line sets are in the image", () => {
     expect(chrony).toMatch(/^cmdport 0$/m);
     const resolved = read(X("usr/lib/systemd/resolved.conf.d/50-purser.conf"));
     for (const want of ["DNSSEC=yes", "DNSOverTLS=yes", "FallbackDNS=", "LLMNR=no", "MulticastDNS=no"]) expect(resolved.split("\n"), want).toContain(want);
-    expect(resolved).toMatch(/^DNS=(\S+#\S+ ?)+$/m); // every server named for its TLS certificate
+    // Every server named for its TLS certificate (address#name), read by splitting the line, not by one regular expression.
+    const dns = resolved.split("\n").filter((l) => l.startsWith("DNS="));
+    expect(dns).toHaveLength(1);
+    const servers = dns[0]!.slice("DNS=".length).split(" ");
+    expect(servers.length).toBeGreaterThan(0);
+    for (const sv of servers) expect({ sv, named: /^[^\s#]+#[^\s#]+$/.test(sv) }).toEqual({ sv, named: true });
     const iwd = read(X("usr/lib/purser/iwd/main.conf"));
     expect(iwd).toMatch(/^AddressRandomization=network$/m);
     expect(read(X("usr/lib/tmpfiles.d/purser.conf"))).toMatch(/^L\+ \/etc\/iwd\/main\.conf/m);
@@ -504,7 +512,7 @@ describe("the Plymouth theme", () => {
     exe(join(d, "bin/sleep"), "#!/bin/sh\nexit 0\n");
     writeFileSync(join(d, "os-release"), "IMAGE_VERSION=2026.12.04.1\n");
     const env = { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_EFIVARS: join(d, "efi"), PURSER_ESP_LINUX: join(d, "esp"), PURSER_OS_RELEASE: join(d, "os-release") };
-    const splash = (extra: Record<string, string> = {}) => { rmSync(log, { force: true }); expect(run("bash", [X("usr/libexec/purser/purser-boot-splash")], { ...env, ...extra }).status).toBe(0); return read(log).trim().split("\n"); };
+    const splash = (extra: Record<string, string> = {}) => { rmSync(log, { force: true }); expect(run(X("usr/libexec/purser/purser-boot-splash"), [], { ...env, ...extra }).status).toBe(0); return read(log).trim().split("\n"); };
     expect(splash()).toEqual(["display-message --text=purser:integrity-ok"]);
     writeFileSync(join(d, "efi/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"), "x");
     expect(splash()).toEqual(["display-message --text=purser:integrity-ok", "display-message --text=purser:update-trial"]);
@@ -560,7 +568,7 @@ describe("the kiosk and the side doors are locked", () => {
   it("--raise-floor records the last verified boot for the Updates screen", () => {
     const d = temp();
     writeFileSync(join(d, "os-release"), "IMAGE_VERSION=2026.12.18.1\n");
-    const r = run("bash", [X("usr/libexec/purser/purser-update-verify"), "--raise-floor"], { PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor") });
+    const r = run(X("usr/libexec/purser/purser-update-verify"), ["--raise-floor"], { PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor") });
     expect(r.status, r.stderr).toBe(0);
     expect(read(join(d, "last-verified-boot"))).toMatch(/^2026\.12\.18\.1 \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
   });
@@ -654,7 +662,7 @@ describe("the kiosk's egress proxy: the Purser Cloud host on 443, nothing else",
     exe(join(d, "bin/nft"), `#!/bin/sh\necho "$*" >>${log}\n`);
     writeFileSync(join(d, "egress.conf"), "CLOUD_HOST=cloud.purser.example\n");
     writeFileSync(join(d, "update.conf"), "RELEASE_HOST=releases.purser.example\n");
-    const r = run("bash", [X("usr/libexec/purser/purser-egress-sets")], { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_EGRESS_CONF: join(d, "egress.conf"), PURSER_UPDATE_CONF: join(d, "update.conf"), PURSER_CHRONY_CONF: X("usr/lib/purser/chrony.conf") });
+    const r = run(X("usr/libexec/purser/purser-egress-sets"), [], { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_EGRESS_CONF: join(d, "egress.conf"), PURSER_UPDATE_CONF: join(d, "update.conf"), PURSER_CHRONY_CONF: X("usr/lib/purser/chrony.conf") });
     expect(r.status).toBe(0);
     expect(read(log).trim().split("\n")).toEqual(["add element inet purser cloud_host { 104.16.1.1,104.16.2.2 }", "add element inet purser nts_servers { 162.159.200.1 }"]);
     expect(r.stderr).toMatch(/REFUSED: nts\.netnod\.se answered 10\.0\.0\.9/);
@@ -700,7 +708,7 @@ describe("purser-status: the new defences and one boot-integrity line", () => {
     exe(join(d, "bin/tpm2_getcap"), "#!/bin/sh\nexit 1\n");
     exe(join(d, "bin/tpm2_pcrread"), "#!/bin/sh\nexit 1\n");
     const env = { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_EFIVARS: join(d, "efi"), PURSER_PCR_PUBLIC_KEY: join(d, "pcr.pem"), PURSER_PCR_SIGNATURE: join(d, "sig.json"), PURSER_CREDSTORE: join(d, "cred"), PURSER_N2_SEALED: join(d, "sealed.json"), PURSER_N2_STATE: join(d, "state"), PURSER_RUN: join(d, "run"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ETC: join(d, "etc"), PURSER_PROC: join(d, "proc"), PURSER_SYS: join(d, "sys"), PURSER_SYSCTL_CONF: join(d, "sysctl.conf"), PURSER_ROOT: join(d, "root") };
-    const r = run("bash", [STATUS, ...args], { ...env, ...extraEnv });
+    const r = run(STATUS, [...args], { ...env, ...extraEnv });
     if (args.includes("--self-test")) return { status: r.status, out: r.stdout } as unknown as Record<string, string>;
     expect(r.status, r.stderr).toBe(0);
     return JSON.parse(r.stdout) as Record<string, string>;
@@ -759,14 +767,14 @@ describe("purser-status: the new defences and one boot-integrity line", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 describe("check-components.sh names each new piece when it is missing", () => {
   it("passes on this tree, and names every §9 piece once it is gone", () => {
-    expect(run("bash", [A("scripts/check-components.sh")]).status).toBe(0);
+    expect(run(A("scripts/check-components.sh"), []).status).toBe(0);
     const repo = temp("purser-os-shell-repo-");
     cpSync(A(""), join(repo, "appliance"), { recursive: true, filter: (src) => !src.includes(`${"appliance"}/.inputs`) && !src.includes("mkosi.output") && !src.includes("branding/screens") });
     for (const f of ["node-linux/install.sh", "node-linux/check.sh", "node-linux/pq-key-host/Cargo.toml", "node-linux/pq-key-host/Cargo.lock", "node-linux/systemd/purser-notary-n2.service", "node-linux/systemd/purser-witness.service", "pq-authenticator/package.json"]) {
       mkdirSync(join(repo, f, ".."), { recursive: true });
       cpSync(join(ROOT, f), join(repo, f));
     }
-    const check = () => run("bash", [join(repo, "appliance/scripts/check-components.sh")]);
+    const check = () => run(join(repo, "appliance/scripts/check-components.sh"), []);
     expect(check().status, check().stderr).toBe(0);
     const text = read(A("scripts/check-components.sh"));
     const pieces = [...text.matchAll(/^want ("?)(\$[ET]|appliance)([^"\s]*)\1\s+"§9"/gm)].map((m) => (m[2] === "$E" ? "appliance/mkosi.extra" : m[2] === "$T" ? "appliance/mkosi.extra/usr/share/plymouth/themes/purser" : "appliance") + m[3]).filter((p) => !p.includes("$"));

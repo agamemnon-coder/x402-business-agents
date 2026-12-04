@@ -35,7 +35,7 @@ import { CSP, createShell, loadAssets, THREE_IMPORT, type Backend } from "../app
 import { DEFS, defaults, fetchAllow } from "../appliance/shell/src/settings.js";
 import { ACTIONS, READS, type Env, settingsd } from "../appliance/shell/src/settingsd.js";
 import { verifyBundle, type SigstoreTrust } from "../appliance/shell/src/sigstore.js";
-import { checkRelease, type Keys } from "../appliance/shell/src/updates.js";
+import { checkRelease, sumsLine, type Keys } from "../appliance/shell/src/updates.js";
 
 const ROOT = process.cwd();
 const A = (p: string) => join(ROOT, "appliance", p);
@@ -665,5 +665,25 @@ describe("Settings v2: off by default; switching on loosens; the fetch proxy's a
     for (const k of ["features", "claude", "integrations", "siem"]) delete s[k];
     writeFileSync(join(m.root, "etc/purser/settings/settings.json"), JSON.stringify(s));
     expect(m.d.load().features.defense).toBe(false);
+  });
+});
+
+// CodeQL alert 404 (4 Dec): the manifest's line in SHA256SUMS was found with a regular expression built from the version,
+// escaping only dots. Now it is a whole-name comparison: a backslash, a dot or any other metacharacter matches only itself.
+describe("the manifest's line in SHA256SUMS", () => {
+  const h = (c: string) => c.repeat(64);
+  const sums = [`${h("a")}  purser-appliance_2026.12.04.1.image.json`, `${h("b")}  purser-appliance_2026x12x04x1.image.json`, `${h("c")}  purser-appliance_a\\b.image.json`, ""].join("\n");
+  it("is found by its exact name", () => {
+    expect(sumsLine(sums, "purser-appliance_2026.12.04.1.image.json")).toBe(h("a"));
+    expect(sumsLine(sums, "purser-appliance_2026x12x04x1.image.json")).toBe(h("b"));
+  });
+  it("a backslash or a metacharacter in the name matches only itself", () => {
+    expect(sumsLine(sums, "purser-appliance_a\\b.image.json")).toBe(h("c"));
+    expect(sumsLine(sums, "purser-appliance_a\\\\b.image.json")).toBeNull();
+    expect(sumsLine(sums, "purser-appliance_a\\.image.json")).toBeNull();
+    expect(sumsLine(sums, "purser-appliance_2026.12.04.1.image.json$")).toBeNull();
+    expect(sumsLine(sums, "purser-appliance_.*.image.json")).toBeNull();
+    expect(sumsLine(`${h("A")}  x\n`, "x")).toBeNull(); // uppercase hex is not sha256sum's
+    expect(sumsLine(`${h("a")} x\n`, "x")).toBeNull(); // one space is not sha256sum's
   });
 });

@@ -8,7 +8,7 @@
 // the approver logs in again); rejecting USB and dropping the link stop the keyboard's or the notary's work, so they are
 // proposals a person confirms with the operator PIN and a touch of the security key: a forged signal cannot take the
 // notary offline by itself. Findings of the Defense console (defense.ts) are advice: they raise an alert, never an action.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
@@ -194,5 +194,3 @@ export function dismiss(env: GuardEnv, id: string): { ok: boolean } {
   env.log({ event: "guard.dismissed", proposal: id });
   return { ok: true };
 }
-
-export const stateExists = (root: string) => existsSync(join(root, STATE));

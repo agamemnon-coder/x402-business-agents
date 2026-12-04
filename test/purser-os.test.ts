@@ -85,7 +85,7 @@ describe("notary N2's systemd unit", () => {
 
 describe("check-components.sh", () => {
   it("passes on this tree: every component of CONTRACT.md is present", () => {
-    const r = run("bash", [join(ROOT, "appliance/scripts/check-components.sh")]);
+    const r = run(join(ROOT, "appliance/scripts/check-components.sh"), []);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).toMatch(/all components present/);
   });
@@ -105,7 +105,7 @@ describe("check-components.sh", () => {
 
   it("passes on a real-shaped checkout with every profile, and names the contract section of each missing piece", () => {
     const repo = standIn();
-    const check = (...p: string[]) => run("bash", [join(repo, "appliance/scripts/check-components.sh"), ...p]);
+    const check = (...p: string[]) => run(join(repo, "appliance/scripts/check-components.sh"), [...p]);
     expect(check("research-sandbox", "ai-reader", "remote-admin").status).toBe(0);
     rmSync(join(repo, "node-linux/install.sh"));
     rmSync(join(repo, "node-linux/systemd/purser-notary-n2.service"));
@@ -142,7 +142,7 @@ describe("node-linux/install.sh", () => {
   const install = (dest: string, extra: string[] = [], inputs = BUNDLES) => {
     const bin = fakeBin(), build = temp("purser-os-build-"), cfg = join(build, "cargo-vendor.toml");
     writeFileSync(cfg, "[source.crates-io]\nreplace-with = \"vendored-sources\"\n");
-    return run("bash", [join(ROOT, "node-linux/install.sh"), "--destdir", dest, "--builddir", join(build, "b"), "--cargo-config", cfg, "--inputs", inputs, "--profiles", "", ...extra], { PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: join(build, "log") });
+    return run(join(ROOT, "node-linux/install.sh"), ["--destdir", dest, "--builddir", join(build, "b"), "--cargo-config", cfg, "--inputs", inputs, "--profiles", "", ...extra], { PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: join(build, "log") });
   };
 
   it("installs the contract's files into the image root, and the bundled N2 runs", () => {
@@ -200,7 +200,7 @@ esac
       PURSER_ETC: join(root, "etc"), PURSER_N2_DROPIN_DIR: join(root, "dropin"), PURSER_PCR_PUBLIC_KEY: pcr, PURSER_N2_STATE: join(root, "state"),
       PURSER_N2_SEALED: join(root, "sealed.json"), PURSER_TMPFS: shm,
     };
-    const n2 = (...args: string[]) => run("bash", [join(ROOT, "node-linux/n2/notary-n2"), ...args], env);
+    const n2 = (...args: string[]) => run(join(ROOT, "node-linux/n2/notary-n2"), [...args], env);
     return { root, log, env, n2, shm };
   }
 
@@ -244,7 +244,7 @@ esac
     expect(m.n2("--init").stderr).toMatch(/only one of N2's two sealed key files/);
 
     const onDisk = machine("dedicated");
-    const r = run("bash", [join(ROOT, "node-linux/n2/notary-n2"), "--init"], { ...onDisk.env, PURSER_TMPFS: temp("purser-os-disk-", ROOT) });
+    const r = run(join(ROOT, "node-linux/n2/notary-n2"), ["--init"], { ...onDisk.env, PURSER_TMPFS: temp("purser-os-disk-", ROOT) });
     if (spawnSync("stat", ["-f", "-c", "%T", ROOT], { encoding: "utf8" }).stdout.trim() !== "tmpfs") {
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/not a tmpfs/);
@@ -362,7 +362,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     return d;
   }
   const verifyOn = (dev: string, key: string, stage: string, ...extra: string[]) =>
-    run("bash", [VERIFY, ...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf") });
+    run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf") });
 
   it("accepts a newer release signed with the image's key, and prints its version", () => {
     const k = keys(temp());
@@ -458,7 +458,7 @@ describe("purser-health-check: the boot-counting gate", () => {
     exe(join(d, "libexec/pq-key-host"), "#!/bin/sh\necho purser-pq-key-host 0.1.0\n");
     exe(join(d, "bin/systemctl"), `#!/bin/bash\necho "systemctl $*" >> "${join(d, "log")}"\ncase "$*" in *ActiveState*) echo "${o.active ?? "active"}" ;; *NRestarts*) echo 0 ;; esac\n`);
     exe(join(d, "bin/sleep"), "#!/bin/sh\n:\n");
-    const r = run("bash", [CHECK], { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_STATE_DIR: join(d, "state"), PURSER_CREDSTORE: join(d, "cred"), PURSER_ETC: join(d, "etc"), PURSER_EFIVARS: join(d, "efi"), PURSER_LIBEXEC: join(d, "libexec"), PURSER_HEALTH_WAIT: "8" });
+    const r = run(CHECK, [], { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_STATE_DIR: join(d, "state"), PURSER_CREDSTORE: join(d, "cred"), PURSER_ETC: join(d, "etc"), PURSER_EFIVARS: join(d, "efi"), PURSER_LIBEXEC: join(d, "libexec"), PURSER_HEALTH_WAIT: "8" });
     const log = existsSync(join(d, "log")) ? readFileSync(join(d, "log"), "utf8") : "";
     return { ...r, rebooted: /systemctl --no-block reboot/.test(log) };
   }
@@ -533,7 +533,7 @@ describe("purser-status: measured boot, read-only", () => {
     const snapshot = () => readdirSync(d, { recursive: true }).map(String).sort().map((p) => { const st = lstatSync(join(d, p)); return `${p} ${st.size} ${st.mtimeMs}`; }).join("\n");
     return { d, env, snapshot };
   }
-  const status = (env: Record<string, string>) => { const r = run("bash", [STATUS, "--json"], env); expect(r.status, r.stderr).toBe(0); return JSON.parse(r.stdout) as Record<string, string>; };
+  const status = (env: Record<string, string>) => { const r = run(STATUS, ["--json"], env); expect(r.status, r.stderr).toBe(0); return JSON.parse(r.stdout) as Record<string, string>; };
 
   it.skipIf(!has("jq"))("reports Secure Boot on, a PCR 11 policy signed by the image's key, a discrete TPM, a sealed N2 key and its link", () => {
     const m = machine({});
@@ -571,7 +571,7 @@ describe("the name: Purser OS", () => {
     const d = temp();
     const f = join(d, "os-release");
     writeFileSync(f, ['NAME="Fedora Linux"', 'VERSION="45 (Forty Five)"', "ID=fedora", "VERSION_ID=45", 'PRETTY_NAME="Fedora Linux 45 (Forty Five)"', "IMAGE_ID=purser-appliance", "IMAGE_VERSION=2026.12.18.1", 'HOME_URL="https://fedoraproject.org/"', ""].join("\n"));
-    const r = run("bash", [join(ROOT, "appliance/scripts/brand-os-release.sh"), f]);
+    const r = run(join(ROOT, "appliance/scripts/brand-os-release.sh"), [f]);
     expect(r.status, r.stderr).toBe(0);
     const t = readFileSync(f, "utf8");
     for (const want of ['NAME="Purser OS"', 'PRETTY_NAME="Purser OS 2026.12.18.1"', 'VERSION="2026.12.18.1 (Fedora Linux 45)"', "VARIANT_ID=purser-appliance", "ID=fedora", "VERSION_ID=45", "IMAGE_ID=purser-appliance", "IMAGE_VERSION=2026.12.18.1"]) expect(t.split("\n")).toContain(want);

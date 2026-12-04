@@ -190,6 +190,7 @@ describe("the anchor seal refuses", () => {
 
 // ML-DSA-87 (4 Dec; docs/security/post-quantum.md, "ML-DSA-87: where it is the default"): the first suite of the switch,
 // used whenever the sealer has an ML-DSA-87 key. Seals made before, at ML-DSA-65, still verify; the refusals hold.
+// Every test here verifies or derives several SLH-DSA legs; a CI shard beside the known-answer tests ran one past 5 s (4 Dec).
 describe("the anchor seal at ML-DSA-87: the default suite, older seals still verifying", () => {
   let k: SealKeys, t: SealTrust, s87: SealRecord, s65: SealRecord;
   beforeAll(async () => {
@@ -199,7 +200,7 @@ describe("the anchor seal at ML-DSA-87: the default suite, older seals still ver
     s65 = await sealRoot(S, k, { now: T0, suite: SUITE_FULL });
   }, SLOW);
 
-  it("is first on the switch, and what a sealer with an ML-DSA-87 key seals by default (FIPS 204 sizes: 2,592 and 4,627 bytes)", async () => {
+  it("is first on the switch, and what a sealer with an ML-DSA-87 key seals by default (FIPS 204 sizes: 2,592 and 4,627 bytes)", { timeout: SLOW }, async () => {
     expect(ANCHOR_SEAL_ALLOWED_SUITES[0]).toBe(SUITE_FULL_87);
     expect(s87.suite).toBe(SUITE_FULL_87);
     expect(s87.legs.map((l) => l.alg)).toEqual(["ed25519", "ml-dsa-87", "slh-dsa-sha2-192s"]);
@@ -210,12 +211,12 @@ describe("the anchor seal at ML-DSA-87: the default suite, older seals still ver
     expect(full.suite).toBe(SUITE_FULL);
   });
 
-  it("old signatures still verify: an ML-DSA-65 seal, against a verifier that pins both levels", async () => {
+  it("old signatures still verify: an ML-DSA-65 seal, against a verifier that pins both levels", { timeout: SLOW }, async () => {
     expect(await verifySeal(s65, S, t)).toMatchObject({ ok: true, suite: SUITE_FULL });
     expect(await verifySeal(full, S, trust)).toMatchObject({ ok: true, suite: SUITE_FULL });
   });
 
-  it("refuses: the ML-DSA-87 leg failing, stripped, relabelled to a smaller suite, swapped for a 65 signature, or under another key", async () => {
+  it("refuses: the ML-DSA-87 leg failing, stripped, relabelled to a smaller suite, swapped for a 65 signature, or under another key", { timeout: SLOW }, async () => {
     const bad = copy(s87);
     const l87 = leg(bad, "ml-dsa-87");
     const b = Buffer.from(l87.sig, "base64url"); b[50] = b[50]! ^ 1; l87.sig = b.toString("base64url");
@@ -237,7 +238,7 @@ describe("the anchor seal at ML-DSA-87: the default suite, older seals still ver
     expect(await verifySeal(s87, S, t, { allowedSuites: [SUITE_FULL, SUITE_NO_LATTICE] })).toMatchObject({ ok: false, reason: "suite_disabled" });
   });
 
-  it("refuses an ML-DSA-87 seed shared with another leg, and one of the wrong length", async () => {
+  it("refuses an ML-DSA-87 seed shared with another leg, and one of the wrong length", { timeout: SLOW }, async () => {
     const s = seeds();
     await expect(sealKeysFromSeeds({ ...s, mlDsa87: s.mlDsa65 })).rejects.toThrow(/its own secret/);
     await expect(sealKeysFromSeeds({ ...s, mlDsa87: randomBytes(31) })).rejects.toThrow(/ML-DSA-87 seal seed is 32 bytes/);

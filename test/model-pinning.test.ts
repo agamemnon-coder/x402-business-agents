@@ -72,8 +72,10 @@ describe("the agent loop pins its model", () => {
   it("does not use an answer from another evaluated model either: Haiku asked, Opus answers, code's fallback decides (should-fix 4)", async () => {
     const db = openDb(":memory:");
     pay.ran = 0;
-    const { client } = agentClient(() => "claude-opus-5-5", [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
-    const run = await runAgent(db, { agent: "checker", task: "ap.check.2", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    // The Checker is handed only its own tools since capability separation (4 Dec): its verdict, decide, in pay's place.
+    const decide = { ...pay, name: "decide" };
+    const { client } = agentClient(() => "claude-opus-5-5", [{ content: [{ type: "tool_use", id: "t1", name: "decide", input: { amount: 5 } }], stop_reason: "tool_use" }]);
+    const run = await runAgent(db, { agent: "checker", task: "ap.check.2", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [decide as AgentTool<z.ZodType>] }, client);
     expect(pay.ran).toBe(0);
     expect(run.status).toBe("unavailable");
     expect(run.note).toMatch(/model unexpected: claude-opus-5-5 answered, claude-haiku-5-5 was asked/);
