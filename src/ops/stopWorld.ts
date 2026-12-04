@@ -101,10 +101,15 @@ export async function stopWorld(dbPath: string, deps: StopDeps): Promise<StopRes
 
     deps.log(`stopping world ${world}: SIGTERM to process group ${lock.pgid} (${first.length} process(es): ${show(first)})`);
     signal("SIGTERM");
+    // Gone means gone by both readings: nothing of this run in /proc AND nothing of the group in ps. A process that is
+    // exiting has already lost its memory, so its environment reads empty (no run token: not "ours" any more), but it is
+    // not a zombie yet and ps still lists it; under CPU load that lasts tens of milliseconds and more (runner-stop-real,
+    // shard 4 of main, 4 Dec: the stop looked once, saw none of ours, asked ps at once and refused). Waiting changes
+    // nothing that is signalled: only this group, and the lock is still kept if anything stays.
     const gone = async (ms: number) => {
       const until = deps.now() + ms;
       for (;;) {
-        if (ours().length === 0) return true;
+        if (ours().length === 0 && deps.table.psGroup(lock.pgid).length === 0) return true;
         if (deps.now() >= until) return false;
         await deps.sleep(500);
       }

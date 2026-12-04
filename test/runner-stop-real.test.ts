@@ -91,7 +91,7 @@ describe.runIf(linux)("stop with real processes", () => {
 
     const lines: string[] = [];
     const r = await stopWorld(a, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: (l) => lines.push(l), graceMs: 10_000 });
-    expect(r).toMatchObject({ ok: true, signalled: [{ pgid: la.pgid, signal: "SIGTERM" }] });
+    expect(r, `${r.message}\n${lines.join("\n")}`).toMatchObject({ ok: true, signalled: [{ pgid: la.pgid, signal: "SIGTERM" }] });
     expect(osProcesses.psGroup(la.pgid)).toEqual([]);
     expect(lockAt(a)).toBeNull();
     // The starter left behind exits with its group.
@@ -100,8 +100,10 @@ describe.runIf(linux)("stop with real processes", () => {
     expect(lockAt(b)).toEqual(lb);
     expectWorldGroup(lb.pgid, readyPids(tb));
 
-    const rbStop = await stopWorld(b, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: () => undefined, graceMs: 10_000 });
-    expect(rbStop.ok).toBe(true);
+    const linesB: string[] = [];
+    const rbStop = await stopWorld(b, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: (l) => linesB.push(l), graceMs: 10_000 });
+    // The stop's own words and log with the verdict (shard 4 of main failed here: this shows why).
+    expect(rbStop.ok, `${rbStop.message}\n${linesB.join("\n")}`).toBe(true);
     expect(osProcesses.psGroup(lb.pgid)).toEqual([]);
     await rb.exit;
   }, 60_000);
