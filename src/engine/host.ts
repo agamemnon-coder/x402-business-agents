@@ -42,6 +42,7 @@ import { confirmPasskey, activePasskey, openEnrolment, passkeyById, pendingPassk
 import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
+import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -970,16 +971,19 @@ export class EngineHost {
         // with the help of the security key in the safe, which stays.
         const going = adding ? [] : (db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE' AND label = ? AND credential_id != ? ORDER BY enrolled_at, credential_id").all(waiting.label, id) as { credential_id: string }[]).map((r) => r.credential_id);
         replaced = going[0] ?? null;
+        const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
+        const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         // The new key (the ledger revokes the replaced one) and what the replaced key signed that has not run going back
         // for a new signature (voidSignedBy), in one transaction.
         try {
           voided = db.transaction((): string[] => {
             confirmPasskey(db, waiting.fingerprint, now);
+            // Key transparency (src/keylog, 4 Dec): the key and its entry in the company's key log commit together, or
+            // neither does; an enrolment the log refuses is not made (a no-op while the log is off).
+            logEnrolment(db, { credential_id: id, replaces: replaced, how, by, endorsement: a.endorsement, notBefore: cooling }, now);
             return going.length ? this.voidSignedBy(going, "the key was replaced by a new one", now) : [];
           })();
         } catch (e) { return { ok: false, reason: message(e) }; }
-        const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
-        const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
           .run(id, how, by, now.toISOString(), cooling);
         audit(db, "system", "passkey.key_authorised", id, { how, by, cooling_until: cooling, others_active: others.length }, now);
@@ -1044,6 +1048,7 @@ export class EngineHost {
         for (const r of rows) {
           db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
+          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: "erasure" }, now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
@@ -1143,6 +1148,7 @@ export class EngineHost {
       const voided = db.transaction((): string[] => {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);
         audit(db, "human", "passkey.revoked", a.credential_id, { reason, by: a.by.slice(0, 120), mode: a.mode, how, ...(cooling ? { cooling_until: cooling.until } : {}) }, now);
+        logRevocation(db, { credential_id: a.credential_id, how: a.mode === "veto" ? "veto" : "own", by: a.by }, now);
         return this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       })();
       return { ok: true as const, credential_id: a.credential_id, person, how, voided };

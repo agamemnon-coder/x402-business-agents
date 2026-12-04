@@ -50,6 +50,8 @@ export const PQ_CONTEXT = {
   intent: "purser.checkpoint-intent/v1",
   /** The engine's countersignature on a /try proof bundle (4 Dec; src/proof/bundleSignature.ts). */
   proofBundle: "purser.proof-bundle/v2",
+  /** A signed tree head of a company's approver-key log (4 Dec; src/keylog/head.ts, docs/security/key-transparency.md). */
+  keyLogHead: "purser.keylog.head/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

@@ -25,6 +25,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
+import { keyLogRefusal } from "../keylog/log.js";
 import { approvalRule, assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
 import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
@@ -70,7 +71,7 @@ function named(approver: string): { people: string[]; securityKey: boolean } {
  * run, even if nothing sent the proposal back (src/engine/host.ts voidSignedBy). Once a payment is EXECUTING or EXECUTED
  * its signatures stand as they were made: a resume finishes it, and verify still reads what ran as signed.
  */
-function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean): { labels: Set<string>; problem: string | null; rows: number } {
+function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string, verifiedAt: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean): { labels: Set<string>; problem: string | null; rows: number } {
   const where = table === "passkey_assertions" ? "AND outcome = 'APPROVED'" : "";
   let stored: { assertion_sha256: string; credential_id: string; assertion_json: string; verified_at: string }[];
   try {
@@ -81,7 +82,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
   const labels = new Set<string>();
   let problem: string | null = null;
   for (const s of stored) {
-    const key = keyOf(s.credential_id);
+    const key = keyOf(s.credential_id, s.verified_at);
     let why: string | null;
     if (typeof key === "string") why = `signed by ${s.credential_id.slice(0, 8)}, but ${key}`;
     else if (!key) why = `signed by a key that is not enrolled (${s.credential_id.slice(0, 8)})`;
@@ -121,9 +122,11 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   let needs = people.length;
   try { if (fourEyes(db, p)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
-  const own = verifiedSigners(db, "passkey_assertions", p, signed, (cid) => {
+  // Key transparency (4 Dec, src/keylog/log.ts): and only as the company's key log holds it, at a signed tree head
+  // consistent with the last one seen (a no-op while the log is off for this ledger).
+  const own = verifiedSigners(db, "passkey_assertions", p, signed, (cid, at) => {
     const pk = passkeyById(db, cid);
-    return pk ? sealRefusal(db, pk) ?? pk : null;
+    return pk ? sealRefusal(db, pk) ?? keyLogRefusal(db, pk, { live, at }) ?? pk : null;
   }, live);
   if (own.labels.size === 0 && own.rows === 0 && depth === 0) {
     // A line of a signed batch has no signature of its own: the CFO signed the batch, whose terms list this line's hash.
