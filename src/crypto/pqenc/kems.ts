@@ -6,9 +6,10 @@
 //             holds it to the draft's appendix C vectors byte for byte, and recomputes the combiner from ML-KEM-768 and
 //             X25519 itself. Not modified here: the draft says its combiner is only known secure exactly as written.
 //   hqc-256   HQC (code-based, quasi-cyclic), NIST's second KEM family (selected 11 March 2025; FIPS 207 not published,
-//             not even as an initial public draft, on 4 December 2026). The slot exists so that the two-family suite has
-//             its shape, its refusals and its tests; no implementation is shipped, because none for JavaScript is one
-//             Purser can trust yet (UNAVAILABLE below says exactly why). Classic McEliece was considered and refused for
+//             not even as an initial public draft, on 4 December 2026; re-checked that day: NIST's post-quantum
+//             project page, updated 2 December 2026, still says its standardization "is underway"). The slot exists so
+//             that the two-family suite has its shape, its refusals and its tests; no implementation is shipped,
+//             because none for JavaScript is one Purser can trust yet (UNAVAILABLE below says exactly why). Classic McEliece was considered and refused for
 //             the same slot (ibid.).
 //
 // A KEM here is the RFC 9180 interface over fixed-length byte strings, derandomised: the caller passes the randomness
@@ -79,11 +80,13 @@ export const X_WING: Kem = {
 export const UNAVAILABLE: Readonly<Record<string, string>> = {
   "hqc-256":
     "no HQC implementation for JavaScript that Purser can trust: FIPS 207 is not published (not even as an initial public draft) and the HQC "
-    + "specification changed again on 2025-08-22 and 2026-10-12, so there is no final standard to hold one to; @oqs/liboqs-js 0.15.1 bundles "
-    + "liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; "
-    + "no JavaScript build of that has been published), and the Open Quantum Safe project itself advises against production use; @webpqc/hqc 0.1.0 was first published "
-    + "on 28 November 2026 and @lib-q/hqc 0.0.12 is a 0.0.x release, neither with an outside review; the old WebAssembly hqc 1.0.5 (2023) "
-    + "implements a superseded round-4 specification",
+    + "specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 "
+    + "draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard "
+    + "code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and says it passes the HQC team's known "
+    + "answers, but is days old, unaudited and warns its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, "
+    + "whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript "
+    + "build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a "
+    + "0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification",
   "classic-mceliece":
     "refused for the slot: in JavaScript only stale WebAssembly builds (mceliece 5.0.4, 2023) or the unaudited @oqs/liboqs-js exist; "
     + "although ISO/IEC 18033-2:2006/Amd 2:2026 standardises it, BSI advised on 1 October 2026 against new deployments after key-recovery "
