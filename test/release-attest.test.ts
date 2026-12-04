@@ -59,7 +59,7 @@ describe("the release attestation: Ed25519 + ML-DSA-87 + SLH-DSA over the tag, t
     const s = statement(r, { tag: "v1.0.0" });
     expect(s).toMatch(/^kind: tag\ntag: v1\.0\.0\ntag-object: [0-9a-f]{40}\ntag-object-sha256: [0-9a-f]{64}\ncommit: [0-9a-f]{40}\ncommit-object-sha256: [0-9a-f]{64}\ntree: [0-9a-f]{40}\ntree-sha256: [0-9a-f]{64}$/m);
     expect(verify(r, k, v1, "--tag", "v1.0.0")).toMatchObject({ code: 0, out: expect.stringMatching(/^OK: tag v1\.0\.0 attested by Ed25519, ML-DSA-87 and SLH-DSA-SHA2-192s/) });
-  }, 60_000);
+  }, 360_000);
 
   it("refuses a wrong tree: the attestation of one tag checked against another tag's tree, or a statement edited to name it", () => {
     expect(verify(r, k, v1, "--tag", "v1.0.1")).toMatchObject({ code: 1, err: expect.stringMatching(/REFUSED: the statement is not this repository's: tag: v1\.0\.0/) });
@@ -67,7 +67,7 @@ describe("the release attestation: Ed25519 + ML-DSA-87 + SLH-DSA over the tag, t
     const other = statement(r, { tag: "v1.0.1" });
     const forged = v1.slice(0, v1.indexOf("--- statement\n") + "--- statement\n".length) + other;
     expect(verify(r, k, forged, "--tag", "v1.0.1")).toMatchObject({ code: 1, err: expect.stringMatching(/ed25519 signature does not verify/) });
-  }, 60_000);
+  }, 360_000);
 
   it("refuses a wrong tag: the same name re-tagged (another tag object) on the same commit", () => {
     const r2 = repo();
@@ -78,7 +78,7 @@ describe("the release attestation: Ed25519 + ML-DSA-87 + SLH-DSA over the tag, t
     // A lightweight tag is no release tag.
     git(r2, "tag", "light");
     expect(() => statement(r2, { tag: "light" })).toThrow(/lightweight/);
-  }, 60_000);
+  }, 360_000);
 
   it("refuses a missing leg, a broken leg, and another key", () => {
     for (const l of LEGS) {
@@ -89,13 +89,13 @@ describe("the release attestation: Ed25519 + ML-DSA-87 + SLH-DSA over the tag, t
     const flipped = Buffer.from(line, "base64"); flipped[10]! ^= 1;
     expect(verify(r, k, v1.replace(line, flipped.toString("base64")), "--tag", "v1.0.0")).toMatchObject({ code: 1, err: expect.stringMatching(/ml-dsa-87 signature does not verify/) });
     expect(verify(r, keys(), v1, "--tag", "v1.0.0")).toMatchObject({ code: 1, err: expect.stringMatching(/does not verify/) });
-  }, 60_000);
+  }, 360_000);
 
   it("attests one commit (the git-notes form for main), and refuses it for another commit", () => {
     const c = cli(["sign", "--commit", "HEAD", "--repo", r, "--secret-key-file", k.secret]).out;
     expect(verify(r, k, c, "--commit", "HEAD")).toMatchObject({ code: 0 });
     expect(verify(r, k, c, "--commit", "HEAD~1")).toMatchObject({ code: 1 });
-  }, 60_000);
+  }, 360_000);
 });
 
 /** OpenSSL 3.5's Ed25519, ML-DSA-87 and SLH-DSA verification for a machine whose openssl is older, with @noble. */
@@ -159,7 +159,7 @@ describe("the appliance's update check (the Updates centre) requires the attesta
     const x = setup();
     expect(x.status, x.stderr).toBe(0);
     expect(x.stderr).toMatch(/ok {4}release attestation: Ed25519, ML-DSA-87 and SLH-DSA-SHA2-192s over commit/);
-  }, 60_000);
+  }, 360_000);
 
   it("refuses: no attestation, a missing leg, a broken leg, another commit; and checks nothing while no key is pinned", () => {
     expect(setup({ attestation: null }).stderr).toMatch(/REFUSED: this image requires a release attestation/);

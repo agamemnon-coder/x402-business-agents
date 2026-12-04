@@ -149,7 +149,8 @@ describe("where the picture is shown", () => {
   it("the README's Security section says what the records say, and links what exists", () => {
     const readme = read("README.md"), f = pqFacts();
     // 4 Dec 2026 (owner: "the README still looks the same"): "## Security" and "## Post-quantum" are one section,
-    // "## Security and post-quantum"; the shield moved to the Purser Security block under the badges (test below).
+    // "## Security and post-quantum"; the shield moved to the Purser Security block under the badges (test below); that
+    // block under the contents since 4 Dec 2026, later still (owner: too high under the pitch).
     expect(readme.indexOf("\n## Security and post-quantum\n")).toBeGreaterThan(0);
     const block = readme.slice(readme.indexOf("\n## Security and post-quantum\n"), readme.indexOf("\n## The proof\n"));
     expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
@@ -165,6 +166,8 @@ describe("where the picture is shown", () => {
   // 4 Dec 2026, later (owner, screenshots of GitHub on a phone: the two-column table left a narrow strip with a tiny
   // shield beside a long, cramped text column): no table; the shield card full width, then the title line and the five
   // points as Markdown under it, left aligned.
+  // 4 Dec 2026, later still (owner: too high under the pitch): the block under the contents, after the demo and the
+  // three steps; its place is checked in test/first-screen.test.ts.
   it("the README's Purser Security block: v1.8.0's five points, each linking its doc, and figures from their records", () => {
     const readme = read("README.md"), block = readmeSecurityBlock(readme), text = block.join("\n");
     expect(block[0]).toBe(README_SECURITY_START);
