@@ -152,8 +152,8 @@ The rules:
 
 - The first approval is kept, and the proposal waits. The phone shows "1 of 2" and who has signed so far.
 - The same person approving twice does not count. Two keys are one person on either signal: the same account (in
-  Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as four eyes
-  reads a name. Two accounts under the same display name are one person too, so a second account an owner invites
+  Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as the four-eyes
+  check reads a name. Two accounts under the same display name are one person too, so a second account an owner invites
   under their own name is never a second pair of eyes; give two real people different display names
   (`src/policy/samePeople.ts`).
 - Whoever proposed it can never approve it.
