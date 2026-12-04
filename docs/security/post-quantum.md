@@ -32,6 +32,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | A money row's intent (written per money row) | Ed25519 | Classical, by design (below) |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
+| Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256) | **Classical**: no platform offers a post-quantum passkey yet ([below](#passkeys-not-post-quantum-yet)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
@@ -187,6 +188,13 @@ exist, an approval over a high amount can ask for both. Composite (hybrid) COSE 
 - **Sealed data at rest** in Purser Cloud (tokens, alert targets, webhook secrets) is AES-256-GCM under subkeys
   derived with HKDF-SHA-256 (`cloud/src/sealed.ts`): symmetric, and with 256-bit keys Grover's search leaves about 128
   bits. Fine as it is.
+- **Backups of the root keys** are split with Shamir's Secret Sharing (`npm run key-split`, since 4 December 2026;
+  [key-management.md](key-management.md#splitting-the-root-keys)): fewer than k shares are consistent with every
+  possible secret, so no computer, quantum or not, gets anything from them. Each share's SHA-256 commitment to the
+  secret is the one computational part (a preimage search; Grover's leaves about 128 bits). What is split: the runner's
+  checkpoint key file, whose Ed25519 seed the hybrid Ed25519 + ML-DSA-65 keys come from, and, by the owner, the Purser
+  Cloud Worker master secrets. Not done yet: online threshold signing and multi-party computation, so the key is still
+  whole where it is used.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), so traffic
   recorded today cannot be opened by breaking X25519 later.
 - **What could be opened later**, if recorded: a Web Push message (ECDH P-256, RFC 8291; a short notice, never terms or
@@ -203,4 +211,5 @@ npm run pq-tls-check                                             # needs Node wi
 npm run cbom -- --check                                          # the CBOM is the code's
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
+npx vitest run test/shamir.test.ts test/key-split-cli.test.ts           # the root keys' shares
 ```

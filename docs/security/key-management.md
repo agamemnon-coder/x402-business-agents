@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The key life cycle of NIST SP 800-57 Part 1, Rev. 5](https://img.shields.io/badge/life_cycle-NIST_SP_800--57_Part_1%2C_Rev._5-5996f9?style=flat-square&labelColor=1f2937)](#key-management-policy)&nbsp;[![test/key-management-policy.test.ts fails when the code reads a secret this page does not list](https://img.shields.io/badge/every_secret_the_code_reads-listed%2C_or_the_test_fails-10b981?style=flat-square&labelColor=1f2937)](../../test/key-management-policy.test.ts)&nbsp;[![A company's API keys: Purser stores only their SHA-256](https://img.shields.io/badge/API_keys-stored_as_SHA--256_only-0ea5e9?style=flat-square&labelColor=1f2937)](#roles)&nbsp;[![No agent ever sets, reads back or rotates a secret](https://img.shields.io/badge/an_agent-never_sets_or_reads_a_secret-f43f5e?style=flat-square&labelColor=1f2937)](#roles)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
-[Roles](#roles) · [Generation](#generation) · [Storage](#storage-and-distribution) · [Use](#use) · [Rotation](#rotation) · [Compromise](#compromise) · [Destruction](#destruction) · [Algorithms](#algorithms) · [Inventory](#inventory)
+[Roles](#roles) · [Generation](#generation) · [Storage](#storage-and-distribution) · [Splitting the root keys](#splitting-the-root-keys) · [Use](#use) · [Rotation](#rotation) · [Compromise](#compromise) · [Destruction](#destruction) · [Algorithms](#algorithms) · [Inventory](#inventory)
 
 </div>
 
@@ -35,6 +35,7 @@ stateDiagram-v2
 - **Platform admins**: each holds their own named, scoped admin key (`ADMIN_KEYS`), at most 90 days long, and is its only holder (`docs/runbook.md`, Platform admin keys).
 - **A company's owners**: hold their company's API keys and connector tokens, which they make and revoke in Purser Cloud (Settings, API keys). Purser stores only a key's SHA-256.
 - **Each person**: their passkey's private key, which never leaves their device; Purser holds the public key only.
+- **Share custodians** (since 4 December): each holds one share of a split root key, and none holds two ([Splitting the root keys](#splitting-the-root-keys)); 2 of 3 by default: the CFO, a second director, an offline safe.
 
 ## Generation
 
@@ -48,6 +49,36 @@ stateDiagram-v2
 - **Runner**: the owner's environment or a `.env` file outside git (`.gitignore`), read once at start; key files under `KIT11_KEYS_DIR`, mode 0600. A deployment with real money moves them to the OS keychain or a secret manager (ASVS V1.6.2, V6.4.1: open).
 - **In the database**: API keys, admin keys and enrolment secrets as SHA-256 only; partner OAuth tokens sealed with AES-256-GCM under `OAUTH_TOKEN_KEY`, bound to their company, provider and field (`cloud/src/sealed.ts`); since 30 November the webhook signing secret, alert targets and chat hooks' URLs too, under the same key, bound to their table, column, company and row (`cloud/src/sealedFields.ts`). Since the security review of 30 November each value is sealed as `v2.<key id>.<iv>.<ciphertext>` under a subkey per purpose (HKDF-SHA256 over `OAUTH_TOKEN_KEY`, info `purpose:oauth` or `purpose:fields`): tokens and fields never share an AES key, and the key id (derived, 8 characters) names which secret sealed a value without telling anything of it. Values sealed before (`v1.…`, the raw key) are still read, and sealed again by the daily job.
 - A secret is handed over only through the tool that stores it (the wrangler prompt, the console's one-time display), never by e-mail or chat. gitleaks runs in CI (`.github/workflows/ci.yml`).
+
+## Splitting the root keys
+
+No single place should hold the whole long-term secret that Purser's signing keys are made from. Since 4 December 2026 `npm run key-split` (`src/cli/keySplit.ts`, `src/crypto/shamir.ts`) splits such a secret with **Shamir's Secret Sharing over GF(2^8)**: n shares, any k of which recover it, 2 of 3 by default. Fewer than k shares reveal nothing about the secret but its length: they are consistent with every possible value (information-theoretically, so a quantum computer changes nothing; [post-quantum.md](post-quantum.md)). It is an offline tool for backup and recovery: nothing at run time uses it, and no payment, approval or signature depends on it.
+
+**What is split.**
+
+- **The runner's checkpoint key** (the file `PURSER_CHECKPOINT_KEY_FILE` names: Ed25519, PKCS#8 PEM). Its 32-byte seed is the root of the runner's audit checkpoints and of the audit pack's and the compliance evidence's signed manifests, and the ML-DSA-65 key of the hybrid signatures is derived from it (HKDF-SHA-256, `src/audit/pq.ts`): whoever holds the seed holds both keys. The file is split as it is and comes back byte for byte, so a recovered file is used as it is.
+- **Purser Cloud's Worker master secrets**, as a procedure for the owner (the tool never reaches Cloudflare): `PURSER_CLOUD_CHECKPOINT_KEY`, from which every company's checkpoint keys (Ed25519 and ML-DSA-65) are derived, and `OAUTH_TOKEN_KEY`, which seals the tokens and fields. A Worker secret is write-only: Cloudflare never shows it again, yet a [rotation](#rotation) needs the old value as `*_PREVIOUS`. The owner has to keep it somewhere, and the shares are that somewhere, instead of one file on one computer.
+
+**Who holds the shares.** Different people in different places: by default the CFO, a second director and an offline safe, each share on paper in a sealed envelope or on a hardware-encrypted USB key. Never two shares in one place, and never a share beside the key. With 2 of 3, one lost share or one custodian away still leaves a recovery; one stolen share tells the thief nothing.
+
+**Splitting** (the owner, on a computer offline for the purpose):
+
+1. Have the secret in a file of mode 0600, outside any repository. For a Worker secret, make it there (`(umask 077; openssl rand -base64 32 > <file>)`) and set it from that file with `npx wrangler secret put NAME -c <config>`, as [Storage](#storage-and-distribution) says.
+2. `npm run key-split -- split --k 2 --n 3 --in <file> --out <dir> --labels "CFO,Second director,Offline safe"`. The secret is read from the file, never from the command line, and never printed. One file per custodian is written (mode 0600, never over an existing file, never inside a git working tree); the tool reads them back and recovers the secret from them before it reports success.
+3. Test a recovery once: `npm run key-split -- combine <two share files> --out <file>`, `cmp` it with the original, delete the copy.
+4. Hand each share to its custodian in person (printed, or copied onto their hardware key), then delete the share files from this computer.
+5. Remove the original from every place that does not need it to run. A Worker secret's file goes (Cloudflare holds the value). The runner's key file stays only where the runner reads it while checkpoints are on; every other copy (an old laptop, a backup disk, a chat) goes.
+
+**Recovering.** Any k custodians bring their shares to one offline computer: `npm run key-split -- combine <share> <share> --out <file>`. It refuses, and writes nothing, when given fewer than k shares, shares of two different sets, the same share twice, a damaged share (its check names it: a copying mistake from paper) or an altered one (the reconstruction does not match the set's commitment; with more than k shares, the one that disagrees is named). `npm run key-split -- inspect <share>` lets a custodian check what their share is (its set, x of n, k) without combining anything.
+
+**What a share file holds**: its format and version (`purser.shamir-share/v1`), k, n, its x-coordinate, the share set's random id, the secret's length, a SHA-256 commitment to the secret (salted with the set id, so two sets of one secret cannot be linked), its value, and an 8-byte check over its own fields. Never the secret. The commitment is the one thing k-1 shares do tell about it: a hash of a 256-bit key, which only a preimage search would open.
+
+**What this does not do (yet).**
+
+- **The key is whole while it is used.** The runner reads its key file, and Cloudflare holds the Worker secrets: splitting protects the backup, not the running system. Online threshold signing (FROST for Ed25519, a threshold ML-DSA) and multi-party computation, where no machine ever holds the whole key even to sign, are future work.
+- **Re-splitting does not revoke old shares.** A new split makes a new set (its shares do not combine with the old ones), but k old shares still recover the same secret. When a custodian leaves or a share is lost, rotate the key itself (Rotation), then split the new one.
+- No proactive refresh of shares, and no verifiable secret sharing: a custodian who alters a share is caught at recovery (the commitment), not before.
+- Not yet exercised with real custodians: tested with made-up secrets (`test/shamir.test.ts`, `test/key-split-cli.test.ts`), and with an Ed25519 key file recovered byte for byte.
 
 ## Use
 
@@ -66,7 +97,7 @@ Each key's crypto-period is in the inventory below. Rotating:
 
 ## Compromise
 
-On a suspected leak, the key is revoked first and investigated after (`docs/runbook.md`, "A key leaked"): revoke or delete at the source, set a new value, check the security log for its use (`GET /v1/admin/security-log`), and tell the people affected. A leaked session key: rotate it (every session ends). A leaked sealing key: rotate it as above, reconnect the partner accounts and have the owners set their webhooks again (new signing secrets). A leaked audit checkpoint secret: rotate it as above (the old key then signs nothing that verifies), and treat any company whose ledger may have been written while it leaked as one whose checkpoints prove nothing for that time. A lost one: every company's engine refuses until its checkpoints start afresh; for each company, after a person has checked its ledger, set its row in the D1 table `engine_checkpoint_anchors` to `n = 0` (its stored checkpoints are then dropped and the first new one is signed over the ledger as it stands).
+On a suspected leak, the key is revoked first and investigated after (`docs/runbook.md`, "A key leaked"): revoke or delete at the source, set a new value, check the security log for its use (`GET /v1/admin/security-log`), and tell the people affected. A leaked session key: rotate it (every session ends). A leaked sealing key: rotate it as above, reconnect the partner accounts and have the owners set their webhooks again (new signing secrets). A leaked audit checkpoint secret: rotate it as above (the old key then signs nothing that verifies), and treat any company whose ledger may have been written while it leaked as one whose checkpoints prove nothing for that time. A lost one: recover it from its shares ([Splitting the root keys](#splitting-the-root-keys)); without them, every company's engine refuses until its checkpoints start afresh; for each company, after a person has checked its ledger, set its row in the D1 table `engine_checkpoint_anchors` to `n = 0` (its stored checkpoints are then dropped and the first new one is signed over the ledger as it stands). A share of a split root key that leaked or was lost: fewer than k shares reveal nothing, but rotate the key at the next opportunity and split the new one, since the old shares still recover the old key; k shares leaked: the key leaked.
 
 ## Destruction
 
@@ -76,7 +107,7 @@ On a suspected leak, the key is revoked first and investigated after (`docs/runb
 
 ## Algorithms
 
-SHA-256 (hashes of keys, documents, chains), HMAC-SHA256 (sessions, webhooks, export links), ECDSA P-256 / ES256 (passkeys, web push), Ed25519 (the platform's binding signature, signed audit checkpoints), HKDF-SHA256 (each company's checkpoint key from the cloud's checkpoint secret; the sealing key's subkeys per purpose and its key id), AES-256-GCM (sealed tokens and fields). All from WebCrypto or Node's crypto; no algorithm of Purser's own. A change of algorithm is a new key version, never an in-place edit (ASVS V6.2.4 is open for the signed records).
+SHA-256 (hashes of keys, documents, chains), HMAC-SHA256 (sessions, webhooks, export links), ECDSA P-256 / ES256 (passkeys, web push), Ed25519 (the platform's binding signature, signed audit checkpoints), HKDF-SHA256 (each company's checkpoint key from the cloud's checkpoint secret; the sealing key's subkeys per purpose and its key id), AES-256-GCM (sealed tokens and fields), Shamir's Secret Sharing over GF(2^8) (offline backup of the root keys). All from WebCrypto or Node's crypto, except Shamir's Secret Sharing: no dependency offers it, so it is implemented here (`src/crypto/shamir.ts`, its randomness from WebCrypto and its commitment SHA-256; tested, not independently audited). No other algorithm of Purser's own. A change of algorithm is a new key version, never an in-place edit (ASVS V6.2.4 is open for the signed records).
 
 ## Inventory
 
@@ -176,4 +207,5 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `API_KEYS` | Companies' API keys and connector tokens: only their SHA-256 in `api_keys` | the holder; the cloud keeps the hash | company owner | 90 days by default, a year at most |
 | `AGENT_IDENTITY_KEYS` | Each agent principal's Ed25519 signing key for its requests (`src/policy/agentIdentity.ts`, docs/security/agent-identity.md): the private key in a key file under `KIT11_KEYS_DIR` (mode 0600) or held by the process the agent runs in; the public key in `principal_identity_keys` | the agent; the runner keeps the public key | maintainer | 90 days, by `npm run principals -- rotate` (with the agent's bearer key) |
 | `FINDINGS_KEY` | AES-256-GCM key (32 random bytes, base64) that seals the weekly AI security audit's and red team's findings between workflow jobs (scripts/sealed-findings.mjs), so a run artifact or log never shows them; set from the repository secret `AI_FINDINGS_KEY` | GitHub Actions repository secret | maintainer | 1 year; at once on suspicion |
+| `ROOT_KEY_SHARES` | Shares of the split root keys (`npm run key-split`, [Splitting the root keys](#splitting-the-root-keys)): of the runner's checkpoint key file and of the Worker master secrets `PURSER_CLOUD_CHECKPOINT_KEY` and `OAUTH_TOKEN_KEY`; any k recover the key, fewer reveal nothing | each custodian: paper in a sealed envelope or a hardware-encrypted key, never two in one place | the custodians (CFO, second director, offline safe) | with the key they split: rotating the key and splitting the new one retires them |
 | `PASSKEYS` | People's passkeys: the private key on their device, the public key in `credentials` | the person's authenticator | the person | until removed or lost |
