@@ -200,15 +200,18 @@ describe("the Crypto Steward as sensors", () => {
     expect(placeOf({ kind: "tls-no-mlkem", id: "x" })).toEqual({ sensor: "pq-tls", layer: "post-quantum" });
   });
 
-  // The integrated CBOM (4 Dec 2026): ML-DSA-44, ML-DSA-87, X-Wing and HQC-256 are post-quantum too, FROST is hybrid
+  // The integrated CBOM (4 Dec 2026): ML-DSA-44, ML-DSA-87 and X-Wing are post-quantum too (HQC-256 is known but no file uses it), FROST is hybrid
   // with ML-DSA-65 (its steward rule), and the SEV-SNP verifier's ECDSA P-384 and RSASSA-PSS are classical.
-  it("post-quantum coverage of the repository's CBOM: 6 post-quantum and 4 hybrid of 17 public-key assets (59%)", () => {
+  // pq-families (4 Dec): HSS/LMS is in use (a 7th post-quantum asset); FN-DSA-512 and HQC-256, which no file uses, are not counted.
+  it("post-quantum coverage of the repository's CBOM: 7 post-quantum and 4 hybrid of 18 public-key assets (61%)", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
     // 4 Dec: SHAKE128 (FrodoKEM's matrix A) is a 17th symmetric asset; FrodoKEM itself, experimental and off, is not counted.
     // and psi-fraud-intel's VOPRF(ristretto255, SHA-512), CycloneDX primitive "other", is outside the public-key count too.
     // stark-proofs' Rescue-Prime hash and STARK proofs (hash-based, primitive hash and "other") are outside it as well.
-    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 20 });
+    expect(cov).toMatchObject({ percent: 61, pq: 7, hybrid: 4, classical: 7, counted: 18, symmetric: 20 });
     expect(cov.assets.map((a) => a.name)).not.toContain("FrodoKEM-976-SHAKE");
+    expect(cov.assets.map((a) => a.name)).not.toContain("FN-DSA-512 (Falcon)");
+    expect(cov.assets.map((a) => a.name)).not.toContain("HQC-256");
     const cls = Object.fromEntries(cov.assets.map((a) => [a.name, a.class]));
     expect(cls).toMatchObject({ "ML-DSA-65": "pq", "SLH-DSA-SHA2-192s": "pq", Ed25519: "hybrid", "ECDSA P-256": "classical", "SHA-256": "symmetric" });
     const ed = { ref: "crypto/algorithm/ed25519", name: "Ed25519", assetType: "algorithm" as const, primitive: "signature", classicalBits: 128, quantumCategory: 0, kexGroups: [], occurrences: 3 };

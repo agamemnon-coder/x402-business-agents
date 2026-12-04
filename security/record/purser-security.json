@@ -1,10 +1,10 @@
 {
   "schema": "purser.sentinel/v1",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
-  "policy": "purser.crypto-policy/v2 (2026-12-04)",
+  "policy": "purser.crypto-policy/v3 (2026-12-04)",
   "as_of": "2026-12-04",
   "overall": {
-    "score": 62,
+    "score": 38,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -53,7 +53,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 62,
+      "score": 38,
       "coverage": {
         "measured": 5,
         "of": 5
@@ -61,9 +61,9 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 3,
-        "low": 7,
-        "info": 3
+        "medium": 5,
+        "low": 11,
+        "info": 5
       },
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
@@ -151,14 +151,14 @@
     }
   ],
   "pq_coverage": {
-    "percent": 59,
-    "pq": 6,
+    "percent": 61,
+    "pq": 7,
     "hybrid": 4,
     "classical": 7,
-    "counted": 17,
+    "counted": 18,
     "symmetric": 20,
     "source": "docs/security/cbom.cdx.json",
-    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off is not counted",
+    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
     "assets": [
       {
         "ref": "crypto/algorithm/sha-256",
@@ -261,8 +261,8 @@
         "class": "symmetric"
       },
       {
-        "ref": "crypto/algorithm/hqc-256",
-        "name": "HQC-256",
+        "ref": "crypto/algorithm/hss-lms-sha256",
+        "name": "HSS/LMS (SHA-256, two levels of H10/W4)",
         "class": "pq"
       },
       {
@@ -336,6 +336,11 @@
         "class": "hybrid"
       },
       {
+        "ref": "crypto/algorithm/bfv-n16384-q410",
+        "name": "BFV (homomorphic encryption, N=16384, log q=410, t=65537)",
+        "class": "pq"
+      },
+      {
         "ref": "crypto/protocol/tls-1.3",
         "name": "TLS 1.3 (Cloudflare edge)",
         "class": "hybrid"
@@ -357,15 +362,15 @@
         "docs/security/vex/purser.openvex.json"
       ],
       "facts": {
-        "policy": "purser.crypto-policy/v2 (2026-12-04)",
-        "cbom_assets": 38,
-        "pq_coverage_percent": 59,
-        "pq_or_hybrid": 10,
-        "public_key_assets": 17,
+        "policy": "purser.crypto-policy/v3 (2026-12-04)",
+        "cbom_assets": 41,
+        "pq_coverage_percent": 61,
+        "pq_or_hybrid": 11,
+        "public_key_assets": 18,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 12
+      "findings": 19
     },
     {
       "sensor": "advisories",
@@ -398,11 +403,13 @@
       "measured": true,
       "sources": [
         "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
         "docs/evidence/pq-tls-2026-12-04.jsonl",
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json",
         "docs/evidence/pq-tls-partners-2026-12-04.json"
       ],
       "facts": {
-        "measurements": 11,
+        "measurements": 20,
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
@@ -410,7 +417,7 @@
         "stale_after_days": 14
       },
       "note": null,
-      "findings": 0
+      "findings": 1
     },
     {
       "sensor": "keys",
@@ -616,9 +623,9 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 4,
-    "low": 27,
-    "info": 7
+    "medium": 6,
+    "low": 31,
+    "info": 9
   },
   "findings": [
     {
@@ -688,6 +695,48 @@
           "Then rotate to the hybrid key (a person, through the key's own rotation command)"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "hndl-exposure:partner-api-workers",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "hndl-exposure",
+      "severity": "medium",
+      "subject": "bank and model API traffic from Purser Cloud's Workers",
+      "title": "Harvest now, decrypt later: bank and model API traffic from Purser Cloud's Workers: not established whether a recording could be opened later (to stay secret 7 year(s))",
+      "evidence": [
+        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on bank and model API traffic from Purser Cloud's Workers",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "release-key-absent:slh-dsa",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "release-key-absent",
+      "severity": "medium",
+      "subject": "the release's post-quantum signing key",
+      "title": "No release signing key (docs/security/pq-release-key.pub): releases carry no post-quantum signature, only classical ones",
+      "evidence": [
+        "docs/security/pq-release-key.pub: absent; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)"
+      ],
+      "proposal": {
+        "action": "set-release-key",
+        "summary": "The maintainer makes the release key and commits its public half",
+        "steps": [
+          "npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)",
+          "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {
@@ -914,7 +963,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 35 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 36 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1034,7 +1083,7 @@
       "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
       "evidence": [
         "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
-        "policy purser.crypto-policy/v2 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+        "policy purser.crypto-policy/v3 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
       ],
       "proposal": {
         "action": "confine-use",
@@ -1101,7 +1150,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 50 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 58 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1149,7 +1198,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 12 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 14 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1184,6 +1233,92 @@
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
         ],
         "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-long-lived:eidas-time-stamps",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "eIDAS time-stamp tokens (RFC 3161) on evidence",
+      "title": "eIDAS time-stamp tokens (RFC 3161) on evidence: kept for years, protected by classical-only RSA and ECDSA P-384",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA (category 0), ECDSA P-384 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the evidence they stamp is also hash-chained and signed with the hybrid checkpoints"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the partner's post-quantum option for eIDAS time-stamp tokens (RFC 3161) on evidence",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-long-lived:passkey-approvals",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "each approval's stored passkey signature (ES256) over the exact terms",
+      "title": "each approval's stored passkey signature (ES256) over the exact terms: kept for years, protected by classical-only ECDSA P-256",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-256 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the hybrid audit checkpoints pin every approval row recorded since 30 November 2026; ML-DSA legs where a company bound one"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the platform's post-quantum option for each approval's stored passkey signature (ES256) over the exact terms",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "hndl-exposure:icc-exchange-tokens",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "hndl-exposure",
+      "severity": "low",
+      "subject": "the ICC exchange's short-lived tokens",
+      "title": "Harvest now, decrypt later: the ICC exchange's short-lived tokens: not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "evidence": [
+        "RSA-OAEP key transport, inside TLS: RSA-OAEP (classical); the TLS around it is not measured for this partner"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on the ICC exchange's short-lived tokens",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "hndl-exposure:web-push-notices",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "hndl-exposure",
+      "severity": "low",
+      "subject": "approval notices pushed to the CFO's phone (no terms, no keys)",
+      "title": "Harvest now, decrypt later: approval notices pushed to the CFO's phone (no terms, no keys): not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "evidence": [
+        "Web Push (RFC 8291) through the browser's push service: ECDH P-256 (classical); the push services' TLS is the browser vendors'"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on approval notices pushed to the CFO's phone (no terms, no keys)",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
     },
     {
@@ -1413,6 +1548,49 @@
           "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "rotation-age-unknown:keys",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "rotation-age-unknown",
+      "severity": "info",
+      "subject": "rotated keys",
+      "title": "No key-rotation inventory was given: the rotated keys' ages are not measured",
+      "evidence": [
+        "the rotation engine's keys live in a ledger (rotation_keys); none was read"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the rotation inventory",
+        "steps": [
+          "Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, classes, status and dates, never a key"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-classical-auth:own-hosts",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-classical-auth",
+      "severity": "info",
+      "subject": "TLS server authentication (our hosts)",
+      "title": "Our hosts' key exchange is post-quantum, their server authentication is classical (2 host(s)): a forgery would need a quantum computer at connection time, not later",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384"
+      ],
+      "proposal": {
+        "action": "plan-pq-certificates",
+        "summary": "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+        "steps": [
+          "Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)",
+          "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)",
+          "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
       }
     },
     {

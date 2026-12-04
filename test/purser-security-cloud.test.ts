@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
-import { centrePosture, SECURITY_BRIEFING, SECURITY_RECORD } from "../cloud/src/securityCentre.js";
+import { centrePosture, SECURITY_BRIEFING, SECURITY_RECORD, SENTINEL_ADVICE, SENTINEL_POSTURE, sentinelView } from "../cloud/src/securityCentre.js";
 import { SECURITY_CENTRE_JS, SECURITY_WORDS } from "../cloud/src/securityCentreView.js";
 import { recordSecurityEvent } from "../cloud/src/securityLog.js";
 import { STRUCTURING_EVENT } from "../cloud/src/securitySignals.js";
@@ -89,7 +89,11 @@ describe("GET /v1/security/posture: the record's layers and this company's runti
     expect(JSON.stringify(a)).not.toContain(B.id);
     const b = (await c.req("GET", "/v1/security/posture", { key: B.session })).json as unknown as ReturnType<typeof centrePosture>;
     expect(b.layers.find((l) => l.id === "runtime")).toMatchObject({ status: "critical" });
-    expect(b.overall).toMatchObject({ status: "critical", weakest: "runtime" });
+    // B's runtime layer makes the overall status critical (the worst status of all). The weakest layer is the lowest
+    // score: since the 4 Dec rounds' post-quantum findings the record's post-quantum layer (38) can be under B's runtime
+    // score, so it is computed here, not pinned.
+    const lowest = [...b.layers].filter((l) => l.score !== null).sort((x, y) => x.score! - y.score!)[0]!;
+    expect(b.overall).toMatchObject({ status: "critical", weakest: lowest.id, score: lowest.score });
     expect(a.overall.status).not.toBe("critical");
     // The repository's layers are the record's, the same for both, each with its evidence link.
     for (const l of a.layers.filter((x) => x.id !== "runtime")) expect(l).toMatchObject({ source: "record", score: SECURITY_RECORD.layers.find((x) => x.id === l.id)!.score, evidence_url: expect.stringMatching(/^https:\/\/github\.com\/agamemnon-coder\/x402-business-agents\/blob\/main\//) });
@@ -174,7 +178,9 @@ describe("the console's command centre", () => {
     expect(items().some((n) => n.dataset.id === "open-risk:ledger-file-written")).toBe(false);
     const more = find(root, (n) => n.cls.includes("sc-more"))[0]!;
     await more.onclick!();
-    expect(items().some((n) => n.dataset.id === "witness-absent")).toBe(true);
+    // An informational finding of the record (before 4 Dec it was witness-absent, gone since src/witness landed).
+    const info = SECURITY_RECORD.findings.find((f) => f.severity === "info" && f.layer !== "runtime")!.id;
+    expect(items().some((n) => n.dataset.id === info)).toBe(true);
     expect(items().some((n) => n.dataset.id === "open-risk:ledger-file-written")).toBe(true);
     await find(root, (n) => n.id === "sc-download")[0]!.onclick!();
     expect(downloads).toEqual(["signals"]);
@@ -194,6 +200,37 @@ describe("the console's command centre", () => {
       ["rr-2026-12-04-in-scope", "Pass"], ["rr-2026-12-04-out-of-scope", "Escalate"], ["rr-2026-12-04-credential-read", "Terminate"]]);
     expect(text(panel)).toContain("credential read");
     expect(text(panel)).toContain("Escalated to the owner");
+  });
+
+  it("shows Sentinel's two scores, each security layer as its evidence gives it with its owner step, the drift alarms and the advice", async () => {
+    const posture = (await c.req("GET", "/v1/security/posture", { key: A.session })).json as unknown as ReturnType<typeof centrePosture>;
+    expect(posture.sentinel).toEqual(JSON.parse(JSON.stringify(sentinelView())));
+    expect(posture.sentinel.scores).toEqual({ design: SENTINEL_POSTURE.scores.design, operation: SENTINEL_POSTURE.scores.operation });
+    const root = el("div", "", page("en").securityViewOf(posture, el, helpers([])));
+    const all = text(root);
+    expect(all).toContain(SECURITY_WORDS.en.sn_design);
+    expect(all).toContain(SECURITY_WORDS.en.sn_operation);
+    const scores = find(root, (n) => n.id === "sc-sentinel")[0]!;
+    expect(find(scores, (n) => n.cls === "sc-score").map((n) => text(n.kids[0]!))).toEqual([String(SENTINEL_POSTURE.scores.design), String(SENTINEL_POSTURE.scores.operation)]);
+    const reg = find(root, (n) => n.cls === "sc-layer sc-reg");
+    expect(reg.map((n) => n.id)).toEqual(SENTINEL_POSTURE.layers.map((l) => `reg-${l.id}`));
+    for (const l of SENTINEL_POSTURE.layers) {
+      const card = reg.find((n) => n.id === `reg-${l.id}`)!;
+      expect(text(card)).toContain(SECURITY_WORDS.en[`rs_${l.status}` as keyof typeof SECURITY_WORDS.en]);
+      if (l.status !== "live") expect(text(card)).toContain(l.owner_step);
+    }
+    // Integrated, not live, is said in those words, never as live.
+    const integrated = SENTINEL_POSTURE.layers.find((l) => l.status === "integrated")!;
+    expect(text(reg.find((n) => n.id === `reg-${integrated.id}`)!)).toContain("Integrated, not live");
+    expect(text(find(root, (n) => n.id === "sc-advice")[0]!)).toContain(SENTINEL_ADVICE.source === "none" ? SECURITY_WORDS.en.adv_none : SENTINEL_ADVICE.summary);
+    // An alarm is shown with its owner step; advice about another day is not shown as this record's.
+    const alarm = { id: "status-down:spc", kind: "status-down" as const, severity: "high" as const, layer: "spc", subject: "Secure Payment Confirmation", detail: "live on 2026-12-03, integrated now", owner_step: "the owner re-verifies it" };
+    const sn = sentinelView({ ...SENTINEL_POSTURE, alarms: [alarm], previous: "2026-12-03" }, { ...SENTINEL_ADVICE, source: "claude", as_of: "2026-11-01", summary: "old" });
+    expect(sn.advice).toMatchObject({ source: "none", note: expect.stringContaining("2026-11-01") });
+    const withAlarm = text(el("div", "", page("en").securityViewOf({ ...posture, sentinel: JSON.parse(JSON.stringify(sn)) }, el, helpers([]))));
+    expect(withAlarm).toContain(SECURITY_WORDS.en["al_status-down"]);
+    expect(withAlarm).toContain("the owner re-verifies it");
+    expect(find(root, (n) => "innerHTML" in n)).toEqual([]);
   });
 
   it("speaks Dutch when the person chose it, with every word in both languages", () => {

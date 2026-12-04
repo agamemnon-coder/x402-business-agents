@@ -13,6 +13,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { RegistryStatus } from "../../src/sentinel/registry.js";
+import { applySentinel } from "../../src/sentinel/visuals.js";
 
 export type Status = "live" | "integrated" | "progress" | "planned";
 export type Family = "lattice" | "hash" | "code" | "classical";
@@ -46,7 +48,9 @@ const PQ = "docs/security/post-quantum.md";
 
 export const AS_OF = "4 December 2026";
 
-export const LAYERS: Layer[] = [
+/** The statements as written here. A statement about a layer Sentinel's registry holds (src/sentinel/visuals.ts
+ * VISUAL_LINKS) is drawn with Sentinel's status, not this one: see LAYERS. */
+const WRITTEN: Layer[] = [
   {
     id: "agents", n: 1, name: "AI agents", role: "Propose payments; never approve", icon: "ai", zone: "cloud",
     items: [
@@ -111,6 +115,20 @@ export const LAYERS: Layer[] = [
     crypto: [{ alg: "ML-KEM-768", family: "lattice", status: "live" }, { alg: "X25519", family: "classical", status: "live" }, { alg: "HQC", family: "code", status: "planned" }],
   },
 ];
+
+/**
+ * Sentinel's status of each registry layer, from its committed posture record (security/record/sentinel.json, made by
+ * `npm run sentinel -- --record`): one source of truth. A status that looks wrong is fixed in the registry's evidence
+ * (src/sentinel/registry.ts), never set by hand here.
+ */
+function sentinelStatuses(): Map<string, RegistryStatus> {
+  const rec = JSON.parse(readFileSync(new URL("../../security/record/sentinel.json", import.meta.url), "utf8")) as { layers?: { id?: unknown; status?: unknown }[] };
+  if (!Array.isArray(rec.layers)) throw new Error("security/record/sentinel.json has no layers: run npm run sentinel -- --record");
+  return new Map(rec.layers.filter((l): l is { id: string; status: RegistryStatus } => typeof l.id === "string" && typeof l.status === "string").map((l) => [l.id, l.status]));
+}
+
+/** What every picture draws: the statements above, each one linked to a registry layer taking Sentinel's status. */
+export const LAYERS: Layer[] = applySentinel(WRITTEN, sentinelStatuses());
 
 /** The trust network the globe draws. Geography only where a machine has a place (N1, N2); Purser Cloud runs on
  * Cloudflare's edge and the public logs are global services: they orbit and have no place. The partner notaries are

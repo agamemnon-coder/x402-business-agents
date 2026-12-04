@@ -118,9 +118,25 @@ default; with no key there is no briefing and the report stands alone.
 page: no finding's words, no company's signal), [record/briefing.json](record/briefing.json) (the latest briefing, or
 why there is none) and [record/research-runs.json](record/research-runs.json) (the scope monitor's verdicts).
 
+## Design and operation: the layer registry
+
+`npm run sentinel` ([src/cli/sentinel.ts](../src/cli/sentinel.ts)) is Sentinel's single view: a registry of every
+security layer the current rounds add (the execution guard, passkeys and hybrid post-quantum passkeys, Secure Payment
+Confirmation, notaries, key and code transparency, payment controls, customer-held keys, post-quantum TLS, anchors, the
+kill-switch, the held-out evaluation, the formal model, the supply chain, the runtime signals and the go-live state).
+Each declares the evidence that must exist and the live check that shows it switched on; its status (live, integrated
+but not live, in progress, planned) follows from them and is never set by hand. Two scores: **design** (built and
+tested) and **operation** (switched on and verified live); "integrated, not live" counts for design only. Drift alarms
+flag a status going down, a key past its rotation age, a stale record and a CBOM entry the kill-switch disables but the
+code still uses. An advisor (advice only, its limits first) explains the weakest layers and proposes three actions,
+each with its owner step. The method: [docs/security/sentinel.md](../docs/security/sentinel.md). The record:
+[record/sentinel.json](record/sentinel.json), dated copies in [record/sentinel/](record/sentinel/), the advice in
+[record/sentinel-advice.json](record/sentinel-advice.json).
+
 ## The command centre
 
-Purser Cloud's console, Settings, **Purser Security** (`#/security`; a signed-in owner only): the overall posture,
+Purser Cloud's console, Settings, **Purser Security** (`#/security`; a signed-in owner only): first Sentinel's design
+and operation scores, each registry layer with its status and owner step, the drift alarms and the advice; then the overall posture,
 each layer's status, score, last check and evidence link, the CBOM's post-quantum coverage, the open findings with who
 approves each proposal, the analyst's latest briefing, the research runs' verdicts, and the company's own runtime
 signals in the last 24 hours, scored live with the same rule. Its API: `GET /v1/security/posture` and

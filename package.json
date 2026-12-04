@@ -238,6 +238,7 @@
     "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
     "purser-security": "tsx src/cli/purserSecurity.ts",
+    "sentinel": "tsx src/cli/sentinel.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",

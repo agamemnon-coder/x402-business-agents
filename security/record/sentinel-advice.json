@@ -1,0 +1,9 @@
+{
+  "source": "none",
+  "model": null,
+  "as_of": "2026-12-04",
+  "summary": "",
+  "weakest": [],
+  "next_actions": [],
+  "note": "no API key is configured (KIT11_ANTHROPIC_API_KEY): no advice; the scores, statuses and alarms are code's and stand alone"
+}
