@@ -12,6 +12,7 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
 | [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md) | What is pinned and how, reproducibility (and what still differs), the SBOM, the signatures |
 | [CONTRACT.md](CONTRACT.md) | What the image expects from `node-linux/`, `pq-authenticator/` and the Security agent |
 | [research-sandbox/](research-sandbox/README.md) | The CVP research sandbox (opt-in profile) |
+| [workstation/](workstation/README.md) | **Purser OS Workstation**: the ThinkPad as a daily desktop (Fedora bootc, GNOME), with the Purser Vault (N2 and the CFO's key) in a Firecracker microVM beside it; [docs/security/purser-os-workstation.md](../docs/security/purser-os-workstation.md), install: [INSTALL.md part W](INSTALL.md#part-w-purser-os-workstation) |
 | [docs/security/purser-os.md](../docs/security/purser-os.md) | The boot splash, the home screen, Settings (what each writes, what loosening needs), the firewall and the other defences |
 | [docs/security/appliance.md](../docs/security/appliance.md) | The threat model: what each mechanism stops, and what it does not |
 

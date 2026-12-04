@@ -1,0 +1,13 @@
+<!-- The live variant, at no cost: GNOME's own timed background. Four stills of the trust globe, each drawn with the
+     day and night as they fall at that hour (src/ui/globe.ts), cross-faded through the day. No process runs for it. -->
+<background>
+  <starttime><year>2026</year><month>1</month><day>1</day><hour>0</hour><minute>0</minute><second>0</second></starttime>
+  <static><duration>19800.0</duration><file>/usr/share/backgrounds/purser/purser-globe-night.jpg</file></static>
+  <transition type="overlay"><duration>1800.0</duration><from>/usr/share/backgrounds/purser/purser-globe-night.jpg</from><to>/usr/share/backgrounds/purser/purser-globe-dawn.jpg</to></transition>
+  <static><duration>19800.0</duration><file>/usr/share/backgrounds/purser/purser-globe-dawn.jpg</file></static>
+  <transition type="overlay"><duration>1800.0</duration><from>/usr/share/backgrounds/purser/purser-globe-dawn.jpg</from><to>/usr/share/backgrounds/purser/purser-globe-day.jpg</to></transition>
+  <static><duration>19800.0</duration><file>/usr/share/backgrounds/purser/purser-globe-day.jpg</file></static>
+  <transition type="overlay"><duration>1800.0</duration><from>/usr/share/backgrounds/purser/purser-globe-day.jpg</from><to>/usr/share/backgrounds/purser/purser-globe-dusk.jpg</to></transition>
+  <static><duration>19800.0</duration><file>/usr/share/backgrounds/purser/purser-globe-dusk.jpg</file></static>
+  <transition type="overlay"><duration>1800.0</duration><from>/usr/share/backgrounds/purser/purser-globe-dusk.jpg</from><to>/usr/share/backgrounds/purser/purser-globe-night.jpg</to></transition>
+</background>

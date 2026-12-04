@@ -1,0 +1,24 @@
+# Purser OS Workstation
+
+The owner's ThinkPad as a daily desktop, with the Purser Vault beside it. The design, the threat model and the limits:
+[docs/security/purser-os-workstation.md](../../docs/security/purser-os-workstation.md). The owner's steps:
+[INSTALL.md, part W](../INSTALL.md#part-w-purser-os-workstation). Test money only.
+
+| Path | What |
+|---|---|
+| `Containerfile` | The bootc image: Fedora Silverblue 45 by digest, Purser's layer, `bootc container lint` (context: `appliance/`) |
+| `src/vaultApi.ts`, `src/vault.ts`, `src/broker.ts`, `src/prompt.ts` | The vault's typed vsock API (zod, both sides), the vault agent's logic, the host's broker and relays, the trusted prompt's messages and the touch check |
+| `src/vaultNm.ts` | The confined Cloud profile's native host: an approval's exact terms to the vault |
+| `src/gate.ts`, `src/gated.ts`, `src/audit.ts` | The operator's PIN and key for outward actions, purser-gated (grants, tokens), the hash-chained hybrid-signed audit |
+| `src/hub.ts`, `src/actions.ts` | The agents hub's graph and its fixed task catalogue; every action of the apps, the palette and the server, by role |
+| `src/desk.ts`, `src/live.ts`, `src/io.ts` | purser-desk (127.0.0.1:8470, the shell's CSP) and its production backend |
+| `src/claude.ts`, `src/kb.ts`, `src/releases.ts`, `src/socials.ts`, `src/migrate.ts`, `src/config.ts`, `src/cli.ts`, `src/guardMap.ts` | Claude, the knowledge base, the release centre, socials, Move from Windows, settings and egress, `purser`, the guard's workstation commands |
+| `ui/` | The apps' page (`desk.js`, `graph.js`, `desk.css`): createElement only, Trusted Types, no framework |
+| `rootfs/` | Everything the image adds under `/`: units, sysusers, polkit, udev, dconf (desktop and GDM), firewalld, browser policies, containers policy, the Ptyxis palette, the prompt, the GNOME Shell extension, the apps' launchers (GJS), the vault and gate helpers, icons and wallpaper |
+| `vault/` | The vault's own image: mkosi config, `vault-init`, `build-vault.sh` |
+| `bin/`, `scripts/bundle.ts` | The programs' entry points and their bundler (`dist/`, not committed) |
+| `branding/` | `render.ts` (icons, wallpaper, login logo, the screenshots `../branding/screens/workstation-*.png`), `icons.ts`, `sample.ts` and `sample-kb/` (labelled sample data, renders and tests only) |
+| `keys/` | The image's signing key, public half (the owner adds it: INSTALL.md W1) |
+
+Tests: `npx vitest run test/purser-os-workstation.test.ts`. Pictures: `npx tsx appliance/workstation/branding/render.ts --assets --screens`.
+The image: `.github/workflows/workstation-image.yml`.

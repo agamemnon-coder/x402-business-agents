@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Socials
+Comment=Draft posts with Claude; publish only what you confirm
+Exec=/usr/libexec/purser/purser-app socials
+Icon=os.purser.Socials
+Terminal=false
+Categories=Office;Network;
+Keywords=linkedin;post;social;
+StartupWMClass=os.purser.Socials
+X-GNOME-UsesNotifications=false

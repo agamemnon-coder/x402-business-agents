@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Purser OS Workstation: the daily desktop, as a bootable container image (bootc). Fedora Silverblue 45's own bootable
+# container image (GNOME, SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board), pinned by digest, with
+# Purser layered on top: the vault (Firecracker microVM), the trusted prompt, the gate, the apps, the top-bar indicator
+# and companion, the look (Plymouth, the login screen, the wallpaper, the palette, Inter and JetBrains Mono), USBGuard
+# and the browser policies. Built by .github/workflows/workstation-image.yml; the owner's install: appliance/INSTALL.md.
+#
+# Build context: appliance/ (so the Plymouth theme and the Firecracker pins are the appliance's own, one copy).
+#   npx tsx appliance/workstation/scripts/bundle.ts                       # the programs, into workstation/dist/
+#   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
+# PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
+# the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:741d0e3ad4de733b7ef08225fbbf667eb07772d149ae41645da118332ca09373
+ARG PROFILE=full
+FROM ${BASE}
+ARG PROFILE
+ARG EXTENSION_ID=""
+ARG IMAGE_VERSION=dev
+
+# Packages from Fedora's own repositories (dnf5 checks Fedora's signatures). The desktop already has GNOME, Firefox,
+# Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need.
+# (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
+RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
+    set -eux; \
+    ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
+    common="usbguard nodejs24 socat fido2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils"; \
+    if [ "$PROFILE" = full ]; then \
+      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label; \
+      dnf -y remove gnome-tour || true; \
+    else \
+      dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
+    fi; \
+    dnf clean all
+
+# Firecracker and its jailer, the release the research sandbox pins (appliance/pins/inputs.env), checked by SHA-256.
+COPY pins/inputs.env /tmp/purser-pins.env
+RUN --mount=type=secret,id=build-ca,required=false \
+    set -eu; . /tmp/purser-pins.env; \
+    ca=""; if [ -s /run/secrets/build-ca ]; then ca="--cacert /run/secrets/build-ca"; fi; \
+    curl $ca -fsSL -o /tmp/fc.tgz "https://github.com/firecracker-microvm/firecracker/releases/download/${FIRECRACKER_VERSION}/firecracker-${FIRECRACKER_VERSION}-x86_64.tgz"; \
+    echo "${FIRECRACKER_TGZ_SHA256}  /tmp/fc.tgz" | sha256sum -c -; \
+    mkdir -p /tmp/fc /usr/lib/purser/sandbox/bin; tar -xzf /tmp/fc.tgz -C /tmp/fc; \
+    install -m 0755 "/tmp/fc/release-${FIRECRACKER_VERSION}-x86_64/firecracker-${FIRECRACKER_VERSION}-x86_64" /usr/lib/purser/sandbox/bin/firecracker; \
+    install -m 0755 "/tmp/fc/release-${FIRECRACKER_VERSION}-x86_64/jailer-${FIRECRACKER_VERSION}-x86_64" /usr/lib/purser/sandbox/bin/jailer; \
+    echo "${FIRECRACKER_BIN_SHA256}  /usr/lib/purser/sandbox/bin/firecracker" | sha256sum -c -; \
+    echo "${JAILER_BIN_SHA256}  /usr/lib/purser/sandbox/bin/jailer" | sha256sum -c -; \
+    rm -rf /tmp/fc /tmp/fc.tgz /tmp/purser-pins.env
+
+# Purser's files: configuration, units, the apps, the extension, the programs (bundled), the boot splash.
+COPY workstation/rootfs/ /
+COPY workstation/ui/ /usr/share/purser/desk/
+COPY workstation/dist/ /usr/lib/purser/workstation/
+COPY mkosi.extra/usr/share/plymouth/themes/purser/ /usr/share/plymouth/themes/purser/
+COPY workstation/keys/ /usr/share/purser/workstation/
+# The vault's own image (vault/build-vault.sh: erofs root and the pinned guest kernel), or its placeholder: without the
+# image the vault never starts and the Security Center says so (the workflow builds it before this image).
+COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
+
+RUN set -eux; \
+    rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
+    glib-compile-schemas /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
+    for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; done; \
+    if [ -n "$EXTENSION_ID" ]; then sed "s/@EXTENSION_ID@/$EXTENSION_ID/" /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in > /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json; fi; \
+    rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
+    /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
+    systemd-sysusers; \
+    systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
+      purser-guard.timer purser-update-stage.timer purser-firstboot.service; \
+    systemctl --global enable purser-desk.socket purser-fetch.socket; \
+    systemctl mask bootc-fetch-apply-updates.timer || true; \
+    if [ "$PROFILE" = full ]; then \
+      firewall-offline-cmd --set-default-zone=purser; \
+      systemctl enable purser-vault-prompt.service; \
+      dconf update; \
+      plymouth-set-default-theme purser; \
+      kver=$(ls /usr/lib/modules); \
+      dracut --no-hostonly --kver "$kver" --reproducible --add ostree --force "/usr/lib/modules/$kver/initramfs.img"; \
+    fi; \
+    rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dnf /run/dnf /run/selinux-policy
+
+LABEL org.opencontainers.image.title="Purser OS Workstation" \
+      org.opencontainers.image.source="https://github.com/agamemnon-coder/x402-business-agents" \
+      org.opencontainers.image.description="Purser OS Workstation: the daily desktop, with the Purser Vault behind a VM boundary. Test money only." \
+      containers.bootc=1 ostree.bootable=1
+
+RUN bootc container lint

@@ -137,7 +137,12 @@ and tested as code, not yet built or booted (4 December 2026): the Purser Securi
 for the owner's dedicated laptop (verity-protected `/usr`, signed UKIs and PCR policy, TPM2+PIN disk, SLH-DSA-signed
 A/B updates), with its threat model and the honest cost of dual-boot ([appliance.md](appliance.md),
 [appliance/](../../appliance/README.md)); its branded boot, home screen and Settings, where loosening a setting needs
-the operator's PIN and security key, and its per-service firewall ([purser-os.md](purser-os.md)); and the CVP research sandbox in which Claude does security work on Purser's
+the operator's PIN and security key, and its per-service firewall ([purser-os.md](purser-os.md)); Purser OS Workstation,
+the same laptop as a daily desktop (Fedora bootc, GNOME, SELinux enforcing) with the CFO's passkey and notary N2 in a
+Firecracker microVM beside it, reached only by a typed vsock API, approvals confirmed on its own screen on VT 9 with a
+security key the desktop cannot open, outward actions behind the operator's PIN and key with a hash-chained audit
+signed with Ed25519 and ML-DSA-65, and its honest limit (root on the laptop reaches the vault: separate hardware is
+stronger) ([purser-os-workstation.md](purser-os-workstation.md)); and the CVP research sandbox in which Claude does security work on Purser's
 own code only, in a microVM without a network device, through a key-injecting, scope-monitoring proxy
 ([research-sandbox.md](research-sandbox.md)).
 

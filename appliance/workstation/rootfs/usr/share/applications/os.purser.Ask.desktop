@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ask Purser
+Comment=Ask about this machine and your notes, with citations
+Exec=/usr/libexec/purser/purser-app ask
+Icon=os.purser.Ask
+Terminal=false
+Categories=Utility;
+Keywords=ask;claude;help;
+StartupWMClass=os.purser.Ask
+X-GNOME-UsesNotifications=false

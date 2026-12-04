@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Agents
+Comment=Purser's agents as a network; start a task from the catalogue
+Exec=/usr/libexec/purser/purser-app agents
+Icon=os.purser.Agents
+Terminal=false
+Categories=Utility;Development;
+Keywords=agents;hub;tasks;neural;
+StartupWMClass=os.purser.Agents
+X-GNOME-UsesNotifications=false

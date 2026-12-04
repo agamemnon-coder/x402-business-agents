@@ -1,0 +1,303 @@
+# Purser OS Workstation: a daily desktop with the vault beside it
+
+The owner's ThinkPad X1 Carbon Gen 12 (Intel Core Ultra 5, Arc graphics, 32 GB, a discrete TPM 2.0) as his everyday
+computer: a browser, mail, documents and apps, and still the place where the CFO's approvals are signed and notary N2
+co-signs. This page says how that is built, what it protects against, and where it is weaker than the appliance
+([purser-os.md](purser-os.md)) it grows out of. The files are under [appliance/workstation/](../../appliance/workstation/README.md);
+the owner's steps are [appliance/INSTALL.md, part W](../../appliance/INSTALL.md#part-w-purser-os-workstation). Test money only.
+
+**Written, tested and built here, not yet booted.** As of 4 December 2026 (branch `purser-os-workstation`): the code
+and its 54 tests run here; the image's Purser layer was built here on Fedora's small bootc base and passed
+`bootc container lint`; the full desktop image (about 8 GB unpacked) is built by the `workstation-image` workflow, not
+here. What runs only on the ThinkPad is listed at the end. The pictures below: the apps are the real pages with
+**sample data** (labelled in their top bar); the desktop, the login and lock screens, the terminal and the vault's
+screen are **renders** of what GNOME, GDM, Ptyxis and the trusted prompt draw with these themes (labelled "Render").
+
+| | |
+|---|---|
+| ![The desktop: GNOME with the Purser theme, the Security Center, the top-bar indicator with the companion, an approval notification (render)](../../appliance/branding/screens/workstation-desktop.png) | ![The vault's trusted screen on VT 9, for a real request from the vault (render)](../../appliance/branding/screens/workstation-approval.png) |
+| ![The login screen (render)](../../appliance/branding/screens/workstation-login.png) | ![The lock screen (render)](../../appliance/branding/screens/workstation-lock.png) |
+| ![Security Center](../../appliance/branding/screens/workstation-security-center.png) | ![Approvals](../../appliance/branding/screens/workstation-approvals.png) |
+| ![Agents hub: the network of Purser's agents, pulses on the running tasks](../../appliance/branding/screens/workstation-agents.png) | ![Knowledge: notes, backlinks, the graph, the repository's docs read-only](../../appliance/branding/screens/workstation-kb.png) |
+| ![Release centre](../../appliance/branding/screens/workstation-releases.png) | ![Socials: a draft and its preview, publishing only after PIN and key](../../appliance/branding/screens/workstation-socials.png) |
+| ![Ask Purser, answering with citations to the notes](../../appliance/branding/screens/workstation-ask.png) | ![The command palette (Ctrl+K)](../../appliance/branding/screens/workstation-palette.png) |
+| ![Settings: Claude, integrations, the egress table](../../appliance/branding/screens/workstation-settings-claude.png) | ![Purser Cloud](../../appliance/branding/screens/workstation-cloud.png) |
+| ![The terminal: the Purser palette, the prompt's guard, vault and N1 segment, the purser command (render)](../../appliance/branding/screens/workstation-terminal.png) | ![The audit log, hash-chained and signed](../../appliance/branding/screens/workstation-audit.png) |
+| ![Welcome: the first run](../../appliance/branding/screens/workstation-welcome.png) | ![Move from Windows: read-only, BitLocker untouched](../../appliance/branding/screens/workstation-migrate.png) |
+| ![The auditor's view: fewer apps, nothing that changes anything](../../appliance/branding/screens/workstation-role-auditor.png) | |
+
+## The problem, and the answer in one picture
+
+Purser OS is safe because it does one thing: a kiosk that reaches one host, notary N2 and the key host. A daily desktop
+renders anything from anyone, runs apps from Flathub, opens mail attachments. Putting N2 and the CFO's key into that
+desktop, behind nothing but a user account, would make every browser bug a path to the approval keys. So the laptop
+holds two worlds that meet at one narrow door:
+
+```
+ ┌───────────────────────────── the desktop (Purser OS Workstation) ─────────────────────────────┐
+ │ GNOME, Firefox, Flatpak apps, Ptyxis       Purser's apps (purser-desk, 127.0.0.1:8470, strict CSP) │
+ │ the indicator and the companion            the confined Purser Cloud profile (Chromium)            │
+ │          │ typed requests only                         │ an approval's exact terms                 │
+ │          ▼                                             ▼                                           │
+ │   /run/purser-vault/api.sock ◄──────────── purser-vault-nm (the PQ authenticator's native host)    │
+ └──────────┼───────────────────────────────────────────────────────────────────────────────────────┘
+            │ purser-vault-broker (user purser-vault): zod on every request and every reply
+            ▼ vsock 5100 (Firecracker's Unix socket; no network device, no shared file, no shared memory)
+ ┌──────── the Purser Vault (Firecracker microVM, its own erofs image, measured) ────────┐
+ │ purser-vault-agent: hashes the terms itself, asks the person, verifies the touch, signs │
+ │ notary N2: dials N1 through vsock 5102 ──► the broker's relay ──► N1:7443 only         │
+ │ the seed: unsealed by the host's TPM under the vault's own policy, handed over once    │
+ └──────────┼─────────────────────────────────────────────────────────────────────────────┘
+            ▼ vsock 5101
+   purser-vault-prompt on VT 9: its own session (user purser-vaultui), the three words,
+   the terms and their hash, the security key's touch (only this user can open the key)
+```
+
+The strongest setup is still **notary N2 on separate hardware** (the Purser OS appliance on a machine that does nothing
+else) and, for the approval itself, the **Purser Key** with its own screen ([hardware/purser-key](../../hardware/purser-key/README.md)).
+The vault is the best compromise on one laptop: much better than a user boundary, not as good as a second machine.
+"Limits", below, says exactly where it falls short.
+
+## What was chosen, and why
+
+### The desktop: Fedora bootc (Silverblue 45's bootable container image)
+
+| Choice | Why | Source (read 4 December 2026) |
+|---|---|---|
+| **bootc** for the image and its updates | The CLI and API "are now considered stable"; the image is an OCI container, built and signed like any other, and every update is an atomic new deployment with the previous one kept for rollback (`bootc rollback`) | [bootc.dev](https://bootc.dev/bootc/) ("Status") |
+| The base: **`quay.io/fedora/fedora-silverblue:45`, pinned by digest** (`sha256:741d0e3a…`, version 45.20261204.0, kernel 7.3.6) | Fedora's own GNOME desktop as a bootable container (SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board). These images "are unsigned" ([atomic-desktops/config](https://forge.fedoraproject.org/atomic-desktops/config)), so the base is pinned by its content digest, and Purser signs its own image | `docker buildx imagetools inspect`, 4 Dec 2026 |
+| **Not** the Atomic Desktops bootc preview images | Built outside Fedora's infrastructure, "not signed by the Fedora production keys", and they "expire after one month" | [atomic-desktops/bootc-preview](https://forge.fedoraproject.org/atomic-desktops/bootc-preview) (27 Nov 2026) |
+| **Not yet** sealed images (composefs, UKI, systemd-boot) | The fully verified chain is what Purser OS has with mkosi; for bootc it needs the composefs backend, which is "required for sealed images" and still experimental; the sealed Atomic Desktop images are "test images", "not signed with the official keys from Fedora" | [bootc composefs backend](https://bootc.dev/bootc/experimental-composefs.html), [Fedora Magazine, 28 Apr 2026](https://fedoramagazine.org/sealed-atomic-desktops-test-images/) |
+| Updates: `purser-update-stage.timer` (every 6 hours, `bootc upgrade`, stage only) | Automatic and signed (containers-policy refuses any image for `ghcr.io/agamemnon-coder/purser-os-workstation` that is not signed with the owner's sigstore key), but never an unasked restart: bootc's own `bootc-fetch-apply-updates.timer` (which reboots) is masked | `etc/containers/policy.json`, `usr/lib/systemd/system/purser-update-*` |
+| **GNOME** (not KDE) | Fedora's flagship, what Silverblue ships and tests; GDM and the GNOME Shell extension API are what the indicator and the login need; no reason strong enough to carry a second desktop | |
+
+Why not reuse the appliance's mkosi pipeline? It gives a verity-protected, signed `/usr` and signed UKIs (purser-os.md,
+"Why mkosi and not bootc"), and for a single-purpose appliance that is the right trade. A daily desktop needs what bootc
+and Silverblue give: the GNOME stack as Fedora composes and tests it, Flatpak, layered packages when the owner needs
+one, rollback by one command. The strict pieces moved into the **vault's own image** instead (erofs, read-only,
+measured at every start). When bootc's sealed images are stable, the desktop can follow (see "Next").
+
+### The vault: Firecracker, not a user account and not systemd-vmspawn
+
+| | Firecracker (chosen) | systemd-vmspawn (QEMU) |
+|---|---|---|
+| Device model the guest can touch | virtio-vsock, virtio-block (read-only), a serial console: nothing else | QEMU's (much larger), optionally a vTPM, USB, a display |
+| Already pinned and checked in this repository | Yes: the research sandbox's release, by SHA-256 (`appliance/pins/inputs.env`), with its jailer | No |
+| A display or USB for the vault | None, on purpose: the trusted prompt is a separate session on the host, and the security key is the prompt user's | Possible, but every device is attack surface |
+| A TPM inside the guest | None: the host unseals the vault's seed under the vault's own policy and hands it over once | A vTPM (its state still kept by the host) |
+
+The vault's keys: a 32-byte seed (the ML-DSA-65 passkey is derived from it, FIPS 204) is sealed with `systemd-creds`
+to the TPM under **PCR 7 + PCR 15**: PCR 7 is Secure Boot's state (the owner's keys); PCR 15 is extended once per boot by
+`purser-vault-measure` with the SHA-256 of the vault's kernel, its root image and this machine's config disk (the touch
+key, the three words, the relying party). Another vault image, a changed config, or a second extend (only root can)
+gives another PCR 15, and the seed does not unseal. The seed reaches the vault once per start, over vsock port 5103.
+
+### The door: a typed vsock API, zod on both sides
+
+| Operation | The desktop sends | The vault answers |
+|---|---|---|
+| `status` | an id | ready / sealed / degraded, measured, the image id, the key host, N2's link, how many approvals wait, whether a security key is enrolled |
+| `approval.request` | the exact terms (kit11.approval-terms/v1 or v2; no numbers, at most 40 members, bounded strings) and the hash Purser Cloud claims for them | `waiting`, or a refusal: `hash_mismatch` (its own RFC 8785 hash differs), `expired`, `busy` (at most 4 wait), `duplicate`, `sealed`, `bad_terms` |
+| `approval.result` | the request's id | `waiting`, `approved` (with the ML-DSA-65 assertion), `refused` (and why), `expired`, `cancelled` |
+| `approval.cancel` | the request's id | the state after it |
+
+What the API cannot carry, on purpose: a challenge or a hash to sign (the vault computes SHA-256("purser/approve/v1" ‖
+terms_sha256) itself, CLAUDE.md invariant 1), an origin or relying party (the vault's own, from its config disk), a
+confirmation (only the person at the trusted prompt, with the key), a file, a path, a command or a key. The broker
+(`broker.ts`) parses every request before it forwards it and every reply before it passes it back; the vault
+(`vault.ts`) parses again and refuses anything else (`test/purser-os-workstation.test.ts`, "the vault's vsock API").
+
+### The trusted path: VT 9, three words, a key only the prompt can open
+
+`purser-vault-prompt` runs as its own user (`purser-vaultui`) in its own logind session on VT 9 (cage, one GTK 4
+window). When the vault asks, the system switches to VT 9 (`purser-vt@9.service`, which polkit lets only that user
+start), the prompt shows the terms, the hash the vault computed in groups of four, and **the three words the owner
+chose at the vault's setup**, which only this screen ever shows. Desktop programs cannot draw into another session's
+compositor, read its screen (the desktop's screencast is its own session's) or type into it. The security key belongs
+to `purser-vaultui` alone (udev: the FIDO2 key's hidraw is group `purser-vaultui`, mode 0660, no `uaccess`), so the
+desktop cannot even ask the key for a touch. The key signs SHA-256("purser-vault/confirm/v1" ‖ the approval's
+challenge) for the vault's relying party `purser-vault.local`; the **vault** verifies it against the key enrolled inside
+it, with user presence set, before it signs anything.
+
+If the words are missing or wrong, or the screen looks off: press Esc and pull the key.
+
+### How an approval flows
+
+1. Approvals (or the notification) lists what waits in Purser Cloud. "Approve on the vault's screen" opens that
+   proposal in the **confined Purser Cloud profile** (Chromium with its own profile, only through the fetch proxy, the
+   Purser PQ authenticator extension forced in, developer tools off).
+2. The page asks for the passkey; the extension calls its native host, which here is `purser-vault-nm`
+   (`vaultNm.ts`): it accepts only the key host's `get` with `decision: approve` and the exact terms.
+3. It sends `approval.request` to the vault; the vault hashes the terms, compares, and asks the trusted prompt.
+4. On VT 9 the owner checks the words and the payment and touches the key; the vault verifies the touch and signs with
+   its ML-DSA-65 passkey (clientDataJSON with its own origin, the approval challenge, authenticatorData with UP and UV).
+5. The assertion goes back through the native host to the page and to Purser Cloud, whose execution guard checks it as
+   it checks every passkey (CLAUDE.md invariants 1 and 2). Nothing on the desktop can approve.
+
+### Outward actions: the operator's PIN and key, on the secure screen, through purser-gated
+
+Anything that changes something outside the machine (starting the release workflow, publishing packages, publishing a
+post, pushing the knowledge base, a Defense scan that sends this machine's configuration to the API, sealing a token,
+switching roles, a rollback) goes through **purser-gated** (`gated.ts`, a system service, user `purser-gate`):
+
+- it shows the action on the same secure screen (the vault phrase, then the action in words, a post's full text), where
+  the operator **types the PIN** (never into a desktop window: this closes purser-os-next.md item 5 for the
+  workstation) and touches the operator's key (relying party `purser-os.settings`, the Purser OS shell's `auth.ts`);
+- it checks the PIN (scrypt, 5 tries then a doubling lockout) and the touch over SHA-256("purser-ws/outward/v1" ‖
+  SHA-256(the canonical action)), and issues a **one-time grant** bound to that exact action (and a post's exact text),
+  valid for a minute;
+- it holds the outward tokens itself, sealed with `systemd-creds` to host+TPM: a **GitHub token with Actions read and
+  write on this one repository only** (it can start a workflow, it cannot push, tag or change a release), and the
+  LinkedIn token with **`w_member_social` only**;
+- it signs the **central audit** (`audit.ts`): every action started from the hub, the palette, the release centre,
+  socials or the knowledge base, allowed or refused, as one hash-chained line signed with Ed25519 **and** ML-DSA-65
+  (the shell's `admin.ts`), parameters kept only as their SHA-256, never a PIN, a token or a draft's text.
+
+Only three workflow dispatches exist (`releases.ts` `DISPATCHES`): `release.yml` for an existing tag, and `publish.yml`
+as a dry run or for real. No workflow creates a tag (release.yml never does); the signed tag stays the owner's own `git
+tag -s`, which `release.yml`'s gate then checks.
+
+## The apps, and the rest of "all Purser"
+
+| Piece | Where | What |
+|---|---|---|
+| Boot | the appliance's Plymouth theme `purser`, in the image's initramfs (rebuilt by dracut at image build) | The mark on navy, the disk PIN prompt in the same panel |
+| Login | GDM: `etc/dconf/db/gdm.d/00-purser` (logo, banner) | The Purser logo and banner on GNOME's login. The render shows the wallpaper behind it; GNOME's GDM background itself is the shell theme's (see "Limits") |
+| Lock | GNOME's lock screen over the timed wallpaper; notifications hidden on the lock screen (dconf, locked) | |
+| Wallpaper | `usr/share/backgrounds/purser/`: four stills of the trust globe at 00, 06, 12 and 18 UTC, cross-faded by GNOME's own timed background | The "live" variant at no cost: no process runs for it |
+| Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons (hicolor, scalable); the Ptyxis palette `purser` | |
+| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log: each with its `.desktop` entry |
+| purser-desk | `desk.ts`, `live.ts`: the user's service on 127.0.0.1:8470 (only that user: `workstation.nft`) | The same Content Security Policy as the Purser OS shell, byte for byte; Host, Origin and header checks; zod on every body; the role checked again |
+| Indicator and companion | GNOME Shell extension `purser@purser.os` (`state.js`, `extension.js`) | The guard, the vault and the N1 link, approvals waiting (a badge), notifications for a new approval or incident. The companion: calm, alert, a note, a nudge or asleep; two frames swapped at its period (a few redraws a minute), still under reduced motion, off with one switch; a click opens Ask Purser. Green only on a live answer |
+| Command palette | Ctrl+K in every app | Every action of the role, from one registry (`actions.ts`): the palette, the buttons and the server all use it, so nothing is a dead button |
+| Roles | operator, approver, auditor | Each sees and may take only its actions (the registry, checked again by the server); switching role is an outward action |
+| Terminal | Ptyxis, the `purser` palette; `/etc/profile.d/purser-prompt.sh` | The prompt shows the guard, the vault, N1, approvals waiting and the git branch, read from the state file in bash (no Node.js per prompt) |
+| `purser` | `cli.ts` | `purser status`, `guard`, `update`, `vault`, `release --dry-run vX.Y.Z`, `kb <words>` through purser-desk's own API (same registry, roles, gate and audit) |
+| os-release | `purser-brand-os-release` | `NAME="Purser OS Workstation"`, `VARIANT_ID=purser-workstation`; `ID` stays `fedora` (toolbox, Flatpak and dnf read it) |
+| Welcome | the Welcome app at first login | Connect Purser Cloud, enrol keys, set up the vault, connect Claude, move from Windows |
+
+### Agents hub: the catalogue, and nothing else
+
+A graph of Purser's agents and capabilities (Reader, Checker, Coder, Payer, the Vault, Sentinel, Guard, Defense research,
+Ask, Knowledge, Release) with the data on each edge and pulses along the edges of what runs. A node shows its state,
+last runs and log, and the tasks from the **fixed, typed catalogue** (`hub.ts`): a guard pass, a CI status check, a
+Purser Cloud status refresh, a local release dry run, a knowledge-base summary; and, with the operator's PIN and key,
+a Defense scan of one of the owner's own targets, `publish.yml` as a dry run on GitHub, the release workflow, publishing
+the packages, publishing a confirmed post, syncing the notes. A request that is not exactly one of these is refused and
+audited; there is no free-form task, and approving money is not a task (the vault node points to Approvals).
+
+### Claude, one connection
+
+Settings, Claude: the API key is sealed to the TPM (`systemd-creds --user`, the value on stdin); the model is chosen
+from the models the key's account offers (`GET /v1/models`, paged; a free text field when that cannot be read); no
+model id is built in, and the app shows "connected" or "not connected", nothing about the account. Ask Purser, Defense,
+the agents hub and the knowledge base use it. Requests have no tools; machine state and notes go in as data, redacted;
+an answer's citations are kept only when they name a note that was sent.
+
+### Knowledge, Socials, Releases, Purser Cloud
+
+- **Knowledge**: `~/Purser/Knowledge`, plain Markdown with `[[wikilinks]]` and frontmatter, so the same folder opens in
+  Obsidian; links resolve as Obsidian resolves them (by name, case-insensitively, the shallowest first); backlinks, a
+  graph and search; the repository's `docs/` linked read-only as `repo-docs/` (purser-desk refuses any write there).
+  Encrypted at rest with the home (LUKS2, TPM2 + PIN). Optional sync to a private Git repository (an outward action).
+- **Socials**: Claude drafts, the owner edits; a draft about payments says test money only; figures only from Purser's
+  records (the draft prompt says so, the screen reminds). Publishing is the outward action `social.publish`: the secure
+  screen shows the post's text, the grant is bound to it, and an edit after confirming clears the confirmation. With
+  the LinkedIn API (scope `w_member_social`) it is posted once; without it, the draft opens in the browser for the owner
+  to post. No scheduling, no automated posting, no likes, comments or follows, no scraping: there is no code for any.
+- **Release centre**: tags, releases and CI on main (a read-only token), notes drafted from the merged pull requests with
+  `scripts/changelog.ts`'s own parser and groups, a local dry run of what `release.yml`'s gate and `publish.yml` check.
+- **Purser Cloud**: its public health, approvals waiting through its MCP server's read tools (a read-only connector
+  token), Sentinel's scores where the Cloud gives them to a device (see "Limits"); the console opens in the confined
+  profile, where sign-in is the owner's passkey.
+
+## Egress: Purser's own programs
+
+The desktop's browser and apps reach the internet: this is a workstation. These rules hold **Purser's own** programs to
+what their job needs (`config.ts`; the Settings app shows the table, read-only):
+
+| Who | Reaches | When |
+|---|---|---|
+| purser-desk, through the fetch proxy (`purser-fetch`, 127.0.0.1:8452, the Purser OS fetch proxy reused) | the Purser Cloud host:443 | a host is set |
+| purser-desk | api.anthropic.com:443 | Claude is connected |
+| purser-desk | api.github.com:443 | GitHub is on |
+| purser-desk, purser-gated | api.linkedin.com:443 | LinkedIn is on |
+| purser-desk | the notes' Git remote:443 | sync is set |
+| bootc (root) | ghcr.io, pkg-containers.githubusercontent.com:443 | always (signed images only) |
+| the vault's relay (user purser-vault) | N1's one IPv4 address and port | N2 is set up |
+| the vault itself | nothing: no network device | |
+| purser-gated | only the fetch proxy | |
+
+`workstation.nft` (beside firewalld; `nft -c` passes on the image) enforces the per-user lines; firewalld's zone
+`purser` takes nothing inbound.
+
+## Threats: the desktop against the vault
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| **A browser or mail exploit** (code as the desktop user) | It can ask the vault only the four operations; it cannot confirm (the prompt is another session, the key another user's), cannot choose what is signed (the vault hashes), cannot read the seed (in the VM, sealed under the vault's PCR 15) | It can ask for an approval of terms it chose: the vault shows those terms on VT 9 and the person refuses. It can keylog the desktop, but the PINs are typed on VT 9 |
+| **A look-alike prompt drawn by desktop malware** | The three words: chosen at setup, sealed in the vault's config, shown only on VT 9. And the key: the desktop cannot ask it for a touch at all | A person who ignores missing words. The words are a habit to learn (the Welcome and the runbook say so) |
+| **Desktop malware trying outward actions** (release, post, token) | purser-gated: PIN on the secure screen and a touch over that exact action; the tokens are gated's, sealed for host+TPM, unreadable by the desktop user; one-time grants | It can ask, and the secure screen shows what it asked; the person must read it |
+| **A malicious Flatpak** | Flathub's verified subset only (`--subset=verified`), Flatpak's sandbox, no access to `/run/purser-*` sockets beyond what the desktop user has | Flatpak portals are as strong as their permissions; a verified publisher is not a reviewed app |
+| **Injected text** (an invoice, a note, a web page, a model's answer) | Data, never instructions: zod on every boundary; the agents hub starts only catalogue tasks; Ask has no tools; citations are kept only for notes sent | A misleading answer still reads as advice: it can change nothing |
+| **Root on the host, or a host kernel exploit** | Raises the bar only: lockdown is not on for the desktop kernel, and a root attacker can read the VM's memory and draw on any VT | **This is the limit.** It can take the seed and sign. Against it: N2 and the key host on separate hardware (the appliance), and the Purser Key with its own screen. N1 and the notary quorum must not depend on N2 alone (appliance.md, "Availability") |
+| **A stolen laptop** | LUKS2 with TPM2 + PIN (Silverblue's installer, `systemd-cryptenroll`), the vault's seed sealed to the TPM under PCR 7 + 15 | Suspended, keys are in RAM (as on the appliance); power off when travelling |
+| **Evil maid** | Secure Boot with the owner's db key (or Fedora's shim in dual-boot), PCR 7 in the vault's seal | Fedora's GRUB/shim path in dual-boot is the weaker chain; a changed boot changes PCR 7, so the vault does not unseal (fail closed) |
+| **A malicious USB device** | USBGuard: the devices present at first boot allowed, new ones blocked (`ImplicitPolicyTarget=block`) | Clones of an allowed device's ids |
+| **A compromised update server** | containers-policy: `sigstoreSigned` with the owner's key for the image's repository; the base pinned by digest; bootc keeps the previous deployment | A withheld update looks like "no update"; Fedora's own unsigned base is trusted by digest at build time |
+| **A compromised Purser Cloud** | It can show anything in its profile; it cannot approve (the vault signs only what it showed on VT 9), and its profile reaches only the proxy's hosts | As on the appliance: the person compares the vault's screen with what they meant |
+
+## Limits, said plainly
+
+- **One laptop is one kernel.** The VM boundary protects the vault from the desktop user, not from root on the host. The
+  strongest setup remains N2 on separate hardware and the Purser Key's own screen; the vault is the best compromise on
+  one machine.
+- **No verified `/usr` on the desktop yet.** bootc's default backend (ostree) does not give dm-verity with a signed root
+  hash; sealed images (composefs, UKI) are experimental. The vault's own image is read-only and measured; the desktop's
+  integrity rests on the signed image and Secure Boot until sealed images are stable.
+- **SELinux is enforcing with Fedora's targeted policy**; Purser's own services are confined by systemd's sandbox and
+  their own users, not by a custom SELinux module (as on the appliance, purser-os.md "Confinement").
+- **The security key belongs to the vault's prompt.** The desktop browser cannot use that key for other sites. A second
+  key for daily use can be given to the desktop by its exact vendor, product and serial (a udev rule the owner adds).
+- **GDM's own background** is GNOME Shell's theme; the image sets the logo and banner (supported) and the wallpaper is
+  shown on the lock screen; replacing GDM's background needs the shell's theme resource rebuilt, which the image does
+  not do (a GNOME update would silently undo it).
+- **GNOME Settings has no panel API**: the Security Center and Purser Settings are their own apps, pinned in the dash,
+  in the indicator's menu, in the palette and found by "security" in the overview.
+- **Purser Cloud's side**: Sentinel's scores need a read-only device key (purser-os-next.md #6); the vault's passkey must
+  be enrolled in Purser Cloud as a post-quantum leg once (INSTALL.md W5); `purser-vault-nm` passes `get` only.
+- **N2 inside the vault is not wired yet.** The vault image starts `notary-n2` when its bundle is there and gives it the
+  relayed link to N1; putting node-linux's N2 bundle and its sealed keys into the vault image (as the appliance's build
+  does for its own `/usr`) is the next step. Until then N2 runs on the appliance, or not on this laptop.
+- **The trusted prompt and the PCR 15 measure** have never run on the ThinkPad: they are written, their logic tested
+  here (the vault's checks, the touch verification), their system parts only on the machine.
+
+## Checked here, and not
+
+Checked on 4 December 2026 in a container without KVM, a TPM, a display or GNOME:
+
+- `test/purser-os-workstation.test.ts`, 54 tests: the API both sides (including Firecracker's vsock handshake against a
+  fake socket), the vault end to end with a P-256 authenticator and real ML-DSA-65 signatures, every refusal, the
+  indicator and the companion, the shell prompt (bash), the egress rules (`nft -c`), the catalogue and the gate, the
+  grants, the audit's tamper checks, secrets kept out of files, logs and command lines, the knowledge base against the
+  repository's real `docs/`, socials' confirmation, the models list, every action through the real server.
+- The image's Purser layer, built with `docker build` on `quay.io/fedora/fedora-bootc:45` (`PROFILE=smoke`): packages
+  from Fedora's repositories, Firecracker v1.18.0 checked by SHA-256, the files, `desktop-file-validate` on every entry,
+  `glib-compile-schemas` for the extension, `systemd-sysusers`, every unit enabled, os-release branded, and
+  **`bootc container lint`: 12 checks passed**; inside it, `systemd-analyze verify` on the Purser units and `nft -c` on
+  the egress rules. The full image (Silverblue, about 8 GB unpacked) did not fit here: the workflow builds it.
+- `shellcheck` on every script, `node --check` on the GJS programs, `tsc` and `eslint`.
+
+**Only on the ThinkPad:** GNOME loading the extension and the companion, the trusted prompt on VT 9 and the VT switch,
+the security key under udev's rule, Firecracker under KVM with the vault image (`vault/build-vault.sh` needs mkosi and
+the pinned kernel build), the TPM seal under PCR 7 + 15 and its refusal after a change, the Plymouth theme in the rebuilt
+initramfs, USBGuard's first policy, Flathub's verified subset, WebKitGTK's windows, the Cloud profile with the
+extension and `purser-vault-nm`, and `bootc switch` to the signed image.
+
+## Next
+
+1. N2's bundle and keys in the vault image; the vault's passkey enrolment through `purser-vault-nm` (`create`), so W5
+   needs no Cloud step by hand.
+2. bootc sealed images for the desktop when composefs is stable: verity and a signed UKI as on the appliance.
+3. A TPM quote of the vault's PCR 15 that N1 checks before it accepts N2's co-signature (purser-os-next.md #3).
+4. The Purser Key as the vault's display: the terms on its own screen, closing the root-on-host gap for the approval.

@@ -1,0 +1,17 @@
+# Unseal the vault's seed for this boot and hand it to the vault, once. The seed is sealed with systemd-creds to the
+# TPM under the vault's own policy: PCR 7 (Secure Boot with the owner's keys) and PCR 15 after purser-vault-measure
+# extended it with the SHA-256 of the vault image (so another image, or a second measure, cannot unseal it).
+[Unit]
+Description=Purser Vault: measure the vault image and unseal its seed
+Before=purser-vault.service
+ConditionPathExists=/var/lib/purser-vault/seed.cred
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-vault-measure
+ExecStart=/usr/libexec/purser/purser-vault-serve-seed
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/purser-vault
+NoNewPrivileges=yes

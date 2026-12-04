@@ -1,0 +1,11 @@
+#!/bin/bash
+# purser-vault-serve-seed: unseal the vault's seed (systemd-creds, TPM2: PCR 7 + PCR 15 after the measure step) and
+# hand it to the vault on its seed port, to one connection, then forget it. Root sees it for that moment: root on the
+# host can read the VM's memory anyway (docs/security/purser-os-workstation.md, "Limits").
+set -euo pipefail
+seed=$(systemd-creds decrypt --name=purser-vault-seed /var/lib/purser-vault/seed.cred -)
+[[ "$seed" =~ ^[0-9a-f]{64}$ ]] || { echo "the seed did not unseal (another image, a changed boot, or the TPM refused)" >&2; exit 1; }
+sock=/run/purser-vault/vsock.sock_5103
+rm -f "$sock"
+( printf '{"ok":true,"seed":"%s"}\n' "$seed" | timeout 120 socat -u STDIN "UNIX-LISTEN:$sock,mode=0600,user=purser-vault" ) &
+unset seed

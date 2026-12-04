@@ -1,0 +1,10 @@
+[Unit]
+Description=Purser OS Workstation first boot (USBGuard policy, Flathub verified, egress rules)
+ConditionPathExists=!/var/lib/purser/firstboot.done
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-ws-firstboot
+[Install]
+WantedBy=multi-user.target

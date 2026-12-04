@@ -1,0 +1,15 @@
+#!/bin/sh
+# PID 1 of the Purser Vault microVM. Mounts what the vault needs, bridges its Unix sockets to vsock (Node.js has no
+# AF_VSOCK), starts notary N2 (its hub is 127.0.0.1:7443 here, relayed over vsock to N1 by the host) and the vault agent.
+# No network device exists in this VM: the only ways out are these four vsock ports.
+set -eu
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mount -t tmpfs -o mode=0755,nosuid,nodev run /run
+mkdir -p /run/vault /run/purser-notary /etc/vault
+mount -o ro /dev/vdb /etc/vault
+socat VSOCK-LISTEN:5100,fork UNIX-CONNECT:/run/vault/api.sock &
+socat UNIX-LISTEN:/run/vault/prompt.sock,fork,mode=0600 VSOCK-CONNECT:2:5101 &
+socat UNIX-LISTEN:/run/vault/seed.sock,mode=0600 VSOCK-CONNECT:2:5103 &
+socat TCP-LISTEN:7443,bind=127.0.0.1,fork VSOCK-CONNECT:2:5102 &
+[ -x /usr/libexec/purser/notary-n2 ] && /usr/libexec/purser/notary-n2 --hub 127.0.0.1:7443 &
+exec node /usr/lib/purser/workstation/purser-vault-agent.mjs

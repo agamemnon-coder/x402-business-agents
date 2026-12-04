@@ -253,3 +253,67 @@ Back up anything on Windows you still need, then repeat part C with `--mode dedi
 included) and, in step C5, "Clear All Secure Boot Keys" with lists made by `make-sb-auth.sh --mode dedicated`. The
 appliance's state partition is erased too: run part D again (new disk PIN, new on-device keys to register with N1 and
 the notary quorum).
+
+## Part W. Purser OS Workstation
+
+The daily desktop with the Purser Vault beside it ([docs/security/purser-os-workstation.md](../docs/security/purser-os-workstation.md)).
+**Dual-boot first**: Windows and its BitLocker volume stay as they are until the Workstation has run for a while. The
+dedicated appliance (parts A to G) and the Workstation are two ways to use the ThinkPad; the strongest setup is still
+the appliance on its own machine.
+
+**W0. Before anything changes.** In Windows: note the BitLocker recovery key (Microsoft account or `manage-bde
+-protectors -get C:`) and keep it off this laptop; back up; export the Wi-Fi networks you want to keep onto a USB stick
+(`netsh wlan export profile key=clear folder=E:\`), copy Edge's or Chrome's `Bookmarks` file there if you like. In the
+firmware (F1): Secure Boot on, Intel VT-x and VT-d on, Kernel DMA Protection on, the TPM on, a Supervisor password.
+
+**W1. The image's signing key (once, on the build machine, not the ThinkPad).** Make a sigstore key pair with
+`podman`/`skopeo generate-sigstore-key --output-prefix purser-ws` (keep the private key and its passphrase offline),
+commit the public key as `appliance/workstation/keys/image-signing.pub`, and set the repository secrets
+`WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE`. Then run the `workstation-image` workflow with
+`publish: true` on main (or a tag): it builds, lints, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`.
+For the vault's own image, run `appliance/workstation/vault/build-vault.sh` where mkosi runs, before the workflow.
+
+**W2. Dual-boot install.** In Windows, shrink the Windows volume (Disk Management, "Shrink volume": at least 120 GB
+free). BitLocker stays on: Windows can shrink an encrypted volume. Boot Fedora Silverblue 45's installer from a stick,
+install into the free space only (Custom, "Reclaim" nothing; let it create `/boot/efi` in the existing ESP), with disk
+encryption on. Do not touch the Windows partitions.
+
+**W3. Switch to Purser OS Workstation, signed.** On the new Silverblue, as root (its `/usr` is read-only, so the first
+policy goes on `/etc`): `install -D image-signing.pub /etc/pki/containers/purser-ws.pub`, add the `ghcr.io/agamemnon-coder/purser-os-workstation`
+entry of `appliance/workstation/rootfs/etc/containers/policy.json` to `/etc/containers/policy.json` with that key path,
+and `appliance/workstation/rootfs/etc/containers/registries.d/purser.yaml` to `/etc/containers/registries.d/`. Then
+`bootc switch --enforce-container-sigpolicy ghcr.io/agamemnon-coder/purser-os-workstation:latest` and reboot. From now
+on the image carries the policy and the key itself; `bootc status` shows it as signed.
+
+**W4. The disk and the first login.** Bind the disk to the TPM and a PIN (`systemd-cryptenroll --tpm2-device=auto
+--tpm2-pcrs=7 --tpm2-with-pin=yes /dev/nvme0n1pN`, the LUKS partition), keep the installer's passphrase as the recovery
+key. Log in; the Welcome app opens. `purser-firstboot` has made USBGuard's policy from the devices plugged in at that
+moment (plug in your keyboard, mouse and security keys first), set Flathub to its verified subset, and made the audit's
+signing key sealed to the TPM.
+
+**W5. The operator and the vault.** As root: `purser-operator-setup` (the operator PIN, twice, and one touch of the
+operator's key), then `purser-vault-setup <your Purser Cloud host>` (the three words, one touch of the vault's key, the
+seed sealed under PCR 7 + 15). It prints the vault passkey's public key: enrol it in Purser Cloud as the post-quantum
+leg of the CFO's passkey (Settings, Passkeys). Reboot; `purser vault` shows `vault ready`. For N2's link, write N1's address for
+the relay (`/etc/purser/notary-link.conf`: `HUB=<N1's IPv4>:7443`); N2 itself runs inside the vault when its bundle is in
+the vault image (see "Limits" in the design page: that step is not wired yet).
+
+**W6. Connect.** In Settings: seal the Claude key and pick your model; seal a read-only GitHub token (Contents and
+Actions: read, this repository only) and a Purser Cloud connector token; on the secure screen, seal the dispatch token
+(Actions: read and write, this repository only) and, if you use the API, the LinkedIn token (`w_member_social`).
+
+**W7. Move from Windows.** Open "Move from Windows": it finds the Windows volume; BitLocker volumes are shown and left
+untouched, so import from the USB stick of W0 (documents, `Bookmarks`, the Wi-Fi exports). Everything is copied from a
+read-only mount; nothing on Windows changes. Import the bookmarks in Firefox (Bookmarks, Manage, Import from HTML,
+`~/Windows/bookmarks.html`).
+
+**W8. Checks.** `purser status` (all green, or says why), `bootc status` (signed, a rollback deployment), `getenforce`
+(Enforcing), `firewall-cmd --get-default-zone` (purser), `usbguard list-devices`, `systemctl --failed`. Test the trusted
+path: from Approvals, send a test approval; VT 9 shows your three words; press Esc. Test an outward action: Release
+centre, "Run publish.yml as a dry run": the secure screen asks your PIN and key; the audit log shows it.
+
+**W9. The full switch (after a month of dual-boot).** When nothing is left on Windows: back up `~/Purser` and `~/Windows`,
+then reinstall Silverblue 45 on the whole disk (this erases Windows and its BitLocker volume; the recovery key is then
+moot) and repeat W3 to W6; or write the signed image to the disk directly from a live system with `bootc install
+to-disk --enforce-container-sigpolicy` from the image itself. The vault's seed is sealed to this installation's TPM
+state: run W5 again and enrol the new public key in Purser Cloud (revoke the old one).

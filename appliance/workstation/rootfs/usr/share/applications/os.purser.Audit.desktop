@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Audit log
+Comment=Every action, hash-chained and signed (Ed25519 + ML-DSA-65)
+Exec=/usr/libexec/purser/purser-app audit
+Icon=os.purser.Audit
+Terminal=false
+Categories=System;Security;
+Keywords=audit;log;signed;
+StartupWMClass=os.purser.Audit
+X-GNOME-UsesNotifications=false

@@ -1,0 +1,10 @@
+#!/bin/bash
+# purser-update-check: ask bootc whether a newer signed image exists (it reads the registry's manifest; the signature
+# is checked by containers-policy when an image is pulled). Writes /var/lib/purser/update-check.json for the apps.
+set -euo pipefail
+out=$(bootc upgrade --check 2>&1 || true)
+avail=$(printf '%s\n' "$out" | sed -n 's/.*[Vv]ersion: *\([0-9][0-9.]*\).*/\1/p' | head -n1)
+if printf '%s' "$out" | grep -qi 'no changes\|no update'; then avail=""; fi
+tmp=$(mktemp /var/lib/purser/update-check.json.XXXXXX)
+if [ -n "$avail" ]; then printf '{"at":"%s","available":"%s"}\n' "$(date -u +%FT%TZ)" "$avail" >"$tmp"; else printf '{"at":"%s","available":null}\n' "$(date -u +%FT%TZ)" >"$tmp"; fi
+chmod 0644 "$tmp"; mv "$tmp" /var/lib/purser/update-check.json

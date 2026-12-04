@@ -1,0 +1,18 @@
+#!/bin/bash
+# purser-migrate documents|bookmarks|wifi: copy from Windows, read-only (src/migrate.ts says what and why). The
+# volume is mounted with udisks (your admin password), ro,noexec,nosuid,nodev; BitLocker volumes are refused.
+set -euo pipefail
+what=${1:?documents, bookmarks or wifi}
+dev=$(lsblk -J -o NAME,FSTYPE,LABEL,PARTTYPENAME | node /usr/lib/purser/workstation/purser.mjs migrate-pick 2>/dev/null || true)
+[ -n "$dev" ] || { echo "no readable Windows volume (BitLocker volumes are left untouched: copy from inside Windows to a stick)" >&2; exit 1; }
+mnt=$(udisksctl mount -b "$dev" -o ro,noexec,nosuid,nodev | sed -n 's/.* at \(.*\)$/\1/p')
+trap 'udisksctl unmount -b "$dev" >/dev/null 2>&1 || true' EXIT
+user=""
+for d in "$mnt"/Users/*/; do n=$(basename "$d"); case "$n" in Public|Default|"Default User"|"All Users") ;; *) user=$n; break ;; esac; done
+[ -n "$user" ] || { echo "no Windows user folder found" >&2; exit 1; }
+case "$what" in
+  documents) for f in Documents Pictures Desktop Music Videos; do [ -d "$mnt/Users/$user/$f" ] && rsync -rt --no-links --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= --exclude=desktop.ini --exclude=Thumbs.db "$mnt/Users/$user/$f/" "$HOME/Windows/$f/"; done ;;
+  bookmarks) for b in "Microsoft/Edge" "Google/Chrome"; do s="$mnt/Users/$user/AppData/Local/$b/User Data/Default/Bookmarks"; [ -f "$s" ] && install -D -m 0600 "$s" "$HOME/Windows/Bookmarks" && break; done ;;
+  wifi) mkdir -p "$HOME/Windows/wifi"; find "$mnt" -maxdepth 2 -name 'Wi-Fi-*.xml' -exec cp -t "$HOME/Windows/wifi" {} + ;;
+  *) echo "documents, bookmarks or wifi" >&2; exit 2 ;;
+esac

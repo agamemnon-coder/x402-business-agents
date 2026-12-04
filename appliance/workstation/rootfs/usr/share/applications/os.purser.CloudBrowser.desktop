@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Cloud (confined browser)
+Comment=Purser Cloud in its own browser profile: one host, the vault for approvals
+Exec=/usr/libexec/purser/purser-cloud-browser %u
+Icon=os.purser.Cloud
+Terminal=false
+NoDisplay=true
+Categories=Network;

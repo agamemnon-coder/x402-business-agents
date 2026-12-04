@@ -1,0 +1,5 @@
+[Unit]
+Description=Purser: roll back to the previous image at the next boot
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootc rollback

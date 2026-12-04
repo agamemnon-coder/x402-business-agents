@@ -1,0 +1,22 @@
+#!/bin/bash
+# purser-brand-os-release <version>: the image's /usr/lib/os-release says Purser OS Workstation. ID stays fedora (toolbox,
+# Flatpak and dnf look at it); VARIANT, NAME, PRETTY_NAME, LOGO and IMAGE_ID are Purser's.
+set -euo pipefail
+v=${1:-dev}
+f=/usr/lib/os-release
+ver=$(sed -n 's/^VERSION_ID=//p' "$f" | tr -d '"')
+sed -i -e '/^\(NAME\|PRETTY_NAME\|VARIANT\|VARIANT_ID\|LOGO\|HOME_URL\|DOCUMENTATION_URL\|SUPPORT_URL\|BUG_REPORT_URL\|IMAGE_ID\|IMAGE_VERSION\|ANSI_COLOR\|DEFAULT_HOSTNAME\)=/d' "$f"
+cat >> "$f" <<OSR
+NAME="Purser OS Workstation"
+PRETTY_NAME="Purser OS Workstation $ver ($v)"
+VARIANT="Workstation"
+VARIANT_ID=purser-workstation
+LOGO=purser-logo
+ANSI_COLOR="38;2;110;168;255"
+DEFAULT_HOSTNAME="purser"
+HOME_URL="https://github.com/agamemnon-coder/x402-business-agents"
+DOCUMENTATION_URL="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/purser-os-workstation.md"
+BUG_REPORT_URL="https://github.com/agamemnon-coder/x402-business-agents/issues"
+IMAGE_ID=purser-os-workstation
+IMAGE_VERSION=$v
+OSR

@@ -1,0 +1,24 @@
+# The desktop's only way to the vault (broker.ts): parses each request with the API's schema, forwards it over vsock,
+# parses the vault's reply. Also relays the trusted prompt and N2's link (to N1's one address).
+[Unit]
+Description=Purser Vault broker
+Requires=purser-vault-broker.socket
+After=purser-vault.service
+[Service]
+User=purser-vault
+Group=purser-vault
+SupplementaryGroups=purser-vaultctl
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-vault-broker.mjs
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/run/purser-vault
+ReadOnlyPaths=/etc/purser
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=no
+LockPersonality=yes

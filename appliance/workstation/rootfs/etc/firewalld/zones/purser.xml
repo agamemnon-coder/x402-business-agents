@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Purser OS Workstation: nothing comes in. Replies to what this machine opened are allowed (firewalld's default);
+     DHCPv6 for an address; no SSH, no mDNS, no samba, no KDE Connect. The default zone (set at image build). -->
+<zone target="DROP">
+  <short>Purser</short>
+  <description>Purser OS Workstation: no inbound service; outbound per program for Purser's own (workstation.nft).</description>
+  <service name="dhcpv6-client"/>
+  <forward/>
+</zone>
