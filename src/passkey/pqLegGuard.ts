@@ -59,9 +59,30 @@ export function uvMethodOf(authenticatorData: string): string | null {
   }
 }
 
-/** Why this leg's user verification does not count here, or null. */
-/** The AAGUIDs of Purser's own software authenticator and of its native PQ key host: they say how they unlocked (purser-uv). */
-export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3"];
+/**
+ * The AAGUIDs of Purser's own post-quantum legs, by kind; each says how it unlocked (purser-uv):
+ *   pq-authenticator  the Purser PQ Authenticator browser extension (pq-authenticator/), "prf" (or "pin" where allowed)
+ *   pq-key-host       its native key host, the key sealed in the TPM, "tpm"
+ *   app-enclave       Purser's iOS app, the key in the Secure Enclave behind biometry, "secure-enclave"; bound only
+ *                     through Apple App Attest (src/passkey/appEnclave.ts), never through a WebAuthn registration
+ */
+export const PQ_LEG_KINDS = [
+  { kind: "pq-authenticator", aaguid: "8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47" },
+  { kind: "pq-key-host", aaguid: "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3" },
+  { kind: "app-enclave", aaguid: "d0bf99f4-c203-41ca-a9f4-e3fcb7d76f11" },
+] as const;
+export type PqLegKind = (typeof PQ_LEG_KINDS)[number]["kind"];
+/** Purser's legs' AAGUIDs, in PQ_LEG_KINDS' order. */
+export const PURSER_PQ_AAGUIDS: readonly string[] = PQ_LEG_KINDS.map((k) => k.aaguid);
+/** The app-enclave leg's AAGUID (Purser's iOS app; apps/ios/PurserApproveKit holds the same value). */
+export const APP_ENCLAVE_AAGUID: string = PQ_LEG_KINDS[2].aaguid;
+/** What an app-enclave leg says in purser-uv: the Secure Enclave released the key after biometry (.biometryCurrentSet). */
+export const UV_SECURE_ENCLAVE = "secure-enclave";
+
+/** A leg's kind by its AAGUID; null: another ML-DSA authenticator (a security key, a password manager). */
+export function legKindOf(aaguid: string | null): PqLegKind | null {
+  return PQ_LEG_KINDS.find((k) => k.aaguid === aaguid)?.kind ?? null;
+}
 
 /**
  * Why this leg's user verification does not count here, or null. Purser's own authenticator (its AAGUID) must say how
@@ -70,6 +91,9 @@ export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a
  */
 export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | null): string | null {
   const uv = uvMethodOf(authenticatorData);
+  // The app-enclave leg says "secure-enclave" and nothing else; no other authenticator may say it.
+  if (aaguid === APP_ENCLAVE_AAGUID) return uv === UV_SECURE_ENCLAVE ? null : "the app's post-quantum key does not say the Secure Enclave verified you with biometry (purser-uv secure-enclave)";
+  if (uv === UV_SECURE_ENCLAVE) return "only Purser's app, bound through App Attest, says the Secure Enclave verified you: this key is not that app's";
   if (uv === null && !PURSER_PQ_AAGUIDS.includes(aaguid ?? "")) return null;
   // prf: the platform passkey's PRF output unwrapped the key; tpm: the native PQ key host's TPM-enforced PIN (with the
   // TPM's dictionary-attack lockout) released a TPM-sealed key. Both are enforced by hardware; a software PIN is not.
