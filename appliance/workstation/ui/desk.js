@@ -7,7 +7,7 @@
 /* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event */
 "use strict";
 (function () {
-  var ACTIONS = {}, ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   var main = document.getElementById("main");
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -516,15 +516,23 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Routing
-  var VIEWS = { security: viewSecurity, approvals: viewApprovals, cloud: viewCloud, ask: viewAsk, agents: viewAgents, releases: viewReleases, kb: viewKb, socials: viewSocials, settings: viewSettings, welcome: viewWelcome, migrate: viewMigrate, audit: viewAudit };
-  var TITLES = { security: "Security Center", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" };
+  // Dispatch tables with no prototype: a name from the location hash can only be one of these keys, never
+  // "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
+  var VIEWS = Object.assign(Object.create(null), { security: viewSecurity, approvals: viewApprovals, cloud: viewCloud, ask: viewAsk, agents: viewAgents, releases: viewReleases, kb: viewKb, socials: viewSocials, settings: viewSettings, welcome: viewWelcome, migrate: viewMigrate, audit: viewAudit });
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
+   *  whose open action this role has (an own key of ACTIONS). */
+  function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && own.call(views, name) && own.call(actions, "open." + name) ? name : null; }
   function route() {
     var hsh = (location.hash || "#security").slice(1).split("/");
-    APP = VIEWS[hsh[0]] && ACTIONS["open." + hsh[0]] ? hsh[0] : "security"; SUB = hsh.slice(1).join("/");
+    var asked = appOf(hsh[0], VIEWS, ACTIONS);
+    if (!asked && location.hash) toast("There is no app called \u201c" + hsh[0].slice(0, 40) + "\u201d here; the Security Center is shown.", "warn");
+    APP = asked || "security"; SUB = hsh.slice(1).join("/");
     document.getElementById("app-title").textContent = TITLES[APP];
     document.title = TITLES[APP] + " · Purser OS";
     rail();
-    VIEWS[APP](SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
+    var view = Object.prototype.hasOwnProperty.call(VIEWS, APP) ? VIEWS[APP] : viewSecurity;
+    view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
   }
   api("/api/actions").then(function (r) {
     if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d08cc226-58e4-5a4f-ab51-ac0da9268e26",
+  "serialNumber": "urn:uuid:2863387d-977b-59a5-9129-8502c654cfae",
   "version": 1,
   "metadata": {
     "component": {
@@ -198,7 +198,7 @@
             "location": "src/crypto/pqCa.ts"
           },
           {
-            "location": "src/crypto/pqChannelAuth.ts"
+            "location": "src/crypto/pqChannelRequest.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
@@ -3483,6 +3483,9 @@
           },
           {
             "location": "src/crypto/pqChannelAuth.ts"
+          },
+          {
+            "location": "src/crypto/pqChannelRequest.ts"
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"

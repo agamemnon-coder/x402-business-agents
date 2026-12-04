@@ -108,15 +108,29 @@ export interface GlobeOptions {
   live?: string;
 }
 
+/** A value as a JavaScript literal that is safe wherever the script goes (a file, or a <script> element of a page):
+ *  JSON with <, >, /, & and the line separators U+2028 and U+2029 written as \\u escapes, so no text the options
+ *  carry (a place's label, a selector) can close the script element, open a comment or markup, or end a line. */
+const lit = (v: unknown): string => {
+  const j = JSON.stringify(v);
+  if (j === undefined) throw new TypeError("globeScript: a value with no JSON form");
+  return j.replace(/[<>/&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+};
+/** A number of the options as the script gets it: a finite number, or no script at all. */
+const num = (n: number): string => {
+  if (typeof n !== "number" || !Number.isFinite(n)) throw new TypeError("globeScript: a number that is not finite");
+  return String(n);
+};
+
 export const globeScript = (o: GlobeOptions): string => `
 (function () {
-  var c = document.querySelector(${JSON.stringify(o.selector)}); if (!c || !c.getContext || !window.matchMedia) return;
+  var c = document.querySelector(${lit(o.selector)}); if (!c || !c.getContext || !window.matchMedia) return;
   var g = c.getContext("2d"); if (!g) return;
-  var LAND = ${JSON.stringify(LAND)}, PLACES = ${JSON.stringify(o.places)}, ARCL = ${JSON.stringify(o.arcLabel ?? "")}, AVOID = ${JSON.stringify(o.avoid ?? "")}, MAXR = ${o.maxR ?? 320};
-  var VIEW = ${JSON.stringify(o.view ?? [-58, 20, 14])}, HOR = ${JSON.stringify(o.horizon ?? null)}, DIM = ${o.dim ?? 1}, LIFT = ${o.lift ?? 0.5}, LABELS = ${o.labels !== false}, LINKS = ${JSON.stringify(o.links ?? "")}, lk = [];
-  var LIVE = ${JSON.stringify(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
+  var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
+  var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
+  var LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
   // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
-  var SUN = ${SUBSOLAR_JS}, CITY = ${JSON.stringify(CITIES)}, STARS = ${JSON.stringify(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
+  var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
   function inside(p, x, y) { var o = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var a = p[i], b = p[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) o = !o; } return o; }
   function land(lon, lat) { for (var k = 0; k < LAND.length; k++) { var b = boxes[k]; if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue; if (inside(LAND[k], lon, lat)) return true; } return false; }

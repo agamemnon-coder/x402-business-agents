@@ -74,12 +74,16 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+      # Only these two repositories, on dl.fedoraproject.org: the image's own repo files (fedora-repos keeps them in
+      # /usr/share/dnf5/repos.d, besides /etc/yum.repos.d) are hidden for the build, so dnf never asks for the mirror list
+      # (mirrors.fedoraproject.org), the Cisco openh264 repository or the updates archive, which the egress block refuses.
+      # A release's packages sit under .../x86_64/os/, the updates' under .../x86_64/.
       - name: Point dnf at Fedora's master mirror (known hosts for the egress block)
         run: |
-          mkdir -p "$RUNNER_TEMP/repos"
+          mkdir -p "$RUNNER_TEMP/repos" "$RUNNER_TEMP/no-repos"
           for r in fedora updates; do
-            case $r in fedora) p=releases/45/Everything ;; updates) p=updates/45/Everything ;; esac
-            printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/x86_64/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-x86_64\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
+            case $r in fedora) p=releases/45/Everything/x86_64/os ;; updates) p=updates/45/Everything/x86_64 ;; esac
+            printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-x86_64\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
           done
       - name: Build the image (podman, the full profile)
         env:
@@ -87,6 +91,7 @@ jobs:
         run: |
           podman build \
             --volume "$RUNNER_TEMP/repos:/etc/yum.repos.d:ro,Z" \
+            --volume "$RUNNER_TEMP/no-repos:/usr/share/dnf5/repos.d:ro,Z" \
             --build-arg "IMAGE_VERSION=$VERSION" \
             -f appliance/workstation/Containerfile \
             -t localhost/purser-os-workstation:ci appliance/

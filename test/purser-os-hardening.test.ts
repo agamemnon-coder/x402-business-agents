@@ -156,20 +156,22 @@ describe("2. tpm2-totp at boot (anti-evil-maid)", () => {
     expect(readFileSync(A("mkosi.extra/usr/share/plymouth/themes/purser/purser.script"), "utf8")).toContain(`text.SubString(0, 12) == "${splashText("").slice(0, 12)}"`);
   });
 
-  const sh = (script: string, env: Record<string, string> = {}) => spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, ...env } });
+  // Programs and the TOTP library's functions run with their arguments as an array: never a command string.
+  const run = (cmd: string, args: string[], env: Record<string, string> = {}) => spawnSync(cmd, args, { encoding: "utf8", env: { ...process.env, ...env } });
+  const totpLib = (fn: string, ...args: string[]) => run(join(ROOT, "test/support/source-call.sh"), [join(LIBEXEC, "purser-totp-lib"), fn, ...args]);
 
   it("TOTP is RFC 6238 (its SHA-1 test vectors), and the boot script computes the same codes", () => {
     const secret = Buffer.from("12345678901234567890");
     for (const [t, code] of [[59, "94287082"], [1111111109, "07081804"], [1234567890, "89005924"], [2000000000, "69279037"]] as const) expect(totp(secret, t, { digits: 8 })).toBe(code);
     const f = join(temp(), "secret"); writeFileSync(f, secret);
-    for (const t of [59, 1111111109, 2000000000]) expect(sh(`. ${LIBEXEC}/purser-totp-lib; totp_code ${f} ${t}`).stdout.trim()).toBe(totp(secret, t));
+    for (const t of [59, 1111111109, 2000000000]) expect(totpLib("totp_code", f, String(t)).stdout.trim()).toBe(totp(secret, t));
     expect(otpauthUri(secret)).toMatch(/^otpauth:\/\/totp\/Purser%20Security%3APurser%20OS%20boot\?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Purser%20Security&algorithm=SHA1&digits=6&period=30$/);
   });
 
   it("the PCR set: firmware PCRs only, always 0 and 7, in the TS reference and the enrolment script alike", () => {
     for (const [list, ok] of [["0,2,7", true], ["7,0", true], ["0,1,2,3,4,5,6,7", true], ["0,2", false], ["2,7", false], ["0,7,11", false], ["0,7,23", false], ["0;7", false]] as const) {
       expect(checkPcrs(list).ok, list).toBe(ok);
-      expect(sh(`. ${LIBEXEC}/purser-totp-lib; check_pcrs '${list}'`).status === 0, list).toBe(ok);
+      expect(totpLib("check_pcrs", list).status === 0, list).toBe(ok);
     }
     expect(checkPcrs("0,4,7")).toMatchObject({ ok: true, warnings: [expect.stringContaining("every update")] });
   });
@@ -189,19 +191,19 @@ describe("2. tpm2-totp at boot (anti-evil-maid)", () => {
     execFileSync("swtpm", ["socket", "--tpm2", "--tpmstate", `dir=${dir}`, "--server", `type=tcp,port=${port}`, "--ctrl", `type=tcp,port=${port + 1}`, "--flags", "not-need-init,startup-clear", "--daemon", "--pid", `file=${dir}/pid`]);
     try {
       const env = { TPM2TOOLS_TCTI: `swtpm:port=${port}`, TOTP_WORK: dir, PURSER_TOTP_NOW: "1796385600" };
-      const enrol = sh(`bash ${LIBEXEC}/purser-totp-enrol --yes`, env);
+      const enrol = run("bash", [join(LIBEXEC, "purser-totp-enrol"), "--yes"], env);
       expect(enrol.status, enrol.stderr).toBe(0);
       const b32 = /secret \(base32\): ([A-Z2-7]+)/.exec(enrol.stdout)![1]!;
       const dec = (s: string) => { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = []; for (const c of s) { v = (v << 5) | A.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
-      const show = sh(`bash ${LIBEXEC}/purser-totp-show --once`, env);
+      const show = run("bash", [join(LIBEXEC, "purser-totp-show"), "--once"], env);
       expect(show.stdout.trim()).toBe(totp(dec(b32), 1796385600));
       // The secret's NV index has no owner or auth read: only the PCR policy opens it.
-      const pub = sh("tpm2_nvreadpublic 0x018094AF", env).stdout;
+      const pub = run("tpm2_nvreadpublic", ["0x018094AF"], env).stdout;
       expect(pub).toMatch(/policyread/);
       expect(pub).not.toMatch(/ownerread|authread/);
-      expect(sh(`tpm2_nvread -C o -s 20 0x018094AF`, env).status).not.toBe(0);
-      sh(`tpm2_pcrextend 7:sha256=${"11".repeat(32)}`, env);
-      const after = sh(`bash ${LIBEXEC}/purser-totp-show --once`, env);
+      expect(run("tpm2_nvread", ["-C", "o", "-s", "20", "0x018094AF"], env).status).not.toBe(0);
+      run("tpm2_pcrextend", [`7:sha256=${"11".repeat(32)}`], env);
+      const after = run("bash", [join(LIBEXEC, "purser-totp-show"), "--once"], env);
       expect([after.status, after.stdout.trim()]).toEqual([1, "none"]);
     } finally {
       try { process.kill(Number(readFileSync(join(dir, "pid"), "utf8"))); } catch { /* gone */ }

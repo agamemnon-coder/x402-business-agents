@@ -4,7 +4,8 @@
 // with an OpenSSL 3.5 stand-in where the machine's openssl is older). The refusals: a wrong tree, a wrong tag, a
 // missing leg, a broken leg, another key, a commit that is not the image's.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -141,7 +142,8 @@ describe("the appliance's update check (the Updates centre) requires the attesta
     mkdirSync(stage);
     writeFileSync(join(stage, "purser-appliance_2026.12.18.1.image.json"), JSON.stringify({ schema: "purser.appliance-image/v1", version: "2026.12.18.1", source_commit: o.commit ?? commit, placeholders: false }));
     writeFileSync(join(stage, "purser-appliance_2026.12.18.1.efi"), "uki stand-in\n");
-    expect(run("bash", ["-c", "sha256sum purser-appliance_* > SHA256SUMS"], { cwd: stage }).status).toBe(0);
+    // SHA256SUMS as sha256sum writes it ("<hex>  <name>", names in order), from the files themselves: no shell.
+    writeFileSync(join(stage, "SHA256SUMS"), readdirSync(stage).filter((f) => f.startsWith("purser-appliance_")).sort().map((f) => `${createHash("sha256").update(readFileSync(join(stage, f))).digest("hex")}  ${f}\n`).join(""));
     writeFileSync(join(stage, "SHA256SUMS.slh-dsa.sig"), appSign(["sign", join(stage, "SHA256SUMS"), "--expect-key", join(d, "release.pub"), "--secret-key-file", join(d, "release.secret")]));
     if (o.attestation !== null) writeFileSync(join(stage, "v1.0.1.purser-attestation"), o.attestation ?? attestation);
     const keysDir = join(d, "attest-keys");

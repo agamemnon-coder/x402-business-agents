@@ -351,7 +351,9 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     const dir = temp("purser-os-rel-");
     writeFileSync(join(dir, `purser-appliance_${version}.image.json`), JSON.stringify({ schema: "purser.appliance-image/v1", version, ...(o.channel ? { channel: o.channel } : {}), source_commit: o.commit ?? "0123456789abcdef0123456789abcdef01234567", placeholders: false }));
     writeFileSync(join(dir, `purser-appliance_${version}.efi`), "uki stand-in\n");
-    expect(run("bash", ["-c", "sha256sum purser-appliance_* > SHA256SUMS"], {}, dir).status).toBe(0);
+    // SHA256SUMS as sha256sum writes it ("<hex>  <name>", names in order), from the files themselves: no shell.
+    const sums = readdirSync(dir).filter((f) => f.startsWith("purser-appliance_")).sort().map((f) => `${createHash("sha256").update(readFileSync(join(dir, f))).digest("hex")}  ${f}\n`).join("");
+    writeFileSync(join(dir, "SHA256SUMS"), sums);
     writeFileSync(join(dir, "SHA256SUMS.slh-dsa.sig"), sign(["sign", join(dir, "SHA256SUMS"), "--expect-key", k.pub, "--secret-key-file", k.secret]));
     return dir;
   }

@@ -21,7 +21,7 @@ import { storeBinding } from "../airwallex/binding.js";
 import type { AuthorityMap } from "../policy/authorityMap.js";
 import type { ComplianceSnapshot } from "../compliance/evidence.js";
 import type { MoneyLoopSnapshot } from "../treasury/cloudSnapshot.js";
-import { signRequest, REQUEST_HEADER, type ChannelSigner } from "../crypto/pqChannelAuth.js";
+import { signRequest, REQUEST_HEADER, type ChannelSigner } from "../crypto/pqChannelRequest.js";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 

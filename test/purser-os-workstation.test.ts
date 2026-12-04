@@ -11,6 +11,7 @@ import { request } from "node:http";
 import { connect as netConnect, createServer as createUnix, Socket, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { approvalChallengeOf } from "../src/lib/challengeDomain.js";
@@ -40,6 +41,7 @@ import { API_OPS, MAX_PENDING, parseRequest, SEED_PORT, VAULT_CID } from "../app
 import { frame, handleMessage } from "../appliance/workstation/src/vaultNm.js";
 import { indicatorView, notifications, petView } from "../appliance/workstation/rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
 import { sampleBackend, SAMPLE_KB } from "../appliance/workstation/branding/sample.js";
+import { FakeDocument, textOf } from "./support/fakeDom.js";
 
 const ROOT = process.cwd();
 const WS = join(ROOT, "appliance/workstation");
@@ -276,14 +278,16 @@ describe("the top-bar indicator and the companion: their state mapping", () => {
     expect(ext).not.toMatch(/requestAnimationFrame|setInterval\(|PRIORITY_HIGH/);
     expect(ext).toMatch(/enable_animations/);
   });
+  // The prompt's function, run through test/support/source-call.sh with the script's path as an argument (no command string).
+  const segment = (dir: string) => spawnSync(join(ROOT, "test/support/source-call.sh"), [join(WS, "rootfs/etc/profile.d/purser-prompt.sh"), "__purser_segment"], { env: { ...process.env, XDG_RUNTIME_DIR: dir }, encoding: "utf8" });
   it("the shell prompt's segment (bash, from the state file) and `purser status`", () => {
     const dir = mkdtempSync(join(tmpdir(), "purser-prompt-"));
     mkdirSync(join(dir, "purser"));
     writeFileSync(join(dir, "purser/state.json"), JSON.stringify(live({ at: new Date().toISOString(), approvals: { waiting: 2 } })));
-    const r = spawnSync("bash", ["-c", `. ${join(WS, "rootfs/etc/profile.d/purser-prompt.sh")}; __purser_segment`], { env: { ...process.env, XDG_RUNTIME_DIR: dir }, encoding: "utf8" });
+    const r = segment(dir);
     expect(stripAnsi(r.stdout)).toBe("⛨ vault N1 ✎2");
     writeFileSync(join(dir, "purser/state.json"), JSON.stringify(live({ at: "2020-01-01T00:00:00Z" })));
-    expect(stripAnsi(spawnSync("bash", ["-c", `. ${join(WS, "rootfs/etc/profile.d/purser-prompt.sh")}; __purser_segment`], { env: { ...process.env, XDG_RUNTIME_DIR: dir }, encoding: "utf8" }).stdout)).toBe("⛨ ?");
+    expect(stripAnsi(segment(dir).stdout)).toBe("⛨ ?");
     rmSync(dir, { recursive: true, force: true });
     expect(promptSegment(live({ approvals: { waiting: 2 } }), NOW, false)).toBe("⛨ vault N1 ✎2");
     expect(formatStatus(null, NOW, false)).toMatch(/no live answer/);
@@ -576,6 +580,38 @@ describe("no dead zones: every button, palette entry and app is a working action
     expect(Object.keys(live.reads).sort()).toEqual([...READS].sort());
     for (const a of ACTIONS.filter((x) => x.kind === "task")) expect(Task.options.some((o) => o.shape.kind.value === a.id.slice(5)), a.id).toBe(true);
     expect(readdirSync(join(WS, "rootfs/usr/share/applications")).filter((f) => f.startsWith("os.purser.")).length).toBeGreaterThanOrEqual(APPS.length);
+  });
+  describe("the app a location hash names is looked up in the page's own tables only (never an inherited name)", () => {
+    // The page itself, run on a stand-in DOM: /api/actions answers with the registry (less what a test takes away),
+    // every read answers 'unavailable'. Resolves once the view the router chose has rendered.
+    const open = (hash: string, actions = ACTIONS) => new Promise<{ title: string; toasts: string[] }>((resolve, reject) => {
+      const doc = new FakeDocument();
+      const make = doc.createElement.bind(doc), makeNs = doc.createElementNS.bind(doc);
+      doc.createElement = (t: string) => Object.assign(make(t), { style: {} });
+      doc.createElementNS = (n: string, t: string) => Object.assign(makeNs(n, t), { style: {} });
+      for (const id of ["main", "rail", "app-title", "palette-btn", "role", "sample", "clock", "overlay"]) { const e = doc.createElement("div"); e.id = id; doc.body.append(e); }
+      const done = () => resolve({ title: textOf(doc.getElementById("app-title")), toasts: doc.querySelectorAll(".toast").map((t) => `${t.className}: ${textOf(t)}`) });
+      Object.assign(doc, { title: "", addEventListener: () => undefined, dispatchEvent: (e: { type: string }) => { if (e.type === "purser:rendered") done(); } });
+      const answer = (path: string) => path === "/api/actions" ? { ok: true, data: { role: "operator", sample: true, actions } } : { ok: false, code: "unavailable", message: "not in this test" };
+      try {
+        runInNewContext(desk, { document: doc, window: { addEventListener: () => undefined, open: () => undefined }, location: { hash }, fetch: async (path: string) => ({ json: async () => answer(path) }), setTimeout: () => 0, setInterval: () => 0, matchMedia: () => ({ matches: true }), Event: class { constructor(readonly type: string) {} } });
+      } catch (e) { reject(e); }
+    });
+    it("an unknown, inherited or prototype name calls nothing of its own: the Security Center is shown and a warning names it", async () => {
+      expect(desk).toMatch(/var VIEWS = Object\.assign\(Object\.create\(null\)/);
+      expect(desk).toMatch(/var ACTIONS = Object\.create\(null\)/);
+      for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf", "nope", "open.approvals"]) {
+        const r = await open(`#${name}/x`);
+        expect(r.title, name).toBe("Security Center");
+        expect(r.toasts, name).toEqual([`toast warn: There is no app called \u201c${name}\u201d here; the Security Center is shown.`]);
+      }
+    });
+    it("an app of the page that the role has opens without a warning; one the role lacks is refused like an unknown name", async () => {
+      expect(await open("#approvals")).toEqual({ title: "Approvals", toasts: [] });
+      expect(await open("")).toEqual({ title: "Security Center", toasts: [] });
+      const r = await open("#approvals", ACTIONS.filter((a) => a.id !== "open.approvals"));
+      expect(r).toEqual({ title: "Security Center", toasts: ["toast warn: There is no app called \u201capprovals\u201d here; the Security Center is shown."] });
+    });
   });
   describe("through the real server (the sample backend)", () => {
     let server: ReturnType<typeof createDesk>, port = 0;
