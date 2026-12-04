@@ -29,10 +29,9 @@ const Point = ristretto255.Point;
 
 /** The ristretto255 group order (RFC 9496): 2^252 + 27742317777372353535851937790883648493. */
 export const ORDER = (1n << 252n) + 27742317777372353535851937790883648493n;
-/** Serialized element and scalar lengths (Ne, Ns) and the hash's output length (Nh). */
+/** Serialized element and scalar lengths (Ne, Ns). */
 export const NE = 32;
 export const NS = 32;
-export const NH = 64;
 export const IDENTIFIER = "ristretto255-SHA512";
 export const MODE_VOPRF = 0x01;
 /** RFC 9497 section 5.1: inputs are smaller than 2^16 - 1 bytes. */

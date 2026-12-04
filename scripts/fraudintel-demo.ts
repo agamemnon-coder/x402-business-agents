@@ -9,7 +9,7 @@
 import { approveWithinLimit } from "../src/policy/approvals.js";
 import { checkProposal, contributeCase, fraudIntelChecks } from "../src/fraudintel/ledger.js";
 import { normaliseAccount } from "../src/fraudintel/identifiers.js";
-import { FraudIntelError } from "../src/fraudintel/suite.js";
+import { FraudIntelError } from "../src/fraudintel/errors.js";
 import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, HONEST_IBAN, LIMIT, makeIban, NOW, pendingPayment } from "../test/fakes/fraudIntel.js";
 
 const say = (s = "") => console.log(s);

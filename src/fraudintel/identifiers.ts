@@ -55,7 +55,6 @@ const AccountSchema = z.union([
   z.strictObject({ country: z.literal("GB"), sortCode: raw, accountNumber: raw }),
   z.strictObject({ country: z.literal("US"), routing: raw, accountNumber: raw }),
 ]);
-export type AccountInput = z.infer<typeof AccountSchema>;
 
 const last4 = (s: string) => s.slice(-4);
 

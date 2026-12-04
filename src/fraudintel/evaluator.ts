@@ -24,7 +24,8 @@
 
 import { secureRandomBytes } from "../crypto/random.js";
 import { X_WING } from "../crypto/pqenc/kems.js";
-import { FraudIntelError, requireSuite } from "./suite.js";
+import { FraudIntelError } from "./errors.js";
+import { requireSuite } from "./suite.js";
 import { evaluatorKid, fromB64u, openRequest, b64u, type EvaluatorPublic, type Purpose, type ResponseBody } from "./transport.js";
 import { blindEvaluate, deriveKeyPair, deserializeElement, scalarFromRandom } from "./voprf.js";
 

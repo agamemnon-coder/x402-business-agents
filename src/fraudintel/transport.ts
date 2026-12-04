@@ -18,7 +18,8 @@ import { z } from "zod";
 import { secureRandomBytes } from "../crypto/random.js";
 import { AEAD_AES_256_GCM, aeadOpen, aeadSeal, concatBytes, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING, keySchedule, labeledExpand, NK, NN } from "../crypto/pqenc/hpke.js";
 import { X_WING } from "../crypto/pqenc/kems.js";
-import { FraudIntelError, PSI_SUITE, requireSuite } from "./suite.js";
+import { FraudIntelError } from "./errors.js";
+import { PSI_SUITE, requireSuite } from "./suite.js";
 
 const HPKE_SUITE = hpkeSuiteId(KEM_X_WING, KDF_HKDF_SHA256, AEAD_AES_256_GCM);
 export const REQUEST_FORMAT = "purser.fraudintel.request/v1";

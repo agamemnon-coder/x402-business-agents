@@ -15,7 +15,8 @@
 // Who contributed a tag stays here, for a withdrawal and for counting contributors; it is never served.
 
 import { z } from "zod";
-import { FraudIntelError, requireSuite } from "./suite.js";
+import { FraudIntelError } from "./errors.js";
+import { requireSuite } from "./suite.js";
 import { TenantId } from "./transport.js";
 import type { Role } from "./evaluator.js";
 
