@@ -109,7 +109,7 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   await sql.exec(DEVICE_REVOCATIONS);
   // The challenge is taken (a marker only this request writes) and the rows are written in one batch; each insert
   // runs only if this request's marker took the challenge, so a replay or a concurrent twin writes nothing.
-  const marker = `${iso} ${randomBytes(9).toString("base64url")}`;
+  const marker = `${iso} ${randomBytes(16).toString("base64url")}`;
   await sql.batch([
     { sql: "UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", params: [marker, o.challengeId, o.tenantId, iso] },
     // The laptop's device-attest keys (./auth.ts DEVICE_ATTEST_PREFIX), whatever keys the report names: revoked with it.
