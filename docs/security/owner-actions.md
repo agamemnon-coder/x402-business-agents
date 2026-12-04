@@ -1,5 +1,9 @@
 # What the owner sets up by hand (security, 19 November)
 
+The keys, machines and domain that turn Purser Security's layers on (the release and code transparency keys, the
+notaries N1 to N3, the genesis pin, the appliance, the domain), in order with a check for each:
+[ops/go-live/README.md](../../ops/go-live/README.md); `npm run go-live:status` says which are on.
+
 Steps only the owner can take, in the Airwallex web app and in Cloudflare. No key or secret goes into a file, a chat
 or a commit; each is typed into the place named below. What the code does with them:
 [2026-11-19-hardening.md](2026-11-19-hardening.md).

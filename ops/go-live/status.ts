@@ -168,7 +168,7 @@ export async function goLiveStatus(o: StatusOptions): Promise<Layer[]> {
   for (const [id, key, isOn] of controls) {
     const where = [["Purser Cloud", CLOUD_COMPANY_DEFAULTS.values[key]], ["/try", TRY_DEMO_DEFAULTS.values[key]]] as const;
     const on = where.filter(([, v]) => isOn(v)).map(([w]) => w);
-    layers.push({ id, name: `Payment control ${key}`, state: on.length ? "on" : "off", detail: on.length ? `on by default in ${on.join(" and ")}` : "off by default in Purser Cloud and /try; each company's CFO turns it on (a tightening, no Face ID needed); see ops/go-live/README.md, step 7" });
+    layers.push({ id, name: `Payment control ${key}`, state: on.length ? "on" : "off", detail: on.length ? `on by default in ${on.join(" and ")}` : "off by default in Purser Cloud and /try; each company's CFO turns it on (a tightening, no Face ID needed); see ops/go-live/README.md, step 8" });
   }
   if (o.domain) layers.push(...(await domainLayers(o.domain)));
   return layers;
