@@ -47,7 +47,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1"],
 };
 
 /**
@@ -66,7 +66,8 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1: known, disabled (see below).
+  // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1 nor purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: known,
+  // disabled (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
 };
 
@@ -82,6 +83,12 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["
 // Known but NOT listed (disabled): purser.pqenc/x-wing+hqc-256-aes256gcm/v1, the two-family archive suite (X-Wing AND
 // HQC-256, code-based), because no HQC implementation for JavaScript can be trusted yet (src/crypto/pqenc/kems.ts,
 // UNAVAILABLE). Were ML-KEM to fall, remove the first line; X25519 alone would not keep a recorded archive secret.
+// Known but NOT listed (EXPERIMENTAL, off by default): purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1, X-Wing AND
+// FrodoKEM-976-SHAKE (src/crypto/pqenc/frodokem.ts; ISO/IEC 18033-2:2006/Amd 2:2026, not a NIST standard): a second
+// lattice family on plain, unstructured LWE, held to the reference KATs (test/frodokem.test.ts). The overrides only
+// narrow, so nothing outside this file turns it on: a test or a drill may name it (resolveSuite's allowedSuites), and
+// enabling it for real is adding it above, in one reviewed change. docs/security/pq-families-research.md says what it
+// adds and what it does not.
 
 /**
  * The suites a sealed envelope may be made or opened under, as committed, in order of preference. The kill switch in

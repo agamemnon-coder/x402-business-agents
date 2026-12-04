@@ -27,7 +27,7 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
 
@@ -233,6 +233,8 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  // Experimental (FrodoKEM, ISO not NIST): known, off as committed, refused naming the switch.
+  { scheme: `pq-encryption-suite:${SUITE_X_WING_FRODO}`, where: "src/crypto/pqenc/ (the experimental X-Wing + FrodoKEM-976 suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_FRODO) },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */
