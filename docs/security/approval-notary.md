@@ -36,6 +36,9 @@ the counted notaries. On top of it, by amount (the defaults; each company sets i
 - **N1**: the Windows VPS in France. **N2**: the owner's Linux node (a ThinkPad, systemd). Both always online.
 - **N3**: an offline recovery notary. Its key pair exists only as Shamir shares (`npm run key-split`) and is brought
   online in a recovery ceremony.
+- **Partner notaries** (optional): the same notary run by an independent bank or payment partner. Above a partner
+  tier's threshold, k distinct partner operators must co-sign too, on top of the tiers above; they see only the terms'
+  hash, the amount band and an opaque tenant reference. See [partner-notaries.md](partner-notaries.md).
 
 Each notary has its own hybrid key pair (Ed25519 and ML-DSA-65, made on its own machine at first start, never derived
 from any Purser key), pinned in Purser by its key id and both public keys. A co-signature counts once per notary key, however
