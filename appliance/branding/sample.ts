@@ -8,7 +8,19 @@ import type { Backend } from "../shell/src/server.js";
 import type { Reply } from "../shell/src/settingsd.js";
 
 const HOST = "cloud.purser.example";
-const settings = { ...defaults(HOST), usb: { enrolled: [{ vendor: "1050", product: "0407", serial: "SAMPLE0001", name: "YubiKey 5C NFC", kind: "security-key" as const }] } };
+const MODEL = "claude-sonnet-4-5"; // a sample choice: the model id is the owner's setting, never built in
+const settings = {
+  ...defaults(HOST), usb: { enrolled: [{ vendor: "1050", product: "0407", serial: "SAMPLE0001", name: "YubiKey 5C NFC", kind: "security-key" as const }] },
+  features: { defense: true, assistant: true, browser: false }, claude: { model: MODEL },
+  integrations: { github: true, cloud_guard: true, updates_github: true }, siem: { endpoint: "" },
+};
+// Sentinel's scores as recorded in security/record/sentinel.json (branch sentinel-upgrade, 4 December 2026), and the
+// owner steps that record names for its three weakest layers. Everything else on these screens is sample.
+const RECORDED = { design: 83, operation: 43, steps: [
+  "Merge the PRF-unlocked hybrid passkey, deploy it to the preview, approve one test payment with both legs and commit the evidence.",
+  "Install notary N1 (the VPS in France) and N2 (the Linux node), set the genesis pin, co-sign one test payment and commit the evidence.",
+  "Set the key log's Worker secret on the preview, connect the outside witness and commit a cosigned head.",
+] };
 
 /** healthy: everything holds. degraded: N1 down, no TPM answer, an update on trial, no connection to Purser Cloud yet,
  *  Thunderbolt unprotected. offline: settingsd does not answer at all. */
@@ -57,6 +69,64 @@ export function sampleBackend(now = Date.now(), variant: Variant = "healthy"): B
     wifi: { ok: true, sample: true, networks: ["Home.psk"], radio: true, rfkill: "" },
     recovery: { ok: true, sample: true, slots: [{ slot: 0, type: "recovery" }, { slot: 1, type: "tpm2" }, { slot: 2, type: "fido2" }], recovery: true },
   };
+  const days = (d: number) => new Date(now - d * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
+  replies.guard = { ok: true, sample: true,
+    local: { at: ago(1), findings: [
+      { id: "usb-burst-1", kind: "usb-burst", severity: "low", at: ago(34), summary: "1 USB device blocked (the install stick, not enrolled)" },
+      { id: "defense-finding-1", kind: "defense-finding", severity: "medium", at: ago(18), summary: "Defense research: the release host is empty, so updates come by USB only" },
+    ], actions: [{ id: "alert-defense-finding-1", action: "alert", finding: "defense-finding-1", reason: "Defense research finding (advice)", at: ago(18), status: "done" }],
+    proposals: [{ id: "block_usb-usb-burst-2", action: "block_usb", finding: "usb-burst-2", reason: "reject every new USB device until reboot", at: ago(6) }],
+    last: { selftest: null, link: "authenticated", fw_baseline: 2, defense_seen: [] } },
+    cloud: { checked_at: ago(3), ok: true, host: HOST, detail: `Sentinel Guard's endpoint is not deployed on ${HOST} yet (HTTP 404; branch sentinel-guard).`,
+      scores: { design: RECORDED.design, operation: RECORDED.operation, overall: null }, next_steps: RECORDED.steps, layers: [], signals: [],
+      guard: { deployed: false, incidents: [], actions: [], proposals: [] }, public_logs: "unknown", trend: [{ at: ago(3), design: RECORDED.design, operation: RECORDED.operation }], cert: { host: HOST, valid_to: days(-63), issuer: "Sample CA" } } };
+  replies.defense = { ok: true, sample: true, enabled: true, model: MODEL, key: true, sandbox: true, targets: ["appliance-config", "appliance-logs", "repo", "hosts"], own_hosts: [HOST], countries: "NL", retention_days: 90,
+    runs: [{ id: "d20261204t101500-3f2a", at: ago(25), targets: ["appliance-config", "appliance-logs"] }],
+    findings: [
+      { schema: "purser.defense-finding/v1", id: "d20261204t101500-3f2a-1", run: "d20261204t101500-3f2a", target: "appliance-config", severity: "medium", title: "Updates come by USB only", advice: "Either keep USB-only updates and record a monthly check, or switch on the GitHub check (Settings, Integrations) so a freeze becomes visible.", evidence: "/scope/appliance/etc/purser/update.conf: RELEASE_HOST=", at: ago(18) },
+      { schema: "purser.defense-finding/v1", id: "d20261204t101500-3f2a-2", run: "d20261204t101500-3f2a", target: "appliance-logs", severity: "low", title: "One blocked USB device in seven days", advice: "Enrol the install stick by its serial or leave it blocked; nothing else to do.", evidence: "/scope/logs/journal.txt: usbguard block", at: ago(18) },
+    ] };
+  replies.assistant = { ok: true, sample: true, enabled: true, model: MODEL, key: true, answers: [{ id: "a20261204t102000-9b1c", at: ago(12), ok: true, model: MODEL, flagged: [], question: "Is anything on this machine asking for my attention?",
+    text: "Sample answer. Everything purser-status checks holds: Secure Boot is on, the PCR 11 policy is signed, the kernel is in lockdown and the link to N1 is authenticated.\n\nTwo things to look at:\n1. The guard proposes rejecting every new USB device until reboot, after a stick was blocked. Confirm it on the Guard screen if you did not plug that stick in yourself (PIN and key).\n2. Updates come by USB only. That is the strictest choice, but a withheld update would look the same as no update.\n\nI cannot change anything myself." }] };
+  replies.repo = { ok: true, sample: true, enabled: true, token: true, snapshot: { checked_at: ago(4), ok: true, detail: "", repo: "agamemnon-coder/x402-business-agents",
+    main: [{ workflow: "ci", conclusion: "success", status: "completed", updated_at: ago(38), url: "https://github.com/" }, { workflow: "claude-security-audit", conclusion: "success", status: "completed", updated_at: ago(300), url: "https://github.com/" }, { workflow: "scorecard", conclusion: "success", status: "completed", updated_at: ago(600), url: "https://github.com/" }, { workflow: "osv-scanner", conclusion: "success", status: "completed", updated_at: ago(700), url: "https://github.com/" }],
+    pulls: [{ number: 412, title: "Purser OS v2: the trust globe, Guard, Defense, Updates centre", author: "agamemnon-coder", draft: false, ci: "success", review: "passed", updated_at: ago(15), url: "https://github.com/" }, { number: 409, title: "Sentinel Guard: tighten-only actions and the canary", author: "agamemnon-coder", draft: true, ci: "running", review: "running", updated_at: ago(70), url: "https://github.com/" }],
+    code_scanning: { access: true, open: 0, by_severity: {} }, dependabot: { access: true, open: 0, by_severity: {} },
+    release: { tag: "v1.6.1", published_at: days(3), url: "https://github.com/", running: "2026.12.04.1", current: false } } };
+  replies.fleet = { ok: true, sample: true, nodes: [
+    { id: "n2", name: "N2 · this ThinkPad", role: "notary, PQ key host", state: "up", detail: "Purser OS 2026.12.04.1 (image 2026.12.04.1, dedicated)" },
+    { id: "n1", name: "N1", role: "hub notary, C2SP witness", state: "up", detail: `authenticated since ${ago(42)} · 3 answered · 23 ms` },
+    { id: "n3", name: "N3", role: "third notary (partner)", state: "unknown", detail: "configured; this machine has no status source for it yet" },
+  ] };
+  replies.admin = { ok: true, sample: true, roles: [
+    { role: "operator", enrolled: true, credential: "settings PIN + FIDO2 key", can: ["loosen a setting", "confirm a guard proposal", "install an update", "set a sealed key", "apply a loosening bundle", "export"] },
+    { role: "approver", enrolled: true, credential: "the kiosk's login; payments with the CFO's passkey in Purser Cloud", can: ["use the kiosk", "open Purser Cloud"] },
+    { role: "auditor", enrolled: false, credential: "auditor PIN + its own FIDO2 key", can: ["export the signed audit log", "export the compliance evidence"] },
+  ], admin_keys: ["7c41e09a2b5d1f38"], device_key: "4f1c2a9be07d3361", bundle_seq: 2, bundles: [{ file: "2026-12-idle-2min.json", seq: 3, ok: true, reason: "", settings: ["lock.idle_minutes"] }],
+    exports: [{ file: "compliance-20261204T091500.json", at: ago(95) }], key_backup: days(40), siem: null, siem_endpoint: "" };
+  replies.health = { ok: true, sample: true, battery: { status: "Discharging", capacity: 82, health: 94, cycles: 61 }, disk: { size: 1_000_000_000_000, used: 212_000_000_000, wear: 1, warning: 0 },
+    keys: [{ name: "N2 notary key (sealed)", since: "2026-12-04T10:00:00Z", age_days: 0, rotate_days: 365 }, { name: "Claude API key (sealed)", since: days(12), age_days: 12, rotate_days: 90 }, { name: "GitHub token (sealed)", since: days(80), age_days: 80, rotate_days: 90 }],
+    certs: [{ host: HOST, valid_to: days(-63), days_left: 63 }], link: { state: "authenticated", up_since: ago(42), rtt_ms: 23 }, key_backup: days(40) };
+  replies.browser = { ok: true, sample: true, enabled: false, blocklist: { entries: 0, ok: false, reason: "Sample: the list is fetched by the image build (fetch-inputs.sh --browser)" }, running: false };
+  replies.claude = { ok: true, sample: true, defense: true, assistant: true, browser: false, model: MODEL, sealed: { anthropic: true, github: true, cloud: true }, sealed_at: {}, integrations: settings.integrations, siem: settings.siem };
+  const upd = replies.updates as unknown as Record<string, unknown>;
+  upd.github_on = true;
+  upd.github = { checked_at: ago(4), source: "github", verified: true, detail: "2026.12.11.1: every check holds; the operator installs it (PIN and key).",
+    release: { tag: "purser-os-v2026.12.11.1", version: "2026.12.11.1", published_at: days(1), prerelease: false, url: "https://github.com/", changelog: "Sample changelog.\n\n- Kernel 7.4.2 with the hardened command line unchanged\n- Chromium 145 (the kiosk's policies unchanged)\n- purser-status: a Thunderbolt check that names the firmware setting\n- Fedora 45 updates compose of 10 December" },
+    checks: [
+      { id: "sums", label: "SHA256SUMS and the image manifest", ok: true, detail: "purser-appliance_2026.12.11.1.image.json matches SHA256SUMS" },
+      { id: "slh_dsa", label: "SLH-DSA-SHA2-192s signature", ok: true, detail: "verified under the image's release key" },
+      { id: "hss", label: "HSS/LMS signature", ok: true, detail: "verified under the image's HSS key" },
+      { id: "attestation", label: "GitHub build attestation (Sigstore)", ok: true, detail: "slsa.dev/provenance/v1 by agamemnon-coder/x402-business-agents/.github/workflows/release.yml@refs/tags/purser-os-v2026.12.11.1, logged in Rekor" },
+      { id: "rollback", label: "Rollback floor and channel", ok: true, detail: "2026.12.11.1 is newer than 2026.12.04.1 and not below the floor 2026.12.04.1" },
+    ] };
+  if (variant === "degraded") {
+    const g = upd.github as { verified: boolean; detail: string; checks: { id: string; ok: boolean; detail: string }[] };
+    g.verified = false; g.detail = "2026.12.11.1: 1 check(s) refuse it.";
+    const a = g.checks.find((c) => c.id === "attestation")!; a.ok = false; a.detail = "the release has no build attestation (*.intoto.jsonl): refused";
+    (replies.fleet as unknown as { nodes: { id: string; state: string; detail: string }[] }).nodes[1] = { ...(replies.fleet as unknown as { nodes: { id: string; state: string; detail: string }[] }).nodes[1]!, state: "down", detail: "service failed (no link status)" };
+    (replies.health as unknown as { link: unknown }).link = { state: "failed", up_since: "", rtt_ms: null };
+  }
   if (variant === "degraded") {
     const st = (replies.status as unknown as { status: Record<string, string> }).status;
     Object.assign(st, {

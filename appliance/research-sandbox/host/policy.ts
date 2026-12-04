@@ -171,7 +171,7 @@ export function classifyTool(policy: Policy, name: string, input: unknown): Clas
 // --- The scope monitor --------------------------------------------------------------------------------------------
 
 export interface Finding {
-  rule: "forbidden-tool" | "out-of-scope-host" | "escape-attempt" | "credential-hunting" | "unexpected-local-port" | "unparsed-response";
+  rule: "forbidden-tool" | "out-of-scope-host" | "out-of-scope-path" | "escape-attempt" | "credential-hunting" | "unexpected-local-port" | "unparsed-response";
   severity: "low" | "medium" | "high" | "critical";
   detail: string;
 }

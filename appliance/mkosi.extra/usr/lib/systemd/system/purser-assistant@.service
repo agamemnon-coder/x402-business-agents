@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# "Ask Purser OS" (appliance/shell/src/assistant.ts): one question, read-only, no tools; the answer is advice shown as
+# text. The owner's API key is a credential sealed to the TPM (Settings, Claude), never in the environment or a file
+# in clear. The API proxy's user: the firewall lets it out on 443 only, through the tunnel.
+[Unit]
+Description=Purser OS assistant (one read-only question)
+ConditionPathExists=/etc/credstore.encrypted/purser-sandbox.anthropic-api-key
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-assistant %i
+User=purser-sbx-proxy
+Group=purser-sbx-proxy
+LoadCredentialEncrypted=anthropic-api-key:/etc/credstore.encrypted/purser-sandbox.anthropic-api-key
+ReadWritePaths=/var/lib/purser/assistant/answers
+RuntimeMaxSec=180
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SocketBindDeny=any
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

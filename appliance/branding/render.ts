@@ -1,4 +1,4 @@
-// Purser OS's pictures, made with Playwright (Chromium, HTML and SVG only; no WebGL):
+// Purser OS's pictures, made with Playwright (Chromium; the shell's Home with WebGL through SwiftShader):
 //   --assets   the Plymouth theme's images, at twice 1920 x 1200 (purser.script scales them to the screen once):
 //              appliance/mkosi.extra/usr/share/plymouth/themes/purser/*.png
 //   --screens  1920 x 1200 (the X1 Carbon Gen 12's panel ratio), dark: the boot splash and the disk PIN prompt (the
@@ -116,26 +116,42 @@ async function shell(browser: Browser): Promise<void> {
   const ports = { healthy: await serve("healthy"), degraded: await serve("degraded"), offline: await serve("offline") };
   const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: 1920, height: 1200 }, colorScheme: "dark", reducedMotion: "reduce" });
   const p = await ctx.newPage();
+  let extra = "";
   const shot = async (variant: Variant, hash: string, file: string, lang = "en", then?: () => Promise<void>) => {
-    await p.goto(`http://127.0.0.1:${ports[variant]}/?lang=${lang}${hash}`);
+    await p.goto(`http://127.0.0.1:${ports[variant]}/?lang=${lang}${extra}${hash}`);
     await p.waitForSelector(`body[data-ready="${hash.split("/")[1]}"]`);
     await p.evaluate(() => document.fonts.ready);
-    await p.waitForTimeout(600);
+    // Home: wait for the WebGL globe's first frame (SwiftShader is slow), or the 2D globe's.
+    if (hash === "#/home") await p.waitForFunction(() => !!document.querySelector("canvas.g3d") || !!document.querySelector("canvas#globe"), null, { timeout: 120_000 });
+    await p.waitForTimeout(hash === "#/home" ? 2500 : 700);
     if (then) await then();
     await p.screenshot({ path: join(SCREENS, file) });
   };
-  await shot("healthy", "#/home", "home.png");
-  await shot("healthy", "#/home", "home-nl.png", "nl");
-  await shot("degraded", "#/home", "home-degraded.png");
-  await shot("offline", "#/home", "home-offline.png");
-  await shot("healthy", "#/settings/lock", "settings.png", "nl");
-  await shot("healthy", "#/settings/network", "settings-network.png");
-  await shot("degraded", "#/settings/selftest", "settings-selftest.png", "en", async () => {
+  const only = process.env.PURSER_SCREENS?.split(",");
+  const want = (f: string) => !only || only.includes(f);
+  const S = async (...a: Parameters<typeof shot>) => { if (want(a[2])) { await shot(...a); console.log(a[2]); } };
+  await S("healthy", "#/home", "home.png");
+  await S("healthy", "#/home", "home-nl.png", "nl");
+  await S("degraded", "#/home", "home-degraded.png");
+  await S("offline", "#/home", "home-offline.png");
+  extra = "&gl=0"; await S("healthy", "#/home", "home-2d-fallback.png"); extra = "";
+  await S("healthy", "#/guard", "guard.png");
+  await S("healthy", "#/defense", "defense.png");
+  await S("healthy", "#/ask", "ask.png");
+  await S("healthy", "#/repo", "repository.png");
+  await S("degraded", "#/fleet", "fleet.png");
+  await S("healthy", "#/admin", "admin.png");
+  await S("degraded", "#/updates", "updates-refused.png");
+  await S("healthy", "#/settings/claude", "settings-claude.png");
+  await S("healthy", "#/settings/integrations", "settings-integrations.png");
+  await S("healthy", "#/settings/lock", "settings.png", "nl");
+  await S("healthy", "#/settings/network", "settings-network.png");
+  await S("degraded", "#/settings/selftest", "settings-selftest.png", "en", async () => {
     await p.locator(".btn.primary", { hasText: "Run self-test" }).click();
     await p.waitForSelector(".verdict");
   });
-  await shot("healthy", "#/updates", "updates.png");
-  await shot("healthy", "#/settings/lock", "settings-confirm.png", "en", async () => {
+  await S("healthy", "#/updates", "updates.png");
+  await S("healthy", "#/settings/lock", "settings-confirm.png", "en", async () => {
     await p.locator(".seg button", { hasText: "15 min" }).click();
     await p.waitForSelector(".modal");
     await p.locator(".modal .pin").fill("12345678");
@@ -147,7 +163,8 @@ async function shell(browser: Browser): Promise<void> {
 
 const args = new Set(process.argv.slice(2));
 mkdirSync(SCREENS, { recursive: true });
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+// WebGL through SwiftShader (the container has no GPU; the X1's Arc iGPU does this in hardware). One render at a time.
+const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"] });
 try {
   if (args.has("--assets")) await assets(browser);
   if (args.has("--screens")) { await splash(browser, false); await splash(browser, true); await shell(browser); }

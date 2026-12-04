@@ -24,6 +24,10 @@ export const Device = z.object({
 }).strict();
 export type Device = z.infer<typeof Device>;
 
+/** A model id as the owner's access names it (Settings, Claude): never hard-coded here. */
+export const MODEL_ID = /^[a-z0-9][a-z0-9.:_-]{2,80}$/;
+/** The SIEM endpoint: otlp://host:port (OTLP/HTTP, TLS) or syslog-tls://host:port (RFC 5425). */
+export const SIEM_ENDPOINT = /^(otlp|syslog-tls):\/\/((?=.{1,253}:)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+):([0-9]{2,5})$/;
 export const IDLE_MINUTES = [1, 2, 5, 10, 15, 30] as const;
 export const JOURNAL_DAYS = [90, 180, 400, 730] as const;
 const oneOf = <T extends readonly number[]>(xs: T) => z.number().int().refine((n) => (xs as readonly number[]).includes(n), { message: `one of ${xs.join(", ")}` });
@@ -37,6 +41,11 @@ export const Settings = z.object({
   time: z.object({ min_sources: z.number().int().min(1).max(3) }).strict(),
   updates: z.object({ channel: z.enum(["stable", "candidate"]), auto_check: z.boolean(), release_host: z.union([host, z.literal("")]) }).strict(),
   privacy: z.object({ journal_days: oneOf(JOURNAL_DAYS) }).strict(),
+  // Purser OS v2: everything new is off by default, and switching it on loosens (the operator's PIN and key).
+  features: z.object({ defense: z.boolean(), assistant: z.boolean(), browser: z.boolean() }).strict().default({ defense: false, assistant: false, browser: false }),
+  claude: z.object({ model: z.union([z.string().regex(MODEL_ID), z.literal("")]) }).strict().default({ model: "" }),
+  integrations: z.object({ github: z.boolean(), cloud_guard: z.boolean(), updates_github: z.boolean() }).strict().default({ github: false, cloud_guard: false, updates_github: false }),
+  siem: z.object({ endpoint: z.union([z.string().regex(SIEM_ENDPOINT), z.literal("")]) }).strict().default({ endpoint: "" }),
 }).strict();
 export type Settings = z.infer<typeof Settings>;
 
@@ -51,6 +60,10 @@ export function defaults(cloudHost = ""): Settings {
     time: { min_sources: 2 },
     updates: { channel: "stable", auto_check: true, release_host: "" },
     privacy: { journal_days: 400 },
+    features: { defense: false, assistant: false, browser: false },
+    claude: { model: "" },
+    integrations: { github: false, cloud_guard: false, updates_github: false },
+    siem: { endpoint: "" },
   };
 }
 
@@ -85,7 +98,14 @@ export const PATHS = {
   chrony: "/etc/chrony.d/50-purser-settings.conf",
   update: "/etc/purser/update.conf",
   journald: "/etc/systemd/journald.conf.d/60-purser-settings.conf",
+  claude: "/etc/purser/claude.conf",
+  browser: "/etc/purser/browser.conf",
+  fetch: "/etc/purser/fetch.conf",
+  egressFetch: "/etc/purser/egress-fetch.conf",
 } as const;
+const offOn = (key: string, get: (s: Settings) => boolean, set: (s: Settings, v: boolean) => Settings, writes: readonly string[]) =>
+  def<boolean>({ key, schema: z.boolean(), get, set, direction: (a, b) => bool(a, b, false), effect: "now", writes });
+const emptyIsStrict = (a: string, b: string): Direction => (a === b ? "same" : b === "" ? "tighten" : "loosen");
 
 export const DEFS: readonly Def<unknown>[] = [
   def<number>({ key: "lock.idle_minutes", schema: oneOf(IDLE_MINUTES), get: (s) => s.lock.idle_minutes, set: (s, v) => ({ ...s, lock: { ...s.lock, idle_minutes: v } }),
@@ -116,7 +136,28 @@ export const DEFS: readonly Def<unknown>[] = [
     direction: (a, b) => a === b ? "same" : b === "" ? "tighten" : "loosen", effect: "now", writes: [PATHS.update] }),
   def<number>({ key: "privacy.journal_days", schema: oneOf(JOURNAL_DAYS), get: (s) => s.privacy.journal_days, set: (s, v) => ({ ...s, privacy: { journal_days: v } }),
     direction: (a, b) => cmp(a, b, false), effect: "now", writes: [PATHS.journald] }),
+  offOn("features.defense", (s) => s.features.defense, (s, v) => ({ ...s, features: { ...s.features, defense: v } }), [PATHS.claude]),
+  offOn("features.assistant", (s) => s.features.assistant, (s, v) => ({ ...s, features: { ...s.features, assistant: v } }), [PATHS.claude]),
+  offOn("features.browser", (s) => s.features.browser, (s, v) => ({ ...s, features: { ...s.features, browser: v } }), [PATHS.browser]),
+  def<string>({ key: "claude.model", schema: z.union([z.string().regex(MODEL_ID), z.literal("")]), get: (s) => s.claude.model, set: (s, v) => ({ ...s, claude: { model: v } }),
+    direction: emptyIsStrict, effect: "now", writes: [PATHS.claude] }),
+  offOn("integrations.github", (s) => s.integrations.github, (s, v) => ({ ...s, integrations: { ...s.integrations, github: v } }), [PATHS.fetch, PATHS.egressFetch]),
+  offOn("integrations.cloud_guard", (s) => s.integrations.cloud_guard, (s, v) => ({ ...s, integrations: { ...s.integrations, cloud_guard: v } }), [PATHS.fetch, PATHS.egressFetch]),
+  offOn("integrations.updates_github", (s) => s.integrations.updates_github, (s, v) => ({ ...s, integrations: { ...s.integrations, updates_github: v } }), [PATHS.fetch, PATHS.egressFetch]),
+  def<string>({ key: "siem.endpoint", schema: z.union([z.string().regex(SIEM_ENDPOINT), z.literal("")]), get: (s) => s.siem.endpoint, set: (s, v) => ({ ...s, siem: { endpoint: v } }),
+    direction: emptyIsStrict, effect: "now", writes: [PATHS.fetch, PATHS.egressFetch] }),
 ];
+
+/** The fetch proxy's allowlist, exactly: what the switched-on integrations need, and nothing else. */
+export function fetchAllow(s: Settings): { host: string; port: number }[] {
+  const out: { host: string; port: number }[] = [];
+  if (s.integrations.github || s.integrations.updates_github) out.push({ host: "api.github.com", port: 443 });
+  if (s.integrations.updates_github) out.push({ host: "release-assets.githubusercontent.com", port: 443 });
+  if (s.integrations.cloud_guard && s.network.cloud_host) out.push({ host: s.network.cloud_host, port: 443 });
+  const m = SIEM_ENDPOINT.exec(s.siem.endpoint);
+  if (m) out.push({ host: m[2]!, port: Number(m[6]) });
+  return out;
+}
 export const defOf = (key: string) => DEFS.find((d) => d.key === key);
 
 /** One file render() writes: content, or null for "must not exist" (the strict default in /usr applies). */
@@ -148,6 +189,10 @@ export function render(s: Settings): RenderedFile[] {
     { path: PATHS.chrony, mode: 0o644, content: `# Purser OS Settings: Time. How many authenticated (NTS) sources must agree.\nminsources ${s.time.min_sources}\n` },
     { path: PATHS.update, mode: 0o644, content: `# Purser OS Settings: Updates. Installing always needs the operator (run0 purser-update).\nCHANNEL=${s.updates.channel}\nAUTO_CHECK=${s.updates.auto_check ? "yes" : "no"}\nRELEASE_HOST=${s.updates.release_host}\n` },
     { path: PATHS.journald, mode: 0o644, content: `# Purser OS Settings: Privacy. How long the journal (and its audit records) is kept.\n[Journal]\nMaxRetentionSec=${s.privacy.journal_days}day\n` },
+    { path: PATHS.claude, mode: 0o644, content: `# Purser OS Settings: Claude. The owner's own systems only; off by default. The API key is sealed to the TPM, never here.\nDEFENSE=${s.features.defense ? "yes" : "no"}\nASSISTANT=${s.features.assistant ? "yes" : "no"}\nMODEL=${s.claude.model}\n` },
+    { path: PATHS.browser, mode: 0o644, content: `# Purser OS Settings: the secure browser (separate user, own sandbox, blocklist, no keys). Off by default.\nENABLED=${s.features.browser ? "yes" : "no"}\n` },
+    { path: PATHS.fetch, mode: 0o644, content: `# Purser OS Settings: Integrations (purser-fetchd), read-only. Tokens are sealed to the TPM, never here.\nGITHUB=${s.integrations.github ? "yes" : "no"}\nCLOUD_GUARD=${s.integrations.cloud_guard ? "yes" : "no"}\nUPDATES_GITHUB=${s.integrations.updates_github ? "yes" : "no"}\nSIEM=${SIEM_ENDPOINT.exec(s.siem.endpoint)?.[1] ?? ""}\nSIEM_ENDPOINT=${s.siem.endpoint.replace(/^[a-z-]+:\/\//, "")}\n` },
+    { path: PATHS.egressFetch, mode: 0o644, content: `# Purser OS Settings: the fetch proxy's allowlist (purser-egress --fetch, 127.0.0.1:8452), exactly.\n${fetchAllow(s).map((a) => `ALLOW=${a.host}:${a.port}\n`).join("")}` },
   ];
 }
 
@@ -166,6 +211,11 @@ export function commands(key: string, s: Settings): string[][] {
     case "updates.auto_check": return [["systemctl", s.updates.auto_check ? "enable" : "disable", "--now", "purser-update-check.timer"]];
     case "updates.release_host": return [["systemctl", "restart", "purser-egress-sets.service"]];
     case "privacy.journal_days": return [["systemctl", "restart", "systemd-journald.service"]];
+    case "features.browser": return s.features.browser ? [] : [["systemctl", "stop", "purser-browser.service"]];
+    case "integrations.github": case "integrations.cloud_guard": case "integrations.updates_github": case "siem.endpoint": {
+      const any = s.integrations.github || s.integrations.cloud_guard || s.integrations.updates_github || s.siem.endpoint !== "";
+      return [["systemctl", "restart", "purser-egress-fetch.service", "purser-egress-sets.service"], ["systemctl", any ? "enable" : "disable", "--now", "purser-fetchd.timer"]];
+    }
     default: return [];
   }
 }

@@ -32,6 +32,13 @@ enable purser-settings-apply.service
 enable purser-egress.socket
 enable purser-egress-sets.timer
 enable purser-update-check.timer
+# Purser OS v2: the guard every minute; the fetch and browser proxies listen (only their users may connect); purser-fetchd
+# runs only once an integration is on (settingsd enables its timer).
+enable purser-guard.timer
+enable purser-egress-fetch.socket
+enable purser-web-proxy.socket
+disable purser-fetchd.timer
+disable purser-browser.service
 enable purser-boot-splash.service
 enable purser-lock-sleep.service
 # The research sandbox's units are enabled by its profile's preset (research-sandbox).
