@@ -59,6 +59,8 @@ export const AGENT_CONTEXT = {
   request: "purser.agent-request/v2",
   offer: "purser.agent-offer/v2",
   rotation: "purser.agent-key-rotation/v1",
+  /** A record of what an AI agent ran to produce an output that influences a payment (src/provenance/ai.ts, 4 Dec). */
+  provenance: "purser.ai-provenance/v1",
 } as const;
 export type AgentContext = keyof typeof AGENT_CONTEXT;
 

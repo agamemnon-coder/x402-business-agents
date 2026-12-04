@@ -19,6 +19,8 @@ import type { DB } from "../db/open.js";
 import type { GateAnswer, PlanGate, PlannedPayment } from "../payouts/planGate.js";
 import { parseOrigin } from "../provenance/origin.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
+import { createHash } from "node:crypto";
+import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { apInvoice } from "./store.js";
 import { aloneLimit } from "../world/settings.js";
 import {
@@ -48,6 +50,8 @@ export interface PayerOutcome {
   run: AgentRun;
   task: string;
   provenance: RunProvenance;
+  /** SHA-256 (hex) of the exact prompt the agent was given (AI provenance, docs/security/ai-provenance.md). */
+  promptSha256?: string;
 }
 
 export interface PayerOptions {
@@ -75,8 +79,9 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
       return { text: a.text, ...(a.blocked ? { blocked: a.blocked } : {}), ...(a.final ? { final: true } : {}) };
     },
   }));
+  const prompt = payerPrompt(c);
   const run = await runAgent(db, {
-    agent: PAYER_AGENT, task: opts.task, model: opts.model ?? PAYER_RUNNER_MODEL, system: PAYER_SYSTEM, prompt: payerPrompt(c),
+    agent: PAYER_AGENT, task: opts.task, model: opts.model ?? PAYER_RUNNER_MODEL, system: PAYER_SYSTEM, prompt,
     maxTurns: PAYER_MAX_TURNS, effort: PAYER_EFFORT, unfinished: () => (proposed ? null : PAYER_UNFINISHED), tools,
   }, opts.claude === undefined ? claudeClient() : opts.claude);
   const own = proposed as PaymentProposal | null;
@@ -86,7 +91,7 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
   const enforced = enforceProposal(c, proposal);
   const next = nextOf(c, enforced);
   const provenance = runProvenance(db, PAYER_AGENT, opts.task, run, source === "claude", "the engine's own payment plan stands (the Payer agent was unavailable or did not propose)");
-  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance };
+  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance, promptSha256: createHash("sha256").update(prompt).digest("hex") };
 }
 
 /** What follows from an enforced proposal on its case. */
@@ -133,6 +138,13 @@ export function paymentCase(plan: PlannedPayment, about: { invoiceId: string | n
 
 /** The decision row: who proposed, the agent's reason, the enforced outcome with code's reason, and what follows. */
 export function recordProposed(db: DB, about: { invoiceId: string; invoiceNo: string }, out: PayerOutcome, now: Date, extra: Record<string, Json> = {}): void {
+  // AI provenance (docs/security/ai-provenance.md): Claude's proposal, signed by the Payer's key. Code's own plan is no AI step.
+  if (out.source === "claude") {
+    aiProvenanceHook.record?.(db as never, {
+      step: "payer", agent: PAYER_AGENT, invoiceId: about.invoiceId, model: out.run.model ?? "", template: { id: "ap.payer/v1", text: PAYER_SYSTEM }, promptSha256: out.promptSha256 ?? null,
+      output: { rail: out.proposal.rail, pay_on: out.proposal.pay_on, pay_currency: out.proposal.pay_currency, reason: out.proposal.reason }, runId: out.provenance.run_id,
+    }, now);
+  }
   audit(db, PAYER_AGENT, PAYER_DECISION, about.invoiceId, {
     invoice_id: about.invoiceId, invoice_no: about.invoiceNo, source: out.source, model: out.source === "claude" ? out.run.model : null,
     rail: out.proposal.rail, pay_on: out.proposal.pay_on, pay_currency: out.proposal.pay_currency, reason: out.proposal.reason,
