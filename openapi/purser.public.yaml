@@ -3259,6 +3259,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK
@@ -3304,6 +3305,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK

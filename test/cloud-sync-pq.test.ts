@@ -87,6 +87,23 @@ describe("the runner's post-quantum sync proof", () => {
     expect((await c.req("POST", `/v1/keys/${keyId(ro)}/pq-channel`, { key: a.t.key, body: pub(b.s) })).status).toBe(409);
   });
 
+  // 4 Dec (the PR review): both routes are step-up routes, so with "Ask again before sensitive changes" on, a session whose
+  // passkey check is older than five minutes cannot pin a runner key or switch the proof until it checks the passkey again.
+  it("pinning a runner key and switching the proof ask for the passkey again when the company asks for it", async () => {
+    const t = await c.tenant("acme");
+    const on = await stepUpHeaders(c, t.session, t.ownerPasskey);
+    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: on, body: { step_up: true } })).json).toEqual({ step_up: true });
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    const s = signerFromSeed(new Uint8Array(32).fill(7));
+    const refused = await c.req("POST", `/v1/keys/${keyId(t.key)}/pq-channel`, { key: t.session, body: pub(s) });
+    expect(refused.json.code).toBe("step_up_required");
+    expect((await c.req("POST", "/v1/security/sync-pq", { key: t.session, body: { required: true } })).json.code).toBe("step_up_required");
+    expect(await c.env.sql.first("SELECT 1 AS x FROM sync_channel_keys WHERE tenant_id = ?", [t.id])).toBeNull();
+    const up = await stepUpHeaders(c, t.session, t.ownerPasskey);
+    expect((await c.req("POST", `/v1/keys/${keyId(t.key)}/pq-channel`, { key: t.session, headers: up, body: pub(s) })).status).toBe(201);
+    expect((await c.req("POST", "/v1/security/sync-pq", { key: t.session, headers: up, body: { required: true } })).json).toEqual({ required: true });
+  });
+
   it("turning it off is a loosening: never by a key, only by a signed-in owner with a fresh passkey; then an unpinned key passes", async () => {
     const t = await c.tenant("acme");
     expect(loosens({ key: SYNC_PQ_KEY, from: "required", to: "" })).toBe(true);

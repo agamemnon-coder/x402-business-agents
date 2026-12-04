@@ -204,6 +204,9 @@ const syncKey = /PURSER_CLOUD_KEY=(\S+)/.exec(cmd)![1]!;
 // gets its hybrid key as an operator would set it up: a fresh PURSER_CLOUD_CHANNEL_SEED for this run only (32 random
 // bytes, never written or printed), whose public half (what `npm run cloud -- channel-key` prints) the owner pins to the
 // sync key with POST /v1/keys/{id}/pq-channel, signed in with the passkey.
+// The pin is a step-up route (cloud/src/stepUp.ts): with "Ask again before sensitive changes" on, a session needs a
+// passkey check under five minutes old. Here the owner signed in with the passkey moments ago and the setting is off (the
+// walk checks that below), so no step-up token is due; the step-up walk below sends one when the setting asks for it.
 const runnerKey = signerFromSeed(new Uint8Array(randomBytes(32)));
 const ownerSession = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session") ?? "{}") as { token?: string }).token ?? "");
 const syncKeyId = /^pck_(k[A-Za-z0-9]{12})_/.exec(syncKey)![1]!;

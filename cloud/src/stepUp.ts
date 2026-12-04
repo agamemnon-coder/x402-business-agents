@@ -48,6 +48,9 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish",
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
+  // The runner's post-quantum sync proof (./syncChannel.ts, 4 Dec): pinning a runner's key to a sync key, and requiring
+  // the proof or not (stopping it also needs a fresh passkey assertion in the route itself, whatever this setting says).
+  "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
 ]);
 /**
  * Who hears about payments (security review item 1, 30 Nov): alert targets, chat hooks, the signed webhook, the
