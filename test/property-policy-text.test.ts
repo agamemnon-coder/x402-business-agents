@@ -152,6 +152,8 @@ function looser(key: string, from: string, to: string): boolean {
   // emptied (any model) or given a model it did not have, loosens. Not amounts, so before the amount rule below.
   if (key === "approval.confirmation") return from !== "opted_out" && to === "opted_out";
   if (key === "approval.device_bound") return from === "on" && to !== "on";
+  // Shared fraud intelligence (4 Dec): switching the check off holds fewer payments.
+  if (key === "fraud_intel.check") return from === "on" && to !== "on";
   if (key === "approval.aaguids") {
     const list = (v: string) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     const [was, now] = [list(from), list(to)];

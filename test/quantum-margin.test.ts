@@ -76,6 +76,7 @@ const ALLOWED: Allowed[] = [
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
+  { file: "src/fraudintel/client.ts", rule: "short-random", line: /const nonce = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV of a fraud report (96 bits, SP 800-38D), under a key derived from the account's own PRF output" },
   { file: "src/icc/auth.ts", rule: "short-random", line: /contentKey = Buffer\.from\(secureRandomBytes\(32\)\.buffer\), iv = Buffer\.from\(secureRandomBytes\(12\)/, reason: "AES-256-GCM IV (96 bits) beside a 256-bit content key" },
   { file: "scripts/sealed-findings.mjs", rule: "short-random", line: /const iv = randomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   // SHA-1 inside partner and standard formats, where its collision weakness is not what the protocol rests on.

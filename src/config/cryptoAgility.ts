@@ -21,6 +21,10 @@
 //   tls-group          the key exchange the PQ TLS check counts as post-quantum (scripts/pq-tls-check.ts)
 //   pq-encryption-suite  what a sealed export, archive or ledger backup is sealed or opened under (src/crypto/pqenc/
 //                      suites.ts resolveSuite, before any key is touched)
+//   psi-suite          shared fraud intelligence (src/fraudintel/suite.ts, asked by the client, the evaluator and the
+//                      store at every use): RFC 9497 VOPRF over ristretto255 with SHA-512, CLASSICAL (discrete log),
+//                      carried in X-Wing HPKE (post-quantum in transit; that leg also asks pq-encryption-suite).
+//                      docs/security/fraud-intel.md
 //
 // The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
 // test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
@@ -37,7 +41,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "psi-suite";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -48,6 +52,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
+  "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
 };
 
 /**
@@ -68,6 +73,10 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "tls-group": ["X25519MLKEM768"],
   // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1: known, disabled (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
+  // Shared fraud intelligence (src/fraudintel/): the PRF is classical (ristretto255), the transport post-quantum
+  // (X-Wing). Remove this line to stop every contribution, evaluation and check at once: each refuses, fail closed, and a
+  // payment it would have checked goes to the CFO when the company turned the check on (fraud_intel.check).
+  "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */
