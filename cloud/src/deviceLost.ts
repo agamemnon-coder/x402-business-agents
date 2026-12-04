@@ -34,7 +34,24 @@ export const LostBody = z.object({ challenge_id: z.string().regex(/^l[A-Za-z0-9_
 /** The signer's sign-in passkey and person, as the company's own tables hold them (looked up by the caller's tenant). */
 export interface OwnerCredential { user_id: string; x: string; y: string; counter: number; role: string; erased_at: string | null }
 
-type Refusal = { ok: false; status: 400 | 403 | 429; reason: string };
+/** `code`, when set, is the stable code a program reads instead of the status's own (cloud/src/app.ts err). */
+type Refusal = { ok: false; status: 400 | 403 | 429; reason: string; code?: "device_bound_passkey_required" };
+
+/**
+ * The refusal of a synced (backup-eligible) passkey, saying how to add a device-bound one. The report stays
+ * device-bound only (a copy of the owner's passkey in a cloud account must not be able to revoke, or be used to
+ * revoke, the company's notary and vault keys); an owner who has no device-bound passkey is told how to add one.
+ */
+function deviceBoundRequired(user: string): Refusal {
+  return {
+    ok: false, status: 403, code: "device_bound_passkey_required",
+    reason: "This passkey is synced (backup eligible: kept in iCloud Keychain, Google Password Manager or another synced "
+      + "password manager), and a lost-laptop report is signed only with a device-bound passkey. Sign with a device-bound "
+      + "passkey; if you have none, add one: start your own passkey enrolment (POST /v1/users/" + user + "/enrolment, the "
+      + "invite link it returns), and enrol a security key (a FIDO2 key such as a YubiKey) or a passkey kept on this device "
+      + "only, not saved to a synced password manager. Then report the laptop again (docs/security/purser-os-hardening.md, 10).",
+  };
+}
 export type LostOutcome = { ok: true; report_sha256: string; revocations: Revocation[] } | Refusal;
 
 function checkReport(raw: unknown, tenantId: string, now: Date): { ok: true; report: LostReport; sha: string } | Refusal {
@@ -81,6 +98,7 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   const cr = o.credential;
   if (!cr || cr.user_id !== o.user || cr.erased_at || cr.role !== "owner") return { ok: false, status: 403, reason: "a lost-laptop report is signed by the signed-in owner, with their own passkey" };
   const v = await verifyAssertion(o.assertion, { x: cr.x, y: cr.y }, { challenge: lostChallengeOf(c.sha, bound.nonce), origin: o.origin, rpId: o.rpId, lastCounter: cr.counter, deviceBound: true });
+  if (!v.ok && v.why === "backup eligible") return deviceBoundRequired(o.user);
   if (!v.ok) return { ok: false, status: 403, reason: `the owner's passkey does not verify over this report (${v.why}; a synced passkey is not taken here)` };
   await o.bump(v.counter);
   const revocations: Revocation[] = [

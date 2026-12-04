@@ -145,8 +145,25 @@ nonce), the nonce one-time, issued by Purser Cloud). N1, N3 and Purser Cloud eac
 (`acceptLostReport`) and log the revocations: N2's notary key and the vault's approval keys. `countedWithRevocations`
 then drops a revoked key's co-signature from the quorum, and `mayCoSign` refuses the laptop. If the laptop boots online
 and receives the report over its N2 link, `purser-lost-check` verifies it with the owner's pinned passkeys and runs
-`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and the N1/N3 key-log
-endpoints that call it; N1 delivering the report over the link.
+`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and N3's key-log
+endpoint that call it.
+
+**Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
+`POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
+only a device-bound one: an assertion whose authenticator data says the credential is backup eligible (a synced passkey,
+in iCloud Keychain, Google Password Manager or another synced password manager) is refused, so a copy of the owner's
+passkey in a cloud account can neither revoke the company's notary and vault keys nor be used to. That decision stays.
+An owner who has no device-bound passkey gets a 403 with the code `device_bound_passkey_required` that says how to add
+one; nothing is recorded and the one-time challenge stays usable for five minutes:
+
+1. Start your own passkey enrolment: `POST /v1/users/<your id>/enrolment` (a signed-in owner; it returns the invite
+   link and its QR code).
+2. Open the link and enrol a **security key** (a FIDO2 key such as a YubiKey) or a passkey kept **on this device only**,
+   not saved to a synced password manager.
+3. Report the laptop again, signing with that passkey.
+
+Keep that key apart from the laptop it may have to revoke. Tested: test/purser-os-followups.test.ts, "the lost-laptop
+report in Purser Cloud's key log" (the refusal, its code and its instructions, unit and route).
 
 ## 11. The rescue USB
 

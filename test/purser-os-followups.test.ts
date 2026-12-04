@@ -25,7 +25,7 @@ import { cosign } from "../notary/src/cosign.js";
 import { countedQuorum, recordDeviceAttestation, recordNotaryRevocations, registerDeviceKey, type NotarySetting } from "../src/notary/guard.js";
 import { openDb } from "../src/db/open.js";
 import { pinOf } from "./support/notaryWorld.js";
-import { cloudAssertion, testCloud } from "./support/cloud.js";
+import { cloudAssertion, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud } from "./support/cloud.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { parsePublic, policyPcrDigest } from "../src/attest/tpm2.js";
 import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
@@ -369,7 +369,11 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     const synced = new FakeAuthenticator();
     const syncedSig = synced.sign({ challenge: lostChallengeOf(ch.report_sha256, ch.nonce), origin: ORIGIN, rpId: "cloud.purser.test" });
     expect(Buffer.from(syncedSig.response.authenticatorData, "base64url")[32]! & 0x08).toBe(0x08);
-    expect(await record(sql, { challengeId: ch.challenge_id, assertion: { authenticatorData: syncedSig.response.authenticatorData, clientDataJSON: syncedSig.response.clientDataJSON, signature: syncedSig.response.signature }, credential: cred({ x: synced.publicJwk.x, y: synced.publicJwk.y }) })).toMatchObject({ ok: false, status: 403 });
+    const refusedSynced = await record(sql, { challengeId: ch.challenge_id, assertion: { authenticatorData: syncedSig.response.authenticatorData, clientDataJSON: syncedSig.response.clientDataJSON, signature: syncedSig.response.signature }, credential: cred({ x: synced.publicJwk.x, y: synced.publicJwk.y }) });
+    // Still device-bound only, and the refusal says how to add a device-bound passkey (the owner's own enrolment).
+    expect(refusedSynced).toMatchObject({ ok: false, status: 403, code: "device_bound_passkey_required" });
+    expect(!refusedSynced.ok && refusedSynced.reason).toContain("POST /v1/users/u-owner/enrolment");
+    expect(!refusedSynced.ok && refusedSynced.reason).toMatch(/security key/);
     expect(await deviceRevocations(sql, "t-north")).toEqual([]);
     // Still unused after every refusal: the owner's own signature takes it.
     expect(await record(sql, { challengeId: ch.challenge_id, assertion: good })).toMatchObject({ ok: true });
@@ -388,6 +392,14 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
       const body = (p: typeof north.ownerPasskey) => ({ challenge_id: ch.json.challenge_id, report: r, credential_id: p.credential_id, assertion: cloudAssertion(p, challenge) });
       expect((await c.req("POST", "/v1/security/devices/lost", { key: north.key, body: body(north.ownerPasskey) })).status).toBe(403);
       expect(await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(south.ownerPasskey) })).toMatchObject({ status: 403 });
+      // The owner's synced (backup-eligible) passkey: refused with a code and how to add a device-bound one; nothing is
+      // recorded and the challenge stays usable for the device-bound signature below.
+      const s = north.ownerPasskey.pk.assert("0x00", { challenge, origin: CLOUD_ORIGIN, rpId: CLOUD_RP, backupEligible: true });
+      const syncedBody = { ...body(north.ownerPasskey), assertion: { authenticatorData: Buffer.from(s.authenticatorData).toString("base64url"), clientDataJSON: Buffer.from(s.clientDataJSON).toString("base64url"), signature: Buffer.from(s.signature).toString("base64url") } };
+      const synced = await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: syncedBody });
+      expect(synced.status).toBe(403);
+      expect(synced.json).toMatchObject({ code: "device_bound_passkey_required", error: expect.stringContaining("/enrolment") });
+      expect((await c.req("GET", "/v1/security/devices/revocations", { key: north.session })).json.revocations).toEqual([]);
       const ok = await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(north.ownerPasskey) });
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json).toMatchObject({ engine: "revoked" });

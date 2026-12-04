@@ -631,7 +631,7 @@ paths:
       operationId: reportLostDevice
       tags:
         - Access
-      summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine no longer counts the revoked notary keys' co-signatures. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify."
+      summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine no longer counts the revoked notary keys' co-signatures. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify; 403 with code device_bound_passkey_required for a synced (backup-eligible) passkey, saying how to add a device-bound one."
       security:
         - bearer:
             - admin
