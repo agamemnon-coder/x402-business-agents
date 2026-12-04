@@ -90,7 +90,9 @@ With every flag off, `fromEnv` returns the API key pair as before, `GET /v1/conn
 other `/v1/connect*` route answers 404, and the console shows no new card (tested).
 
 A webhook never makes a suspended or closed account active again (a late or re-signed `account.active` must not switch
-payments back on); reactivation is read by the poll, which asks Airwallex for the account as it is now.
+payments back on); reactivation is read by the poll, which asks Airwallex for the account as it is now. Since 4
+December a webhook only asks too: the status it applies is the one read back from Airwallex's account object, never
+the one its body claims (invariant 5).
 
 Known limits (reviewed, not fixed):
 - **Moneybird has no PKCE** (none is documented). The `state` binds a finish to the owner who started it, but a stolen
