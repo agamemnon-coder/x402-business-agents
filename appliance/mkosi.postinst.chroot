@@ -10,6 +10,9 @@ kat="$SRCDIR/purser/appliance/pins/slh-dsa-kat"
 #    - the post-quantum release key (SLH-DSA-SHA2-192s) that purser-update checks every new version against.
 install -D -m 0644 "$inputs/tpm2-pcr-public-key.pem" /usr/lib/purser/tpm2-pcr-public-key.pem
 install -D -m 0644 "$inputs/appliance-release-key.pem" /usr/lib/purser/appliance-release-key.pem
+#    - the HSS/LMS release key, once the owner pinned one (appliance/pins/appliance-hss-key.pub): purser-update then
+#      requires the release's HSS signature as well (purser-hss-verify).
+if [ -f "$inputs/appliance-hss-key.pub" ]; then install -D -m 0644 "$inputs/appliance-hss-key.pub" /usr/lib/purser/appliance-hss-key.pub; fi
 
 # 2. This image's OpenSSL must verify SLH-DSA with a context string exactly as purser-update calls it. The known
 #    answer (pins/slh-dsa-kat/, made with @noble/post-quantum by scripts/appliance-pq-sign.ts kat) must verify, and

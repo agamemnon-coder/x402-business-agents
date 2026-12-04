@@ -61,7 +61,8 @@ if [ -f "$REPO_DIR/node-linux/install.sh" ]; then
 fi
 
 # --- The Purser OS shell (appliance/shell/; appliance/CONTRACT.md §9) ------------------------------------------------
-# Six programs (the shell, its settings daemon, the egress proxies, the update check, purser-fetchd, the assistant) and
+# Seven programs (the shell, its settings daemon, the egress proxies, the update check, purser-fetchd, the assistant,
+# purser-hss-verify: the release's HSS/LMS signature for purser-update-verify) and
 # the UI's files, bundled with the repository's pinned esbuild from the repository's own lock file. Always: it is part
 # of this tree. three.js r170 is copied as vendored and checked against appliance/pins/three.json first.
 [ -x "$REPO_DIR/node_modules/.bin/esbuild" ] || die "run npm ci in the repository first (the pinned esbuild bundles the shell)"
@@ -69,7 +70,7 @@ out="$INPUTS_DIR/shell"
 rm -rf "$out" && mkdir -p "$out/ui"
 # CommonJS, not ESM: under node --jitless (the units' MemoryDenyWriteExecute=yes), Node 22's ESM facade of node:http
 # touches its lazy WebSocket export, which loads undici and needs WebAssembly, which --jitless turns off.
-for entry in shell settingsd egress update-check fetchd assistant; do
+for entry in shell settingsd egress update-check fetchd assistant hss-verify; do
     "$REPO_DIR/node_modules/.bin/esbuild" "$REPO_DIR/appliance/shell/bin/purser-$entry.ts" \
         --bundle --platform=node --target=node22 --format=cjs --legal-comments=inline \
         --banner:js='// Purser OS: bundled by appliance/scripts/prepare-artifacts.sh. Test money only.' \
