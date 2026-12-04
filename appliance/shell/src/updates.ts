@@ -42,6 +42,15 @@ const LABELS: Record<Check["id"], string> = {
   attestation: "GitHub build attestation (Sigstore)", rollback: "Rollback floor and channel",
 };
 
+/** The SHA-256 sha256sum lists for exactly `name` ("<64 lowercase hex>  <name>" on one line), or null. */
+export function sumsLine(text: string, name: string): string | null {
+  for (const l of text.split("\n")) {
+    const hash = l.slice(0, 64), rest = l.slice(64);
+    if (/^[0-9a-f]{64}$/.test(hash) && rest === `  ${name}`) return hash;
+  }
+  return null;
+}
+
 /** The checks over files already downloaded (the part the tests drive directly). */
 export function checkRelease(files: Record<string, Buffer | undefined>, o: { version: string; current: string; floor: string; channel: "stable" | "candidate"; prerelease: boolean; keys: Keys }): Check[] {
   const out: Check[] = [];
@@ -50,11 +59,13 @@ export function checkRelease(files: Record<string, Buffer | undefined>, o: { ver
   const manifestName = `purser-appliance_${o.version}.image.json`;
   if (!sums) add("sums", false, "the release has no SHA256SUMS");
   else {
-    const line = new RegExp(`^([0-9a-f]{64})  ${manifestName.replace(/\./g, "\\.")}$`, "m").exec(sums.toString("utf8"));
+    // The manifest's line, found by comparing the name whole (sha256sum's "<64 hex>  <name>"), never by building a regular
+    // expression from the version: a version with a backslash or another metacharacter matches only itself.
+    const listed = sumsLine(sums.toString("utf8"), manifestName);
     const manifest = files[manifestName];
-    if (!line) add("sums", false, `SHA256SUMS does not list ${manifestName}`);
+    if (!listed) add("sums", false, `SHA256SUMS does not list ${manifestName}`);
     else if (!manifest) add("sums", false, `the release has no ${manifestName}`);
-    else add("sums", sha256(manifest) === line[1], sha256(manifest) === line[1] ? `${manifestName} matches SHA256SUMS` : `${manifestName} does not match SHA256SUMS`);
+    else add("sums", sha256(manifest) === listed, sha256(manifest) === listed ? `${manifestName} matches SHA256SUMS` : `${manifestName} does not match SHA256SUMS`);
   }
   const slhSig = files["SHA256SUMS.slh-dsa.sig"];
   if (!o.keys.slhPub) add("slh_dsa", false, `no release key in this image (${KEYS.slh})`);
