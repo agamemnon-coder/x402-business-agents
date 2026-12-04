@@ -13,7 +13,7 @@
 // 16 bytes of SHA-256(public key, DER SubjectPublicKeyInfo). The ZIP is stored (no compression), its entries sorted, with
 // a fixed time: the same dist/ and key give the same file.
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
@@ -90,6 +90,10 @@ function main(argv) {
   const dist = resolve(arg("--dist") ?? join(here, "dist"));
   const manifest = JSON.parse(readFileSync(join(dist, "manifest.json"), "utf8"));
   if (typeof manifest.version !== "string") throw new Error("dist/manifest.json has no version: npm run build first");
+  // Only a release build is packed (build.mjs): a dev build allows http://localhost and must never be installed.
+  const built = existsSync(join(dist, "BUILD.json")) ? JSON.parse(readFileSync(join(dist, "BUILD.json"), "utf8")) : null;
+  if (built?.mode !== "release") throw new Error("dist/ is not a release build (BUILD.json mode): run npm run build, not build:dev");
+  if ((manifest.content_scripts ?? []).some((c) => (c.matches ?? []).some((u) => /^http:\/\/localhost/.test(u)))) throw new Error("dist/manifest.json matches http://localhost: a dev build is never packed");
   const { crx, id } = crx3(storedZip(dist), readFileSync(resolve(keyPath)));
   mkdirSync(resolve(out), { recursive: true });
   writeFileSync(join(resolve(out), "purser-pq-authenticator.crx"), crx);

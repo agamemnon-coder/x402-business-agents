@@ -18,7 +18,7 @@ import { challengeFor, verifyEnrolmentResponse } from "../src/passkey/webauthn.j
 import { Authenticator, type Pending, type Store } from "../pq-authenticator/src/core/authenticator.js";
 import { b64u, unb64u } from "../pq-authenticator/src/core/bytes.js";
 import { HostRequest, hostAvailable, hostCreate, KEY_HOST_AAGUID, KEY_HOST_PROTOCOL, type HostTransport } from "../pq-authenticator/src/core/keyHost.js";
-import { ALLOWED_ORIGINS, canonical, explain, originAllowed, pqBindHash, pqRevokeHash, rpIdFor, taggedChallenge, termsSha256 } from "../pq-authenticator/src/core/purser.js";
+import { ALLOWED_ORIGINS, canonical, DEV_BUILD, explain, originAllowed, pqBindHash, pqRevokeHash, rpIdFor, taggedChallenge, termsSha256 } from "../pq-authenticator/src/core/purser.js";
 import { createVault, kekFromPin, kekFromPrf, MAX_PIN_FAILURES, openSeed, sealSeed, SCRYPT, unlockWithPin, unwrapVk, type Vault } from "../pq-authenticator/src/core/vault.js";
 import { AAGUID, chooseAlg, FLAG, getAssertion, makeCredential } from "../pq-authenticator/src/core/webauthn.js";
 
@@ -115,10 +115,11 @@ describe("what it agrees to sign: only a challenge the shown claim hashes to", (
     expect(await explain(ch, { revoke: { pq_credential_id: own.id } }, own)).toMatchObject({ refused: expect.any(String) });
   });
 
-  it("works for Purser's own origins only, with the origin's own host as RP ID", () => {
+  it("works for Purser's own origins only, with the origin's own host as RP ID; localhost only in a dev build", () => {
     expect(ALLOWED_ORIGINS).toEqual(["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev"]);
-    expect(["https://purser-try.max-31b.workers.dev", "http://localhost", "http://localhost:9123"].every(originAllowed)).toBe(true);
-    expect(["https://evil.example", "http://127.0.0.1:9123", "https://kit11.max-31b.workers.dev.evil.example", "http://localhost.evil.example", "https://localhost", null].some(originAllowed)).toBe(false);
+    expect(DEV_BUILD).toBe(false); // unbuilt (as here) is not a dev build
+    expect(["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev"].every(originAllowed)).toBe(true);
+    expect(["http://localhost", "http://localhost:9123", "https://evil.example", "http://127.0.0.1:9123", "https://kit11.max-31b.workers.dev.evil.example", "http://localhost.evil.example", "https://localhost", null].some(originAllowed)).toBe(false);
     expect(rpIdFor(ORIGIN, undefined)).toBe(RP);
     expect(rpIdFor(ORIGIN, "workers.dev")).toBeInstanceOf(Error);
   });
@@ -175,7 +176,7 @@ describe("the authenticator, without Chrome: what it takes, what it falls throug
     expect(await a.takeCreate("r1abcdefg", ORIGIN, { ...createOptions(ch), extensions: {} })).toEqual({ answer: { fallthrough: true } });
     expect(await a.takeCreate("r1abcdefg", ORIGIN, { ...createOptions(ch), pubKeyCredParams: [{ type: "public-key", alg: -7 }] })).toEqual({ answer: { fallthrough: true } });
     expect(await a.takeCreate("r1abcdefg", "https://evil.example", createOptions(ch))).toEqual({ answer: { fallthrough: true } });
-    expect(await a.takeCreate("r1abcdefg", ORIGIN, { ...createOptions(ch), rp: { id: "workers.dev" } })).toMatchObject({ answer: { error: { name: "SecurityError" } } });
+    expect(await a.takeCreate("r1abcdefg", ORIGIN, { ...createOptions(ch), rp: { id: "workers.dev", name: "Purser" } })).toMatchObject({ answer: { error: { name: "SecurityError" } } });
     expect(await a.takeGet("r1abcdefg", ORIGIN, { challenge: b64u(ch), allowCredentials: [{ type: "public-key", id: "someone-else" }] })).toEqual({ answer: { fallthrough: true } });
   });
 

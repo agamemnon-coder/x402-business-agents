@@ -7,14 +7,18 @@
 //   get     only a request whose allowCredentials names one of its own credentials for this origin; anything else
 //           falls through. It signs only a challenge it explains from the page's claim (./purser.ts explain).
 //
+// Both read the page's options only after a strict zod parse (./options.ts): a request it would take that carries
+// anything Purser's page does not send is refused, never half read.
+//
 // The origin is the browser's (MessageSender.origin), never the page's word; it must be one of Purser's own.
 
 import { b64u, hex, sha256, unb64u, wipe } from "./bytes.js";
 import { hostAvailable, hostCreate, hostSign, KEY_HOST_AAGUID, type HostTransport } from "./keyHost.js";
+import { asksForLeg, CreateOptions, firstIssue, GetOptions, namedIds } from "./options.js";
 import { explain, originAllowed, rpIdFor, type Explained } from "./purser.js";
 import { createVault, newCredentialId, openSeed, sealSeed, unlockWithPin, unwrapVk, type CredRecord, type Vault } from "./vault.js";
 import { assertionInput, chooseAlg, getAssertion, makeCredential, registration, verifies, type MlDsaAlg, type UvMethod } from "./webauthn.js";
-import type { Answer, CredentialJSON, OptionsJSON, WindowView } from "../protocol.js";
+import type { Answer, CredentialJSON, WindowView } from "../protocol.js";
 
 export interface Store { load(): Promise<Vault | null>; save(v: Vault): Promise<void> }
 
@@ -42,37 +46,53 @@ const notAllowed = (message: string): Answer => err("NotAllowedError", message);
 export class Authenticator {
   constructor(private readonly store: Store, private readonly host: HostTransport | null = null) {}
 
-  /** Takes a create, or says to fall through (null), or refuses it. */
-  async takeCreate(rid: string, origin: string, o: OptionsJSON): Promise<{ pending: Pending } | { answer: Answer }> {
+  /**
+   * Takes a create, or says to fall through, or refuses it. The options are the page's word: parsed strictly
+   * (./options.ts CreateOptions) before anything in them is used; a Purser leg request that does not parse is refused.
+   */
+  async takeCreate(rid: string, origin: string, raw: unknown): Promise<{ pending: Pending } | { answer: Answer }> {
     if (!originAllowed(origin)) return { answer: { fallthrough: true } };
-    const leg = o.extensions?.purserPqLeg;
+    const parsed = CreateOptions.safeParse(raw);
+    if (!parsed.success) return { answer: asksForLeg(raw) ? err("TypeError", `the page's request is not one Purser sends (${firstIssue(parsed.error)}): nothing is made`) : { fallthrough: true } };
+    const o = parsed.data;
     const alg = chooseAlg(o.pubKeyCredParams);
-    if (!leg || typeof leg !== "object" || alg === null) return { answer: { fallthrough: true } };
-    const rpId = rpIdFor(origin, o.rp?.id);
+    if (alg === null) return { answer: { fallthrough: true } };
+    const rpId = rpIdFor(origin, o.rp.id);
     if (rpId instanceof Error) return { answer: err("SecurityError", rpId.message) };
     let challenge: Uint8Array, userId: Uint8Array;
-    try { challenge = unb64u(o.challenge); userId = unb64u(o.user?.id ?? ""); } catch { return { answer: err("TypeError", "the request's challenge or user id is not base64url") }; }
+    try { challenge = unb64u(o.challenge); userId = unb64u(o.user.id); } catch { return { answer: err("TypeError", "the request's challenge or user id is not base64url") }; }
     if (challenge.length < 16 || userId.length < 1 || userId.length > 64) return { answer: err("TypeError", "the request's challenge or user id has the wrong length") };
-    const partner = (leg as { partner_credential_id?: unknown }).partner_credential_id;
+    const leg = o.extensions.purserPqLeg;
     const vault = await this.store.load();
     const mine = new Set((vault?.credentials ?? []).filter((c) => c.rpId === rpId).map((c) => c.id));
     if ((o.excludeCredentials ?? []).some((c) => mine.has(c.id))) return { answer: err("InvalidStateError", "this browser already holds a post-quantum key for this account") };
-    return { pending: { rid, op: "create", alg, origin, rpId, challenge, claim: leg, user: { id: userId, name: String(o.user?.name ?? "").slice(0, 120) }, partner: typeof partner === "string" ? partner.slice(0, 400) : null, credential: null, explained: null, refused: null } };
+    return { pending: { rid, op: "create", alg, origin, rpId, challenge, claim: leg, user: { id: userId, name: o.user.name.slice(0, 120) }, partner: leg.partner_credential_id ?? null, credential: null, explained: null, refused: null } };
   }
 
-  /** Takes a get for one of its own credentials (or falls through); a challenge it cannot explain is refused, said in its window. */
-  async takeGet(rid: string, origin: string, o: OptionsJSON): Promise<{ pending: Pending } | { answer: Answer }> {
+  /**
+   * Takes a get for one of its own credentials (or falls through); a challenge it cannot explain is refused, said in its
+   * window. The options are parsed strictly (./options.ts GetOptions); a request naming one of its credentials that does
+   * not parse is refused. The claim is then recomputed into the challenge (./purser.ts explain), here and when signing.
+   */
+  async takeGet(rid: string, origin: string, raw: unknown): Promise<{ pending: Pending } | { answer: Answer }> {
     if (!originAllowed(origin)) return { answer: { fallthrough: true } };
+    const vault = await this.store.load();
+    const parsed = GetOptions.safeParse(raw);
+    if (!parsed.success) {
+      const own = new Set((vault?.credentials ?? []).filter((c) => c.origin === origin).map((c) => c.id));
+      return { answer: namedIds(raw).some((id) => own.has(id)) ? notAllowed(`the page's request is not one Purser sends (${firstIssue(parsed.error)}): nothing is signed`) : { fallthrough: true } };
+    }
+    const o = parsed.data;
     const rpId = rpIdFor(origin, o.rpId);
     if (rpId instanceof Error) return { answer: { fallthrough: true } };
-    const vault = await this.store.load();
-    const allow = new Set((o.allowCredentials ?? []).map((c) => c.id));
+    const allow = new Set(o.allowCredentials.map((c) => c.id));
     const cred = (vault?.credentials ?? []).find((c) => allow.has(c.id) && c.rpId === rpId && c.origin === origin) ?? null;
     if (!cred) return { answer: { fallthrough: true } };
     let challenge: Uint8Array;
     try { challenge = unb64u(o.challenge); } catch { return { answer: err("TypeError", "the challenge is not base64url") }; }
-    const ex = await explain(challenge, o.extensions?.purser, { id: cred.id, spkiSha256: cred.spkiSha256 });
-    const pending: Pending = { rid, op: "get", alg: cred.alg, origin, rpId, challenge, claim: o.extensions?.purser ?? null, user: null, partner: cred.partner, credential: cred, explained: "refused" in ex ? null : ex, refused: "refused" in ex ? ex.refused : null };
+    const claim = o.extensions?.purser ?? null;
+    const ex = await explain(challenge, claim, { id: cred.id, spkiSha256: cred.spkiSha256 });
+    const pending: Pending = { rid, op: "get", alg: cred.alg, origin, rpId, challenge, claim, user: null, partner: cred.partner, credential: cred, explained: "refused" in ex ? null : ex, refused: "refused" in ex ? ex.refused : null };
     return { pending };
   }
 

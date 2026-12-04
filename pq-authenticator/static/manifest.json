@@ -8,14 +8,14 @@
   "permissions": ["storage", "nativeMessaging"],
   "content_scripts": [
     {
-      "matches": ["https://purser-try.max-31b.workers.dev/*", "https://kit11.max-31b.workers.dev/*", "http://localhost/*"],
+      "matches": ["https://purser-try.max-31b.workers.dev/*", "https://kit11.max-31b.workers.dev/*"],
       "js": ["content-main.js"],
       "world": "MAIN",
       "run_at": "document_start",
       "all_frames": false
     },
     {
-      "matches": ["https://purser-try.max-31b.workers.dev/*", "https://kit11.max-31b.workers.dev/*", "http://localhost/*"],
+      "matches": ["https://purser-try.max-31b.workers.dev/*", "https://kit11.max-31b.workers.dev/*"],
       "js": ["content-isolated.js"],
       "run_at": "document_start",
       "all_frames": false

@@ -277,6 +277,7 @@ describe("the extension's pack script (CRX3)", () => {
     const dist = temp("purser-os-dist-");
     writeFileSync(join(dist, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "t", version: "0.1.0" }));
     writeFileSync(join(dist, "background.js"), "console.log(1)\n");
+    writeFileSync(join(dist, "BUILD.json"), JSON.stringify({ mode: "release" })); // pack.mjs packs a release build only
     const key = join(temp(), "crx.pem");
     writeFileSync(key, generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     const out = temp();
