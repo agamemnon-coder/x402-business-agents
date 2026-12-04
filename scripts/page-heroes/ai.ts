@@ -26,7 +26,7 @@ export const FACTS = {
   /** .github/workflows/claude-security-review.yml: since 4 December 2026 the same action as @claude and the audit (the
    *  third-party claude-code-security-review it replaced pinged a retired model and dropped its false-positive filter),
    *  its turns and minutes, its tools. */
-  review: { workflow: ".github/workflows/claude-security-review.yml", action: "anthropics/claude-code-action", turns: 30, minutes: 30, tools: ["Read", "Grep", "Glob"] },
+  review: { workflow: ".github/workflows/claude-security-review.yml", action: "anthropics/claude-code-action", turns: 40, minutes: 30, tools: ["Read", "Grep", "Glob"] },
   /** .github/workflows/redteam-weekly.yml: the weekly red team's day. */
   redteam: { workflow: ".github/workflows/redteam-weekly.yml", cron: "41 3 * * 6" },
 } as const;
