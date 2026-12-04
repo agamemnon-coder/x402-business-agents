@@ -99,7 +99,9 @@ Purser keeps every version it adopted, as a chain, and the execution guard verif
 - **Strict documents.** A version is refused when it names a notary twice, pins the same key material twice, carries a
   key id that is not the one its keys give (so a co-signature cannot be relabelled as another notary's), has tiers that
   do not rise strictly, names in a tier a notary it does not pin or the same one twice, or asks a tier for more notaries
-  than it names.
+  than it names; or when it pins a CFO passkey credential id or public key twice, under one person or two (an
+  assertion's id is not signed, so one signature relabelled would otherwise count as two people). The notaries refuse
+  such an enrolment too.
 
 So neither a writer of Purser's database (it holds no notary key, no CFO key the previous version pins, and not the pin:
 writing a policy of its own, self-issued receipts, a correctly hash-chained `notary.policy_adopted` audit row and its own

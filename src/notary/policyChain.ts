@@ -20,7 +20,8 @@
 //
 // The documents are read strictly (finding 3): notary names and key material each pinned once, every key id derived
 // from its keys (so a co-signature cannot be relabelled as another notary's), tiers strictly ascending, each tier's
-// notaries pinned and no more than it names. The CFO's assertions are checked with Purser's own stored-signature
+// notaries pinned and no more than it names; and no CFO passkey credential id or public key pinned twice, under one
+// person or two (so one signature cannot be relabelled as a second person's). The CFO's assertions are checked with Purser's own stored-signature
 // verifier (src/passkey/storedSignature.ts) against COSE keys rebuilt from the pinned SubjectPublicKeyInfo.
 
 import { createHash, createPublicKey } from "node:crypto";
@@ -79,9 +80,32 @@ export function quorumProblem(q: NotaryPolicyDoc["quorum"]): string | null {
   return null;
 }
 
+/**
+ * Why the pinned CFO passkeys are not well formed, or null (4 Dec review, finding 3): no credential id and no public key
+ * pinned twice, under one person or two. A WebAuthn assertion's `id` is not signed, so with one key pinned under two
+ * credential ids (or two names) one signature, relabelled, would count as two people. Both are compared as the bytes
+ * they decode to, the key as the COSE key Purser verifies with (an ES256 key by its point, however its SPKI encodes it).
+ */
+export function passkeysProblem(passkeys: NotaryPolicyDoc["passkeys"]): string | null {
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  for (const k of passkeys) {
+    const id = Buffer.from(k.credential_id, "base64url").toString("hex");
+    if (ids.has(id)) return "a passkey credential id is pinned twice";
+    ids.add(id);
+    let key: string;
+    try { key = coseOfSpki(k.alg, k.spki); } catch { key = `${k.alg}:${Buffer.from(k.spki, "base64url").toString("hex")}`; }
+    if (keys.has(key)) return "the same passkey public key is pinned twice";
+    keys.add(key);
+  }
+  return null;
+}
+
 /** Reads a policy document strictly; throws saying why it is not one. */
 export function readPolicyDoc(text: string): NotaryPolicyDoc {
   const doc = policyDoc.parse(JSON.parse(text));
+  const keys = passkeysProblem(doc.passkeys);
+  if (keys) throw new Error(`the CFO's passkeys: ${keys}`);
   const why = quorumProblem(doc.quorum);
   if (why) throw new Error(`the notary quorum: ${why}`);
   return doc;

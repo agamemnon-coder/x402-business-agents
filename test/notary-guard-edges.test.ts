@@ -20,7 +20,10 @@ import { CANARY_PATTERNS, plainAccount } from "../src/policy/canaryCore.js";
 import { COOLDOWN_KEY } from "../src/policy/cooldownRule.js";
 import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
 import { adoptNotaryPolicy, notaryRefusal } from "../src/notary/guard.js";
-import { readPolicyDoc, useNotaryGenesis } from "../src/notary/policyChain.js";
+import { cfoApproval, readPolicyDoc, useNotaryGenesis, type NotaryPolicyDoc } from "../src/notary/policyChain.js";
+import { canonical } from "../notary/src/canonical.js";
+import { readEnrolment } from "../notary/src/enrolment.js";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { mcpFirewall, type Upstream } from "../src/mcpFirewall/firewall.js";
 import { approveWith, notaryWorld, routed, termsOf, URLS } from "./support/notaryWorld.js";
@@ -132,6 +135,42 @@ describe("a policy document is read strictly (finding 3)", () => {
     ["a tier naming a notary twice", (q) => { q.tiers[0]!.from = ["N1", "N1"]; }, "a tier names a notary twice"],
     ["k above the notaries a tier names", (q) => { q.tiers[0]!.k = "3"; }, "a tier asks for more notaries than it names"],
   ];
+  // The CFO's pinned passkeys (finding 3, the remaining gap): an assertion's id is not signed, so one key pinned twice
+  // would let one signature, relabelled, count as two people.
+  type Passkey = { credential_id: string; person: string; spki: string; alg: string; [k: string]: string };
+  const otherSpki = () => generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+  const keyCases: [string, (k: Passkey[]) => void, string][] = [
+    ["the same credential id pinned for two people", (k) => { k.push({ ...k[0]!, person: "Second Person", spki: otherSpki() }); }, "a passkey credential id is pinned twice"],
+    ["the same public key pinned for two people under two credential ids", (k) => { k.push({ ...k[0]!, person: "Second Person", credential_id: "c2Vjb25kLWlk" }); }, "the same passkey public key is pinned twice"],
+  ];
+  for (const [what, change, words] of keyCases) {
+    it(`refuses ${what}, here and at the notary`, async () => {
+      const w = await notaryWorld({ adopt: false });
+      const doc = JSON.parse(w.bundle.terms) as { passkeys: Passkey[]; policy: Record<string, string> };
+      change(doc.passkeys);
+      doc.policy.min_people = "2";
+      const text = canonical(doc);
+      expect(() => readPolicyDoc(text)).toThrow(words);
+      useNotaryGenesis(w.db, [termsHash(JSON.parse(text) as Terms)]);
+      expect(() => adoptNotaryPolicy(w.db, { terms: text, assertions: w.bundle.assertions, receipts: w.receipts, urls: {} }, "cli")).toThrow(words);
+      expect(() => readEnrolment(text)).toThrow(/names a passkey twice|same passkey public key twice/);
+    }, 60_000);
+  }
+
+  it("one CFO signature relabelled as a second person's never counts as two people", async () => {
+    const w = await notaryWorld({ adopt: false });
+    const doc = JSON.parse(w.bundle.terms) as { passkeys: Passkey[]; policy: Record<string, string> };
+    const cfo = doc.passkeys[0]!;
+    // The CFO's own key pinned a second time, as "another person" under another credential id, with two people needed.
+    const twice = { ...doc, passkeys: [cfo, { ...cfo, person: "Second Person", credential_id: "c2Vjb25kLWlk" }], policy: { ...doc.policy, min_people: "2" } };
+    const one = (w.bundle.assertions as { id: string }[])[0]!;
+    const relabelled = [one, { ...one, id: "c2Vjb25kLWlk", rawId: "c2Vjb25kLWlk" }];
+    // What the pinned keys would have said: the one signature verifies under both labels, so two "people" signed.
+    expect(cfoApproval(twice as unknown as NotaryPolicyDoc, createHash("sha256").update(w.bundle.terms).digest("hex"), relabelled)).toBeNull();
+    // So such a document is never read, at any version.
+    expect(() => readPolicyDoc(canonical(twice))).toThrow("the same passkey public key is pinned twice");
+  }, 60_000);
+
   for (const [what, change, words] of cases) {
     it(`refuses ${what}`, async () => {
       const { w, text } = await variant(change);
