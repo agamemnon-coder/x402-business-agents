@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:dfc92ea4-252a-57fd-a5dc-c32260b94fa0",
+  "serialNumber": "urn:uuid:3696216b-bc76-57bf-9557-4689b8d80115",
   "version": 1,
   "metadata": {
     "component": {
@@ -236,6 +236,9 @@
             "location": "src/notary/guard.ts"
           },
           {
+            "location": "src/notary/policyChain.ts"
+          },
+          {
             "location": "src/openBanking/pis.ts"
           },
           {
@@ -266,10 +269,16 @@
             "location": "src/policy/agentTokens.ts"
           },
           {
+            "location": "src/policy/payeeCooling.ts"
+          },
+          {
             "location": "src/policy/principals.ts"
           },
           {
             "location": "src/policy/rego.ts"
+          },
+          {
+            "location": "src/policy/secondChannel.ts"
           },
           {
             "location": "src/policy/taskTokens.ts"
@@ -336,6 +345,12 @@
           },
           {
             "location": "src/smoke/sandbox.ts"
+          },
+          {
+            "location": "src/time/roughtime.ts"
+          },
+          {
+            "location": "src/time/secureClock.ts"
           },
           {
             "location": "src/tokenize/compile.ts"
@@ -568,6 +583,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/time/roughtime.ts"
           }
         ]
       },
@@ -828,6 +846,9 @@
           },
           {
             "location": "src/policy/cardHooks.ts"
+          },
+          {
+            "location": "src/policy/payeeCooling.ts"
           },
           {
             "location": "src/relay/state.ts"
@@ -1151,7 +1172,13 @@
             "location": "src/policy/agentIdentity.ts"
           },
           {
+            "location": "src/policy/secondChannel.ts"
+          },
+          {
             "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/time/roughtime.ts"
           },
           {
             "location": "src/visa/tap.ts"
@@ -1599,6 +1626,9 @@
           },
           {
             "location": "src/notary/enrolment.ts"
+          },
+          {
+            "location": "src/notary/policyChain.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"
@@ -2158,6 +2188,9 @@
             "location": "src/policy/principals.ts"
           },
           {
+            "location": "src/policy/secondChannel.ts"
+          },
+          {
             "location": "src/policy/taskTokens.ts"
           },
           {
@@ -2189,6 +2222,9 @@
           },
           {
             "location": "src/smoke/sandbox.ts"
+          },
+          {
+            "location": "src/time/roughtime.ts"
           },
           {
             "location": "src/tokenize/live.ts"

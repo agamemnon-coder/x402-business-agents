@@ -17,6 +17,8 @@ import type { PolicyReceipt } from "../src/notary/cosignature.js";
 import { cosign, type Cosignature } from "../notary/src/cosign.js";
 import { sha256Hex } from "../notary/src/canonical.js";
 import { enrolOnConsole } from "../notary/src/notarize.js";
+import { audit } from "../src/audit/log.js";
+import { useNotaryGenesis } from "../src/notary/policyChain.js";
 import { approveWith, COMPANY, enrolPasskey, inProcessNotary, notaryWorld, pinOf, routed, URLS, type NotaryName } from "./support/notaryWorld.js";
 
 const NEED = "must co-sign these exact terms";
@@ -25,6 +27,7 @@ const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals
 const hub = { fetch: () => { throw new Error("no network in tests"); }, log: () => {}, env: {} } as unknown as Parameters<typeof execute>[3];
 type World = Awaited<ReturnType<typeof notaryWorld>>;
 const run = (w: World) => execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail });
+const POLICY = (w: World) => ({ currency: "EUR", max_amount: "100000.00", min_people: "1" as const, payees: [w.terms.beneficiary_id], max_window_hours: "24" });
 const shaOf = (w: World) => termsHash(w.terms as unknown as Terms);
 const policyOf = (w: World) => notaryRequirement(w.db)!.policySha256;
 /** A genuine co-signature by notary `name` over this payment, under the policy in force (or `o` instead). */
@@ -233,13 +236,13 @@ describe("the CFO's key and the notary policy cannot be changed from Cloudflare'
     expect(w.rail.transfers).toEqual([]);
   }, 60_000);
 
-  it("a policy change signed on Cloudflare's side only is refused: by the notaries, by adoption, and by the guard", async () => {
+  it("a policy change signed on Cloudflare's side only is refused: by the notaries, and by adoption", async () => {
     const w = await notaryWorld({ approve: false });
     const attacker = await enrolPasskey(w.db, "cfo", new Date(), { replace: true });
     await approveWith(w.db, attacker, w.proposalId);
     const pins = { N1: pinOf(w.notaries.N1.keys), N2: pinOf(w.notaries.N2.keys), N3: pinOf(w.notaries.N3.keys) };
     // A lowered policy: everything above EUR 100000 only (no notary for this payment), signed with the swapped key.
-    const lowered = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: { currency: "EUR", max_amount: "100000.00", min_people: "1", payees: [w.terms.beneficiary_id], max_window_hours: "24" }, quorum: defaultQuorum(pins, "100000.00", "200000.00") });
+    const lowered = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: POLICY(w), quorum: defaultQuorum(pins, "100000.00", "200000.00") });
     await approveWith(w.db, attacker, lowered.proposal_id);
     const bundle = notaryEnrolmentBundle(w.db, lowered.proposal_id);
     // 1. The online notaries refuse to record it: not signed by the CFO keys they pinned.
@@ -247,41 +250,101 @@ describe("the CFO's key and the notary policy cannot be changed from Cloudflare'
       const r = JSON.parse((await w.notaries[n].transport(`${URLS[n]}/v1/enrol`, JSON.stringify(bundle))).text) as { ok: boolean; code: string };
       expect(r).toMatchObject({ ok: false, code: "not_approved" });
     }
-    // 2. Purser does not adopt it without their receipts; nor with receipts from notaries of the attacker's own...
-    expect(() => adoptNotaryPolicy(w.db, { terms: bundle.terms, receipts: [], urls: {} }, "cli")).toThrow("N1 has not recorded the notary policy");
+    // 2. Purser does not adopt it: the CFO keys pinned in version 1 did not sign it, receipts or not.
+    expect(() => adoptNotaryPolicy(w.db, { terms: bundle.terms, assertions: bundle.assertions, receipts: [], urls: {} }, "cli")).toThrow("version 2 is not approved by the CFO's passkeys pinned in version 1");
     const own = { N1: inProcessNotary(), N2: inProcessNotary(), N3: inProcessNotary() };
-    const theirs = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "3", policy: { currency: "EUR", max_amount: "100000.00", min_people: "1", payees: [w.terms.beneficiary_id], max_window_hours: "24" }, quorum: defaultQuorum({ N1: pinOf(own.N1.keys), N2: pinOf(own.N2.keys), N3: pinOf(own.N3.keys) }, "100000.00", "200000.00") });
+    const theirs = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "3", policy: POLICY(w), quorum: defaultQuorum({ N1: pinOf(own.N1.keys), N2: pinOf(own.N2.keys), N3: pinOf(own.N3.keys) }, "100000.00", "200000.00") });
     await approveWith(w.db, attacker, theirs.proposal_id);
     const theirBundle = notaryEnrolmentBundle(w.db, theirs.proposal_id);
     const theirReceipts = [own.N1, own.N2].map((n) => { const r = enrolOnConsole(n.deps, theirBundle, { replace: false }); if (!r.ok) throw new Error(r.reason); return r.receipt; });
-    expect(() => adoptNotaryPolicy(w.db, { terms: theirBundle.terms, receipts: theirReceipts, urls: {} }, "cli")).toThrow("N1 of the policy in force has not recorded the change");
-    // ...nor with one of the two online notaries only (a single notary cannot change it either).
-    const oneOnly = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "4", policy: { currency: "EUR", max_amount: "100000.00", min_people: "1", payees: [w.terms.beneficiary_id], max_window_hours: "24" }, quorum: defaultQuorum({ ...pins, N2: pinOf(own.N2.keys) }, "100000.00", "200000.00") });
-    await approveWith(w.db, attacker, oneOnly.proposal_id);
-    const oneBundle = notaryEnrolmentBundle(w.db, oneOnly.proposal_id);
-    const n1Console = enrolOnConsole(w.notaries.N1.deps, oneBundle, { replace: true });
-    const ownN2 = enrolOnConsole(own.N2.deps, oneBundle, { replace: true });
-    if (!n1Console.ok || !ownN2.ok) throw new Error("console enrolment failed");
-    expect(() => adoptNotaryPolicy(w.db, { terms: oneBundle.terms, receipts: [n1Console.receipt, ownN2.receipt], urls: {} }, "cli")).toThrow("N2 of the policy in force has not recorded the change");
-    // 3. Written straight into the database, the lowered policy has no receipts that verify: the guard refuses the
-    //    payment (fail closed), it does not switch the notaries off.
-    //    At EUR 240.00 the lowered policy would need no notary; a policy that does not stand decides nothing.
-    w.db.prepare("UPDATE notary_settings SET policy_terms = ?, policy_sha256 = ? WHERE id = 1").run(bundle.terms, sha256Hex(bundle.terms));
-    expect(notaryRefusal(w.db, w.proposalId)).toContain("not the one the audit log says was adopted last");
-    // The attacker's own notaries' policy with their own receipts: it stands on its own, and is still not the one adopted.
-    w.db.prepare("UPDATE notary_settings SET policy_terms = ?, policy_sha256 = ?, receipts_json = ? WHERE id = 1").run(theirBundle.terms, sha256Hex(theirBundle.terms), JSON.stringify(theirReceipts));
-    expect(notaryRefusal(w.db, w.proposalId)).toContain("not the one the audit log says was adopted last");
-    // The policy row deleted: the audit log says one was adopted, so nothing pays out; the notaries are not switched off.
-    w.db.exec("DELETE FROM notary_settings");
-    expect(notaryRefusal(w.db, w.proposalId)).toContain("missing from the database");
-    await expect(executeInvoicePayment(w.db, w.rail, w.rail, w.proposalId)).rejects.toThrow("no payment out runs");
-    expect(w.rail.transfers).toEqual([]);
+    expect(() => adoptNotaryPolicy(w.db, { terms: theirBundle.terms, assertions: theirBundle.assertions, receipts: theirReceipts, urls: {} }, "cli")).toThrow("not approved by the CFO's passkeys pinned in version 1");
+    expect(notaryRequirement(w.db)!.doc.version).toBe("1");
   }, 60_000);
+
+  it("a single notary cannot change the policy either: a change the CFO signed, recorded by N1 alone, is not adopted", async () => {
+    const w = await notaryWorld();
+    const pins = { N1: pinOf(w.notaries.N1.keys), N2: pinOf(w.notaries.N2.keys), N3: pinOf(w.notaries.N3.keys) };
+    const own = inProcessNotary();
+    // N1 (compromised, say) records a version that swaps N2 for a notary of its own; the real N2 never recorded it.
+    const change = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: POLICY(w), quorum: defaultQuorum({ ...pins, N2: pinOf(own.keys) }, "100.00", "1000.00") });
+    await approveWith(w.db, w.cfo, change.proposal_id);
+    const bundle = notaryEnrolmentBundle(w.db, change.proposal_id);
+    const r1 = enrolOnConsole(w.notaries.N1.deps, bundle, { replace: true });
+    const rOwn = enrolOnConsole(own.deps, bundle, { replace: false });
+    if (!r1.ok || !rOwn.ok) throw new Error("console enrolment failed");
+    expect(() => adoptNotaryPolicy(w.db, { terms: bundle.terms, assertions: bundle.assertions, receipts: [r1.receipt, rOwn.receipt], urls: {} }, "cli")).toThrow("version 2: N2 of version 1 has not recorded it");
+  }, 60_000);
+
+  it("a database writer who writes their own policy, receipts, audit row and co-signatures is refused: the chain does not reach the genesis pin", async () => {
+    const w = await notaryWorld({ approve: false });
+    // The attack (money-path review, 4 Dec, finding 1): swap the CFO's passkey row, approve with it, then write a policy
+    // pinning the attacker's own notaries with self-issued receipts, a correctly hash-chained notary.policy_adopted row,
+    // and the attacker notaries' co-signatures of the payment.
+    const attacker = await enrolPasskey(w.db, "cfo", new Date(), { replace: true });
+    await approveWith(w.db, attacker, w.proposalId);
+    const own = { N1: inProcessNotary(), N2: inProcessNotary(), N3: inProcessNotary() };
+    const forged = (version: string) => {
+      const p = proposeNotaryEnrolment(w.db, { company: COMPANY, version, policy: POLICY(w), quorum: defaultQuorum({ N1: pinOf(own.N1.keys), N2: pinOf(own.N2.keys), N3: pinOf(own.N3.keys) }, "100.00", "1000.00") });
+      return p;
+    };
+    const sign = async (id: string) => { await approveWith(w.db, attacker, id); return notaryEnrolmentBundle(w.db, id); };
+    const receiptsFor = (b: { terms: string; assertions: unknown[] }) => [own.N1, own.N2, own.N3].map((n) => { const r = enrolOnConsole(n.deps, b, { replace: true }); if (!r.ok) throw new Error(r.reason); return r.receipt; });
+    const writeLink = (version: number, b: { terms: string; assertions: unknown[] }, receipts: unknown[]) => {
+      w.db.prepare("INSERT OR REPLACE INTO notary_policy_links (version, policy_terms, policy_sha256, assertions_json, receipts_json, adopted_at, adopted_by) VALUES (?, ?, ?, ?, ?, ?, 'cli')")
+        .run(version, b.terms, sha256Hex(b.terms), JSON.stringify(b.assertions), JSON.stringify(receipts), new Date().toISOString());
+      // A correctly hash-chained audit row (the log's own writer): the append-only triggers do not stop an INSERT.
+      audit(w.db, "cli", "notary.policy_adopted", COMPANY, { policy_sha256: sha256Hex(b.terms), version: String(version) });
+    };
+    const attackerCosign = (policySha: string) => {
+      w.db.prepare("DELETE FROM notary_cosignatures").run();
+      for (const n of [own.N1, own.N2]) store(w, cosign(n.keys, shaOf(w), policySha, w.terms.transfer_request_id, new Date().toISOString()));
+    };
+    const pay = async () => {
+      const seen: string[] = [];
+      useNotaryTransport(w.db, async (url, body) => { seen.push(url); return routed(w.notaries)(url, body); });
+      await expect(run(w)).rejects.toThrow("no payment out runs");
+      expect(w.rail.transfers).toEqual([]);
+      expect(seen).toEqual([]); // nothing is asked of a notary under a policy that does not stand
+    };
+
+    // A. Version 1 replaced by the attacker's own: it is not the genesis pinned outside the database.
+    const v1 = await sign(forged("1").proposal_id);
+    const v1Receipts = receiptsFor(v1);
+    writeLink(1, v1, v1Receipts);
+    attackerCosign(sha256Hex(v1.terms));
+    expect(notaryRefusal(w.db, w.proposalId)).toContain("version 1 is not the genesis policy pinned outside the database");
+    await pay();
+
+    // B. The real version 1 restored and the attacker's appended as version 2: not signed by the CFO keys version 1 pins.
+    w.db.prepare("DELETE FROM notary_policy_links").run();
+    writeLink(1, w.bundle, w.receipts);
+    const v2 = await sign(forged("2").proposal_id);
+    writeLink(2, v2, receiptsFor(v2));
+    attackerCosign(sha256Hex(v2.terms));
+    expect(notaryRefusal(w.db, w.proposalId)).toContain("version 2 is not approved by the CFO's passkeys pinned in version 1");
+    await pay();
+
+    // C. Every version deleted: the pin outside the database still says one exists, so nothing pays out.
+    w.db.prepare("DELETE FROM notary_policy_links").run();
+    expect(notaryRefusal(w.db, w.proposalId)).toContain("a genesis pin is set, and no notary policy is in the database");
+    await pay();
+
+    // D. The attacker's chain with no pin at all (the pin removed too) still refuses: a policy without a pin stands for nothing.
+    writeLink(1, v1, v1Receipts);
+    attackerCosign(sha256Hex(v1.terms));
+    useNotaryGenesis(w.db, []);
+    expect(notaryRefusal(w.db, w.proposalId)).toContain("no genesis pin of the notary policy is held outside the database");
+    await pay();
+    // Only the pin's own holder can move it (the runner's environment; a Worker secret): with the attacker's genesis
+    // pinned, their chain stands. That is the limit the threat model states.
+    useNotaryGenesis(w.db, [sha256Hex(v1.terms)]);
+    expect(notaryRefusal(w.db, w.proposalId)).toBeNull();
+  }, 120_000);
 
   it("a change the CFO signed, recorded by both online notaries, counts after their delay", async () => {
     const w = await notaryWorld();
     const pins = { N1: pinOf(w.notaries.N1.keys), N2: pinOf(w.notaries.N2.keys), N3: pinOf(w.notaries.N3.keys) };
-    const raised = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: { currency: "EUR", max_amount: "100000.00", min_people: "1", payees: [w.terms.beneficiary_id], max_window_hours: "24" }, quorum: defaultQuorum(pins, "100.00", "200.00") });
+    const raised = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: POLICY(w), quorum: defaultQuorum(pins, "100.00", "200.00") });
     await approveWith(w.db, w.cfo, raised.proposal_id);
     const bundle = notaryEnrolmentBundle(w.db, raised.proposal_id);
     const receipts: PolicyReceipt[] = [];
@@ -290,9 +353,11 @@ describe("the CFO's key and the notary policy cannot be changed from Cloudflare'
       expect(r.ok).toBe(true);
       receipts.push(r.receipt);
     }
-    expect(() => adoptNotaryPolicy(w.db, { terms: bundle.terms, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli")).toThrow("in force at N1 only from");
-    adoptNotaryPolicy(w.db, { terms: bundle.terms, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli", new Date(Date.now() + 25 * 3_600_000));
+    const adopt = (now?: Date) => adoptNotaryPolicy(w.db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli", now);
+    expect(() => adopt()).toThrow("counts at the notaries only from");
+    adopt(new Date(Date.now() + 25 * 3_600_000));
     expect(events(w.db, "notary.policy_adopted")).toHaveLength(2);
+    expect(notaryRequirement(w.db)!.doc.version).toBe("2");
   }, 60_000);
 });
 

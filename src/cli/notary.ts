@@ -7,8 +7,11 @@
 //   bundle <proposal id>             prints the signed bundle (the canonical terms and the CFO's assertions) to carry to
 //                                    each notary's console; it holds no secret
 //   adopt <bundle.json> <receipt.json>... [--url N1=https://host] ...
-//                                    adopts the policy with the notaries' receipts (every online notary's, and for a
-//                                    change also every online notary's of the policy in force)
+//                                    adopts the version with the CFO's assertions in the bundle and the notaries'
+//                                    receipts. The FIRST version is adopted only once its terms_sha256 is pinned
+//                                    outside the ledger: PURSER_NOTARY_GENESIS=<terms_sha256> in the runner's
+//                                    environment (src/notary/policyChain.ts); a later one needs the receipts of the
+//                                    online notaries of the version before it too, besides its own online notaries'.
 //   url <name> <https://host | off>  where Purser reaches a notary (N3 in a recovery ceremony); not a trust anchor
 //   show                             the policy on record, and whether it stands
 
@@ -33,9 +36,9 @@ if (cmd === "enrol" && rest[0]) {
   const files = rest.filter((a, i) => a !== "--url" && rest[i - 1] !== "--url");
   const urls: Record<string, string> = {};
   rest.forEach((a, i) => { if (rest[i - 1] === "--url") { const [name, url] = a.split("=", 2); if (!name || !url) fail(`--url takes NAME=https://host, not ${a}`); urls[name!] = url!; } });
-  const bundle = json<{ terms: string }>(files[0]!);
+  const bundle = json<{ terms: string; assertions: unknown[] }>(files[0]!);
   const receipts = files.slice(1).map((f) => json<PolicyReceipt>(f));
-  try { adoptNotaryPolicy(db, { terms: bundle.terms, receipts, urls }, "cli"); } catch (e) { fail((e as Error).message); }
+  try { adoptNotaryPolicy(db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls }, "cli"); } catch (e) { fail((e as Error).message); }
   console.log("the notary policy is adopted");
 } else if (cmd === "url" && rest[0] && rest[1]) {
   setNotaryUrl(db, rest[0], rest[1] === "off" ? null : rest[1], "cli");

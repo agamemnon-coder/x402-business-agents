@@ -76,19 +76,34 @@ a payee change, the enrolment itself, a conversion between the company's own bal
 
 The notary policy (the CFO's passkeys, the policy snapshot, the notaries and the tiers) is one document, the company's
 enrolment, filed in Purser as approval terms of kind `notary_enrolment` and signed by the CFO's passkey like any proposal.
+Purser keeps every version it adopted, as a chain, and the execution guard verifies the whole chain at every payment
+([src/notary/policyChain.ts](../../src/notary/policyChain.ts)), from a pin the database does not hold:
 
-- Each notary records it and signs a **receipt** (`"purser.notary/policy/v1" ‖ policy_sha256 ‖ company ‖ active_from`).
-  The first enrolment of a company is accepted only on the notary's own console, never over the network. A later version
-  is accepted over HTTP only when signed by the CFO keys the notary already pinned, and counts there only after a delay
-  (`NOTARY_ENROL_DELAY_HOURS`, 24 by default).
-- Purser adopts a policy (`adoptNotaryPolicy`) only with the receipts of **every online notary** it pins; a change also
-  needs the receipts of every online notary of the policy **in force**, with the keys pinned there, and a higher version.
-  So neither Cloudflare (it holds no notary key, and cannot make a notary record a policy the CFO did not sign) nor a
-  single notary (the other online one must record it too) can lower it.
-- At every payment the guard re-verifies the receipts, and checks that the policy on record is the one the hash-chained
-  audit log says was adopted last (`notary.policy_adopted`). A policy that does not stand decides nothing: every payment out
-  is refused until it does, never paid without the notaries. And each co-signature names the policy hash it was given
-  under, so a co-signature counts only under the policy every online notary recorded.
+- **The genesis pin.** The SHA-256 of version 1, set outside the ledger before it is adopted: `PURSER_NOTARY_GENESIS` in
+  the runner's environment (in Purser Cloud a Worker secret handed to the company's engine; that wiring is not built
+  yet). Version 1 must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
+  notary it pins.
+- **Each later version** must carry the CFO's passkey approval verifying against the CFO keys pinned in the version
+  **before** it (with that version's rule: how many people, and both legs when a post-quantum key is pinned), the
+  receipts of every online notary of the version before it (with the keys pinned there), the receipts of its own online
+  notaries, a higher version and the same company. Each notary records a version and signs its **receipt**
+  (`"purser.notary/policy/v1" ‖ policy_sha256 ‖ company ‖ active_from`) only on the CFO keys it pinned; the first
+  enrolment only on its own console, a later one over HTTP after a delay (`NOTARY_ENROL_DELAY_HOURS`, 24 by default).
+- **Fail closed.** A version in the database without a pin, a pin without a version, or any link that does not verify
+  is a policy that does not stand: every payment out is refused (kinds that move no money out, a pause and the
+  emergency stop included, still run), nothing is asked of a notary, and no co-signature counts. It never switches the
+  notaries off. Each co-signature names the policy hash it was given under, so it counts only under the version in force.
+- **Strict documents.** A version is refused when it names a notary twice, pins the same key material twice, carries a
+  key id that is not the one its keys give (so a co-signature cannot be relabelled as another notary's), has tiers that
+  do not rise strictly, names in a tier a notary it does not pin or the same one twice, or asks a tier for more notaries
+  than it names.
+
+So neither a writer of Purser's database (it holds no notary key, no CFO key the previous version pins, and not the pin:
+writing a policy of its own, self-issued receipts, a correctly hash-chained `notary.policy_adopted` audit row and its own
+notaries' co-signatures is refused, `test/notary-execution.test.ts`) nor a single notary (the other online one must
+record a change too) can lower it. Whoever can change the pin itself as well as the ledger can (see the threat model).
+Making `notary.policy_adopted` a money event with a signed intent was considered: it would only add detection against a
+writer without the checkpoint key, which the pin already stops, so it is not done.
 
 ## Threat model
 
@@ -102,7 +117,11 @@ enrolment, filed in Purser as approval terms of kind `notary_enrolment` and sign
 - Showing one proposal and getting another approved, above the solo limit: the notaries co-sign only a payee on the
   allow-list the CFO enrolled, at most the policy's amount, within the policy's window. A swapped page can still collect
   the CFO's signature over terms within those bounds (see below).
-- Lowering the notary policy from Cloudflare's side or through one notary (above).
+- Lowering or replacing the notary policy by writing Purser's database (its own notaries, self-issued receipts, a
+  hash-chained audit row, its own co-signatures: the chain does not reach the genesis pin), or through one notary (above).
+- Asking a notary on behalf of a payment the guard would refuse anyway: nothing leaves Purser for a proposal that is not
+  APPROVED (or a FAILED run of one), whose terms no longer hash to the approved hash, or whose approval no signature
+  stands behind; nor for a restart's resume.
 - A compromised notary alone: it holds no bank key and no CFO key; it can refuse (availability), or co-sign what the CFO
   signed. In tier C it cannot reach the quorum alone.
 - Replays: each notary co-signs one payout per terms and one terms per request id; Purser binds the co-signature to the
@@ -118,14 +137,27 @@ enrolment, filed in Purser as approval terms of kind `notary_enrolment` and sign
   verifies the co-signatures itself (an on-chain account on Alta whose contract checks them). Neither is built; the
   co-signature is designed to be exactly what such a gate would verify. Until then, the notaries stop a compromised
   database, admin key or Worker bug, and a deployment that does not hold the bank key; not a deployment that does.
-- **The whole policy replaced at once by a writer of both the database and the audit log** (the policy row, its receipts
-  and a forged `notary.policy_adopted` row, with notaries of their own): the audit chain and its signed checkpoints
-  (`PURSER_CLOUD_CHECKPOINT_KEY`, the external evidence sink) catch a forged row; without them, nothing inside the account
-  can (open risk `cloudflare-account-rewrites-history`).
+- **Whoever can change the genesis pin as well as the database.** On the runner the pin is the owner's environment; in
+  Purser Cloud it would be a Worker secret, which the Cloudflare account's administrators can change, as they can deploy
+  code. The pin stops a writer of the database (D1, a Durable Object's storage, an admin API) alone, not the account.
 - **A compromised CFO device.** The notaries verify the CFO's passkey; malware that drives the CFO's own phone, or a CFO
   tricked into signing terms within the policy's bounds, gets co-signatures. The payee allow-list, the per-payment
   maximum, the window, four eyes (`min_people: "2"`) and the cancel window limit what that can pay.
 - **Below the solo limit** nothing changes: the CFO's passkey, Purser's own checks and the rail's controls, as before.
+
+**Kinds the notaries do not co-sign.** A payment out of a kind that is neither co-signed (`invoice_payment`,
+`supplier_payment`) nor exempt (a policy change, which is how a pause and the emergency stop are made; a payee change or
+addition; an agent onboarding; a mandate replacement; a firewall call; the enrolment itself; a conversion between the
+company's own balances) is, once a policy is in force: run as before at or below the first tier in the policy's currency;
+refused above it, in another currency, or with no amount the guard can read. That covers a task card, an owners' execute
+on Alta, a quarantine release, an Airi or ICC purchase, a bank file payment, a dev test, a token financing, a payment
+batch and a refund batch (`test/notary-guard-edges.test.ts`). A line of a signed batch runs as its own payment and needs
+its own co-signatures, which no notary gives without the CFO's signature over that line: batch lines above the first tier
+are refused.
+
+**A payout already sent.** A payment that was EXECUTING when a policy was adopted (its payout submitted, the answer lost)
+is, on a restart's resume, looked up by its request id and adopted, never refused and never sent again (invariant 3); no
+notary is asked for it.
 
 ## Availability: what stops when a notary is down
 
@@ -209,6 +241,9 @@ it, install it like N2 (or N1), enrol the latest policy bundle on its console, a
 
 ## Enrolment and pinning
 
+The genesis pin first: after the CFO signed version 1 (step 2 below), set `PURSER_NOTARY_GENESIS=<its terms_sha256>` in
+the runner's environment (the bundle prints it), and keep a copy with the key backup; then adopt.
+
 No secret is ever pasted: what moves between machines are public keys, signed bundles and receipts.
 
 1. On each notary's console, `node dist/cli.js keys` (Windows: in `C:\Program Files\PurserNotary\app` with the bundled
@@ -225,7 +260,8 @@ No secret is ever pasted: what moves between machines are public keys, signed bu
    `npm run notary -- show` says whether the policy stands.
 
 A change (a new CFO passkey, another payee, other tiers) is the same with a higher `version`, signed by the CFO; sent to
-N1 and N2 over HTTP (`POST /v1/enrol`, which returns the receipt) or on their consoles, it counts after the notaries' delay.
+N1 and N2 over HTTP (`POST /v1/enrol`, which returns the receipt) or on their consoles, it counts after the notaries' delay;
+`adopt` takes it with the receipts of the online notaries of the version in force and its own. The genesis pin stays.
 Purser Cloud's console does not offer these steps yet; the runner's command line is the way today.
 
 ## Key backup
@@ -268,5 +304,5 @@ pinned by digest, the notary reachable only on an internal network):
 | What | Where |
 | --- | --- |
 | The notary service (OS-neutral: the same code on Windows, Linux and Docker) | [notary/src](../../notary/src): `notarize.ts` (the decision), `enrolment.ts` (the policy and quorum), `webauthn.ts` (passkey legs against its own pins), `cosign.ts`, `keys.ts`, `store.ts`, `http.ts`, `main.ts`, `cli.ts` |
-| Purser's side | [src/notary](../../src/notary): `guard.ts` (`notaryRefusal`, `adoptNotaryPolicy`), `client.ts` (`askNotaries`), `cosignature.ts` (Purser's own verifier), `enrolment.ts`; the hooks in `beginExecution`, `hashFirst`, `replaceFailed` and `execute()`; `npm run notary` |
-| Tests, offline (the notaries run in-process, through a fake transport) | [test/notary-execution.test.ts](../../test/notary-execution.test.ts): pays when valid; refused when unreachable, over other terms (one cent), from an unpinned key, replayed for a second payout, with a swapped CFO key, with either half invalid; tier C with N1 only and with two co-signatures from one notary refused, N3 accepted as substitute; a policy change signed on Cloudflare's side only refused (by the notaries, by adoption, by the guard); below the solo limit unchanged. [test/notary-service.test.ts](../../test/notary-service.test.ts): the canonical hash and both verifiers against each other, the key files, the replay store across a restart, the post-quantum leg, the window, the quorum, the HTTP face |
+| Purser's side | [src/notary](../../src/notary): `guard.ts` (`notaryRefusal`, `adoptNotaryPolicy`), `policyChain.ts` (the chain of versions from the genesis pin, strict documents), `client.ts` (`askNotaries`), `cosignature.ts` (Purser's own verifier), `enrolment.ts`; the hooks in `beginExecution`, `hashFirst`, `replaceFailed` and `execute()`; `npm run notary` |
+| Tests, offline (the notaries run in-process, through a fake transport) | [test/notary-execution.test.ts](../../test/notary-execution.test.ts): pays when valid; refused when unreachable, over other terms (one cent), from an unpinned key, replayed for a second payout, with a swapped CFO key, with either half invalid; tier C with N1 only and with two co-signatures from one notary refused, N3 accepted as substitute; a policy change signed on Cloudflare's side only refused (by the notaries, by adoption); a single notary's change refused; a database writer's own policy, self-issued receipts, hash-chained audit row and co-signatures refused at every step of the chain, nothing reaching the rail; below the solo limit unchanged. [test/notary-guard-edges.test.ts](../../test/notary-guard-edges.test.ts): no notary asked for tampered, unsigned or non-runnable proposals; each malformed policy document refused; the kinds the notaries do not co-sign; a pause or the stop still runs; a resumed payout adopted, not refused or resent. [test/notary-service.test.ts](../../test/notary-service.test.ts): the canonical hash and both verifiers against each other, the key files, the replay store across a restart, the post-quantum leg, the window, the quorum, the HTTP face |
