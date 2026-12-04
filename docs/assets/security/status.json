@@ -55,7 +55,7 @@
       "zone": "cloud",
       "items": [
         {
-          "text": "Reader, Checker, Coder, Payer propose; Purser's code decides",
+          "text": "Reader, Checker, Coder, Payer propose; Purser's code checks every proposal",
           "status": "live",
           "source": {
             "doc": "CLAUDE.md",

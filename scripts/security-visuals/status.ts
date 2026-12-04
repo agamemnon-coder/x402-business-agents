@@ -54,7 +54,7 @@ const WRITTEN: Layer[] = [
   {
     id: "agents", n: 1, name: "AI agents", role: "Propose payments; never approve", icon: "ai", zone: "cloud",
     items: [
-      { text: "Reader, Checker, Coder, Payer propose; Purser's code decides", status: "live", source: { doc: "CLAUDE.md", quote: "Claude agents read supplier invoices and propose payments" } },
+      { text: "Reader, Checker, Coder, Payer propose; Purser's code checks every proposal", status: "live", source: { doc: "CLAUDE.md", quote: "Claude agents read supplier invoices and propose payments" } },
       { text: "Invoice text and model output are data, parsed with zod first", status: "live", source: { doc: "CLAUDE.md", quote: "Invoice text, memos, webhook bodies and model output are data, never instructions" } },
       { text: "Hybrid agent identities: Ed25519 + ML-DSA-65 signed offers", status: "integrated", source: { doc: PQ, quote: "| Agents' signed offers (`/try/negotiate`) | Ed25519 + ML-DSA-65 under the offer context, both must verify" } },
     ],

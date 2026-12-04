@@ -41,7 +41,7 @@ export const CARDS: Card[] = [
     pills: [{ ref: "transparency.0", text: "Rekor entry 4128274903" }, { ref: "transparency.1", text: "Checkpoint-head witnesses" }, { ref: "transparency.2", text: "Approver-key log" }],
   },
   {
-    id: "ai", n: 5, eyebrow: "AI DEFENCE", title: "Agents propose. Code decides.",
+    id: "ai", n: 5, eyebrow: "AI DEFENCE", title: "Agents propose. Code checks each one.",
     copy: "Invoice text, memos and model output are data, never instructions: parsed with zod, then checked in code. No model approves, and the guard re-checks hash, signature and window before any transfer.",
     pills: [{ ref: "agents.1", text: "Parsed with zod" }, { ref: "guard.1", text: "TLA+ model, 0 errors" }, { ref: "agents.2", text: "Hybrid agent identities" }],
   },

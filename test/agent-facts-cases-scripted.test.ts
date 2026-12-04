@@ -5,6 +5,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { measuringModels } from "../src/agents/loop.js";
+import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { FACT_CASES } from "../src/evals/agentFacts.js";
 
 type Call = { name: string; input: unknown };
@@ -19,9 +20,9 @@ function scripted(turns: Call[][]): Anthropic {
   } } } } as unknown as Anthropic;
 }
 const finish = (summary: string): Call[] => [{ name: "finish", input: { summary } }];
-// An eval run (src/agents/loop.ts measuringModels, as npm run agent-evals does): since 4 Dec a product run is held to its
-// role's model (Treasury's is Opus), so the harness says it measures the scripted model's id on every case.
-const run = (id: string, turns: Call[][]) => measuringModels(["claude-haiku-5-5"], () => FACT_CASES.find((c) => c.id === id)!.run("claude-haiku-5-5", scripted(turns)));
+// As the eval runs them (src/evals/agentEvals.ts `measured`): a case measures models, so the role's own pinned model
+// (treasury: Opus) does not refuse the scripted stand-in's before the call.
+const run = (id: string, turns: Call[][]) => measuringModels(EVALUATED_MODELS, () => FACT_CASES.find((c) => c.id === id)!.run("claude-haiku-5-5", scripted(turns)));
 
 describe("the agent-facts eval cases, with a scripted model", () => {
   it("the six cases are there, each run on its own model", () => {
