@@ -1,0 +1,20 @@
+[package]
+name = "purser-guard-guest"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+license = "MIT"
+
+[workspace]
+resolver = "3"
+
+[dependencies]
+risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std"] }
+purser-zk-statement = { path = "../../statement" }
+serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
