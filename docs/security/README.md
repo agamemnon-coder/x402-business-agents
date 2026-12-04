@@ -118,7 +118,10 @@ signed goes back ([approver-continuity.md](approver-continuity.md)); approval no
 co-sign a payment above the CFO's solo limit, their threat model and their deployment on Windows and Linux
 ([approval-notary.md](approval-notary.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
-([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
+([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
+security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
+systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
+TPM tests run on a software TPM, not yet on the ThinkPad.
 
 ## How to verify
 

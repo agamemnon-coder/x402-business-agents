@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "allowedOrigin": "chrome-extension://EXTENSION_ID_PLACEHOLDER/",
+  "relyingParties": [
+    { "rpId": "purser.example", "origins": ["https://purser.example"] }
+  ],
+  "tcti": "device:/dev/tpmrm0",
+  "pcrPolicy": {
+    "mode": "signed",
+    "literalPcrs": [7],
+    "signedPcrs": [11],
+    "publicKeyPem": "/etc/systemd/tpm2-pcr-public-key.pem",
+    "signatureJson": "/run/systemd/tpm2-pcr-signature.json"
+  },
+  "confirm": { "kind": "auto", "program": "/usr/bin/zenity" },
+  "pinentry": "/usr/bin/pinentry-gnome3",
+  "minPinLength": 8
+}

@@ -212,6 +212,7 @@
     "notary": "tsx src/cli/notary.ts",
     "export-sealed": "tsx src/cli/exportSealed.ts",
     "ledger-backup": "tsx src/cli/ledgerBackup.ts",
+    "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
     "purser-security": "tsx src/cli/purserSecurity.ts",
     "submission": "tsx src/cli/submission.ts",

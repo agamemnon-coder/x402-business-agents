@@ -1,0 +1,26 @@
+# /etc/wireguard/wg-purser.conf on the ThinkPad (mode 0600, root). The node dials out to the owner's VPS; nothing on the
+# home router is opened (the VPS's endpoint is public, the node's is not). PersistentKeepalive keeps the NAT mapping.
+#
+# Post-quantum: WireGuard's own handshake is X25519 (classical). Two layers make the link quantum-safe:
+#   1. Inside the tunnel every request is mutual TLS 1.3 with X25519MLKEM768 (caddy/Caddyfile): this is the protection
+#      that counts for the Windows VPS, because Rosenpass documents Linux only (rosenpass.eu/docs/rosenpass-tool, opened
+#      4 Dec 2026).
+#   2. Between two Linux peers, Rosenpass (post-quantum key exchange) refreshes WireGuard's PresharedKey about every two
+#      minutes (wireguard/rosenpass.md); with a Windows peer the PresharedKey line below stays a static random key made
+#      once offline (wg genpsk) and moved by hand, which at least keeps a recorded handshake from being decrypted later
+#      by breaking X25519 alone.
+#
+# The private key is never typed here: PostUp reads it from a TPM-encrypted systemd credential (provision/wg-key.sh).
+
+[Interface]
+Address = 10.77.0.2/32
+ListenPort = 51820
+PostUp = wg set %i private-key <(systemd-creds decrypt --name=wg-purser.key /etc/credstore.encrypted/purser-wg.key.cred -)
+
+[Peer]
+# The VPS (notary N1, witness): its public key, its public endpoint.
+PublicKey = VPS_PUBLIC_KEY_BASE64
+PresharedKey = REPLACE_WITH_wg_genpsk_OUTPUT_OR_ROSENPASS_MANAGED
+Endpoint = vps.example.invalid:51820
+AllowedIPs = 10.77.0.1/32
+PersistentKeepalive = 25

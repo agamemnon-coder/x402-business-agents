@@ -1,0 +1,46 @@
+#!/usr/sbin/nft -f
+# The Linux node's firewall: default deny, in and out (docs/security/linux-node.md, "Network").
+#   in   loopback; established replies; WireGuard from the VPS's public address to UDP 51820 on the uplink; on wg-purser
+#        only, Caddy's mutual-TLS port 8443 and (for the owner's admin laptop) SSH 22. Nothing else, ever: no open port
+#        on the home network.
+#   out  loopback; DNS and NTP; HTTPS for updates (dnf, fwupd/LVFS) and the WireGuard handshake to the VPS; replies.
+# Fill VPS_IP before loading (provision/README in node-linux/README.md). Loaded by nftables.service from
+# /etc/sysconfig/nftables.conf (Fedora): include "/etc/nftables/purser-node.nft".
+
+flush ruleset
+
+define VPS_IP = 192.0.2.10
+define WG_PORT = 51820
+define WG_IF = "wg-purser"
+
+table inet purser {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		ip saddr $VPS_IP udp dport $WG_PORT accept
+		iifname $WG_IF tcp dport 8443 accept
+		iifname $WG_IF tcp dport 22 accept
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+		limit rate 5/minute log prefix "purser-drop-in " level info
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		udp dport { 53, 123 } accept
+		tcp dport 53 accept
+		tcp dport 443 accept
+		ip daddr $VPS_IP udp dport $WG_PORT accept
+		oifname $WG_IF accept
+		icmpv6 type { nd-neighbor-solicit, nd-router-solicit, nd-neighbor-advert } accept
+		limit rate 5/minute log prefix "purser-drop-out " level info
+	}
+}

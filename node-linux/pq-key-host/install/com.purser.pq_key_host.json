@@ -1,0 +1,7 @@
+{
+  "name": "com.purser.pq_key_host",
+  "description": "Purser PQ key host: ML-DSA-65 passkey sealed by the TPM 2.0 (test money only)",
+  "path": "/usr/local/lib/purser/purser-pq-key-host",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://EXTENSION_ID_PLACEHOLDER/"]
+}
