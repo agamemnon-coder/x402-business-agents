@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Let notary N2's user reach its hub (the one address and port in /etc/purser/notary-link.conf) and nothing else: the
+# firewall's @notary_link set (appliance/mkosi.extra/usr/lib/purser/nftables.conf), empty until this runs.
+
+[Unit]
+Description=Purser notary N2's link: the hub's address into the firewall
+Requires=nftables.service
+After=nftables.service
+Before=network-pre.target purser-notary-n2.service
+Wants=network-pre.target
+ConditionPathExists=/etc/purser/notary-link.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/notary-n2 --firewall
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

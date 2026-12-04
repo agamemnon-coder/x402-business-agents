@@ -13,6 +13,7 @@ enable purser-firstboot.service
 enable purser-network.service
 enable purser-tunnel.service
 enable purser-notary-n2.service
+enable purser-notary-link-firewall.service
 enable purser-witness.service
 enable purser-security-checks.timer
 enable greetd.service
