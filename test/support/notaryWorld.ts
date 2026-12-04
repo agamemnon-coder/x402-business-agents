@@ -80,10 +80,10 @@ export async function enrolPasskey(db: DB, label: string, now: Date, o: { replac
 
 let counter = 0;
 /** `auth` signs the exact terms of `proposalId` and Purser records the approval, as the phone's Face ID does. */
-export async function approveWith(db: DB, auth: FakeAuthenticator, proposalId: string): Promise<void> {
+export async function approveWith(db: DB, auth: FakeAuthenticator, proposalId: string, at = new Date()): Promise<void> {
   const hash = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
   const assertion = auth.sign({ challenge: challengeFor(hash), origin: ORIGIN, rpId: RP, counter: ++counter + 1 });
-  const r = await processAssertion(db, { ticket: `approve-${proposalId}-${counter}`, kind: "assertion", proposal_id: proposalId, body: JSON.stringify({ proposal_id: proposalId, terms_sha256: hash, credential: assertion }), received_at: new Date().toISOString() }, new Date());
+  const r = await processAssertion(db, { ticket: `approve-${proposalId}-${counter}`, kind: "assertion", proposal_id: proposalId, body: JSON.stringify({ proposal_id: proposalId, terms_sha256: hash, credential: assertion }), received_at: at.toISOString() }, at);
   if (r.status !== "approved") throw new Error(`${proposalId} was not approved: ${JSON.stringify(r)}`);
 }
 
@@ -95,22 +95,25 @@ export const termsOf = (db: DB, id: string) => JSON.parse((db.prepare("SELECT te
  * 240.00 invoice is in tier B; pass ["50.00", "200.00"] for tier C). `adopt: false` leaves the company without a notary
  * policy (the default for a company: off).
  */
-export async function notaryWorld(o: { tiers?: [string, string]; policy?: Partial<NotaryPolicy>; quorum?: (q: Quorum) => Quorum; approve?: boolean; adopt?: boolean } = {}) {
+export async function notaryWorld(o: { tiers?: [string, string]; policy?: Partial<NotaryPolicy>; quorum?: (q: Quorum) => Quorum; approve?: boolean; adopt?: boolean; at?: Date } = {}) {
   const db = openDb(":memory:");
   const rail = new FakeAirwallex();
   await seedTreasury(db, rail, rail);
-  const now = new Date();
+  // `at`: when the CFO's passkey and the notary policy were set up (the notaries' clocks too); then real time again.
+  const clock = { at: o.at ?? null as Date | null };
+  const now = o.at ?? new Date();
   const cfo = await enrolPasskey(db, "cfo", now);
   const document = fixtureText();
   const out = await withOrigin(LICENCE_COMMAND, () => proposeInvoicePayment(db, rail, parseInvoiceFallback(document), document));
   if (out.kind !== "proposed") throw new Error(`not proposed: ${out.reason}`);
   const proposalId = out.proposal.proposal_id;
   const terms = termsOf(db, proposalId);
-  const notaries = { N1: inProcessNotary(), N2: inProcessNotary(), N3: inProcessNotary() };
+  const tick = () => clock.at ?? new Date();
+  const notaries = { N1: inProcessNotary({ now: tick }), N2: inProcessNotary({ now: tick }), N3: inProcessNotary({ now: tick }) };
   const [solo, higher] = o.tiers ?? ["100.00", "1000.00"];
   const base = defaultQuorum({ N1: pinOf(notaries.N1.keys), N2: pinOf(notaries.N2.keys), N3: pinOf(notaries.N3.keys) }, solo, higher);
   const enrol = proposeNotaryEnrolment(db, { company: COMPANY, version: "1", policy: { currency: "EUR", max_amount: "100000.00", min_people: "1", payees: [terms.beneficiary_id], max_window_hours: "24", ...o.policy }, quorum: o.quorum ? o.quorum(base) : base }, now);
-  await approveWith(db, cfo, enrol.proposal_id);
+  await approveWith(db, cfo, enrol.proposal_id, o.at ?? new Date());
   const bundle = notaryEnrolmentBundle(db, enrol.proposal_id);
   // The owner, on each notary's console (N3 during the genesis ceremony, before it goes back offline).
   const receipts: PolicyReceipt[] = [];
@@ -122,8 +125,8 @@ export async function notaryWorld(o: { tiers?: [string, string]; policy?: Partia
   if (o.adopt !== false) {
     // The genesis pin, outside the ledger (the runner's PURSER_NOTARY_GENESIS; here set for this ledger alone).
     useNotaryGenesis(db, [bundle.terms_sha256]);
-    adoptNotaryPolicy(db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli");
+    adoptNotaryPolicy(db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli", o.at ?? new Date());
   }
-  if (o.approve !== false) await approveWith(db, cfo, proposalId);
-  return { db, rail, cfo, proposalId, terms, notaries, enrolProposalId: enrol.proposal_id, bundle, receipts };
+  if (o.approve !== false && !o.at) await approveWith(db, cfo, proposalId);
+  return { db, rail, cfo, proposalId, terms, notaries, enrolProposalId: enrol.proposal_id, bundle, receipts, clock, base: o.quorum ? o.quorum(base) : base };
 }
