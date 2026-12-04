@@ -295,6 +295,58 @@ exist, an approval over a high amount can ask for both. Composite (hybrid) COSE 
   from a client that only offers classical groups.
 - **Test money only**: the on-chain mandates (secp256k1) are on a testnet; every EVM chain shares that exposure.
 
+## Transition plan
+
+*4 December 2026. The rows marked "in progress (Dec 2026)" are being built now and are updated here as each change is
+merged; none of them is claimed before it is.*
+
+**Why now.** On 2 December 2026 Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI and Oracle
+published a [joint statement](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography): "We strongly
+support the guidance issued by the U.S. government urging organizations to move to the algorithms in the National
+Institute of Standards and Technology (NIST) Post-Quantum Cryptography (PQC) standards and to accelerate the migration
+as soon as possible." Those standards are FIPS 203 (ML-KEM, key establishment), FIPS 204 (ML-DSA, signatures) and FIPS
+205 (SLH-DSA, hash-based signatures), final since August 2024. The government statement it supports, from the Office
+of the National Cyber Director, the NSA and CISA on the same day
+([CISA](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities)),
+says that frontier AI models ("SI" in its words) have solved hard mathematical problems with implications for
+cryptography, that its "current assessment ... is that recent SI advances do not present an immediate and widespread
+threat to that cryptography", and that industry and government should upgrade expeditiously; it cites Executive Order
+14412 (June 2026), which accelerates the move to post-quantum cryptography.
+
+**The dates.** [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), *Transition to Post-Quantum Cryptography
+Standards* (final, 27 October 2026; the initial public draft was November 2024), lists ECDSA, EdDSA and RSA signatures
+and finite-field and elliptic-curve Diffie-Hellman and RSA key establishment as **deprecated after 2030 and disallowed
+after 2035** under NIST standards (its Tables 2 and 4). Under EO 14412 and OMB M-26-15, federal high-value assets and
+high-impact systems must use post-quantum key establishment by 31 December 2030 and post-quantum signatures by 31
+December 2031. Purser is not a federal system; we take those dates as the outer bounds, and aim to have nothing of our
+own that signs or agrees keys to last remain classical-only by 2030. What waits on a platform or a partner is listed
+with who has to move.
+
+**Every cryptographic use, from the [CBOM](cbom.cdx.json)**, with what it is now, where it goes and who moves it. Owner
+"Purser" is this repository (its maintainer); hybrid means the classical and the post-quantum algorithm together, both
+required.
+
+| Use | Now | Post-quantum target | Status | Owner |
+|---|---|---|---|---|
+| Audit checkpoints, audit packs, compliance-evidence manifests | Ed25519 + ML-DSA-65, both must verify | ML-DSA-65 (FIPS 204), hybrid | **Done** (30 Nov 2026; records before are Ed25519 only, labelled) | Purser |
+| A money row's intent | Ed25519 | Hybrid Ed25519 + ML-DSA-65 | **In progress (Dec 2026)** | Purser |
+| The /try proof bundle (`purser.proof-bundle/v1`) | No signature of ours (the CFO's ES256 passkey inside, the engine's record checked by its hashes) | A hybrid Ed25519 + ML-DSA-65 signature over the bundle | **In progress (Dec 2026)** | Purser |
+| Passkey approvals (WebAuthn: payments, four eyes, enrolment) | ES256 (ECDSA P-256) | ML-DSA passkeys (COSE -48/-49/-50, RFC 9964) | Verifying ML-DSA passkeys: **in progress (Dec 2026)**. Authenticators that make them: **waiting on platform** | Purser (verifier); Apple, Google, Microsoft, security-key makers (authenticators) |
+| TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA | Hybrid key exchange; post-quantum certificates | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** | Cloudflare (edge), certificate authorities; Purser measures it |
+| TLS out of the runner and the Workers (Airwallex, Alta, Anthropic) | What both ends offer; not measured | X25519MLKEM768 offered by our side | Our side: **in progress (Dec 2026)**. Each partner's server: **waiting on partner** | Purser (client); Airwallex, Alta, Anthropic (servers) |
+| Release files (`SHA256SUMS`) | SSH tag signature; Sigstore attestations and SLSA provenance (ECDSA P-256) | SLH-DSA-SHA2-192s (FIPS 205) beside them | Ready in the workflow (4 Dec 2026); no release signed yet: **waiting on the maintainer's key**. Tag and Sigstore signatures: **waiting on platform** | Purser (maintainer's key); OpenSSH, Sigstore, GitHub |
+| Agents' signed offers, agent identity keys | Ed25519 | Hybrid Ed25519 + ML-DSA-65 | Not started | Purser |
+| Visa TAP message signatures | Ed25519, as Visa's format fixes it | What Visa's format adopts | **Waiting on partner** | Visa |
+| Sealed data at rest, webhook HMACs, key derivation | AES-256-GCM, HMAC-SHA-256, HKDF-SHA-256 | Kept: 256-bit symmetric keys | **Done**: nothing to migrate | Purser |
+| Hash chain, terms hash, file hashes | SHA-256, SHA-384, SHA-512, Keccak-256 | Kept | **Done**: nothing to migrate | Purser |
+| Web Push to the CFO's phone | ECDH P-256 + AES-128-GCM (RFC 8291), VAPID ES256 | A post-quantum Web Push standard | **Waiting on platform** (IETF, browsers' push services) | Browser vendors |
+| Sign-in, partners' tokens and certificates | RSA and ECDSA P-256 (Google and OIDC ID tokens, eIDAS and time-stamp certificates, Apple Wallet passes); RSA-OAEP (the ICC exchange) | The issuers' post-quantum algorithms | **Waiting on partner** | Google and OIDC providers, trust service providers, Apple, ICC |
+| On-chain mandates and x402 payments (testnet) | ECDSA secp256k1 | Post-quantum accounts on the chain | **Waiting on platform** | The chain (every EVM chain shares this) |
+
+SHA-1 (only where an outside format names it) and the platform's random number generator are not quantum questions;
+the CBOM lists them. None of this makes Purser "quantum-proof": each row says what it holds against, and the hybrid
+rows depend on the younger algorithm and its library as well as on the classical one.
+
 ## Verify it yourself
 
 ```
