@@ -14,6 +14,7 @@ import { ML_DSA_COSE } from "../src/passkey/mlDsa.js";
 import { CHALLENGE_SCHEME } from "../src/lib/challengeDomain.js";
 import { PQ_GROUP } from "../scripts/pq-tls-check.js";
 import { SUITES as PQENC_SUITES } from "../src/crypto/pqenc/suites.js";
+import { FHE_SCHEME } from "../src/fhe/params.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +40,10 @@ describe("what the switch can name is what the code implements", () => {
     expect([...KNOWN_SCHEMES["pq-encryption-suite"]].sort()).toEqual(Object.keys(PQENC_SUITES).sort());
     expect(CRYPTO_ALLOW_LIST["pq-encryption-suite"]).toEqual(PQ_ENCRYPTION_ALLOWED_SUITES);
     expect(KNOWN_SCHEMES["sealed-format"]).toEqual(["v3", "v2", "v1"]);
+    // The FHE prototype (src/fhe/params.ts): one parameter set, listed so the switch can take it out; off by default all
+    // the same (PURSER_FHE_PROTOTYPE, src/fhe/gate.ts).
+    expect(KNOWN_SCHEMES["fhe-scheme"]).toEqual([FHE_SCHEME]);
+    expect(CRYPTO_ALLOW_LIST["fhe-scheme"]).toEqual([FHE_SCHEME]);
     expect(unknownSchemes(CRYPTO_ALLOW_LIST)).toBeNull();
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     // Every probe exercises a scheme the switch knows, and every scheme it knows has a probe.

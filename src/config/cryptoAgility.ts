@@ -21,6 +21,9 @@
 //   tls-group          the key exchange the PQ TLS check counts as post-quantum (scripts/pq-tls-check.ts)
 //   pq-encryption-suite  what a sealed export, archive or ledger backup is sealed or opened under (src/crypto/pqenc/
 //                      suites.ts resolveSuite, before any key is touched)
+//   fhe-scheme         the FHE prototype's scheme and parameter set (src/fhe/gate.ts, asked first by every client and
+//                      evaluator entry; docs/security/fhe.md). Listed, so the switch can take it out, but OFF by default
+//                      all the same: it also needs FHE_PROTOTYPE_ENV=1, and it never approves or pays
 //
 // The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
 // test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
@@ -37,7 +40,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "fhe-scheme";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -48,6 +51,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
+  "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
 };
 
 /**
@@ -68,6 +72,9 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "tls-group": ["X25519MLKEM768"],
   // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1: known, disabled (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
+  // The FHE prototype (src/fhe/, docs/security/fhe.md): listed so that removing it here, or PURSER_CRYPTO_DISABLE=
+  // fhe-scheme:<id>, refuses it everywhere; still off unless FHE_PROTOTYPE_ENV=1 (below).
+  "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */
@@ -88,6 +95,12 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["
  * force (with its overrides) is cryptoAllowList("pq-encryption-suite"), which src/crypto/pqenc/suites.ts asks.
  */
 export const PQ_ENCRYPTION_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["pq-encryption-suite"];
+
+/**
+ * The FHE prototype's own opt-in (docs/security/fhe.md): off unless this is exactly "1". The switch above can still
+ * refuse it when it is on; this can never turn on a scheme the switch refuses. Prototype only: never on the money path.
+ */
+export const FHE_PROTOTYPE_ENV = "PURSER_FHE_PROTOTYPE";
 
 export const SCHEME_KINDS = Object.keys(KNOWN_SCHEMES) as SchemeKind[];
 export const CRYPTO_DISABLE_ENV = "PURSER_CRYPTO_DISABLE";

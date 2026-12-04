@@ -11,7 +11,9 @@ import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, 
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
 import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
-import type { SchemeKind } from "../../src/config/cryptoAgility.js";
+import { FHE_PROTOTYPE_ENV, type SchemeKind } from "../../src/config/cryptoAgility.js";
+import { fheRefusal } from "../../src/fhe/gate.js";
+import { FHE_SCHEME } from "../../src/fhe/params.js";
 import type { PasskeyRow } from "../../src/passkey/ledger.js";
 import { loadPasskeyMlDsa } from "../../src/passkey/mlDsa.js";
 import { challengeFor, rawChallengeFor, verifyStoredSignature, type ChallengeRule } from "../../src/passkey/storedSignature.js";
@@ -233,6 +235,9 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  // The FHE prototype's gate (src/fhe/gate.ts), which every client and evaluator entry asks first; opted in here, so the
+  // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
+  { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */
