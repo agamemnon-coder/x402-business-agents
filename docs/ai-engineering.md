@@ -41,9 +41,12 @@ Three workflows, each with Anthropic's own action, `anthropics/claude-code-actio
 least each job needs, Harden-Runner as the first step, and credentials never kept by the checkout. Without the key
 each one says so in a notice and passes. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
 needs, read in its source at the pinned commit (Bun's release on GitHub, npm, Claude Code's installer and download,
-the Anthropic API, GitHub). No old or small model does security review or red-team work: a test,
-[test/model-ids.test.ts](../test/model-ids.test.ts), fails on any Claude model id in the workflows or the code that is
-not current.
+the Anthropic API, GitHub). Each sets `--permission-mode default` with an explicit list of tools: the action's own
+default is auto mode, where a safety review may pass a call that no rule allows; in default mode a call outside the
+list is refused, as a workflow has no one to approve it
+([test/claude-permission-mode.test.ts](../test/claude-permission-mode.test.ts) holds every step to it). No old or small
+model does security review or red-team work: a test, [test/model-ids.test.ts](../test/model-ids.test.ts), fails on any
+Claude model id in the workflows or the code that is not current.
 
 ### Security review on every pull request
 
@@ -54,9 +57,10 @@ not current.
 [false-positive rules](../.github/claude-security/false-positives.txt) itself, and says what it judges vulnerable in
 one comment on the pull request, replaced on each push.
 
-- **Read-only:** Claude's job reads contents and nothing else, and Claude has `Read`, `Grep`, `Glob`, `git diff` and
-  `git log` only. A second job, with no model key and no checkout, alone may write to the pull request: it posts the
-  comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote from Claude's structured output.
+- **Read-only:** Claude's job reads contents and nothing else, and Claude has `Read`, `Grep` and `Glob` only, no command
+  (`--permission-mode default`): the change is written out as files before Claude runs. A second job, with no model key and no checkout, alone may write to
+  the pull request: it posts the comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote
+  from Claude's structured output.
 - **Why this action (4 December 2026):** until then the review used `anthropics/claude-code-security-review`, whose
   API check pinged a retired model, the Claude 3.5 Haiku snapshot of October 2024, written into its code, with this
   repository's key whatever model it was told to use; when that ping failed, it turned its false-positive filter off
@@ -78,17 +82,22 @@ writes `@claude` in a new issue, an issue or pull request comment, or a review c
   its own (`claude/...`), or on the pull request's own branch when asked there, and never on `main`: it pushes, then
   offers the pull request with one link, and the person who asked opens it. That pull request goes through CI and the
   AI security review like any other, and a maintainer reviews and merges it.
-- **A trusted trigger can still carry untrusted text.** Of the thread, Claude reads earlier comments only from the
-  maintainer and its own App (`include_comments_by_actor`), but the issue's or pull request's own title and body are
-  read whoever wrote them: a maintainer who writes `@claude` under a stranger's issue hands Claude that stranger's
-  text. Read it before you ask.
+- **The thread's author must be trusted too.** The issue's or pull request's own title and body are read whoever
+  wrote them, so a comment starts a run only under an issue or pull request whose author is also `OWNER`, `MEMBER` or
+  `COLLABORATOR`: `@claude` under a stranger's issue does nothing, even from a maintainer. Of the thread, Claude reads
+  earlier comments only from the maintainer and its own App (`include_comments_by_actor`).
 - **What it knows:** [CLAUDE.md](../CLAUDE.md) at the root: what Purser is, the money-path rules it must never weaken,
   test money only, and the checks to run.
-- **What it may run without asking:** two fixed commands that run no code from the checkout, `npm ci --ignore-scripts`
-  (no lifecycle scripts) and `npx tsc --noEmit -p .`. Not `npm run lint` or the tests: `package.json`,
-  `eslint.config.js` and the test files are files Claude can edit, so running them would run whatever it wrote, in the
-  job that holds the key and the App's token. The lint and the tests run in CI on the pull request, which holds no
-  secret.
+- **What it may do without asking, and nothing else:** `--permission-mode default`, so a call outside this list is
+  refused. It reads (`Read`, `Glob`, `Grep`) and edits files in the checkout (`Edit(*)`, `MultiEdit(*)`, `Write(*)`:
+  the checkout only, never `.git` or `.claude`, and never `node_modules`, `package-lock.json` or `.npmrc`, so the
+  compiler `npx tsc` runs is the one the lockfile names). It runs no git command (`git diff` and `git log` take `--output=<file>`, which writes any file;
+  the action brings its own git tools) and two fixed commands that run no code from the checkout, `npm ci --ignore-scripts` (no lifecycle scripts) and
+  `npx tsc --noEmit -p .`. Not `npm run lint` or the tests: `package.json`, `eslint.config.js` and the test files are
+  files Claude can edit, so running them would run whatever it wrote, in the job that holds the key and the App's
+  token. The lint and the tests run in CI on the pull request, which holds no secret. No web: `WebFetch` and
+  `WebSearch` are denied. The action adds its own tools: the comment it keeps up to date, the pull request's CI
+  results, and its git add, commit, push and rm wrappers, whose push refuses any branch but the run's own.
 - **Its tokens:** the job's own token only reads (the checkout, and the pull request's CI results). Pushes and comments
   use a short-lived token of the Claude GitHub App, which the action gets in exchange for the run's OIDC token
   (`id-token: write`) and revokes when the run ends. The App has no permission to change workflows. During a run the
@@ -104,8 +113,9 @@ stands.
 - **What it reads:** the money path, tenant isolation in Purser Cloud, the approvals and passkeys, and the webhook
   handling, against the same [scan instructions](../.github/claude-security/scan-instructions.txt) and
   [false-positive rules](../.github/claude-security/false-positives.txt).
-- **Read-only:** its job's token reads contents and nothing else, and Claude has only `Read`, `Grep` and `Glob`: no
-  shell, no edits, no web. It needs no GitHub App.
+- **Read-only:** its job's token reads contents and nothing else, and Claude has only `Read`, `Grep` and `Glob`
+  (`--permission-mode default`, so a call outside that list is refused): no shell, no edits, no web. It needs no
+  GitHub App.
 - **Findings never public:** each finding names its file and line, what triggers it, what money or data it would
   reach, and a proposed fix. [`scripts/ai-audit-sarif.ts`](../scripts/ai-audit-sarif.ts) reads them from the action's
   execution file (never from an env value, which a run's log prints), marks any finding whose file or line is not in

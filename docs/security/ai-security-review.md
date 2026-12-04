@@ -15,7 +15,7 @@ reaches. Both run on every change.
   - The model is `claude-opus-5-5`, and no other.
 - **When:** on every pull request from this repository's own branches (opened, pushed to, reopened), except
   Dependabot's; never on a fork's.
-- **What it looks at:** the diff (`git diff HEAD^1 HEAD` on GitHub's merge of the pull request), read with the
+- **What it looks at:** the diff (`git diff HEAD^1 HEAD` on GitHub's merge of the pull request, written to `.pr-change/` before Claude runs), read with the
   surrounding code. It leaves out `docs/assets`, `docs/evidence`, `docs/runs`, `node_modules` and `fuzz/corpus`:
   generated pictures, records and corpora.
 - **What it is told to look for first:** [`.github/claude-security/scan-instructions.txt`](../../.github/claude-security/scan-instructions.txt).
@@ -57,7 +57,7 @@ Two jobs, so the job that holds the model key cannot write anywhere:
 
 | Job | Token | Key | Can |
 |---|---|---|---|
-| `review` | `contents: read` | `KIT11_ANTHROPIC_API_KEY` | read the checkout; Claude has `Read`, `Grep`, `Glob`, `git diff` and `git log`, nothing else (`--permission-mode default`, so a call outside that list is refused): no other command, no edits, no web. At most 30 turns and 30 minutes. |
+| `review` | `contents: read` | `KIT11_ANTHROPIC_API_KEY` | read the checkout; Claude has `Read`, `Grep` and `Glob`, nothing else: the change is written to `.pr-change/` before it runs, because a pre-approved `git diff` or `git log` would accept `--output=<file>` and could overwrite the comment script that runs after it in this job (`--permission-mode default`, so a call outside that list is refused): no other command, no edits, no web. At most 30 turns and 30 minutes. |
 | `comment` | `pull-requests: write` | none | post the comment, or update the one it posted before. No checkout, no model. |
 
 Both run Harden-Runner with `egress-policy: block`: the review job reaches only the action's own hosts (GitHub, npm for

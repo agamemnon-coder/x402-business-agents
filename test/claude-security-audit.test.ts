@@ -70,6 +70,8 @@ describe("the weekly AI security audit workflow", () => {
     expect(claude.with?.show_full_output).toBeUndefined();
     expect(args).toContain("--model claude-opus-5-5\n");
     expect(args).toContain("--allowedTools Read,Grep,Glob\n");
+    // A strict list: default mode refuses a call outside it, where the action's auto mode would leave it to a review.
+    expect([...args.matchAll(/--permission-mode (\S+)/g)].map((m) => m[1])).toEqual(["default"]);
     const denied = /--disallowedTools (\S+)/.exec(args)![1]!.split(",");
     for (const t of ["Bash", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]) expect(denied).toContain(t);
     expect(Number(/--max-turns (\d+)/.exec(args)![1])).toBeLessThanOrEqual(50);

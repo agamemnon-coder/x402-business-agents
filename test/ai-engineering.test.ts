@@ -78,6 +78,7 @@ describe("its facts are the workflows'", () => {
     expect((w.on.schedule as { cron: string }[])[0]!.cron).toBe(FACTS.audit.cron);
     expect(md).toContain("every Monday at\n05:23 UTC");
     expect(read(FACTS.audit.workflow)).toContain(`--allowedTools ${FACTS.audit.tools.join(",")}\n`);
+    expect(read(FACTS.audit.workflow)).toContain("--permission-mode default\n");
     expect(turns(FACTS.audit.workflow)).toBe(FACTS.audit.turns);
     expect(w.jobs.audit!["timeout-minutes"]).toBe(FACTS.audit.minutes);
     expect(md).toContain(`at most ${FACTS.audit.turns} turns and ${FACTS.audit.minutes} minutes`);

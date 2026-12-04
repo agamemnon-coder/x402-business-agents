@@ -35,6 +35,15 @@ describe("@claude in issues and pull requests", () => {
       const b = branches.find((x) => x.includes(`github.event_name == '${event}'`))!;
       expect({ event, phrase: b.includes("'@claude')"), trusted: b.includes(`${TRUSTED}${who})`) }).toEqual({ event, phrase: true, trusted: true });
     }
+    // A comment under a stranger's issue or pull request starts nothing: its title and body would reach the model.
+    const thread: Record<string, string> = {
+      issue_comment: "github.event.issue.author_association",
+      pull_request_review_comment: "github.event.pull_request.author_association",
+    };
+    for (const [event, who] of Object.entries(thread)) {
+      const b = branches.find((x) => x.includes(`github.event_name == '${event}'`))!;
+      expect({ event, threadTrusted: b.includes(`${TRUSTED}${who})`) }).toEqual({ event, threadTrusted: true });
+    }
     // A stranger, a first-timer or a past contributor is never let in, and no association is named but the three.
     for (const a of ["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR", "MANNEQUIN"]) expect(job.if).not.toContain(`"${a}"`);
     expect(action.with?.allowed_non_write_users).toBeUndefined();
@@ -71,19 +80,42 @@ describe("@claude in issues and pull requests", () => {
     expect(notice.run).toMatch(/^echo "::notice::KIT11_ANTHROPIC_API_KEY is not set/);
   });
 
-  it("is bounded: claude-opus-5-5, at most 40 turns, 30 minutes; only the repository's checks pre-approved", () => {
+  it("is bounded: claude-opus-5-5, at most 40 turns, 30 minutes", () => {
     const args = String(action.with?.claude_args);
     expect(args).toContain("--model claude-opus-5-5\n");
     expect(Number(/--max-turns (\d+)/.exec(args)![1])).toBeLessThanOrEqual(40);
     expect(job["timeout-minutes"]).toBeLessThanOrEqual(30);
     expect(wf.concurrency["cancel-in-progress"]).toBe(false);
+  });
+
+  it("allows a strict list (--permission-mode default, not the action's auto mode): reads, edits in the checkout, read-only git and two fixed commands", () => {
+    const args = String(action.with?.claude_args);
+    // The last --permission-mode wins and the action puts its own (auto) before these args: one here, and default.
+    expect([...args.matchAll(/--permission-mode (\S+)/g)].map((m) => m[1])).toEqual(["default"]);
+    expect(args).not.toMatch(/acceptEdits|bypassPermissions|dangerously|--permission-mode auto/);
+    expect(action.with?.settings).toBeUndefined(); // no settings input that could set another mode or rules
     const allowed = /--allowedTools "([^"]+)"/.exec(args)![1]!.split(",");
-    // Fixed commands only, none of which runs code from the checkout: no wildcard, no lifecycle scripts (npm ci
-    // --ignore-scripts), no package.json script or test file Claude could have edited itself (npm run lint, vitest);
-    // the tests and the lint run in CI on the pull request, which holds no secret.
-    expect(allowed).toEqual(["Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)"]);
-    for (const a of allowed) expect(a).not.toMatch(/[*:]\)$|:\*/);
-    expect(args).not.toMatch(/vitest|npm run|bypassPermissions|dangerously/);
+    expect(allowed).toEqual([
+      "Read", "Glob", "Grep",
+      // Edits pre-approved in the checkout only: Edit(*) is the working directory, a bare Edit the whole runner.
+      "Edit(*)", "MultiEdit(*)", "Write(*)",
+      // Fixed commands, none of which runs code from the checkout: no lifecycle scripts (npm ci --ignore-scripts), no
+      // package.json script or test file Claude could have edited itself (npm run lint, vitest); the tests and the
+      // lint run in CI on the pull request, which holds no secret.
+      "Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)",
+    ]);
+    for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Bash(*)", "WebFetch", "WebSearch"]) expect({ t, allowed: allowed.includes(t) }).toEqual({ t, allowed: false });
+    // A Bash rule is a fixed command, never a prefix, and never git: `git diff` and `git log` take --output=<file>,
+    // which writes any file (the AI security review on #553 found it), and the action brings its own git tools.
+    for (const a of allowed.filter((x) => x.startsWith("Bash("))) expect({ a, ok: !a.includes("*") && !/^Bash\(git\b/.test(a) }).toEqual({ a, ok: true });
+    expect(args).not.toMatch(/vitest|npm run/);
+    // No web, and no edit of what `npx tsc` runs or the npm settings it runs under.
+    const denied = /--disallowedTools "([^"]+)"/.exec(args)![1]!.split(",");
+    // Each file-editing tool is denied the same paths by name (an Edit rule covers them all in Claude Code; said twice).
+    expect(denied).toEqual(["WebFetch", "WebSearch", ...["Edit", "MultiEdit", "Write"].flatMap((t) => ["node_modules/**", "package-lock.json", ".npmrc"].map((p) => `${t}(${p})`))]);
+    // The header says the same, and says the action adds its own tools.
+    for (const w of ["--permission-mode default", "auto mode", "mcp__github_comment__update_claude_comment", "WebFetch and WebSearch are denied"]) expect({ w, in: text.replace(/\n# /g, " ").includes(w) }).toEqual({ w, in: true });
+    expect(text).not.toContain("nothing else is pre-approved");
   });
 
   it("blocks egress but for the hosts the action needs, read in its source at the pinned SHA", () => {
@@ -99,11 +131,11 @@ describe("@claude in issues and pull requests", () => {
     expect(text).not.toMatch(/allowed-endpoints: \|/);
   });
 
-  it("reads earlier comments in the thread only from the maintainer and Claude's own App; says the rest is still read", () => {
+  it("reads earlier comments in the thread only from the maintainer and Claude's own App; the thread's author must be trusted", () => {
     expect(action.with?.include_comments_by_actor).toBe("agamemnon-coder,claude[bot]");
     expect(read("GOVERNANCE.md")).toContain("**[@agamemnon-coder](https://github.com/agamemnon-coder)**");
-    expect(text).toContain("the issue's or pull request's own title and body are read whoever wrote them");
-    expect(read("docs/ai-engineering.md")).toContain("A trusted trigger can still carry untrusted text");
+    expect(text).toContain("are read whoever wrote them, so the thread's author must be trusted too");
+    expect(read("docs/ai-engineering.md")).toContain("The thread's author must be trusted too");
   });
 
   it("puts no event text inside a script: no run step reads the comment, the issue or the pull request", () => {
