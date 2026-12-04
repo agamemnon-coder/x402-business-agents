@@ -78,12 +78,14 @@ jobs:
       # /usr/share/dnf5/repos.d, besides /etc/yum.repos.d) are hidden for the build, so dnf never asks for the mirror list
       # (mirrors.fedoraproject.org), the Cisco openh264 repository or the updates archive, which the egress block refuses.
       # A release's packages sit under .../x86_64/os/, the updates' under .../x86_64/.
+      # Signatures are checked (gpgcheck=1) against Fedora 45's key where fedora-gpg-keys installs it, /usr/share/pki/rpm-gpg
+      # (the -x86_64 name there is a link to -primary; /etc/pki/rpm-gpg is empty), as Fedora's own repo files do.
       - name: Point dnf at Fedora's master mirror (known hosts for the egress block)
         run: |
           mkdir -p "$RUNNER_TEMP/repos" "$RUNNER_TEMP/no-repos"
           for r in fedora updates; do
             case $r in fedora) p=releases/45/Everything/x86_64/os ;; updates) p=updates/45/Everything/x86_64 ;; esac
-            printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-x86_64\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
+            printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
           done
       - name: Build the image (podman, the full profile)
         env:
