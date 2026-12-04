@@ -112,7 +112,9 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       const demo = isDemoTenant(caller.tenantId);
       if (demo) await ensureDemoCompany(c.env.sql, c.env.blobs, c.now);
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [caller.tenantId]))?.name ?? "the company";
-      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!, now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo }, await kit.text(c, 1_000_000), c.req.headers);
+      // The tools get the read-only handle (posture review, 4 Dec): a tool that tried to write would be refused; the one
+      // that proposes does so through the engine, never this database.
+      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo }, await kit.text(c, 1_000_000), c.req.headers);
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 
