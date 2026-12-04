@@ -372,7 +372,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     const bad = release(k, "2026.12.18.1");
     const sigText = readFileSync(join(bad, "SHA256SUMS.slh-dsa.sig"), "utf8");
     const b64 = /^signature: (.+)$/m.exec(sigText)![1]!;
-    const flipped = Buffer.from(b64, "base64"); flipped[100] ^= 1;
+    const flipped = Buffer.from(b64, "base64"); flipped[100] = flipped[100]! ^ 1;
     writeFileSync(join(bad, "SHA256SUMS.slh-dsa.sig"), sigText.replace(b64, flipped.toString("base64")));
     expect(verifyOn(dev, k.pem, bad).stderr).toMatch(/does not verify with this image's release key/);
     expect(verifyOn(dev, k.pem, release(other, "2026.12.18.1")).stderr).toMatch(/does not verify with this image's release key/);
