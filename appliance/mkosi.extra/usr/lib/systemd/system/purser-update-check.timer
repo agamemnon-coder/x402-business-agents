@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# On while Settings, Updates has the automatic check on (the default); the setting enables or disables this timer.
+[Unit]
+Description=Purser OS update check, daily
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

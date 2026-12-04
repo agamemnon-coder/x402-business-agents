@@ -60,6 +60,23 @@ if [ -f "$REPO_DIR/node-linux/install.sh" ]; then
     note "notary N2 and the witness bundled into $out"
 fi
 
+# --- The Purser OS shell (appliance/shell/; appliance/CONTRACT.md §9) ------------------------------------------------
+# Four programs (the shell, its settings daemon, the kiosk's egress proxy, the update check) and the UI's files,
+# bundled with the repository's pinned esbuild from the repository's own lock file. Always: it is part of this tree.
+[ -x "$REPO_DIR/node_modules/.bin/esbuild" ] || die "run npm ci in the repository first (the pinned esbuild bundles the shell)"
+out="$INPUTS_DIR/shell"
+rm -rf "$out" && mkdir -p "$out/ui"
+# CommonJS, not ESM: under node --jitless (the units' MemoryDenyWriteExecute=yes), Node 22's ESM facade of node:http
+# touches its lazy WebSocket export, which loads undici and needs WebAssembly, which --jitless turns off.
+for entry in shell settingsd egress update-check; do
+    "$REPO_DIR/node_modules/.bin/esbuild" "$REPO_DIR/appliance/shell/bin/purser-$entry.ts" \
+        --bundle --platform=node --target=node22 --format=cjs --legal-comments=inline \
+        --banner:js='// Purser OS: bundled by appliance/scripts/prepare-artifacts.sh. Test money only.' \
+        --outfile="$out/purser-$entry.cjs"
+done
+cp "$REPO_DIR/appliance/shell/ui/index.html" "$REPO_DIR/appliance/shell/ui/app.js" "$REPO_DIR/appliance/shell/ui/app.css" "$out/ui/"
+note "the Purser OS shell bundled into $out"
+
 # --- The research sandbox's tools -------------------------------------------------------------------------------------
 for p in "$@"; do
     [ "$p" = research-sandbox ] || continue

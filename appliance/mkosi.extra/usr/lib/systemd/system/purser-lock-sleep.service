@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Lock before every sleep (lid closed, suspend): the approver's session ends first, so the machine wakes to the login.
+[Unit]
+Description=Purser OS lock before sleep
+Before=sleep.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/loginctl terminate-user approver
+
+[Install]
+WantedBy=sleep.target

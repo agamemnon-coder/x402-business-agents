@@ -1,0 +1,342 @@
+// purser-settingsd: the one privileged part of the Purser OS shell. Root, socket-activated on /run/purser/settingsd.sock
+// (group purser-shell, 0660), no network (PrivateNetwork=yes), its writes confined to the configuration it owns
+// (ReadWritePaths in purser-settingsd.service). The web-facing shell (server.ts, user purser-shell, no network, no
+// writes) can only ask it, one strict JSON request per connection; this process decides everything again itself:
+//   - read:   what the screens show, read-only (purser-status, N2's state and log, the slots, the keys, the journal,
+//             the firewall and its live sets, the time, USB devices, Wi-Fi networks, the recovery slot);
+//   - change: one setting. Tightening is applied at once. Loosening needs the operator's settings PIN (scrypt, 5 tries
+//             then a lockout that doubles) AND a touch of the operator's enrolled FIDO2 key over this exact change
+//             (auth.ts). Every change, and every refusal, is logged to the journal (PURSER_SETTINGS_EVENT=), never the PIN;
+//   - action: allow one blocked USB device until it is unplugged (loosen), forget a Wi-Fi network (tighten), check for
+//             an update now (read-only), factory reset (PIN + key + the machine's name typed).
+// `purser-settingsd --apply` (purser-settings-apply.service, every boot) renders every file from the settings again, so
+// an edit by hand in /etc does not survive a reboot and a missing settings file means the strict defaults.
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+import { afterFailure, challengeFor, enrolKey, fidoTouch, hashPin, Lockout, MAX_TRIES, OperatorKey, readText, verifyPin, type Touch } from "./auth.js";
+import { POLICIES, RULES, SETS } from "./firewall.js";
+import { commands, defaults, DEFS, propose, render, Settings, type Direction } from "./settings.js";
+
+export const SOCKET = "/run/purser/settingsd.sock";
+export const FILES = {
+  settings: "/etc/purser/settings/settings.json",
+  pin: "/etc/purser/settings/operator-pin",
+  key: "/etc/purser/settings/operator-key.json",
+  lockout: "/var/lib/purser/settings/lockout.json",
+  keyHost: "/etc/purser/pq-key-host.json",
+} as const;
+
+const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest"] as const;
+const ActionRequest = z.discriminatedUnion("action", [
+  z.object({ op: z.literal("action"), action: z.literal("usb.allow_once"), device: z.number().int().min(1).max(1_000_000), pin: z.string().max(64).optional() }).strict(),
+  z.object({ op: z.literal("action"), action: z.literal("wifi.forget"), network: z.string().regex(/^[A-Za-z0-9=._ -]{1,96}\.(psk|open|8021x)$/) }).strict(),
+  z.object({ op: z.literal("action"), action: z.literal("update.check") }).strict(),
+  z.object({ op: z.literal("action"), action: z.literal("factory_reset"), pin: z.string().max(64).optional(), confirm: z.string().max(64) }).strict(),
+]);
+export const Request = z.union([
+  z.object({ op: z.literal("read"), what: z.enum(READS) }).strict(),
+  z.object({ op: z.literal("change"), key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional() }).strict(),
+  ActionRequest,
+]);
+export type Request = z.infer<typeof Request>;
+export type Reply = { ok: true; [k: string]: unknown } | { ok: false; code: string; message: string; [k: string]: unknown };
+
+export interface Run { status: number | null; stdout: string; stderr: string }
+export interface Env {
+  /** A prefix for every path (tests write under a temporary root; "" on the device). */
+  root: string;
+  run: (cmd: string[], input?: string) => Run;
+  touch: Touch;
+  now: () => number;
+  log: (event: Record<string, unknown>) => void;
+  hostname: () => string;
+}
+
+export const deviceEnv = (): Env => ({
+  root: "",
+  run: (cmd, input) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { input, encoding: "utf8", timeout: 20_000, maxBuffer: 4 << 20 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; },
+  touch: fidoTouch,
+  now: () => Date.now(),
+  log: (e) => process.stdout.write(`PURSER_SETTINGS_EVENT=${JSON.stringify(e)}\n`),
+  hostname: () => readText("/etc/hostname")?.trim() || "purser-security",
+});
+
+const fail = (code: string, message: string, extra: Record<string, unknown> = {}): Reply => ({ ok: false, code, message, ...extra });
+
+export function settingsd(env: Env) {
+  const p = (path: string) => join(env.root, path);
+  const write = (path: string, content: string | null, mode: number) => {
+    const f = p(path);
+    if (content === null) { rmSync(f, { force: true }); return; }
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(`${f}.part`, content, { mode });
+    chmodSync(`${f}.part`, mode);
+    renameSync(`${f}.part`, f);
+  };
+  const cloudHostFromKeyHost = (): string => {
+    try { return String((JSON.parse(readText(p(FILES.keyHost)) ?? "{}") as { relyingParties?: { rpId?: string }[] }).relyingParties?.[0]?.rpId ?? ""); } catch { return ""; }
+  };
+  const load = (): Settings => {
+    const text = readText(p(FILES.settings));
+    if (text !== null) {
+      const parsed = Settings.safeParse((() => { try { return JSON.parse(text) as unknown; } catch { return null; } })());
+      if (parsed.success) return parsed.data;
+      env.log({ event: "settings.unreadable", action: "strict defaults used" });
+    }
+    return defaults(cloudHostFromKeyHost());
+  };
+  const save = (s: Settings) => write(FILES.settings, `${JSON.stringify(s, null, 2)}\n`, 0o644);
+  const applyFiles = (s: Settings) => { for (const f of render(s)) write(f.path, f.content, f.mode); };
+  const lockout = (): Lockout => { const r = Lockout.safeParse((() => { try { return JSON.parse(readText(p(FILES.lockout)) ?? "") as unknown; } catch { return null; } })()); return r.success ? r.data : { failures: 0, lockouts: 0, locked_until: 0 }; };
+  const enrolled = () => existsSync(p(FILES.pin)) && OperatorKey.safeParse((() => { try { return JSON.parse(readText(p(FILES.key)) ?? "") as unknown; } catch { return null; } })()).success;
+
+  /** PIN, then the key's touch over `subject`. Both, or nothing. */
+  function authorize(subject: Record<string, unknown>, pin: string | undefined): Reply | null {
+    if (!enrolled()) return fail("not_enrolled", "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused.");
+    const l = lockout();
+    if (l.locked_until > env.now()) return fail("locked", "Too many wrong PINs: locked for now.", { until: new Date(l.locked_until).toISOString() });
+    if (!pin) return fail("pin_required", "This change loosens security: the operator's PIN and security key are needed.");
+    if (!verifyPin(readText(p(FILES.pin)) ?? "", pin)) {
+      const next = afterFailure(l, env.now());
+      write(FILES.lockout, JSON.stringify(next), 0o600);
+      env.log({ event: "settings.refused", reason: "pin_wrong", subject });
+      return next.locked_until > env.now()
+        ? fail("locked", "Too many wrong PINs: locked for now.", { until: new Date(next.locked_until).toISOString() })
+        : fail("pin_wrong", "Wrong PIN.", { tries_left: MAX_TRIES - next.failures });
+    }
+    write(FILES.lockout, JSON.stringify({ ...l, failures: 0 }), 0o600);
+    const key = OperatorKey.parse(JSON.parse(readText(p(FILES.key)) ?? ""));
+    const t = env.touch(challengeFor(subject), key);
+    if (!t.ok) { env.log({ event: "settings.refused", reason: "key_not_touched", detail: t.reason, subject }); return fail("key_not_touched", t.reason); }
+    return null;
+  }
+
+  function change(key: string, value: unknown, pin?: string): Reply {
+    const d = DEFS.find((x) => x.key === key);
+    if (!d) return fail("unknown_setting", `No setting ${key}.`);
+    let c;
+    try { c = propose(load(), key, value); } catch { return fail("bad_value", `Not a value for ${key}.`); }
+    if (c.direction === "same") return { ok: true, direction: "same" as Direction, applied: false };
+    if (c.direction === "loosen") {
+      const refused = authorize({ setting: key, from: c.from, to: c.to }, pin);
+      if (refused) return refused;
+    }
+    applyFiles(c.next);
+    save(c.next);
+    const ran = commands(key, c.next).map((cmd) => ({ cmd: cmd.join(" "), status: env.run(cmd).status }));
+    env.log({ event: "settings.changed", setting: key, from: c.from, to: c.to, direction: c.direction, authorized: c.direction === "loosen" ? "pin+key" : "tightening", effect: d.effect });
+    return { ok: true, direction: c.direction, applied: true, effect: d.effect, writes: d.writes, ran };
+  }
+
+  function action(r: Extract<Request, { op: "action" }>): Reply {
+    switch (r.action) {
+      case "usb.allow_once": {
+        const refused = authorize({ action: "usb.allow_once", device: r.device }, r.pin);
+        if (refused) return refused;
+        // Not permanent: usbguard allow-device without -p; the device is blocked again when it is unplugged.
+        const res = env.run(["usbguard", "allow-device", String(r.device)]);
+        env.log({ event: "settings.changed", action: "usb.allow_once", device: r.device, direction: "loosen", authorized: "pin+key", status: res.status });
+        return res.status === 0 ? { ok: true, direction: "loosen" } : fail("failed", "usbguard did not allow the device.");
+      }
+      case "wifi.forget": {
+        const file = join("/var/lib/iwd", r.network);
+        rmSync(p(file), { force: true });
+        env.log({ event: "settings.changed", action: "wifi.forget", network: r.network, direction: "tighten" });
+        return { ok: true, direction: "tighten" };
+      }
+      case "update.check": {
+        const res = env.run(["systemctl", "start", "--no-block", "purser-update-check.service"]);
+        return res.status === 0 ? { ok: true, started: true } : fail("failed", "The update check could not start.");
+      }
+      case "factory_reset": {
+        if (r.confirm !== env.hostname()) return fail("confirm_mismatch", "Type the machine's name exactly to confirm.");
+        const refused = authorize({ action: "factory_reset", confirm: r.confirm }, r.pin);
+        if (refused) return refused;
+        env.log({ event: "settings.factory_reset", direction: "loosen", authorized: "pin+key+typed" });
+        // systemd >= 258: factory-reset.target sets FactoryResetRequest; at the next boot systemd-repart in the initrd
+        // erases the partitions marked FactoryReset=yes (the encrypted state partition, repart.d/40-root.conf).
+        const a = env.run(["systemctl", "start", "factory-reset.target"]);
+        if (a.status !== 0) return fail("failed", "The factory reset could not be requested.");
+        env.run(["systemctl", "--no-block", "reboot"]);
+        return { ok: true, rebooting: true };
+      }
+    }
+  }
+
+  function read(what: (typeof READS)[number]): Reply {
+    const sh = (cmd: string[]) => env.run(cmd);
+    const json = (path: string) => { try { return JSON.parse(readText(p(path)) ?? "") as unknown; } catch { return null; } };
+    switch (what) {
+      case "status": {
+        const r = sh(["/usr/bin/purser-status", "--json"]);
+        let status: Record<string, string> = {};
+        try { status = z.record(z.string(), z.string()).parse(JSON.parse(r.stdout)); } catch { /* shown as unknown */ }
+        const sentinel = z.object({ score: z.number().min(0).max(100), at: z.string().max(40) }).strict().safeParse(json("/var/lib/purser/sentinel/score.json"));
+        const egress = z.object({ host: z.string(), last_ok: z.string(), last_refused: z.string(), refused: z.number() }).safeParse(json("/run/purser-egress/state.json"));
+        return { ok: true, status, sentinel: sentinel.success ? sentinel.data : null, egress: egress.success ? egress.data : null };
+      }
+      case "notary": {
+        const active = sh(["systemctl", "show", "-P", "ActiveState", "purser-notary-n2.service"]).stdout.trim() || "unknown";
+        const link = z.object({ state: z.string(), since: z.string(), hub: z.string(), hub_key_id: z.string(), served: z.number(), last_error: z.string().optional() }).safeParse(json("/run/purser-notary/link.json"));
+        const sealed = z.object({ key_id: z.string(), sealed_at: z.string(), binding: z.string() }).passthrough().safeParse(json("/var/lib/purser/notary-n2-sealed.json"));
+        const Line = z.object({ type: z.literal("notarized"), company: z.string().max(80), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), request_id: z.string().max(80), cosignature: z.object({ notarized_at: z.string().max(40), key_id: z.string().max(40) }).passthrough() }).passthrough();
+        const lines = (readText(p("/var/lib/purser/notary/notarized.jsonl")) ?? "").split("\n").filter(Boolean).slice(-8).reverse();
+        const recent = lines.map((l) => { try { const x = Line.parse(JSON.parse(l)); return { at: x.cosignature.notarized_at, company: x.company, request_id: x.request_id, terms_sha256: x.terms_sha256, key_id: x.cosignature.key_id }; } catch { return null; } }).filter(Boolean);
+        return { ok: true, service: active, link: link.success ? link.data : null, key: sealed.success ? { key_id: sealed.data.key_id, sealed_at: sealed.data.sealed_at, binding: sealed.data.binding } : null, recent };
+      }
+      case "updates": {
+        const osr = readText(p("/usr/lib/os-release")) ?? "";
+        const current = /^IMAGE_VERSION=(.*)$/m.exec(osr)?.[1]?.replace(/"/g, "") ?? "";
+        let ukis: { version: string; tries: string; installed: string }[] = [];
+        try {
+          ukis = readdirSync(p("/efi/EFI/Linux")).map((f) => /^purser-appliance_([0-9.]+?)(?:\+(\d+)(?:-(\d+))?)?\.efi$/.exec(f)).filter((m): m is RegExpExecArray => !!m)
+            .map((m) => ({ version: m[1]!, tries: m[2] === undefined ? "blessed" : `on trial: ${m[2]} left${m[3] ? `, ${m[3]} failed` : ""}`, installed: statSync(p(join("/efi/EFI/Linux", m[0]))).mtime.toISOString().replace(/\.\d+Z$/, "Z") }));
+        } catch { /* no ESP here */ }
+        const lv = /^([0-9.]+) (\S+)$/.exec((readText(p("/var/lib/purser/update/last-verified-boot")) ?? "").trim());
+        ukis.sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
+        const previous = ukis.find((u) => u.version !== current) ?? null;
+        const conf = readText(p("/etc/purser/update.conf")) ?? "";
+        const check = z.object({ checked_at: z.string(), source: z.string(), available: z.string(), verified: z.boolean(), detail: z.string() }).strict().safeParse(json("/var/lib/purser/update-check/check.json"));
+        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null };
+      }
+      case "keys": {
+        const hostVersion = sh(["/usr/libexec/purser/pq-key-host", "--version"]);
+        const kh = json(FILES.keyHost) as { relyingParties?: { rpId?: string }[]; secondFactor?: unknown } | null;
+        const present = presentTokens(env.root);
+        const s = load();
+        return { ok: true, keyHost: { runs: hostVersion.status === 0, version: hostVersion.stdout.trim().slice(0, 80), configured: !!kh, rp: kh?.relyingParties?.[0]?.rpId ?? "", secondFactor: !!kh?.secondFactor }, operatorKey: enrolled(), enrolled: s.usb.enrolled, present };
+      }
+      case "activity": {
+        const r = sh(["journalctl", "-o", "json", "--no-pager", "-n", "150", "-u", "purser-*", "-u", "usbguard.service", "-u", "nftables.service", "-u", "chronyd.service"]);
+        const entries = r.stdout.split("\n").filter(Boolean).map((l) => { try { const e = JSON.parse(l) as Record<string, unknown>; return { ts: Number(e.__REALTIME_TIMESTAMP ?? 0) / 1000, unit: String(e._SYSTEMD_UNIT ?? e.SYSLOG_IDENTIFIER ?? ""), priority: Number(e.PRIORITY ?? 6), message: String(typeof e.MESSAGE === "string" ? e.MESSAGE : "").slice(0, 240) }; } catch { return null; } }).filter(Boolean).reverse();
+        const sealed = (() => { try { return readdirSync(p("/var/log/journal")).some((d) => existsSync(p(join("/var/log/journal", d, "fss")))); } catch { return false; } })();
+        return { ok: true, entries, sealed };
+      }
+      case "firewall": {
+        const sets: Record<string, string[]> = {};
+        for (const name of SETS) {
+          const r = sh(["nft", "-j", "list", "set", "inet", "purser", name]);
+          try {
+            const j = JSON.parse(r.stdout) as { nftables?: { set?: { elem?: unknown[] } }[] };
+            const elem = j.nftables?.find((x) => x.set)?.set?.elem ?? [];
+            sets[name] = elem.map((e) => typeof e === "string" ? e : JSON.stringify(e)).slice(0, 32);
+          } catch { sets[name] = []; }
+        }
+        return { ok: true, policies: POLICIES, rules: RULES, sets };
+      }
+      case "time": {
+        const t = sh(["chronyc", "-n", "-c", "tracking"]).stdout.trim().split(",");
+        const auth = sh(["chronyc", "-n", "-c", "authdata"]).stdout.trim().split("\n").filter(Boolean).map((l) => l.split(","));
+        const src = sh(["chronyc", "-n", "-c", "sources"]).stdout.trim().split("\n").filter(Boolean).map((l) => l.split(","));
+        const leap = t[t.length - 1] ?? "";
+        return { ok: true, synced: t.length > 10 && leap !== "Not synchronised", reference: t[1] ?? "", stratum: t[2] ?? "", offset_s: t[4] ?? "", leap,
+          sources: src.map((x) => ({ state: x[1] ?? "", name: x[2] ?? "", reach: x[5] ?? "", nts: auth.some((a) => a[0] === x[2] && a[1] === "NTS") })), min_sources: load().time.min_sources };
+      }
+      case "usb": {
+        const r = sh(["usbguard", "list-devices"]);
+        const devices = r.stdout.split("\n").map((l) => /^(\d+): (allow|block|reject) id ([0-9a-f]{4}):([0-9a-f]{4}) serial "([^"]*)" name "([^"]*)".*?with-connect-type "([^"]*)"/.exec(l))
+          .filter((m): m is RegExpExecArray => !!m).map((m) => ({ id: Number(m[1]), target: m[2], vendor: m[3], product: m[4], serial: m[5]!.slice(0, 64), name: m[6]!.slice(0, 64), connect: m[7] }));
+        return { ok: true, devices, enrolled: load().usb.enrolled };
+      }
+      case "wifi": {
+        let networks: string[] = [];
+        try { networks = readdirSync(p("/var/lib/iwd")).filter((f) => /\.(psk|open|8021x)$/.test(f)); } catch { /* none */ }
+        const rf = sh(["rfkill", "-J", "-o", "TYPE,SOFT,HARD"]);
+        return { ok: true, networks, radio: load().radios.wifi, rfkill: rf.stdout.slice(0, 2000) };
+      }
+      case "recovery": {
+        const r = sh(["systemd-cryptenroll", "/dev/disk/by-partlabel/purser-appliance-root"]);
+        const slots = r.stdout.split("\n").map((l) => /^\s*(\d+)\s+([a-z0-9-]+)\s*$/.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => ({ slot: Number(m[1]), type: m[2] }));
+        return { ok: true, slots, recovery: slots.some((s) => s.type === "recovery") };
+      }
+      case "selftest": {
+        // purser-status --self-test --json: the same checks the CLI runs, read-only, one verdict and fix each.
+        const r = sh(["/usr/bin/purser-status", "--self-test", "--json"]);
+        const Check = z.object({ id: z.string().max(40), label: z.string().max(80), ok: z.boolean(), detail: z.string().max(400), fix: z.string().max(300) }).strict();
+        try { return { ok: true, at: new Date(env.now()).toISOString(), checks: z.array(Check).max(40).parse(JSON.parse(r.stdout)) }; } catch { return fail("failed", "purser-status --self-test gave no answer."); }
+      }
+      case "settings": {
+        return { ok: true, settings: load(), enrolled: enrolled(), lockout: lockout(), hostname: env.hostname(), defs: DEFS.map((d) => ({ key: d.key, effect: d.effect, writes: d.writes })) };
+      }
+    }
+  }
+
+  function handle(raw: unknown): Reply {
+    const r = Request.safeParse(raw);
+    if (!r.success) return fail("bad_request", "Not a request settingsd knows.");
+    const q = r.data;
+    if (q.op === "read") return read(q.what);
+    if (q.op === "change") return change(q.key, q.value, q.pin);
+    return action(q);
+  }
+
+  /** Every boot: the files from the settings (or the strict defaults), and the radio's state. */
+  function applyAll(): void {
+    const s = load();
+    applyFiles(s);
+    env.run(["rfkill", s.radios.wifi ? "unblock" : "block", "wlan"]);
+    env.log({ event: "settings.applied", from: existsSync(p(FILES.settings)) ? "settings.json" : "strict defaults" });
+  }
+
+  return { handle, applyAll, load };
+}
+
+/** The USB security keys the Keys screen names, by vendor (and product): present or not. */
+export function presentTokens(root: string): { name: string; present: boolean }[] {
+  const seen: string[] = [];
+  try {
+    for (const d of readdirSync(join(root, "/sys/bus/usb/devices"))) {
+      const v = readText(join(root, "/sys/bus/usb/devices", d, "idVendor"))?.trim();
+      const pr = readText(join(root, "/sys/bus/usb/devices", d, "idProduct"))?.trim();
+      if (v && pr) seen.push(`${v}:${pr}`);
+    }
+  } catch { /* no sysfs here */ }
+  const has = (re: RegExp) => seen.some((x) => re.test(x));
+  return [
+    { name: "Purser Key", present: has(/^303a:/) },
+    { name: "Solo 2", present: has(/^1209:beee$/) },
+    { name: "YubiKey", present: has(/^1050:/) },
+  ];
+}
+
+/** The socket server: one JSON line in, one JSON line out, at most 16 KiB, then the connection closes. */
+export function serve(d: ReturnType<typeof settingsd>): Server {
+  return createServer((sock) => {
+    let buf = "";
+    sock.setTimeout(60_000, () => sock.destroy());
+    sock.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      if (buf.length > 16384) { sock.end(`${JSON.stringify(fail("bad_request", "too long"))}\n`); return; }
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      let reply: Reply;
+      try { reply = d.handle(JSON.parse(buf.slice(0, nl))); } catch { reply = fail("bad_request", "not JSON"); }
+      sock.end(`${JSON.stringify(reply)}\n`);
+    });
+    sock.on("error", () => sock.destroy());
+  });
+}
+
+export function main(argv = process.argv.slice(2)): void {
+  const d = settingsd(deviceEnv());
+  if (argv[0] === "--apply") { d.applyAll(); return; }
+  // First boot only (purser-firstboot, as root): the operator's settings PIN, read from stdin (the script asked for
+  // it twice without echo), and the operator's FIDO2 key. Neither is reachable over the socket.
+  if (argv[0] === "--set-pin") {
+    const [a, b] = readFileSync(0, "utf8").split("\n");
+    if (!a || a !== b) throw new Error("the two PINs differ");
+    mkdirSync(dirname(FILES.pin), { recursive: true, mode: 0o700 });
+    writeFileSync(FILES.pin, `${hashPin(a)}\n`, { mode: 0o600 });
+    return;
+  }
+  if (argv[0] === "--enrol-key") {
+    writeFileSync(FILES.key, `${JSON.stringify(enrolKey())}\n`, { mode: 0o644 });
+    return;
+  }
+  const server = serve(d);
+  if (process.env.LISTEN_FDS === "1") server.listen({ fd: 3 });
+  else server.listen(SOCKET);
+}

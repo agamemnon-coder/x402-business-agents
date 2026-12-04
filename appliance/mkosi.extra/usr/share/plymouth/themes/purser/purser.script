@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: MIT
+# Purser OS boot splash (Plymouth "script" plugin, plymouth(8)). One continuous picture from the initrd to the login:
+# the Purser Security mark on deep navy, a slow glow and one light running round a ring; the disk PIN prompt that
+# systemd-cryptsetup asks through systemd's Plymouth password agent (TPM2 + PIN, or the recovery key when the TPM
+# refuses); and the boot's own states as messages: the TPM opening the disk, the platform checks, an update on trial,
+# a fallback to the previous version. Light on purpose: the images are made once (appliance/branding/render.ts) and
+# only moved, faded or swapped here; nothing is drawn per frame but one small sprite and an opacity.
+#
+# Messages are data, never instructions: "purser:<state>" names one of the pictures below (anything else, and every
+# prompt text systemd sends, is shown as plain text, cut to 96 characters). The assets are drawn at twice 1920 x 1200;
+# k scales them to this screen once, at start.
+
+Window.SetBackgroundTopColor(0.020, 0.027, 0.051);
+Window.SetBackgroundBottomColor(0.039, 0.063, 0.125);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+k = H / 2400;
+if (W / 3840 < k) k = W / 3840;
+if (k < 0.3) k = 0.3;
+
+fun load(name) {
+  img = Image(name);
+  return img.Scale(img.GetWidth() * k, img.GetHeight() * k);
+}
+
+fun center(sprite, x, y) {
+  sprite.SetX(x - sprite.GetImage().GetWidth() / 2);
+  sprite.SetY(y - sprite.GetImage().GetHeight() / 2);
+}
+
+# The mark, its ring and glow: at 42 % of the height while booting, at 27 % while a prompt is open.
+CY_SPLASH = 0.42;
+CY_PROMPT = 0.27;
+X0 = Window.GetX();
+Y0 = Window.GetY();
+cx = X0 + W / 2;
+cy = Y0 + H * CY_SPLASH;
+RING_R = 130 * 2 * k;
+
+# The glow is drawn at half resolution (it is only light): twice the scale of the others.
+glow_image = Image("glow.png");
+glow = Sprite(glow_image.Scale(glow_image.GetWidth() * 2 * k, glow_image.GetHeight() * 2 * k));
+glow.SetZ(1);
+glow.SetOpacity(0.55);
+ring = Sprite(load("ring.png"));
+ring.SetZ(2);
+comet = Sprite(load("comet.png"));
+comet.SetZ(4);
+mark = Sprite(load("mark.png"));
+mark.SetZ(3);
+word = Sprite(load("wordmark.png"));
+word.SetZ(3);
+
+fun place_mark(y) {
+  cy = y;
+  center(glow, cx, cy);
+  center(ring, cx, cy);
+  center(mark, cx, cy);
+  center(word, cx, cy + 205 * 2 * k);
+}
+place_mark(Y0 + H * CY_SPLASH);
+
+# The state line near the bottom: one pill image at a time.
+status = Sprite();
+status.SetZ(5);
+fun show_status(image) {
+  status.SetImage(image);
+  center(status, cx, Y0 + H - 120 * 2 * k);
+  status.SetOpacity(1);
+}
+fun hide_status() {
+  status.SetOpacity(0);
+}
+
+STATE["tpm-unseal"] = "msg-tpm-unseal.png";
+STATE["tpm-ok"] = "msg-tpm-ok.png";
+STATE["integrity-ok"] = "msg-integrity-ok.png";
+STATE["integrity-fail"] = "msg-integrity-fail.png";
+STATE["update-trial"] = "msg-update-trial.png";
+STATE["update-fallback"] = "msg-update-fallback.png";
+STATE["update-blessed"] = "msg-update-blessed.png";
+STATE["shutdown"] = "msg-shutdown.png";
+STATE["reboot"] = "msg-reboot.png";
+
+fun message_callback(text) {
+  if (text.SubString(0, 7) == "purser:") {
+    key = text.SubString(7, 40);
+    if (STATE[key]) {
+      show_status(load(STATE[key]));
+      return;
+    }
+  }
+  show_status(Image.Text(text.SubString(0, 96), 0.64, 0.68, 0.77, 1, "Inter 14"));
+}
+Plymouth.SetDisplayMessageFunction(message_callback);
+Plymouth.SetHideMessageFunction(fun (text) { hide_status(); });
+
+# The prompt: a glass panel with the title (Dutch above, English below), the field, and one dot per character typed.
+panel = Sprite();
+panel.SetZ(10);
+panel.SetOpacity(0);
+detail = Sprite();
+detail.SetZ(11);
+bullet_image = load("bullet.png");
+for (i = 0; i < 32; i++) {
+  bullets[i] = Sprite(bullet_image);
+  bullets[i].SetZ(12);
+  bullets[i].SetOpacity(0);
+}
+FIELD_DY = 256 * 2 * k;
+BULLET_STEP = 26 * 2 * k;
+prompting = 0;
+pin_prompts = 0;
+
+fun contains(text, part) {
+  n = part.Length();
+  for (j = 0; j + n <= text.Length(); j++) {
+    if (text.SubString(j, j + n) == part) return 1;
+  }
+  return 0;
+}
+
+fun panel_for(prompt) {
+  # systemd-cryptsetup's own words (src/cryptsetup/cryptsetup.c): "Please enter TPM2 PIN:", "Please enter TPM2 or
+  # security token PIN:", "Please enter recovery key for disk root:". A second PIN prompt in one boot means the TPM
+  # refused the first answer (a wrong PIN; each one counts against the TPM's lockout).
+  if (contains(prompt, "recovery key")) return "panel-recovery.png";
+  if (contains(prompt, "PIN")) {
+    if (pin_prompts > 0) return "panel-retry.png";
+    if (contains(prompt, "security token")) return "panel-token.png";
+    return "panel-pin.png";
+  }
+  return "panel-generic.png";
+}
+
+fun open_prompt(prompt, count) {
+  if (!prompting) {
+    name = panel_for(prompt);
+    panel.SetImage(load(name));
+    if (name == "panel-pin.png" || name == "panel-retry.png" || name == "panel-token.png") pin_prompts++;
+    detail.SetOpacity(0);
+    if (name == "panel-generic.png") {
+      detail.SetImage(Image.Text(prompt.SubString(0, 96), 0.64, 0.68, 0.77, 1, "Inter 13"));
+      detail.SetOpacity(1);
+    }
+    prompting = 1;
+  }
+  place_mark(Y0 + H * CY_PROMPT);
+  word.SetOpacity(0);
+  hide_status();
+  py = Y0 + H * 0.62;
+  center(panel, cx, py);
+  panel.SetOpacity(1);
+  top = py - panel.GetImage().GetHeight() / 2;
+  center(detail, cx, top + 174 * 2 * k);
+  shown = count;
+  if (shown > 32) shown = 32;
+  x0 = cx - (shown - 1) * BULLET_STEP / 2;
+  for (i = 0; i < 32; i++) {
+    if (i < shown) {
+      center(bullets[i], x0 + i * BULLET_STEP, top + FIELD_DY);
+      bullets[i].SetOpacity(1);
+    } else {
+      bullets[i].SetOpacity(0);
+    }
+  }
+}
+Plymouth.SetDisplayPasswordFunction(fun (prompt, bullets) { open_prompt(prompt, bullets); });
+Plymouth.SetDisplayQuestionFunction(fun (prompt, entry) { open_prompt(prompt, entry.Length()); });
+
+fun display_normal() {
+  if (prompting) {
+    prompting = 0;
+    panel.SetOpacity(0);
+    detail.SetOpacity(0);
+    for (i = 0; i < 32; i++) bullets[i].SetOpacity(0);
+    place_mark(Y0 + H * CY_SPLASH);
+    word.SetOpacity(1);
+    # The answer went to systemd-cryptsetup; the TPM checks the PIN against the sealed policy now.
+    show_status(load(STATE["tpm-unseal"]));
+  }
+}
+Plymouth.SetDisplayNormalFunction(display_normal);
+
+Plymouth.SetRootMountedFunction(fun () { show_status(load(STATE["tpm-ok"])); });
+
+mode = Plymouth.GetMode();
+if (mode == "shutdown") show_status(load(STATE["shutdown"]));
+if (mode == "reboot") show_status(load(STATE["reboot"]));
+
+# The motion: one light round the ring (a lap in 2.4 s), the glow breathing (6 s). Under 30 frames a second of work at
+# most: the comet is 32 px, the glow's opacity is set every third frame.
+frame = 0;
+fun refresh() {
+  frame++;
+  t = frame / 50;
+  a = t * 2 * 3.14159265 / 2.4;
+  center(comet, cx + RING_R * Math.Sin(a), cy - RING_R * Math.Cos(a));
+  if (frame % 3 == 0) glow.SetOpacity(0.45 + 0.25 * (0.5 + 0.5 * Math.Sin(t * 2 * 3.14159265 / 6)));
+}
+Plymouth.SetRefreshFunction(refresh);

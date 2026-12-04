@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# purser-settingsd's socket: only root and the shell's group may connect.
+[Unit]
+Description=Purser OS settings daemon socket
+
+[Socket]
+ListenStream=/run/purser/settingsd.sock
+SocketUser=root
+SocketGroup=purser-shell
+SocketMode=0660
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target

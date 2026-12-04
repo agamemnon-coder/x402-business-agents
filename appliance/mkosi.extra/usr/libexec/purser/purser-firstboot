@@ -7,12 +7,14 @@
 #   2. Re-bind the state partition: TPM2 + PIN (signed PCR 11 policy; + PCR 7 in dedicated mode), optional FIDO2 key,
 #      a recovery key shown once (the owner splits it: npm run key-split, appliance/KEYS.md), and remove the PIN-less
 #      TPM slot that systemd-repart made.
-#   3. Create the two people: "approver" (the browser session) and "operator" (administration with run0).
+#   3. Create the two people: "approver" (the browser session) and "operator" (administration with run0); the
+#      operator's settings PIN and FIDO2 key (Purser OS Settings: what loosens security needs both).
 #   4. The on-device keys and settings: the PQ key host's configuration (its ML-DSA-65 seed is made later, sealed by
 #      the TPM to the approver's PIN, when the approver creates the passkey from the extension), notary N2's key pair
 #      (sealed to the TPM) and its outbound link to N1, WireGuard and Rosenpass keys. PUBLIC halves are printed for
 #      registration; no secret leaves the machine.
-#   5. Run the security checks.
+#   5. Seal the journal (Forward Secure Sealing; the verification key shown once).
+#   6. Run the security checks.
 set -euo pipefail
 
 say() { printf '\n== %s\n' "$*"; }
@@ -69,6 +71,20 @@ echo "Password for 'approver' (the browser session at the login screen):"
 passwd approver
 echo "Password for 'operator' (administration on tty2 with run0; different from the approver's):"
 passwd operator
+# Purser OS Settings: anything that loosens security needs the operator's settings PIN AND a touch of the operator's
+# own FIDO2 security key (appliance/shell/src/auth.ts). Without them, Settings can only tighten.
+echo "The operator's settings PIN (8 to 32 digits; not the disk PIN, not a password). Asked twice, not shown:"
+for _ in 1 2 3; do
+    read -r -s -p "Settings PIN: " pin1; echo
+    read -r -s -p "Again: " pin2; echo
+    if [[ "$pin1" =~ ^[0-9]{8,32}$ ]] && [ "$pin1" = "$pin2" ]; then break; fi
+    echo "8 to 32 digits, the same twice."; pin1=""
+done
+[ -n "${pin1:-}" ] || die "no settings PIN was set"
+printf '%s\n%s\n' "$pin1" "$pin2" | /usr/libexec/purser/purser-settingsd --set-pin || die "could not store the settings PIN"
+unset pin1 pin2
+echo "Plug in the operator's FIDO2 security key (YubiKey, Solo 2 or a Purser Key) and touch it when it blinks."
+/usr/libexec/purser/purser-settingsd --enrol-key || die "could not enrol the operator's security key for Settings"
 
 say "4. Keys made on this machine"
 if [ -e /usr/lib/purser/PLACEHOLDER ]; then
@@ -118,7 +134,20 @@ umask 077
 echo "Public keys for N1 (public, copy them with the USB stick): /etc/purser/rosenpass/public"
 echo "Then write N1's endpoint into /etc/purser/network/tunnel.conf (appliance/INSTALL.md, step D6)."
 
-say "5. Security checks"
+# The settings' files from the strict defaults and this machine's relying party (the kiosk's one allowed host).
+/usr/libexec/purser/purser-settingsd --apply
+
+say "5. The journal, sealed"
+# Forward Secure Sealing (journald Seal=yes): the sealing key stays here and changes every 15 minutes; the verification
+# key is shown ONCE, for the owner's paper (with the recovery key's, appliance/KEYS.md); it is a secret.
+if [ ! -e "/var/log/journal/$(cat /etc/machine-id)/fss" ]; then
+    ask_yes "Ready to see the journal's verification key?" || die "the journal sealing key was not made"
+    journalctl --setup-keys --interval=15min || die "could not make the journal sealing key"
+    ask_yes "Have you written it down?" || die "write the verification key down before going on"
+    journalctl --rotate
+fi
+
+say "6. Security checks"
 /usr/libexec/purser/purser-boot-check || die "the boot check failed (above)"
 /usr/libexec/purser/check.sh || die "node-linux/check.sh failed (above)"
 

@@ -6,6 +6,9 @@
 #
 #   purser-status           one line per item
 #   purser-status --json    the same as one JSON object (strings only)
+#   purser-status --self-test [--json]
+#                           the security self-test: PASS or FAIL per check, with the fix (the shell's Settings,
+#                           "Security self-test", runs this). Exit 1 if any check fails. Still read-only.
 #
 # Run it as the operator with run0 for the TPM lines (the TPM device needs root or group tss); without, they say
 # "unreadable". Items: the version and slot, Secure Boot (on / setup mode / off), the PCR 11 policy (the signed
@@ -13,9 +16,13 @@
 # not zero), the TPM (a discrete chip or a firmware TPM, from its manufacturer id), notary N2's key (sealed or not,
 # how, and no plain-text copy on disk), N2's link, the version floor, and boot counting (blessed or on trial).
 #
+# Purser OS's other defences, read the same way: kernel lockdown, the hardened kernel command line and the sysctl set
+# (each compared with what the image asks for), USBGuard, no SSH server, the audit rules, auto-lock, the sealed journal,
+# the time (NTS), the kiosk's egress; and one boot-integrity line that sums up the boot chain.
+#
 # Paths can be pointed elsewhere for the tests: PURSER_OS_RELEASE, PURSER_EFIVARS, PURSER_PCR_PUBLIC_KEY,
 # PURSER_PCR_SIGNATURE, PURSER_CREDSTORE, PURSER_N2_SEALED, PURSER_N2_STATE, PURSER_RUN, PURSER_VERSION_FLOOR,
-# PURSER_ETC.
+# PURSER_ETC, PURSER_PROC, PURSER_SYS, PURSER_SYSCTL_CONF, PURSER_ROOT (a prefix for the other /etc and /usr files).
 set -uo pipefail
 export LC_ALL=C
 
@@ -29,16 +36,28 @@ N2_STATE="${PURSER_N2_STATE:-/var/lib/purser/notary}"
 RUN="${PURSER_RUN:-/run}"
 FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
 ETC="${PURSER_ETC:-/etc/purser}"
+PROC="${PURSER_PROC:-/proc}"
+SYS="${PURSER_SYS:-/sys}"
+SYSCTL_CONF="${PURSER_SYSCTL_CONF:-/usr/lib/sysctl.d/90-purser.conf}"
+ROOT="${PURSER_ROOT:-}"
+# The kernel command line Purser OS asks for (mkosi.conf, KernelCommandLine=); purser-status says which are missing.
+HARDENING="lockdown=confidentiality module.sig_enforce=1 init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on vsyscall=none debugfs=off ia32_emulation=0 iommu=force iommu.strict=1 intel_iommu=on efi=disable_early_pci_dma mitigations=auto,nosmt"
 GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
 LOADER=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 
-JSON=0
-[ "${1:-}" = "--json" ] && JSON=1
+JSON=0 SELFTEST=0
+for a in "$@"; do
+    case "$a" in --json) JSON=1 ;; --self-test) SELFTEST=1 ;; esac
+done
+declare -A vals
 have() { command -v "$1" >/dev/null 2>&1; }
 esc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 rows=()
 row() { # key label value
-    if [ "$JSON" = 1 ]; then rows+=("\"$1\":\"$(esc "$3")\""); else printf '%-16s %s\n' "$2" "$3"; fi
+    vals[$1]="$3"
+    if [ "$SELFTEST" = 1 ]; then
+        :
+    elif [ "$JSON" = 1 ]; then rows+=("\"$1\":\"$(esc "$3")\""); else printf '%-16s %s\n' "$2" "$3"; fi
 }
 efibyte() { # name-guid: the variable's first data byte (after the 4 attribute bytes), as a number
     local f="$EFIVARS/$1"
@@ -95,6 +114,7 @@ if have tpm2_pcrread; then
     esac
 fi
 row pcr11_policy "PCR 11 policy" "$pol"
+pol11="$pol"
 
 # --- The TPM ---------------------------------------------------------------------------------------------------------
 if have tpm2_getcap; then
@@ -139,6 +159,172 @@ if [ -e "$EFIVARS/LoaderBootCountPath-$LOADER" ]; then
     row boot_counting "Boot counting" "ON TRIAL: this version is not blessed yet (purser-health-check decides)"
 else
     row boot_counting "Boot counting" "blessed (or booted without a counter)"
+fi
+
+# --- Kernel: lockdown, command line, sysctl ---------------------------------------------------------------------------
+ld="$(cat "$SYS/kernel/security/lockdown" 2>/dev/null)"
+case "$ld" in
+    *"[confidentiality]"*) row lockdown "Lockdown" "confidentiality" ;;
+    *"[integrity]"*) row lockdown "Lockdown" "integrity only (the image asks for confidentiality)" ;;
+    "") row lockdown "Lockdown" "unknown (no $SYS/kernel/security/lockdown)" ;;
+    *) row lockdown "Lockdown" "OFF" ;;
+esac
+cmdline=" $(cat "$PROC/cmdline" 2>/dev/null) "
+miss=()
+for opt in $HARDENING; do
+    case "$cmdline" in *" $opt "*) ;; *) miss+=("$opt") ;; esac
+done
+n_opts="$(wc -w <<<"$HARDENING" | tr -d ' ')"
+if [ "${#miss[@]}" = 0 ]; then row kernel_cmdline "Kernel cmdline" "hardened: all $n_opts options"; else row kernel_cmdline "Kernel cmdline" "MISSING: ${miss[*]}"; fi
+diff_sys=() n_sys=0
+while IFS='=' read -r k v; do
+    k="$(echo "$k" | tr -d ' ')"; v="$(echo "$v" | sed 's/^ *//; s/ *$//')"
+    case "$k" in ""|\#*) continue ;; esac
+    n_sys=$((n_sys + 1))
+    is="$(tr '\t' ' ' <"$PROC/sys/${k//.//}" 2>/dev/null | tr -s ' ')"
+    [ "$is" = "$v" ] || diff_sys+=("$k=${is:-?} (want $v)")
+done <"$SYSCTL_CONF"
+if [ "${#diff_sys[@]}" = 0 ]; then row sysctl "Sysctl" "hardened: all $n_sys settings as set"; else row sysctl "Sysctl" "DIFFERENT: ${diff_sys[*]:0:4}$([ "${#diff_sys[@]}" -gt 4 ] && echo " …")"; fi
+
+# --- Devices, access, records ----------------------------------------------------------------------------------------
+ug="$(systemctl is-active usbguard.service 2>/dev/null | head -1)"
+pol="$(sed -n 's/^ImplicitPolicyTarget=//p' "$ROOT/usr/lib/purser/usbguard/usbguard-daemon.conf" 2>/dev/null | tail -1)"
+if [ "$ug" = active ] && [ "$pol" = block ]; then row usbguard "USBGuard" "active: new devices blocked"; else row usbguard "USBGuard" "${ug:-unknown}, policy ${pol:-unknown}: NOT blocking new devices"; fi
+if [ -e "$ROOT/usr/sbin/sshd" ]; then
+    row ssh "SSH" "sshd present (remote-admin profile): $(systemctl is-active sshd.service 2>/dev/null | head -1), tunnel only"
+else
+    row ssh "SSH" "no SSH server in this image"
+fi
+if have auditctl; then
+    en="$(auditctl -s 2>/dev/null | sed -n 's/^enabled //p')"
+    case "$en" in 2) row audit "Audit" "rules loaded and locked until reboot" ;; 1) row audit "Audit" "on, rules NOT locked" ;; "") row audit "Audit" "unreadable (run0)" ;; *) row audit "Audit" "OFF" ;; esac
+else
+    row audit "Audit" "unknown (auditctl missing)"
+fi
+idle="$(sed -n 's/^StopIdleSessionSec=//p' "$ROOT/usr/lib/systemd/logind.conf.d/50-purser.conf" "$ROOT/etc/systemd/logind.conf.d/60-purser-settings.conf" 2>/dev/null | tail -1)"
+keyrm="on"; [ -f "$ROOT/run/udev/rules.d/90-purser-key-removal.rules" ] && keyrm="OFF"
+row autolock "Auto-lock" "after $(( ${idle:-0} / 60 )) min idle; on security-key removal: $keyrm"
+if compgen -G "$ROOT/var/log/journal/*/fss" >/dev/null; then row journal_seal "Journal" "sealed (Forward Secure Sealing)"; else row journal_seal "Journal" "NOT sealed (no FSS key: journalctl --setup-keys)"; fi
+if have chronyc; then
+    leap="$(chronyc -n -c tracking 2>/dev/null | awk -F, '{print $NF}')"
+    case "$leap" in "") row time "Time" "unreadable (chronyd not running)" ;; "Not synchronised") row time "Time" "NOT synchronised (NTS sources do not agree yet)" ;; *) row time "Time" "synchronised over NTS ($leap)" ;; esac
+else
+    row time "Time" "unknown (chrony missing)"
+fi
+eg="$RUN/purser-egress/state.json"
+if [ -r "$eg" ] && have jq; then
+    row egress "Kiosk egress" "$(jq -r '"only \(.host) on 443; last connection \(if .last_ok == "" then "none yet" else .last_ok end), \(.refused) refused"' "$eg" 2>/dev/null)"
+else
+    row egress "Kiosk egress" "only the Purser Cloud host on 443 (no connection yet)"
+fi
+
+# --- The firewall, the kiosk, Thunderbolt -------------------------------------------------------------------------
+if have nft; then
+    fw="" fwbad=()
+    for c in input forward output; do
+        out="$(nft list chain inet purser "$c" 2>/dev/null)"
+        if [ -z "$out" ]; then fw="unreadable (run0)"; break; fi
+        grep -q "policy drop;" <<<"$out" || fwbad+=("$c")
+    done
+    if [ -n "$fw" ]; then
+        row firewall "Firewall" "$fw"
+    elif [ "${#fwbad[@]}" = 0 ]; then
+        row firewall "Firewall" "loaded: default deny in, out and forward"
+    else
+        row firewall "Firewall" "NOT default deny: ${fwbad[*]}"
+    fi
+else
+    row firewall "Firewall" "unknown (nft missing)"
+fi
+base="$ROOT/usr/lib/purser/chromium/policies/managed/purser.json"
+mine="$ROOT/etc/chromium/policies/managed/zz-purser-settings.json"
+if [ ! -r "$base" ] || ! have jq; then
+    row kiosk "Kiosk" "NOT locked down: no managed Chromium policy ($base)"
+else
+    kbad=()
+    for test in '.DeveloperToolsAvailability == 2' '.DownloadRestrictions == 3' '.PrintingEnabled == false' \
+        '.AllowFileSelectionDialogs == false' '.URLBlocklist == ["*"]' '.IncognitoModeAvailability == 1' \
+        '.ProxySettings.ProxyServer == "127.0.0.1:8451"' '.ExtensionInstallBlocklist == ["*"]' '.DefaultPopupsSetting == 2' \
+        '.ScreenCaptureAllowed == false' '.DefaultClipboardSetting == 2'; do
+        jq -e "$test" "$base" >/dev/null 2>&1 || kbad+=("${test%% *}")
+    done
+    jq -e '(.URLAllowlist | length) <= 2 and .URLAllowlist[0] == "http://127.0.0.1:8450"' "$mine" >/dev/null 2>&1 || kbad+=("URLAllowlist")
+    if [ "${#kbad[@]}" = 0 ]; then
+        row kiosk "Kiosk" "locked down: no devtools, downloads, printing, file dialogs, popups or clipboard reads; one host"
+    else
+        row kiosk "Kiosk" "NOT locked down: ${kbad[*]}"
+    fi
+fi
+tb="" tbbad=()
+for d in "$SYS"/bus/thunderbolt/devices/domain*; do
+    [ -d "$d" ] || continue
+    sec="$(cat "$d/security" 2>/dev/null)"; dma="$(cat "$d/iommu_dma_protection" 2>/dev/null)"
+    tb="${tb:+$tb, }$(basename "$d") $sec"
+    case "$sec" in user | secure | dponly | usbonly) ;; *) tbbad+=("$(basename "$d") security ${sec:-unknown}") ;; esac
+    [ "$dma" = 1 ] || tbbad+=("$(basename "$d") without IOMMU DMA protection")
+done
+auth=0
+for a in "$SYS"/bus/thunderbolt/devices/[0-9]*-[1-9]*/authorized; do
+    [ -r "$a" ] && [ "$(cat "$a")" != 0 ] && auth=$((auth + 1))
+done
+if [ -z "$tb" ]; then
+    row thunderbolt "Thunderbolt" "no Thunderbolt controller found"
+elif [ "${#tbbad[@]}" = 0 ]; then
+    row thunderbolt "Thunderbolt" "$tb, IOMMU DMA protection on, $auth device(s) authorised"
+else
+    row thunderbolt "Thunderbolt" "NOT protected: ${tbbad[*]}"
+fi
+
+# --- Boot integrity: the boot chain in one line ----------------------------------------------------------------------
+bad=()
+case "${s:-}" in "on (user mode)"|"on (deployed mode)") ;; *) bad+=("Secure Boot") ;; esac
+case "$pol11" in signed:*) ;; *) bad+=("PCR 11 policy") ;; esac
+case "$ld" in *"[confidentiality]"*) ;; *) bad+=("lockdown") ;; esac
+[ "${#miss[@]}" = 0 ] || bad+=("kernel cmdline")
+[ -e "$ROOT/usr/lib/purser/PLACEHOLDER" ] && bad+=("placeholder image")
+if [ "${#bad[@]}" = 0 ]; then
+    row boot_integrity "Boot integrity" "verified: Secure Boot, signed PCR 11 policy, lockdown, hardened kernel"
+else
+    joined="$(printf '%s, ' "${bad[@]}")"
+    row boot_integrity "Boot integrity" "NOT verified: ${joined%, }"
+fi
+
+# --- The self-test: one verdict per check, with what to do about a failure ----------------------------------------
+if [ "$SELFTEST" = 1 ]; then
+    # key~regex the line must match~label~the fix ("~" separates: the regexes use "|")
+    CHECKS=(
+        "secure_boot~^on ~Secure Boot~Enrol the owner's keys and turn Secure Boot on (appliance/KEYS.md part 3, INSTALL.md C5)"
+        "pcr11_policy~^signed:~PCR 11 policy~Boot only a UKI the owner signed; reinstall the release if this one is not (INSTALL.md part F)"
+        "lockdown~^confidentiality\$~Kernel lockdown~The UKI's command line must carry lockdown=confidentiality: rebuild from appliance/mkosi.conf"
+        "kernel_cmdline~^hardened~Kernel command line~Boot the signed Purser OS UKI; a missing option means another kernel or command line booted"
+        "sysctl~^hardened~Sysctl set~Something changed a kernel setting at run time: reboot, then look in the journal for who did (audit)"
+        "firewall~^loaded: default deny~Firewall~run0 systemctl restart nftables; if it fails, the network stays down (by design)"
+        "usbguard~^active: new devices blocked~USBGuard~run0 systemctl restart usbguard; its files must be 0600 (journalctl -u usbguard)"
+        "kiosk~^locked down~Kiosk policies~The managed Chromium policy is missing or changed: reboot (purser-settings-apply writes it again)"
+        "time~^synchronised~Time (NTS)~Check the tunnel to N1 and the NTS servers (Settings, Time); chronyc -N authdata"
+        "notary_key~^sealed~N2 key sealed~run0 /usr/libexec/purser/notary-n2 --init (purser-firstboot step 4); never keep a plain-text key"
+        "thunderbolt~^(no Thunderbolt|domain[0-9]+ (user|secure|dponly|usbonly))~Thunderbolt DMA~Firmware: Thunderbolt Security Level User Authorization, Kernel DMA Protection on (INSTALL.md C1)"
+        "ssh~^no SSH~No SSH server~Build without the remote-admin profile, or keep sshd on the tunnel only"
+        "audit~locked until reboot~Audit rules locked~run0 systemctl restart purser-audit-rules, then reboot (the rules lock until the next boot)"
+        "journal_seal~^sealed~Journal sealed~run0 journalctl --setup-keys, write the verification key down, then journalctl --rotate"
+        "boot_integrity~^verified~Boot integrity~See the failing lines above; a boot that is not verified is not blessed"
+    )
+    fails=0 out=()
+    for c in "${CHECKS[@]}"; do
+        IFS='~' read -r key re label fix <<<"$c"
+        v="${vals[$key]:-}"
+        if [[ "$v" =~ $re ]]; then ok=true; else ok=false; fails=$((fails + 1)); fi
+        if [ "$JSON" = 1 ]; then
+            out+=("{\"id\":\"$key\",\"label\":\"$(esc "$label")\",\"ok\":$ok,\"detail\":\"$(esc "$v")\",\"fix\":\"$(esc "$fix")\"}")
+        elif [ "$ok" = true ]; then
+            printf 'PASS  %-22s %s\n' "$label" "$v"
+        else
+            printf 'FAIL  %-22s %s\n      fix: %s\n' "$label" "${v:-no answer}" "$fix"
+        fi
+    done
+    if [ "$JSON" = 1 ]; then (IFS=,; printf '[%s]\n' "${out[*]}"); fi
+    [ "$fails" = 0 ] && exit 0
+    exit 1
 fi
 
 if [ "$JSON" = 1 ]; then
