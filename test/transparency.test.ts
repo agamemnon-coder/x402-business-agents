@@ -347,7 +347,9 @@ describe("the post-quantum co-signature", () => {
     expect(verifyEntry(m, trust, ROOT, { requirePq: true }).match).toBe(false);
   });
 
-  it("a forged co-signature fails the entry: a changed byte, another statement, another ECDSA key, another SLH-DSA key", () => {
+  // An SLH-DSA-SHA2-192s key generation and five verifications in pure JavaScript: under a second here, over the 5 s
+  // default on a busy CI shard (4 Dec), as test/anchor-root-seal.test.ts's key generation.
+  it("a forged co-signature fails the entry: a changed byte, another statement, another ECDSA key, another SLH-DSA key", { timeout: 30_000 }, () => {
     const flip = clone(r);
     const sig = Buffer.from(flip.pq_cosignature!.sig, "base64url"); sig[100] = sig[100]! ^ 1;
     flip.pq_cosignature!.sig = sig.toString("base64url");
