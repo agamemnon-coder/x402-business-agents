@@ -196,7 +196,9 @@ export async function finishPqLeg(db: DB, a: { partner: string; credential: unkn
   if (uv) return { ok: false, reason: uv };
   // While a leg is active, a new one needs an active leg's signature over the same binding (or, for a replacement, the
   // replaced leg's own).
-  const active = db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[];
+  // A leg rotated out but still in its overlap window (src/passkey/pqLegRotation.ts) is not a current leg: it vouches
+  // for nothing and is replaced by nothing; only each passkey's newest active leg counts here.
+  const active = (db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[]).filter((l) => activeLegOf(db, l.partner_credential_id)?.credential_id === l.credential_id);
   const own = active.find((l) => l.partner_credential_id === a.partner) ?? null;
   let vouchedBy: string | null = null;
   if (active.length) {

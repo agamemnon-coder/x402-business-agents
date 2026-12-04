@@ -130,7 +130,8 @@ checkpoint and data keys are not approval keys. The construction is the same.
 For the CFO's leg, the overlap means this. Every **new** approval needs the new leg at once, because `activeLegOf`
 picks the newest leg and `checkPqLeg` refuses the old one. An approval the old leg signed before the rotation still
 runs until the window ends. After that the execution guard refuses it (`pqLegRefusal`, live), and it must be signed
-again.
+again. During the window the old leg is not a current leg anywhere else: it can neither vouch for
+a new leg nor be replaced (tested: the rotated-out leg cannot vouch for a leg that would replace the new one).
 
 Every row and every query carries the tenant id: one company's keys and log are never another's (tested).
 

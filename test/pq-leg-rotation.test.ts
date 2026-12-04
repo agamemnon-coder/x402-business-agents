@@ -106,6 +106,20 @@ describe("rotating the CFO's post-quantum leg", () => {
     expect(pqLegRefusal(c.db, "P-1001", before.hash, true)).toMatch(/removed since/);
   });
 
+  it("during the overlap, the rotated-out leg vouches for nothing: it cannot replace the new leg", async () => {
+    const c = await company();
+    const next = new SoftLeg(-50);
+    expect(await rotateLeg(c, next)).toMatchObject({ status: "ACTIVE" });
+    expect(legById(c.db, c.leg.id)?.status).toBe("ACTIVE"); // still within its window
+    const intruder = new SoftLeg(-49);
+    const w = startPqLeg(c.db, { partner: c.hw.credentialId, ...C }, at(2));
+    const credential = await intruder.register({ challenge: w.challenge, ...C });
+    const ch = challengeFor(pqBindHash(c.hw.credentialId, intruder.id, intruder.spkiSha256));
+    const r = await finishPqLeg(c.db, { partner: c.hw.credentialId, credential, partner_binding: c.hw.sign({ challenge: ch, ...C, counter: c.next() }), pq_binding: await intruder.sign({ challenge: ch, ...C }), vouch: await c.leg.sign({ challenge: ch, ...C }) }, at(2));
+    expect(r).toMatchObject({ ok: false, reason: expect.stringMatching(/replaced only with that key's own signature/) });
+    expect(activeLegOf(c.db, c.hw.credentialId)?.credential_id).toBe(next.id);
+  });
+
   it("ES256 can never replace the ML-DSA-65 leg (classical-only): refused before anything is logged", async () => {
     const c = await company();
     const r = await rotateLeg(c, new FakeAuthenticator());
