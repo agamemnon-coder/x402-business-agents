@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5b81995e-a4db-516a-b039-934363fd9bd6",
+  "serialNumber": "urn:uuid:b9b94b3b-86bb-5cc5-a392-30d0221defa7",
   "version": 1,
   "metadata": {
     "component": {
@@ -67,6 +67,9 @@
           },
           {
             "location": "src/accounting/t0Records.ts"
+          },
+          {
+            "location": "src/agentSeparation/release.ts"
           },
           {
             "location": "src/agents/invoice.ts"
@@ -138,6 +141,9 @@
             "location": "src/audit/seal.ts"
           },
           {
+            "location": "src/bankkey/format.ts"
+          },
+          {
             "location": "src/cli/frost.ts"
           },
           {
@@ -184,6 +190,12 @@
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/artifactLeg.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/wasm.ts"
           },
           {
             "location": "src/crypto/rotation/engine.ts"
@@ -255,7 +267,19 @@
             "location": "src/fraudintel/transport.ts"
           },
           {
+            "location": "src/fraudmodel/file.ts"
+          },
+          {
+            "location": "src/fraudmodel/gate.ts"
+          },
+          {
+            "location": "src/fraudmodel/model.ts"
+          },
+          {
             "location": "src/fuzz/properties.ts"
+          },
+          {
+            "location": "src/fuzz/untrustedParsers.ts"
           },
           {
             "location": "src/gameday/quantumBreak.ts"
@@ -372,6 +396,9 @@
             "location": "src/policy/agentTokens.ts"
           },
           {
+            "location": "src/policy/callbackVerify.ts"
+          },
+          {
             "location": "src/policy/payeeCooling.ts"
           },
           {
@@ -388,6 +415,9 @@
           },
           {
             "location": "src/policy/versions.ts"
+          },
+          {
+            "location": "src/policy/vop.ts"
           },
           {
             "location": "src/proof/awxDeepLive.ts"
@@ -598,6 +628,9 @@
           },
           {
             "location": "worker/src/webauthn.ts"
+          },
+          {
+            "location": "notary/src/bankKey.ts"
           },
           {
             "location": "notary/src/canonical.ts"
@@ -1054,6 +1087,9 @@
             "location": "src/fuzz/properties.ts"
           },
           {
+            "location": "src/fuzz/untrustedParsers.ts"
+          },
+          {
             "location": "src/icc/auth.ts"
           },
           {
@@ -1091,6 +1127,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "notary/src/bankKey.ts"
           },
           {
             "location": "notary/src/link.ts"
@@ -1287,6 +1326,9 @@
             "location": "cloud/src/sealed.ts"
           },
           {
+            "location": "notary/src/bankKey.ts"
+          },
+          {
             "location": "notary/src/link.ts"
           },
           {
@@ -1401,7 +1443,13 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/bankkey/release.ts"
+          },
+          {
             "location": "src/cli/anchorSeal.ts"
+          },
+          {
+            "location": "src/cli/bankKey.ts"
           },
           {
             "location": "src/cli/frost.ts"
@@ -1479,6 +1527,9 @@
             "location": "src/fhe/envelope.ts"
           },
           {
+            "location": "src/fuzz/untrustedParsers.ts"
+          },
+          {
             "location": "src/gameday/lostPasskey.ts"
           },
           {
@@ -1540,6 +1591,9 @@
           },
           {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "notary/src/bankKey.ts"
           },
           {
             "location": "notary/src/cosign.ts"
@@ -1635,6 +1689,9 @@
           },
           {
             "location": "src/gameday/quantumBreak.ts"
+          },
+          {
+            "location": "src/notary/conformance.ts"
           },
           {
             "location": "src/notary/cosignature.ts"
@@ -1848,6 +1905,9 @@
             "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
+            "location": "src/gameday/quantumBreak.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           },
           {
@@ -1909,6 +1969,9 @@
             "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
+            "location": "src/bankkey/wire.ts"
+          },
+          {
             "location": "src/crypto/pqenc/kems.ts"
           },
           {
@@ -1919,6 +1982,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "notary/src/bankKey.ts"
           },
           {
             "location": "notary/src/link.ts"
@@ -2271,6 +2337,9 @@
           },
           {
             "location": "src/crypto/falcon.ts"
+          },
+          {
+            "location": "src/gameday/quantumBreak.ts"
           }
         ]
       },
@@ -2298,6 +2367,322 @@
         {
           "name": "purser:kill-switch",
           "value": "anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/mayo-1-r3",
+      "name": "MAYO-1 (round 3)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "MAYO_1 (NIST additional signatures round 3)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/crypto/artifactSignature.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/families.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, multivariate (oil and vinegar, whipped UOV). The round-2 wedge attack took MAYO2 about 30 bits below category 1, not MAYO1 (NIST IR 8610, 3.12); the December 2026 divided-power wedge and Schur-Macaulay attacks affect alternative MAYO sets, not the main ones (PQShield zoo, 2 Dec 2026). The family is still being attacked: a new assumption beside lattices and hashes, kept as an extra leg."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1, src/anchor/rootSeal.ts) and on a release or image (artifact-signature:mayo-1-r3, src/crypto/pqzoo/artifactLeg.ts); neither is in the kill switch list (src/config/cryptoAgility.ts). Never on the payment approval path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "liboqs 0.17.0-rc1 (Open Quantum Safe, MIT; commit 7a3ace82) compiled to WebAssembly, one module per family (src/crypto/pqzoo/, built reproducibly by npm run pq-zoo:wasm with wasi-sdk 25.0); all 100 counts of the official PQCsignKAT_24_MAYO_1.rsp (MAYO.zip) matched (test/pq-zoo.test.ts, npm run pq-zoo-kat -- check); not independently audited"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:mayo-1-r3 and its anchor-seal suite) until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "artifact-signature:mayo-1-r3 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/uov-is-pkc-skc-r3",
+      "name": "UOV Is-pkc-skc (round 3)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "OV(16,160,64) pkc-skc (uov-Is, UOV specification 3.0)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/crypto/artifactSignature.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/families.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, multivariate (UOV over GF(16)). uov-Is is the round-2 set the wedge and small-field attacks did not take below its level (NIST IR 8610, 3.11); round 3 kept it unchanged; the December 2026 divided-power wedge attack lowers Ip, III and V by 2 bits, not Is (PQShield zoo, 2 Dec 2026). 66,576-byte public key, 96-byte signature."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1, src/anchor/rootSeal.ts) and on a release or image (artifact-signature:uov-Is-pkc-skc-r3, src/crypto/pqzoo/artifactLeg.ts); neither is in the kill switch list (src/config/cryptoAgility.ts). Never on the payment approval path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "liboqs 0.17.0-rc1 (Open Quantum Safe, MIT; commit 7a3ace82) compiled to WebAssembly, one module per family (src/crypto/pqzoo/, built reproducibly by npm run pq-zoo:wasm with wasi-sdk 25.0); all 100 counts of the official PQCsignKAT_32.rsp of KAT/Is-pkc-skc (UOV-KAT-round3.zip) matched (test/pq-zoo.test.ts, npm run pq-zoo-kat -- check); not independently audited"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:uov-Is-pkc-skc-r3 and its anchor-seal suite) until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "artifact-signature:uov-Is-pkc-skc-r3 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sqisign-p324-3-r3",
+      "name": "SQIsign p324_3 (round 3)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "SQIsign_p324_3 (NIST level I, round 3)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/crypto/artifactSignature.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/families.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, isogeny (supersingular endomorphism ring problem): no attack on the assumption, and none of the torsion-point information that broke SIKE (NIST IR 8610, 3.3). Signing is not fully constant time and partial side-channel leakage could enable attacks (ibid.): Purser signs with it only on the owner's offline machine; verification handles public data only."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1, src/anchor/rootSeal.ts) and on a release or image (artifact-signature:sqisign-p324-3-r3, src/crypto/pqzoo/artifactLeg.ts); neither is in the kill switch list (src/config/cryptoAgility.ts). Never on the payment approval path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "liboqs 0.17.0-rc1 (Open Quantum Safe, MIT; commit 7a3ace82) compiled to WebAssembly, one module per family (src/crypto/pqzoo/, built reproducibly by npm run pq-zoo:wasm with wasi-sdk 25.0); all 100 counts of the official PQCsignKAT_270_SQIsign_p324_3.rsp (sqisign.zip) matched (test/pq-zoo.test.ts, npm run pq-zoo-kat -- check); not independently audited"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:sqisign-p324-3-r3 and its anchor-seal suite) until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "artifact-signature:sqisign-p324-3-r3 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/faest-128s-r3",
+      "name": "FAEST-128s (round 3)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "FAEST-128s (FAEST specification 3.0)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/crypto/artifactSignature.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/families.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, symmetric: a VOLE-in-the-head proof of knowledge of an AES-128 key; no attack on the scheme, side-channel and fault attacks on a masked implementation with countermeasures (NIST IR 8610, 3.5). It adds a proof system, not a new assumption, beside SLH-DSA's hash functions."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1, src/anchor/rootSeal.ts) and on a release or image (artifact-signature:faest-128s-r3, src/crypto/pqzoo/artifactLeg.ts); neither is in the kill switch list (src/config/cryptoAgility.ts). Never on the payment approval path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "liboqs 0.17.0-rc1 (Open Quantum Safe, MIT; commit 7a3ace82) compiled to WebAssembly, one module per family (src/crypto/pqzoo/, built reproducibly by npm run pq-zoo:wasm with wasi-sdk 25.0); all 100 counts of the official PQCsignKAT_faest_128s.rsp (FAEST_round3.zip) matched (test/pq-zoo.test.ts, npm run pq-zoo-kat -- check); not independently audited"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:faest-128s-r3 and its anchor-seal suite) until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "artifact-signature:faest-128s-r3 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/classic-mceliece-6688128f",
+      "name": "Classic McEliece mceliece6688128f",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "mceliece6688128f (ISO/IEC 18033-2:2006/Amd 2:2026)",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/mceliece.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/suites.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, code-based (binary Goppa codes): ISO/IEC 18033-2:2006/Amd 2:2026, not a NIST standard. The BSI advises against it in new developments (29 September 2026) after structural attacks on Goppa codes (key recovery estimated at 2^99 to 2^102 for the sets TR-02102-1 recommends, not yet peer reviewed; no practical attack) and recommends it hybrid only; the owner keeps it as a hedge leg beside X-Wing, never alone (docs/security/post-quantum.md)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: the second leg of the experimental archive suite purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 (X-Wing AND Classic McEliece, the two-family combiner of src/crypto/pqenc/kems.ts; src/crypto/pqenc/mceliece.ts), for archives; its 1,044,992-byte public key lives only in the recipient's key files"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "liboqs 0.17.0-rc1 (Open Quantum Safe, MIT; commit 7a3ace82) compiled to WebAssembly, one module per family (src/crypto/pqzoo/, built reproducibly by npm run pq-zoo:wasm with wasi-sdk 25.0); all 10 counts of the official kat_kem.rsp of kem/mceliece6688128f (mceliece-kat-20221023) matched (test/pq-zoo.test.ts, npm run pq-zoo-kat -- check); not independently audited"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: an ISO standard the BSI now advises against for new developments, run by a liboqs release candidate (liboqs removes it in 0.18.0): kept off by the kill switch until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 (not listed: off; src/config/cryptoAgility.ts)"
         }
       ]
     },
@@ -2366,6 +2751,9 @@
           },
           {
             "location": "src/film/claims.ts"
+          },
+          {
+            "location": "src/fuzz/untrustedParsers.ts"
           },
           {
             "location": "src/keylog/entry.ts"
@@ -2992,6 +3380,12 @@
             "location": "src/audit/seal.ts"
           },
           {
+            "location": "src/bankkey/release.ts"
+          },
+          {
+            "location": "src/bankkey/wire.ts"
+          },
+          {
             "location": "src/business/pilotRequest.ts"
           },
           {
@@ -3029,6 +3423,9 @@
           },
           {
             "location": "src/crypto/pqenc/keys.ts"
+          },
+          {
+            "location": "src/crypto/pqzoo/wasm.ts"
           },
           {
             "location": "src/crypto/random.ts"
@@ -3301,6 +3698,9 @@
             "location": "worker/src/webPush.ts"
           },
           {
+            "location": "notary/src/bankKey.ts"
+          },
+          {
             "location": "notary/src/dialout.ts"
           },
           {
@@ -3461,6 +3861,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/bankkey/wire.ts"
+          },
           {
             "location": "src/cli/keySplit.ts"
           },
@@ -3782,6 +4185,11 @@
         "crypto/algorithm/hss-lms-sha256",
         "crypto/algorithm/fn-dsa-512",
         "crypto/algorithm/falcon-512-round3",
+        "crypto/algorithm/mayo-1-r3",
+        "crypto/algorithm/uov-is-pkc-skc-r3",
+        "crypto/algorithm/sqisign-p324-3-r3",
+        "crypto/algorithm/faest-128s-r3",
+        "crypto/algorithm/classic-mceliece-6688128f",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",

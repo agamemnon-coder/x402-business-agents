@@ -157,6 +157,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       retry: async (proposalId) => (await acts()).retry(proposalId),
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
+      guardHold: async (a) => (await host()).guardHold(a),
       sync: async () => (await host()).sync(),
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),

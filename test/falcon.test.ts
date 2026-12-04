@@ -102,7 +102,8 @@ describe("named for what it is, known to the switch, off by default", () => {
   afterEach(() => { setCryptoOverride(null); delete process.env[CRYPTO_DISABLE_ENV]; });
 
   it("is falcon-512-round3 everywhere, never FN-DSA: its own artifact-signature id and its own seal suite, beside the reserved fn-dsa-512 ones", () => {
-    expect(KNOWN_SCHEMES["artifact-signature"]).toEqual(["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3"]);
+    // pq-families-extra (4 Dec) added the experimental families' artifact legs after it.
+    expect(KNOWN_SCHEMES["artifact-signature"]).toEqual(["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3", "mayo-1-r3", "uov-Is-pkc-skc-r3", "sqisign-p324-3-r3", "faest-128s-r3"]);
     expect(KNOWN_SCHEMES["anchor-seal-suite"]).toContain(SUITE_FALCON_R3);
     expect(SUITE_FALCON_R3).toBe("purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1");
     expect(ARTIFACT_SIGNATURES["falcon-512-round3"]).toMatchObject({ family: "NTRU lattice", implemented: true, preStandard: expect.stringMatching(/not FIPS 206/) });

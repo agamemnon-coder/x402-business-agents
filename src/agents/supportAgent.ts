@@ -8,7 +8,7 @@
 // code records it, then pays and proposes it. A dispute that already has a decision is never decided again: the run
 // carries out what is left of that decision (after a restart) and answers "already decided".
 
-import { untagged } from "../lib/untagged.js";
+import { parseDisputeFallback } from "./disputes.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
@@ -97,6 +97,31 @@ const SYSTEM = [
   "Code checks every refund against its own evidence and limits and tells you when it refuses one. When you are done, sum up what you decided in two or three sentences.",
 ].join("\n");
 
+const REQUESTS = ["refund_all", "refund_some", "other"] as const;
+const CLAIMS = ["never_placed", "wrong_data", "other"] as const;
+
+/**
+ * What the Support agent is told about a dispute (docs/security/agent-separation.md): the dispute as the quarantined
+ * reader typed it, never the customer's email. The order numbers are whole numbers code checks again in every tool
+ * (`inDispute`); the request and the claims are codes from closed lists (code's own reading of the email, src/agents/
+ * disputes.ts, for the claims); the customer's name, which the customer wrote, is the handle {customer}. The agent
+ * checks every order and every stock check with its tools; nothing in the email can reach it as words.
+ */
+export function supportPrompt(f: DisputeFacts, limits: { eachCents: number; perDisputeCents: number }): string {
+  const id = /^D-[A-Za-z0-9-]{1,40}$/.test(f.disputeId) ? f.disputeId : "this dispute";
+  const seqs = f.seqs.filter((n) => Number.isSafeInteger(n) && n >= 0).slice(0, 1000);
+  const asks = (REQUESTS as readonly string[]).includes(f.requested) ? f.requested : "other";
+  const claims = ((): string[] => {
+    try { return [...new Set(parseDisputeFallback(typeof f.email === "string" ? f.email : "").claims)].filter((c) => (CLAIMS as readonly string[]).includes(c)); } catch { return []; }
+  })();
+  return [
+    `Dispute ${id} from {customer} about stock checks ${seqs.map((n) => `#${n}`).join(", ")}.`,
+    `The customer's request, as the reader typed it: ${asks}. What the customer claims, as codes: ${claims.length ? claims.join(", ") : "none read"}.`,
+    "The customer's own email is not shown to you: it was read in quarantine, and only these typed fields come from it. Check every order and every stock check with your tools.",
+    `Your automatic limits: ${fromCents(limits.eachCents)} per refund and ${fromCents(limits.perDisputeCents)} per dispute.`,
+  ].join("\n");
+}
+
 const NOT_RUN = (note: string): AgentRun => ({ status: "done", model: null, calls: [], text: "", turns: 0, costMicros: 0, note });
 
 /** The world's side of carrying out a decision: the agent's own deps, and code's proposal when code decided. */
@@ -150,11 +175,9 @@ export async function settleDispute(db: DB, f: DisputeFacts, deps: SupportDeps, 
 
   const run = await runAgent(db, {
     agent: "support", task: `dispute.${f.disputeId}`, model, system: SYSTEM, maxTurns: 10, effort: "medium",
-    prompt: [
-      `Dispute ${f.disputeId} from ${f.customer} about stock checks ${f.seqs.map((s) => `#${s}`).join(", ")}; the customer asks: ${f.requested}.`,
-      `Your automatic limits: ${fromCents(deps.limits.eachCents)} per refund and ${fromCents(deps.limits.perDisputeCents)} per dispute.`,
-      "<document>", untagged(f.email), "</document>",
-    ].join("\n"),
+    prompt: supportPrompt(f, deps.limits),
+    // The planner (docs/security/agent-separation.md): the prompt holds the dispute's typed reading, never the email.
+    sawUntrusted: false,
     tools: [
       {
         name: "verify_order", description: "Checks one disputed order on Metal testnet: signed by the customer's mandate key, inside its mandate, paid from the customer's account.",

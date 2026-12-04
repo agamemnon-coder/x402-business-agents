@@ -19,6 +19,8 @@ import { loadPq, pqSignerFor } from "../audit/pq.js";
 import { ANCHOR_SCHEMA } from "../anchor/head.js";
 import { LEGS, SEAL_CONTEXT, SUITES, SUITE_FULL, SUITE_NO_LATTICE, sealKeysFromSeeds, sealMessage, sealRoot, sealTrustOf, verifySeal, type SealKeys, type SealRecord, type SealSubject, type SealSuite, type SealTrust } from "../anchor/rootSeal.js";
 import { ANCHOR_SEAL_ALLOWED_SUITES } from "../config/cryptoAgility.js";
+import { FALCON_512_ROUND3, loadFalcon, signFalconOffline } from "../crypto/falcon.js";
+import { zooModule } from "../crypto/pqzoo/wasm.js";
 import type { BrokenFamily, CryptoBreakDrill, CryptoBreakResult, Drill, GamedayDeps, Scenario } from "./drill.js";
 
 /** Whether a suite falls when these families are broken: every one of its legs rests on a broken family. */
@@ -45,7 +47,8 @@ async function forge(keys: SealKeys, suite: SealSuite, target: SealSubject, brok
   const head = { schema: lift.schema, suite, context: lift.context, subject: target, sealed_at: lift.sealed_at };
   const msg = sealMessage({ ...head, legs });
   const ctx = new TextEncoder().encode(SEAL_CONTEXT);
-  const [{ ml_dsa65 }, { slh_dsa_sha2_192s }] = await Promise.all([import("@noble/post-quantum/ml-dsa.js"), import("@noble/post-quantum/slh-dsa.js")]);
+  const [{ ml_dsa65, ml_dsa87 }, { slh_dsa_sha2_192s }] = await Promise.all([import("@noble/post-quantum/ml-dsa.js"), import("@noble/post-quantum/slh-dsa.js")]);
+  const falcon = SUITES[suite].includes(FALCON_512_ROUND3) ? await loadFalcon() : null;
   const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
   return {
     ...head,
@@ -55,6 +58,11 @@ async function forge(keys: SealKeys, suite: SealSuite, target: SealSubject, brok
       if (l.alg === "ml-dsa-65") return { ...l, sig: b64u(ml_dsa65.sign(msg, keys.mlDsa65!.secretKey, { context: ctx })) };
       // FN-DSA has no implementation here (src/crypto/artifactSignature.ts): a suite with its leg cannot seal, so cannot be forged.
       if (l.alg === "fn-dsa-512") throw new Error("no FN-DSA-512 implementation: a suite with an FN-DSA leg seals nothing to forge");
+      if (l.alg === "ml-dsa-87") return { ...l, sig: b64u(ml_dsa87.sign(msg, keys.mlDsa87!.secretKey, { context: ctx })) };
+      // Falcon round 3 (pre-standard, src/crypto/falcon.ts): no context string, the message begins with the context.
+      if (l.alg === FALCON_512_ROUND3) return { ...l, sig: b64u(signFalconOffline(falcon!, msg, keys.falcon512Round3!.secretKey)) };
+      // An experimental family's leg (src/crypto/pqzoo/): the drill plays its break with the real key, as for the others.
+      if (l.alg !== "slh-dsa-sha2-192s") return { ...l, sig: b64u(zooModule(l.alg).sign(msg, keys.zoo![l.alg]!.secretKey)) };
       return { ...l, sig: b64u(slh_dsa_sha2_192s.sign(msg, keys.slhDsa.secretKey, { context: ctx })) };
     }),
   };

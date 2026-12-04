@@ -1,0 +1,209 @@
+// Sentinel Guard's detectors: deterministic, fast, no model, no clock but the one handed in. Each reads one company's
+// events (already parsed: ./types.ts GuardEvent) and yields typed findings: kind, company, severity and the ids of the
+// events behind it. runDetectors splits the events by company first, so a finding never mixes two companies' evidence.
+//
+// The thresholds are here and only here; they change in a reviewed pull request.
+
+import { atLeast, type FindingKind, type GuardEvent, type GuardFinding, type GuardSeverity } from "./types.js";
+
+/** The event kinds each detector reads (as each source names them). */
+export const SIGNALS = {
+  signature: ["passkey.failure", "passkey.refused", "approval.signature_refused", "approval.refused", "admin.auth_failure"],
+  refusal: ["transfer.refused", "proposal.rejected", "execution.blocked", "transfer.held_before_create", "proposal.failed", "transfer.payee_unconfirmed", "payment.structuring_held", "approval.refused_cooling_off"],
+  newPayee: ["payee.add_requested", "payee.added", "payee.adopted"],
+  bankChange: ["payee.change_requested", "payee.changed", "ap.account_changed", "bank_details_changed"],
+  payment: ["proposal.created", "payment.proposed", "proposal.filed", "supplier_payment.proposed"],
+  velocity: ["velocity.tripped", "velocity.burst"],
+  anomaly: ["payment.anomaly_held", "anomaly.scored"],
+  keylog: ["keylog.alarm", "keylog.key_rotated", "approval_key.replaced", "approval_key.added"],
+  notary: ["notary.bad_answer", "notary.partner_bad_answer", "notary.unavailable", "notary.disagreement"],
+  transparency: ["transparency.mismatch", "code_transparency.refused", "code_transparency.script_mismatch"],
+  pq: ["pq.verify_disagreement", "pq.self_test_failed"],
+  csprng: ["csprng.health_failed", "csprng.self_test_failed", "random.self_test_failed"],
+  api: ["rate.limited", "auth.failure", "access.denied"],
+  webhook: ["webhook.signature_failure"],
+  drift: ["sentinel.drift_alarm", "guard.canary_missed"],
+  supply: ["supply_chain.alert", "advisory.open"],
+  injection: ["document.injection_flagged", "invoice.fraud_suspected", "canary.tripped", "canary_tripped"],
+} as const;
+
+const MIN = 60_000;
+/** Bursts are counted in this window, ending at `now`. */
+export const BURST_WINDOW_MS = 15 * MIN;
+/** "Soon after": a payment to a payee within this long of a new payee or a changed bank account. */
+export const FOLLOW_MS = 24 * 60 * MIN;
+
+/** The thresholds: at or above each, the severity; the highest met applies. */
+export const THRESHOLDS = {
+  signaturePerCredential: [[3, "medium"], [5, "high"], [20, "critical"]],
+  signaturePerTenant: [[5, "medium"], [10, "high"], [25, "critical"]],
+  refusalsPerReason: [[3, "medium"], [10, "high"]],
+  proposalsPerAgentHour: [[20, "medium"], [50, "high"]],
+  notary: [[1, "medium"], [3, "high"]],
+  api: [[50, "medium"], [200, "high"], [1000, "critical"]],
+  webhook: [[1, "low"], [10, "medium"], [50, "high"]],
+  injection: [[1, "medium"], [3, "high"]],
+} as const satisfies Record<string, readonly (readonly [number, GuardSeverity])[]>;
+
+function level(n: number, t: readonly (readonly [number, GuardSeverity])[]): GuardSeverity | null {
+  let out: GuardSeverity | null = null;
+  for (const [at, s] of t) if (n >= at) out = s;
+  return out;
+}
+
+const has = (list: readonly string[], kind: string) => list.includes(kind);
+const newest = (es: readonly GuardEvent[]) => es.reduce((a, e) => (e.at > a ? e.at : a), es[0]!.at);
+const uniq = <T>(xs: (T | null | undefined)[]): T[] => [...new Set(xs.filter((x): x is T => x !== null && x !== undefined))];
+
+function finding(kind: FindingKind, tenant: string, key: string, severity: GuardSeverity, es: readonly GuardEvent[], subject: GuardFinding["subject"], summary: string): GuardFinding {
+  const proposals = uniq(es.map((e) => e.proposal));
+  return {
+    id: `${kind}:${tenant}:${key}`, kind, tenant, severity, at: newest(es),
+    subject: { ...subject, ...(proposals.length && !subject.proposals ? { proposals: proposals.slice(0, 20) } : {}) },
+    count: es.length, evidence: es.map((e) => e.id).slice(0, 50), summary, synthetic: es.every((e) => e.synthetic),
+  };
+}
+
+function groupBy<T>(xs: readonly T[], key: (x: T) => string | null): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of xs) { const k = key(x); if (k === null) continue; m.set(k, [...(m.get(k) ?? []), x]); }
+  return m;
+}
+
+type Detector = (tenant: string, es: readonly GuardEvent[], now: Date) => GuardFinding[];
+
+const signatureBurst: Detector = (tenant, all, now) => {
+  const es = all.filter((e) => has(SIGNALS.signature, e.kind) && Date.parse(e.at) > now.getTime() - BURST_WINDOW_MS);
+  const out: GuardFinding[] = [];
+  for (const [cred, xs] of groupBy(es, (e) => e.credential)) {
+    const s = level(xs.length, THRESHOLDS.signaturePerCredential);
+    if (s) out.push(finding("signature-burst", tenant, `credential:${cred}`, s, xs, { credential: cred }, `${xs.length} failed or refused signature attempts with credential ${cred} in 15 minutes`));
+  }
+  const s = level(es.length, THRESHOLDS.signaturePerTenant);
+  if (s) out.push(finding("signature-burst", tenant, "tenant", s, es, {}, `${es.length} failed or refused signature attempts across the company in 15 minutes`));
+  return out;
+};
+
+const paymentRefusals: Detector = (tenant, all) => {
+  const out: GuardFinding[] = [];
+  for (const [reason, xs] of groupBy(all.filter((e) => has(SIGNALS.refusal, e.kind)), (e) => e.reason ?? e.kind)) {
+    const s = level(xs.length, THRESHOLDS.refusalsPerReason);
+    if (s) out.push(finding("payment-refusals", tenant, `reason:${reason}`, s, xs, { reason }, `${xs.length} payments refused for ${reason}`));
+  }
+  return out;
+};
+
+/** Payments (proposals) to a payee within FOLLOW_MS after the event that made it new or changed it. */
+const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string) =>
+  all.filter((e) => has(SIGNALS.payment, e.kind) && e.payee === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
+
+const newPayee: Detector = (tenant, all) => {
+  const out: GuardFinding[] = [];
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), (e) => e.payee)) {
+    const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
+    const pays = paymentsAfter(all, payee, first);
+    const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && e.payee === payee);
+    const s: GuardSeverity = pays.length && changed ? "critical" : pays.length ? "high" : "low";
+    out.push(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
+      `payee ${payee} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`));
+  }
+  return out;
+};
+
+const bankDetailsChange: Detector = (tenant, all) => {
+  const out: GuardFinding[] = [];
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.bankChange, e.kind)), (e) => e.payee)) {
+    const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
+    const pays = paymentsAfter(all, payee, first);
+    const s: GuardSeverity = pays.length ? (xs.length > 1 ? "critical" : "high") : "medium";
+    out.push(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
+      `bank details of payee ${payee} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`));
+  }
+  return out;
+};
+
+const velocitySpike: Detector = (tenant, all, now) => {
+  const out: GuardFinding[] = [];
+  for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.velocity, e.kind)), (e) => e.agent ?? "unknown")) {
+    out.push(finding("velocity-spike", tenant, `agent:${agent}`, "high", xs, agent === "unknown" ? {} : { agent }, `agent ${agent} stopped by its velocity limit ${xs.length} time(s)`));
+  }
+  const hour = all.filter((e) => has(SIGNALS.payment, e.kind) && e.agent && Date.parse(e.at) > now.getTime() - 60 * MIN);
+  for (const [agent, xs] of groupBy(hour, (e) => e.agent)) {
+    const s = level(xs.length, THRESHOLDS.proposalsPerAgentHour);
+    if (s && !out.some((f) => f.subject.agent === agent)) out.push(finding("velocity-spike", tenant, `rate:${agent}`, s, xs, { agent }, `agent ${agent} proposed ${xs.length} payments in an hour`));
+  }
+  return out;
+};
+
+const anomalyScore: Detector = (tenant, all) => {
+  const xs = all.filter((e) => has(SIGNALS.anomaly, e.kind) && (e.kind === "payment.anomaly_held" || (e.score ?? 0) >= 0.7));
+  return [...groupBy(xs, (e) => e.proposal ?? e.id)].map(([key, ys]) => {
+    const top = Math.max(...ys.map((e) => e.score ?? (e.kind === "payment.anomaly_held" ? 0.8 : 0)));
+    const agent = ys.find((e) => e.agent)?.agent;
+    return finding("anomaly-score", tenant, `proposal:${key}`, top >= 0.9 ? "critical" : "high", ys, agent ? { agent } : {}, `payment ${key} scored ${top.toFixed(2)} as an anomaly`);
+  });
+};
+
+const keyLog: Detector = (tenant, all) => {
+  const alarms = all.filter((e) => e.kind === "keylog.alarm");
+  const rotations = all.filter((e) => has(SIGNALS.keylog, e.kind) && e.kind !== "keylog.alarm");
+  const out: GuardFinding[] = [];
+  if (alarms.length) out.push(finding("key-log-event", tenant, "alarm", "critical", alarms, {}, `the approval key log raised ${alarms.length} alarm(s)`));
+  if (rotations.length) out.push(finding("key-log-event", tenant, "rotation", rotations.length > 1 ? "high" : "medium", rotations, {}, `${rotations.length} approval or log key change(s)`));
+  return out;
+};
+
+/** One detector per "any event of these kinds is a finding at this level" rule. */
+const countRule = (kind: FindingKind, kinds: readonly string[], t: readonly (readonly [number, GuardSeverity])[], words: string): Detector => (tenant, all) => {
+  const xs = all.filter((e) => has(kinds, e.kind));
+  const s = xs.length ? level(xs.length, t) : null;
+  return s ? [finding(kind, tenant, "all", s, xs, {}, `${xs.length} ${words}`)] : [];
+};
+
+/** A record's own severity (Sentinel's drift alarms, supply-chain advisories), the highest of them. */
+const recordRule = (kind: FindingKind, kinds: readonly string[], fallback: GuardSeverity, words: string): Detector => (tenant, all) => {
+  const xs = all.filter((e) => has(kinds, e.kind));
+  if (!xs.length) return [];
+  const s = xs.map((e) => e.severity ?? fallback).reduce((a, b) => (atLeast(b, a) ? b : a), "low" as GuardSeverity);
+  return [finding(kind, tenant, "all", s, xs, {}, `${xs.length} ${words}`)];
+};
+
+const injection: Detector = (tenant, all) => {
+  const xs = all.filter((e) => has(SIGNALS.injection, e.kind));
+  if (!xs.length) return [];
+  const canary = xs.some((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped");
+  const s = canary ? "critical" : level(xs.length, THRESHOLDS.injection)!;
+  const agents = uniq(xs.map((e) => e.agent));
+  return [finding("injection-campaign", tenant, "all", s, xs, agents.length === 1 ? { agent: agents[0]! } : {}, `${xs.length} injected or fraudulent document(s)${canary ? ", a canary account tripped" : ""}${agents.length ? ` (agents: ${agents.join(", ")})` : ""}`)];
+};
+
+export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
+  "signature-burst": signatureBurst,
+  "payment-refusals": paymentRefusals,
+  "new-payee": newPayee,
+  "bank-details-change": bankDetailsChange,
+  "velocity-spike": velocitySpike,
+  "anomaly-score": anomalyScore,
+  "key-log-event": keyLog,
+  "notary-trouble": countRule("notary-trouble", SIGNALS.notary, THRESHOLDS.notary, "notary disagreement(s), bad answer(s) or outage(s)"),
+  "code-transparency-mismatch": countRule("code-transparency-mismatch", SIGNALS.transparency, [[1, "critical"]], "served code mismatch(es) against the transparency log"),
+  "pq-verify-disagreement": countRule("pq-verify-disagreement", SIGNALS.pq, [[1, "critical"]], "post-quantum verifier disagreement(s) or failed self-test(s)"),
+  "csprng-failure": countRule("csprng-failure", SIGNALS.csprng, [[1, "critical"]], "CSPRNG health failure(s)"),
+  "api-abuse": countRule("api-abuse", SIGNALS.api, THRESHOLDS.api, "rate-limit hits, auth failures or refusals on the API"),
+  "webhook-signature-failure": countRule("webhook-signature-failure", SIGNALS.webhook, THRESHOLDS.webhook, "inbound webhook(s) whose signature did not check"),
+  "sentinel-drift": recordRule("sentinel-drift", SIGNALS.drift, "high", "Sentinel drift alarm(s)"),
+  "supply-chain-alert": recordRule("supply-chain-alert", SIGNALS.supply, "medium", "supply-chain alert(s)"),
+  "injection-campaign": injection,
+};
+
+/**
+ * Every detector over every company's events: split by company first, so each finding holds one company's evidence.
+ * Events of another shape are dropped before (toGuardEvent); the order of the output is stable.
+ */
+export function runDetectors(events: readonly GuardEvent[], now: Date): GuardFinding[] {
+  const out: GuardFinding[] = [];
+  for (const [tenant, es] of [...groupBy(events, (e) => e.tenant)].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const d of Object.values(DETECTORS)) out.push(...d(tenant, es, now).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
+  }
+  return out;
+}

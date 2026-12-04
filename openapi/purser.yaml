@@ -3229,6 +3229,59 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/guard":
+    get:
+      operationId: getSecurityGuard
+      tags:
+        - Access
+      summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/guard/{id}/undo":
+    post:
+      operationId: undoSecurityGuardAction
+      tags:
+        - Access
+      summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/signals":
     get:
       operationId: getSecuritySignals

@@ -109,6 +109,11 @@ export interface EngineApi {
   confirmation(a: { proposal_id: string; delivered: boolean; reason?: string }): Promise<{ state: "delivered" | "held" | "none" }>;
   /** A signed-in approver releases a payment held for its confirmation; cooldown_until: when its window ends (the object's alarm pays it then). */
   releaseHold(a: { proposal_id: string; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }>;
+  /**
+   * Sentinel Guard's hold on one payment in the engine (src/engine/host.ts guardHold): on by the guard; off only after an
+   * owner's undo with a fresh passkey assertion (cloud/src/guard.ts). cooldown_until: when a lifted payment is due.
+   */
+  guardHold(a: { proposal_id: string; on: boolean; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;
@@ -221,4 +226,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps"] as const);

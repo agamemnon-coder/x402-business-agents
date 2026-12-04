@@ -2,9 +2,10 @@
 // Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default). A long-term secret (the runner's checkpoint key
 // file, from whose Ed25519 seed the hybrid ML-DSA-65 key is derived; Purser Cloud's Worker master secret) is split into
 // n shares, one per custodian (the CFO, a second director, an offline safe); any k of them recover it, and k-1 reveal
-// nothing about it beyond its length (information-theoretically: a quantum computer does not change that). Offline
-// only: nothing at run time imports this, and no money path or runtime signature depends on it (npm run key-split,
-// src/cli/keySplit.ts).
+// nothing about it beyond its length (information-theoretically: a quantum computer does not change that). Used offline
+// for key backup (npm run key-split, src/cli/keySplit.ts), and since 4 December by the bank-key quorum
+// (src/bankkey/wire.ts, docs/security/bank-key-quorum.md): the split at the owner's ceremony, and the field arithmetic
+// and commitment when the executor rebuilds the bank key from the notaries' released shares.
 //
 // No dependency in the repository implements it (@noble/* has no secret sharing), so it is here, small and byte-wise:
 // - each byte of the secret is the constant term of its own random polynomial of degree k-1 over GF(2^8) (the AES

@@ -194,7 +194,7 @@ async function runCoder(db: DB, built: CodingCase, task: string, deps: CoderDeps
     }));
     run = await runAgent(db, {
       agent: "treasury", role: "coder", task, model: deps.model ?? CODER_MODEL, system: CODER_SYSTEM, prompt: coderPrompt(built), tools, maxTurns: CODER_MAX_TURNS, effort: CODER_EFFORT,
-      unfinished: () => (raw ? null : CODER_UNFINISHED), ...(deps.retryDelayMs === undefined ? {} : { retryDelayMs: deps.retryDelayMs }),
+      unfinished: () => (raw ? null : CODER_UNFINISHED), sawUntrusted: true, ...(deps.retryDelayMs === undefined ? {} : { retryDelayMs: deps.retryDelayMs }),
     }, deps.client === undefined ? claudeClient() : deps.client);
   } catch {
     // Whatever went wrong (the case, the loop, the client): code's fallback decides, labelled.

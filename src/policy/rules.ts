@@ -7,6 +7,7 @@ import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { stopped } from "./velocity.js";
+import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
 import { agentsOn } from "../config/agents.js";
 import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
@@ -24,6 +25,8 @@ import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY }
 import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
 import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
+import { BANK_KEY_QUORUM_CHOICES, BANK_KEY_QUORUM_DEFAULT, BANK_KEY_QUORUM_KEY } from "../bankkey/rule.js";
+import { ANOMALY_MODEL_KEY, CALLBACK_KEY, ON_OFF, VOP_KEY, VOP_NOT_POSSIBLE_CHOICES, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
@@ -36,8 +39,10 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
+  | `guard.${string}`
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
-  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY;
+  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
+  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -247,6 +252,14 @@ export const PAYMENT_CONTROL_RULES: Rule[] = [
   { key: MANDATE_CHAIN_KEY, label: "Every payment needs a verifying AP2 mandate chain: the agent's attested capability, its intent, the checkout and payment mandates, the CFO's passkey", unit: "", kind: "choice", choices: [...MANDATE_CHAIN_CHOICES], fallback: "off" },
   // The measured engine (docs/security/confidential-engine.md): off unless the company turns it on.
   { key: MEASURED_ENGINE_KEY, label: "Payments run only on an engine in a confidential VM that attested the reviewed image for them (measured engine)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  // The bank-key quorum (docs/security/bank-key-quorum.md): the Airwallex payout key is released per payment by the notaries.
+  { key: BANK_KEY_QUORUM_KEY, label: "Airwallex payouts run only on a bank key the approval notaries released for exactly that payment (bank-key quorum; auto: on once notaries and the sealed key exist)", unit: "", kind: "choice", choices: [...BANK_KEY_QUORUM_CHOICES], fallback: BANK_KEY_QUORUM_DEFAULT },
+  // The fraud defences (docs/security/fraud-defense.md): each only holds; off by default, so a policy that never set one
+  // keeps its hash.
+  { key: CALLBACK_KEY, label: "A new or changed payee account is paid nothing until a person called the supplier back on a contact from before the change and recorded it with their passkey", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
+  { key: VOP_KEY, label: "Verification of Payee before a first payment to an account or after a change: a close match or no match goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
+  { key: VOP_NOT_POSSIBLE_KEY, label: "Verification of Payee: a \"verification not possible\" answer goes to the CFO too (hold) or not (allow)", unit: "", kind: "choice", choices: [...VOP_NOT_POSSIBLE_CHOICES], fallback: "hold" },
+  { key: ANOMALY_MODEL_KEY, label: "A payment the company's own anomaly model scores above its threshold goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
 ];
 
 /**
@@ -275,6 +288,8 @@ export function ruleFor(db: DB, key: string): Rule | undefined {
   // Which legal entity an agent may pay from (src/policy/entities.ts): only for an entity the company holds.
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
+  // Sentinel Guard's restrictions (src/policy/guardHold.ts): on (the guard's, a tightening) or off (the CFO's passkey).
+  if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
   const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
   if (control) return control;
@@ -325,7 +340,8 @@ function pauseRules(db: DB): Rule[] {
 /** Whether the CFO has paused this agent (4.2). */
 export function paused(db: DB, agent: string): boolean {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(`pause.${agent}`) as { value: string } | undefined;
-  return row?.value === "on";
+  // Sentinel Guard's pause (src/policy/guardHold.ts) stops the agent the same way; only the CFO's passkey lifts it.
+  return row?.value === "on" || guardPaused(db, agent);
 }
 
 export function policyValue(db: DB, key: string): string {

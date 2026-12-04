@@ -74,6 +74,10 @@ const ALLOWED: Allowed[] = [
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push content encoding is aes128gcm by RFC 8188/8291; the browser's push service accepts nothing else. It carries a short notice to the CFO's phone, never money data" },
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"/, reason: "the same RFC 8291 header" },
   { file: "scripts/cbom.ts", rule: "aes-128", line: /aes128gcm|AES-128-GCM|aes-128-gcm/, reason: "the CBOM's catalogue entry and pattern for the Web Push use above; it computes nothing" },
+  // FAEST-128s (pq-families-extra, experimental, off): a signature whose security rests on AES-128 as a one-way function
+  // inside a VOLE-in-the-head proof; nothing is encrypted with AES-128. The words describe the scheme; nothing computes here.
+  { file: "src/crypto/pqzoo/families.ts", rule: "aes-128", line: /assumption: "AES-128 as a one-way function"/, reason: "FAEST-128s's description: AES-128 is the one-way function its signature proves knowledge of a key for, not a cipher used on data" },
+  { file: "scripts/cbom.ts", rule: "aes-128", line: /a VOLE-in-the-head proof of knowledge of an AES-128 key/, reason: "the CBOM's quantum note for FAEST-128s (an experimental signature, off); it computes nothing" },
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },

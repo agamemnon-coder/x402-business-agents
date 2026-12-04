@@ -74,18 +74,18 @@ export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | 
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519"],
-  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1"],
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1"],
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1", "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1"],
   "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
   "agent-suite": ["purser.agent-id/ed25519+ml-dsa-65/v1", "purser.agent-id/ed25519+ml-dsa-87/v1", "purser.agent-id/ed25519/v1"],
   "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
   "pq-channel-suite": ["purser.pqchannel/x-wing-ratchet/v1"],
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
-  "artifact-signature": ["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3"],
+  "artifact-signature": ["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3", "mayo-1-r3", "uov-Is-pkc-skc-r3", "sqisign-p324-3-r3", "faest-128s-r3"],
   "icc-mle": ["purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1", "purser.icc-mle/rsa-oaep-jwe/v1"],
 };
 
@@ -101,15 +101,17 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
 export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-65", "ed25519+ml-dsa-87", "ed25519"],
-  // Not the four-leg suites with fn-dsa-512 (known, unavailable) or falcon-512-round3 (PRE-STANDARD, off by default):
-  // see below. ML-DSA-87 first since 4 Dec: a seal is made once per anchor, on no request's budget
+  // Not the four-leg suites with fn-dsa-512 (known, unavailable), falcon-512-round3 (PRE-STANDARD, off by default) or
+  // an experimental family's leg (mayo-1-r3, uov-Is-pkc-skc-r3, sqisign-p324-3-r3, faest-128s-r3; off by default): see
+  // below. ML-DSA-87 first since 4 Dec: a seal is made once per anchor, on no request's budget
   // (docs/security/post-quantum.md, "ML-DSA-87: where it is the default").
   "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1 (known, unavailable), purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1
-  // (experimental) nor purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (PRE-STANDARD): all off by default (see below).
+  // and purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 (experimental) nor
+  // purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (PRE-STANDARD): all off by default (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
   // Shared fraud intelligence (src/fraudintel/): the PRF is classical (ristretto255), the transport post-quantum
   // (X-Wing). Remove this line to stop every contribution, evaluation and check at once: each refuses, fail closed, and a
@@ -129,7 +131,8 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
   // The notary link (src/notary/link.ts): off, nothing goes to a linked notary, so a payment that needs one stops.
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
-  // Not fn-dsa-512 (known, unavailable) nor falcon-512-round3 (PRE-STANDARD, off by default): see below.
+  // Not fn-dsa-512 (known, unavailable), falcon-512-round3 (PRE-STANDARD) nor mayo-1-r3, uov-Is-pkc-skc-r3,
+  // sqisign-p324-3-r3 or faest-128s-r3 (EXPERIMENTAL): all off by default (see below).
   "artifact-signature": ["hss-lms-sha256"],
   // The ICC exchange (src/icc/pqTransport.ts): the hybrid wrapper first. The classical id stays listed as the migration
   // path (the overrides can only narrow, so it must be here for the owner to fall back to it); remove it once the ICC
@@ -178,6 +181,19 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["
 // unopenable, never forgeable or readable. Enabling one is adding its id above in a reviewed change (the overrides only
 // narrow); for the seal, put the four-leg suite FIRST so new seals use it. When FIPS 206 or the HQC FIPS is final, the
 // standard gets its own id (fn-dsa-512, hqc-256) beside these, and records under these ids keep their own verifier.
+// The experimental families (4 Dec 2026; src/crypto/pqzoo/families.ts, docs/security/pq-families-research.md, "The
+// experimental families"): the owner decided to have every remaining family, as extra legs. Each is known here and NOT
+// listed (EXPERIMENTAL, off by default, as FrodoKEM's suite is), each is AND-combined with the legs already required,
+// and none is on the payment approval path:
+//   anchor-seal-suite    the full suite's three legs AND mayo-1-r3 | uov-Is-pkc-skc-r3 (multivariate) | sqisign-p324-3-r3
+//                        (isogeny) | faest-128s-r3 (VOLE-in-the-head over AES): one suite each (src/anchor/rootSeal.ts)
+//   artifact-signature   the same four as an extra leg beside SLH-DSA on a release or an image (src/crypto/pqzoo/
+//                        artifactLeg.ts): a verifier that pins a family's key refuses a release without that leg
+//   pq-encryption-suite  purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1: X-Wing AND Classic McEliece
+//                        (src/crypto/pqenc/mceliece.ts), through combineFamilies, for archives. The BSI advises against
+//                        Classic McEliece in new developments (29 September 2026); the owner keeps it as a hedge leg
+// Each id names its specification version; a later version is a new id beside it. liboqs 0.17.0-rc1 in WebAssembly,
+// held to each submission package's known answers. Enabling one is adding it above, in one reviewed change.
 // HSS/LMS (RFC 8554, SP 800-208): stateful, so it is a second signature beside SLH-DSA on appliance images and Purser Key
 // firmware, never alone and never where a signer could lose its state (src/crypto/lms/state.ts).
 

@@ -1,0 +1,53 @@
+// Rows as Sentinel Guard events: the runner's (and the engine's synced) audit rows, Purser Cloud's security log and a
+// company's security events. Only typed fields are taken: ids, kinds, codes, a score. A payload's free text (an
+// invoice's words, a memo, a reason sentence) is never carried, so it can never reach a detector's summary or the model.
+// Every event passes toGuardEvent (zod; invariant 6); one that does not parse is dropped.
+
+import { toGuardEvent, type GuardEvent } from "./types.js";
+
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+function obj(json: string | null | undefined): Record<string, unknown> {
+  try { const j = JSON.parse(json ?? "{}") as unknown; return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : {}; } catch { return {}; }
+}
+const iso = (t: string) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+
+export interface AuditRowIn { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }
+
+/** An audit row (the runner's audit_log, or the engine's rows synced to Purser Cloud's audit_rows). The guard's own rows are skipped. */
+export function auditRowEvent(tenant: string, r: AuditRowIn): GuardEvent | null {
+  if (r.actor === "purser-guard") return null;
+  const p = obj(r.payload_json);
+  const subjectIsProposal = typeof r.subject === "string" && /^P-[\w-]{1,80}$/.test(r.subject);
+  return toGuardEvent({
+    id: `audit:${r.seq}`, tenant, at: iso(r.ts), source: "audit", kind: r.event.toLowerCase(),
+    credential: str(p.credential_id) ?? str(p.credential), proposal: str(p.proposal_id) ?? (subjectIsProposal ? r.subject : null),
+    agent: str(p.agent) ?? (r.event.startsWith("velocity.") ? r.subject : null), payee: str(p.vendor) ?? str(p.payee),
+    reason: str(p.code) ?? str(p.reason_code), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
+  });
+}
+
+export interface SecurityLogRowIn { seq: number; at: string; kind: string; detail_json: string }
+
+/** A row of Purser Cloud's security log, of this company. A canary trip is its own kind. */
+export function securityLogEvent(tenant: string, r: SecurityLogRowIn): GuardEvent | null {
+  const d = obj(r.detail_json);
+  const kind = r.kind === "tamper.alarm" && d.what === "canary_tripped" ? "canary.tripped" : r.kind;
+  return toGuardEvent({
+    id: `seclog:${r.seq}`, tenant, at: iso(r.at), source: "security_log", kind,
+    credential: str(d.credential_id) ?? str(d.credential) ?? str(d.key_id), proposal: str(d.proposal) ?? str(d.proposal_id),
+    agent: str(d.agent), reason: str(d.code),
+  });
+}
+
+export interface SecurityEventRowIn { id: string; at: string; kind: string; detail_json: string }
+
+/** A row of a company's security events (key log alarms, approval-key changes, refusals told to the owners). */
+export function securityEventEvent(tenant: string, r: SecurityEventRowIn): GuardEvent | null {
+  if (r.kind.startsWith("guard.")) return null;
+  const d = obj(r.detail_json);
+  return toGuardEvent({
+    id: r.id, tenant, at: iso(r.at), source: "security_event", kind: r.kind.toLowerCase(),
+    credential: str(d.credential) ?? str(d.credential_id), proposal: str(d.proposal) ?? str(d.proposal_id), agent: str(d.agent),
+    payee: str(d.vendor) ?? str(d.payee), reason: str(d.code), severity: str(d.severity),
+  });
+}

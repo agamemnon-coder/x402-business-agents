@@ -36,6 +36,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | TLS server authentication (the certificate) on our hosts and partners | ECDSA P-256 or RSA leaf keys, leaves signed with ECDSA or RSA, measured per host (`auth` in the TLS check's record) | **Classical**, [measured 4 Dec 2026](pq-certificates.md#measured-4-december-2026): no browser trusts a post-quantum WebPKI chain yet; Merkle Tree Certificates are the route ([pq-certificates.md](pq-certificates.md)) |
 | Appliance images and Purser Key firmware | SLH-DSA-SHA2-192s; **and** HSS/LMS (RFC 8554, SP 800-208) beside it once its key is pinned | Code since 4 Dec 2026 ([below](#lmshss-for-firmware-and-images)); stateful, so its signer reserves each index on disk first; no HSS key pinned yet |
 | A further family for the seal and releases: Falcon-512 **round 3** (NTRU lattice), an extra leg | Not used by default | **Pre-standard, off** ([below](#pre-standard-families-falcon-512-round-3-and-hqc-v51)): `falcon-512-round3` implemented and held to the round 3 KATs, known to the switch and off; FN-DSA's own slots (FIPS 206, not published) wait for the standard ([below](#fn-dsa-falcon)) |
+| Every remaining family, as extra legs: MAYO-1 and UOV-Is (multivariate), SQIsign (isogeny), FAEST-128s (VOLE-in-the-head over AES) on the seal and releases; Classic McEliece mceliece6688128f (Goppa codes) in an archive suite beside X-Wing | Not used | **Built, experimental, off by default** (4 Dec 2026, the owner's decision): liboqs 0.17.0-rc1 in WebAssembly, every official known answer matched; known to the switch and not listed; never on the payment approval path ([below](#the-experimental-families-every-remaining-family-as-an-extra-leg)) |
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet, Sigstore Rekor) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 7 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
 | TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
@@ -1044,15 +1045,25 @@ The keys that sign money-path records rotate on a schedule and on demand
 | **Falcon-512 round 3** (NTRU lattice), **pre-standard** | Round 3 specification v1.2 (2020), NIST's round 3 submission; FIPS 206 will change it | `@noble/post-quantum` 0.7.1 `falcon512`, all 100 official round 3 KATs passed here | an extra leg: the seal's four-leg suite, a release's signature file | known, **off** (`anchor-seal-suite:…+falcon-512-round3/v1`, `artifact-signature:falcon-512-round3`) |
 | **HQC** (quasi-cyclic codes) | **Not published**: no FIPS 207 draft (same sources); the HQC specification changed again on 2026-11-09 | **none** under the standard's id | the slot of the two-family archive suite, kept for FIPS 207 | known, **unavailable** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1`) |
 | **HQC v5.1** (quasi-cyclic codes), **pre-standard** | The HQC team's specification v5.1 (2026-11-09); FIPS 207 will change it | `@webpqc/hqc` 0.1.0, all 100 of the HQC team's v5.1.0 KATs per parameter set passed here | X-Wing **and** HQC-5 v5.1 for archives | known, **off** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1`) |
+| FrodoKEM-976-SHAKE (unstructured lattice) | ISO/IEC 18033-2:2006/Amd 2:2026; BSI and ANSSI recommend it | `src/crypto/pqenc/frodokem.ts` (a port, all reference KATs) | archive suite beside X-Wing | **experimental, off** (`pq-encryption-suite:…+frodokem-976-shake-…/v1`) |
+| **MAYO** (multivariate) | **Not a standard**: NIST additional signatures round 3 (MAYO-1, round-3 package, September 2026) | liboqs 0.17.0-rc1 in WebAssembly; all 100 official KAT counts | extra seal leg, extra release leg | **experimental, off** (`artifact-signature:mayo-1-r3`, `anchor-seal-suite:…+mayo-1-r3/v1`) |
+| **UOV** (multivariate) | **Not a standard**: round 3 (UOV specification 3.0, 30 August 2026; uov-Is, compressed keys) | the same; all 100 counts | extra seal leg, extra release leg | **experimental, off** (`artifact-signature:uov-Is-pkc-skc-r3`, `…+uov-Is-pkc-skc-r3/v1`) |
+| **SQIsign** (isogeny) | **Not a standard**: round 3 (SQIsign_p324_3, level I) | the same; all 100 counts | extra seal leg, extra release leg | **experimental, off** (`artifact-signature:sqisign-p324-3-r3`, `…+sqisign-p324-3-r3/v1`) |
+| **FAEST** (symmetric, VOLE-in-the-head) | **Not a standard**: round 3 (FAEST specification 3.0, FAEST-128s) | the same; all 100 counts | extra seal leg, extra release leg | **experimental, off** (`artifact-signature:faest-128s-r3`, `…+faest-128s-r3/v1`) |
+| **Classic McEliece** (binary Goppa codes) | ISO/IEC 18033-2:2006/Amd 2:2026 (mceliece6688128f); the BSI advises against it for new developments (29 September 2026) | the same; all 10 official KAT counts | archive suite beside X-Wing | **experimental, off** (`pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1`) |
+| QR-UOV, SNOVA, MQOM, SDitH (round 3) | Not standards | **not built** | none | not known: one family member each is enough here (UOV and MAYO for multivariate; FAEST for MPC/VOLE-in-the-head), and SNOVA lost most of its sets to the wedge attacks ([research](pq-families-research.md)) |
 | Merkle Tree Certificates (server authentication) | **Internet-Draft**: draft-ietf-plants-merkle-tree-certs-09 (2 December 2026, PLANTS working group document); Chrome's Quantum-resistant Root Program is a draft (policy 0.4.0) | not ours to implement (a CA's) | measured: our certificates are classical | n/a ([pq-certificates.md](pq-certificates.md)) |
 
-Each one is on the one switch, in the [CBOM](cbom.cdx.json) (`npm run cbom`: `HSS/LMS`, `FN-DSA-512`, `HQC-256`, and
-the pre-standard `Falcon-512 (round 3)` and `HQC-256 (specification v5.1)` with `purser:status` `pre-standard: …`) and in
-the [Crypto Steward](#crypto-steward)'s facts (`readFamilies` in `src/crypto/familyStatus.ts`): a family the code knows
+Each one is on the one switch, in the [CBOM](cbom.cdx.json) (`npm run cbom`: `HSS/LMS`, `FN-DSA-512`, `HQC-256`, the
+pre-standard `Falcon-512 (round 3)` and `HQC-256 (specification v5.1)` with `purser:status` `pre-standard: …`, and the
+experimental `FrodoKEM-976-SHAKE`, `MAYO-1`, `UOV Is-pkc-skc`, `SQIsign p324_3`, `FAEST-128s` and `Classic McEliece`,
+each with `purser:status` experimental, its family and its kill-switch entry) and in the
+[Crypto Steward](#crypto-steward)'s facts (`readFamilies` in `src/crypto/familyStatus.ts`): a family the code knows
 and cannot run is an info finding (`pq-family-disabled`) with the reason, so it is re-checked, not forgotten; a
-pre-standard one is `pre-standard-asset`, **info while off, medium once switched on**; our hosts' classical server
-authentication is one too (`tls-classical-auth`). Sentinel's post-quantum coverage counts only algorithms in use: a
-pre-standard or experimental one the switch keeps off is not counted (`pqCoverage`, `src/sentinel/sensors/steward.ts`).
+pre-standard one is `pre-standard-asset` and an experimental one `experimental-asset`, each **info while off, medium
+once switched on**; our hosts' classical server authentication is one too (`tls-classical-auth`). Sentinel's
+post-quantum coverage counts only algorithms in use: a pre-standard or experimental one the switch keeps off is not
+counted (`pqCoverage`, `src/sentinel/sensors/steward.ts`).
 
 ### LMS/HSS for firmware and images
 
@@ -1237,6 +1248,83 @@ the Falcon specification v1.2, <https://falcon-sign.info/>; `@noble/post-quantum
 <https://gitlab.com/pqc-hqc/hqc>; specifications, <https://pqc-hqc.org/resources.html>; `@webpqc/hqc` 0.1.0,
 <https://www.npmjs.com/package/@webpqc/hqc>, source <https://github.com/dajiaji/webpqc> (npm provenance: commit
 `e303bd06`, tag `webpqc-hqc-0.1.0`).
+
+### The experimental families: every remaining family, as an extra leg
+
+*4 December 2026.* **The owner's decision: Purser has every post-quantum family.** Beside the standard ones (module
+lattices, hash-based), the remaining families are built and kept ready as **extra legs**: multivariate (MAYO-1 and
+UOV-Is), isogeny (SQIsign), symmetric VOLE-in-the-head over AES (FAEST-128s), and code-based (Classic McEliece). The
+**BSI's note on Classic McEliece** of 29 September 2026 ([bsi-mce](pq-families-research.md#sources-all-opened-on-4-december-2026))
+says it "should currently no longer be used in new developments or when planning new cryptographic applications" and
+limits its recommendation to hybrid use. That is advice, not a rule for this company: the owner keeps Classic McEliece,
+**hybrid only** (X-Wing beside it, always), behind the switch, as the BSI's own reasoning allows ("a hybrid combination
+with Classic McEliece therefore still provides at least the security of the classical scheme"). The research and the
+reasons for each parameter set: [pq-families-research.md](pq-families-research.md#the-experimental-families).
+
+The rules each family follows, each tested in `test/pq-zoo.test.ts`:
+
+- **An additional leg, AND-combined, never a replacement.** A signature family is a fourth leg on the anchor seal
+  (the full suite's Ed25519, ML-DSA-65 and SLH-DSA-SHA2-192s **and** it) and an extra leg beside SLH-DSA on a release
+  or image (`src/crypto/pqzoo/artifactLeg.ts`: a verifier that pins a family's key requires that family's leg). Classic
+  McEliece is the second KEM of an archive suite through `combineFamilies`, X-Wing always first.
+- **Off by default, behind the one switch.** Known in `KNOWN_SCHEMES`, not in `CRYPTO_ALLOW_LIST`; the overrides only
+  narrow, so nothing outside `src/config/cryptoAgility.ts` turns one on. Off, a seal under its suite is refused
+  (`suite_disabled`), a release leg is refused (`switch_off`), an archive is neither sealed nor opened
+  (`suite_disabled`), and none is made.
+- **Named with its exact specification version**, and that name is inside every record: `mayo-1-r3`,
+  `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3`, `faest-128s-r3` (NIST additional signatures round 3, September 2026) and
+  `classic-mceliece-6688128f-iso` (ISO/IEC 18033-2:2006/Amd 2:2026). A later version is a new id beside the old one;
+  the records committed on 4 December 2026 (`test/fixtures/pqzoo/records.json`) are verified on every test run.
+- **Never on the payment approval path.** Only the anchor seal, artifact and release signatures and the archive
+  encryption suite; no file under `src/policy`, `src/passkey`, `src/payouts`, `src/approve`, `src/notary` or
+  `cloud/src` names one (tested).
+
+**Where verification runs.** Each family is one WebAssembly module (`src/crypto/pqzoo/<id>.wasm`, 97 to 638 KB),
+compiled from liboqs with wasi-sdk by `npm run pq-zoo:wasm`, which rebuilds them and compares them byte for byte with the
+committed files. **Node**: every family, verify and sign (`zooModule`, the module's SHA-256 checked before it is
+compiled). **Workers**: the same modules, imported by wrangler as `WebAssembly.Module` and handed to
+`registerZooModule` (a Worker cannot compile bytes at run time); verification needs no host capability beyond
+`crypto.getRandomValues`, which it never draws. Not wired into a Worker today: nothing on a Worker verifies a seal or a
+release. **Signing**: on the owner's offline machine, in the same WebAssembly (no native helper is needed);
+SQIsign's signing is not constant time, so never on a server.
+
+**Switching one on** (each a reviewed pull request, merged by a person):
+
+1. Re-read its standing and cryptanalysis ([research](pq-families-research.md#cryptanalysis-status-on-4-december-2026)) and
+   the liboqs release: 0.17.0 final (or later) replaces the release candidate; rebuild with `npm run pq-zoo:wasm --
+   --write`, update `wasmSha256` in `src/crypto/pqzoo/families.ts`, and run `npm run pq-zoo-kat -- check --record`
+   (every count must match).
+2. Make the keys offline: `npm run pq-zoo-sign -- keygen <id> --out <secret>` for a release leg, or a 48-byte seed in
+   `PURSER_SEAL_<ID>_SEED` for the seal (`SEAL_ZOO_ENV` in `src/anchor/rootSeal.ts`); for Classic McEliece, a recipient
+   key of the archive suite (`generateRecipient`), whose `.pub` file is 1.4 MB.
+3. Add the id to `CRYPTO_ALLOW_LIST` in `src/config/cryptoAgility.ts` (after the default suites, never before them),
+   run `npm run cbom` and `npm run crypto-steward -- --record`: the Steward then reports it as a medium finding until a
+   person confirms it.
+4. Pin its public key where it is verified; from then on a record without that family's leg is refused (a downgrade).
+5. To switch it off again: remove the id, or `PURSER_CRYPTO_DISABLE=<kind>:<id>` at once.
+
+**Risks, said plainly.** The modules come from a liboqs **release candidate** (0.17.0-rc1, 1 December 2026; the last
+release, 0.16.0, has neither SQIsign nor FAEST and only the round-2 MAYO and UOV sets) and are not audited; liboqs
+calls itself a prototype not for production. They are compiled for an architecture liboqs does not support
+(`OQS_PERMIT_UNSUPPORTED_ARCHITECTURE`, portable C only), so constant-time behaviour in WebAssembly engines is not
+promised: verification touches public data only, and signing happens offline. The round-3 schemes are candidates whose
+specifications may change in a further round (NIST expects one for the multivariate schemes); a change is a new id.
+Classic McEliece is under active structural attack (below) and leaves liboqs in 0.18.0. None of this weakens a
+default suite: every family is a leg added to legs that already must all verify.
+
+#### Classic McEliece
+
+`src/crypto/pqenc/mceliece.ts`, the suite `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1`. Why
+**mceliece6688128f** and not the 261 KB mceliece348864: the ISO standard does not include mceliece348864 (only 460896
+and up; the team's ISO page), the team "recommends the mceliece6\* sizes for long-term security" (ibid.), and the
+2024 to 2026 structural attacks cost more the larger the code, so an archive leg takes the margin. Category 5, 1,044,992-
+byte public key, 13,932-byte secret key, 208-byte ciphertext. **Where the large key lives**: only in the recipient's key
+files (`recipient.pub`, about 1.4 MB as JSON, and `recipient.key`) on the machines that seal and open archives; never
+in Purser Cloud, a request or an envelope, which carries the 208-byte ciphertext and SHA-256 of the key (inside the HPKE
+info) and stays under 4 KB beyond its payload. Key files are bounded (1.5 MB of base64url) and checked to the exact
+length. Key generation takes about 2 s in WebAssembly and about 9.5 MB of module memory; encapsulation 6 ms,
+decapsulation 0.25 s ([bench](../evidence/pq-zoo-bench-2026-12-04.json)). The command line's `export-sealed` reads
+secret key files up to 64 KB (`src/cli/sealedFiles.ts`): switching the suite on for the CLI needs that bound raised.
 
 ### Sources for the families (opened on 4 December 2026)
 
@@ -1533,6 +1621,17 @@ three keys of three families:
   until a reviewed change lists it. Its key is a whole Falcon secret key from `PURSER_SEAL_FALCON_512_ROUND3_KEY`
   (base64url), used only when that suite is listed; the Falcon leg's signature is 42 to 752 bytes; a verifier that pins
   a Falcon key refuses any seal without that leg (`downgrade`). Tested in `test/falcon.test.ts`.
+- **Four more legs, experimental and off.** Each suite adds one more family beside the three legs:
+  `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1`,
+  `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1` (multivariate),
+  `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1` (isogeny) and
+  `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1` (VOLE-in-the-head over AES), each leg's
+  key from its own 48-byte seed (`PURSER_SEAL_MAYO_1_R3_SEED`, `PURSER_SEAL_UOV_IS_PKC_SKC_R3_SEED`,
+  `PURSER_SEAL_SQISIGN_P324_3_R3_SEED`, `PURSER_SEAL_FAEST_128S_R3_SEED`). None is in `ANCHOR_SEAL_ALLOWED_SUITES`, so a
+  seal under one is refused (`suite_disabled`) and a sealer holding such a key still seals under the full suite; a
+  verifier that pins such a key refuses every seal without its leg (`downgrade`). Their legs take no FIPS context
+  string: the message itself begins with the context and a zero byte. Tested in `test/pq-zoo.test.ts`
+  ([the experimental families](#the-experimental-families-every-remaining-family-as-an-extra-leg)).
 - **How.** `npm run anchor:seal -- seal <record.json>` recomputes the record's root from the repository (offline) and
   refuses when it differs, then seals it; `npm run anchor:seal -- verify <record.json> <seal.json> --trust <trust.json>`
   recomputes it again and checks every leg against the pinned keys (`npm run anchor:seal -- public` prints them). No
@@ -1594,7 +1693,10 @@ since the same day also `pq-encryption-suite` (sealed exports and backups, [pq-e
 [fraud-intel.md](fraud-intel.md)); and `fhe-scheme`, the FHE prototype's one parameter set, listed so the switch can
 take it out but off by default all the same ([fhe.md](fhe.md)); and `notary-link`
 (`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)); and
-`artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and unavailable; `falcon-512-round3` pre-standard and off).
+`artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and unavailable; `falcon-512-round3` pre-standard and off;
+`mayo-1-r3`, `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3` and `faest-128s-r3` known, implemented, experimental and off, as
+are their four anchor-seal suites and the Classic McEliece archive suite:
+[the experimental families](#the-experimental-families-every-remaining-family-as-an-extra-leg)).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
 crypto-agility switch`): the notary link, passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,

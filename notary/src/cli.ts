@@ -13,6 +13,12 @@
 //                                               shows each passkey's fingerprint, the bands and the window, asks for
 //                                               "yes", records it and prints the signed receipt for the company
 //   node dist/cli.js partner-show <tenant>      a partner's enrolment in force for a tenant reference
+//   node dist/cli.js bank-key-pub               this notary's X-Wing key for the bank-key ceremony (public)
+//   node dist/cli.js bank-key-install <share.json> [--replace] [--yes]
+//                                               this notary's sealed share of a company's bank key and its manifest,
+//                                               from the owner's ceremony (npm run bank-key -- seal): shows the set, the
+//                                               notaries, the executors and the window, asks for "yes", checks the share
+//                                               opens here, records it (docs/security/bank-key-quorum.md)
 // Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR (and NOTARY_KEYS_DIR, when the
 // key files are elsewhere) as for the server.
 
@@ -26,6 +32,7 @@ import { enrolOnConsole } from "./notarize.js";
 import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
+import { BankKeyStore, installBankKey, loadOrCreateBankKeyKem, manifestSchema } from "./bankKey.js";
 
 const dir = process.env.NOTARY_DATA_DIR ?? defaultDataDir();
 const keysDir = process.env.NOTARY_KEYS_DIR ?? dir;
@@ -109,7 +116,29 @@ async function main(): Promise<void> {
     out(JSON.stringify(r.receipt));
     return;
   }
-  out("usage: cli.js keys | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant>");
+  if (cmd === "bank-key-pub") {
+    const kem = loadOrCreateBankKeyKem(dir);
+    out(JSON.stringify({ key_id: keys().keyId, kem_kid: kem.kid, x_wing: Buffer.from(kem.publicKey).toString("base64url") }, null, 2));
+    return;
+  }
+  if (cmd === "bank-key-install" && arg) {
+    const file = JSON.parse(readFileSync(arg, "utf8")) as { manifest?: unknown; share?: unknown };
+    if (typeof file.manifest !== "string") throw new Error("the file has no manifest");
+    const m = manifestSchema.parse(JSON.parse(file.manifest));
+    out(`Company ${m.company}: bank key set ${m.set_id}, ${m.k} of ${m.n} notaries (${m.notaries.map((n) => `${n.name} ${n.key_id} share ${n.x}`).join(", ")})`);
+    out(`Released only to: ${m.executors.map((e) => e.name).join(", ")}; a released share opens for ${m.window_seconds} s; below the first tier at most ${m.currency} ${m.alone_day_max} a day`);
+    if (!flags.includes("--yes")) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = (await rl.question('Type "yes" if this is the ceremony you ran: ')).trim();
+      rl.close();
+      if (answer !== "yes") { out("Nothing was installed."); process.exitCode = 1; return; }
+    }
+    const r = installBankKey({ keys: keys(), store: new NotaryStore(dir), now: () => new Date(), enrolDelayMs: 0 }, { kem: loadOrCreateBankKeyKem(dir), store: new BankKeyStore(dir) }, file, { replace: flags.includes("--replace") });
+    if (!r.ok) { out(`Refused (${r.code}): ${r.reason}`); process.exitCode = 1; return; }
+    out(`Installed share ${r.x} of ${r.company}'s bank key (manifest ${r.manifest_sha256}). Restart the notary with NOTARY_BANK_KEY=1 so it reads it.`);
+    return;
+  }
+  out("usage: cli.js keys | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant> | bank-key-pub | bank-key-install <share.json> [--replace] [--yes]");
   process.exitCode = 2;
 }
 

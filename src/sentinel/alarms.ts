@@ -5,13 +5,16 @@
 //   key-over-age        a key past its crypto-period, as the Crypto Steward's key rules measure it (KEY_RULES);
 //   record-stale        a record older than its freshness window (a design record, or the newest live record);
 //   kill-switch-drift   a CBOM entry every scheme of which the kill-switch disables, while the CBOM still lists code
-//                       that uses it (an occurrence whose file exists).
+//                       that uses it (an occurrence whose file exists);
+//   guard-canary-missed a day's synthetic attack that Sentinel Guard did not detect, or no detected one for over a day
+//                       (made by src/guard/canary.ts guardCanaryMissed from the guard's record of its canaries, in this
+//                       shape, so the command centre shows it with the others).
 
 import { CRYPTO_ALLOW_LIST, KNOWN_SCHEMES, type SchemeKind } from "../config/cryptoAgility.js";
 import { STATUS_ORDER, type LayerResult, type RegistryStatus, type Tree } from "./registry.js";
 import type { Finding } from "./types.js";
 
-export type AlarmKind = "status-down" | "key-over-age" | "record-stale" | "kill-switch-drift";
+export type AlarmKind = "status-down" | "key-over-age" | "record-stale" | "kill-switch-drift" | "guard-canary-missed";
 export interface Alarm {
   /** Stable: the same subject and kind give the same id on every run. */
   id: string;
@@ -84,6 +87,10 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/slh-dsa-sha2-192s"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/fn-dsa-512"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/falcon-512-round3"],
+    "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/mayo-1-r3"],
+    "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/uov-is-pkc-skc-r3"],
+    "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/sqisign-p324-3-r3"],
+    "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/faest-128s-r3"],
   },
   "sealed-format": { v3: ["crypto/algorithm/kms-symmetric-wrap", "crypto/algorithm/aes-256-gcm"], v2: ["crypto/algorithm/aes-256-gcm"], v1: ["crypto/algorithm/aes-256-gcm"] },
   "challenge-version": { v1: ["crypto/algorithm/sha-256"], v0: ["crypto/algorithm/sha-256"] },
@@ -94,6 +101,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.pqenc/x-wing+hqc-256-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/aes-256-gcm"],
+    "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/classic-mceliece-6688128f", "crypto/algorithm/aes-256-gcm"],
   },
   // The kinds the rounds after Sentinel's added (4 Dec 2026), each with the CBOM entries it rests on.
   "psi-suite": { "purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1": ["crypto/algorithm/voprf-ristretto255-sha512", "crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"] },
@@ -115,7 +123,13 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1": ["crypto/algorithm/rsa-oaep", "crypto/protocol/tls-1.3-runner-outbound"],
     "purser.icc-mle/rsa-oaep-jwe/v1": ["crypto/algorithm/rsa-oaep"],
   },
-  "artifact-signature": { "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"], "falcon-512-round3": ["crypto/algorithm/falcon-512-round3"] },
+  "artifact-signature": {
+    "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"], "falcon-512-round3": ["crypto/algorithm/falcon-512-round3"],
+    "mayo-1-r3": ["crypto/algorithm/mayo-1-r3"],
+    "uov-Is-pkc-skc-r3": ["crypto/algorithm/uov-is-pkc-skc-r3"],
+    "sqisign-p324-3-r3": ["crypto/algorithm/sqisign-p324-3-r3"],
+    "faest-128s-r3": ["crypto/algorithm/faest-128s-r3"],
+  },
 };
 
 export type AllowList = Readonly<Record<SchemeKind, readonly string[]>>;
@@ -166,6 +180,6 @@ export function killSwitchDrift(tree: Tree, cbomPath = "docs/security/cbom.cdx.j
   return out;
 }
 
-const ALARM_ORDER: Readonly<Record<AlarmKind, number>> = { "status-down": 0, "kill-switch-drift": 1, "key-over-age": 2, "record-stale": 3 };
+const ALARM_ORDER: Readonly<Record<AlarmKind, number>> = { "status-down": 0, "guard-canary-missed": 1, "kill-switch-drift": 2, "key-over-age": 3, "record-stale": 4 };
 export const sortAlarms = (as: readonly Alarm[]): Alarm[] =>
   [...as].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "high" ? -1 : 1) || ALARM_ORDER[a.kind] - ALARM_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

@@ -66,7 +66,10 @@ Purser asks the notaries from `execute()` before the executor runs (`askNotaries
 [src/notary/client.ts](../../src/notary/client.ts)), but only once the executor's whole `hashFirst` passes, all but the
 co-signatures it is about to ask for: the hash, the stored signatures, the canary tripwire, the cancel window and the
 payee check. No terms or assertions leave Purser for a payment `hashFirst` would stop, and `execute()` throws that
-refusal as the executor would. It parses each answer with zod, verifies both halves with that notary's
+refusal as the executor would. The request is `purser.notarize/v2` (PAP-1 section 9.3, [docs/spec/pap-1.md](../spec/pap-1.md)):
+beside each CFO signature it carries the bound post-quantum leg's ML-DSA signature over the same challenge, and the
+company's `hybrid_required`; the notary verifies both legs against the keys it pinned, refuses a v1 request, and the
+bank-key release ([bank-key-quorum.md](bank-key-quorum.md)) carries the same two legs (`purser.bank-key.release/v2`). It parses each answer with zod, verifies both halves with that notary's
 pinned keys over exactly these terms, request id and policy, and stores it. The execution guard decides from what is
 stored, synchronously, inside its write lock, before any transfer: `notaryRefusal`
 ([src/notary/guard.ts](../../src/notary/guard.ts)) beside `approvalSignatureRefusal` in `beginExecution`

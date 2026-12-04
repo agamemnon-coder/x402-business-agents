@@ -1,0 +1,4 @@
+This file, or the part of it this licence names, is in the public domain: its authors dedicated it to the public
+domain and placed no restriction on its use. In this repository it applies to the Classic McEliece implementation
+(the Classic McEliece team's reference code, through PQClean and liboqs, "Public domain" in liboqs's
+docs/algorithms/kem/classic_mceliece.yml) compiled into src/crypto/pqzoo/classic-mceliece-6688128f-iso.wasm.

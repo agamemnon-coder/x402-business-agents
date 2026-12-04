@@ -15,6 +15,8 @@ import type { DB } from "../db/open.js";
 import { canonicalTerms, TERMS_SCHEMA, termsHash, type Terms } from "../lib/terms.js";
 import { personName } from "../lib/personName.js";
 import { isAkpKey, mlDsaKeyOf, mlDsaSpki } from "../passkey/mlDsa.js";
+import { activeLegIfAny, legAssertionsFor } from "../passkey/pqLeg.js";
+import { pqRequired } from "../passkey/pqLegGuard.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { minimalAssertion, newTenantRef, PARTNER_ENROLMENT_KIND, type PartnerEntry, type PartnersDoc } from "./partners.js";
 
@@ -22,7 +24,9 @@ export const NOTARY_ENROLMENT_KIND = "notary_enrolment";
 /** How long the CFO has to sign an enrolment. */
 const ENROLMENT_TTL_MS = 60 * 60 * 1000;
 
-export type NotaryPolicy = { currency: string; max_amount: string; min_people: "1" | "2"; payees: string[]; max_window_hours: string };
+export type NotaryPolicy = { currency: string; max_amount: string; min_people: "1" | "2"; payees: string[]; max_window_hours: string; hybrid?: "required" };
+/** A key as the notaries pin it: a passkey, or a post-quantum leg bound to one (bound_to; PAP-1 section 7.4). */
+export type PinnedKey = { credential_id: string; alg: string; spki: string; rp_id: string; origin: string; person: string; bound_to?: string };
 export type QuorumNotary = { name: string; key_id: string; ed25519: string; ml_dsa_65: string; online: "yes" | "no" };
 export type Quorum = { notaries: QuorumNotary[]; tiers: { above: string; k: string; from: string[] }[]; partners?: PartnersDoc };
 
@@ -30,7 +34,7 @@ export interface NotaryEnrolmentTerms extends Terms {
   kind: typeof NOTARY_ENROLMENT_KIND;
   company: string;
   version: string;
-  passkeys: { credential_id: string; alg: string; spki: string; rp_id: string; origin: string; person: string }[];
+  passkeys: PinnedKey[];
   policy: NotaryPolicy & { payees_sha256: string };
   quorum: Quorum;
 }
@@ -60,6 +64,26 @@ export function notaryKeyOf(cosePublicKey: string): { alg: string; spki: string 
   return { alg: "ES256", spki: key.export({ type: "spki", format: "der" }).toString("base64url") };
 }
 
+type PasskeyRowLite = { credential_id: string; public_key: string; rp_id: string; origin: string; label: string };
+
+/**
+ * The keys the notaries pin: each active passkey and, right after it, its active post-quantum leg (bound_to the passkey),
+ * so that a notary verifies both legs of every CFO signature itself (PAP-1 section 9.3; deviation D1, closed).
+ */
+function pinnedKeysOf(db: DB, keys: PasskeyRowLite[], person: (k: PasskeyRowLite) => string): PinnedKey[] {
+  return keys.flatMap((k) => {
+    const own: PinnedKey = { credential_id: k.credential_id, ...notaryKeyOf(k.public_key), rp_id: k.rp_id, origin: k.origin, person: person(k) };
+    const leg = activeLegIfAny(db, k.credential_id);
+    return leg ? [own, { credential_id: leg.credential_id, ...notaryKeyOf(leg.public_key), rp_id: leg.rp_id, origin: leg.origin, person: person(k), bound_to: k.credential_id }] : [own];
+  });
+}
+
+/** The CFO's signatures over an approved proposal: each passkey's, then each bound leg's (what a notary verifies). */
+function signaturesOf(db: DB, proposalId: string, sha: string): unknown[] {
+  const own = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as { id?: unknown });
+  return [...own, ...legAssertionsFor(db, proposalId, sha, own.map((a) => String(a.id)))];
+}
+
 /** SHA-256 of the payee allow-list's canonical JSON (sorted, no repeats): the hash the CFO signs and the notaries check. */
 export function payeesSha256(payees: string[]): string {
   return createHash("sha256").update(jcs(payees)).digest("hex");
@@ -77,8 +101,9 @@ export function proposeNotaryEnrolment(db: DB, a: { company: string; version: st
     expires_at: new Date(now.getTime() + ENROLMENT_TTL_MS).toISOString(),
     company: a.company,
     version: a.version,
-    passkeys: keys.map((k) => ({ credential_id: k.credential_id, ...notaryKeyOf(k.public_key), rp_id: k.rp_id, origin: k.origin, person: personName(k.label) })),
-    policy: { ...a.policy, payees, payees_sha256: payeesSha256(payees) },
+    passkeys: pinnedKeysOf(db, keys, (k) => personName(k.label)),
+    // The guard's own hybrid signal (pqRequired), signed into the policy: the notaries then refuse a passkey alone.
+    policy: { ...a.policy, payees, payees_sha256: payeesSha256(payees), ...(pqRequired(db) ? { hybrid: "required" as const } : {}) },
     quorum: a.quorum,
   };
   return createProposal(db, { terms, createdBy: "cli", assignId: true }, now);
@@ -90,7 +115,7 @@ export function notaryEnrolmentBundle(db: DB, proposalId: string): { terms: stri
   if (!p || p.kind !== NOTARY_ENROLMENT_KIND) throw new Error(`${proposalId} is not a notary enrolment`);
   const terms = JSON.parse(p.terms_json) as Terms;
   const sha = termsHash(terms);
-  const assertions = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
+  const assertions = signaturesOf(db, proposalId, sha);
   if (assertions.length === 0) throw new Error(`${proposalId} is not signed yet: the CFO approves it with the passkey first`);
   return { terms: canonicalTerms(terms), terms_sha256: sha, assertions };
 }
@@ -114,7 +139,7 @@ export interface PartnerEnrolmentTerms extends Terms {
   tenant: string;
   version: string;
   partner: { name: string; key_id: string };
-  passkeys: { credential_id: string; alg: string; spki: string; rp_id: string; origin: string; person: string }[];
+  passkeys: PinnedKey[];
   min_people: "1" | "2";
   bands: string[];
   max_window_hours: string;
@@ -138,10 +163,11 @@ export function proposePartnerEnrolment(db: DB, a: { partner: { name: string; ke
     tenant: a.tenant ?? newTenantRef(),
     version: a.version,
     partner: a.partner,
-    passkeys: keys.map((k) => ({ credential_id: k.credential_id, ...notaryKeyOf(k.public_key), rp_id: k.rp_id, origin: k.origin, person: people.get(personName(k.label))! })),
+    passkeys: pinnedKeysOf(db, keys, (k) => people.get(personName(k.label))!),
     min_people: a.min_people,
     bands: [...a.thresholds].map((t) => `${a.currency}>${t}`),
     max_window_hours: a.max_window_hours,
+    ...(pqRequired(db) ? { hybrid: "required" as const } : {}),
   };
   return createProposal(db, { terms, createdBy: "cli", assignId: true }, now);
 }
@@ -152,8 +178,7 @@ export function partnerEnrolmentBundle(db: DB, proposalId: string): { terms: str
   if (!p || p.kind !== PARTNER_ENROLMENT_KIND) throw new Error(`${proposalId} is not a partner notary enrolment`);
   const terms = JSON.parse(p.terms_json) as Terms;
   const sha = termsHash(terms);
-  const assertions = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
-    .map((r) => minimalAssertion(JSON.parse(r.assertion_json) as unknown)).filter((x) => x !== null);
+  const assertions = signaturesOf(db, proposalId, sha).map(minimalAssertion).filter((x) => x !== null);
   if (assertions.length === 0) throw new Error(`${proposalId} is not signed yet: the CFO approves it with the passkey first`);
   return { terms: canonicalTerms(terms), terms_sha256: sha, assertions };
 }

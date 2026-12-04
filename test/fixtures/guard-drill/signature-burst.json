@@ -1,0 +1,14 @@
+{
+  "id": "signature-burst",
+  "title": "Brute force on the approval passkey: 25 refused signatures on one credential in ten minutes",
+  "tenant": "t_drill_company",
+  "events": [
+    { "repeat": 25, "every_s": 20, "ago_s": 600, "source": "security_log", "kind": "passkey.failure", "credential": "cred-cfo-1" },
+    { "ago_s": 300, "source": "audit", "kind": "approval.signature_refused", "credential": "cred-cfo-1", "proposal": "P-0042" }
+  ],
+  "expect": {
+    "findings": [{ "kind": "signature-burst", "at_least": "critical" }],
+    "actions": ["require_step_up", "hold_payment", "alert_owners", "open_incident"],
+    "proposal": false
+  }
+}

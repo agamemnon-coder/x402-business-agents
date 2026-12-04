@@ -22,6 +22,7 @@ import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
 import { apiInputSchema } from "./toolSchema.js";
+import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
 export interface ToolResult {
   /** What Claude reads back. */
@@ -99,7 +100,18 @@ export interface AgentSpec {
    * (src/claude/models.ts ROLE_MODELS), unless evaluatedModels names another list.
    */
   role?: string;
+  /**
+   * Whether the prompt carries untrusted text (an invoice's words, a PDF, an email or webhook body): capability
+   * separation (src/agentSeparation/capabilities.ts, docs/security/agent-separation.md). true: the run is quarantined,
+   * it is never handed a tool that acts, and every call is checked against its role. false: the caller states the
+   * prompt holds typed fields and handles only (a planner). Absent: the agent's own role decides (AGENT_ROLES), and an
+   * agent with none is left to least privilege alone.
+   */
+  sawUntrusted?: boolean;
 }
+
+/** The audit event of a run or a call refused by capability separation. */
+export const CAPABILITY_REFUSED = "agent.capability_refused";
 
 const measuring = new AsyncLocalStorage<readonly string[]>();
 /**
@@ -214,6 +226,15 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     return finish("unavailable", `model refused before the call: ${refusedModel}`);
   }
 
+  // Capability separation: a model that has read untrusted text is never handed a tool that acts. Checked before the
+  // model is asked anything, so it never even sees such a tool; the call-by-call check below stays as a second line.
+  const gate = separationGate({ agent: String(spec.agent), ...(spec.role ? { job: spec.role } : {}), ...(spec.sawUntrusted === undefined ? {} : { sawUntrusted: spec.sawUntrusted }), tools: spec.tools.map((t) => t.name) });
+  const sepRole = gate.role;
+  if (gate.start) {
+    audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "start", tools: forbiddenTools(sepRole, spec.tools.map((t) => t.name)).map((t) => t.slice(0, 80)), run_id: runId });
+    return finish("unavailable", gate.start);
+  }
+
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
   if (!tools) tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
@@ -325,11 +346,17 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       // Least privilege (src/policy/principals.ts AGENT_TOOLS): a tool not on the agent's list never runs, even when code
       // handed it over; the refusal is audited (principal.tool_refused).
       const denied = tool ? toolRefusal(db, spec.agent, use.name, { via: "agent loop", task: spec.task }) : null;
+      // Capability separation, call by call: the role the run has, the tool's class, and (for a quarantined run) no input to a lookup.
+      const sep = tool && !denied ? gate.call(use.name, use.input) : null;
+      if (sep) audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "call", tool: use.name.slice(0, 80), run_id: runId });
       if (!tool) {
         out = { text: `There is no tool called ${use.name}.`, blocked: "unknown tool" };
         error = true;
       } else if (denied) {
         out = { text: `${denied}; nothing was done`, blocked: "least privilege" };
+        error = true;
+      } else if (sep) {
+        out = { text: `${sep}; nothing was done`, blocked: "capability separation" };
         error = true;
       } else {
         const fits = tool.input.safeParse(use.input);

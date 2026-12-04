@@ -5,6 +5,7 @@ import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
+import { guardHoldRefusal } from "./guardHold.js";
 import { audit, type Actor } from "../audit/log.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
@@ -25,7 +26,7 @@ import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
-import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
+import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { notaryRefusal } from "../notary/guard.js";
@@ -40,7 +41,11 @@ import { learnedRefusal } from "../learning/guard.js";
 import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
+import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
+import { callbackRefusal } from "./callbackVerify.js";
+import { VOP_HELD, vopHold } from "./vop.js";
+import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { mandateChainGate } from "../ap2/gate.js";
 
@@ -386,6 +391,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const odd = anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
+      const codes = anomalyCodes(odd);
+      audit(db, "system", ANOMALY_SCORED, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, codes, score: anomalyScore(codes), scorer: "rules" }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
     }
     // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded
@@ -395,6 +402,20 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (reported) {
       audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
       return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
+    }
+    // docs/security/fraud-defense.md: Verification of Payee before a first payment to an account or after a change
+    // (src/policy/vop.ts; payee.vop, off by default): a close match (the bank's name shown), a no match, no answer, or
+    // (by policy) "not possible" goes to the CFO. And the company's own anomaly model (src/fraudmodel/; fraud.anomaly_model,
+    // off by default): a score above its threshold goes to the CFO with its reasons. Both only hold; neither approves.
+    const vop = vopHold(db, p, now);
+    if (vop) {
+      audit(db, "system", VOP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: vop.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${vop}`, "vop");
+    }
+    const model = anomalyModelHold(db, p, now);
+    if (model) {
+      audit(db, "system", ANOMALY_MODEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: model.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${model}`, "anomaly_model");
     }
     const policy = policyVersion(db, now);
     const approver = "Purser's code";
@@ -440,7 +461,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -554,6 +575,23 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     recordBlocked(db, proposalId, canary, now);
     throw new Error(`${proposalId}: ${canary}`);
   }
+  // Sentinel Guard (src/policy/guardHold.ts, docs/security/sentinel-guard.md): a payment the guard held, or one to a payee
+  // it froze, never begins. Only tightening: a policy change is never held (the CFO's stop, pause and the undo of a
+  // guard restriction must run in an incident), and a restart's resume is not a new execution (its payout row may be
+  // at the bank: it settles by lookup, invariant 3). Recorded and committed on its own, as a canary refusal is.
+  const guardHeld = db.transaction(() => {
+    const p = get(db, proposalId);
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
+    let t: unknown;
+    try { t = JSON.parse(p.terms_json); } catch { return null; }
+    const why = guardHoldRefusal(db, proposalId, t);
+    if (why) audit(db, "system", "execution.guard_held", proposalId, { reason: why }, now);
+    return why;
+  }).immediate();
+  if (guardHeld) {
+    recordBlocked(db, proposalId, guardHeld, now);
+    throw new Error(`${proposalId}: ${guardHeld}`);
+  }
   // Outside audit 1.4: with a checkpoint key configured, the ledger must also match its latest signed checkpoint
   // (src/audit/checkpointer.ts). A policy change that only tightens (the emergency stop, a pause, a lower limit) still
   // runs in an incident; one that loosens anything is checked, its chain included. Checked outside a transaction, so
@@ -594,8 +632,8 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     run = guard();
   } catch (e) {
     // A missing second confirmation is a wait too (it comes from the second device), not a block; so is a missing
-    // measured-engine release (the engine attests, and it runs).
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // measured-engine release (the engine attests, and it runs), and a missing bank-key release (the notaries answer).
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`) && !(e as Error).message.includes(`: ${BANK_KEY_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -647,14 +685,26 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // (src/policy/measuredEngine.ts); off by default.
         const measured = measuredEngineRefusal(db, proposalId, recomputed, now);
         if (measured) throw new Error(`${proposalId}: ${measured}`);
+        // The bank-key quorum (docs/security/bank-key-quorum.md): with it on, an Airwallex payout runs only on a release
+        // of the bank key by the notary quorum for exactly these terms, recent, used once (src/bankkey/vault.ts).
+        const keyed = bankKeyRefusal(db, proposalId, recomputed, now);
+        if (keyed) throw new Error(`${proposalId}: ${keyed}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
+        // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, off by default),
+        // and never while a supplier's denial on its known contact stands.
+        const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
+        if (callback) throw new Error(`${proposalId}: ${callback}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
         const chain = mandateChainGate(db, proposalId, String(terms.kind), now);
         if (chain) throw new Error(`${proposalId}: ${chain}`);
       }
+      // A resume never runs a payout under the bank-key quorum on this host's own key (src/bankkey/vault.ts).
+      const unkeyed = resume ? bankKeyResumeRefusal(db, proposalId) : null;
+      if (unkeyed) throw new Error(`${proposalId}: ${unkeyed}`);
       preconditions(terms);
       if (resume) return { terms };
       transition(db, proposalId, p.status, "EXECUTING");

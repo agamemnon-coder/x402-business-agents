@@ -26,6 +26,7 @@ import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
 import { expireStale } from "./engine/spend.js";
 import { logEvent } from "./log.js";
+import { GUARD_CRON, guardCron } from "./guard.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -84,6 +85,10 @@ export interface Bindings {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /** Sentinel Guard's triage model (cloud/src/guard.ts): one of the evaluated models; unset, the pinned default. */
+  GUARD_MODEL?: string;
+  /** "off" keeps Sentinel Guard on its detectors alone even with a key; any other value lets it triage when the key is set. */
+  GUARD_TRIAGE?: string;
   /** The hands-on demo's bot check secret (cloud/src/try/botCheck.ts); a secret set by hand, read only by that check. */
   TRY_BOTCHECK_SECRET?: string;
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
@@ -245,6 +250,7 @@ function envOf(b: Bindings): CloudEnv {
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
+    guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off" },
     edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
 }
 
@@ -286,9 +292,18 @@ export default {
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
-  async scheduled(_event: unknown, b: Bindings): Promise<void> {
+  async scheduled(event: unknown, b: Bindings): Promise<void> {
     const env = envOf(b);
     await ensureSchema(env.sql);
+    // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and after the
+    // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
+    const guard = async () => {
+      try {
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) : null, modelSetting: env.guard?.model }, new Date());
+        logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
+      } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); return; }
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
     if (env.tryIt) {
@@ -342,5 +357,6 @@ export default {
       await edge("stats_write_failed", () => writeCounts(env.sql, new Date(), b.DB));
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
+    await guard();
   },
 };

@@ -11,6 +11,8 @@ import { FRAUD_INTEL_KEY, fraudIntelLoosens } from "../fraudintel/rule.js";
 import { MANDATE_CHAIN_KEY, mandateChainLoosens } from "../ap2/setting.js";
 import { measuredEngineLoosens } from "./measuredEngineRule.js";
 import { pqPolicyLoosens } from "./pqPolicyRule.js";
+import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
+import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -55,11 +57,18 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // fallback on, loosens; the requirement on, or the fallback off, tightens.
   const pq = pqPolicyLoosens(c.key, c.from, c.to);
   if (pq !== null) return pq;
+  // The fraud defences (docs/security/fraud-defense.md): the call-back, Verification of Payee, its "not possible" hold
+  // and the anomaly model. Off, "allow", or anything unreadable loosens; checked before the generic "approval." rule.
+  const fraud = fraudDefenseLoosens(c.key, c.from, c.to);
+  if (fraud !== null) return fraud;
   // AP2 mandate chains (src/ap2/setting.ts): required ("on") to anything else loosens; to "on" tightens.
   if (c.key === MANDATE_CHAIN_KEY) return mandateChainLoosens(c.from, c.to);
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
   const measured = measuredEngineLoosens(c.key, c.from, c.to);
   if (measured !== null) return measured;
+  // The bank-key quorum (src/bankkey/rule.ts): on > auto > off; anything looser, or unreadable, loosens; tighter tightens.
+  const bankKey = bankKeyQuorumLoosens(c.key, c.from, c.to);
+  if (bankKey !== null) return bankKey;
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens; on, or a
   // lower one, tightens (so the phone may only lower it).
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
@@ -89,5 +98,7 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // Which legal entity an agent may pay from (src/policy/entities.ts): allowing one loosens, blocking it tightens.
   if (c.key.startsWith("pay_from.")) return c.from !== "allowed" && c.to === "allowed";
   if (c.key === "freeze" || c.key.startsWith("stop.") || c.key.startsWith("pause.")) return c.from === "on" && c.to !== "on";
+  // Sentinel Guard's restrictions (src/policy/guardHold.ts): lifting one (on to anything else) loosens; the CFO signs it.
+  if (c.key.startsWith("guard.")) return c.from === "on" && c.to !== "on";
   return true;
 }

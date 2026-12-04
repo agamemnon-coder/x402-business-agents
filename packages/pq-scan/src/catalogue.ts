@@ -433,6 +433,36 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(/@noble\/post-quantum\/falcon(?:\.js)?["']/, /\bFALCON_512_ROUND3\b/) },
   },
   {
+    name: "MAYO-1 (round 3)", ref: "crypto/algorithm/mayo-1-r3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "MAYO_1 (NIST additional signatures round 3)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum candidate, multivariate (MAYO): NIST additional signatures round 3, not a standard.",
+    detect: { js: any(/["'`]mayo-1-r3["'`]/) },
+  },
+  {
+    name: "UOV Is-pkc-skc (round 3)", ref: "crypto/algorithm/uov-is-pkc-skc-r3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "OV(16,160,64) pkc-skc (uov-Is, UOV specification 3.0)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum candidate, multivariate (UOV): NIST additional signatures round 3, not a standard.",
+    detect: { js: any(/["'`]uov-Is-pkc-skc-r3["'`]/) },
+  },
+  {
+    name: "SQIsign p324_3 (round 3)", ref: "crypto/algorithm/sqisign-p324-3-r3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "SQIsign_p324_3 (NIST level I, round 3)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum candidate, isogeny (SQIsign): NIST additional signatures round 3, not a standard.",
+    detect: { js: any(/["'`]sqisign-p324-3-r3["'`]/) },
+  },
+  {
+    name: "FAEST-128s (round 3)", ref: "crypto/algorithm/faest-128s-r3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "FAEST-128s (FAEST specification 3.0)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum candidate, symmetric (VOLE-in-the-head over AES, FAEST): NIST additional signatures round 3, not a standard.",
+    detect: { js: any(/["'`]faest-128s-r3["'`]/) },
+  },
+  {
+    name: "Classic McEliece mceliece6688128f", ref: "crypto/algorithm/classic-mceliece-6688128f",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "mceliece6688128f (ISO/IEC 18033-2:2006/Amd 2:2026)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Post-quantum, code-based (binary Goppa codes): an ISO standard, not a NIST one.",
+    detect: { js: any(/\bCLASSIC_MCELIECE_6688128F\b/) },
+  },
+  {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST in March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published.",
@@ -462,5 +492,5 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
   },
 ];
 
-export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/falcon-512-round3"]);
-export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256-v5.1"]);
+export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/falcon-512-round3", "crypto/algorithm/mayo-1-r3", "crypto/algorithm/uov-is-pkc-skc-r3", "crypto/algorithm/sqisign-p324-3-r3", "crypto/algorithm/faest-128s-r3"]);
+export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/classic-mceliece-6688128f"]);

@@ -24,6 +24,12 @@ export interface PinnedPasskey {
   origin: string;
   /** Whose key it is (four eyes counts people, not keys). */
   person: string;
+  /**
+   * A post-quantum leg (PAP-1 section 7): the credential id of the passkey it is bound to. A leg is never an approval key
+   * on its own: it counts only beside its passkey's signature over the same challenge, and that passkey's signature
+   * counts only with it.
+   */
+  bound_to?: string;
 }
 
 /** An assertion as navigator.credentials.get() returns it, serialised (only the fields read here). */

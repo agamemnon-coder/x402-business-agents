@@ -2,6 +2,9 @@
 //   owner (N1, N2, N3: the default)
 //     POST /v1/notarize        a payment's terms, hash, request id and passkey assertions -> the hybrid co-signature
 //     POST /v1/enrol           a later version of a company's enrolment, signed by the keys already trusted
+//     POST /v1/bank-key/release   this notary's share of the company's bank key, sealed to the executor's one-use key,
+//                              for exactly one payment's terms (./bankKey.ts; only with a bank key installed on the console)
+//     GET  /v1/bank-key/key    the X-Wing key the owner seals this notary's share to (pin it from the console's output)
 //   partner (a bank or payment partner's notary, docs/security/partner-notaries.md; partner.ts)
 //     POST /v1/partner/cosign  a tenant reference, terms hash, band, request id and passkey assertions (never the terms)
 //     POST /v1/partner/enrol   a later version of a tenant's partner enrolment, signed by the keys already trusted
@@ -21,6 +24,7 @@ import { publicKeys } from "./keys.js";
 import { enrolUpdate, notarize, type NotaryDeps } from "./notarize.js";
 import { partnerCosign, partnerEnrolUpdate, type PartnerStore } from "./partner.js";
 import { linkPublicKey, openLinkRequest, sealLinkResponse, type LinkKem, type PurserPin } from "./link.js";
+import { releaseShare, type BankKeyNotary } from "./bankKey.js";
 
 export type NotaryRole = "owner" | "partner";
 
@@ -57,7 +61,7 @@ export function rateLimiter(limits: Limits, now: () => Date) {
 const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
 
 /** Answers one request. `body` is the raw body text (or null for GET). */
-export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig }) {
+export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig; bankKey?: BankKeyNotary }) {
   const allow = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
   const role: NotaryRole = o.role ?? "owner";
   if (role === "partner" && !o.partners) throw new Error("a partner notary needs its partner store");
@@ -81,6 +85,21 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
     if (o.link?.required && !viaLink && method === "POST" && (path === "/v1/notarize" || path === "/v1/enrol")) return done(path, { status: 403, body: { ok: false, code: "link_required", reason: "this notary answers only over the post-quantum link (POST /v1/link)" } });
     if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role } };
     if (method === "GET" && path === "/v1/keys") return done(path, { status: 200, body: { ok: true, ...publicKeys(d.keys) } });
+    if (role === "owner" && method === "GET" && path === "/v1/bank-key/key") return o.bankKey ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, kem_kid: o.bankKey.kem.kid, x_wing: Buffer.from(o.bankKey.kem.publicKey).toString("base64url") } }) : done(path, { status: 404, body: { ok: false, code: "no_bank_key" } });
+    if (role === "owner" && method === "POST" && path === "/v1/bank-key/release") {
+      if (!o.bankKey) return done(path, { status: 404, body: { ok: false, code: "no_bank_key", reason: "this notary holds no bank-key share" } });
+      let json: unknown;
+      try { json = JSON.parse(body ?? ""); } catch { return done(path, { status: 400, body: { ok: false, code: "bad_json", reason: "the body is not JSON" } }); }
+      const j = (json ?? {}) as Record<string, unknown>;
+      // Logged: the company, the hash, the request id and the outcome; never the terms, a share or a signature.
+      const ids = { company: str(j.company, /^[A-Za-z0-9._:-]{1,64}$/), terms_sha256: str(j.terms_sha256, HEX64), request_id: str(j.request_id, REQUEST_ID) };
+      let r: ReturnType<typeof releaseShare>;
+      try { r = releaseShare(d, o.bankKey, json); } catch (e) {
+        return done(path, { status: 500, body: { ok: false, code: "notary_error", reason: "the notary could not decide; nothing was released" } }, { ...ids, error: (e as Error).message.slice(0, 200) });
+      }
+      if (!r.ok) return done(path, { status: r.status, body: { ok: false, code: r.code, reason: r.reason } }, { ...ids, outcome: "release_refused", code: r.code, reason: r.reason.slice(0, 200) });
+      return done(path, { status: 200, body: { ok: true, release: r.release, log: r.log } }, { ...ids, outcome: "released", key_id: r.release.key_id, log_seq: r.log.seq });
+    }
     const routes = role === "partner" ? ["/v1/partner/cosign", "/v1/partner/enrol"] : ["/v1/notarize", "/v1/enrol"];
     if (method !== "POST" || !routes.includes(path)) return done(path, { status: 404, body: { ok: false, code: "not_found" } });
     let json: unknown;
@@ -142,7 +161,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 export type Relay = (peer: string, method: string, path: string, body: string | null, client: string) => Promise<Answer>;
 export const PEER_PATH = /^\/peer\/([a-z0-9][a-z0-9-]{0,15})(\/healthz|\/v1\/keys|\/v1\/notarize|\/v1\/enrol|\/v1\/link|\/v1\/link-key)$/;
 
-export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig }): Server {
+export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig; bankKey?: BankKeyNotary }): Server {
   const handle = handler(d, o);
   // Relayed requests count against this server's own rate limit first (then against the linked notary's).
   const allowRelay = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);

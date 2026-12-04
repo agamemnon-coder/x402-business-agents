@@ -1,0 +1,411 @@
+// The bank-key quorum (docs/security/bank-key-quorum.md): the Airwallex payout key is held by no single party. It is
+// split 2 of 3 and each share sealed (X-Wing) to one approval notary; per payment, each notary checks the exact terms,
+// the CFO's passkey and the co-signature quorum itself and releases its share sealed to the executor's one-use key,
+// bound to that payment, that nonce and a short window. The executor rebuilds the key in memory for one login, wipes
+// it, and pays on the token. The notaries run in-process (notary/src) behind a fake transport; Airwallex's login and
+// tokens are a stand-in (test/fakes/airwallexAuth.ts) around the in-memory FakeAirwallex. No network.
+//
+// Refusals first: the deployment alone cannot pay; t-1 shares are not enough; a share bound to other terms or another
+// payment is useless; a replayed release is refused; one cent changed and a notary refuses its share; zeroisation and no
+// plaintext anywhere; notaries down means wait, never a fallback; a stop or a pause works without the notaries.
+import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { execute, type BankKeyDeps } from "../src/executors/index.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { proposePolicyChange } from "../src/executors/policyChange.js";
+import { executePauseChange, type PauseChain } from "../src/policy/pause.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
+import { useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
+import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
+import { frozen, loosens, paused, PAYMENT_CONTROL_RULES } from "../src/policy/rules.js";
+import { BANK_KEY_QUORUM_KEY } from "../src/bankkey/rule.js";
+import { adoptBankKeyManifest, AIRWALLEX_PAYOUT_KINDS, bankKeyQuorumOn, bankKeyRefusal, manifestText, useBankKeyPin } from "../src/bankkey/vault.js";
+import { sealBankKey, type SealedShareFile } from "../src/bankkey/ceremony.js";
+import { airwallexLogin, BankKeyWaiting, bankKeyReleaseLog, quorumAccessToken, releaseBankKey } from "../src/bankkey/release.js";
+import * as wire from "../src/bankkey/wire.js";
+import { handler } from "../notary/src/http.js";
+import * as nk from "../notary/src/bankKey.js";
+import { approveWith, COMPANY, notaryWorld, URLS, type NotaryName } from "./support/notaryWorld.js";
+import { FakeAirwallexAuth, TEST_API_KEY, TEST_CLIENT_ID } from "./fakes/airwallexAuth.js";
+import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
+import type { DB } from "../src/db/open.js";
+
+const hub = { fetch: () => { throw new Error("no network in tests"); }, log: () => {}, env: {} } as unknown as Parameters<typeof execute>[3];
+const NAMES: NotaryName[] = ["N1", "N2", "N3"];
+const events = (db: DB, event: string) => db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { subject: string; payload_json: string }[];
+const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+const rawEd = (k: KeyObject) => k.export({ format: "jwk" }).x!;
+
+/** The notary world, with a bank key sealed 2 of 3 to N1, N2, N3 and installed on each console; N3 offline (no URL). */
+async function world(o: { tiers?: [string, string]; aloneDayMax?: string } = {}) {
+  const w = await notaryWorld(o.tiers ? { tiers: o.tiers } : {});
+  const logs: Record<string, unknown>[] = [];
+  const bk = Object.fromEntries(NAMES.map((n) => [n, { kem: nk.loadOrCreateBankKeyKem(w.notaries[n].dir), store: new nk.BankKeyStore(w.notaries[n].dir) }])) as Record<NotaryName, nk.BankKeyNotary>;
+  const handles = Object.fromEntries(NAMES.map((n) => [n, handler(w.notaries[n].deps, { log: (l) => logs.push(l), bankKey: bk[n] })])) as Record<NotaryName, ReturnType<typeof handler>>;
+  const calls: { notary: NotaryName; path: string; body: string; answer: string }[] = [];
+  const transport = (down: Set<NotaryName> = new Set()): NotaryTransport => async (url, body) => {
+    const name = NAMES.find((n) => url.startsWith(URLS[n]));
+    if (!name) throw new Error(`no notary at ${url}`);
+    if (down.has(name)) throw new Error(`connect ECONNREFUSED (${name} is down)`);
+    const path = new URL(url).pathname;
+    const a = handles[name]("POST", path, body, "purser-test");
+    const answer = JSON.stringify(a.body);
+    calls.push({ notary: name, path, body, answer });
+    return { status: a.status, text: answer };
+  };
+  const exec = generateKeyPairSync("ed25519");
+  const executor = { name: "runner", identity: exec.privateKey };
+  const sealed = sealBankKey(wire.encodeAirwallexCredential(TEST_CLIENT_ID, TEST_API_KEY), {
+    company: COMPANY, currency: "EUR", k: 2,
+    notaries: NAMES.map((n) => ({ name: n, key_id: w.notaries[n].keys.keyId, kemPublic: bk[n].kem.publicKey })),
+    executors: [{ name: "runner", ed25519: rawEd(exec.publicKey) }], ...(o.aloneDayMax ? { aloneDayMax: o.aloneDayMax } : {}),
+  });
+  NAMES.forEach((n, i) => {
+    const r = nk.installBankKey(w.notaries[n].deps, bk[n], { manifest: manifestText(sealed.manifest), share: sealed.shares[i] }, { replace: false });
+    if (!r.ok) throw new Error(`${n} did not install its share: ${r.reason}`);
+  });
+  adoptBankKeyManifest(w.db, sealed.manifest, "cli");
+  useNotaryTransport(w.db, transport());
+  const auth = new FakeAirwallexAuth();
+  const deps = (down?: Set<NotaryName>, extra: Partial<BankKeyDeps> = {}): BankKeyDeps => ({ executor, transport: transport(down), login: airwallexLogin({ fetchImpl: auth.fetchImpl }), railsFor: (a) => auth.guardedRails(w.rail, a), ...extra });
+  const run = (down?: Set<NotaryName>, extra?: Partial<BankKeyDeps>) => execute(w.db, w.proposalId, undefined, hub, undefined, deps(down, extra));
+  return { ...w, bk, logs, calls, transport, executor, exec, sealed, auth, deps, run };
+}
+type World = Awaited<ReturnType<typeof world>>;
+
+/** A release request to one notary, made by hand: the test holds the executor's identity and the one-use key. */
+function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string; identity?: World["executor"]["identity"]; cosignatures?: unknown[] } = {}) {
+  const kem = wire.oneUseKem();
+  const terms = o.terms ?? canonicalTerms(w.terms as unknown as Terms);
+  const sha = o.sha ?? wire.sha256Hex(terms);
+  const nonce = o.nonce ?? wire.b64u(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+  const sentAt = new Date().toISOString();
+  const rid = w.terms.transfer_request_id;
+  const msg = wire.executorKeyMessage({ company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: sha, request_id: rid, nonce, executor_kid: kem.kid, sent_at: sentAt });
+  const assertions = (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
+  const cosignatures = o.cosignatures ?? (w.db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ?").all(w.proposalId) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown);
+  // The release request's v2 wire format (PAP-1 D1, as the notarize request): both legs' signatures and the hybrid flag.
+  const body = { v: "purser.bank-key.release/v2", company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms, terms_sha256: sha, request_id: rid, assertions, hybrid_required: false, cosignatures, nonce, executor: "runner", executor_key: wire.b64u(kem.publicKey), executor_sig: sign(null, msg, o.identity ?? w.executor.identity).toString("base64url"), sent_at: sentAt };
+  return { body, kem, sha, nonce, rid };
+}
+const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((await w.transport()(`${URLS[name]}/v1/bank-key/release`, JSON.stringify(body))).text) as { ok: boolean; code?: string; release?: nk.Release };
+/** The CFO's co-signature from N1, as askNotaries stores it before any release is asked. */
+const cosigned = async (w: World) => { const { askNotaries } = await import("../src/notary/client.js"); await askNotaries(w.db, w.proposalId); };
+
+afterEach(() => { delete process.env.AIRWALLEX_API_KEY; delete process.env.AIRWALLEX_CLIENT_ID; });
+
+describe("refusals: the deployment alone cannot pay", () => {
+  it("holding the ledger, its own rails and an API key in its environment, a payout under the quorum is refused before anything is sent", async () => {
+    const w = await world();
+    process.env.AIRWALLEX_CLIENT_ID = "TEST_ONLY_other_client";
+    process.env.AIRWALLEX_API_KEY = "TEST_ONLY_a_key_this_host_holds";
+    expect(bankKeyQuorumOn(w.db)).toBe(true);
+    // Its own rails, no executor identity: waits.
+    await expect(execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail })).rejects.toThrow(BankKeyWaiting);
+    // Past execute(), straight into the executor with its own rail: the execution guard refuses (no release for these terms).
+    await expect(executeInvoicePayment(w.db, w.rail, w.rail, w.proposalId)).rejects.toThrow("bank-key quorum: the approval notaries have released no bank key for this payment");
+    expect(w.rail.transfers).toEqual([]);
+    // A wait, not a block: the same approval pays once the notaries release.
+    expect(status(w.db, w.proposalId)).toBe("APPROVED");
+    expect(w.auth.logins).toEqual([]);
+  }, 60_000);
+
+  it("what the deployment holds opens nothing: no share is in the ledger, and a sealed share does not open with any key but its notary's", async () => {
+    const w = await world();
+    const tables = (w.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+    const dump = tables.map((t) => JSON.stringify(w.db.prepare(`SELECT * FROM "${t}"`).all())).join("\n");
+    for (const s of w.sealed.shares) expect(dump).not.toContain(s.sealed.ct.slice(0, 40));
+    expect(dump).not.toContain(TEST_API_KEY);
+    // Its own X-Wing key (or another notary's) opens no notary's share.
+    const mine = wire.oneUseKem();
+    const s1 = w.sealed.shares[0]!;
+    const b = wire.storeBinding({ company: COMPANY, manifest_sha256: s1.manifest_sha256, notary_key_id: s1.key_id, kem_kid: s1.kem_kid });
+    expect(wire.openBound(mine.secretKey, mine.publicKey, s1.sealed, b)).toBeNull();
+    expect(nk.openBound(w.bk.N2.kem.secretKey, s1.sealed, b)).toBeNull();
+    expect(nk.openBound(w.bk.N1.kem.secretKey, s1.sealed, b)).not.toBeNull(); // only N1's own key
+  }, 60_000);
+
+  it("a host that is not a pinned executor, or signs with another identity, is released nothing", async () => {
+    const w = await world();
+    await cosigned(w);
+    const other = generateKeyPairSync("ed25519").privateKey;
+    expect(await ask(w, "N1", releaseBody(w, { identity: other }).body)).toMatchObject({ ok: false, code: "executor_signature" });
+    expect(await ask(w, "N1", { ...releaseBody(w).body, executor: "cloudflare" })).toMatchObject({ ok: false, code: "unknown_executor" });
+    // A release request in the old format (no wire version, no hybrid flag: the CFO's legs could not be checked) is refused.
+    const { v: _v, hybrid_required: _h, ...v1 } = releaseBody(w).body as Record<string, unknown>;
+    expect(await ask(w, "N1", v1)).toMatchObject({ ok: false });
+    // And through Purser's client: a host whose identity the manifest does not pin waits.
+    await expect(w.run(undefined, { executor: { name: "runner", identity: other } })).rejects.toThrow("not an executor the bank-key manifest pins");
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("the pinned executor's own identity is not enough: without the CFO's signature over these terms no notary releases", async () => {
+    const w = await world();
+    await cosigned(w);
+    const b = releaseBody(w);
+    expect(await ask(w, "N1", { ...b.body, assertions: [] })).toMatchObject({ ok: false, code: "not_approved" });
+    // Without the tier's co-signature quorum either.
+    expect(await ask(w, "N2", releaseBody(w, { cosignatures: [] }).body)).toMatchObject({ ok: false, code: "quorum_short" });
+  }, 60_000);
+});
+
+describe("refusals: the threshold and the binding", () => {
+  it("t-1 shares are not enough: with N2 down (N3 offline) only N1 releases, the payment waits, nothing is rebuilt", async () => {
+    const w = await world();
+    await expect(w.run(new Set(["N2"]))).rejects.toThrow("2 of N1, N2, N3 must release their share for exactly these terms, and only N1 did");
+    expect(w.rail.transfers).toEqual([]);
+    expect(events(w.db, "bank_key.rebuilt")).toEqual([]);
+    expect(events(w.db, "bank_key.waiting")).toHaveLength(1);
+    expect(w.auth.logins).toEqual([]);
+    // N1 released once for this request id already: it never releases a second share for the same payout.
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: false, code: "already_released" });
+    // And the arithmetic alone: one share of a 2-of-3 set rebuilds nothing.
+    const split = wire.splitCredential(wire.encodeAirwallexCredential(TEST_CLIENT_ID, TEST_API_KEY), 2, 3);
+    expect(() => wire.combineShareBytes([split.shares[0]!], { setId: split.setId, commitment: split.commitment, k: 2 })).toThrow("1 share released, 2 needed");
+  }, 60_000);
+
+  it("a share bound to other terms, another payment, another nonce, a later window or another key does not open", async () => {
+    const w = await world();
+    await cosigned(w);
+    const { body, kem, sha, nonce, rid } = releaseBody(w);
+    const a = await ask(w, "N1", body);
+    expect(a.ok).toBe(true);
+    const r = a.release!;
+    const base = { company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: sha, request_id: rid, nonce, not_after: r.not_after, notary_key_id: r.key_id, executor_kid: kem.kid };
+    const share = wire.openBound(kem.secretKey, kem.publicKey, r.sealed, wire.releaseBinding(base));
+    expect(share && wire.shareHeader(share)).toMatchObject({ setId: w.sealed.manifest.set_id, x: 1 });
+    const other = "f".repeat(64);
+    for (const changed of [{ terms_sha256: other }, { request_id: `${rid}-2` }, { nonce: wire.b64u(new Uint8Array(32)) }, { not_after: new Date(Date.parse(r.not_after) + 60_000).toISOString() }, { executor_kid: other }, { notary_key_id: "0".repeat(16) }]) {
+      expect(wire.openBound(kem.secretKey, kem.publicKey, r.sealed, wire.releaseBinding({ ...base, ...changed }))).toBeNull();
+    }
+    // Another one-use key opens nothing either.
+    const thief = wire.oneUseKem();
+    expect(wire.openBound(thief.secretKey, thief.publicKey, r.sealed, wire.releaseBinding(base))).toBeNull();
+    // A share of another sealed key does not combine with it: the set and commitment are checked.
+    const foreign = wire.splitCredential(wire.encodeAirwallexCredential(TEST_CLIENT_ID, "TEST_ONLY_another_key_x"), 2, 3);
+    expect(() => wire.combineShareBytes([share!, foreign.shares[1]!], { setId: w.sealed.manifest.set_id, commitment: w.sealed.manifest.commitment, k: 2 })).toThrow("not of the sealed bank key");
+  }, 60_000);
+
+  it("a genuine release replayed into another payment's request is refused by Purser's client: the payment waits", async () => {
+    const w = await world();
+    await cosigned(w);
+    const stale = (await w.transport()(`${URLS.N1}/v1/bank-key/release`, JSON.stringify(releaseBody(w).body))).text;
+    // A man in the middle answers every release with that recorded answer.
+    const replaying: NotaryTransport = async (url, body) => (url.endsWith("/v1/bank-key/release") ? { status: 200, text: stale } : w.transport()(url, body));
+    await expect(w.run(undefined, { transport: replaying })).rejects.toThrow(BankKeyWaiting);
+    expect(events(w.db, "bank_key.bad_answer").map((e) => JSON.parse(e.payload_json) as { detail: string }).every((p) => p.detail.includes("another nonce"))).toBe(true);
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("a replayed release request is refused, and a second release for the same payout too", async () => {
+    const w = await world();
+    await cosigned(w);
+    const { body } = releaseBody(w);
+    expect((await ask(w, "N1", body)).ok).toBe(true);
+    expect(await ask(w, "N1", body)).toMatchObject({ ok: false, code: "replay" });
+    expect(await ask(w, "N1", releaseBody(w).body)).toMatchObject({ ok: false, code: "already_released" });
+    // The notary's log has the one release, chained, with hashes and ids only.
+    expect(w.bk.N1.store.head().size).toBe(1);
+  }, 60_000);
+
+  it("a notary that sees one cent changed refuses its share: the hash it recomputes, or the CFO's signature, no longer match", async () => {
+    const w = await world();
+    await cosigned(w);
+    const t = { ...(w.terms as unknown as Terms & { amount: string }) };
+    const cent = (BigInt(t.amount.replace(".", "")) + 1n).toString();
+    const changed = canonicalTerms({ ...t, amount: `${cent.slice(0, -2)}.${cent.slice(-2)}` } as Terms);
+    expect(await ask(w, "N1", releaseBody(w, { terms: changed, sha: termsHash(w.terms as unknown as Terms) }).body)).toMatchObject({ ok: false, code: "hash_mismatch" });
+    expect(await ask(w, "N1", releaseBody(w, { terms: changed }).body)).toMatchObject({ ok: false, code: "not_approved" });
+    expect(w.bk.N1.store.head().size).toBe(0);
+    // And in the ledger: one cent changed after the signature, Purser asks no notary at all.
+    w.db.prepare("UPDATE proposals SET terms_json = json_set(terms_json, '$.amount', ?) WHERE proposal_id = ?").run(`${cent.slice(0, -2)}.${cent.slice(-2)}`, w.proposalId);
+    const asked = w.calls.length;
+    await expect(w.run()).rejects.toThrow();
+    expect(w.calls.slice(asked).filter((c) => c.path === "/v1/bank-key/release")).toEqual([]);
+    expect(w.rail.transfers).toEqual([]);
+  }, 60_000);
+
+  it("below the first tier (code approves within the CFO's limit), each notary releases only up to the manifest's day cap", async () => {
+    const capped = await world({ tiers: ["500.00", "1000.00"] });
+    await expect(capped.run()).rejects.toThrow("alone_cap");
+    expect(capped.rail.transfers).toEqual([]);
+    const allowed = await world({ tiers: ["500.00", "1000.00"], aloneDayMax: "300.00" });
+    await allowed.run();
+    expect(allowed.rail.transfers).toHaveLength(1);
+  }, 120_000);
+});
+
+describe("refusals: wait, never fall back; zeroise; no plaintext", () => {
+  it("notaries down: the payment waits, recorded, never on a stored key; once they answer, the same approval pays", async () => {
+    const w = await world();
+    process.env.AIRWALLEX_CLIENT_ID = TEST_CLIENT_ID;
+    process.env.AIRWALLEX_API_KEY = TEST_API_KEY; // even the real key in the environment is not used
+    await expect(w.run(new Set(["N1", "N2"]))).rejects.toThrow(BankKeyWaiting);
+    expect(w.rail.transfers).toEqual([]);
+    expect(w.auth.logins).toEqual([]);
+    expect(status(w.db, w.proposalId)).toBe("APPROVED");
+    expect(events(w.db, "bank_key.unreachable").length).toBeGreaterThanOrEqual(2);
+    delete process.env.AIRWALLEX_API_KEY;
+    await w.run();
+    expect(w.rail.transfers).toHaveLength(1);
+  }, 60_000);
+
+  it("the rebuilt key is wiped after its one login, cannot be used twice, and the token is forgotten when the payment ends", async () => {
+    const w = await world();
+    await cosigned(w);
+    const held = await releaseBankKey(w.db, w.proposalId, { executor: w.executor, transport: w.transport() });
+    expect(held.isWiped()).toBe(false);
+    const access = await quorumAccessToken(held, airwallexLogin({ fetchImpl: w.auth.fetchImpl }));
+    expect(held.isWiped()).toBe(true);
+    await expect(held.useOnce(async () => 1)).rejects.toThrow("used once already");
+    expect(w.auth.logins).toEqual([{ ok: true, at: expect.any(Number) as unknown as number }]);
+    expect(w.auth.valid(await access.token())).toBe(true);
+    access.forget();
+    await expect(access.token()).rejects.toThrow(BankKeyWaiting);
+    expect(events(w.db, "bank_key.wiped")).toHaveLength(1);
+    // Through execute(): the token handed to the rails is forgotten once the payment ends.
+    const w2 = await world();
+    let seen: { token(): Promise<string> } | null = null;
+    await w2.run(undefined, { railsFor: (a) => { seen = a; return w2.auth.guardedRails(w2.rail, a); } });
+    expect(w2.rail.transfers).toHaveLength(1);
+    await expect(seen!.token()).rejects.toThrow(BankKeyWaiting);
+  }, 120_000);
+
+  it("pays once with all valid, and no plaintext key or share is in the ledger, the audit, the notaries' logs or their files", async () => {
+    const w = await world();
+    await w.run();
+    expect(status(w.db, w.proposalId)).toBe("EXECUTED");
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(w.rail.transfers[0]!.requestId).toBe(w.terms.transfer_request_id);
+    expect(events(w.db, "bank_key.released").map((e) => (JSON.parse(e.payload_json) as { notary: string }).notary)).toEqual(["N1", "N2"]);
+    expect(events(w.db, "bank_key.release_used")).toHaveLength(1);
+    expect(bankKeyReleaseLog(w.db)).toMatchObject({ size: 2, root: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown as string });
+    const secrets = [TEST_API_KEY, Buffer.from(TEST_API_KEY).toString("hex"), Buffer.from(TEST_API_KEY).toString("base64")];
+    const tables = (w.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+    const ledger = tables.map((t) => JSON.stringify(w.db.prepare(`SELECT * FROM "${t}"`).all())).join("\n");
+    const files = NAMES.flatMap((n) => readdirSync(w.notaries[n].dir).map((f) => readFileSync(join(w.notaries[n].dir, f), "utf8"))).join("\n");
+    for (const s of secrets) {
+      expect(ledger).not.toContain(s);
+      expect(JSON.stringify(w.logs)).not.toContain(s);
+      expect(files).not.toContain(s);
+    }
+    // The notaries' logs name the hash and request id, never the terms or a sealed share.
+    const lines = JSON.stringify(w.logs.filter((l) => l.route === "/v1/bank-key/release"));
+    expect(lines).toContain(w.terms.transfer_request_id);
+    expect(lines).not.toContain("sealed");
+    // Each notary's release log is a hash chain over hashes and ids.
+    expect(w.bk.N1.store.head().size).toBe(1);
+    expect(w.bk.N2.store.head().size).toBe(1);
+  }, 60_000);
+
+  it("invariant 3 still holds: a lost answer is adopted by request id on the same token, never sent twice", async () => {
+    const w = await world();
+    w.rail.loseNextTransferAnswer = true;
+    await w.run().catch(() => undefined);
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(w.rail.transfers[0]!.requestId).toBe(w.terms.transfer_request_id);
+    // A second run is a new execution: it needs a new release, which the notaries refuse (one per payout): no resend.
+    await w.run().catch(() => undefined);
+    expect(w.rail.transfers).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("a restart never resumes a payout on the host's own key", () => {
+  it("an Airwallex payout left EXECUTING by a crash is not resumed under the quorum: nothing is sent, the reconciliation adopts it", async () => {
+    const w = await world();
+    // The crash: the payout had begun (EXECUTING) when the process died. The host still holds a key and its own rail.
+    w.db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(w.proposalId);
+    process.env.AIRWALLEX_CLIENT_ID = TEST_CLIENT_ID;
+    process.env.AIRWALLEX_API_KEY = TEST_API_KEY;
+    const out = await resumeInterrupted(w.db, async (d, id) => { await executeInvoicePayment(d, w.rail, w.rail, id); });
+    expect(out.find((o) => o.id === w.proposalId)?.outcome).toContain("is not resumed after a restart");
+    expect(w.rail.transfers).toEqual([]);
+    expect(w.calls.filter((c) => c.path === "/v1/bank-key/release")).toEqual([]);
+  }, 60_000);
+});
+
+describe("a stop or a pause works without the notaries", () => {
+  it("with the quorum on and every notary down, the emergency stop and a pause run (they move no money)", async () => {
+    const w = await world();
+    const stop = proposePolicyChange(w.db, { changes: [{ key: "freeze", to: "on" }], reason: "incident" }, "human");
+    await approveWith(w.db, w.cfo, stop.proposal_id);
+    // The stop is applied; only the card sync afterwards says this test world has no Issuing keys.
+    const after = await execute(w.db, stop.proposal_id, undefined, hub, undefined, w.deps(new Set(["N1", "N2", "N3"]))).then(() => null, (e: Error) => e);
+    expect(after === null || (!(after instanceof BankKeyWaiting) && after.message.includes("card is not updated"))).toBe(true);
+    expect(frozen(w.db)).toBe(true);
+    expect(status(w.db, stop.proposal_id)).toBe("EXECUTED");
+    // A pause (agents on): the chain step is a stand-in that revokes the agent's mandate; no notary and no bank key.
+    process.env.KIT11_AGENTS = "on";
+    try {
+      const pause = proposePolicyChange(w.db, { changes: [{ key: "pause.sourcing", to: "on" }], reason: "incident" }, "human");
+      await approveWith(w.db, w.cfo, pause.proposal_id);
+      await executePauseChange(w.db, pause.proposal_id, { revoke: async () => ({ tx: `0x${"1".repeat(64)}`, credential_hash: "0xold" }), resume: async () => { throw new Error("not asked"); } } as unknown as PauseChain);
+      expect(paused(w.db, "sourcing")).toBe(true);
+    } finally {
+      delete process.env.KIT11_AGENTS;
+    }
+    expect(bankKeyRefusal(w.db, stop.proposal_id, "0".repeat(64))).toBeNull();
+    expect(w.calls.filter((c) => c.path === "/v1/bank-key/release")).toEqual([]);
+  }, 60_000);
+});
+
+describe("the setting", () => {
+  it("covers the Airwallex payouts only: other rails keep their own credentials", () => {
+    expect([...AIRWALLEX_PAYOUT_KINDS].sort()).toEqual(["invoice_payment", "payment_batch", "supplier_payment"]);
+  });
+
+  it("off loosens (the CFO signs it); on tightens; unreadable loosens", () => {
+    expect(PAYMENT_CONTROL_RULES.find((r) => r.key === BANK_KEY_QUORUM_KEY)).toMatchObject({ kind: "choice", choices: ["off", "auto", "on"], fallback: "auto" });
+    for (const [from, to, looser] of [["on", "off", true], ["on", "auto", true], ["auto", "off", true], ["", "off", true], ["off", "on", false], ["auto", "on", false], ["off", "auto", false], ["on", "garbage", true], ["", "on", false]] as const) {
+      expect(loosens({ key: BANK_KEY_QUORUM_KEY, from, to })).toBe(looser);
+    }
+  });
+
+  it("auto: on once notaries and a sealed key exist; off is honoured only without a pin; a pin outside the ledger keeps it on", async () => {
+    const w = await world();
+    expect(bankKeyQuorumOn(w.db)).toBe(true);
+    w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'off', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(BANK_KEY_QUORUM_KEY, new Date().toISOString());
+    expect(bankKeyQuorumOn(w.db)).toBe(false);
+    useBankKeyPin(w.db, w.sealed.manifest_sha256);
+    expect(bankKeyQuorumOn(w.db)).toBe(true);
+    // A database writer that deletes the manifest under a pin gets a wait, not a fallback.
+    w.db.exec("DELETE FROM bank_key_manifests");
+    await expect(w.run()).rejects.toThrow("no sealed bank key is on record");
+    expect(w.rail.transfers).toEqual([]);
+    useBankKeyPin(w.db, null);
+    // Without notaries (a company that never adopted a policy): auto is off, payments run as before.
+    const plain = await notaryWorld({ adopt: false });
+    expect(bankKeyQuorumOn(plain.db)).toBe(false);
+  }, 120_000);
+});
+
+describe("the two sides agree on the bytes", () => {
+  it("Purser seals, the notary opens; the notary seals, Purser opens; the framing is the same", () => {
+    const w = wire.oneUseKem();
+    const seed = globalThis.crypto.getRandomValues(new Uint8Array(32));
+    const nkey = ml_kem768_x25519.keygen(seed);
+    const b = { company: "c", manifest_sha256: "a".repeat(64), notary_key_id: "b".repeat(16), kem_kid: "c".repeat(64) };
+    expect(Buffer.from(wire.storeBinding(b))).toEqual(Buffer.from(nk.storeBinding(b)));
+    const rb = { company: "c", manifest_sha256: "a".repeat(64), terms_sha256: "d".repeat(64), request_id: "r-1", nonce: "n", not_after: "2026-12-04T00:00:00.000Z", notary_key_id: "b".repeat(16), executor_kid: "e".repeat(64) };
+    expect(Buffer.from(wire.releaseBinding(rb))).toEqual(Buffer.from(nk.releaseBinding(rb)));
+    expect(wire.kemKid(nkey.publicKey)).toBe(nk.kemKid(nkey.publicKey));
+    const plain = new Uint8Array([1, 2, 3, 4]);
+    expect(nk.openBound(nkey.secretKey, wire.sealBound(nkey.publicKey, plain, wire.storeBinding(b)), nk.storeBinding(b))).toEqual(plain);
+    expect(wire.openBound(w.secretKey, w.publicKey, nk.sealBound(w.publicKey, plain, nk.releaseBinding(rb)), wire.releaseBinding(rb))).toEqual(plain);
+  });
+
+  it("the ceremony wipes the credential it was given, and k shares rebuild exactly it", () => {
+    const cred = wire.encodeAirwallexCredential(TEST_CLIENT_ID, TEST_API_KEY);
+    const copy = new Uint8Array(cred);
+    const split = wire.splitCredential(copy, 3, 5);
+    expect(Buffer.from(wire.combineShareBytes([split.shares[4]!, split.shares[0]!, split.shares[2]!], { setId: split.setId, commitment: split.commitment, k: 3 }))).toEqual(Buffer.from(cred));
+    const notaries = [0, 1, 2].map((i) => { const k = wire.oneUseKem(); return { name: `N${i + 1}`, key_id: String(i).repeat(16), kemPublic: k.publicKey }; });
+    const given = new Uint8Array(cred);
+    const out = sealBankKey(given, { company: "co", currency: "EUR", k: 2, notaries, executors: [{ name: "runner", ed25519: "A".repeat(43) }] });
+    expect(given.every((x) => x === 0)).toBe(true);
+    expect(out.shares.map((s: SealedShareFile) => s.notary)).toEqual(["N1", "N2", "N3"]);
+    expect(JSON.stringify(out)).not.toContain(TEST_API_KEY);
+  });
+});

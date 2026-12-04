@@ -1,0 +1,59 @@
+{
+ "schema": "purser.pq-zoo-bench/v1",
+ "date": "2026-12-04",
+ "node": "v22.23.5",
+ "cpu": "the machine that ran it (a shared Linux build host, 4 cores); medians of 3 to 15 runs, wall clock, one thread",
+ "implementation": "liboqs 0.17.0-rc1 (7a3ace82dff5e2f70a70da49fa382eef4106c086), portable C (OQS_OPT_TARGET=generic) in WebAssembly",
+ "rows": [
+  {
+   "id": "mayo-1-r3",
+   "public_key": 1456,
+   "secret_key": 24,
+   "signature": 464,
+   "keygen_ms": 2.9,
+   "sign_ms": 6.47,
+   "verify_ms": 2.93,
+   "memory_bytes": 8454144
+  },
+  {
+   "id": "uov-Is-pkc-skc-r3",
+   "public_key": 66576,
+   "secret_key": 32,
+   "signature": 96,
+   "keygen_ms": 75.15,
+   "sign_ms": 8.19,
+   "verify_ms": 10.38,
+   "memory_bytes": 8912896
+  },
+  {
+   "id": "sqisign-p324-3-r3",
+   "public_key": 83,
+   "secret_key": 270,
+   "signature": 200,
+   "keygen_ms": 145.81,
+   "sign_ms": 439.77,
+   "verify_ms": 72.34,
+   "memory_bytes": 8454144
+  },
+  {
+   "id": "faest-128s-r3",
+   "public_key": 32,
+   "secret_key": 32,
+   "signature": 4066,
+   "keygen_ms": 0.08,
+   "sign_ms": 874.13,
+   "verify_ms": 659.4,
+   "memory_bytes": 11337728
+  },
+  {
+   "id": "classic-mceliece-6688128f-iso",
+   "public_key": 1044992,
+   "secret_key": 13932,
+   "ciphertext": 208,
+   "keygen_ms": 2039.59,
+   "encaps_ms": 5.56,
+   "decaps_ms": 242.3,
+   "memory_bytes": 9502720
+  }
+ ]
+}
