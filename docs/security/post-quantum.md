@@ -614,3 +614,131 @@ npx vitest run test/randomness.test.ts                            # secrets from
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
 npx vitest run test/shamir.test.ts test/key-split-cli.test.ts           # the root keys' shares
 ```
+
+## Beyond post-quantum
+
+*4 December 2026. Self-contained: the anchor seal, quantum margins, crypto agility, and what Purser does not do.*
+
+"Post-quantum" is a property of today's cryptanalysis, not a promise. ML-KEM (FIPS 203) rests on the Module Learning
+with Errors problem and ML-DSA (FIPS 204) is module-lattice-based: **one cryptanalytic advance on module lattices
+would take both**, the TLS key exchange and the hybrid checkpoints' second signature at once. Evidence that must stay
+checkable for years therefore gets one more signature, from a family that shares no assumption with either.
+
+### Family diversity: the anchor seal
+
+`src/anchor/rootSeal.ts` signs one of Purser's long-lived evidence roots, the anchor head (`purser.anchor/v1`,
+`src/anchor/head.ts`) or the Merkle root of the signed payments (`purser.merkle/v1`, `src/anchor/merkle.ts`), with
+three keys of three families:
+
+| Leg | Family | Falls to | Standard, category |
+|---|---|---|---|
+| Ed25519 | elliptic curve | Shor's algorithm on a large quantum computer | RFC 8032; classical |
+| ML-DSA-65 | module lattice | a cryptanalytic advance on module lattices | FIPS 204; category 3 |
+| SLH-DSA-SHA2-192s | stateless hash-based | a break of SHA-2 itself | FIPS 205; category 3 |
+
+- **All legs or nothing.** A seal names a versioned suite (`purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1`,
+  or `purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1` where no ML-DSA-65 key is set), and verifies only when **every
+  leg of its suite** verifies under the key the verifier pins. Refused, each with its reason and each tested in
+  `test/anchor-root-seal.test.ts`: one byte of the root changed (`root_mismatch`, or `bad_signature` when the record is
+  changed to match), a missing leg (`missing_leg`), a leg under another key (`untrusted_key`), another context
+  (`wrong_context`, or `bad_signature` for a leg signed under one), an unknown or newer suite (`unknown_suite`), a
+  malformed record or leg (`malformed`, parsed with zod first), and a downgrade: a record that claims the full suite
+  but carries fewer legs (`missing_leg`), or one relabelled to the smaller suite (`downgrade` when the verifier pins an
+  ML-DSA-65 key; `bad_signature` otherwise, because the suite and every leg's key id are inside what each leg signs).
+- **Its own keys and context.** Three seeds from three environment variables (`PURSER_SEAL_ED25519_SEED`,
+  `PURSER_SEAL_ML_DSA_65_SEED`, `PURSER_SEAL_SLH_DSA_SEED`), none derived from another or from the checkpoints' key
+  (whose ML-DSA-65 key *is* derived from its Ed25519 seed, above); a seed reused across legs is refused. Every leg signs
+  the context `purser.anchor-root/v1`, a zero byte and the canonical JSON of the seal; ML-DSA-65 and SLH-DSA also take
+  it as their FIPS 204/205 context string. Signing is hedged (fresh randomness), FIPS 205's default, which "should be
+  used on platforms where side-channel attacks are a concern" (FIPS 205, section 9.2).
+- **Why SLH-DSA-SHA2-192s.** Category 3, the same as ML-DSA-65 (NIST IR 8547, Table 3). The "s" (small) set because a
+  seal is made once per anchor and kept for years: its signature is 16,224 bytes against 35,664 for the "f" (fast)
+  set at the same level and 29,792 for SLH-DSA-SHA2-256s, with a 48-byte public key (FIPS 205, Table 2); signing costs
+  seconds of CPU, not milliseconds, so a seal is made offline, never on a request. SHA-2 because the roots it seals
+  are SHA-256 already (FIPS 205, section 11.2.2, builds this set from SHA-256 and SHA-512).
+- **How.** `npm run anchor:seal -- seal <record.json>` recomputes the record's root from the repository (offline) and
+  refuses when it differs, then seals it; `npm run anchor:seal -- verify <record.json> <seal.json> --trust <trust.json>`
+  recomputes it again and checks every leg against the pinned keys (`npm run anchor:seal -- public` prints them). No
+  seal of a committed record is published yet: that needs the sealing keys, which exist only where the seal is made.
+
+### Why a hash-based signature rests only on hashes
+
+FIPS 205, section 1.1: "The security of the stateless hash-based digital signature algorithm (SLH-DSA) relies on the
+presumed difficulty of finding preimages for hash functions as well as several related properties of the same hash
+functions." There is no algebraic structure (no group for Shor's algorithm, no lattice) to attack; what remains are
+generic attacks, which its parameter sets are sized for. And Purser's evidence is SHA-256 already: the audit chain,
+the anchor head and the Merkle tree are hashes. If SHA-256 fell, that evidence would fall whatever signed it, so the
+hash-based leg **adds no assumption the evidence did not already need**. That is why it is the leg that stays.
+
+**Stateless, not stateful.** NIST SP 800-208 (LMS, XMSS and their multi-tree variants) gives smaller, faster
+hash-based signatures, but each one-time key must never sign twice: as NIST IR 8547 puts it, their security "relies
+on the signer to ensure that no individual OTS key is ever used to sign more than one message", and they "are not
+intended for general use". A seal made from a CI runner, a restored backup or a second machine could reuse that state;
+SLH-DSA keeps none.
+
+### Symmetric margins
+
+NIST IR 8547 (section 4.1.3): NIST's symmetric standards are "significantly less vulnerable to known quantum attacks
+than the public-key cryptography standards", and every approved symmetric primitive with at least 128 bits of
+classical security is believed to meet at least category 1. NIST does not ask anyone to leave AES-128; Purser keeps a
+wider margin anyway, because what it seals and signs is meant to last:
+
+| | Purser uses | NIST IR 8547 category |
+|---|---|---|
+| Sealed data at rest | AES-256-GCM, 128-bit tag | 5 (AES-256; AES-128 would be 1) |
+| Hash chains, terms hashes, anchor and Merkle roots | SHA-256 | collisions 2, preimages 5 |
+| Where a format names it (eIDAS time-stamps, SLH-DSA internals) | SHA-384, SHA-512 | collisions 4 and 5 |
+| Webhook and link MACs | HMAC-SHA-256, never cut below 128 bits | keyed, from SHA-256 |
+| SHA-1 | only where another party's format fixes it | collisions below 1 (80 bits) |
+
+`test/quantum-margin.test.ts` greps every code file Purser ships or runs and fails on MD5, SHA-1, AES-128 (or an AES
+key under 256 bits), a cipher other than AES-256-GCM or ChaCha20-Poly1305, a GCM tag under 128 bits, an HMAC tag cut
+below 128 bits, and `randomBytes` or `getRandomValues` of fewer than 16 bytes. Each legitimate use is listed in the
+test with its reason, and an entry that no longer matches anything fails it too: SHA-1 in Apple Wallet's `.pkpass`
+manifest, in an RFC 3161 token's ESS signing-certificate v1 and in the partner's RSA-OAEP request format; AES-128-GCM
+in Web Push (RFC 8188/8291 fix `aes128gcm`); 96-bit GCM IVs (the length NIST SP 800-38D recommends); and short random
+identifiers that are not secrets (window ids, MIME boundaries, a time-stamp nonce).
+
+### Crypto agility
+
+The suites a seal may be made or verified under are one list, `ANCHOR_SEAL_ALLOWED_SUITES` in
+`src/config/cryptoAgility.ts`. Removing a suite there disables it everywhere in one reviewed change: a seal under it is
+refused (`suite_disabled`, fail closed, naming the file) and none is made under it. The list can only narrow what the
+code knows: an unknown suite is refused before the list is read. A suite id never changes meaning; a new algorithm or
+parameter set is a new id.
+
+| If this falls | The full suite | The suite without lattices | What to change |
+|---|---|---|---|
+| Elliptic curves (Shor) | stands on ML-DSA-65 and SLH-DSA | stands on SLH-DSA | nothing |
+| Module lattices | stands on Ed25519 (until Shor) and SLH-DSA | stands | nothing here; ML-KEM in TLS is the edge's to replace |
+| SHA-2 | stands on ML-DSA-65 (and Ed25519) | falls | remove it from the list; re-hash the evidence itself |
+
+### What Purser does not do, and why
+
+- **Quantum key distribution.** QKD needs special equipment: in the NSA's words it "cannot be implemented in software
+  or as a service on a network", needs dedicated fibre or free-space links, and "does not provide a means to
+  authenticate the QKD transmission source". Purser is software on Cloudflare Workers; there is no link to put it on,
+  and post-quantum algorithms give the same confidentiality.
+- **Fully homomorphic encryption.** Purser's checks must read the terms they check (the amount, the payee, the
+  limit), and what it stores is already AES-256-GCM at rest and hybrid TLS in transit. Computing on ciphertext would
+  defend against nothing on this page.
+- **Pairing-based SNARKs** (Groth16, KZG commitments): their security rests on discrete logarithms in elliptic-curve
+  groups, which FIPS 205 (section 1.2) lists among what large-scale quantum computers would put at risk. Purser's
+  proofs are SHA-256 Merkle inclusion proofs and signatures; it adds no pairing assumption.
+- **Not everything is sealed three ways.** The audit checkpoints and manifests stay Ed25519 + ML-DSA-65 (above);
+  passkeys stay ES256; the seal covers the anchor and Merkle roots. Nothing here is "quantum-proof".
+
+### Sources (opened on 4 December 2026)
+
+- NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*, August 2024: <https://csrc.nist.gov/pubs/fips/203/final>
+- NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard*, August 2024: <https://csrc.nist.gov/pubs/fips/204/final>
+- NIST FIPS 205, *Stateless Hash-Based Digital Signature Standard*, August 2024: <https://doi.org/10.6028/NIST.FIPS.205>
+- NIST IR 8547 (initial public draft), *Transition to Post-Quantum Cryptography Standards*, November 2024: <https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf>
+- NIST SP 800-208, *Recommendation for Stateful Hash-Based Signature Schemes*, October 2020: <https://csrc.nist.gov/pubs/sp/800/208/final>
+- NIST SP 800-38D, *Galois/Counter Mode (GCM) and GMAC*: <https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf>
+- NSA, *Quantum Key Distribution (QKD) and Quantum Cryptography (QC)*: <https://www.nsa.gov/Cybersecurity/Quantum-Key-Distribution-QKD-and-Quantum-Cryptography-QC/>
+
+```
+npx vitest run test/anchor-root-seal.test.ts test/quantum-margin.test.ts
+npm run anchor:seal -- verify <record.json> <seal.json> --trust <trust.json>
+```

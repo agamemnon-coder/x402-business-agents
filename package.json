@@ -103,6 +103,7 @@
     "transparency": "tsx src/cli/transparency.ts",
     "verify-audit": "tsx src/cli/verifyAudit.ts",
     "approvals:merkle": "tsx src/cli/approvalMerkle.ts",
+    "anchor:seal": "tsx src/cli/anchorSeal.ts",
     "verify-all": "tsx src/cli/verifyAll.ts",
     "airwallex:coverage": "tsx src/cli/airwallexCoverage.ts",
     "airwallex:soak": "tsx src/cli/airwallexSoak.ts",
