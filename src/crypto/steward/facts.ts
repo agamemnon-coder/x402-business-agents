@@ -157,6 +157,8 @@ export function readTlsEvidence(root: string): TlsFact[] {
 const TransparencyEntry = z.object({
   published_at: z.iso.datetime(),
   signer: z.object({ key_id: z.string(), algorithm: z.string() }),
+  // The post-quantum co-signature beside the Rekor entry (src/transparency/pqCosign.ts), when the entry has one.
+  pq_cosignature: z.object({ alg: z.literal("slh-dsa-sha2-192s") }).loose().optional(),
 });
 
 /** The transparency key: its id, algorithm and the first entry it signed (docs/transparency/entries/). */
@@ -169,7 +171,9 @@ export function readTransparencyKeys(root: string): { keys: KeyFact[]; sources: 
     if (!p.success) continue;
     const id = shortId(p.data.signer.key_id);
     const seen = first.get(id);
-    if (!seen || p.data.published_at < seen.firstSeen) first.set(id, { kind: "transparency", keyId: id, algorithm: p.data.signer.algorithm, firstSeen: p.data.published_at, retired: false, source: rel(root, f) });
+    const algorithm = p.data.pq_cosignature ? `${p.data.signer.algorithm} + SLH-DSA-SHA2-192s co-signature` : p.data.signer.algorithm;
+    // The key counts as co-signed only when its first entry is: an earlier entry without one stays classical.
+    if (!seen || p.data.published_at < seen.firstSeen) first.set(id, { kind: "transparency", keyId: id, algorithm, firstSeen: p.data.published_at, retired: false, source: rel(root, f) });
   }
   return { keys: [...first.values()], sources: files.map((f) => rel(root, f)) };
 }
@@ -229,9 +233,12 @@ export function readCheckpointKeysAnswer(path: string, root = process.cwd()): Ke
 }
 
 /** Rows of the ledger's principal_identity_keys (never its public_key column), as the CLI reads them. */
-export interface IdentityKeyRow { key_id: string; principal_id: string; status: string; created_at: string }
+export interface IdentityKeyRow { key_id: string; principal_id: string; status: string; created_at: string; suite?: string | null }
+/** A hybrid agent key's algorithm (src/crypto/agentIdentitySuite.ts suites), else Ed25519 alone. */
+const identityAlgorithm = (suite: string | null | undefined): string =>
+  suite === "purser.agent-id/ed25519+ml-dsa-65/v1" ? "Ed25519 + ML-DSA-65" : suite === "purser.agent-id/ed25519+ml-dsa-87/v1" ? "Ed25519 + ML-DSA-87" : "Ed25519";
 export function identityKeyFacts(rows: readonly IdentityKeyRow[], source: string): KeyFact[] {
-  return rows.map((r) => ({ kind: "agent-identity", keyId: shortId(r.key_id), algorithm: `Ed25519 (${r.principal_id.slice(0, 40)})`, firstSeen: new Date(r.created_at).toISOString(), retired: r.status !== "current", source }));
+  return rows.map((r) => ({ kind: "agent-identity", keyId: shortId(r.key_id), algorithm: `${identityAlgorithm(r.suite)} (${r.principal_id.slice(0, 40)})`, firstSeen: new Date(r.created_at).toISOString(), retired: r.status !== "current", source }));
 }
 
 // --- Libraries and advisories ----------------------------------------------------------------------------------------

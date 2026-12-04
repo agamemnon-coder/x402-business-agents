@@ -68,13 +68,20 @@ export function reasonWords(reason: CappedReason | "not_set_up" | "failed", deta
 export const NEGOTIATE_ROUTE = "POST /v1/try/negotiate";
 const Body = z.object({ invoice_id: z.string().min(1).max(80).optional() }).strict();
 const Str = (max: number) => z.string().max(max);
-const Key = z.object({ agent: Str(40), key_id: Str(40), public_key: Str(200), label: Str(200) }).strict();
+// An agent's offer key: Ed25519 alone (before 4 Dec) or hybrid, with its suite, company and ML-DSA public key (an
+// ML-DSA-87 key is 3,456 base64url characters). The filing below requires hybrid keys of this company.
+const Key = z.object({ agent: Str(40), key_id: Str(40), public_key: Str(200), label: Str(200), suite: Str(80).optional(), tenant: Str(80).optional(), pq_public_key: Str(3_500).optional() }).strict();
+const SigCommon = { agent: Str(40), key_id: Str(40), method: Str(40), target: Str(120), body_sha256: Str(64), ts: Str(40), nonce: Str(40), sig: Str(120) };
 const SignedOfferBody = z.object({
   offer: z.object({
     schema: z.literal("purser.offer/v1"), negotiation: Str(40), n: Str(4), from: z.enum(["sourcing", "supplier"]), invoice_no: Str(64), currency: z.literal("EUR"),
     invoice_amount: Str(32), amount: Str(32), discount: Str(32), pay_by: Str(32), payee: Str(64), accept: z.boolean(), message_sha256: Str(64), prev: Str(64).nullable(),
   }).strict(),
-  signature: z.object({ v: z.literal(1), agent: Str(40), key_id: Str(40), method: Str(40), target: Str(120), body_sha256: Str(64), ts: Str(40), nonce: Str(40), sig: Str(120) }).strict(),
+  signature: z.union([
+    z.object({ v: z.literal(1), ...SigCommon }).strict(),
+    // Both legs (src/crypto/agentIdentitySuite.ts): the ML-DSA signature is 4,412 base64url characters at -65, 6,170 at -87.
+    z.object({ v: z.literal(2), suite: Str(80), tenant: Str(80), ...SigCommon, pq_sig: Str(6_200) }).strict(),
+  ]),
 }).strict();
 const Agreed = z.object({
   invoice_id: z.string().min(1).max(80).optional(),
@@ -136,13 +143,13 @@ export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: EngineKit<C>): E
       const claude = c.env.negotiateClaude?.(tenant);
       // The whole negotiation; onTurn hears each live turn as Claude answers it, and reset that the live turns are dropped.
       const run = async (onTurn?: (t: Turn, best: BestOffer | null) => void, reset?: (reason: string) => void, onLive?: () => void): Promise<Negotiation> => {
-        if (!claude) return recordedNegotiation(today, reasonWords("not_set_up"), scene);
+        if (!claude) return recordedNegotiation(today, reasonWords("not_set_up"), scene, tenant);
         const got = await claude.reserve();
-        if (!got.ok) return recordedNegotiation(today, reasonWords(got.reason), scene);
+        if (!got.ok) return recordedNegotiation(today, reasonWords(got.reason), scene, tenant);
         const budget = actionBudget(got.reservation.micros);
         onLive?.();
         try {
-          const n = await negotiate({ today, scene, speak: claude.speak(budget), mode: "live", ...(onTurn ? { onTurn } : {}) });
+          const n = await negotiate({ today, scene, tenant, speak: claude.speak(budget), mode: "live", ...(onTurn ? { onTurn } : {}) });
           await got.reservation.settle(n.micros);
           return n;
         } catch (x) {
@@ -150,7 +157,7 @@ export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: EngineKit<C>): E
           await got.reservation.settle(got.reservation.micros - Math.max(0, budget.left()));
           const reason = reasonWords("failed", x instanceof Error ? x.message.slice(0, 120) : undefined);
           reset?.(reason);
-          return recordedNegotiation(today, reason, scene);
+          return recordedNegotiation(today, reason, scene, tenant);
         }
       };
       // An agreement is kept for /agreed, live or recorded alike (both are the terms the rails let stand), and so are terms
@@ -182,7 +189,8 @@ export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: EngineKit<C>): E
       if (!isTryTenant(tenant)) return err(403, "only a test company of the hands-on demo negotiates here");
       const e = c.env.engine?.(tenant);
       if (!e) return err(503, "the demo's engine is not set up");
-      const b = await kit.body(c, Agreed, 12_000);
+      // Four hybrid offers (each with its ML-DSA signature) and two hybrid keys: about 30 kB at ML-DSA-65.
+      const b = await kit.body(c, Agreed, 48_000);
       const today = c.now.toISOString().slice(0, 10);
       let sc: Scene = sceneOf(today);
       if (b.invoice_id) {
@@ -203,7 +211,7 @@ export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: EngineKit<C>): E
         throw new TryRefused(409, "not_the_agreement", "These terms are not the agreement whose SHA-256 is named.");
       const offers = b.offers as SignedOffer[];
       const broken = offers.length !== b.turns ? `${offers.length} offers for ${b.turns} turns`
-        : await chainProblem({ offers, keys: b.keys as { sourcing: AgentKey; supplier: AgentKey }, head: String(agreement.transcript_sha256 ?? ""), invoice_no: sc.invoice_no });
+        : await chainProblem({ offers, keys: b.keys as { sourcing: AgentKey; supplier: AgentKey }, head: String(agreement.transcript_sha256 ?? ""), invoice_no: sc.invoice_no, tenant, requireHybrid: true });
       if (broken) throw new TryRefused(409, "broken_chain", `The signed offers do not hold: ${broken}. Nothing was filed.`);
       // The agreement /v1/try/negotiate answered for this company and invoice, not filed yet: taken in one write, so two
       // filings at once cannot both have it. Given back when the filing below does not go through.

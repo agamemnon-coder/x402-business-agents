@@ -50,8 +50,11 @@ export function asOf(day: string | undefined, now = new Date()): Date {
 function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } {
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try {
-    const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'principal_identity_keys'").get();
-    const rows = has ? db.prepare("SELECT key_id, principal_id, status, created_at FROM principal_identity_keys ORDER BY created_at, key_id").all() as IdentityKeyRow[] : [];
+    const has = (t: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+    // Each key's suite (hybrid keys since 4 Dec: principal_identity_pq), never a public key.
+    const rows = !has("principal_identity_keys") ? [] : has("principal_identity_pq")
+      ? db.prepare("SELECT k.key_id, k.principal_id, k.status, k.created_at, q.suite FROM principal_identity_keys k LEFT JOIN principal_identity_pq q ON q.key_id = k.key_id ORDER BY k.created_at, k.key_id").all() as IdentityKeyRow[]
+      : db.prepare("SELECT key_id, principal_id, status, created_at FROM principal_identity_keys ORDER BY created_at, key_id").all() as IdentityKeyRow[];
     return { rows, source: "the ledger's principal_identity_keys" };
   } finally { db.close(); }
 }

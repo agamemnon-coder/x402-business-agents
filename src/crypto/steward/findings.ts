@@ -5,8 +5,8 @@
 
 import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
 import {
-  ALGORITHM_RULES, assetId, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES,
-  type KeyKind,
+  ALGORITHM_RULES, assetId, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
+  type KeyKind, type OutsideUse,
 } from "./policy.js";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -272,6 +272,8 @@ export interface StewardReport {
   sources: { cbom: string; tls: string[]; keys: Partial<Record<KeyKind, string[]>>; advisories: string | null };
   counts: Record<Severity, number>;
   findings: Finding[];
+  /** The "waiting on outside party" list (policy WAITING_ON_OUTSIDE): uses an outside standard keeps classical, tracked. */
+  waiting_on_outside: OutsideUse[];
 }
 
 export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
@@ -291,7 +293,7 @@ export function buildReport(facts: StewardFacts, now: Date): StewardReport {
   return {
     schema: "purser.crypto-steward/v1", policy: POLICY_VERSION, as_of: now.toISOString().slice(0, 10),
     sources: { cbom: facts.cbom.source, tls: [...new Set(facts.tls.map((t) => t.source))].sort(), keys: facts.keySources, advisories: facts.advisorySource },
-    counts, findings,
+    counts, findings, waiting_on_outside: WAITING_ON_OUTSIDE.map((u) => ({ ...u })),
   };
 }
 
@@ -305,6 +307,9 @@ export function formatReport(r: StewardReport): string {
     for (const s of f.proposal.steps) L.push(`    - ${s}`);
     L.push("");
   }
+  L.push("Waiting on an outside party (the standard fixes the algorithm; Purser invents no format):");
+  for (const u of r.waiting_on_outside ?? []) L.push(`  - ${u.use}: ${u.algorithm}, fixed by ${u.fixedBy}. Waiting on ${u.who}, until ${u.target}`);
+  L.push("");
   L.push("Proposals only: the steward changes nothing, holds no key and rotates nothing. A person approves each proposal through the step it names.");
   return L.join("\n");
 }

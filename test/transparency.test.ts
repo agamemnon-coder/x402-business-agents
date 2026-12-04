@@ -8,9 +8,11 @@ import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { SEAL_CONTEXT } from "../src/anchor/rootSeal.js";
+import { checkCosignature, COSIGN_CONTEXT, cosignKeyFromSeed, cosignMessage, readPinnedCosignKey, simulateCosignLibMissing } from "../src/transparency/pqCosign.js";
 import { hashedRekord, httpRekor, keyId, leafHash, parseCheckpoint, readBody, rootFromInclusion, setPayload, verifyCheckpoint, verifySet, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
-import { artifactOf, entryFiles, generateKeyFile, KEY_ENV, KEY_FILE_ENV, loadSigner, proposeEntry, publish, readEntry, readPurserKey, rekorTrust, statementFromRepo, TransparencyError, verifyEntry, type EntryRecord } from "../src/transparency/transparency.js";
+import { artifactOf, entryFiles, generateKeyFile, KEY_ENV, KEY_FILE_ENV, loadSigner, proposeEntry, publish, readEntry, readPurserKey, rekorTrust, statementFromRepo, TransparencyError, verifyEntry, type EntryRecord, type EntryTrust } from "../src/transparency/transparency.js";
 
 const ROOT = process.cwd();
 const sha = (b: Buffer) => createHash("sha256").update(b).digest();
@@ -295,13 +297,86 @@ describe("Rekor's REST API (mocked)", () => {
 });
 
 describe("the committed entries", () => {
-  it("each verifies offline against the committed keys and this repo", () => {
-    const trust = { purserKeyPem: readPurserKey(ROOT), log: rekorTrust(ROOT) };
+  it("each verifies offline against the committed keys and this repo; none is reported post-quantum verified without its co-signature", () => {
+    const trust = { purserKeyPem: readPurserKey(ROOT), log: rekorTrust(ROOT), pqPublicKey: readPinnedCosignKey(ROOT) };
     for (const f of entryFiles(ROOT)) {
       const r = readEntry(f);
-      expect(failed(verifyEntry(r, trust, ROOT)), f).toEqual([]);
+      const c = verifyEntry(r, trust, ROOT);
+      expect(failed(c), f).toEqual([]);
       expect(r.log.url).toBe("https://rekor.sigstore.dev");
+      // An entry logged before 4 December carries no co-signature: classical only, and said so.
+      if (!r.pq_cosignature) expect(c.pq).toMatchObject({ verified: false, status: "missing" });
+      expect(verifyEntry(r, trust, ROOT, { requirePq: true }).match).toBe(c.pq.verified);
     }
+  });
+});
+
+// The post-quantum co-signature (src/transparency/pqCosign.ts): SLH-DSA-SHA2-192s over the statement's digest, beside the
+// Rekor entry, checked against the pinned key. Refusals first: missing, forged, over another statement, by another key,
+// not checkable; each is NOT post-quantum verified, and a forged one fails the entry.
+describe("the post-quantum co-signature", () => {
+  // Throwaway SLH-DSA keys from fixed seeds (the anchor seal's key in production, PURSER_SEAL_SLH_DSA_SEED).
+  const pq = cosignKeyFromSeed(new Uint8Array(72).map((_, i) => (i * 7 + 3) & 0xff));
+  const pinned = Buffer.from(pq.publicKey).toString("base64url");
+  let r: EntryRecord, trust: EntryTrust;
+  beforeAll(async () => {
+    // One SLH-DSA signature for the whole describe: seconds of CPU on a loaded machine.
+    const log = fakeLog();
+    r = await publish(ROOT, signer.privateKey, log.client, log.trust, { purserKeyPem: SIGNER_PEM, now: new Date("2026-12-04T12:00:00Z"), pqKey: pq });
+    trust = { purserKeyPem: SIGNER_PEM, log: log.trust, pqPublicKey: pinned };
+  }, 180_000);
+  afterEach(() => simulateCosignLibMissing(false));
+
+  it("publish co-signs before sending; with both signatures the entry is post-quantum verified", () => {
+    expect(r.pq_cosignature).toMatchObject({ schema: "purser.transparency-cosign/v1", alg: "slh-dsa-sha2-192s", context: "purser.transparency-statement/v1", statement_sha256: r.artifact_sha256, classical_key_id: keyId(SIGNER_PEM) });
+    const c = verifyEntry(r, trust, ROOT, { requirePq: true });
+    expect(c.match).toBe(true);
+    expect(c.pq).toMatchObject({ verified: true, status: "verified" });
+    expect(c.lines.find((l) => l.what === "post-quantum co-signature")).toMatchObject({ ok: true });
+  });
+
+  it("a missing co-signature: classical only, NOT post-quantum verified, and no line says it is fine", () => {
+    const m = clone(r);
+    delete m.pq_cosignature;
+    const c = verifyEntry(m, trust, ROOT);
+    expect(c.pq).toMatchObject({ verified: false, status: "missing" });
+    expect(c.lines.some((l) => l.what === "post-quantum co-signature")).toBe(false);
+    expect(verifyEntry(m, trust, ROOT, { requirePq: true }).match).toBe(false);
+  });
+
+  it("a forged co-signature fails the entry: a changed byte, another statement, another ECDSA key, another SLH-DSA key", () => {
+    const flip = clone(r);
+    const sig = Buffer.from(flip.pq_cosignature!.sig, "base64url"); sig[100] = sig[100]! ^ 1;
+    flip.pq_cosignature!.sig = sig.toString("base64url");
+    for (const [x, why] of [
+      [flip, /does not verify/],
+      [{ ...clone(r), pq_cosignature: { ...r.pq_cosignature!, statement_sha256: "0".repeat(64) } }, /another statement/],
+      [{ ...clone(r), pq_cosignature: { ...r.pq_cosignature!, classical_key_id: "0".repeat(64) } }, /another ECDSA key/],
+      [{ ...clone(r), pq_cosignature: { ...r.pq_cosignature!, sig: "" } }, /malformed/],
+    ] as const) {
+      const c = verifyEntry(x, trust, ROOT);
+      expect(c.pq, String(why)).toMatchObject({ verified: false, status: "invalid", detail: expect.stringMatching(why) });
+      expect(c.match).toBe(false);
+      expect(failed(c)).toContain("post-quantum co-signature");
+    }
+    // Pinned: another SLH-DSA key. The record's own key is never trusted.
+    const other = Buffer.from(cosignKeyFromSeed(new Uint8Array(72).fill(9)).publicKey).toString("base64url");
+    expect(verifyEntry(r, { ...trust, pqPublicKey: other }, ROOT).pq).toMatchObject({ verified: false, status: "invalid", detail: expect.stringMatching(/not the pinned/) });
+  });
+
+  it("no pinned key, or no SLH-DSA code: NOT checked, so NOT post-quantum verified", () => {
+    expect(verifyEntry(r, { ...trust, pqPublicKey: null }, ROOT).pq).toMatchObject({ verified: false, status: "no-pinned-key" });
+    simulateCosignLibMissing(true);
+    expect(verifyEntry(r, trust, ROOT).pq).toMatchObject({ verified: false, status: "unavailable" });
+  });
+
+  it("is domain-separated from the anchor seal made with the same key: not valid under the seal's context", async () => {
+    const { slh_dsa_sha2_192s } = await import("@noble/post-quantum/slh-dsa.js");
+    const c = r.pq_cosignature!;
+    const sig = Buffer.from(c.sig, "base64url");
+    expect(slh_dsa_sha2_192s.verify(sig, cosignMessage(c), pq.publicKey, { context: new TextEncoder().encode(COSIGN_CONTEXT) })).toBe(true);
+    expect(slh_dsa_sha2_192s.verify(sig, cosignMessage(c), pq.publicKey, { context: new TextEncoder().encode(SEAL_CONTEXT) })).toBe(false);
+    expect(checkCosignature(c, { statementSha256: r.artifact_sha256, classicalKeyId: keyId(SIGNER_PEM) }, pinned).verified).toBe(true);
   });
 });
 
