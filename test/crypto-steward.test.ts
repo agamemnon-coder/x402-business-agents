@@ -13,10 +13,10 @@ import { openDb } from "../src/db/open.js";
 import { looksLikeKeyMaterial, stewardAgentInput, stripKeyMaterial } from "../src/crypto/steward/agentInput.js";
 import { keepKnown, STEWARD_MODEL, writeBriefing } from "../src/crypto/steward/briefing.js";
 import {
-  gatherFacts, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
+  gatherFacts, identityKeyFacts, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
 } from "../src/crypto/steward/facts.js";
-import { buildReport, computeFindings, transitionStage, type StewardReport } from "../src/crypto/steward/findings.js";
-import { KEY_RULES, LIBRARY_RULES, POLICY_VERSION, TLS_RULES } from "../src/crypto/steward/policy.js";
+import { buildReport, computeFindings, formatReport, transitionStage, type StewardReport } from "../src/crypto/steward/findings.js";
+import { KEY_RULES, LIBRARY_RULES, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
 
 const NOW = new Date("2026-12-04T00:00:00.000Z");
 const ago = (days: number, from = NOW) => new Date(from.getTime() - days * 86_400_000).toISOString();
@@ -46,7 +46,7 @@ describe("findings from facts (deterministic, no model)", () => {
     // Once ML-DSA-65 is in the CBOM beside it, the finding says what the pairing does not cover yet, and drops to low.
     const [paired] = computeFindings(facts({ cbom: { source: "c", assets: [ED, MLDSA] } }), NOW);
     expect(paired).toMatchObject({ severity: "low", title: expect.stringMatching(/^Partly classical asset Ed25519/) });
-    expect(paired!.evidence.join("\n")).toMatch(/already paired with ML-DSA-65.*not covered: a money row's intent/);
+    expect(paired!.evidence.join("\n")).toMatch(/already paired with ML-DSA-65.*not covered: agent keys made before 4 December/);
 
     // A key agreement Purser has no rule for: harvest now, decrypt later, target ML-KEM.
     const [kex] = computeFindings(facts({ cbom: { source: "c", assets: [asset({ ref: "crypto/algorithm/new-dh", name: "New DH", primitive: "key-agree" })] } }), NOW);
@@ -156,6 +156,20 @@ describe("findings from facts (deterministic, no model)", () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(a.findings.map((x) => x.severity)).toEqual(["medium", "low", "info", "info"]);
     expect(a).toMatchObject({ schema: "purser.crypto-steward/v1", policy: POLICY_VERSION, as_of: "2026-12-04", counts: { medium: 1, low: 1, info: 2 } });
+  });
+
+  it("lists what waits on an outside party (the standard fixes the algorithm), and agent keys by their suite", () => {
+    const r = buildReport(facts(), NOW);
+    expect(r.waiting_on_outside.map((u) => u.id)).toEqual(["visa-tap", "http-message-signatures", "a2a-agent-card", "x402-onchain", "four-eyes-onchain"]);
+    expect(r.waiting_on_outside).toEqual(WAITING_ON_OUTSIDE);
+    for (const u of r.waiting_on_outside) expect(u.owner).not.toBe("purser");
+    expect(formatReport(r)).toMatch(/Waiting on an outside party[\s\S]*Visa TAP[\s\S]*secp256k1/);
+    // A hybrid agent key is named by its suite; one made before 4 December is Ed25519 alone.
+    const keys = identityKeyFacts([
+      { key_id: "aik2_00112233445566778899aabbccddeeff", principal_id: "treasury", status: "current", created_at: ago(1), suite: "purser.agent-id/ed25519+ml-dsa-65/v1" },
+      { key_id: "aik_0011223344556677", principal_id: "ext:old", status: "current", created_at: ago(1) },
+    ], "ledger");
+    expect(keys.map((k) => k.algorithm)).toEqual(["Ed25519 + ML-DSA-65 (treasury)", "Ed25519 (ext:old)"]);
   });
 });
 

@@ -506,13 +506,18 @@ required.
 | TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA | Hybrid key exchange; post-quantum certificates | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** | Cloudflare (edge), certificate authorities; Purser measures it |
 | TLS out of the runner and the Workers (Airwallex, Alta, Anthropic) | What both ends offer; not measured | X25519MLKEM768 offered by our side | Our side: **in progress (Dec 2026)**. Each partner's server: **waiting on partner** | Purser (client); Airwallex, Alta, Anthropic (servers) |
 | Release files (`SHA256SUMS`) | SSH tag signature; Sigstore attestations and SLSA provenance (ECDSA P-256) | SLH-DSA-SHA2-192s (FIPS 205) beside them | Ready in the workflow (4 Dec 2026); no release signed yet: **waiting on the maintainer's key**. Tag and Sigstore signatures: **waiting on platform** | Purser (maintainer's key); OpenSSH, Sigstore, GitHub |
-| Agents' signed offers, agent identity keys | Ed25519 | Hybrid Ed25519 + ML-DSA-65 | Not started | Purser |
-| Visa TAP message signatures | Ed25519, as Visa's format fixes it | What Visa's format adopts | **Waiting on partner** | Visa |
+| Agent identity keys, agents' signed requests, key rotations | Ed25519 + ML-DSA-65 (suite `purser.agent-id/ed25519+ml-dsa-65/v1`; ML-DSA-87 its own suite), both must verify; each half its own secret; one context per message type | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; [agent-identity.md](agent-identity.md#hybrid-keys-ed25519--ml-dsa)). Agents made before keep Ed25519 alone, labelled classical only, until their next rotation; an Ed25519-only proof from a hybrid agent is refused (downgrade); a company can require hybrid agents | Purser |
+| Agents' signed offers (`/try/negotiate`) | Ed25519 + ML-DSA-65 under the offer context, both must verify; the filing requires hybrid keys of its company | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; negotiations before carry Ed25519 alone) | Purser |
+| Transparency statements in Sigstore's Rekor | ECDSA P-256 (hashedrekord, as Rekor takes it) + an SLH-DSA-SHA2-192s co-signature beside the entry, by the anchor seal's hash-based key under its own context (`purser.transparency-statement/v1`) | Hash-based co-signature (FIPS 205): the record lives as long as the log | Code **done** (4 Dec 2026; `npm run transparency -- verify` reports each entry as post-quantum verified or NOT). The entry logged on 26 Nov 2026 carries none yet: **waiting on the maintainer's key** (`npm run transparency -- pq-public`, then `cosign`). Rekor's own SET and checkpoints: **waiting on partner** | Purser (co-signature); Sigstore (the log's signatures) |
+| Visa TAP message signatures (card actions) | Ed25519, as Visa's format fixes it | What Visa's format adopts | **Waiting on partner** (the Crypto Steward's waiting list) | Visa |
+| HTTP message signatures to merchants (RFC 9421, over TAP's headers) | Ed25519 | A post-quantum algorithm in the HTTP Signature Algorithms registry | **Waiting on partner** (the Crypto Steward's waiting list) | IETF, merchants' verifiers |
+| The A2A Agent Card's signature | Ed25519 (EdDSA JWS), as A2A 0.3 fixes it | ML-DSA in JWS, when A2A verifiers accept it | **Waiting on partner** (the Crypto Steward's waiting list) | The A2A project, JOSE (IETF) |
 | Sealed data at rest, webhook HMACs, key derivation | AES-256-GCM, HMAC-SHA-256, HKDF-SHA-256 | Kept: 256-bit symmetric keys | **Done**: nothing to migrate | Purser |
 | Hash chain, terms hash, file hashes | SHA-256, SHA-384, SHA-512, Keccak-256 | Kept | **Done**: nothing to migrate | Purser |
 | Web Push to the CFO's phone | ECDH P-256 + AES-128-GCM (RFC 8291), VAPID ES256 | A post-quantum Web Push standard | **Waiting on platform** (IETF, browsers' push services) | Browser vendors |
 | Sign-in, partners' tokens and certificates | RSA and ECDSA P-256 (Google and OIDC ID tokens, eIDAS and time-stamp certificates, Apple Wallet passes); RSA-OAEP (the ICC exchange) | The issuers' post-quantum algorithms | **Waiting on partner** | Google and OIDC providers, trust service providers, Apple, ICC |
 | On-chain mandates and x402 payments (testnet) | ECDSA secp256k1 | Post-quantum accounts on the chain | **Waiting on platform** | The chain (every EVM chain shares this) |
+| Four eyes on chain (the smart account owners' signatures) | ECDSA secp256k1 (ERC-7913 signers over the EIP-712 Execute digest); its nonce lane is a random number, not a signature | Post-quantum ERC-7913 signers on the smart account | **Waiting on platform** (the Crypto Steward's waiting list) | Alta (formerly Metal), the chain |
 
 SHA-1 (only where an outside format names it) and the platform's random number generator are not quantum questions;
 the CBOM lists them. None of this makes Purser "quantum-proof": each row says what it holds against, and the hybrid
@@ -552,7 +557,7 @@ changes anything itself: a person approves each proposal through the step it nam
 **What it watches**, from facts the repository holds (no secret, no network):
 
 - every asset in the [CBOM](cbom.cdx.json), its algorithm, strength and quantum category;
-- a pinned, versioned policy (`src/crypto/steward/policy.ts`, `purser.crypto-policy/v1`): NIST IR 8547 (initial
+- a pinned, versioned policy (`src/crypto/steward/policy.ts`, `purser.crypto-policy/v2`): NIST IR 8547 (initial
   public draft) as dates, quantum-vulnerable algorithms of 112-bit strength deprecated after 2030 and every
   quantum-vulnerable algorithm disallowed after 2035; FIPS 203 (ML-KEM), 204 (ML-DSA) and 205 (SLH-DSA) as targets;
   minimum sizes; each key's crypto-period from [key-management.md](key-management.md);
@@ -575,6 +580,12 @@ severity, its evidence and a proposed action, and the same facts on the same day
 evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
 ECDSA P-256 alone on records meant to last; four partner hosts whose key exchange was never measured.
+
+**What waits on an outside party** (policy v2, 4 December 2026). Each report also lists `waiting_on_outside`: the uses
+that stay classical because an outside standard fixes their algorithm, with who has to move. These are Visa TAP, RFC
+9421 message signatures to merchants, the A2A card's JWS, x402 and the smart account's four eyes (secp256k1). Purser
+invents no format for them. Where Purser alone decides, it moved instead: agent identity keys, signed requests and
+offers are hybrid, and the transparency statements are co-signed with SLH-DSA (the transition plan above).
 
 **The agent (optional).** `npm run crypto-steward -- --brief` asks Claude Opus 5.5 (`claude-opus-5-5`, on the
 evaluated list, through the same agent loop as every agent) for a short briefing in plain words. It receives the

@@ -4,7 +4,7 @@
 // it was computed under. Facts only: nothing here is a key, a secret or a configuration value.
 
 /** Bumped on any change to a rule below. */
-export const POLICY_VERSION = "purser.crypto-policy/v1 (2026-12-04)";
+export const POLICY_VERSION = "purser.crypto-policy/v2 (2026-12-04)";
 
 /**
  * NIST IR 8547 (initial public draft, 12 November 2024, "Transition to Post-Quantum Cryptography Standards"):
@@ -64,7 +64,8 @@ export const assetId = (ref: string): string => ref.replace(/^crypto\/(?:algorit
 export const ALGORITHM_RULES: Readonly<Record<string, AlgorithmRule>> = {
   ed25519: {
     target: PQ_TARGETS.signature, owner: "purser", hybridWith: "ml_dsa_65",
-    notCovered: "a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone",
+    // v2 (4 Dec): agent identity keys, signed agent requests and signed offers are hybrid (src/crypto/agentIdentitySuite.ts).
+    notCovered: "agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)",
   },
   ecdsa_p256: {
     target: "ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them", owner: "platform",
@@ -74,6 +75,55 @@ export const ALGORITHM_RULES: Readonly<Record<string, AlgorithmRule>> = {
   rsa_oaep: { target: "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it", owner: "partner" },
   ecdsa_secp256k1: { target: "the chain's own post-quantum signature scheme, when the EVM chain has one", owner: "chain" },
 };
+
+/** A use whose algorithm an outside party's standard fixes: Purser keeps it as the standard says and invents no format. */
+export interface OutsideUse {
+  /** Stable: the finding's id is "outside-party-use:" and this. */
+  id: string;
+  use: string;
+  algorithm: string;
+  /** The standard that fixes the algorithm. */
+  fixedBy: string;
+  owner: Exclude<Owner, "purser">;
+  /** Who has to move. */
+  who: string;
+  /** What Purser moves to, and when. */
+  target: string;
+}
+
+/**
+ * The Crypto Steward's "waiting on outside party" list: uses that stay classical because an outside standard fixes their
+ * algorithm: the report lists them (StewardReport.waiting_on_outside), each tracked until its owner moves. Where Purser
+ * alone decides (agent identity keys, agents' signed requests and offers, the transparency statements), it went hybrid
+ * instead (v2, 4 December 2026).
+ */
+export const WAITING_ON_OUTSIDE: readonly OutsideUse[] = [
+  {
+    id: "visa-tap", use: "card actions: the Visa Trusted Agent Protocol signature on an agent's checkout (src/visa/tapSig.ts, src/visa/tap.ts)",
+    algorithm: "Ed25519", fixedBy: "Visa TAP (alg=\"ed25519\", read by Visa's reference proxy)", owner: "partner", who: "Visa",
+    target: "the post-quantum algorithm Visa's TAP adopts, when it does",
+  },
+  {
+    id: "http-message-signatures", use: "HTTP message signatures to merchants and partners (RFC 9421: Purser's body signature over TAP's headers, src/visa/tapSig.ts)",
+    algorithm: "Ed25519", fixedBy: "RFC 9421 and IANA's HTTP Signature Algorithms registry (no post-quantum algorithm registered)", owner: "partner", who: "the IETF HTTP working group; merchants' verifiers",
+    target: "a post-quantum algorithm registered for RFC 9421 and accepted by the merchants' verifiers",
+  },
+  {
+    id: "a2a-agent-card", use: "the A2A Agent Card's signature (cloud/src/cardSignature.ts)",
+    algorithm: "Ed25519 (EdDSA JWS)", fixedBy: "A2A 0.3 AgentCard.signatures, a JWS (RFC 7515)", owner: "partner", who: "the A2A project; JOSE (IETF) for ML-DSA in JWS",
+    target: "ML-DSA in JWS, when A2A verifiers accept it",
+  },
+  {
+    id: "x402-onchain", use: "x402 payments and the testnet mandates' signatures",
+    algorithm: "ECDSA secp256k1", fixedBy: "EIP-712 and EIP-3009 on the EVM (ecrecover)", owner: "chain", who: "the chain (every EVM chain)",
+    target: "the chain's post-quantum account signatures",
+  },
+  {
+    id: "four-eyes-onchain", use: "four eyes on chain: the smart account owners' signatures (src/metal/fourEyes.ts; its nonce lane is a random number, not a signature)",
+    algorithm: "ECDSA secp256k1 (ERC-7913 signers over the EIP-712 Execute digest)", fixedBy: "MetalAccount's executeSigned (Alta, formerly Metal)", owner: "chain", who: "Alta and the chain",
+    target: "post-quantum ERC-7913 signers on the smart account",
+  },
+];
 
 /**
  * Assets below MINIMUMS that the code may keep because an outside format fixes them, with the reason (the CBOM's
