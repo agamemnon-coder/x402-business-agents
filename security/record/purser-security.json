@@ -63,7 +63,7 @@
         "high": 0,
         "medium": 5,
         "low": 11,
-        "info": 5
+        "info": 7
       },
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
@@ -158,7 +158,7 @@
     "counted": 18,
     "symmetric": 20,
     "source": "docs/security/cbom.cdx.json",
-    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
+    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
     "assets": [
       {
         "ref": "crypto/algorithm/sha-256",
@@ -363,14 +363,14 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v3 (2026-12-04)",
-        "cbom_assets": 41,
+        "cbom_assets": 43,
         "pq_coverage_percent": 61,
         "pq_or_hybrid": 11,
         "public_key_assets": 18,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 19
+      "findings": 21
     },
     {
       "sensor": "advisories",
@@ -625,7 +625,7 @@
     "high": 0,
     "medium": 6,
     "low": 31,
-    "info": 9
+    "info": 11
   },
   "findings": [
     {
@@ -1548,6 +1548,50 @@
           "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/falcon-512-round3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "Falcon-512 (round 3)",
+      "title": "Pre-standard Falcon-512 (round 3) is shipped and off (artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Falcon-512 (round 3) (crypto/algorithm/falcon-512-round3) is pre-standard: Falcon round 3, not FIPS 206 (unpublished): kept off by the kill switch until a person enables it, and named with its round so FN-DSA gets its own id",
+        "kill switch artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep Falcon-512 (round 3) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/hqc-256-v5.1",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "HQC-256 (specification v5.1)",
+      "title": "Pre-standard HQC-256 (specification v5.1) is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: HQC-256 (specification v5.1) (crypto/algorithm/hqc-256-v5.1) is pre-standard: HQC specification v5.1, not FIPS 207 (unpublished): kept off by the kill switch until a person enables it, and named with its version so the standard gets its own id",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep HQC-256 (specification v5.1) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
     },
     {

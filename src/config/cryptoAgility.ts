@@ -41,8 +41,9 @@
 //                      for X-Wing
 //   artifact-signature a post-quantum signature beside SLH-DSA on what Purser ships (src/crypto/artifactSignature.ts):
 //                      hss-lms-sha256 (RFC 8554 HSS, SP 800-208, stateful; appliance images and Purser Key firmware,
-//                      src/crypto/lms/signer.ts) and fn-dsa-512 (FIPS 206, known and disabled: not published, see
-//                      below). The SLH-DSA release and image signatures themselves are checked by self-contained scripts
+//                      src/crypto/lms/signer.ts), fn-dsa-512 (FIPS 206, known and disabled: not published, see
+//                      below) and falcon-512-round3 (Falcon round 3, PRE-STANDARD, off by default; src/crypto/falcon.ts).
+//                      The SLH-DSA release and image signatures themselves are checked by self-contained scripts
 //                      run with plain Node (scripts/pq-release-sign.ts, scripts/appliance-pq-sign.ts) and by OpenSSL on
 //                      the appliance, outside this module's reach: they are not on this switch
 //
@@ -67,18 +68,18 @@ export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | 
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519"],
-  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1"],
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1"],
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1"],
   "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
   "agent-suite": ["purser.agent-id/ed25519+ml-dsa-65/v1", "purser.agent-id/ed25519+ml-dsa-87/v1", "purser.agent-id/ed25519/v1"],
   "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
   "pq-channel-suite": ["purser.pqchannel/x-wing-ratchet/v1"],
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
-  "artifact-signature": ["hss-lms-sha256", "fn-dsa-512"],
+  "artifact-signature": ["hss-lms-sha256", "fn-dsa-512", "falcon-512-round3"],
 };
 
 /**
@@ -93,13 +94,14 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
 export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-65", "ed25519+ml-dsa-87", "ed25519"],
-  // Not the four-leg suite with fn-dsa-512: known, disabled (see below).
+  // Not the four-leg suites with fn-dsa-512 (known, unavailable) or falcon-512-round3 (PRE-STANDARD, off by default):
+  // see below.
   "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
   "sealed-format": ["v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1 nor purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: known,
-  // disabled (see below).
+  // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1 (known, unavailable), purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1
+  // (experimental) nor purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (PRE-STANDARD): all off by default (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
   // Shared fraud intelligence (src/fraudintel/): the PRF is classical (ristretto255), the transport post-quantum
   // (X-Wing). Remove this line to stop every contribution, evaluation and check at once: each refuses, fail closed, and a
@@ -119,7 +121,7 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "fhe-scheme": ["purser.fhe/bfv-n16384-q410-t65537/v1"],
   // The notary link (src/notary/link.ts): off, nothing goes to a linked notary, so a payment that needs one stops.
   "notary-link": ["purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"],
-  // Not fn-dsa-512: known, disabled (see below).
+  // Not fn-dsa-512 (known, unavailable) nor falcon-512-round3 (PRE-STANDARD, off by default): see below.
   "artifact-signature": ["hss-lms-sha256"],
 };
 
@@ -149,7 +151,21 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["
 // is not published, not even as an initial public draft, so there are no FN-DSA known answers to hold an
 // implementation to; @noble/post-quantum 0.7.1 implements Falcon round 3, which its own source says FIPS 206 will change
 // "in backwards-incompatible way" (UNAVAILABLE in src/crypto/artifactSignature.ts). Listing either here enables nothing:
-// with no implementation, a seal or signature under it is refused as unavailable.
+// with no implementation, a seal or signature under it is refused as unavailable. These fn-dsa-512 and hqc-256 ids are
+// kept for the FINAL standards: an id never changes meaning, so a pre-standard implementation never fills them.
+//
+// PRE-STANDARD (4 Dec 2026; docs/security/post-quantum.md, "Pre-standard families"): two schemes whose standards are
+// not published, implemented as they stand today, each named with its exact version, each known and NOT listed:
+//   falcon-512-round3   Falcon-512 as submitted to NIST's round 3 (src/crypto/falcon.ts; @noble/post-quantum 0.7.1,
+//                       held to the round 3 KATs): artifact-signature:falcon-512-round3 and the anchor seal suite
+//                       purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 (all four legs AND)
+//   hqc-256-v5.1        HQC-5 (category 5) of the HQC specification v5.1 (src/crypto/pqenc/hqc.ts; @webpqc/hqc 0.1.0,
+//                       held to the HQC team's v5.1.0 KATs): purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (X-Wing AND HQC)
+// Each is only ever an ADDITIONAL leg, AND-combined with legs that stand on their own (a seal needs every leg; an
+// envelope's key needs both KEMs' secrets), so it can never weaken what it is added to; at worst it makes a record
+// unopenable, never forgeable or readable. Enabling one is adding its id above in a reviewed change (the overrides only
+// narrow); for the seal, put the four-leg suite FIRST so new seals use it. When FIPS 206 or the HQC FIPS is final, the
+// standard gets its own id (fn-dsa-512, hqc-256) beside these, and records under these ids keep their own verifier.
 // HSS/LMS (RFC 8554, SP 800-208): stateful, so it is a second signature beside SLH-DSA on appliance images and Purser Key
 // firmware, never alone and never where a signer could lose its state (src/crypto/lms/state.ts).
 

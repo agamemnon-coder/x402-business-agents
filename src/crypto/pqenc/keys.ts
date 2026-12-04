@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { secureRandomBytes } from "../random.js";
-import { recipientKid, type RecipientPublic, type RecipientSecret } from "./envelope.js";
+import { recipientKid, syncKemOf, type RecipientPublic, type RecipientSecret } from "./envelope.js";
 import { PqEncError, resolveSuite, SUITE_X_WING, type SuiteOptions } from "./suites.js";
 
 export const PUBLIC_KEY_FORMAT = "purser.pqenc.recipient/v1";
@@ -26,11 +26,24 @@ const SecretFile = PublicFile.extend({ format: z.literal(SECRET_KEY_FORMAT), sec
 const toB64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const fromB64u = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
 
-/** A new recipient key pair under a public-key suite (X-Wing by default), from the OS CSPRNG. */
-export function generateRecipient(suiteId = SUITE_X_WING, o: SuiteOptions = {}): RecipientSecret {
+function kemSuite(suiteId: string, o: SuiteOptions) {
   const suite = resolveSuite(suiteId, o);
   if (suite.kind !== "kem") throw new PqEncError("bad_key", `${suiteId} takes a local key, not a recipient key pair`);
-  const { publicKey, secretKey } = suite.kem.keygen(secureRandomBytes(suite.kem.seedBytes));
+  return suite;
+}
+
+/** A new recipient key pair under a public-key suite (X-Wing by default), from the OS CSPRNG. */
+export function generateRecipient(suiteId = SUITE_X_WING, o: SuiteOptions = {}): RecipientSecret {
+  const suite = kemSuite(suiteId, o);
+  const kem = syncKemOf(suite, "generateRecipientAsync");
+  const { publicKey, secretKey } = kem.keygen(secureRandomBytes(kem.seedBytes));
+  return { suite: suite.id, kems: [...suite.kems], kid: recipientKid(suite.kems, publicKey), publicKey, secretKey };
+}
+
+/** generateRecipient for every suite, including one whose KEM is asynchronous (the pre-standard HQC v5.1). */
+export async function generateRecipientAsync(suiteId = SUITE_X_WING, o: SuiteOptions = {}): Promise<RecipientSecret> {
+  const suite = kemSuite(suiteId, o);
+  const { publicKey, secretKey } = await suite.kem.keygen(secureRandomBytes(suite.kem.seedBytes));
   return { suite: suite.id, kems: [...suite.kems], kid: recipientKid(suite.kems, publicKey), publicKey, secretKey };
 }
 
@@ -62,6 +75,26 @@ export function parsePublicKeyFile(text: string, o: SuiteOptions = {}): Recipien
 
 /** A recipient .key file's text (untrusted) as a checked secret key whose public key it derives again, or a refusal. */
 export function parseSecretKeyFile(text: string, o: SuiteOptions = {}): RecipientSecret {
+  const { out, suite } = readSecretKeyFile(text, o);
+  if (suite.kind === "kem" && suite.kem.secretKeyBytes === suite.kem.seedBytes) {
+    sameKey(syncKemOf(suite, "parseSecretKeyFileAsync").keygen(out.secretKey).publicKey, out.publicKey);
+  }
+  return out;
+}
+
+/** parseSecretKeyFile for every suite, including one whose KEM is asynchronous (the pre-standard HQC v5.1). */
+export async function parseSecretKeyFileAsync(text: string, o: SuiteOptions = {}): Promise<RecipientSecret> {
+  const { out, suite } = readSecretKeyFile(text, o);
+  if (suite.kind === "kem" && suite.kem.secretKeyBytes === suite.kem.seedBytes) sameKey((await suite.kem.keygen(out.secretKey)).publicKey, out.publicKey);
+  return out;
+}
+
+// Where the secret key is the key-generation seed (X-Wing, HQC, both together), its public key must come out of it again.
+function sameKey(again: Uint8Array, stated: Uint8Array): void {
+  if (Buffer.compare(Buffer.from(again), Buffer.from(stated)) !== 0) throw new PqEncError("bad_key", "the secret key does not give this public key");
+}
+
+function readSecretKeyFile(text: string, o: SuiteOptions) {
   let json: unknown;
   try { json = JSON.parse(text); } catch { throw new PqEncError("bad_key", "the key file is not JSON"); }
   const r = SecretFile.safeParse(json);
@@ -69,15 +102,8 @@ export function parseSecretKeyFile(text: string, o: SuiteOptions = {}): Recipien
   const out: RecipientSecret = { suite: r.data.suite, kems: r.data.kems, kid: r.data.kid, publicKey: fromB64u(r.data.public_key), secretKey: fromB64u(r.data.secret_key) };
   check(out, o);
   const suite = resolveSuite(out.suite, o);
-  if (suite.kind === "kem") {
-    if (out.secretKey.length !== suite.kem.secretKeyBytes) throw new PqEncError("bad_key", `the secret key is ${out.secretKey.length} bytes, not ${suite.kem.secretKeyBytes}`);
-    // Where the secret key is the key-generation seed (X-Wing), its public key must come out of it again.
-    if (suite.kem.secretKeyBytes === suite.kem.seedBytes) {
-      const again = suite.kem.keygen(out.secretKey).publicKey;
-      if (Buffer.compare(Buffer.from(again), Buffer.from(out.publicKey)) !== 0) throw new PqEncError("bad_key", "the secret key does not give this public key");
-    }
-  }
-  return out;
+  if (suite.kind === "kem" && out.secretKey.length !== suite.kem.secretKeyBytes) throw new PqEncError("bad_key", `the secret key is ${out.secretKey.length} bytes, not ${suite.kem.secretKeyBytes}`);
+  return { out, suite };
 }
 
 const LOCAL_KEY = /^(?:[0-9a-f]{64}|[A-Za-z0-9_-]{43})$/;

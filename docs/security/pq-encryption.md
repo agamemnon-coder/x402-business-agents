@@ -21,7 +21,7 @@ encrypted backup at all.
 | The runner's ledger (`KIT11_DB`), backed up | no encrypted backup | `npm run ledger-backup -- seal`: a consistent SQLite snapshot taken in memory, sealed with the owner's 256-bit key (env or a TPM-sealed file), or to the owner's X-Wing key (`--to`) | the local key (AES-256-GCM, HKDF-SHA256); or X-Wing |
 | The runner's live ledger file | plain SQLite | **unchanged**: still plain while the runner uses it; an encrypted volume is the owner's ([asvs-l2.md](asvs-l2.md), V6.1.1) | the disk's encryption, if any |
 | Purser Cloud's sealed fields (OAuth tokens, webhook secrets, alert targets) | AES-256-GCM under a Worker secret (`cloud/src/sealed.ts`, v1/v2) | **unchanged** (symmetric, fine against quantum); a v3 is a design note below | the Worker secret |
-| Long-term archives (10+ years), two families | none | **designed, disabled**: X-Wing **and** HQC-256, both must be broken; no HQC implementation Purser can trust yet | (would be) lattices **or** codes **or** X25519 |
+| Long-term archives (10+ years), two families | none | **pre-standard, off**: X-Wing **and** HQC-5 of the HQC specification v5.1 (`purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1`, [below](#hqc-v51-pre-standard)), both must be broken; the FIPS 207 slot waits for the standard | (when on) lattices **or** codes **or** X25519 |
 
 ## Harvest now, decrypt later
 
@@ -45,7 +45,8 @@ The two-family suite closes it.
 |---|---|---|---|
 | Elliptic curve | X25519 (inside X-Wing) | Shor's algorithm | in use, in X-Wing |
 | Module lattice | ML-KEM-768 (inside X-Wing) | an advance on Module-LWE | in use, in X-Wing |
-| Quasi-cyclic codes | HQC-256 (NIST category 5) | an advance on quasi-cyclic syndrome decoding | **slot designed, disabled** |
+| Quasi-cyclic codes | HQC-256 (NIST category 5), FIPS 207 | an advance on quasi-cyclic syndrome decoding | **slot kept for the standard, unavailable** |
+| Quasi-cyclic codes | HQC-5 of the HQC specification v5.1 (`hqc-256-v5.1`) | the same | **built, pre-standard, off** ([below](#hqc-v51-pre-standard)) |
 | Binary Goppa codes | Classic McEliece | an advance on Goppa codes (2026: see below) | **refused** |
 | Unstructured lattice | FrodoKEM-976-SHAKE (ISO/IEC 18033-2:2006/Amd 2:2026) | an advance on plain LWE (a general LWE break takes ML-KEM too) | **built, experimental, off** |
 
@@ -57,7 +58,7 @@ every ciphertext and key; the X-Wing draft (section 6) warns that leaving the po
 known safe for ML-KEM. The suite id (`purser.pqenc/x-wing+hqc-256-aes256gcm/v1`) is Purser's own: no HPKE codepoint
 exists for such a pair, so it uses the RFC 9180 key schedule under its own `suite_id` and claims no interoperability.
 
-**Why HQC, and why it is disabled.** NIST selected HQC on 11 March 2025 as a second KEM "based on different math than
+**Why HQC, and why the standard's slot waits.** NIST selected HQC on 11 March 2025 as a second KEM "based on different math than
 ML-KEM", a backup if ML-KEM were weakened. On 4 December 2026 its standard, FIPS 207, has not been published, not even
 as an initial public draft (draft-preussmattsson-tls-hqckem-03, October 2026, says so in its section 1; re-checked on
 4 December 2026: NIST's CSRC post-quantum news lists no FIPS 207 draft, and its post-quantum project page, updated 2
@@ -70,17 +71,61 @@ each looked at:
 | Candidate | Why not |
 |---|---|
 | `@oqs/liboqs-js` 0.15.1 (Open Quantum Safe, WebAssembly) | bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs adopted it in 0.16.0, 9 July 2026; no JavaScript build of that has been published); OQS itself says not to rely on liboqs in production; about 17 MB unpacked |
-| `@webpqc/hqc` 0.1.0 (TypeScript, by the author of hpke-js) | 0.0.1 on 28 November 2026, 0.1.0 on 3 December 2026; implements the v5.1 specification (2026-11-09) and says it passes the HQC team's known answers for reference implementation v5.1.0 (100 per parameter set); its own README: "at an early stage ... has not been audited", and its outputs "will change if the standard differs". The closest candidate: when FIPS 207 is final and it follows it, hold it to the standard's vectors here (not done: no dependency added for a disabled suite) |
+| `@webpqc/hqc` 0.1.0 (TypeScript, by the author of hpke-js) | 0.0.1 on 28 November 2026, 0.1.0 on 3 December 2026; implements the v5.1 specification (2026-11-09); its own README: "at an early stage ... has not been audited", and its outputs "will change if the standard differs". Not the standard's, so not under `hqc-256`; **used pre-standard under its own id** after it passed the HQC team's v5.1.0 known answers here ([below](#hqc-v51-pre-standard)) |
 | `@lib-q/hqc` 0.0.12 | a 0.0.x release from a single maintainer; no outside review |
 | `hqc` 1.0.5 (cyph, WebAssembly, 2023) | a superseded round-4 specification |
 
-So the slot exists with its interface, its combiner, its downgrade refusals and their tests (run with a *test
-stand-in*, ML-KEM-1024 under the slot's id, which is **not** a second family and says so), the suite is known to the
-code and **not** in the kill switch's list, and `UNAVAILABLE` in `src/crypto/pqenc/kems.ts` gives these reasons in
+So the standard's slot exists with its interface, its combiner, its downgrade refusals and their tests (run with a
+*test stand-in*, ML-KEM-1024 under the slot's id, which is **not** a second family and says so), the suite is known to
+the code and **not** in the kill switch's list, and `UNAVAILABLE` in `src/crypto/pqenc/kems.ts` gives these reasons in
 every refusal. To switch it on: a pinned, reviewed implementation of the final FIPS 207; its reference KATs in the
 tests, byte for byte, as X-Wing's are; an entry in `SECOND_FAMILY_KEMS`; the suite added to
-`PQ_ENCRYPTION_ALLOWED_SUITES`; `npm run cbom`. No HQC or McEliece known-answer test is committed, because no
-implementation is.
+`PQ_ENCRYPTION_ALLOWED_SUITES`; `npm run cbom`. The pre-standard v5.1 below never fills this id.
+
+### HQC v5.1 (pre-standard)
+
+*4 December 2026.* The owner wanted a code-based family before FIPS 207. It is shipped **pre-standard, off by
+default**, as `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1`: X-Wing **and** HQC-5 of the HQC team's specification
+v5.1 (2026-11-09), KEM id `hqc-256-v5.1` (`src/crypto/pqenc/hqc.ts`).
+
+- **Why it is safe as an extra leg.** X-Wing is always the first KEM, and the envelope's key is HKDF over **both**
+  shared secrets, both ciphertexts and both public keys (`combineFamilies`). A recorded archive opens without the key
+  only if ML-KEM-768 **and** HQC **and** X25519 all fall. A flaw in v5.1 HQC, or in its unaudited JavaScript, leaves
+  X-Wing's protection whole: the suite is never weaker than X-Wing alone.
+- **What it risks: availability.** An archive sealed under it needs HQC exactly as v5.1 defines it to open. FIPS 207
+  will change HQC's sampling ("an improved and unified sampling algorithm", the HQC team, 12 October 2026), so the
+  standard's outputs will differ. Designed for: the version is in the envelope (the header's `suite`,
+  `recipient.kems` and each `enc[].kem` name `hqc-256-v5.1`, and all of them are bound into the HPKE info and the AEAD
+  data, so a header cannot be relabelled); the library is pinned exactly; and when FIPS 207 lands its HQC fills the
+  standard's slot (`hqc-256`) **beside** this one, listed first for new archives, while `hqc-256-v5.1` stays known so
+  old archives keep opening (`test/hqc.test.ts`, "archive compatibility").
+- **The library, evaluated.** `@webpqc/hqc` 0.1.0: by Ajitomi Daisuke (author of `hpke-js` and `mlkem`), MIT, pure
+  TypeScript with no dependencies; the npm tarball's integrity matches the lockfile and its npm provenance (SLSA v1)
+  says GitHub Actions built it from `github.com/dajiaji/webpqc` at commit `e303bd06` (tag `webpqc-hqc-0.1.0`); its
+  source was read for anything beyond computation (no network, no `eval`, no dynamic code). Its constant-time claims:
+  the reference's countermeasures (no use of the secret vectors' sparsity, no secret-dependent memory indices,
+  decoders that run the same operations for any word, constant-time ciphertext comparison), and its own caveat that
+  JavaScript cannot ensure side-channel resistance. Not audited, days old. Alternatives refused above
+  (`@oqs/liboqs-js`: pre-2025-08-22 HQC; `@lib-q/hqc`: 0.0.x, no review; `hqc` 1.0.5: round 4). Implementing HQC
+  ourselves was not needed: the library passed the KATs and its provenance is clear.
+- **Known answers, run here.** The HQC team's own KAT files for v5.1, `kats/ref/hqc-{1,3,5}/PQCkemKAT_32.rsp` at the
+  reference implementation's tag v5.1.0 (`gitlab.com/pqc-hqc/hqc`, commit `06567ccb`), each SHA-256 pinned
+  (`scripts/hqc-kat.ts` → `test/fixtures/hqc/kat-v5.1.json`); building that reference C at the tag and running its
+  `test_kat_hqc_N` regenerates the three files byte for byte. Through Purser's adapter and the NIST KAT DRBG: **100 of
+  100 counts for each of HQC-1, HQC-3 and HQC-5**, key generation, encapsulation and decapsulation, byte for byte.
+- **Why HQC-5.** The slot was designed for category 5 for archives meant to outlive their keys' holders; sizes do not
+  matter for one envelope per archive (public key 7,237 bytes, ciphertext 14,421; with X-Wing 8,453 and 15,541).
+  HQC-1 and HQC-3 are implemented and KAT-tested beside it (`hqc-128-v5.1`, `hqc-192-v5.1`), in no suite.
+- **How it runs.** The library's operations return promises, so this suite runs through `sealToRecipientAsync`,
+  `openWithRecipientAsync`, `generateRecipientAsync` and `parseSecretKeyFileAsync`; the synchronous functions refuse
+  it by name (`suite_unavailable`). The library is loaded only when the suite is used. `npm run export-sealed` still
+  makes X-Wing keys only.
+- **Off, fail closed.** Known to the switch and not listed; the overrides only narrow; a malformed override refuses
+  every suite; an envelope with one family's ciphertext removed, or a key of one family, is a `downgrade` or `bad_key`.
+  Turning it on is adding it to `PQ_ENCRYPTION_ALLOWED_SUITES` in one reviewed change; the Crypto Steward then reports
+  it every day as a medium finding (`pre-standard-asset`), and the CBOM marks it `pre-standard`.
+
+No McEliece known-answer test is committed, because no implementation is.
 
 **Why not Classic McEliece.** ISO/IEC 18033-2:2006/Amd 2:2026 (June 2026) standardises it, but on 1 October 2026 the
 BSI advised against using it in new developments, after a series of key-recovery estimates on Goppa codes (ePrint
@@ -108,7 +153,8 @@ list can only narrow what `src/crypto/pqenc/suites.ts` knows (`suite_unknown` fi
 |---|---|---|
 | `purser.pqenc/x-wing-aes256gcm/v1` | RFC 9180 HPKE base mode, single shot: KEM X-Wing (`0x647a`), KDF HKDF-SHA256 (`0x0001`), AEAD AES-256-GCM (`0x0002`) | yes |
 | `purser.pqenc/local-aes256gcm/v1` | the same key schedule under its own `suite_id`, over HKDF-Extract(fresh 32-byte salt, the owner's 256-bit key) | yes |
-| `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above | **no** (no HQC) |
+| `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above, with FIPS 207's HQC-256 | **no** (no FIPS 207) |
+| `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` | the same, over X-Wing AND HQC-5 of specification v5.1 (public key 8,453 bytes, ciphertexts 1,120 + 14,421) | **no** (pre-standard) |
 | `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | the same, over X-Wing AND FrodoKEM-976-SHAKE (public key 16,848 bytes, ciphertexts 1,120 + 15,792) | **no** (experimental) |
 
 Were ML-KEM to fall, removing the first line stops every new seal to a recipient (X25519 alone would not keep a
@@ -195,7 +241,10 @@ resealed by the daily job. Not built: nothing today needs a party other than the
 - **Drafts.** X-Wing is an individual Internet-Draft (independent submission stream, -11, September 2026); its HPKE
   codepoint `0x647a` is requested, not yet registered; draft-ietf-hpke-pq is a working-group draft (-05, July 2026).
   The suite ids are versioned: if the final texts change a byte, the vectors fail and a new id follows.
-- **One family until HQC.** Recorded envelopes rest on ML-KEM-768 (and X25519 until a quantum computer exists).
+- **One family by default.** Recorded envelopes rest on ML-KEM-768 (and X25519 until a quantum computer exists) unless
+  a reviewed change turns on the pre-standard HQC v5.1 suite.
+- **HQC v5.1 is pre-standard and unaudited** (`@webpqc/hqc` 0.1.0): held to the HQC team's KATs, not to FIPS 207,
+  which does not exist yet.
 - **Metadata is visible**: tenant, purpose, time, content type and size are in the clear header (authenticated, not
   hidden).
 - **No forward secrecy for archives**, by their nature: a recipient's secret key opens everything ever sealed to it.
@@ -215,7 +264,8 @@ resealed by the daily job. Not built: nothing today needs a party other than the
 - *Classic McEliece key recovery and the BSI* (2 October 2026; summarises the BSI note of 1 October 2026, ISO/IEC 18033-2:2006/Amd 2:2026 and ePrint 2026/1630, 2026/1747, 2026/1786, 2026/1984): <https://postquantum.com/security-pqc/classic-mceliece-key-recovery-bsi/>
 - `@noble/post-quantum` 0.7.1 README (hybrid presets; `ml_kem768_x25519` is X-Wing; audit status), in `node_modules/@noble/post-quantum/README.md`
 - the npm registry entries of `@oqs/liboqs-js`, `@webpqc/hqc`, `@lib-q/hqc`, `hqc` and `mceliece` (versions, first publication dates, maintainers); re-read on 4 December 2026: `@webpqc/hqc` 0.1.0 published 2026-12-03T20:21Z, `@oqs/liboqs-js` still 0.15.1
-- `@webpqc/hqc` 0.1.0 README (specification v5.1, known-answer claim, warnings): <https://www.npmjs.com/package/@webpqc/hqc>
+- `@webpqc/hqc` 0.1.0 README (specification v5.1, known-answer claim, warnings): <https://www.npmjs.com/package/@webpqc/hqc>; its npm provenance (SLSA v1, commit `e303bd06`, tag `webpqc-hqc-0.1.0`): <https://registry.npmjs.org/-/npm/v1/attestations/@webpqc%2fhqc@0.1.0>; source: <https://github.com/dajiaji/webpqc>
+- the HQC reference implementation at tag v5.1.0 (commit `06567ccb`, 26 October 2026), its `kats/ref/` files and `tools/kat_generator.sh`: <https://gitlab.com/pqc-hqc/hqc/-/tree/v5.1.0>
 - HQC specifications, 2026-11-09, and the reference implementation's tags (v5.0.0 2025-08-22, v5.1.0 2026-10-26): <https://pqc-hqc.org/resources.html>, <https://gitlab.com/pqc-hqc/hqc>
 - *Update of HQC*, the HQC team on the pqc-forum, 12 October 2026 (FIPS 207 IPD still to come; a new sampling algorithm for its comment period): <https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/8frP-TxHTzo>
 - NIST CSRC, post-quantum cryptography news (no FIPS 206 or FIPS 207 draft listed; the latest, NIST IR 8547 final, 27 October 2026): <https://csrc.nist.gov/news?topics-lg=27651%7Cpost-quantum+cryptography>; project page (updated 2 December 2026): <https://csrc.nist.gov/projects/post-quantum-cryptography>

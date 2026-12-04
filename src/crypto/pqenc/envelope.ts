@@ -14,11 +14,16 @@
 // disabled (kill switch) or unavailable suite, an envelope whose suite is not the one the caller expects, a tenant or
 // purpose other than the caller's, KEM ciphertexts that are not exactly the suite's (a two-family suite carrying one
 // is a downgrade), and a recipient key that is not the one it was sealed to. Header text is data, never instructions.
+//
+// sealToRecipient and openWithRecipient run synchronous KEMs (X-Wing, FrodoKEM); sealToRecipientAsync and
+// openWithRecipientAsync run every suite, including one whose KEM is asynchronous (the pre-standard HQC v5.1, ./hqc.ts).
+// Both share every check and every byte of the format; the synchronous ones refuse an asynchronous KEM by name.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { secureRandomBytes } from "../random.js";
 import { aeadOpen, aeadSeal, concatBytes, keySchedule, labeledExtract } from "./hpke.js";
+import { isAsyncKem, type Kem } from "./kems.js";
 import { PqEncError, resolveSuite, SUITE_LOCAL, type ResolvedSuite, type SuiteOptions } from "./suites.js";
 
 export const MAGIC = new TextEncoder().encode("purser.pqenc\n");
@@ -122,15 +127,41 @@ function sealHeaderAndBody(suite: ResolvedSuite, h: EnvelopeHeader, sharedSecret
   return concatBytes(framed, aeadSeal(ks.key, ks.baseNonce, framed, plaintext));
 }
 
-/** Seals to a recipient's public key under the recipient's suite (X-Wing by default; two-family when enabled). */
-export function sealToRecipient(input: SealInput, recipient: RecipientPublic, o: SuiteOptions = {}): Uint8Array {
+type KemSuite = Extract<ResolvedSuite, { kind: "kem" }>;
+
+/** The suite's KEM when it is synchronous; a suite whose KEM is asynchronous is refused, naming the function to use. */
+export function syncKemOf(suite: KemSuite, asyncName: string): Kem {
+  if (isAsyncKem(suite.kem)) throw new PqEncError("suite_unavailable", `the suite ${suite.id} has an asynchronous KEM (${suite.kem.id}): use ${asyncName}`);
+  return suite.kem;
+}
+
+/** Every check before sealing to a recipient: the input, the suite (kill switch first), the key's KEMs, length and id. */
+function recipientSuite(input: SealInput, recipient: RecipientPublic, o: SuiteOptions): KemSuite {
   checkInput(input);
   const suite = resolveSuite(recipient.suite, o);
   if (suite.kind !== "kem") throw new PqEncError("bad_key", `${recipient.suite} is not a public-key suite`);
   if (recipient.kems.join("+") !== suite.kems.join("+")) throw new PqEncError("bad_key", `the recipient key is for ${recipient.kems.join("+")}, the suite needs ${suite.kems.join("+")}`);
   if (recipient.publicKey.length !== suite.kem.publicKeyBytes) throw new PqEncError("bad_key", `the recipient public key is ${recipient.publicKey.length} bytes, not ${suite.kem.publicKeyBytes}`);
   if (recipientKid(suite.kems, recipient.publicKey) !== recipient.kid) throw new PqEncError("bad_key", "the recipient key id does not match its public key");
-  const { enc: encAll, sharedSecret } = suite.kem.encap(recipient.publicKey, secureRandomBytes(suite.kem.encapRandomBytes));
+  return suite;
+}
+
+/** Seals to a recipient's public key under the recipient's suite (X-Wing by default; two-family when enabled). */
+export function sealToRecipient(input: SealInput, recipient: RecipientPublic, o: SuiteOptions = {}): Uint8Array {
+  const suite = recipientSuite(input, recipient, o);
+  const kem = syncKemOf(suite, "sealToRecipientAsync");
+  const { enc: encAll, sharedSecret } = kem.encap(recipient.publicKey, secureRandomBytes(kem.encapRandomBytes));
+  return finishRecipientSeal(input, recipient, suite, encAll, sharedSecret);
+}
+
+/** sealToRecipient for every suite, including one whose KEM is asynchronous (the pre-standard HQC v5.1). */
+export async function sealToRecipientAsync(input: SealInput, recipient: RecipientPublic, o: SuiteOptions = {}): Promise<Uint8Array> {
+  const suite = recipientSuite(input, recipient, o);
+  const { enc: encAll, sharedSecret } = await suite.kem.encap(recipient.publicKey, secureRandomBytes(suite.kem.encapRandomBytes));
+  return finishRecipientSeal(input, recipient, suite, encAll, sharedSecret);
+}
+
+function finishRecipientSeal(input: SealInput, recipient: RecipientPublic, suite: KemSuite, encAll: Uint8Array, sharedSecret: Uint8Array): Uint8Array {
   // Each KEM's ciphertext separately in the header, named: a two-family envelope says what it carries.
   const parts: EnvelopeHeader["enc"] = [];
   let off = 0;
@@ -219,15 +250,27 @@ function decrypt(p: Parsed, suite: ResolvedSuite, secret: Uint8Array, encAll: Ui
   return plain;
 }
 
-/** Opens an envelope sealed to this recipient: the plaintext, or a refusal (PqEncError). */
-export function openWithRecipient(bytes: Uint8Array, recipient: RecipientSecret, expect: OpenExpect, o: SuiteOptions = {}): { plaintext: Uint8Array; header: EnvelopeHeader } {
+/** Every check before decapsulating: the envelope, the suite, the caller's expectations, the recipient key. */
+function recipientOpen(bytes: Uint8Array, recipient: RecipientSecret, expect: OpenExpect, o: SuiteOptions): { p: Parsed; suite: KemSuite; encAll: Uint8Array } {
   const p = parseEnvelope(bytes);
   const suite = precheck(p, expect, o);
   if (suite.kind !== "kem") throw new PqEncError("wrong_recipient", `sealed with a local key (${p.header.suite}), not to a recipient key`);
   if (recipient.suite !== suite.id || recipientKid(suite.kems, recipient.publicKey) !== recipient.kid) throw new PqEncError("bad_key", "the recipient key file does not match its own key id or suite");
   if (p.header.recipient.kid !== recipient.kid) throw new PqEncError("wrong_recipient", `sealed to key ${p.header.recipient.kid.slice(0, 16)}…, not to ${recipient.kid.slice(0, 16)}…`);
-  const encAll = concatBytes(...p.header.enc.map((e) => fromB64u(e.value)));
-  const secret = suite.kem.decap(encAll, recipient.secretKey, recipient.publicKey);
+  return { p, suite, encAll: concatBytes(...p.header.enc.map((e) => fromB64u(e.value))) };
+}
+
+/** Opens an envelope sealed to this recipient: the plaintext, or a refusal (PqEncError). */
+export function openWithRecipient(bytes: Uint8Array, recipient: RecipientSecret, expect: OpenExpect, o: SuiteOptions = {}): { plaintext: Uint8Array; header: EnvelopeHeader } {
+  const { p, suite, encAll } = recipientOpen(bytes, recipient, expect, o);
+  const secret = syncKemOf(suite, "openWithRecipientAsync").decap(encAll, recipient.secretKey, recipient.publicKey);
+  return { plaintext: decrypt(p, suite, secret, encAll, recipient.publicKey), header: p.header };
+}
+
+/** openWithRecipient for every suite, including one whose KEM is asynchronous (the pre-standard HQC v5.1). */
+export async function openWithRecipientAsync(bytes: Uint8Array, recipient: RecipientSecret, expect: OpenExpect, o: SuiteOptions = {}): Promise<{ plaintext: Uint8Array; header: EnvelopeHeader }> {
+  const { p, suite, encAll } = recipientOpen(bytes, recipient, expect, o);
+  const secret = await suite.kem.decap(encAll, recipient.secretKey, recipient.publicKey);
   return { plaintext: decrypt(p, suite, secret, encAll, recipient.publicKey), header: p.header };
 }
 

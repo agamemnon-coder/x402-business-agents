@@ -6,7 +6,9 @@
 //   public   prints the public keys to pin (a trust file), from the seeds in the environment; never a secret.
 //   seal     recomputes the record's root from the repo (offline) and refuses when it differs, then seals it with the
 //            keys from PURSER_SEAL_ED25519_SEED, PURSER_SEAL_SLH_DSA_SEED and (optional) PURSER_SEAL_ML_DSA_65_SEED,
-//            each its own secret (base64url), and writes <record>.seal.json. No network.
+//            each its own secret (base64url), and writes <record>.seal.json. No network. PURSER_SEAL_FALCON_512_ROUND3_KEY
+//            (a Falcon-512 round 3 secret key, base64url; PRE-STANDARD) is used only when the four-leg suite with it is
+//            listed on the crypto-agility switch, which it is not by default; Falcon signing belongs on this machine only.
 //   verify   recomputes the root from the repo and checks the seal against it with the pinned keys of the trust file:
 //            every leg must verify; prints MATCH or REFUSED with the reason. Exit 0 on MATCH, 1 on REFUSED, 2 on misuse.
 
@@ -42,7 +44,7 @@ function recomputed(rec: unknown): SealSubject {
   return stated;
 }
 
-const Trust = z.strictObject({ "ed25519": z.string(), "ml-dsa-65": z.string().optional(), "slh-dsa-sha2-192s": z.string() });
+const Trust = z.strictObject({ "ed25519": z.string(), "ml-dsa-65": z.string().optional(), "slh-dsa-sha2-192s": z.string(), "falcon-512-round3": z.string().optional() });
 
 const isMain = process.argv[1]?.endsWith("anchorSeal.ts");
 if (isMain && cmd === "public") {
