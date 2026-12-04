@@ -17,7 +17,9 @@ import {
   sealRoot, sealTrustOf, subjectOfRecord, verifySeal, type SealKeys, type SealLeg, type SealRecord, type SealSubject, type SealTrust,
 } from "../src/anchor/rootSeal.js";
 
-const SLOW = 120_000;
+// Two seals in beforeAll, each with an SLH-DSA-SHA2-192s signature in pure JavaScript: about 4 s each here, but 131 s
+// for the hook on a CI shard on 4 Dec, beside the HQC and Falcon known-answer tests on the same runner. 300 s for that.
+const SLOW = 300_000;
 const root = new URL("..", import.meta.url).pathname;
 const read = (p: string): unknown => JSON.parse(readFileSync(`${root}${p}`, "utf8"));
 const seeds = () => ({ ed25519: randomBytes(32), mlDsa65: randomBytes(32), slhDsa: randomBytes(72) });

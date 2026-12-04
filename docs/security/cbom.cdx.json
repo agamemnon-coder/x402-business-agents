@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:7cc78b57-12be-59b6-962a-28a3b06a5d64",
+  "serialNumber": "urn:uuid:5b81995e-a4db-516a-b039-934363fd9bd6",
   "version": 1,
   "metadata": {
     "component": {
@@ -346,6 +346,9 @@
           },
           {
             "location": "src/passkey/pqLegPage.ts"
+          },
+          {
+            "location": "src/passkey/pqLegRecovery.ts"
           },
           {
             "location": "src/passkey/storedSignature.ts"
@@ -1159,6 +1162,9 @@
           },
           {
             "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/policy/payeeCooling.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -3121,6 +3127,9 @@
             "location": "src/passkey/pqLeg.ts"
           },
           {
+            "location": "src/passkey/pqLegRecovery.ts"
+          },
+          {
             "location": "src/passkey/pqWorker.ts"
           },
           {
@@ -3260,6 +3269,9 @@
           },
           {
             "location": "cloud/src/tenant.ts"
+          },
+          {
+            "location": "cloud/src/tenantKeys.ts"
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
