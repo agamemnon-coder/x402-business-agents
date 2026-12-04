@@ -5,7 +5,8 @@
 // scheme can be enabled that no code implements, or if a malformed override is read as "allow".
 import { afterEach, describe, expect, it } from "vitest";
 import { HYBRID_SCHEMES } from "../src/audit/pq.js";
-import { SUITES } from "../src/anchor/rootSeal.js";
+import { SUITE_FN_DSA, SUITES } from "../src/anchor/rootSeal.js";
+import { ARTIFACT_SIGNATURES } from "../src/crypto/artifactSignature.js";
 import {
   ANCHOR_SEAL_ALLOWED_SUITES, CRYPTO_ALLOW_LIST, CRYPTO_DISABLE_ENV, CRYPTO_POLICY_FILE_ENV, cryptoAllowList, cryptoAllowed, cryptoRefusal, KNOWN_SCHEMES,
   parseDisable, parsePolicyFile, PQ_ENCRYPTION_ALLOWED_SUITES, RECORD_SUITE_ENV, recordSuiteForNewChains, SCHEME_KINDS, setCryptoOverride, unknownSchemes,
@@ -39,6 +40,10 @@ describe("what the switch can name is what the code implements", () => {
     expect([...KNOWN_SCHEMES["pq-encryption-suite"]].sort()).toEqual(Object.keys(PQENC_SUITES).sort());
     expect(CRYPTO_ALLOW_LIST["pq-encryption-suite"]).toEqual(PQ_ENCRYPTION_ALLOWED_SUITES);
     expect(KNOWN_SCHEMES["sealed-format"]).toEqual(["v3", "v2", "v1"]);
+    // 4 Dec (families): HSS/LMS and FN-DSA artifact signatures; FN-DSA is known, left off, and has no implementation.
+    expect([...KNOWN_SCHEMES["artifact-signature"]].sort()).toEqual(Object.keys(ARTIFACT_SIGNATURES).sort());
+    expect(CRYPTO_ALLOW_LIST["artifact-signature"]).not.toContain("fn-dsa-512");
+    expect(CRYPTO_ALLOW_LIST["anchor-seal-suite"]).not.toContain(SUITE_FN_DSA);
     expect(unknownSchemes(CRYPTO_ALLOW_LIST)).toBeNull();
     expect(ANCHOR_SEAL_ALLOWED_SUITES).toEqual(CRYPTO_ALLOW_LIST["anchor-seal-suite"]);
     // Every probe exercises a scheme the switch knows, and every scheme it knows has a probe.
@@ -107,7 +112,7 @@ describe("every verifier asks the switch", () => {
   it.each(PROBES.map((p) => [`${p.scheme} at ${p.where}`, p] as const))("%s: accepted as committed, refused naming the switch when taken off", async (_n, p) => {
     const before = await p.run();
     if (p.genuine) expect(before).toMatchObject({ ok: true });
-    // Known and left off the committed list (HQC-256: no implementation yet): refused as committed, naming the switch.
+    // Known and left off the committed list (HQC-256, FN-DSA-512: no implementation yet): refused as committed, naming the switch.
     else if (p.committedOff) expect({ ok: before.ok, names: namesSwitch(before.reason, p.scheme) }).toEqual({ ok: false, names: true });
     else expect(namesSwitch(before.reason, p.scheme)).toBe(false);
     process.env[CRYPTO_DISABLE_ENV] = p.scheme;
