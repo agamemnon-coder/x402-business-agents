@@ -134,7 +134,9 @@ describe.runIf(linux)("stop with real processes", () => {
     const text = await next.ready;
     expect(text).toMatch(/stale lock was cleared/);
     const r = await stopWorld(a, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: () => undefined, graceMs: 10_000 });
-    expect(r).toMatchObject({ ok: true });
+    // The stop's own words with the verdict: a refusal says which process or lock it saw (it failed once on a CI shard
+    // of 55ef2f78, 4 Dec, and passes here; this shows why the next time).
+    expect(r, r.message).toMatchObject({ ok: true });
     await next.exit;
   }, 60_000);
 });
