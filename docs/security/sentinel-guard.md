@@ -137,6 +137,12 @@ A restriction is an active row of `guard_actions`. `guardGate` reads it on four 
 
 A **policy change is never gated**, so the CFO's own stop and pause work in an incident.
 
+A held payment is also held **inside the company's engine** (the engine method `guardHold`, which sets the same
+`guard.hold.<proposal>` setting the runner reads). A payment the CFO approved before the hold, waiting out its cancel
+window, therefore does not run when the window ends, nor on a retry or a release: the engine's `beginExecution`
+refuses it. The owner's undo lifts the hold in the engine first, and the payment then runs when its window ends, with
+every check asked again (`test/sentinel-guard-cloud-window.test.ts`).
+
 - **Undo:** `POST /v1/security/guard/{id}/undo`. It takes a signed-in owner with a fresh passkey assertion. The sign-in
   alone does not count, and a key cannot call it (`ASSERTION_ROUTES`, `SESSION_ONLY_ROUTES`). Every owner is told.
 - **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: live incidents, the actions
@@ -181,22 +187,30 @@ to a SHA.
 ## What it cannot do (honestly)
 
 - **It sees only what was recorded.** A signal with no event behind it, in the window it reads, is invisible to it.
-  Today several detectors read event kinds that the code does not emit yet. They wait for their source:
-  - a CSPRNG health event;
-  - a code-transparency mismatch event;
-  - a `supply_chain.alert` record;
-  - `anomaly.scored` with a score;
-  - `notary.unavailable` and `notary.disagreement`.
+  These are written at their sources, each with ids and codes only (`test/sentinel-guard-sources.test.ts`):
 
-  The detectors are written and tested, but they fire only when those events exist. `pq.verify_disagreement`,
-  `notary.bad_answer`, `velocity.tripped`, `payment.anomaly_held`, the payee events, `keylog.*`,
-  `document.injection_flagged`, canary trips and the security log's kinds are emitted today.
+  | Event | Source | Where it is read |
+  | --- | --- | --- |
+  | `csprng.health_failed` (`code`: `no_webcrypto`, `all_zero`, `repeated_byte`, `equal_draws`) | `src/crypto/random.ts` (`onRandomnessFailure`) | the runner's audit log, in the `npm run autopilot` process (`wireGuardSignals`) |
+  | `pq.verify_disagreement`, `pq.self_test_failed` | `src/crypto/pqVerify.ts` (`onPqDisagreement`) | the same |
+  | `code_transparency.refused`, `transparency.mismatch` | the deploy gate and the post-deploy code check (`src/codeTransparency/gate.ts` `transparencyGuardEvents`, `scripts/deploy.ts`) | a local file, `PURSER_GUARD_EVENTS` (default `data/guard/events.jsonl`, outside git), read by the runner's pass |
+  | `notary.unavailable` (`unreachable`, `http_5xx`, `partner_unreachable`), `notary.disagreement` | `src/notary/client.ts` | the audit log (the runner's, or the engine's, synced to the Cloud) |
+  | `anomaly.scored` (rule codes, a score) | the anomaly hold (`src/policy/approvals.ts`) | the same |
+
+  The limits of this:
+  - `anomaly.scored` carries the rules' score (0.8 for one rule, 0.9 for two or more, 0.95 for an amount that cannot be
+    read). The fraud-defense model, when it is merged, can write its own score into the same event.
+  - **`supply_chain.alert` stays silent:** nothing in the repository produces it at run time. Supply-chain findings live
+    in Purser Sentinel's records and in CI, not in a company's events.
+  - **The Cloud guard does not see** the deploy's records file, or the CSPRNG and PQ alarms of the Worker's own
+    process. Only the runner wires those. A CSPRNG failure in the Worker still refuses every secret it would have drawn.
+  - `notary.bad_answer`, `velocity.tripped`, `payment.anomaly_held`, the payee events, `keylog.*`,
+    `document.injection_flagged`, canary trips and the security log's kinds were already emitted.
 - **It is after the fact.** It runs every five minutes, not in the request path. A payment already approved and paid
   inside those minutes is not stopped by it. The money path's own checks are what stop a payment in real time: the
   CFO's signature, the hash re-check, the canary tripwire and the velocity stop.
-- **Cloud enforcement is at the routes, not inside the engine.**
-  - A payment approved before the hold, and waiting out its cancel window in the engine, is not stopped by the Cloud
-    gate. The owner can cancel it.
+- **Cloud enforcement is mostly at the routes.** A held payment is held inside the engine too, including one already
+  approved and waiting out its cancel window. Everything else is checked at the routes only:
   - A frozen payee is matched against the payee in the proposal's displayed facts, best effort.
   - Pausing an agent other than `payer` or `treasury` is recorded and alerted, but gates nothing in the Cloud.
   - The runner's own checks (`beginExecution`, `paused()`) read the runner's settings, which the Cloud guard does not

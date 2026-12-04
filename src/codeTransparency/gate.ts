@@ -71,3 +71,19 @@ export function githubSignature(body: unknown): { verified: boolean; how: string
   if (!v || typeof v.verified !== "boolean") return { verified: false, how: "GitHub gave no verification for the commit" };
   return { verified: v.verified, how: `GitHub: ${typeof v.reason === "string" ? v.reason : v.verified ? "valid" : "unverified"}` };
 }
+
+/**
+ * What Sentinel Guard records of a gate or a post-deploy check (src/guard/records.ts; its code-transparency-mismatch
+ * detector): one event per target whose manifest was refused or does not match the bundle, or whose served code does
+ * not match its manifest. Kind, code and target only. Staged (no key yet): nothing, since no manifest can exist.
+ */
+export function transparencyGuardEvents(f: Pick<GateFacts, "manifests"> | null, live: { target: string; problems: string[] }[], mode: CodeTransparencyMode): { kind: string; code: string; target: string }[] {
+  if (mode === "staged") return [];
+  const out: { kind: string; code: string; target: string }[] = [];
+  for (const m of f?.manifests ?? []) {
+    if (m.verdict && !m.verdict.ok) out.push({ kind: "code_transparency.refused", code: m.verdict.reason, target: m.target });
+    else if (m.bundleProblems.length) out.push({ kind: "code_transparency.refused", code: "bundle_mismatch", target: m.target });
+  }
+  for (const l of live) if (l.problems.length) out.push({ kind: "transparency.mismatch", code: "live_mismatch", target: l.target });
+  return out;
+}

@@ -26,7 +26,7 @@ import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
-import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
+import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { notaryRefusal } from "../notary/guard.js";
@@ -387,6 +387,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const odd = anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
+      const codes = anomalyCodes(odd);
+      audit(db, "system", ANOMALY_SCORED, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, codes, score: anomalyScore(codes), scorer: "rules" }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
     }
     // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded

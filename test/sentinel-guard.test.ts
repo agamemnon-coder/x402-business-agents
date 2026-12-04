@@ -425,6 +425,30 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
     expect(() => beginExecution(w.db, w.id)).not.toThrow();
   });
 
+  it("a payment approved before the hold, waiting out the CFO's cancel window, does not begin when the window ends", async () => {
+    const db = openDb(":memory:");
+    const awx = new FakeAirwallex();
+    await seedTreasury(db, awx, awx);
+    // The CFO's 10-minute cancel window, set by a signed policy change.
+    const w = proposePolicyChange(db, { changes: [{ key: "approval.cooldown_minutes", to: "10" }], reason: "cancel window" }, "human");
+    decide(db, { proposalId: w.proposal_id, decision: "APPROVED", typedPrefix: w.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" });
+    executePolicyChange(db, w.proposal_id);
+    const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(BILL), BILL);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const id = out.proposal.proposal_id, t0 = new Date();
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, t0);
+    // Inside the window: it waits (the window's refusal).
+    expect(() => beginExecution(db, id, () => {}, new Date(t0.getTime() + 60_000))).toThrow(/cancel window|window/i);
+    // The guard holds it, still inside the window; the window ends: refused by the hold, not paid.
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(guardKeys.hold(id), t0.toISOString());
+    const after = new Date(t0.getTime() + 11 * 60_000);
+    expect(() => beginExecution(db, id, () => {}, after)).toThrow(/held by Sentinel Guard/);
+    expect((db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status).toBe("APPROVED");
+    // The CFO's signed policy change lifts it; then it begins.
+    lift(db, guardKeys.hold(id));
+    expect(() => beginExecution(db, id, () => {}, after)).not.toThrow();
+  });
+
   it("a payment to a frozen payee never begins", async () => {
     const w = await approvedPayment();
     const key = w.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -496,7 +520,7 @@ describe("the guard holds no bank credential and no approval power", () => {
   it("src/guard/ imports no rail, no executor that pays, no signer and no approval", () => {
     const direct = tsFiles("src/guard").flatMap((f) => valueImports(readFileSync(f, "utf8")).filter((s) => s.startsWith(".")).map((s) => resolve(dirname(f), s).slice(resolve(".").length + 1)));
     const outside = [...new Set(direct.filter((p) => !p.startsWith("src/guard/")))].sort();
-    expect(outside).toEqual(["src/audit/log.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/rules.js"]);
+    expect(outside).toEqual(["src/audit/log.js", "src/crypto/pqVerify.js", "src/crypto/random.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/rules.js"]);
     for (const f of tsFiles("src/guard")) {
       const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
       expect({ f, hit: /\b(?:decide|approve|createTransfer|beginExecution|executePolicyChange|applyPolicyChanges|execute)\s*\(/.exec(code)?.[0] ?? null }).toEqual({ f, hit: null });

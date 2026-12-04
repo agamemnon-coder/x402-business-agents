@@ -1146,7 +1146,7 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
     const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString() } : null;
-    const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, c.caller!.tenantId, c.params[0]!, proof, c.now);
+    const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs, engine: c.env.engine }, c.caller!.tenantId, c.params[0]!, proof, c.now);
     if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "passkey_required" ? 403 : 409, out.why);
     await tellWhoHears(c, "guard.undone", { id: out.id }, false);
     return json(200, { undone: out.id });

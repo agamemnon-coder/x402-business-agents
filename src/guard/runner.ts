@@ -15,6 +15,9 @@ import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { frozen } from "../policy/rules.js";
 import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
 import { auditRowEvent, type AuditRowIn } from "./events.js";
+import { readGuardRecords } from "./records.js";
+import { onRandomnessFailure } from "../crypto/random.js";
+import { onPqDisagreement } from "../crypto/pqVerify.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
 import { guardModel, TRIAGE_TOOL, TriageAnswer, type TriageAsk } from "./triage.js";
 import { toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
@@ -118,7 +121,7 @@ export function loopAsk(run: (spec: AgentSpec) => Promise<AgentRun>): TriageAsk 
 export interface RunnerPassResult { report: PassReport; canary: CanaryResult | null; drift: { missed: boolean; why: string } }
 
 /** One pass on the runner: the canary when due, the drift check, then the guard over the audit log's window. */
-export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void> } = {}): Promise<RunnerPassResult> {
+export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void>; recordsPath?: string } = {}): Promise<RunnerPassResult> {
   const now = o.now ?? new Date();
   guardTables(db);
   const port = runnerPort(db, { now: () => now, ...(o.alert ? { alert: o.alert } : {}) });
@@ -134,7 +137,19 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
   // The drift is an event of its own (sentinel.drift_alarm), so the next pass's sentinel-drift detector sees it too.
   if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
   const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
-  const report = await guardPass(port, runnerEvents(db, now).concat(drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model });
+  const records = readGuardRecords(RUNNER_TENANT, new Date(now.getTime() - RUNNER_WINDOW_HOURS * 3_600_000), o.recordsPath);
+  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift };
+}
+
+/**
+ * The process-wide alarms into this ledger's audit log, where the guard's detectors read them: a failed CSPRNG health
+ * check (csprng.health_failed) and a disagreement or failed self-test of the two ML-DSA verifiers
+ * (pq.verify_disagreement, pq.self_test_failed). Codes and algorithm names only. Returns the unsubscribe.
+ */
+export function wireGuardSignals(db: DB): () => void {
+  const offRandom = onRandomnessFailure((e) => { audit(db, "system", e.event, null, { code: e.code }, new Date(e.at)); });
+  const offPq = onPqDisagreement((e) => { audit(db, "system", e.event, null, { code: e.event, alg: e.alg, where: e.where.slice(0, 40) }, new Date(e.at)); });
+  return () => { offRandom(); offPq(); };
 }

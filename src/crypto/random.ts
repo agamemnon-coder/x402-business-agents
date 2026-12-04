@@ -26,8 +26,29 @@ export const MAX_RANDOM_BYTES = 65_536;
 
 const SELF_TEST_BYTES = 32;
 
+/**
+ * A failed health check of the source, for Sentinel Guard (src/guard/, kind csprng.health_failed): a code, never a byte
+ * of what was drawn. Heard by onRandomnessFailure; the refusal (RandomnessError) stands whatever a listener does.
+ */
+export interface RandomnessFailure { event: "csprng.health_failed"; code: "no_webcrypto" | "all_zero" | "repeated_byte" | "equal_draws"; at: string }
+const failureListeners = new Set<(e: RandomnessFailure) => void>();
+
+/** Hears every failed health check (the runner's audit log, src/guard/runner.ts wireGuardSignals). Returns the unsubscribe. */
+export function onRandomnessFailure(listener: (e: RandomnessFailure) => void): () => void {
+  failureListeners.add(listener);
+  return () => failureListeners.delete(listener);
+}
+
+function failed(code: RandomnessFailure["code"], message: string): RandomnessError {
+  const e: RandomnessFailure = { event: "csprng.health_failed", code, at: new Date().toISOString() };
+  for (const l of failureListeners) {
+    try { l(e); } catch { /* a listener cannot stop the refusal */ }
+  }
+  return new RandomnessError(message);
+}
+
 const osSource: RandomSource = (into) => {
-  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") throw new RandomnessError("no WebCrypto here: crypto.getRandomValues is missing, so no secret can be made");
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") throw failed("no_webcrypto", "no WebCrypto here: crypto.getRandomValues is missing, so no secret can be made");
   crypto.getRandomValues(into);
 };
 
@@ -41,10 +62,10 @@ export function selfTestRandom(source: RandomSource = osSource): void {
   source(a);
   source(b);
   for (const [name, d] of [["first", a], ["second", b]] as const) {
-    if (d.every((x) => x === 0)) throw new RandomnessError(`the random source is broken: its ${name} draw is all zero`);
-    if (d.every((x) => x === d[0])) throw new RandomnessError(`the random source is broken: its ${name} draw is one byte repeated`);
+    if (d.every((x) => x === 0)) throw failed("all_zero", `the random source is broken: its ${name} draw is all zero`);
+    if (d.every((x) => x === d[0])) throw failed("repeated_byte", `the random source is broken: its ${name} draw is one byte repeated`);
   }
-  if (a.every((x, i) => x === b[i])) throw new RandomnessError("the random source is broken: two draws gave the same bytes");
+  if (a.every((x, i) => x === b[i])) throw failed("equal_draws", "the random source is broken: two draws gave the same bytes");
 }
 
 let tested = false;

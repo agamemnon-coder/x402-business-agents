@@ -20,7 +20,7 @@ import { execute } from "../executors/index.js";
 import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { LocalSink } from "../vault/sink.js";
 import { runAgent } from "../agents/loop.js";
-import { GUARD_EVERY_MS, runnerGuardPass } from "../guard/runner.js";
+import { GUARD_EVERY_MS, runnerGuardPass, wireGuardSignals } from "../guard/runner.js";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -28,6 +28,8 @@ const all = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] 
 
 async function main(): Promise<number> {
   const db = openDb();
+  // Sentinel Guard hears the process's CSPRNG and post-quantum verifier alarms through this ledger's audit log.
+  if (process.env.PURSER_GUARD !== "off") wireGuardSignals(db);
   // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts), as npm run relay loads it: the execution
   // guard re-checks a passkey approval's seal here, and without the key that check would pass anything (posture review, 4 Dec).
   loadRunnerSealKey();

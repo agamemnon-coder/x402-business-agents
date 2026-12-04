@@ -76,6 +76,7 @@ import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
+import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -890,6 +891,28 @@ export class EngineHost {
       if (!moved) return { ok: false as const, reason: `${a.proposal_id} is not held for its confirmation: nothing to release` };
       audit(db, "human", "payment.hold_released", a.proposal_id, { by: a.by.slice(0, 100) }, now);
       return { ok: true as const, cooldown_until: cancelWindowOf(db, a.proposal_id)?.not_before ?? null };
+    });
+  }
+
+  /**
+   * Sentinel Guard's hold on one payment, inside this company's engine (src/policy/guardHold.ts guard.hold.<id>): on, the
+   * payment never begins, whether it waits out its cancel window, its confirmation or a retry (beginExecution refuses it).
+   * The Worker's guard switches it on (a tightening); only an owner's undo with a fresh passkey assertion (POST
+   * /v1/security/guard/{id}/undo, cloud/src/guard.ts) switches it off, and then it is paid when its window ends, every
+   * check asked again (cooldown_until, for the object's alarm). Audited both ways.
+   */
+  guardHold(a: { proposal_id: string; on: boolean; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const key = guardKeys.hold(a.proposal_id);
+      if (!isGuardKey(key)) return { ok: false as const, reason: "not a proposal id" };
+      const now = this.now();
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, a.on ? "on" : "off", now.toISOString());
+      audit(db, a.on ? "purser-guard" : "human", a.on ? "guard.hold_set" : "guard.hold_lifted", a.proposal_id, { by: a.by.slice(0, 100) }, now);
+      const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
+      // Lifted: an approved payment is due when its window ends, or now when it has (the alarm asks every check again).
+      const until = !a.on && p?.status === "APPROVED" ? (cancelWindowOf(db, a.proposal_id)?.not_before ?? now.toISOString()) : null;
+      return { ok: true as const, cooldown_until: until };
     });
   }
 

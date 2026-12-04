@@ -24,6 +24,7 @@ import { GUARD_TRIAGE_PER_HOUR, payeeKey, toGuardEvent, type GuardAction, type G
 import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
+import type { EngineApi } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
@@ -98,7 +99,13 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
 
 // --- What it does: the port, tighten-only ----------------------------------------------------------------------------
 
-export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string }
+/**
+ * The guard's reach into a company's engine: its own hold on one payment, nothing else (src/engine/host.ts guardHold).
+ * With it, a held payment does not run even when it was approved before the hold and waits out its cancel window: the
+ * engine's beginExecution refuses it at the window's end, at a retry or a release.
+ */
+export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold"> | undefined;
+export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string; engine?: GuardEngine | undefined }
 
 async function appendLog(sql: Sql, e: GuardLogEntry, now: Date): Promise<string> {
   const last = await sql.first<{ seq: number; row_hash: string }>("SELECT seq, row_hash FROM guard_log WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1", [e.tenant]);
@@ -136,7 +143,12 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     async proposalWaiting(tenant) {
       return !!(await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant]));
     },
-    holdPayment: (t, id, a) => restrict(t, "hold_payment", id, a, now()),
+    async holdPayment(t, id, a) {
+      // The engine first: a payment approved before the hold, waiting out its window, must not run when the window ends.
+      const e = env.engine?.(t);
+      if (e) { const r = await e.guardHold({ proposal_id: id, on: true, by: "purser-guard" }); if (!r.ok) throw new Error(`the engine did not hold it: ${r.reason}`); }
+      await restrict(t, "hold_payment", id, a, now());
+    },
     pauseAgent: (t, agent, a) => restrict(t, "pause_agent", agent, a, now()),
     freezePayee: (t, payee, a) => restrict(t, "freeze_payee", payee, a, now()),
     requireStepUp: (t, a) => restrict(t, "require_step_up", t, a, now()),
@@ -310,6 +322,10 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       return p ? { id: p.id, status: p.status, action: p.kind, target: t } : null;
     },
     async lift(t, x, by, at) {
+      // A payment's hold is lifted in the engine first (it then runs when its window ends, every check asked again).
+      const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);
+      const e = hold ? env.engine?.(t) : undefined;
+      if (hold && e) { const r = await e.guardHold({ proposal_id: hold.target, on: false, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
       const r = await sql.run("UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'", [by, at.toISOString(), t, x]);
       if (!r.changes) await sql.run("UPDATE guard_proposals SET status = 'dismissed', decided_by = ?, decided_at = ? WHERE tenant_id = ? AND id = ? AND status = 'waiting'", [by, at.toISOString(), t, x]);
     },

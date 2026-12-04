@@ -97,6 +97,8 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   const said: string[] = [];
   const stored = () => (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
   db.exec(NOTARY_TABLES);
+  // For Sentinel Guard (src/guard/, notary-trouble): which notaries co-signed and which refused these same terms. Codes only.
+  const agreed: string[] = [], disagreed: { notary: string; code: string }[] = [];
   for (const name of tier.from) {
     const n = s.doc.quorum.notaries.find((x) => x.name === name)!;
     const url = s.urls[name];
@@ -111,9 +113,11 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
     } catch (e) {
       const detail = `could not be reached: ${(e as Error).message.slice(0, 160)}`;
       record("notary.unreachable", { detail });
+      unavailable(db, proposalId, name, "unreachable", now());
       said.push(`${name}: ${detail}`);
       continue;
     }
+    if (res.status >= 500) unavailable(db, proposalId, name, `http_${res.status}`, now());
     let answer: z.infer<typeof answerSchema>;
     try { answer = answerSchema.parse(JSON.parse(res.text)); } catch {
       record("notary.bad_answer", { detail: `HTTP ${res.status}, unreadable` });
@@ -123,12 +127,14 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
     if (!answer.ok) {
       const detail = `${answer.code}: ${(answer.reason ?? "").slice(0, 300)}`;
       record("notary.refused", { code: answer.code, detail });
+      disagreed.push({ notary: name, code: codeOf(answer.code) });
       said.push(`${name} refused (${detail})`);
       continue;
     }
     const v = verifyCosignature(answer.cosignature, n, { terms_sha256: sha, request_id: rid, policy_sha256: s.policySha256 });
     if (!v.ok) {
       record("notary.bad_answer", { detail: v.reason });
+      disagreed.push({ notary: name, code: "bad_cosignature" });
       said.push(`${name}: ${v.reason}`);
       continue;
     }
@@ -136,13 +142,27 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
     db.prepare("INSERT OR IGNORE INTO notary_cosignatures (cosignature_sha256, proposal_id, terms_sha256, request_id, key_id, cosignature_json, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(cosignatureSha256(json), proposalId, sha, rid, answer.cosignature.key_id, json, now().toISOString());
     record("notary.cosigned", { key_id: answer.cosignature.key_id, notarized_at: answer.cosignature.notarized_at });
+    agreed.push(name);
     said.push(`${name} co-signed`);
+  }
+  // Notaries that saw the same terms and answered differently: one co-signed while another refused or answered with a
+  // co-signature that does not verify. Ids and codes only.
+  if (agreed.length && disagreed.length) {
+    audit(db, "system", "notary.disagreement", proposalId, { terms_sha256: sha, request_id: rid, cosigned: agreed.join(" "), refused: disagreed.map((d) => d.notary).join(" "), code: disagreed[0]!.code }, now());
   }
   // The partners, only once the owner's notaries of this tier co-signed (a partner is asked on top of them, never instead).
   if (countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names.size >= Number(tier.k)) {
     await askPartners(db, s, proposalId, { terms, sha, rid, assertions }, send, now, said);
   }
   return notaryRefusal(db, proposalId, now()) === null ? { outcome: "cosigned", detail: said.join("; ") } : { outcome: "short", detail: said.join("; ") };
+}
+
+/** A notary's answer code as Sentinel Guard keeps it: a plain code, or "other" (a notary's words are not carried). */
+const codeOf = (c: string): string => (/^[a-z0-9_.-]{1,60}$/i.test(c) ? c.toLowerCase() : "other");
+
+/** A notary that could not answer (unreachable, or a server error): for Sentinel Guard's notary-trouble, ids and a code only. */
+function unavailable(db: DB, proposalId: string, notary: string, code: string, at: Date): void {
+  audit(db, "system", "notary.unavailable", proposalId, { notary, code }, at);
 }
 
 /**
@@ -171,6 +191,7 @@ async function askPartners(db: DB, s: NotarySetting, proposalId: string, p: { te
     } catch (e) {
       const detail = `could not be reached: ${(e as Error).message.slice(0, 160)}`;
       record("notary.partner_unreachable", { detail });
+      unavailable(db, proposalId, name, "partner_unreachable", now());
       said.push(`${name}: ${detail}`);
       continue;
     }

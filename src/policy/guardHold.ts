@@ -35,7 +35,7 @@ export const guardPaused = (db: DB, agent: string): boolean => on(db, guardKeys.
 export function guardHoldRefusal(db: DB, proposalId: string, terms: unknown): string | null {
   const t = (terms && typeof terms === "object" ? terms : {}) as { kind?: unknown; vendor?: unknown; beneficiary_name?: unknown; payee?: unknown };
   if (t.kind === "policy_change") return null;
-  if (on(db, guardKeys.hold(proposalId))) return `held by Sentinel Guard (${guardKeys.hold(proposalId)}); the CFO lifts it with a policy change signed with the passkey`;
+  if (on(db, guardKeys.hold(proposalId))) return `held by Sentinel Guard (${guardKeys.hold(proposalId)}); a person lifts it with the passkey (on the runner the CFO's signed policy change, in Purser Cloud an owner's undo)`;
   for (const name of [t.vendor, t.beneficiary_name, t.payee]) {
     const k = typeof name === "string" ? payeeKey(name) : null;
     if (k && on(db, guardKeys.freeze(k))) return `payee frozen by Sentinel Guard (${guardKeys.freeze(k)}); the CFO lifts it with a policy change signed with the passkey`;
