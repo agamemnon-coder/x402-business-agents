@@ -211,6 +211,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/security/events": "listSecurityEvents",
   "GET /v1/security/posture": "getSecurityPosture",
   "GET /v1/security/signals": "getSecuritySignals",
+  "GET /v1/security/guard": "getSecurityGuard",
+  "POST /v1/security/guard/{id}/undo": "undoSecurityGuardAction",
   "GET /v1/keys": "listApiKeys",
   "POST /v1/keys": "createApiKey",
   "DELETE /v1/keys/{id}": "revokeApiKey",

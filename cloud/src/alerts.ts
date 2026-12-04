@@ -403,6 +403,21 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
 }
 
 /**
+ * Sentinel Guard's alert (cloud/src/guard.ts): a plain message (no button, no action, no link) to each of the company's
+ * live alert targets, delivered like a confirmation: idempotent per key and target, capped per hour, each delivery a
+ * security event (alert.delivery, event guard.alert). It tells; undoing anything the guard did is a person's, with the passkey.
+ */
+export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string }): Promise<Delivery[]> {
+  const db = new TenantDb(env.sql, env.tenantId);
+  const message = { subject: noLinks(a.subject).slice(0, 300), text: noLinks(a.text).slice(0, 3000) };
+  const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
+  const ev = { key: `guard.alert|${a.key}`, invoice_id: a.finding.slice(0, 120), event: "guard.alert" };
+  const out: Delivery[] = [];
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `guard:${env.tenantId}`, max: ALERTS_PER_HOUR }));
+  return out;
+}
+
+/**
  * One plain message of Purser's own (no button, no action, no link) to one target, on its channel: a removed target
  * told it was removed, a chat hook told it was replaced. Null when this cloud cannot send on that channel. Never throws.
  */

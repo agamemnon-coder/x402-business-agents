@@ -70,7 +70,7 @@ export const TOOL_REFUSED = "principal.tool_refused";
  * without Purser's controls; none of them reaches a rail. "crypto-steward" (src/crypto/steward/briefing.ts) and
  * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over.
  */
-export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel", string> = {
+export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel" | "purser-guard", string> = {
   checker: "supplier_on_file check_bank_details invoice_history verify_totals policy_limits expected_amount decide",
   payer: "cash_position supplier_rails fx_quote due_date policy_limits propose_payment",
   controller: "list_invoices supplier_history check_vat find_duplicates propose finish",
@@ -80,6 +80,8 @@ export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "bo
   // left both with no list, so every briefing was refused and fell back to the deterministic report alone.
   "crypto-steward": "submit_briefing",
   "purser-sentinel": "submit_briefing",
+  // Sentinel Guard's triage (src/guard/triage.ts): hands its grouping and suggestions over; code's gate decides.
+  "purser-guard": "submit_triage",
 };
 
 /**

@@ -7,6 +7,7 @@ import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { stopped } from "./velocity.js";
+import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
 import { agentsOn } from "../config/agents.js";
 import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
@@ -35,6 +36,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
+  | `guard.${string}`
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
   | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY;
 
@@ -271,6 +273,8 @@ export function ruleFor(db: DB, key: string): Rule | undefined {
   // Which legal entity an agent may pay from (src/policy/entities.ts): only for an entity the company holds.
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
+  // Sentinel Guard's restrictions (src/policy/guardHold.ts): on (the guard's, a tightening) or off (the CFO's passkey).
+  if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
   const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
   if (control) return control;
@@ -321,7 +325,8 @@ function pauseRules(db: DB): Rule[] {
 /** Whether the CFO has paused this agent (4.2). */
 export function paused(db: DB, agent: string): boolean {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(`pause.${agent}`) as { value: string } | undefined;
-  return row?.value === "on";
+  // Sentinel Guard's pause (src/policy/guardHold.ts) stops the agent the same way; only the CFO's passkey lifts it.
+  return row?.value === "on" || guardPaused(db, agent);
 }
 
 export function policyValue(db: DB, key: string): string {

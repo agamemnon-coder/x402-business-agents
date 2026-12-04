@@ -88,6 +88,7 @@ import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
 import { centrePosture } from "./securityCentre.js";
+import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -195,6 +196,11 @@ export interface CloudEnv {
    */
   askModel?: AskModel;
   askSecrets?: readonly string[];
+  /**
+   * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
+   * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
+   */
+  guard?: { model?: string; triage: boolean };
   /**
    * A company connects accounts it already has by OAuth (cloud/src/connect.ts, docs/real-customers.md): its Airwallex
    * account and its Moneybird administration. Absent (the default): the /v1/connect routes answer 404.
@@ -1132,6 +1138,19 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
   } },
+  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
+  } },
+  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
+    const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString() } : null;
+    const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, c.caller!.tenantId, c.params[0]!, proof, c.now);
+    if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "passkey_required" ? 403 : 409, out.why);
+    await tellWhoHears(c, "guard.undone", { id: out.id }, false);
+    return json(200, { undone: out.id });
+  } },
   { method: "GET", path: "/v1/security/signals", summary: "This company's runtime signals for Purser Security, as purser.runtime-signals/v1 (src/sentinel/runtime.ts): failed passkey attempts, canary trips, structuring holds, webhook signatures that failed, rate-limit hits and integrity alarms in the window (?hours=, 24 by default, at most 168): counts, the busiest hour, the last time, the newest events by kind and time. An aggregate: no address, person or detail. A signed-in owner only; npm run purser-security -- --signals <file> reads it.", need: "admin", run: async (c) => {
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
@@ -1259,7 +1278,9 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
+  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval,
+    // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change is never gated.
+    guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.

@@ -66,6 +66,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/webhook": "policy.change",
   "DELETE /v1/webhook": "policy.change",
   "POST /v1/security/settings": "policy.change",
+  "POST /v1/security/guard/{id}/undo": "policy.change",
   "POST /v1/alerts/targets": "policy.change",
   "DELETE /v1/alerts/targets/{id}": "policy.change",
   "POST /v1/alerts/pending/{id}/confirm": "policy.change",

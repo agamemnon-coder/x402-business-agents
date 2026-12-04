@@ -5,13 +5,16 @@
 //   key-over-age        a key past its crypto-period, as the Crypto Steward's key rules measure it (KEY_RULES);
 //   record-stale        a record older than its freshness window (a design record, or the newest live record);
 //   kill-switch-drift   a CBOM entry every scheme of which the kill-switch disables, while the CBOM still lists code
-//                       that uses it (an occurrence whose file exists).
+//                       that uses it (an occurrence whose file exists);
+//   guard-canary-missed a day's synthetic attack that Sentinel Guard did not detect, or no detected one for over a day
+//                       (made by src/guard/canary.ts guardCanaryMissed from the guard's record of its canaries, in this
+//                       shape, so the command centre shows it with the others).
 
 import { CRYPTO_ALLOW_LIST, KNOWN_SCHEMES, type SchemeKind } from "../config/cryptoAgility.js";
 import { STATUS_ORDER, type LayerResult, type RegistryStatus, type Tree } from "./registry.js";
 import type { Finding } from "./types.js";
 
-export type AlarmKind = "status-down" | "key-over-age" | "record-stale" | "kill-switch-drift";
+export type AlarmKind = "status-down" | "key-over-age" | "record-stale" | "kill-switch-drift" | "guard-canary-missed";
 export interface Alarm {
   /** Stable: the same subject and kind give the same id on every run. */
   id: string;
@@ -157,6 +160,6 @@ export function killSwitchDrift(tree: Tree, cbomPath = "docs/security/cbom.cdx.j
   return out;
 }
 
-const ALARM_ORDER: Readonly<Record<AlarmKind, number>> = { "status-down": 0, "kill-switch-drift": 1, "key-over-age": 2, "record-stale": 3 };
+const ALARM_ORDER: Readonly<Record<AlarmKind, number>> = { "status-down": 0, "guard-canary-missed": 1, "kill-switch-drift": 2, "key-over-age": 3, "record-stale": 4 };
 export const sortAlarms = (as: readonly Alarm[]): Alarm[] =>
   [...as].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "high" ? -1 : 1) || ALARM_ORDER[a.kind] - ALARM_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

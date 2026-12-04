@@ -1,0 +1,140 @@
+// Sentinel Guard on the runner: its events from the company's audit log, its restrictions as CFO policy settings
+// (src/policy/guardHold.ts: guard.hold.*, guard.pause.*, guard.freeze.*, switched ON here, OFF only by a policy change the
+// CFO approves with the passkey), its log in the audit chain (actor purser-guard), and the emergency stop PROPOSED as an
+// ordinary policy change that waits for the CFO's passkey like any other. The model is reached through the
+// repository's agent loop (src/agents/loop.ts), handed in by the caller with its client: no new client here.
+//
+// It holds no bank credential: it imports nothing that reaches a rail, and calls no executor (test/sentinel-guard.test.ts).
+
+import type { AgentRun, AgentSpec, AgentTool } from "../agents/loop.js";
+import { audit } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { proposePolicyChange } from "../executors/policyChange.js";
+import { STOP_KEY } from "../policy/emergencyStop.js";
+import { guardKeys, isGuardKey } from "../policy/guardHold.js";
+import { frozen } from "../policy/rules.js";
+import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
+import { auditRowEvent, type AuditRowIn } from "./events.js";
+import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
+import { guardModel, TRIAGE_TOOL, TriageAnswer, type TriageAsk } from "./triage.js";
+import { toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
+
+/** The runner is one company; its guard calls it this. */
+export const RUNNER_TENANT = "t_runner";
+/** How often the runner's loop runs a pass (src/cli/autopilot.ts). */
+export const GUARD_EVERY_MS = 5 * 60_000;
+/** How far back each pass reads the audit log. */
+export const RUNNER_WINDOW_HOURS = 24;
+
+const TABLES = [
+  "CREATE TABLE IF NOT EXISTS guard_actions (id TEXT PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, setting TEXT, why TEXT NOT NULL, origin TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS guard_incidents (id TEXT PRIMARY KEY, at TEXT NOT NULL, finding TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS guard_canaries (at TEXT PRIMARY KEY, detected INTEGER NOT NULL, note TEXT NOT NULL)",
+];
+export function guardTables(db: DB): void { for (const s of TABLES) db.prepare(s).run(); }
+
+/** The audit log's rows of the window, as guard events: only typed fields, nothing of a payload's free text (./events.ts). */
+export function runnerEvents(db: DB, now: Date, hours = RUNNER_WINDOW_HOURS, tenant = RUNNER_TENANT): GuardEvent[] {
+  const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const rows = db.prepare("SELECT seq, ts, actor, event, subject, payload_json FROM audit_log WHERE ts >= ? ORDER BY seq").all(since) as AuditRowIn[];
+  return rows.flatMap((r) => { const e = auditRowEvent(tenant, r); return e ? [e] : []; });
+}
+
+function setOn(db: DB, key: string, now: Date): void {
+  if (!isGuardKey(key)) throw new Error(`not a guard restriction: ${key.slice(0, 80)}`);
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?) ON CONFLICT(key) DO UPDATE SET value = 'on', updated_at = excluded.updated_at").run(key, now.toISOString());
+}
+
+const settingOf = (action: GuardAction, target: string): string | null =>
+  action === "hold_payment" ? guardKeys.hold(target) : action === "pause_agent" ? guardKeys.pause(target) : action === "freeze_payee" ? guardKeys.freeze(target) : action === "require_step_up" ? guardKeys.stepUp : null;
+
+/** The runner's port: tighten-only, logged in the audit chain. `alert` tells the owners (the CLI's webhook, or nothing). */
+export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string, why: string) => Promise<void> } = { now: () => new Date() }): GuardPort {
+  guardTables(db);
+  let n = 0;
+  const record = (a: { action: GuardAction; target: string; finding: string; why: string; from: string }) => {
+    const now = o.now();
+    const id = `ga_${now.getTime().toString(36)}_${(n++).toString(36)}`;
+    db.prepare("INSERT INTO guard_actions (id, at, action, target, finding, setting, why, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, now.toISOString(), a.action, a.target, a.finding, settingOf(a.action, a.target), a.why.slice(0, 500), a.from);
+  };
+  const restrict = async (action: GuardAction, target: string, a: { finding: string; why: string; from: string }) => {
+    setOn(db, settingOf(action, target)!, o.now());
+    record({ action, target, finding: a.finding, why: a.why, from: a.from });
+  };
+  return {
+    async recent(_tenant, since) {
+      const rows = db.prepare("SELECT id, at, action, target, finding, setting FROM guard_actions WHERE at >= ? ORDER BY at").all(since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null }[];
+      return rows.map((r): ActionRecord => {
+        const on = r.setting ? (db.prepare("SELECT value FROM settings WHERE key = ?").get(r.setting) as { value: string } | undefined)?.value === "on" : false;
+        return { id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done" };
+      });
+    },
+    async proposalWaiting() {
+      return !!db.prepare("SELECT 1 FROM proposals WHERE kind = 'policy_change' AND status = 'PENDING_APPROVAL' AND created_by = 'purser-guard'").get();
+    },
+    holdPayment: (_t, id, a) => restrict("hold_payment", id, a),
+    pauseAgent: (_t, agent, a) => restrict("pause_agent", agent, a),
+    freezePayee: (_t, payee, a) => restrict("freeze_payee", payee, a),
+    requireStepUp: (_t, a) => restrict("require_step_up", a.target, a),
+    async alertOwners(_t, a, f) {
+      record({ action: "alert_owners", target: a.target, finding: a.finding, why: a.why, from: a.from });
+      audit(db, "purser-guard", "guard.alert", f.id.slice(0, 200), { severity: f.severity, kind: f.kind, why: a.why.slice(0, 300) }, o.now());
+      await o.alert?.(`Sentinel Guard: ${f.kind} (${f.severity})`, a.why).catch(() => undefined);
+    },
+    async openIncident(_t, a, f, t) {
+      record({ action: "open_incident", target: a.target, finding: a.finding, why: a.why, from: a.from });
+      const inc = t?.incidents.find((i) => i.finding_ids.includes(f.id));
+      db.prepare("INSERT OR IGNORE INTO guard_incidents (id, at, finding, title, explanation) VALUES (?, ?, ?, ?, ?)").run(`gi_${f.id}`.slice(0, 200), o.now().toISOString(), f.id, inc?.title ?? f.summary.slice(0, 160), inc?.explanation ?? f.summary);
+    },
+    async proposeEmergencyStop(_t, p) {
+      // A proposal, never the stop: the CFO approves it with the passkey over its exact terms, or nothing changes.
+      if (frozen(db)) return;
+      proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: "on" }], reason: `Sentinel Guard proposes the emergency stop: ${p.why.slice(0, 300)}` }, "purser-guard", o.now());
+    },
+    async log(e: GuardLogEntry, now: Date) {
+      const row = audit(db, "purser-guard", e.kind, (e.target ?? e.tenant).slice(0, 200), { action: e.action, finding: e.finding, why: e.why.slice(0, 500), from: e.from ?? null }, now);
+      return String(row.seq);
+    },
+  };
+}
+
+/** The triage through the repository's agent loop: agent purser-guard, its one tool submit_triage, which changes nothing. */
+export function loopAsk(run: (spec: AgentSpec) => Promise<AgentRun>): TriageAsk {
+  return async (req) => {
+    let answer: unknown = null;
+    const tool: AgentTool<typeof TriageAnswer> = {
+      name: TRIAGE_TOOL, description: req.tool.description, input: TriageAnswer,
+      run: async (a) => { answer = a; return { text: "Triage received. Nothing was changed.", final: true }; },
+    };
+    const r = await run({
+      agent: "purser-guard", task: `purser.guard.triage.${Date.now()}`, model: req.model, system: req.system, prompt: req.prompt,
+      tools: [tool as AgentTool<never>], maxTurns: 2, maxTokens: req.maxTokens, effort: "medium", runCapMicros: 400_000, timeoutMs: 120_000,
+      unfinished: () => (answer ? null : `Hand the triage over with ${TRIAGE_TOOL}.`),
+    });
+    return { model: r.model, input: answer, ...(r.note ? { note: r.note } : {}) };
+  };
+}
+
+export interface RunnerPassResult { report: PassReport; canary: CanaryResult | null; drift: { missed: boolean; why: string } }
+
+/** One pass on the runner: the canary when due, the drift check, then the guard over the audit log's window. */
+export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void> } = {}): Promise<RunnerPassResult> {
+  const now = o.now ?? new Date();
+  guardTables(db);
+  const port = runnerPort(db, { now: () => now, ...(o.alert ? { alert: o.alert } : {}) });
+  let canary: CanaryResult | null = null;
+  const last = (db.prepare("SELECT at FROM guard_canaries ORDER BY at DESC LIMIT 1").get() as { at: string } | undefined)?.at ?? null;
+  if (canaryDue(last, now)) {
+    canary = runCanary(now);
+    db.prepare("INSERT OR REPLACE INTO guard_canaries (at, detected, note) VALUES (?, ?, ?)").run(canary.at, canary.detected ? 1 : 0, canary.note);
+    await port.log({ tenant: RUNNER_TENANT, kind: "guard.canary", action: null, target: "canary", finding: null, why: canary.note, from: "canary" }, now);
+  }
+  const history = (db.prepare("SELECT at, detected FROM guard_canaries ORDER BY at").all() as { at: string; detected: number }[]).map((h) => ({ at: h.at, detected: h.detected === 1 }));
+  const drift = canaryMissed(history, now);
+  // The drift is an event of its own (sentinel.drift_alarm), so the next pass's sentinel-drift detector sees it too.
+  if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
+  const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
+  const report = await guardPass(port, runnerEvents(db, now).concat(drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model });
+  if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
+  return { report, canary, drift };
+}
