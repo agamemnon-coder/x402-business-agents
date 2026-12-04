@@ -36,6 +36,7 @@ import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
+import { learnedRefusal } from "../learning/guard.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -216,6 +217,12 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       return "EXPIRED";
     }
     if (!prefixMatches(p.terms_sha256, args.typedPrefix)) throw new Error("typed prefix does not match the terms hash");
+    // A learned suggestion that loosens the policy (posture review, 4 Dec; src/learning/guard.ts): not inside its
+    // cooling-off, and only by the CFO's passkey. A rejection is never held back.
+    if (args.decision === "APPROVED") {
+      const learned = learnedRefusal(p as ProposalRow & { created_at: string }, args.method, now);
+      if (learned) throw new Error(learned);
+    }
     // A batch approves only if every line is exactly what was signed and still waits; one changed line refuses it all.
     if (p.kind === BATCH_KIND && args.decision === "APPROVED") verifyBatch(db, p, now);
     const alternative = args.decision === "APPROVED" ? approvedAlternative(db, p) : null;

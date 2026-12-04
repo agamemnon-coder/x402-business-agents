@@ -85,12 +85,59 @@ export class WriteConflict extends Error {
   constructor(readonly detail: string) { super(`write conflict: ${detail}`); }
 }
 
+/** A write through a read-only handle (TenantDb.reader()): refused before it reaches the database. */
+export class ReadOnlyRefused extends Error {
+  constructor(what: string) { super(`read-only handle: ${what} is refused; nothing was written`); }
+}
+
+/** Leading comments and white space, which a statement may carry before its first word. */
+const LEADING = /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/;
+/** A word that makes a WITH more than a read: SQLite lets WITH lead into INSERT, REPLACE, UPDATE or DELETE (and RETURNING). */
+const WRITE_WORD = /\b(?:insert|update|delete|replace|returning)\b/i;
+
+/**
+ * Whether a statement only reads: one statement whose first word is SELECT, or WITH with no word of a write in it
+ * (string literals set aside, so a value cannot hide one or make one up).
+ */
+export function isReadStatement(sql: string): boolean {
+  const text = sql.replace(LEADING, "");
+  const bare = text.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""');
+  if (/;\s*\S/.test(bare)) return false; // a second statement
+  const first = /^(\w+)/.exec(bare)?.[1]?.toLowerCase();
+  if (first === "select") return !/\breturning\b/i.test(bare);
+  return first === "with" && !WRITE_WORD.test(bare);
+}
+
+/**
+ * The read-only capability (posture review, 4 Dec): the same database, through which only reads run. all and first take
+ * a read statement and refuse anything else; run, batch and exec (the paths of a write) refuse everything.
+ */
+export function readOnlySql(sql: Sql): Sql {
+  const read = (q: string) => { if (!isReadStatement(q)) throw new ReadOnlyRefused("a statement that is not a plain read"); };
+  return {
+    all: async (q, params) => { read(q); return sql.all(q, params); },
+    first: async (q, params) => { read(q); return sql.first(q, params); },
+    run: async () => { throw new ReadOnlyRefused("run"); },
+    batch: async () => { throw new ReadOnlyRefused("a batch"); },
+    exec: async () => { throw new ReadOnlyRefused("a script"); },
+  };
+}
+
 /** SQLite's and D1's text for a failed constraint (PRIMARY KEY, UNIQUE, NOT NULL, CHECK). */
 const CONSTRAINT = /constraint failed/i;
 
 export class TenantDb {
   constructor(private readonly sql: Sql, readonly tenantId: string) {
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) throw new Error("bad tenant id");
+  }
+
+  /**
+   * The same company's data through a handle that only reads (posture review, 4 Dec): every write it is asked for
+   * (apply, change, or any statement that is not a plain read) is refused with ReadOnlyRefused before it reaches the
+   * database. What POST /mcp hands the MCP server's tools (cloud/src/claude/routes.ts).
+   */
+  reader(): TenantDb {
+    return new TenantDb(readOnlySql(this.sql), this.tenantId);
   }
 
   async select<T>(table: Table, where: Where = {}, opts: { order?: string[]; desc?: boolean; limit?: number } = {}): Promise<T[]> {

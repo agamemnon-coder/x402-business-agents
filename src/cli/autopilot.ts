@@ -17,6 +17,7 @@ import { openDb } from "../db/open.js";
 import { CONNECTOR_NAMES, type ConnectorName } from "../erp/connector.js";
 import { liveConnector } from "../erp/registry.js";
 import { execute } from "../executors/index.js";
+import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { LocalSink } from "../vault/sink.js";
 
 const args = process.argv.slice(2);
@@ -25,6 +26,9 @@ const all = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] 
 
 async function main(): Promise<number> {
   const db = openDb();
+  // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts), as npm run relay loads it: the execution
+  // guard re-checks a passkey approval's seal here, and without the key that check would pass anything (posture review, 4 Dec).
+  loadRunnerSealKey();
   if (args.includes("--parked")) {
     const parked = parkedItems(db);
     for (const p of parked) console.log(`${p.item}  ${p.step}, ${p.attempts} tries: ${p.reason ?? ""}`);

@@ -182,7 +182,13 @@ function accountIdOf(e: Record<string, unknown>): string | null {
 /**
  * An Airwallex account.* webhook: x-signature must be HMAC-SHA256(secret, x-timestamp + raw body), the same scheme as
  * Purser's other Airwallex webhooks (that the platform's events use it too is unconfirmed; see the doc). Only an
- * account a company opened through Purser changes, and only to a newer event's status.
+ * account a company opened through Purser changes.
+ *
+ * Invariant 5 (posture review, 4 Dec): a webhook only asks. Its body says which account to look at, nothing more: the
+ * status is read back from Airwallex's account object (GET /api/v1/accounts/{id}, as refreshAccount does), never taken
+ * from the event's name, and a body that claims another status than the object's is logged and not applied. An event
+ * signed before the last status read changes nothing and asks nothing (what was read after it is newer); Airwallex not
+ * answering is a 502, so the event is delivered again.
  */
 export async function receiveAccountEvent(sql: Sql, p: AwxPlatformEnv, headers: Headers, text: string, now: Date): Promise<{ applied: boolean; status?: PlatformStatus }> {
   const ts = headers.get("x-timestamp") ?? "";
@@ -193,15 +199,29 @@ export async function receiveAccountEvent(sql: Sql, p: AwxPlatformEnv, headers: 
   }
   let e: Record<string, unknown>;
   try { e = JSON.parse(text) as Record<string, unknown>; } catch { return { applied: false }; }
-  const status = typeof e.name === "string" ? statusFromWebhook(e.name) : null;
-  if (!status) return { applied: false };
+  // The event's name only says it is an account event; what it claims is compared with the account object, never used.
+  const claimed = typeof e.name === "string" ? statusFromWebhook(e.name) : null;
+  if (!claimed) return { applied: false };
   const id = accountIdOf(e);
   if (!id) return { applied: false };
-  // A webhook never makes a refused (suspended) or closed account active again: x-timestamp orders deliveries, and a late
-  // or re-signed retry of an old account.active must not switch payments back on. Reactivation is read by a poll
-  // (refreshAccount), which asks Airwallex for the account as it is now.
-  const r = await sql.run("UPDATE awx_accounts SET status = ?, updated_at = ?, event_at = ? WHERE account_id = ? AND event_at <= ? AND NOT (? = 'active' AND status IN ('refused', 'closed'))", [status, now.toISOString(), at, id, at, status]);
-  if (r.changes > 0) { logEvent("info", "awx_platform_status", { status }, now); return { applied: true, status }; }
+  const row = await sql.first<{ tenant_id: string; event_at: number }>("SELECT tenant_id, event_at FROM awx_accounts WHERE account_id = ? AND id = 'main'", [id]);
+  if (!row || at <= row.event_at) return { applied: false };
+  let r: { accountId: string; status: string };
+  try {
+    r = await p.rail.getAccount(id);
+  } catch {
+    throw new PlatformRefused(502, "Airwallex did not answer about the account; nothing is changed");
+  }
+  if (r.accountId !== id) { logEvent("warn", "awx_platform_webhook_other_account", {}, now); return { applied: false }; }
+  const status = statusFromAccount(r.status);
+  if (!status) return { applied: false }; // an unknown status is left as it was (Airwallex: "handle unknown values gracefully")
+  if (status !== claimed) logEvent("warn", "awx_platform_webhook_disagrees", { claimed, status }, now);
+  // A webhook never makes a refused (suspended) or closed account active again, even read back: reactivation is an
+  // owner's poll (refreshAccount). The read is the newest word, so it is stamped with the time it was made.
+  const read = now.getTime();
+  const u = await sql.run("UPDATE awx_accounts SET status = ?, updated_at = ?, event_at = ? WHERE tenant_id = ? AND id = 'main' AND account_id = ? AND event_at <= ? AND status <> ? AND NOT (? = 'active' AND status IN ('refused', 'closed'))",
+    [status, now.toISOString(), read, row.tenant_id, id, read, status, status]);
+  if (u.changes > 0) { logEvent("info", "awx_platform_status", { status, via: "webhook" }, now); return { applied: true, status }; }
   return { applied: false };
 }
 

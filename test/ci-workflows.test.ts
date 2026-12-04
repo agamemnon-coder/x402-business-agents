@@ -29,9 +29,12 @@ describe("one Node version", () => {
   it(".nvmrc names an exact 22.x release that package.json's engines allow", () => {
     expect(nvmrc).toMatch(/^22\.\d+\.\d+$/);
     const engines = (JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node;
-    expect(engines).toBe("^22.13.0 || >=24");
+    // Posture review (4 Dec): no Node without OpenSSL 3.5, so outbound TLS can offer post-quantum key exchange
+    // (X25519MLKEM768). Node's changelogs: 22.20.0 (2025-09-24) is the first 22.x to bundle OpenSSL 3.5 (3.5.2), and
+    // 24.5.0 (2025-07-31) the first 24.x (3.5.1); before them both bundled OpenSSL 3.0.
+    expect(engines).toBe("^22.20.0 || >=24.5.0");
     const [, minor] = nvmrc.split(".").map(Number);
-    expect(minor).toBeGreaterThanOrEqual(13);
+    expect(minor).toBeGreaterThanOrEqual(20);
     expect((JSON.parse(read("package-lock.json")) as { packages: Record<string, { engines?: { node: string } }> }).packages[""]!.engines!.node).toBe(engines);
   });
 

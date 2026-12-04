@@ -60,6 +60,10 @@ not say it and no call has checked it.
 `account.dormant`, `account.closed` (the last two from API version 2026-08-21), `account.offboarding.pending|completed|cancelled`.
 — `docs/developer-tools/webhooks/listen-for-webhook-events/account`. Purser maps `account.submitted` → pending,
 `account.action_required` → action required, `account.active` → active, `account.suspended|closed` → refused/closed.
+Since 4 December the webhook only asks (invariant 5): its name says which kind of event it is and `data.object.id`
+which account, nothing more. The status is read back from the account object (`GET /api/v1/accounts/{id}`, as the
+poll does), a body that claims another status is logged (`awx_platform_webhook_disagrees`) and not applied, and
+Airwallex not answering is a 502, so the event is delivered again (`test/cloud-awx-platform.test.ts`).
 The webhook is verified the same way as Purser's existing Airwallex webhooks (`src/airwallex/webhooks.ts`); that the
 platform-level webhook uses the same signature scheme is **unconfirmed**.
 

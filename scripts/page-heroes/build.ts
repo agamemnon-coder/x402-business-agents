@@ -25,7 +25,7 @@ export const FACTS = {
   /** src/cli/approvals-page.ts: the approval page's default port. */
   approvalsPort: 4200,
   /** package.json engines.node (the root and sdk/typescript). */
-  node: "^22.13.0 || >=24",
+  node: "^22.20.0 || >=24.5.0",
   /** docs/runs/2026-11-10-t0-journal-sandbox.md: entries posted to T:0 and read back. */
   t0Entries: 95,
   /** The operations each client calls (OPERATIONS in sdk/typescript/src/index.ts and sdk/python/purser_client). */
@@ -122,7 +122,7 @@ export function payablesSvg(theme: Theme): string {
 /** docs/run-it.md: from a clone to the whole story, live. */
 export function runItSvg(theme: Theme): string {
   return rail(theme, {
-    eyebrow: "RUN IT · NODE 22.13+ · SANDBOX + TESTNET", title: "The whole story, on your machine",
+    eyebrow: "RUN IT · NODE 22.20+ · SANDBOX + TESTNET", title: "The whole story, on your machine",
     steps: [
       { ic: "api", title: "Install", lines: ["npm install"] },
       { ic: "lock", title: "Your keys, in .env (never committed)", lines: ["cp .env.example .env"] },
@@ -198,7 +198,7 @@ export const PAGES = [
     sentence: "The whole story on your own machine: install, test, check the outside systems, run it live and approve each pause.",
     badges: [
       CI_BADGE,
-      badge("node", "22.13+ or 24", "5996f9", `Node ${FACTS.node}`, "#requirements"),
+      badge("node", "22.20+ or 24.5+", "5996f9", `Node ${FACTS.node}`, "#requirements"),
       badge("health checks", String(FACTS.healthChecks), "0ea5e9", `${FACTS.healthChecks} health checks`, "#the-whole-story"),
       badge("approvals", `127.0.0.1:${FACTS.approvalsPort}`, "10b981", `The approval page on 127.0.0.1:${FACTS.approvalsPort}`, "#approve-when-it-pauses"),
       badge("money", "test only", "d97706", "Money: test only, Airwallex sandbox and Alta testnet", "#requirements"),

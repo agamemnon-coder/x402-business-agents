@@ -51,6 +51,7 @@ describe("KYC onboarding through Airwallex's hosted flow", () => {
     expect(link.json.url).toMatch(/^https:\/\/www\.airwallex\.com\//);
     expect(await paysFrom()).toMatchObject({ ok: false, reason: expect.stringMatching(/created, not active/) });
 
+    rail.status = "SUBMITTED"; // the webhook only asks: the status is the account object's (invariant 5)
     expect((await hook("account.submitted")).json).toMatchObject({ applied: true, status: "pending" });
     expect(await paysFrom()).toMatchObject({ ok: false, reason: expect.stringMatching(/pending, not active/) });
 
@@ -66,6 +67,7 @@ describe("KYC onboarding through Airwallex's hosted flow", () => {
     expect(await paysFrom()).toMatchObject({ ok: true, binding: { account_id: "acct_newco000001", status: "active" } });
 
     // Suspended later: payments stop again.
+    rail.status = "SUSPENDED";
     expect((await hook("account.suspended", new Date(c.clock.now.getTime() + 1000))).json).toMatchObject({ applied: true, status: "refused" });
     expect((await paysFrom()).ok).toBe(false);
   });
@@ -74,8 +76,11 @@ describe("KYC onboarding through Airwallex's hosted flow", () => {
     await c.req("POST", "/v1/airwallex/account", { key: t.session, body: OPEN });
     rail.status = "ACTIVE";
     await c.req("POST", "/v1/airwallex/account/refresh", { key: t.session });
+    rail.status = "SUSPENDED";
     expect((await hook("account.suspended", new Date(c.clock.now.getTime() + 1000))).json).toMatchObject({ applied: true, status: "refused" });
-    // A retry of an old account.active, signed later than the suspension.
+    // Airwallex reactivates it; a retry of an old account.active, signed later than the suspension, still does not:
+    // only an owner's poll of Airwallex does.
+    rail.status = "ACTIVE";
     expect((await hook("account.active", new Date(c.clock.now.getTime() + 2000))).json).toEqual({ applied: false });
     expect((await paysFrom()).ok).toBe(false);
     c.clock.now = new Date(c.clock.now.getTime() + 60_000);

@@ -6,7 +6,7 @@
 
 **The whole story on your own machine: install, test, check the outside systems, run it live and approve each pause.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Node ^22.13.0 || >=24](https://img.shields.io/badge/node-22.13%2B_or_24-5996f9?style=flat-square&labelColor=1f2937)](#requirements)&nbsp;[![5 health checks](https://img.shields.io/badge/health_checks-5-0ea5e9?style=flat-square&labelColor=1f2937)](#the-whole-story)&nbsp;[![The approval page on 127.0.0.1:4200](https://img.shields.io/badge/approvals-127.0.0.1%3A4200-10b981?style=flat-square&labelColor=1f2937)](#approve-when-it-pauses)&nbsp;[![Money: test only, Airwallex sandbox and Alta testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#requirements)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Node ^22.20.0 || >=24.5.0](https://img.shields.io/badge/node-22.20%2B_or_24.5%2B-5996f9?style=flat-square&labelColor=1f2937)](#requirements)&nbsp;[![5 health checks](https://img.shields.io/badge/health_checks-5-0ea5e9?style=flat-square&labelColor=1f2937)](#the-whole-story)&nbsp;[![The approval page on 127.0.0.1:4200](https://img.shields.io/badge/approvals-127.0.0.1%3A4200-10b981?style=flat-square&labelColor=1f2937)](#approve-when-it-pauses)&nbsp;[![Money: test only, Airwallex sandbox and Alta testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#requirements)
 
 [Requirements](#requirements) · [The whole story](#the-whole-story) · [Approve](#approve-when-it-pauses) · [Step by step](#step-by-step) · [Keys](#keys)
 
@@ -18,7 +18,7 @@ Moved from the project README. Back to the [README](../README.md).
 
 ## Requirements
 
-- Node 22.13+ (or 24).
+- Node 22.20+ (or 24.5+): the first releases that bundle OpenSSL 3.5, so outbound TLS can offer post-quantum key exchange.
 - An Alta (formerly Metal) testnet RPC endpoint from the [Alta console](https://console-testnet.metalntwx.com).
 - Airwallex sandbox API keys.
 - Optionally, an Anthropic API key.
