@@ -208,6 +208,7 @@
     "key-split": "tsx src/cli/keySplit.ts",
     "recovery-drill": "tsx src/cli/recoveryDrill.ts",
     "domain-check": "tsx src/cli/domainCheck.ts",
+    "gameday": "tsx src/cli/gameday.ts",
     "frost": "tsx src/cli/frost.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
     "submission": "tsx src/cli/submission.ts",
