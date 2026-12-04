@@ -1,0 +1,124 @@
+# The domain security kit
+
+**What to set up on the day Purser gets its own domain, the records to publish, and the checker that says whether they
+are right.** Purser has no domain of its own yet: the relay and Purser Cloud run on `*.workers.dev`
+(`kit11.max-31b.workers.dev`, `purser-try.max-31b.workers.dev`), where Cloudflare owns the DNS, the certificates and
+the zone's mail settings. Nothing on this page is in place today; it is the list for the owner (see
+[owner steps](#owner-steps-on-the-day-the-domain-is-bought)), and `npm run domain-check` is ready to verify it.
+
+Every standard below was opened on 4 December 2026 at rfc-editor.org (and hstspreload.org for HSTS preload); the
+section numbers are the ones checked.
+
+## The checker
+
+```sh
+npm run domain-check -- <domain> --ca letsencrypt.org --dkim-selector <selector>     # a domain that sends mail
+npm run domain-check -- <domain> --ca letsencrypt.org --no-mail                      # a domain that sends none
+npm run domain-check -- <domain> --json                                              # the report as JSON
+npm run domain-check -- ct <domain> --allow "Let's Encrypt" --out docs/evidence     # the CT watch, with its record
+npm run domain-check -- security-txt                                                 # the security.txt to sign
+```
+
+It reads public DNS over HTTPS (Cloudflare's resolver, JSON form, with the DNSSEC OK bit) and the domain's own HTTPS
+answers, never following a redirect, and writes nothing to the domain. It exits 0 when every check passes (warnings
+allowed), 1 when one fails, 2 on a wrong call. An answer it cannot read is a failure, never a pass. Code:
+[src/domainCheck/checks.ts](../../src/domainCheck/checks.ts), [ct.ts](../../src/domainCheck/ct.ts),
+[securityTxt.ts](../../src/domainCheck/securityTxt.ts), [src/cli/domainCheck.ts](../../src/cli/domainCheck.ts). Tests,
+offline on recorded answers ([test/fixtures/domain/](../../test/fixtures/domain/)):
+[test/security-program-domain.test.ts](../../test/security-program-domain.test.ts).
+
+| Check | Passes when | Standard |
+|---|---|---|
+| `dnssec` | a DS record sits at the parent and the validating resolver sets AD on the domain's answer | RFC 4033, 4034, 4035 |
+| `caa` | `issue` names only the chosen CA, `issuewild` is `";"` or the same CA, `iodef` reports to `mailto:security@<domain>` | RFC 8659 sections 4.2, 4.3, 4.4 (obsoletes RFC 6844) |
+| `mta-sts` | one `_mta-sts` TXT `v=STSv1; id=...`; `https://mta-sts.<domain>/.well-known/mta-sts.txt` answers 200 with `version: STSv1`, `mode: enforce`, `mx:` lines, `max_age` at most 31557600 | RFC 8461 sections 3.1, 3.2, 3.3 |
+| `tls-rpt` | exactly one `_smtp._tls` TXT `v=TLSRPTv1; rua=` with `mailto:` or `https:` | RFC 8460 section 3 |
+| `dmarc` | one `_dmarc` TXT `v=DMARC1; p=reject` (and `sp=reject` if `sp` is given, no `pct` below 100) | RFC 7489 section 6.3 |
+| `spf` | exactly one `v=spf1` record ending in `-all` (`v=spf1 -all` for a domain that sends no mail) | RFC 7208 sections 4.5, 5.1 |
+| `dkim` | each named selector publishes a key (`p=` not empty; `k=rsa` or `k=ed25519`) | RFC 6376 section 3.6.1, RFC 8463 |
+| `null-mx` | (no-mail domains) exactly one MX `0 .` | RFC 7505 section 3 |
+| `hsts` | `Strict-Transport-Security` with `max-age` of at least 31536000, `includeSubDomains`, `preload`; plain http redirects to https on the same host | RFC 6797 section 6.1; hstspreload.org's submission requirements |
+| `security-txt` | `/.well-known/security.txt` over https as `text/plain; charset=utf-8`, with Contact, one Expires less than a year away, Canonical naming the URL, an OpenPGP cleartext signature | RFC 9116 sections 2.3, 2.5, 3 |
+
+What it does not check: that every subdomain serves https (hstspreload.org requires it; list them by hand), the
+signature on security.txt (it sees that the file is signed; verifying needs the published key:
+`gpg --verify security.txt`), and CAA on parent names (RFC 8659's tree climbing stops at the first name with CAA; the
+checker looks at the domain itself).
+
+## The records to publish
+
+For a domain `<domain>` whose certificates come from Let's Encrypt and that sends no mail of its own (the likely start:
+Purser's mail, if any, would go through a provider, and then the `--dkim-selector` form applies).
+
+| Name | Type | Value | Why |
+|---|---|---|---|
+| `<domain>` | CAA | `0 issue "letsencrypt.org"` | only the chosen CA may issue (RFC 8659 4.2) |
+| `<domain>` | CAA | `0 issuewild ";"` | no wildcard certificates (4.3) |
+| `<domain>` | CAA | `0 iodef "mailto:security@<domain>"` | a CA that refuses a request reports it (4.4) |
+| `<domain>` | MX | `0 .` | takes no mail (RFC 7505) |
+| `<domain>` | TXT | `v=spf1 -all` | sends no mail (RFC 7208) |
+| `_dmarc.<domain>` | TXT | `v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; rua=mailto:dmarc-reports@<domain>` | anything claiming to be from it is rejected (RFC 7489) |
+| `_mta-sts.<domain>` | TXT | `v=STSv1; id=<yyyymmddhhmmss>` | only once the domain takes mail (RFC 8461) |
+| `_smtp._tls.<domain>` | TXT | `v=TLSRPTv1; rua=mailto:tls-reports@<domain>` | only once the domain takes mail (RFC 8460) |
+
+Cloudflare: Universal SSL may use more than one CA, and Cloudflare's own documentation describes how it handles CAA
+for the CAs it uses; check it on the day, and if only one CA is wanted, choose it explicitly (Advanced Certificate
+Manager or an uploaded certificate). Run the checker after every change: a CAA record that leaves out the CA Cloudflare
+renews with breaks renewal.
+
+## Certificate Transparency monitoring
+
+Every publicly trusted certificate is logged in Certificate Transparency logs (RFC 6962). `npm run domain-check -- ct`
+reads them through crt.sh's JSON search (`https://crt.sh/?q=%.<domain>&output=json`), covering the domain and its
+subdomains, and alerts (exit 1, one `ALERT` line per certificate with its crt.sh link) on any certificate whose issuer
+organisation is not in `--allow`. Given `--previous <last record>`, it also names the certificates new since then, so an
+unexpected certificate from the allowed CA (a takeover of the DNS or the Cloudflare account, which can obtain one) is
+seen too. An answer from crt.sh that does not parse is an alert of its own.
+
+The record (`--out <dir>` writes `ct-<domain>-<date>.json`), `purser.ct-watch/v1`:
+
+| Field | Meaning |
+|---|---|
+| `domain`, `checked_at`, `source` | what was asked, when, and where (the crt.sh URL, or the fixture) |
+| `allowed_issuers` | the issuer organisations allowed (as CAA names their CAs) |
+| `certificates` | how many distinct certificates crt.sh lists |
+| `issuers` | each issuer organisation, its count, and whether it is allowed |
+| `unknown_issuer` | each certificate from an issuer not allowed: crt.sh id, issuer, names, not-before. Each is an alert. |
+| `new_since_last` | certificate ids not in the previous record (null without one) |
+| `seen` | every certificate id, for the next run's `--previous` |
+| `verdict` | `ok` or `alert` |
+
+Run it daily once the domain exists (a scheduled workflow is a follow-up for that day: it needs the domain name).
+crt.sh is a free public service with rate limits; a second source (another CT search, or a CA's own notifications) is
+worth adding before relying on it.
+
+## security.txt
+
+Both Workers already serve `/.well-known/security.txt` (on `workers.dev` today): [src/lib/securityTxt.ts](../../src/lib/securityTxt.ts),
+tested by [test/security-txt.test.ts](../../test/security-txt.test.ts), and checked against RFC 9116 by
+[test/security-program-domain.test.ts](../../test/security-program-domain.test.ts) (Contact, Expires within a year,
+Canonical, Policy, Acknowledgments, Preferred-Languages). It is **not signed**: RFC 9116 section 2.3 recommends an
+OpenPGP cleartext signature, and that needs a key only the owner should hold. To sign it, on the day:
+
+1. Make an OpenPGP key for `security@<domain>` on the owner's machine, never in the repository; publish its public key
+   (for example at `/.well-known/openpgp-key.txt`, then named in an `Encryption:` field).
+2. Add the domain's own URL to `SECURITY_TXT_CANONICAL` in `src/lib/securityTxt.ts`.
+3. `npm run domain-check -- security-txt > security.txt`, then `gpg --clearsign --local-user security@<domain> security.txt`.
+4. Serve `security.txt.asc`'s content in place of the unsigned text (a change to `src/lib/securityTxt.ts` with a test
+   that the served text verifies under the published key), and run `npm run domain-check -- <domain>`.
+5. Re-sign whenever `Expires` is renewed (before 1 May 2027 for the current file).
+
+## Owner steps on the day the domain is bought
+
+1. Registrar: registrar lock (transfer lock) on, two-factor sign-in, the contact address on a mailbox the owner reads.
+2. DNS at Cloudflare: turn on DNSSEC in the zone and add the DS record at the registrar (`dnssec` passes once it is
+   published at the parent).
+3. Publish the records above; `--no-mail` until a mail provider is chosen, then that provider's DKIM selectors, MTA-STS
+   (the policy file can be served by a Worker route on `mta-sts.<domain>`) and TLS-RPT.
+4. Routes: point the relay and Purser Cloud at the domain; send `Strict-Transport-Security: max-age=63072000;
+   includeSubDomains; preload` from every hostname, check every subdomain serves https, then submit the domain at
+   hstspreload.org. Preloading is hard to undo: it binds every future subdomain to https.
+5. Sign security.txt as above.
+6. `npm run domain-check -- <domain> --ca letsencrypt.org --no-mail` until it passes; commit its `--json` report under
+   `docs/evidence/` as the first record. Start the CT watch with `--out docs/evidence` and keep each record.
+7. Add the domain to `docs/security/disclosure-policy.md`'s scope.

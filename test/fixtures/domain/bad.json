@@ -1,0 +1,131 @@
+{
+ "_comment": "The same made-up domain set up wrongly in every way the checker knows (test/security-program-domain.test.ts).",
+ "doh": {
+  "pay.example SOA": {
+   "Status": 0,
+   "AD": false,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 6,
+     "TTL": 300,
+     "data": "ns1.dns.example. hostmaster.pay.example. 2026120401 10000 2400 604800 3600"
+    }
+   ]
+  },
+  "pay.example CAA": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 257,
+     "TTL": 300,
+     "data": "0 issue \"letsencrypt.org\""
+    },
+    {
+     "name": "pay.example.",
+     "type": 257,
+     "TTL": 300,
+     "data": "0 issue \"sectigo.com\""
+    }
+   ]
+  },
+  "_mta-sts.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "_mta-sts.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=STSv1; id=not valid!\""
+    }
+   ]
+  },
+  "_dmarc.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "_dmarc.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=DMARC1; p=none\""
+    }
+   ]
+  },
+  "pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=spf1 include:_spf.mail.example ~all\""
+    },
+    {
+     "name": "pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=spf1 +all\""
+    }
+   ]
+  },
+  "s1._domainkey.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "s1._domainkey.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=DKIM1; k=rsa; p=\""
+    }
+   ]
+  }
+ },
+ "http": {
+  "https://mta-sts.pay.example/.well-known/mta-sts.txt": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain"
+   },
+   "body": "version: STSv1\nmode: testing\nmx: mx.mail.example\nmax_age: 86400\n"
+  },
+  "https://pay.example/": {
+   "status": 200,
+   "headers": {
+    "strict-transport-security": "max-age=86400"
+   },
+   "body": ""
+  },
+  "http://pay.example/": {
+   "status": 200,
+   "headers": {},
+   "body": "plain http"
+  },
+  "https://pay.example/.well-known/security.txt": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html"
+   },
+   "body": "Contact: http://pay.example/security\nExpires: 2026-01-01T00:00:00Z\n"
+  }
+ },
+ "crtsh": [
+  {
+   "issuer_name": "C=US, O=Let's Encrypt, CN=R11",
+   "name_value": "pay.example",
+   "id": 1001,
+   "not_before": "2026-11-20T09:00:00"
+  },
+  {
+   "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo RSA Domain Validation Secure Server CA",
+   "name_value": "pay.example\n*.pay.example",
+   "id": 1003,
+   "not_before": "2026-12-01T00:00:00"
+  }
+ ]
+}

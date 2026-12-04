@@ -17,6 +17,8 @@ export const SECURITY_TXT = [
   `Expires: ${SECURITY_TXT_EXPIRES}`,
   ...SECURITY_TXT_CANONICAL.map((u) => `Canonical: ${u}`),
   `Policy: ${REPO}/blob/main/SECURITY.md`,
+  // RFC 9116 2.5.1: where reporters are thanked (SECURITY.md's credit list; docs/security/disclosure-policy.md, 4 Dec).
+  `Acknowledgments: ${REPO}/blob/main/SECURITY.md#credit`,
   "Preferred-Languages: en, nl",
   "",
 ].join("\n");
