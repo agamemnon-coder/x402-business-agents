@@ -37,9 +37,11 @@ export function signedHashRefusal(db: DB, proposalId: string): string | null {
 /**
  * Throws unless `proposalId` may run on the terms that were signed: approved (or a failed or interrupted run of an
  * approved one), with an approval on record, and stored terms that hash to the approved hash. Call it first, before
- * any outside call; the messages are the execution guard's own.
+ * any outside call; the messages are the execution guard's own. `notaries: false`: every check but the notaries'
+ * co-signatures, which askNotaries (src/notary/client.ts) runs before it asks any notary, so no terms or assertions leave
+ * Purser for a payment this would stop (money-path review, 4 Dec, finding 2).
  */
-export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
+export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { notaries?: boolean } = {}): void {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
   if (!p) throw new Error(`no proposal ${proposalId}`);
   // As in beginExecution: APPROVED or FAILED starts a run; EXECUTING only as a restart's resume.
@@ -81,7 +83,7 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
     throw new Error(`${proposalId}: ${payee}`);
   }
   // 4 Dec: and, above the first tier of the company's notary policy, enough approval notaries' co-signatures (src/notary/guard.ts).
-  const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
+  const unsigned = approvalSignatureRefusal(db, proposalId) ?? (o.notaries === false ? null : notaryRefusal(db, proposalId, now));
   if (unsigned) {
     db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();
     recordBlocked(db, proposalId, unsignedRefusal(unsigned));

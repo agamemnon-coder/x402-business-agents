@@ -1,6 +1,7 @@
 // The approval notaries' guard at its edges (money-path review of 4 Dec, findings 2 to 4, and invariant 3):
 //   - nothing is asked of a notary for a proposal the execution guard would refuse anyway (tampered, unsigned, not
-//     runnable) nor for a restart's resume;
+//     runnable, a canary-tripped account, inside the cancel window: the executor's whole hashFirst runs first) nor for a
+//     restart's resume;
 //   - a policy document is read strictly: names and key material pinned once, key ids derived from their keys, tiers
 //     strictly rising, each tier's notaries pinned and no more than it names;
 //   - a kind that is neither exempt nor co-signed is refused above the first tier (or with no amount the guard can read)
@@ -14,7 +15,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DB } from "../src/db/open.js";
 import { execute } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
-import { termsHash, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { sha256Hex, termsHash, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { CANARY_PATTERNS, plainAccount } from "../src/policy/canaryCore.js";
+import { COOLDOWN_KEY } from "../src/policy/cooldownRule.js";
 import { askNotaries, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
 import { adoptNotaryPolicy, notaryRefusal } from "../src/notary/guard.js";
 import { readPolicyDoc, useNotaryGenesis } from "../src/notary/policyChain.js";
@@ -70,6 +73,38 @@ describe("nothing is asked of a notary for a proposal the guard would refuse (fi
       expect(await askNotaries(w.db, w.proposalId)).toMatchObject({ outcome: "not_runnable", detail: `${w.proposalId} is ${s}` });
     }
     expect(t.calls).toEqual([]);
+  }, 60_000);
+
+  it("a payment to a canary-tripped account: no notary is asked, and nothing is paid (hashFirst runs first)", async () => {
+    const w = await notaryWorld();
+    const t = counting(w);
+    useNotaryTransport(w.db, t);
+    // After the approval, the payee's account on file is found to be a canary: the terms still hash, the canary holds it.
+    const iban = CANARY_PATTERNS.find((c) => c.canary.rail === "iban")!;
+    w.db.prepare("UPDATE beneficiaries SET iban_sha256 = ? WHERE beneficiary_id = ?").run(sha256Hex(plainAccount(iban.canary.value)), w.terms.beneficiary_id);
+    const asked = await askNotaries(w.db, w.proposalId);
+    expect(asked).toMatchObject({ outcome: "not_runnable", detail: expect.stringContaining("canary") as unknown as string });
+    expect(asked.refused).toBeInstanceOf(Error);
+    await expect(execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail })).rejects.toThrow("canary");
+    expect(t.calls).toEqual([]);
+    expect(w.rail.transfers).toEqual([]);
+    expect(status(w.db, w.proposalId)).toBe("APPROVED");
+  }, 60_000);
+
+  it("a payment inside the CFO's cancel window: no notary is asked until the window is over", async () => {
+    const w = await notaryWorld({ approve: false });
+    w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '10', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(COOLDOWN_KEY, new Date().toISOString());
+    await approveWith(w.db, w.cfo, w.proposalId);
+    const t = counting(w);
+    useNotaryTransport(w.db, t);
+    expect(await askNotaries(w.db, w.proposalId)).toMatchObject({ outcome: "not_runnable", detail: expect.stringContaining("cancel window") as unknown as string });
+    await expect(execute(w.db, w.proposalId, undefined, hub, { rail: w.rail, sim: w.rail })).rejects.toThrow("cancel window");
+    expect(t.calls).toEqual([]);
+    expect(w.rail.transfers).toEqual([]);
+    // Once it is over, the notaries are asked (and the payment runs on their co-signature).
+    const later = new Date(Date.now() + 11 * 60_000);
+    expect(await askNotaries(w.db, w.proposalId, { now: () => later })).toMatchObject({ outcome: "cosigned" });
+    expect(t.calls).toEqual([`${URLS.N1}/v1/notarize`]);
   }, 60_000);
 
   it("the same approved proposal is asked for, once it is runnable and signed", async () => {

@@ -62,7 +62,10 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   if (asked === "none") throw new Error(`${proposalId} is approved with Face ID and waits for the hub's decision; nothing runs yet`);
   // 4 Dec: above the first tier of the company's notary policy, the notaries are asked for their co-signatures first;
   // whatever they answer (or if none can be reached), the execution guard decides from what is stored (src/notary/guard.ts).
-  await askNotaries(db, proposalId);
+  // Asked only after the executor's own hashFirst checks pass (finding 2): a refusal there is thrown here, as the executor
+  // would throw it, and nothing was sent to a notary.
+  const notaries = await askNotaries(db, proposalId);
+  if (notaries.refused) throw notaries.refused;
   const origin = approvalOrigin(db, proposalId);
   await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails)) : executeApproved(db, proposalId, rails));
   if (hubPushEnabled(hub.env ?? process.env)) void pushRuns(db, hub);

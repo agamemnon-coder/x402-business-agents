@@ -12,8 +12,7 @@ import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
-import { signedHashRefusal } from "../policy/hashFirst.js";
-import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { hashFirst, signedHashRefusal } from "../policy/hashFirst.js";
 import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
 import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, policyRefusal, tierOf } from "./guard.js";
 
@@ -51,11 +50,13 @@ export type AskOutcome = "not_needed" | "not_runnable" | "on_record" | "cosigned
  * not enough notaries co-signed; `detail` says what each answered.
  *
  * Nothing leaves Purser for a proposal the execution guard would refuse anyway (money-path review, 4 Dec, finding 2):
- * only an APPROVED proposal, or a FAILED run of one, whose stored terms still hash to the approved hash and whose
- * approval stands on verifying signatures (hashFirst's own checks). Never for an EXECUTING one: a restart's resume was
- * checked when it began, and adopts what it sent (`not_runnable`).
+ * only an APPROVED proposal, or a FAILED run of one, that passes the executor's whole hashFirst but the notaries' own
+ * check (src/policy/hashFirst.ts): the stored terms hash to the approved hash, the approval stands on verifying
+ * signatures, no canary holds it, its cancel window is over, and the payee check the CFO signed stands. Such a refusal
+ * is `not_runnable` with `refused` set: hashFirst's own error, recorded as hashFirst records it, which execute() throws
+ * as it is. Never for an EXECUTING one: a restart's resume was checked when it began, and adopts what it sent.
  */
-export async function askNotaries(db: DB, proposalId: string, o: { transport?: NotaryTransport; now?: () => Date } = {}): Promise<{ outcome: AskOutcome; detail?: string }> {
+export async function askNotaries(db: DB, proposalId: string, o: { transport?: NotaryTransport; now?: () => Date } = {}): Promise<{ outcome: AskOutcome; detail?: string; refused?: Error }> {
   const now = o.now ?? (() => new Date());
   const s = notaryRequirement(db);
   if (!s) return { outcome: "not_needed" };
@@ -70,8 +71,12 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   if (!notaryNeed(s, terms) || !NOTARIZED_KINDS.has(String(terms.kind)) || typeof terms.transfer_request_id !== "string") return { outcome: "not_needed" };
   const policy = policyRefusal(s, now());
   if (policy) return { outcome: "policy_not_in_force", detail: policy };
-  const unsigned = approvalSignatureRefusal(db, proposalId);
-  if (unsigned) return { outcome: "not_runnable", detail: unsigned };
+  // The executor's whole hashFirst, but for the co-signatures this is about to ask for: before anything leaves Purser.
+  try {
+    hashFirst(db, proposalId, now(), { notaries: false });
+  } catch (e) {
+    return { outcome: "not_runnable", detail: (e as Error).message, refused: e as Error };
+  }
   await loadNotaryPq();
   if (notaryRefusal(db, proposalId, now()) === null) return { outcome: "on_record" };
   const sha = termsHash(terms);
