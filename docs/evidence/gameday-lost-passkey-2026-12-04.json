@@ -1,0 +1,70 @@
+{
+  "schema": "purser.gameday/v1",
+  "scenario": "lost-passkey",
+  "title": "Lost passkey or YubiKey: revoke by re-enrolment, recover the split root",
+  "date": "2026-12-04",
+  "started_at": "2026-12-04T09:23:22.235Z",
+  "world": "offline test world: in-memory ledger, software passkeys and throwaway keys; no network, no partner, no money",
+  "runbook": "docs/security/runbooks/lost-passkey.md",
+  "fault": "the CFO's passkey is lost, and whoever holds it can sign with it",
+  "observations": [
+    {
+      "id": "lost-key-revoked",
+      "kind": "containment",
+      "expected": "the replacement is confirmed at the runner and the lost key is revoked in the same step",
+      "observed": "registration pending; confirmed; lost key REVOKED",
+      "ok": true,
+      "at_ms": 36.8
+    },
+    {
+      "id": "lost-key-refused",
+      "kind": "refusal",
+      "expected": "a signature of the lost key is refused",
+      "observed": "refused: this passkey was revoked",
+      "ok": true,
+      "at_ms": 37.9
+    },
+    {
+      "id": "lost-key-refused-again",
+      "kind": "refusal",
+      "expected": "and again on a second try (no counter trick reopens it)",
+      "observed": "refused: this passkey was revoked",
+      "ok": true,
+      "at_ms": 38.6
+    },
+    {
+      "id": "replacement-approves",
+      "kind": "recovery",
+      "expected": "the replacement key approves the exact terms",
+      "observed": "approved: P-9001 approved with max (passkey uCagNVfd)",
+      "ok": true,
+      "at_ms": 111.8
+    },
+    {
+      "id": "root-recovered",
+      "kind": "recovery",
+      "expected": "two of three shares recover the checkpoint key to its key_id, with one share missing",
+      "observed": "pass: 37bcb46b511c683b",
+      "ok": true,
+      "at_ms": 120.2
+    },
+    {
+      "id": "one-share-recovers-nothing",
+      "kind": "refusal",
+      "expected": "one share alone recovers nothing",
+      "observed": "too_few_shares: 1 share given; any 2 of the 3 are needed",
+      "ok": true,
+      "at_ms": 120.3
+    }
+  ],
+  "time_to_detect_ms": 37.9,
+  "time_to_contain_ms": 36.8,
+  "target_contain_ms": 5000,
+  "not_on_this_base": [],
+  "score": {
+    "points": 70,
+    "max": 70,
+    "percent": 100
+  },
+  "verdict": "contained"
+}

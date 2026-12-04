@@ -1,0 +1,185 @@
+{
+ "_comment": "A made-up domain set up as docs/security/domain.md says (test/security-program-domain.test.ts). The PGP signature is a placeholder: the checker sees that the file is cleartext-signed, it does not verify the signature.",
+ "doh": {
+  "pay.example DS": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 43,
+     "TTL": 300,
+     "data": "2371 13 2 0f2a1b6c1d9c0e7b3f0b5e8f7a6d5c4b3a2918273645546372819a0b1c2d3e4f"
+    }
+   ]
+  },
+  "pay.example SOA": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 6,
+     "TTL": 300,
+     "data": "ns1.dns.example. hostmaster.pay.example. 2026120401 10000 2400 604800 3600"
+    }
+   ]
+  },
+  "pay.example CAA": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 257,
+     "TTL": 300,
+     "data": "0 issue \"letsencrypt.org\""
+    },
+    {
+     "name": "pay.example.",
+     "type": 257,
+     "TTL": 300,
+     "data": "0 issuewild \";\""
+    },
+    {
+     "name": "pay.example.",
+     "type": 257,
+     "TTL": 300,
+     "data": "0 iodef \"mailto:security@pay.example\""
+    }
+   ]
+  },
+  "_mta-sts.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "_mta-sts.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=STSv1; id=20261204T000000\""
+    }
+   ]
+  },
+  "_smtp._tls.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "_smtp._tls.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=TLSRPTv1; rua=mailto:tls-reports@pay.example\""
+    }
+   ]
+  },
+  "_dmarc.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "_dmarc.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; rua=mailto:dmarc-reports@pay.example\""
+    }
+   ]
+  },
+  "pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=spf1 include:_spf.mail.example \" \"-all\""
+    },
+    {
+     "name": "pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"some-site-verification=abc\""
+    }
+   ]
+  },
+  "s1._domainkey.pay.example TXT": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "s1._domainkey.pay.example.",
+     "type": 16,
+     "TTL": 300,
+     "data": "\"v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\""
+    }
+   ]
+  },
+  "pay.example MX": {
+   "Status": 0,
+   "AD": true,
+   "Answer": [
+    {
+     "name": "pay.example.",
+     "type": 15,
+     "TTL": 300,
+     "data": "10 mx.mail.example."
+    }
+   ]
+  }
+ },
+ "http": {
+  "https://mta-sts.pay.example/.well-known/mta-sts.txt": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain; charset=utf-8"
+   },
+   "body": "version: STSv1\r\nmode: enforce\r\nmx: mx.mail.example\r\nmax_age: 1209600\r\n"
+  },
+  "https://pay.example/": {
+   "status": 200,
+   "headers": {
+    "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+    "content-type": "text/html"
+   },
+   "body": "<!doctype html>"
+  },
+  "http://pay.example/": {
+   "status": 301,
+   "headers": {},
+   "body": "",
+   "location": "https://pay.example/"
+  },
+  "https://pay.example/.well-known/security.txt": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain; charset=utf-8"
+   },
+   "body": "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA512\n\nContact: https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new\nContact: mailto:security@pay.example\nExpires: 2027-05-01T00:00:00.000Z\nCanonical: https://pay.example/.well-known/security.txt\nPolicy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/disclosure-policy.md\nPreferred-Languages: en, nl\n-----BEGIN PGP SIGNATURE-----\n\nPLACEHOLDER-NOT-A-REAL-SIGNATURE\n-----END PGP SIGNATURE-----\n"
+  }
+ },
+ "crtsh": [
+  {
+   "issuer_ca_id": 295815,
+   "issuer_name": "C=US, O=Let's Encrypt, CN=R11",
+   "common_name": "pay.example",
+   "name_value": "pay.example\nwww.pay.example",
+   "id": 1001,
+   "entry_timestamp": "2026-11-20T10:00:00",
+   "not_before": "2026-11-20T09:00:00",
+   "not_after": "2027-02-18T09:00:00",
+   "serial_number": "04aa"
+  },
+  {
+   "issuer_ca_id": 295814,
+   "issuer_name": "C=US, O=Let's Encrypt, CN=R10",
+   "common_name": "mta-sts.pay.example",
+   "name_value": "mta-sts.pay.example",
+   "id": 1002,
+   "entry_timestamp": "2026-11-21T10:00:00",
+   "not_before": "2026-11-21T09:00:00",
+   "not_after": "2027-02-19T09:00:00",
+   "serial_number": "04ab"
+  }
+ ]
+}

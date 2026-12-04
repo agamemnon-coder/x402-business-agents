@@ -123,6 +123,13 @@ security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its T
 systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
 TPM tests run on a software TPM, not yet on the ThinkPad.
 
+The security programme around them (4 December 2026): the vulnerability disclosure policy with its safe harbour and a
+bug-bounty readiness list ([disclosure-policy.md](disclosure-policy.md)); Purser's controls mapped to SOC 2, ISO/IEC
+27001:2022 Annex A, DORA, NIS2, the EU AI Act and the PSD2 RTS on strong customer authentication, mapped, not
+certified ([compliance-map.md](compliance-map.md)); the domain security kit and its checker, for the day Purser has a
+domain ([domain.md](domain.md)); the Shamir-split recovery keys and their yearly drill ([recovery-keys.md](recovery-keys.md));
+and the scripted game days with their runbooks and records ([gamedays.md](gamedays.md)).
+
 ## How to verify
 
 Everything below runs offline on a clone, with no key of ours, unless it says otherwise.

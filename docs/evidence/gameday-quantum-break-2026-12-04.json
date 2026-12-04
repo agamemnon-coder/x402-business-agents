@@ -1,0 +1,88 @@
+{
+  "schema": "purser.gameday/v1",
+  "scenario": "quantum-break",
+  "title": "Quantum break of a family: forged legs refused, kill-switch cutover of a fallen suite",
+  "date": "2026-12-04",
+  "started_at": "2026-12-04T09:20:49.697Z",
+  "world": "offline test world: in-memory ledger, software passkeys and throwaway keys; no network, no partner, no money",
+  "runbook": "docs/security/runbooks/quantum-break.md",
+  "fault": "Shor's algorithm breaks elliptic curves: the attacker can make any Ed25519 signature",
+  "observations": [
+    {
+      "id": "ec-forgery-full",
+      "kind": "refusal",
+      "expected": "a seal with only its Ed25519 leg forged is refused (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1)",
+      "observed": "bad_signature: the ml-dsa-65 leg does not verify",
+      "ok": true,
+      "at_ms": 162.3
+    },
+    {
+      "id": "ec-forgery-no-lattice",
+      "kind": "refusal",
+      "expected": "a seal with only its Ed25519 leg forged is refused (purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1)",
+      "observed": "bad_signature: the slh-dsa-sha2-192s leg does not verify",
+      "ok": true,
+      "at_ms": 162.3
+    },
+    {
+      "id": "checkpoint-downgrade-refused",
+      "kind": "refusal",
+      "expected": "an Ed25519-only checkpoint after the chain went hybrid is refused (downgrade)",
+      "observed": "downgrade: checkpoint 2 is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) at checkpoint 1: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this)",
+      "ok": true,
+      "at_ms": 175.2
+    },
+    {
+      "id": "no-suite-falls-to-shor",
+      "kind": "containment",
+      "expected": "no allowed suite rests on elliptic curves alone: nothing to cut over",
+      "observed": "disabled: none",
+      "ok": true,
+      "at_ms": 175.2
+    },
+    {
+      "id": "fallen-suite-detected",
+      "kind": "alert",
+      "expected": "the drill sees that a forgery of the suite resting only on broken families would verify",
+      "observed": "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1: verified",
+      "ok": true,
+      "at_ms": 37526.5
+    },
+    {
+      "id": "standing-suite-refuses",
+      "kind": "refusal",
+      "expected": "the full suite still refuses the forgery through its ML-DSA-65 leg",
+      "observed": "bad_signature: the ml-dsa-65 leg does not verify",
+      "ok": true,
+      "at_ms": 37526.5
+    },
+    {
+      "id": "cutover-disables",
+      "kind": "containment",
+      "expected": "the kill switch takes the fallen suite out; its forgery is then refused as suite_disabled",
+      "observed": "disabled purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1 in 0.021 ms: suite_disabled: the seal suite purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1 is disabled (src/config/cryptoAgility.ts lists purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1): refused, fail closed",
+      "ok": true,
+      "at_ms": 37526.6
+    },
+    {
+      "id": "survivor-verifies",
+      "kind": "containment",
+      "expected": "a genuine seal under the surviving suite still verifies after the cutover",
+      "observed": "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1: verifies",
+      "ok": true,
+      "at_ms": 37526.6
+    }
+  ],
+  "time_to_detect_ms": 162.3,
+  "time_to_contain_ms": 37526.6,
+  "target_contain_ms": 60000,
+  "not_on_this_base": [
+    "crypto-drill of branch pq-hardening-2 (not on this base); the anchor-seal break drill stands in through the same interface"
+  ],
+  "score": {
+    "points": 90,
+    "max": 90,
+    "percent": 100
+  },
+  "verdict": "contained"
+}

@@ -1,0 +1,78 @@
+{
+  "schema": "purser.gameday/v1",
+  "scenario": "stolen-checkpoint-key",
+  "title": "Stolen checkpoint key: emergency stop, then rotation",
+  "date": "2026-12-04",
+  "started_at": "2026-12-04T09:22:50.265Z",
+  "world": "offline test world: in-memory ledger, software passkeys and throwaway keys; no network, no partner, no money",
+  "runbook": "docs/security/runbooks/stolen-checkpoint-key.md",
+  "fault": "the attacker holds the runner's Ed25519 checkpoint key (k1) and signs checkpoint 2 over a rewritten history",
+  "observations": [
+    {
+      "id": "forged-checkpoint-vs-ledger",
+      "kind": "alert",
+      "expected": "a checkpoint over a history the ledger does not have is reported as rewritten",
+      "observed": "rewritten: row 18 has hash fb8f25c9f938…; checkpoint 2 signed ffffffffffff…: the history up to it was rewritten",
+      "ok": true,
+      "at_ms": 1.8
+    },
+    {
+      "id": "emergency-stop-on",
+      "kind": "containment",
+      "expected": "the CFO's passkey-signed emergency stop is on",
+      "observed": "stop P-0003: approved; frozen true",
+      "ok": true,
+      "at_ms": 314
+    },
+    {
+      "id": "agent-spend-refused",
+      "kind": "refusal",
+      "expected": "an agent's spend is refused while the stop is on",
+      "observed": "frozen_by_cfo: the CFO stopped every agent payment (emergency stop); the Sourcing agent signs nothing",
+      "ok": true,
+      "at_ms": 343.3
+    },
+    {
+      "id": "rail-create-refused",
+      "kind": "refusal",
+      "expected": "a payout create is held at the rail while the stop is on",
+      "observed": "the CFO pulled the emergency stop; nothing is paid until it is lifted",
+      "ok": true,
+      "at_ms": 348.6
+    },
+    {
+      "id": "rotated-chain-verifies",
+      "kind": "containment",
+      "expected": "the chain with the rotation and k2's first checkpoint verifies",
+      "observed": "active key a6a162cf8c21bce7",
+      "ok": true,
+      "at_ms": 350.1
+    },
+    {
+      "id": "stolen-key-refused-after-rotation",
+      "kind": "refusal",
+      "expected": "a checkpoint the stolen key signs after the rotation is refused (rotated_out_key)",
+      "observed": "rotated_out_key: checkpoint 4 is signed by key 6734f6712062312a, rotated out earlier; key a6a162cf8c21bce7 signs now",
+      "ok": true,
+      "at_ms": 363.7
+    },
+    {
+      "id": "forged-fork-refused",
+      "kind": "refusal",
+      "expected": "the attacker's earlier checkpoint 2, presented after the rotation, is refused as a replay",
+      "observed": "replay: checkpoint 2 comes after checkpoint 3: an old checkpoint presented again as the latest",
+      "ok": true,
+      "at_ms": 364.5
+    }
+  ],
+  "time_to_detect_ms": 1.8,
+  "time_to_contain_ms": 350.1,
+  "target_contain_ms": 5000,
+  "not_on_this_base": [],
+  "score": {
+    "points": 80,
+    "max": 80,
+    "percent": 100
+  },
+  "verdict": "contained"
+}

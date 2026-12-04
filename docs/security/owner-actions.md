@@ -205,3 +205,22 @@ secret in it) to `ADMIN_KEYS` beside the first one and set the secret again
 
 Optionally set the Worker var `APPROVAL_KEY_COOLING_HOURS` (default 72; the deployed Worker never takes less than 24)
 for how long a new or recovered approval key waits before it approves.
+
+## The security programme (4 December)
+
+What only the owner can do for the programme of 4 December ([disclosure-policy.md](disclosure-policy.md),
+[recovery-keys.md](recovery-keys.md), [domain.md](domain.md), [gamedays.md](gamedays.md)):
+
+1. **Recovery keys.** Split each root [recovery-keys.md](recovery-keys.md) lists (`npm run key-split`), write down each
+   fingerprint (`npm run recovery-drill -- fingerprint`), place the shares by category (owner's safe, bank vault,
+   trusted second person; names and places only in the offline custody register), run the first drill
+   (`npm run recovery-drill -- drill ... --out docs/evidence`) and commit its record. Then once a year.
+2. **Game days with people.** Run one scenario a quarter with the people who would respond, following its runbook by
+   hand, and add their times to the record (`npm run gameday -- <scenario>`).
+3. **The domain, when bought.** The steps in [domain.md](domain.md#owner-steps-on-the-day-the-domain-is-bought): DNSSEC,
+   CAA, mail records, HSTS preload, a signed security.txt (an OpenPGP key for `security@<domain>`), the CT watch.
+4. **Disclosure.** Read the safe harbour in [disclosure-policy.md](disclosure-policy.md) and, before real money, have a
+   lawyer review it; keep the private vulnerability reporting switch on.
+5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write` and, once a domain
+   exists, a daily CT watch: each adds a CI job, so the pinned-action and Harden-Runner counts in
+   [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
