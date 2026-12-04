@@ -37,7 +37,7 @@ if [ -x "$src/node-linux/install.sh" ]; then
     "$src/node-linux/install.sh" --destdir "$DESTDIR" --builddir "$work/node-linux" \
         --cargo-config "$inputs/pq-key-host-cargo.toml" \
         --profiles "${PROFILES:-}"
-    for f in /usr/libexec/purser/pq-key-host /usr/libexec/purser/check.sh \
+    for f in /usr/libexec/purser/pq-key-host /usr/libexec/purser/notary-n2 /usr/libexec/purser/check.sh \
         /usr/lib/systemd/system/purser-notary-n2.service /usr/lib/systemd/system/purser-witness.service; do
         [ -e "$DESTDIR$f" ] || { echo "purser-appliance: REFUSED: node-linux/install.sh did not install $f (appliance/CONTRACT.md §1)" >&2; exit 1; }
     done
@@ -56,6 +56,7 @@ EOF
     done
     ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/pq-key-host"
     ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/check.sh"
+    ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/notary-n2"
 fi
 
 # --- The PQ authenticator extension, force-installed for the approver (contract §4) ---------------------------------

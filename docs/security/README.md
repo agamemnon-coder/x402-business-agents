@@ -106,7 +106,13 @@ lost bank answer, a debit Purser missed), each case with its proof and what is s
 second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
 signed goes back ([approver-continuity.md](approver-continuity.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
-([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
+([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). Written down
+and tested as code, not yet built or booted (4 December 2026): the Purser Security appliance, an immutable signed OS
+for the owner's dedicated laptop (verity-protected `/usr`, signed UKIs and PCR policy, TPM2+PIN disk, SLH-DSA-signed
+A/B updates), with its threat model and the honest cost of dual-boot ([appliance.md](appliance.md),
+[appliance/](../../appliance/README.md)); and the CVP research sandbox in which Claude does security work on Purser's
+own code only, in a microVM without a network device, through a key-injecting, scope-monitoring proxy
+([research-sandbox.md](research-sandbox.md)).
 
 ## How to verify
 

@@ -1,0 +1,166 @@
+# Installing the Purser Security appliance on the ThinkPad X1 Carbon Gen 12
+
+The owner's steps, in order. Two modes:
+
+- **Dedicated** (recommended end state): Windows is wiped; the whole disk is the appliance.
+- **Dual-boot** (a transition): Windows stays for daily use; the appliance gets its own ESP and partitions in space
+  freed from Windows. What it costs in security and availability: [docs/security/appliance.md, "Dual-boot"](../docs/security/appliance.md#dual-boot-what-it-costs).
+
+You need: the ThinkPad; a **build machine** running Fedora 45 with internet and 100 GB free; an **offline machine**
+for the keys (KEYS.md, part 1); a Fedora 45 Workstation **live USB**; an external drive for the Windows backup; USB
+sticks (`PURSER-INSTALL`, `KEYS-BUILD`, the custodians' share media). Firmware menu names below are those of the X1
+Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly differently.
+
+## Part A. Before anything is changed
+
+1. **Back up Windows**, both modes: a full system image to the external drive (Windows Backup, or Clonezilla from a USB
+   stick), your files, and the **BitLocker recovery key** (`manage-bde -protectors -get C:`, or your Microsoft account):
+   write it down and keep it off the laptop. Check the image restores (Clonezilla can verify it).
+2. **Update the firmware first**, from Windows (Lenovo Vantage / Commercial Vantage) or from the live USB with
+   `fwupdmgr`: enrolling keys and binding the disk to the TPM should happen on the firmware you will run.
+3. Choose the mode. If in doubt, dual-boot now and dedicated later (part G).
+
+## Part B. The build machine
+
+1. Packages:
+   ```sh
+   sudo dnf install -y git jq curl gnupg2 zstd openssl efitools systemd-ukify systemd-boot-unsigned systemd-repart \
+     python3 cargo rust nodejs24 nodejs24-npm trivy erofs-utils dnf-utils pkcs11-provider \
+     gcc make flex bison bc elfutils-libelf-devel openssl-devel     # the last line: research-sandbox profile only
+   ```
+2. mkosi at the pinned commit (v27.1; it is not on PyPI):
+   ```sh
+   python3 -m venv ~/mkosi && ~/mkosi/bin/pip install "git+https://github.com/systemd/mkosi@ecf7f5702bb2052b7a69cab3fe7d37bc3b9ad77b"
+   ~/mkosi/bin/mkosi --version          # mkosi 27.1
+   sudo ln -sf ~/mkosi/bin/mkosi /usr/local/bin/mkosi
+   ```
+3. The repository at the commit you mean to build, with its dependencies: `git clone … && git checkout <commit> && npm ci`.
+4. The keys: KEYS.md parts 1 to 5 (offline). Commit `appliance/pins/appliance-release-key.pub`.
+5. Optional, a trial run without the real keys, in a VM: `sudo appliance/scripts/build.sh --dev-keys --allow-placeholders`
+   then `sudo mkosi vm` from `appliance/` (QEMU, OVMF and swtpm). A DEV image never passes `purser-boot-check` and can
+   never accept a real release.
+6. The first real build, with the build keys mounted (or the token inserted, KEYS.md part 4):
+   ```sh
+   sudo appliance/scripts/build.sh --keys /run/media/$USER/KEYS-BUILD --write-lock \
+        [--profile research-sandbox] [--profile ai-reader] [--profile remote-admin]
+   git diff appliance/pins/packages.lock     # review: every package and version in the image; then commit it
+   ```
+   Later builds drop `--write-lock`: any package that resolves differently stops the build.
+7. Optional: `sudo appliance/scripts/repro-check.sh --keys … [--profile …]` (two builds, compared; SUPPLY-CHAIN.md).
+8. Sign the release offline: KEYS.md part 6.
+9. Copy to `PURSER-INSTALL`: `appliance/mkosi.output/` (with `SHA256SUMS.slh-dsa.sig`), the `sb-auth/` directory
+   (KEYS.md part 3) and the repository with `node_modules`.
+
+## Part C. Install
+
+1. **Firmware settings** (F1):
+   - Security → Password: set a **Supervisor Password** (long; in your password manager and on paper in the safe; a lost
+     one is a system-board replacement). "Lock UEFI BIOS Settings": On. "Password at Boot Device List": On. A
+     Power-On Password is optional (one more gate against theft).
+   - Security → Security Chip: On (TPM 2.0). Do not clear it.
+   - Security → Virtualization: "Intel Virtualization Technology" On, "Intel VT-d Feature" On, **"Kernel DMA
+     Protection" On**.
+   - Security → I/O Port Access: Bluetooth Off; anything you do not use Off.
+   - Config → Thunderbolt: "Thunderbolt BIOS Assist Mode" Off; "Security Level" User Authorization if offered (with
+     Kernel DMA Protection some versions fix it); "Support in Pre Boot Environment" Off.
+   - Config → Network: Wake on LAN Off; UEFI IPv4/IPv6 Network Stack Off (no network boot).
+   - Security → **"Bottom Cover Tamper Detection" On** (needs the Supervisor password: after the cover is opened, the
+     machine will not start without it).
+   - Security → "Absolute Persistence Module": Permanently Disable (cannot be undone). Intel AMT (vPro models): Disabled.
+   - Security → "Secure Rollback Prevention" On. "Device Guard" Off.
+   - Startup → "UEFI/Legacy Boot": UEFI Only, CSM Off. Leave Secure Boot On with Lenovo's keys for now.
+2. **Dual-boot only, in Windows:** Disk Management → shrink C: by at least 32 GB (80 GB or more if you use the research
+   sandbox); turn off Fast Startup (Control Panel → Power Options); suspend BitLocker for three reboots:
+   `manage-bde -protectors -disable C: -RebootCount 3`.
+3. Boot the Fedora live USB (F12). Connect to the network (the live session only), then:
+   `sudo dnf install -y nodejs24 efitools gdisk systemd-repart zstd jq`, and mount `PURSER-INSTALL`.
+4. Install (`/dev/nvme0n1` is the X1's disk; check with `lsblk`):
+   ```sh
+   cd <stick>/repo
+   # dedicated: everything on the disk is erased; you type the disk model to confirm
+   sudo appliance/scripts/install.sh --mode dedicated --disk /dev/nvme0n1 --release <stick>/mkosi.output --sb-auth <stick>/sb-auth
+   # dual-boot: no existing partition is touched; the GPT is backed up to the stick first
+   sudo appliance/scripts/install.sh --mode dual-boot --disk /dev/nvme0n1 --release <stick>/mkosi.output --sb-auth <stick>/sb-auth \
+        --gpt-backup <stick>/gpt-backup-$(date +%F).bin
+   ```
+   It verifies the release first (SLH-DSA signature, every SHA-256, a release build), shows the partition plan, and
+   writes only after you type yes. The encrypted state partition is not made here: the installed system makes it at its
+   first boot, sealed to its own boot chain.
+5. **Enrol your Secure Boot keys.** Reboot, F1 → Security → Secure Boot:
+   - dedicated: "Clear All Secure Boot Keys" (or "Reset to Setup Mode" if you keep Microsoft's UEFI CA, KEYS.md part 3);
+   - dual-boot: "Reset to Setup Mode" (keeps dbx and Microsoft's Windows entries, which are also in your new lists).
+   Save, F12 → "Purser appliance". systemd-boot offers "Enroll Secure Boot keys: purser": choose it; the firmware
+   takes PK, KEK and db and restarts. F1 again: Secure Boot status is On, User Mode. Dual-boot: "Allow Microsoft 3rd
+   Party UEFI CA" Off (unless an option ROM needs it). Startup: Purser appliance first (dedicated: the only entry);
+   **"Boot Order Lock" On**.
+6. **Dual-boot, back in Windows** (F12 → Windows Boot Manager): BitLocker may ask for the recovery key once (the
+   Secure Boot lists changed PCR 7). Then re-arm it with TPM and PIN:
+   `manage-bde -protectors -enable C:` and `manage-bde -protectors -add C: -TPMAndPIN` (the group policy "Require
+   additional authentication at startup" must allow a PIN).
+
+## Part D. First boot of the appliance
+
+1. The initrd makes slot B and the encrypted state partition (a minute or two), then `purser-firstboot` starts on the
+   screen.
+2. It shows the Secure Boot state and the TPM (manufacturer `INTC` = Intel PTT, a firmware TPM; anything else = a
+   discrete chip), then asks for the **disk PIN** (asked at every boot from now on), offers a **FIDO2 key** (YubiKey),
+   and shows the **recovery key once**: write it down, then split it on the offline machine (KEYS.md part 5).
+3. It asks the passwords of `approver` (the browser) and `operator` (administration, tty2, `run0`).
+4. It makes the on-device keys (the key host's TPM-sealed ML-DSA-65 seed, notary N2's key, the WireGuard/Rosenpass
+   keys) and prints the **public** halves. Copy `/etc/purser/rosenpass/public` to N1 (a stick:
+   `run0 usbguard allow-device <id>` first; `usbguard list-devices` shows the id).
+5. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
+6. The tunnel to N1: write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
+   ```
+   N1_ENDPOINT=<N1's public IPv4>
+   WG_PORT=51820
+   RP_PORT=9999
+   TUNNEL_ADDRESS=10.73.0.2/24
+   ALLOWED_IPS=0.0.0.0/0
+   N1_PUBLIC_DIR=/etc/purser/rosenpass/n1-public
+   ```
+   copy N1's Rosenpass public directory to `/etc/purser/rosenpass/n1-public`, then
+   `run0 systemctl restart purser-network purser-tunnel`.
+7. USBGuard: allow your YubiKey permanently: `run0 sh -c 'usbguard generate-policy | grep -i yubico > /etc/usbguard/rules.d/50-yubikey.conf'`
+   (check the line names your key's serial), `run0 systemctl restart usbguard`.
+8. The Security agent's journal forwarding: CONTRACT.md §6.
+9. Research sandbox (profile `research-sandbox`): docs/security/research-sandbox.md, "Setting up" (the API key into a
+   TPM-bound credential, the allowed countries, the validation runs) before any research run.
+10. Reboot once and enter the PIN: the disk opens; without the PIN, or after tampering with the boot chain, it does not.
+
+## Part E. Checks
+
+```sh
+run0 /usr/libexec/purser/purser-boot-check        # platform invariants: every line "ok"
+run0 /usr/libexec/purser/check.sh                 # Purser's own checks (node-linux)
+bootctl status | grep -E "Secure Boot|Setup Mode" # enabled (user); no setup mode
+run0 systemd-cryptenroll "$(run0 cryptsetup status root | awk '/device:/{print $2}')"   # tpm2 (with PIN), recovery, fido2; no PIN-less tpm2
+cat /sys/kernel/security/lockdown                 # [confidentiality]
+run0 nft list ruleset | grep policy               # every chain: policy drop
+```
+
+In Chromium (as approver): `chrome://policy` lists the extension as force-installed and every other extension blocked.
+Optional, dedicated mode, with the recovery key at hand: turn Secure Boot off in the firmware and boot. The PIN no
+longer opens the disk (PCR 7 changed); turn Secure Boot back on.
+
+## Part F. Updates
+
+1. Build the next version (`appliance/mkosi.version` bumped, `build.sh`), sign it offline (KEYS.md part 6), copy
+   `mkosi.output/` to a stick.
+2. On the appliance, as operator: `run0 usbguard allow-device <id>`, then
+   `run0 /usr/libexec/purser/purser-update <stick>/mkosi.output`, then `systemctl reboot`.
+3. It refuses an unsigned, altered, older or DEV release before writing anything; a new version that fails its boot
+   checks three times is abandoned by systemd-boot, which boots the previous one.
+
+**Firmware and dbx.** Download Lenovo's `.cab` for the X1 Carbon Gen 12 from LVFS on the build machine, then
+`run0 fwupdmgr install <file>.cab` (fwupd checks the cabinet's signature). In dedicated mode the disk is bound to PCR 7,
+so a firmware or dbx change asks once for the recovery key; afterwards re-bind with the first-boot command
+(`systemd-cryptenroll … --wipe-slot=tpm2 --tpm2-with-pin=yes --tpm2-public-key=/usr/lib/purser/tpm2-pcr-public-key.pem
+--tpm2-public-key-pcrs=11 --tpm2-pcrs=7`).
+
+## Part G. From dual-boot to dedicated
+
+Back up anything on Windows you still need, then repeat part C with `--mode dedicated` (it erases the disk, Windows
+included) and, in step C5, "Clear All Secure Boot Keys" with lists made by `make-sb-auth.sh --mode dedicated`. The
+appliance's state partition is erased too: run part D again (new disk PIN, new on-device keys to register with N1 and
+the notary quorum).
