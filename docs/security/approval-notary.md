@@ -63,7 +63,10 @@ where `policy_sha256` is the hash of the notary policy the notary holds. Before 
 The record of the co-signature is fsynced to its store before the answer leaves.
 
 Purser asks the notaries from `execute()` before the executor runs (`askNotaries`,
-[src/notary/client.ts](../../src/notary/client.ts)), parses each answer with zod, verifies both halves with that notary's
+[src/notary/client.ts](../../src/notary/client.ts)), but only once the executor's whole `hashFirst` passes, all but the
+co-signatures it is about to ask for: the hash, the stored signatures, the canary tripwire, the cancel window and the
+payee check. No terms or assertions leave Purser for a payment `hashFirst` would stop, and `execute()` throws that
+refusal as the executor would. It parses each answer with zod, verifies both halves with that notary's
 pinned keys over exactly these terms, request id and policy, and stores it. The execution guard decides from what is
 stored, synchronously, inside its write lock, before any transfer: `notaryRefusal`
 ([src/notary/guard.ts](../../src/notary/guard.ts)) beside `approvalSignatureRefusal` in `beginExecution`
@@ -83,8 +86,10 @@ Purser keeps every version it adopted, as a chain, and the execution guard verif
 ([src/notary/policyChain.ts](../../src/notary/policyChain.ts)), from a pin the database does not hold:
 
 - **The genesis pin.** The SHA-256 of version 1, set outside the ledger before it is adopted: `PURSER_NOTARY_GENESIS` in
-  the runner's environment (in Purser Cloud a Worker secret handed to the company's engine; that wiring is not built
-  yet). Version 1 must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
+  the runner's environment (one company). In Purser Cloud, the company's own entry of the Worker secret
+  `PURSER_NOTARY_GENESIS_BY_TENANT` (`{"<tenant id>": ["<sha256>"]}`), which the engine hands to that company's ledger
+  alone (`notaryGenesisFor`, `EngineHost`); an engine ledger never reads `PURSER_NOTARY_GENESIS` from the process's
+  environment, which every company in the isolate shares, and a company without an entry has no pin. Version 1 must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
   notary it pins.
 - **Each later version** must carry the CFO's passkey approval verifying against the CFO keys pinned in the version
   **before** it (with that version's rule: how many people, and both legs when a post-quantum key is pinned), the
@@ -99,7 +104,9 @@ Purser keeps every version it adopted, as a chain, and the execution guard verif
 - **Strict documents.** A version is refused when it names a notary twice, pins the same key material twice, carries a
   key id that is not the one its keys give (so a co-signature cannot be relabelled as another notary's), has tiers that
   do not rise strictly, names in a tier a notary it does not pin or the same one twice, or asks a tier for more notaries
-  than it names.
+  than it names; or when it pins a CFO passkey credential id or public key twice, under one person or two (an
+  assertion's id is not signed, so one signature relabelled would otherwise count as two people). The notaries refuse
+  such an enrolment too.
 
 So neither a writer of Purser's database (it holds no notary key, no CFO key the previous version pins, and not the pin:
 writing a policy of its own, self-issued receipts, a correctly hash-chained `notary.policy_adopted` audit row and its own
@@ -150,11 +157,14 @@ writer without the checkpoint key, which the pin already stops, so it is not don
 
 **Kinds the notaries do not co-sign.** A payment out of a kind that is neither co-signed (`invoice_payment`,
 `supplier_payment`) nor exempt (a policy change, which is how a pause and the emergency stop are made; a payee change or
-addition; an agent onboarding; a mandate replacement; a firewall call; the enrolment itself; a conversion between the
-company's own balances) is, once a policy is in force: run as before at or below the first tier in the policy's currency;
-refused above it, in another currency, or with no amount the guard can read. That covers a task card, an owners' execute
-on Alta, a quarantine release, an Airi or ICC purchase, a bank file payment, a dev test, a token financing, a payment
-batch and a refund batch (`test/notary-guard-edges.test.ts`). A line of a signed batch runs as its own payment and needs
+addition; an agent onboarding; a mandate replacement; an MCP firewall call that changes a payee; the enrolment itself; a
+conversion between the company's own balances) is, once a policy is in force: run as before at or below the first tier in
+the policy's currency; refused above it, in another currency, or with no amount the guard can read. That covers a task
+card, an owners' execute on Alta, a quarantine release, an Airi or ICC purchase, a bank file payment, a dev test, a token
+financing, a payment batch, a refund batch, and an MCP firewall call whose signed action is `money_out` (or cannot be
+read): it forwards a transfer, so it is tiered by its amount like any payment (`movesNoMoneyOut` in
+`src/notary/guard.ts`; `test/notary-guard-edges.test.ts`, with a EUR 500,000.00 firewall transfer refused on the CFO's
+passkey alone). A line of a signed batch runs as its own payment and needs
 its own co-signatures, which no notary gives without the CFO's signature over that line: batch lines above the first tier
 are refused.
 
@@ -320,4 +330,4 @@ plaintext requests. The design, the refusals and what is not deployed yet are in
 | --- | --- |
 | The notary service (OS-neutral: the same code on Windows, Linux and Docker) | [notary/src](../../notary/src): `notarize.ts` (the decision), `enrolment.ts` (the policy and quorum), `webauthn.ts` (passkey legs against its own pins), `cosign.ts`, `keys.ts`, `store.ts`, `http.ts`, `main.ts`, `cli.ts` |
 | Purser's side | [src/notary](../../src/notary): `guard.ts` (`notaryRefusal`, `adoptNotaryPolicy`), `policyChain.ts` (the chain of versions from the genesis pin, strict documents), `client.ts` (`askNotaries`), `cosignature.ts` (Purser's own verifier), `enrolment.ts`; the hooks in `beginExecution`, `hashFirst`, `replaceFailed` and `execute()`; `npm run notary` |
-| Tests, offline (the notaries run in-process, through a fake transport) | [test/notary-execution.test.ts](../../test/notary-execution.test.ts): pays when valid; refused when unreachable, over other terms (one cent), from an unpinned key, replayed for a second payout, with a swapped CFO key, with either half invalid; tier C with N1 only and with two co-signatures from one notary refused, N3 accepted as substitute; a policy change signed on Cloudflare's side only refused (by the notaries, by adoption); a single notary's change refused; a database writer's own policy, self-issued receipts, hash-chained audit row and co-signatures refused at every step of the chain, nothing reaching the rail; below the solo limit unchanged. [test/notary-guard-edges.test.ts](../../test/notary-guard-edges.test.ts): no notary asked for tampered, unsigned or non-runnable proposals; each malformed policy document refused; the kinds the notaries do not co-sign; a pause or the stop still runs; a resumed payout adopted, not refused or resent. [test/notary-service.test.ts](../../test/notary-service.test.ts): the canonical hash and both verifiers against each other, the key files, the replay store across a restart, the post-quantum leg, the window, the quorum, the HTTP face |
+| Tests, offline (the notaries run in-process, through a fake transport) | [test/notary-execution.test.ts](../../test/notary-execution.test.ts): pays when valid; refused when unreachable, over other terms (one cent), from an unpinned key, replayed for a second payout, with a swapped CFO key, with either half invalid; tier C with N1 only and with two co-signatures from one notary refused, N3 accepted as substitute; a policy change signed on Cloudflare's side only refused (by the notaries, by adoption); a single notary's change refused; a database writer's own policy, self-issued receipts, hash-chained audit row and co-signatures refused at every step of the chain, nothing reaching the rail; below the solo limit unchanged. [test/notary-guard-edges.test.ts](../../test/notary-guard-edges.test.ts): no notary asked for tampered, unsigned or non-runnable proposals, a canary-tripped account or a payment inside the cancel window; each malformed policy document refused; the kinds the notaries do not co-sign; a pause or the stop still runs; a resumed payout adopted, not refused or resent. [test/notary-service.test.ts](../../test/notary-service.test.ts): the canonical hash and both verifiers against each other, the key files, the replay store across a restart, the post-quantum leg, the window, the quorum, the HTTP face |

@@ -666,12 +666,24 @@ created; when the passkey reports it, the console binds a worker leg at once (on
 that gives no PRF output stays classical, labelled, and the next time it is used in a ceremony that does give a PRF
 output, the console offers the upgrade.
 
-**"Require hybrid approvals", per company.** On for a new company (its first approval key enrolled from this version on),
-off for an existing company until its CFO binds a first leg. In force (the leg model's `pqRequired`) from the company's
-first leg, read from the policy row and from the audit log, and never lifted: deleting the row lifts nothing. In force,
-an approval by a passkey without a leg is refused at the engine and does not run at the execution guard. A new company
+**"Require hybrid approvals", per company.** A policy key of the CFO's, `approval.pq_required` (4 Dec review, M1):
+on for a new company (its first approval key enrolled from this version on), and otherwise switched on or off only by a
+CFO-signed policy change; switching it off loosens the policy (Face ID, and the leg's signature while it is in force).
+Binding a leg does not switch it on by itself. In force (`pqRequired`) from the company's first leg; read from the audit
+log (hash-chained, checkpointed): an "off" counts only when the passkey signature of the policy change behind it
+verifies, so deleting the settings or policy rows, or writing a `policy.changed` row, lifts nothing. In force, an
+approval by a passkey without a leg is refused at the engine and does not run at the execution guard. A new company
 whose devices give no PRF output keeps approving with its classical keys until a leg exists, rather than being locked
 out. The console shows the state; it does not switch it (`src/passkey/pqLegGuard.ts` hybridPolicyOf).
+
+**When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
+so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
+leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,
+two different people confirm with their own active, sealed passkeys, it cools off for 72 hours on the secure clock's
+waiting time (any person can cancel it meanwhile), and for seven days after that the passkey's next leg binds without a
+vouch, once, revoking the lost one. It never lifts the requirement, and every step is audited. In Purser Cloud the
+route must check that the two are owners; no route calls it yet. The binding windows of legs are judged on the secure
+clock too, as every other window.
 
 **It is never weaker than the passkey alone.** The passkey's signature over SHA-256("purser/approve/v1" ‖ terms_sha256)
 is still required and checked exactly as before, at intake and again by the execution guard (money-path invariants 1
@@ -803,7 +815,8 @@ pay with both from one Face ID; refuse ES256 alone, ML-DSA alone, a leg over 0.6
 leg and another key's signature, and one cent more at pay; a wrong PRF output (or a seed moved to another company,
 passkey or leg) does not unwrap and nothing is sent; the guard refuses a tampered or deleted stored leg; removal only
 with the leg's own signature; "require hybrid approvals" on by default for a new company and refusing a classical key
-once in force, off for an existing one until its first leg, never lifted by deleting rows; the fallback label; the
+once in force, off for an existing one until its CFO's signed policy change (binding a leg does not switch it on), never
+lifted by deleting rows; a leg bound again after its removal only with a vouch or a recovery; the fallback label; the
 console's default path and upgrade prompt; the worker served from this origin under its own CSP, and the committed
 bundle is what the build makes. The leg model's own refusals are in `test/pq-leg.test.ts`.
 
@@ -1312,7 +1325,11 @@ operating system's CSPRNG through WebCrypto's `crypto.getRandomValues`, the same
 the browser. `src/crypto/random.ts` is the one source the code draws them from (`cloud/src/crypto.ts`'s `randomToken`
 goes through it too). Before it issues its first bytes it tests the generator once: two 32-byte draws that are all
 zero, one byte repeated, or equal to each other mean a broken or stubbed source, and it refuses to issue anything
-(once, on first use, not at import: a Worker may not draw random values in its global scope).
+(once, on first use, not at import: a Worker may not draw random values in its global scope). After that, every draw
+is tested as it is made, in the spirit of NIST SP 800-90B's continuous health tests (not a conformance claim: those test
+an entropy source's raw samples, this checks the OS DRBG's output): a block equal to the previous block of the same size
+(from 4 bytes), or a block of 16 bytes or more that is all zero or one byte repeated, is refused and never issued. One
+comparison of at most 64 bytes per draw.
 
 - **No quantum RNG.** A seeded OS CSPRNG is already unpredictable to any attacker, classical or quantum; a quantum
   source would change nothing an attacker can do. What breaks randomness in practice is how it is used: `Math.random`,
@@ -1327,7 +1344,8 @@ zero, one byte repeated, or equal to each other mean a broken or stubbed source,
   allow list (four files: retry jitter, sampled housekeeping, made-up lab nonces; each with its reason and its count),
   when one of the call sites above stops drawing from the secure source or calls another one, and when two challenges
   are not different and 32 bytes each, or a value sealed twice gets the same IV. It also checks that the self-test
-  refuses a zero, repeating or replaying source.
+  refuses a zero, repeating or replaying source, and that a source that sticks after its first draw is refused on the
+  second.
 
 ## Crypto Steward
 

@@ -30,6 +30,9 @@ import { uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import type { MdsBlob } from "./mds.js";
 import { attestationCheck, legAttestationRequired, recordAttestation } from "./pqSecurityKeyLeg.js";
 import { verifyEnrolmentResponse } from "./webauthn.js";
+import { logLegEnrolment } from "../keylog/hooks.js";
+import { secureTimes } from "../time/secureClock.js";
+import { revokeLegRow } from "./pqLegRevoke.js";
 
 const ALG: Record<number, string> = { [-48]: "ml-dsa-44", [-49]: "ml-dsa-65", [-50]: "ml-dsa-87" };
 
@@ -53,9 +56,8 @@ export function pqLegRotationAdapter(db: DB): ClassAdapter {
   return {
     cfoCredential: (e) => legById(db, e.old.key_id)?.partner_credential_id ?? null,
     activate: (e: RotationEvent) => activateLeg(db, e),
-    revoked: (keyId) => {
-      db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ? WHERE credential_id = ? AND status = 'ACTIVE'").run(new Date().toISOString(), keyId);
-    },
+    // The old leg at the end of its overlap: with its key-log entry (./pqLegRevoke.ts).
+    revoked: (keyId) => { revokeLegRow(db, keyId, "own", new Date(), { by: "rotated out" }); },
   };
 }
 
@@ -73,6 +75,7 @@ function activateLeg(db: DB, e: RotationEvent): void {
   db.transaction(() => {
     db.prepare(`INSERT INTO pq_legs (credential_id, partner_credential_id, public_key, spki_sha256, alg, aaguid, counter, rp_id, origin, label, binding_json, enrolled_at, status)
       VALUES (@credential_id, @partner_credential_id, @public_key, @spki_sha256, @alg, @aaguid, @counter, @rp_id, @origin, @label, @binding_json, @enrolled_at, 'ACTIVE')`).run(leg);
+    logLegEnrolment(db, { credential_id: leg.credential_id, public_key: leg.public_key, rp_id: leg.rp_id, origin: leg.origin, partner: leg.partner_credential_id }, new Date(at));
     audit(db, "human", "pq_leg.rotated", leg.credential_id, { partner: old.partner_credential_id, replaces: old.credential_id, alg: coseAlgName(leg.alg), rotation_id: e.rotation_id, old_until: e.overlap_until }, new Date(at));
   })();
 }
@@ -91,7 +94,7 @@ export async function prepareLegRotation(db: DB, c: RotationContext, a: { oldLeg
   const old = legById(db, a.oldLeg);
   if (!old || old.status !== "ACTIVE") return { status: "REFUSED", detail: "no such active post-quantum key" };
   const w = db.prepare("SELECT * FROM pq_leg_windows WHERE partner_credential_id = ? AND status = 'OPEN' ORDER BY opened_at DESC LIMIT 1").get(old.partner_credential_id) as (EnrolmentWindow & { partner_credential_id: string }) | undefined;
-  if (!w || Date.parse(w.expires_at) <= now.getTime()) return { status: "REFUSED", detail: "no window is open for the new post-quantum key; start again" };
+  if (!w || Date.parse(w.expires_at) <= secureTimes(db, now).expiry.getTime()) return { status: "REFUSED", detail: "no window is open for the new post-quantum key; start again" };
   const r = a.credential as RegistrationResponseJSON;
   if (!r || typeof r !== "object" || typeof r.id !== "string") return { status: "REFUSED", detail: "malformed credential" };
   // Where the company binds only attested security keys, the new leg is attested too (./pqSecurityKeyLeg.ts).

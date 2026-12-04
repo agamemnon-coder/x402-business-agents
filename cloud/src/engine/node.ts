@@ -32,10 +32,13 @@ import { railStop } from "../../../src/policy/emergencyStop.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
+import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
   blobs: Blobs;
+  /** The notary policies' genesis pins per company, as the Worker's PURSER_NOTARY_GENESIS_BY_TENANT (JSON); absent: none. */
+  notaryGenesisByTenant?: string;
   /** A real company's starting policy (src/policy/companyDefaults.ts); absent: Purser Cloud's secure defaults. Tests set their own, labelled. */
   companyDefaults?: CompanyDefaults;
   /** The approval passkey's relying party: the cloud's own host and origin. */
@@ -98,6 +101,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" },
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS }),
+    notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
   const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;

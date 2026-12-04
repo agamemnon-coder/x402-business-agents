@@ -67,6 +67,18 @@ export function spkiProblem(alg: PasskeyAlg, spki: string): string | null {
   return der.length === head.length + p.pub && der.subarray(0, head.length).equals(head) ? null : `an ${alg} key is its RFC 9881 SubjectPublicKeyInfo (${head.length + p.pub} bytes)`;
 }
 
+/** A pinned key as one value whatever its SPKI's encoding: an ES256 key by its point, an ML-DSA key by its bytes. */
+export function publicKeyIdentity(alg: PasskeyAlg, spki: string): string {
+  const der = Buffer.from(spki, "base64url");
+  if (alg === "ES256") {
+    try {
+      const j = createPublicKey({ key: der, format: "der", type: "spki" }).export({ format: "jwk" });
+      return `ES256:${String(j.x)}:${String(j.y)}`;
+    } catch { /* spkiProblem refuses it */ }
+  }
+  return `${alg}:${der.toString("hex")}`;
+}
+
 /** SHA-256 of the SPKI, grouped as Purser shows a passkey's fingerprint (first 16 hex, in fours). */
 export function fingerprint(spki: string): string {
   const h = sha256(Buffer.from(spki, "base64url")).toString("hex").slice(0, 16).toUpperCase();

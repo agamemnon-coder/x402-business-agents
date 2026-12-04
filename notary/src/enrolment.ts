@@ -21,7 +21,7 @@
 
 import { z } from "zod";
 import { canonical, cents, HEX64, ISO_UTC, MONEY, parseCanonical, sha256Hex, B64URL } from "./canonical.js";
-import { PASSKEY_ALGS, spkiProblem, verifyAssertion, type Assertion, type PinnedPasskey } from "./webauthn.js";
+import { PASSKEY_ALGS, publicKeyIdentity, spkiProblem, verifyAssertion, type Assertion, type PinnedPasskey } from "./webauthn.js";
 
 export const ENROLMENT_KIND = "notary_enrolment";
 export const TERMS_SCHEMAS = ["kit11.approval-terms/v1", "kit11.approval-terms/v2"] as const;
@@ -139,7 +139,9 @@ export function readEnrolment(text: string): { enrolment: Enrolment; sha256: str
     const why = spkiProblem(k.alg, k.spki);
     if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
   }
-  if (new Set(e.passkeys.map((k) => k.credential_id)).size !== e.passkeys.length) throw new Error("the enrolment names a passkey twice");
+  if (new Set(e.passkeys.map((k) => Buffer.from(k.credential_id, "base64url").toString("hex"))).size !== e.passkeys.length) throw new Error("the enrolment names a passkey twice");
+  // An assertion's id is not signed: one key pinned twice (under two ids or two people) would count one signature twice.
+  if (new Set(e.passkeys.map((k) => publicKeyIdentity(k.alg, k.spki))).size !== e.passkeys.length) throw new Error("the enrolment pins the same passkey public key twice");
   const sorted = [...new Set(e.policy.payees)].sort();
   if (canonical(sorted) !== canonical(e.policy.payees)) throw new Error("the payee allow-list must be sorted, without repeats");
   if (sha256Hex(canonical(e.policy.payees)) !== e.policy.payees_sha256) throw new Error("payees_sha256 is not the hash of the payee allow-list");

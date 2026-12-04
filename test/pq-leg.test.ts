@@ -10,14 +10,25 @@ import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
-import { activeLegs, checkPqLeg, finishPqLeg, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
+import { ensureSecureTimeTables } from "../src/time/secureClock.js";
+import { keyLogSignerFromSeed } from "../src/keylog/head.js";
+import { adoptActiveKeys, dropKeyLog, keyLogProofs, useKeyLog, verifiedKeyLog } from "../src/keylog/log.js";
+import { checkKeyLog, type KeyLogAnswer } from "../sdk/typescript/src/keylog.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { activeLegs, checkPqLeg, finishPqLeg, openLegWindow, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
 import { pqLegRefusal } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { SoftLeg } from "./support/pqLeg.js";
-import { proposePolicyChange } from "../src/executors/policyChange.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { pinFallbackAllowed, pqPolicyOn } from "../src/passkey/pqLegGuard.js";
+import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../src/passkey/pqLegRecovery.js";
+import { revokeLegsOfPasskey } from "../src/passkey/pqLegRevoke.js";
+import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../src/policy/pqPolicyRule.js";
+import { loosens } from "../src/policy/loosens.js";
+import { audit } from "../src/audit/log.js";
 import { BROWSER_CONFIRMED_KEY, BROWSER_CONFIRMED_WITH_PQ_LEG, browserConfirmedRefusal } from "../src/policy/browserConfirmed.js";
 /** A policy value written straight into the ledger, as an older ledger may already hold it. */
 const setPolicy = (db: DB, key: string, value: string) =>
@@ -48,8 +59,8 @@ async function company() {
 }
 
 /** Binds `leg` to `hw`: the window, the new credential, both keys over the binding (and a vouch when given). */
-async function bind(c: { db: DB; hw: FakeAuthenticator; counter: number }, leg: SoftLeg, o: { vouch?: SoftLeg; skipHw?: boolean; skipPq?: boolean; hwSignsOther?: boolean } = {}) {
-  const w = startPqLeg(c.db, { partner: c.hw.credentialId, ...C }, t0);
+async function bind(c: { db: DB; hw: FakeAuthenticator; counter: number }, leg: SoftLeg, o: { vouch?: SoftLeg; skipHw?: boolean; skipPq?: boolean; hwSignsOther?: boolean; at?: Date } = {}) {
+  const w = startPqLeg(c.db, { partner: c.hw.credentialId, ...C }, o.at ?? t0);
   const credential = await leg.register({ challenge: w.challenge, ...C });
   const ch = challengeFor(pqBindHash(c.hw.credentialId, leg.id, leg.spkiSha256));
   const other = challengeFor(pqBindHash(c.hw.credentialId, "another-leg-0001", leg.spkiSha256));
@@ -58,8 +69,37 @@ async function bind(c: { db: DB; hw: FakeAuthenticator; counter: number }, leg: 
     partner_binding: o.skipHw ? { id: c.hw.credentialId } : c.hw.sign({ challenge: o.hwSignsOther ? other : ch, ...C, counter: ++c.counter }),
     pq_binding: o.skipPq ? { id: leg.id } : await leg.sign({ challenge: ch, ...C }),
     ...(o.vouch ? { vouch: await o.vouch.sign({ challenge: ch, ...C }) } : {}),
-  }, t0);
+  }, o.at ?? t0);
 }
+
+/** Another person of the company with an approval passkey of their own (`label`). */
+async function addPerson(c: { db: DB }, label: string) {
+  const hw = new FakeAuthenticator();
+  const { window, code } = openEnrolment(c.db, { ...C, addPerson: label }, t0);
+  await processRegistration(c.db, item("registration", { code, credential: hw.register({ challenge: window.challenge, ...C }) }), { label }, t0);
+  confirmPasskey(c.db, fingerprintOf(hw.spkiSha256), t0);
+  return { db: c.db, hw, counter: 0 };
+}
+
+/** A CFO-signed policy change of one key: proposed, approved with the passkey (and its leg when given), run. */
+async function signedChange(c: { db: DB; hw: FakeAuthenticator; counter: number }, key: string, to: string, leg?: SoftLeg) {
+  const p = proposePolicyChange(c.db, { changes: [{ key, to }], reason: `the CFO sets ${key} to ${to}` }, "human", t0);
+  const ch = { challenge: challengeFor(p.terms_sha256), ...C };
+  const out = await approve(c, p.proposal_id, p.terms_sha256, { hw: c.hw.sign({ ...ch, counter: ++c.counter }), ...(leg ? { pq: await leg.sign(ch) } : {}) });
+  if (out.status !== "approved") throw new Error(`the policy change was not approved: ${JSON.stringify(out)}`);
+  executePolicyChange(c.db, p.proposal_id, t0);
+  return p.proposal_id;
+}
+
+/** A recovery of `c`'s leg, asked and confirmed by two people at `at` (it cools off 72 hours from then). */
+async function recovered(c: { db: DB; hw: FakeAuthenticator; counter: number }, second: { hw: FakeAuthenticator; counter: number }, at: Date) {
+  const r = requestLegRecovery(c.db, { partner: c.hw.credentialId, by: "max", reason: "the laptop holding the post-quantum key was stolen" }, "human", at);
+  confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: c.hw.sign({ challenge: r.challenge, ...C, counter: ++c.counter }) }, "human", at);
+  confirmLegRecovery(c.db, { recoveryId: r.recovery_id, response: second.hw.sign({ challenge: r.challenge, ...C, counter: ++second.counter }) }, "human", at);
+  return r;
+}
+const legStatus = (db: DB, id: string) => (db.prepare("SELECT status FROM pq_legs WHERE credential_id = ?").get(id) as { status: string } | undefined)?.status;
+const HOUR = 3_600_000;
 
 /** The engine's approval (src/engine/host.ts approve): the leg checked, the passkey's approval, the leg's signature stored. */
 async function approve(c: { db: DB; hw: FakeAuthenticator; counter: number }, id: string, hash: string, signers: { hw?: AuthenticationResponseJSON; pq?: AuthenticationResponseJSON }) {
@@ -105,7 +145,7 @@ describe("binding the leg: both keys sign one hash naming both", () => {
     const c = await company();
     const first = new SoftLeg();
     expect(await bind(c, first)).toMatchObject({ ok: true });
-    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch)" });
+    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch), or after a recovery two people confirmed and that has cooled off" });
     const stranger = new SoftLeg();
     expect(await bind(c, new SoftLeg(), { vouch: stranger })).toMatchObject({ ok: false });
     const next = new SoftLeg(-50);
@@ -117,7 +157,15 @@ describe("binding the leg: both keys sign one hash naming both", () => {
     const c = await company();
     expect(await bind(c, new SoftLeg(-49, { uv: "pin" }))).toMatchObject({ ok: false, reason: expect.stringMatching(/unlocked with a PIN, which this company does not accept/) });
     expect(await bind(c, new SoftLeg(-49, { uv: null }))).toMatchObject({ ok: false, reason: expect.stringMatching(/does not say how it verified you/) });
+    // L1: the old unsigned flag, and a settings row written straight into the ledger, allow nothing.
     c.db.prepare("INSERT INTO pq_policy (key, value, at) VALUES ('pin_fallback', 'allowed', ?)").run(t0.toISOString());
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(false);
+    expect(await bind(c, new SoftLeg(-49, { uv: "pin" }))).toMatchObject({ ok: false, reason: expect.stringMatching(/unlocked with a PIN/) });
+    // Only the CFO's signed policy change (a loosening: Face ID) allows it.
+    setPolicy(c.db, PQ_PIN_FALLBACK_KEY, "off");
+    await signedChange(c, PQ_PIN_FALLBACK_KEY, "on");
+    expect(pinFallbackAllowed(c.db)).toBe(true);
     expect(await bind(c, new SoftLeg(-49, { uv: "pin" }))).toMatchObject({ ok: true });
     const d = await company();
     expect(await bind(d, new SoftLeg(-49, { uv: null, aaguid: "11111111-2222-4333-8444-555555555555" }))).toMatchObject({ ok: true, label: "post-quantum passkey (ML-DSA-65)" });
@@ -197,8 +245,14 @@ describe("removing a leg: only with its own signature, and the requirement stays
     expect(pqRequired(c.db)).toBe(true);
     const hash = propose(c.db, "P-0001");
     expect(await approve(c, "P-0001", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter }) })).toMatchObject({ status: "refused", message: expect.stringMatching(/has no post-quantum key bound/) });
-    // A new leg binds again with the hardware key alone (no leg is active to vouch), and approvals need both again.
+    // M1: with the requirement in force, no leg binds now on the hardware key alone (nothing is active to vouch): only
+    // through a recovery two people confirmed and that has cooled off. The requirement stays all along.
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: false, reason: expect.stringMatching(/none is active to vouch for a new one, or after a recovery/) });
+    const anna = await addPerson(c, "anna");
+    await recovered(c, anna, new Date(t0.getTime() - 73 * HOUR));
+    expect(pqRequired(c.db)).toBe(true);
     expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    expect(pqRequired(c.db)).toBe(true);
   });
 });
 
@@ -264,5 +318,203 @@ describe("the browser's payment confirmation and a post-quantum leg exclude each
     setPolicy(c.db, BROWSER_CONFIRMED_KEY, "");
     expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
     expect(browserConfirmedRefusal(c.db, "1000.00")).toMatch(new RegExp(`^${BROWSER_CONFIRMED_WITH_PQ_LEG}:`));
+  });
+});
+
+// 4 Dec review, M1: the requirement is the CFO's signed policy; a passkey that stops takes its legs; a lost leg is
+// recovered by two people and a cooling-off, never by lifting the requirement.
+describe("the requirement is the CFO's signed policy (M1)", () => {
+  /** An existing company: it had an approval key before hybrid approvals were the default. */
+  async function existing() {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status) VALUES ('old-key-0001', 'AA', 0, NULL, ?, ?, 'max', NULL, '{}', ?, 'REVOKED')").run(RP, ORIGIN, t0.toISOString());
+    const hw = new FakeAuthenticator();
+    const { window, code } = openEnrolment(db, C, t0);
+    await processRegistration(db, item("registration", { code, credential: hw.register({ challenge: window.challenge, ...C }) }), { label: "max" }, t0);
+    confirmPasskey(db, fingerprintOf(hw.spkiSha256), t0);
+    return { db, hw, counter: 0 };
+  }
+
+  it("binding a leg no longer switches it on: only a signed policy change does, and then ES256 alone is refused", async () => {
+    const c = await existing();
+    const leg = new SoftLeg();
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    expect(pqPolicyOn(c.db)).toBe(false);
+    expect(pqRequired(c.db)).toBe(false);
+    await signedChange(c, PQ_REQUIRED_KEY, "on");
+    expect(pqRequired(c.db)).toBe(true);
+    const hash = propose(c.db, "P-0009");
+    expect(await approve(c, "P-0009", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter }) })).toMatchObject({ status: "refused" });
+  });
+
+  it("is lifted only by a signed change: an unsigned settings row, a forged policy.changed row or deleted policy rows lift nothing", async () => {
+    const c = await company();
+    const leg = new SoftLeg();
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    expect(pqRequired(c.db)).toBe(true);
+    setPolicy(c.db, PQ_REQUIRED_KEY, "off");
+    c.db.prepare("DELETE FROM pq_policy").run();
+    audit(c.db, "human", "policy.changed", PQ_REQUIRED_KEY, { key: PQ_REQUIRED_KEY, label: "x", from: "on", to: "off", proposal_id: "P-9999" }, t0);
+    expect(pqRequired(c.db)).toBe(true);
+    // The CFO's own signed change (a loosening: the passkey and, as it is required, the leg) lifts it.
+    setPolicy(c.db, PQ_REQUIRED_KEY, "on");
+    await signedChange(c, PQ_REQUIRED_KEY, "off", leg);
+    expect(pqRequired(c.db)).toBe(false);
+    // An unsigned "on" only tightens, and counts.
+    setPolicy(c.db, PQ_REQUIRED_KEY, "on");
+    expect(pqRequired(c.db)).toBe(true);
+  });
+
+  it("turning it off, or the PIN fallback on, loosens the policy; the other way tightens", () => {
+    expect(loosens({ key: PQ_REQUIRED_KEY, from: "on", to: "off" })).toBe(true);
+    expect(loosens({ key: PQ_REQUIRED_KEY, from: "off", to: "on" })).toBe(false);
+    expect(loosens({ key: PQ_PIN_FALLBACK_KEY, from: "off", to: "on" })).toBe(true);
+    expect(loosens({ key: PQ_PIN_FALLBACK_KEY, from: "on", to: "off" })).toBe(false);
+  });
+});
+
+describe("a passkey that stops takes its legs with it (M1)", () => {
+  it("a replaced passkey's leg is revoked (audited) and vouches for nothing after", async () => {
+    const c = await company();
+    const leg = new SoftLeg();
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    // The same person enrols a new passkey: the old one is replaced, and its leg stops with it.
+    const hw2 = new FakeAuthenticator();
+    const { window, code } = openEnrolment(c.db, { ...C, replace: true }, t0);
+    await processRegistration(c.db, item("registration", { code, credential: hw2.register({ challenge: window.challenge, ...C }) }), { label: "max" }, t0);
+    confirmPasskey(c.db, fingerprintOf(hw2.spkiSha256), t0);
+    expect(legStatus(c.db, leg.id)).toBe("REVOKED");
+    expect(c.db.prepare("SELECT payload_json FROM audit_log WHERE event = 'pq_leg.revoked' AND subject = ?").get(leg.id)).toMatchObject({ payload_json: expect.stringContaining("its passkey was revoked") });
+    // The old leg vouches for no new one, and the requirement stays.
+    const c2 = { db: c.db, hw: hw2, counter: 0 };
+    expect(await bind(c2, new SoftLeg(), { vouch: leg })).toMatchObject({ ok: false });
+    expect(pqRequired(c.db)).toBe(true);
+    expect(revokeLegsOfPasskey(c.db, c.hw.credentialId, "own", t0)).toEqual([]);
+  });
+});
+
+describe("recovering a lost leg: two people and a cooling-off, never the requirement lifted (M1)", () => {
+  async function lost() {
+    const c = await company();
+    const leg = new SoftLeg();
+    expect(await bind(c, leg)).toMatchObject({ ok: true });
+    const anna = await addPerson(c, "anna");
+    return { c, leg, anna };
+  }
+
+  it("binds a new leg for the passkey after the cooling-off, revoking the lost one, once; the requirement stays", async () => {
+    const { c, leg, anna } = await lost();
+    const r = await recovered(c, anna, new Date(t0.getTime() - 73 * HOUR));
+    const next = new SoftLeg();
+    expect(await bind(c, next)).toMatchObject({ ok: true, credential_id: next.id });
+    expect(legStatus(c.db, leg.id)).toBe("REVOKED");
+    expect(pqRequired(c.db)).toBe(true);
+    expect(c.db.prepare("SELECT status FROM pq_leg_recoveries WHERE recovery_id = ?").get(r.recovery_id)).toEqual({ status: "USED" });
+    // Used once: another leg needs the new one's vouch again.
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: false, reason: expect.stringMatching(/replaced only with that key's own signature/) });
+  });
+
+  it("refused: before the cooling-off ends, with one person, the same person twice, an agent, a forged signature, cancelled, or expired", async () => {
+    const { c, anna } = await lost();
+    // Confirmed now: it cools off for 72 hours.
+    await recovered(c, anna, t0);
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: false, reason: expect.stringMatching(/after a recovery/) });
+    expect(await bind(c, new SoftLeg(), { at: new Date(t0.getTime() + 71 * HOUR) })).toMatchObject({ ok: false });
+    // One person only (twice).
+    const d = await lost();
+    const back = new Date(t0.getTime() - 80 * HOUR);
+    const r = requestLegRecovery(d.c.db, { partner: d.c.hw.credentialId, by: "max", reason: "the laptop holding the key was stolen" }, "human", back);
+    confirmLegRecovery(d.c.db, { recoveryId: r.recovery_id, response: d.c.hw.sign({ challenge: r.challenge, ...C, counter: ++d.c.counter }) }, "human", back);
+    expect(() => confirmLegRecovery(d.c.db, { recoveryId: r.recovery_id, response: d.c.hw.sign({ challenge: r.challenge, ...C, counter: ++d.c.counter }) }, "human", back)).toThrow(/already confirmed this recovery: it takes two different people/);
+    expect(await bind(d.c, new SoftLeg())).toMatchObject({ ok: false });
+    // A stranger's authenticator, a signature over another challenge, an agent.
+    expect(() => confirmLegRecovery(d.c.db, { recoveryId: r.recovery_id, response: new FakeAuthenticator().sign({ challenge: r.challenge, ...C, counter: 1 }) }, "human", back)).toThrow(/not an active approval passkey/);
+    expect(() => confirmLegRecovery(d.c.db, { recoveryId: r.recovery_id, response: d.anna.hw.sign({ challenge: challengeFor("a".repeat(64)), ...C, counter: ++d.anna.counter }) }, "human", back)).toThrow(/the recovery is not confirmed/);
+    expect(() => confirmLegRecovery(d.c.db, { recoveryId: r.recovery_id, response: d.anna.hw.sign({ challenge: r.challenge, ...C, counter: ++d.anna.counter }) }, "claude", back)).toThrow(/only a person/);
+    expect(() => requestLegRecovery(d.c.db, { partner: d.c.hw.credentialId, by: "max", reason: "an agent asks for it" }, "payer", back)).toThrow(/only a person/);
+    // Cancelled by any person while it cools off.
+    const e = await lost();
+    const re = await recovered(e.c, e.anna, new Date(t0.getTime() - 73 * HOUR));
+    cancelLegRecovery(e.c.db, re.recovery_id, { by: "anna" }, "human", t0);
+    expect(await bind(e.c, new SoftLeg())).toMatchObject({ ok: false });
+    // Past its use window (seven days after the cooling-off).
+    const f = await lost();
+    await recovered(f.c, f.anna, new Date(t0.getTime() - (72 + 24 * 7 + 1) * HOUR));
+    expect(await bind(f.c, new SoftLeg())).toMatchObject({ ok: false });
+    for (const x of [c, d.c, e.c, f.c]) expect(pqRequired(x.db)).toBe(true);
+  });
+});
+
+describe("a binding window is judged on the secure clock (4 Dec review)", () => {
+  const floorAt = (db: DB, ms: number) => {
+    ensureSecureTimeTables(db);
+    db.prepare("INSERT INTO secure_time_readings (bundle_sha256, lo_ms, hi_ms, agree_json, outvoted_json, bundle_json, local_at, source) VALUES (?, ?, NULL, '[]', '[]', '{}', ?, 'bundle')").run(`f${ms}`.padEnd(64, "0"), ms, t0.toISOString());
+  };
+
+  it("a local clock set back keeps no window open past its ten minutes of verified time, and a new window starts at the verified time", async () => {
+    const c = await company();
+    startPqLeg(c.db, { partner: c.hw.credentialId, ...C }, t0);
+    expect(openLegWindow(c.db, c.hw.credentialId, new Date(t0.getTime() + 60_000))).not.toBeNull();
+    // A verified time 20 minutes on: the window is over, though the local clock says one minute.
+    floorAt(c.db, t0.getTime() + 20 * 60_000);
+    expect(openLegWindow(c.db, c.hw.credentialId, new Date(t0.getTime() + 60_000))).toBeNull();
+    const leg = new SoftLeg();
+    const ch = challengeFor(pqBindHash(c.hw.credentialId, leg.id, leg.spkiSha256));
+    const credential = await leg.register({ challenge: "x".repeat(43), ...C });
+    expect(await finishPqLeg(c.db, { partner: c.hw.credentialId, credential, partner_binding: c.hw.sign({ challenge: ch, ...C, counter: ++c.counter }), pq_binding: await leg.sign({ challenge: ch, ...C }) }, new Date(t0.getTime() + 60_000))).toEqual({ ok: false, reason: "no post-quantum key binding is open; start again" });
+    startPqLeg(c.db, { partner: c.hw.credentialId, ...C }, t0);
+    const row = c.db.prepare("SELECT opened_at FROM pq_leg_windows WHERE status = 'OPEN'").get() as { opened_at: string };
+    expect(row.opened_at).toBe(new Date(t0.getTime() + 20 * 60_000).toISOString());
+  });
+});
+
+describe("a leg's binding and every revocation of it are in the company's key log (4 Dec review)", () => {
+  it("bound: a pq_approval_key entry on the binding; removed with its own signature, replaced, or with its passkey: a revoke entry", async () => {
+    const c = await company();
+    const signer = keyLogSignerFromSeed(Buffer.alloc(32, 7), "0123456789abcdef0123456789abcdef");
+    useKeyLog(c.db, { tenantId: "t_pq", logId: signer.logId, pinned: signer, signer, lastSeen: null });
+    try {
+      expect(adoptActiveKeys(c.db, t0)).toBe(1);
+      const a = new SoftLeg(), b = new SoftLeg(-50);
+      expect(await bind(c, a)).toMatchObject({ ok: true });
+      // Replaced with its own vouch: logged as a replacement.
+      expect(await bind(c, b, { vouch: a })).toMatchObject({ ok: true, replaced: a.id });
+      // Removed with its own signature.
+      expect(await revokePqLeg(c.db, { credential_id: b.id, assertion: await b.sign({ challenge: challengeFor(pqRevokeHash(b.id)), ...C }) }, t0)).toMatchObject({ ok: true });
+      const v = verifiedKeyLog(c.db)!;
+      if (!v.ok) throw new Error(v.reason);
+      const entries = v.log.entries.map((e) => [e.event, e.key_type, e.credential_id, e.authorised_by.kind === "operator" ? e.authorised_by.how : e.authorised_by.kind]);
+      expect(entries).toEqual([
+        ["enrol", "passkey", c.hw.credentialId, "first_key"],
+        ["enrol", "pq_approval_key", a.id, "pq_bound"],
+        ["replace", "pq_approval_key", b.id, "pq_bound"],
+        ["revoke", "pq_approval_key", b.id, "own"],
+      ]);
+      expect(v.log.replay.problems).toEqual([]);
+      expect(v.log.replay.keys.get(a.id)?.status).toBe("revoked");
+      // The SDK's own replay of the same log agrees: no problem in any entry.
+      const sdk = checkKeyLog(keyLogProofs(c.db, {}) as unknown as KeyLogAnswer, { pins: { logId: signer.logId, ed25519: signer.publicKey, mlDsa65: signer.pqPublicKey }, mlDsa65: (pub, msg, sig, ctx) => ml_dsa65.verify(sig, msg, pub, { context: ctx }) });
+      expect(sdk).toMatchObject({ ok: true, problems: [] });
+    } finally {
+      dropKeyLog(c.db);
+    }
+  });
+
+  it("a leg revoked with its passkey is logged as revoked", async () => {
+    const c = await company();
+    const signer = keyLogSignerFromSeed(Buffer.alloc(32, 9), "fedcba9876543210fedcba9876543210");
+    useKeyLog(c.db, { tenantId: "t_pq2", logId: signer.logId, pinned: signer, signer, lastSeen: null });
+    try {
+      adoptActiveKeys(c.db, t0);
+      const leg = new SoftLeg();
+      expect(await bind(c, leg)).toMatchObject({ ok: true });
+      c.db.transaction(() => { revokeLegsOfPasskey(c.db, c.hw.credentialId, "veto", t0); })();
+      const v = verifiedKeyLog(c.db)!;
+      if (!v.ok) throw new Error(v.reason);
+      expect(v.log.entries.at(-1)).toMatchObject({ event: "revoke", credential_id: leg.id, authorised_by: { kind: "operator", how: "veto" } });
+      expect(legStatus(c.db, leg.id)).toBe("REVOKED");
+    } finally {
+      dropKeyLog(c.db);
+    }
   });
 });

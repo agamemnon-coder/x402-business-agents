@@ -54,3 +54,21 @@ export function logRevocation(db: DB, a: { credential_id: string; how: "own" | "
   if (!v?.ok || v.log.replay.keys.get(a.credential_id)?.status !== "active") return;
   appendKeyEvent(db, { event: "revoke", credential_id: a.credential_id, authorised_by: { kind: "operator", how: a.how, ...(a.by ? { by: a.by.slice(0, 120) } : {}) } }, now);
 }
+
+/**
+ * A post-quantum leg bound to an approval passkey (src/passkey/pqLeg.ts completeLegBinding, in the same transaction):
+ * logged as a `pq_approval_key`, on the engine's word that the passkey and the leg both signed the binding ("pq_bound",
+ * with its cooling-off ending at once: the binding itself is the passkey's signature). So a leg the log holds is one the
+ * log saw bound, and its revocation is logged too (logRevocation). A no-op while the log is off.
+ */
+export function logLegEnrolment(db: DB, a: { credential_id: string; public_key: string; rp_id: string; origin: string; partner: string; replaces?: string | null }, now: Date): void {
+  if (!keyLogOn(db)) return;
+  const v = verifiedKeyLog(db);
+  const held = v?.ok ? v.log.replay.keys : new Map();
+  const replaces = a.replaces && held.get(a.replaces)?.status === "active" ? a.replaces : null;
+  appendKeyEvent(db, {
+    event: replaces ? "replace" : "enrol", key_type: "pq_approval_key", credential_id: a.credential_id,
+    key: { cose: a.public_key, rp_id: a.rp_id, origin: a.origin }, ...(replaces ? { replaces } : {}),
+    not_before: now.toISOString(), authorised_by: { kind: "operator", how: "pq_bound", by: `bound to passkey ${a.partner.slice(0, 16)}` },
+  }, now);
+}

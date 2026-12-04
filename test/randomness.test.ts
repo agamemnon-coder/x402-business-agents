@@ -11,7 +11,7 @@ import { fromB64, randomToken } from "../cloud/src/crypto.js";
 import { seal, sealKey, sealKeyring, sealWith } from "../cloud/src/sealed.js";
 import type { Sql } from "../cloud/src/store.js";
 import { sealText } from "../src/audit/seal.js";
-import { MAX_RANDOM_BYTES, RandomnessError, secureRandomB64u, secureRandomBytes, secureRandomHex, selfTestRandom, type RandomSource } from "../src/crypto/random.js";
+import { healthTested, MAX_RANDOM_BYTES, RandomnessError, secureRandomB64u, secureRandomBytes, secureRandomHex, selfTestRandom, type RandomSource } from "../src/crypto/random.js";
 import { openDb } from "../src/db/open.js";
 import { openEnrolment } from "../src/passkey/ledger.js";
 
@@ -153,6 +153,50 @@ describe("src/crypto/random.ts", () => {
     expect(() => secureRandomBytes(MAX_RANDOM_BYTES + 1)).toThrow(RangeError);
     expect(() => secureRandomBytes(1.5)).toThrow(RangeError);
     expect(secureRandomBytes(MAX_RANDOM_BYTES)).toHaveLength(MAX_RANDOM_BYTES);
+  });
+
+  it("tests every draw, not only the first (finding 6): a source that sticks after its first draw is refused on the second", async () => {
+    vi.resetModules();
+    const real = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+    let calls = 0;
+    let stuck: Uint8Array | null = null;
+    vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(((a: Uint8Array<ArrayBuffer>) => {
+      calls++;
+      // The start-up self-test's two draws and the first real draw are fine; from then on it replays the last output.
+      if (calls <= 3) { real(a); stuck = a.slice(); return a; }
+      a.set(stuck!.subarray(0, a.length));
+      return a;
+    }) as never);
+    const fresh = await import("../src/crypto/random.js");
+    const first = fresh.secureRandomBytes(32);
+    expect(first).toHaveLength(32);
+    expect(() => fresh.secureRandomBytes(32)).toThrow(/a draw of 32 bytes repeats the one before it/);
+    expect(() => fresh.secureRandomHex(32)).toThrow(/random source is broken/);
+  });
+
+  it("healthTested refuses a stuck, zeroed or one-byte block on any draw, and passes a working source", () => {
+    let k = 0;
+    const counting: RandomSource = (into) => { k++; for (let i = 0; i < into.length; i++) into[i] = (i * 31 + k * 97) & 0xff; };
+    const ok = healthTested(counting);
+    for (let i = 0; i < 5; i++) expect(ok(32)).toHaveLength(32);
+    // Sticks after its first draw.
+    const sticky = healthTested((into) => { for (let i = 0; i < into.length; i++) into[i] = (i * 13 + 5) & 0xff; });
+    expect(sticky(16)).toHaveLength(16);
+    expect(() => sticky(16)).toThrow(/repeats the one before it/);
+    expect(() => sticky(16)).toThrow(/repeats the one before it/); // a stuck source stays refused
+    // A large block is compared on its first 64 bytes, a stuck one is refused all the same.
+    const big = healthTested((into) => { for (let i = 0; i < into.length; i++) into[i] = (i * 7 + 1) & 0xff; });
+    big(MAX_RANDOM_BYTES);
+    expect(() => big(MAX_RANDOM_BYTES)).toThrow(/repeats/);
+    // An unfilled or one-byte block of 16 bytes or more, even on the very first draw.
+    expect(() => healthTested(() => {})(16)).toThrow(/all zero/);
+    expect(() => healthTested((into) => { into.fill(9); })(24)).toThrow(/one byte repeated/);
+    // Below 16 bytes an all-zero block is not refused on its own (a working generator gives one of 4 zero bytes at 2^-32);
+    // below 4 bytes neither is a repeat (it would refuse a working generator one draw in 256).
+    expect(healthTested(() => {})(8)).toHaveLength(8);
+    const tiny = healthTested((into) => { into.fill(1); });
+    tiny(2);
+    expect(tiny(2)).toHaveLength(2);
   });
 
   it("does not repeat: 2,000 tokens of 16 bytes are 2,000 different tokens", () => {
