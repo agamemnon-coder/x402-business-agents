@@ -29,6 +29,7 @@ host (appliance)                                              microVM (Firecrack
 | `host/hook.ts` | The PreToolUse hook inside the VM (read-only / mutating → person / forbidden) |
 | `host/cli.ts` | `purser-sandbox`: run, validate, kill, status, verify-log, report, prune |
 | `host/config.ts`, `sandbox.conf.example` | Settings, the location guard, the 30-day retention floor |
+| `host/defense.ts`, `host/defense-run.ts`, `systemd/purser-defense@.service` | The Defense console's mode (Purser OS v2, "Security research (your own systems)"): the typed scope of the owner's own systems, its checks before and during a run, the non-interactive read-only run, typed findings (docs/security/purser-os.md, "Defense"). Off by default (Settings, Claude) |
 | `host/killswitch.ts` | The key-combination kill switch (evdev) |
 | `systemd/` | The proxy and VM template units, the kill switch, the retention timer |
 | `vm/` | The VM image: mkosi config, `init`, `check-tools`, `tools.json`, `static-probes.sh`, managed settings, `build-vm.sh` |

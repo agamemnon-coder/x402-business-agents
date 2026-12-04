@@ -36,7 +36,7 @@ export const DefenseRequest = z.strictObject({ id: z.string().regex(/^d[0-9tz]{1
 export function copyConfig(root: string, to: string): string[] {
   const copied: string[] = [];
   const walk = (dir: string) => {
-    let names: string[] = [];
+    let names: string[];
     try { names = readdirSync(join(root, dir)); } catch { return; }
     for (const n of names) {
       const rel = `${dir}/${n}`, st = lstatSync(join(root, rel));

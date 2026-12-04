@@ -209,14 +209,14 @@ describe("the guard only tightens", () => {
   it("a proposal runs only after the operator's PIN and the key's touch (settingsd), and the guard imports no way to change a setting", () => {
     const m = machine({ touch: "fail" });
     guardPass({ root: m.root, run: () => ({ status: 0, stdout: "" }), now: () => 0, log: () => {} }, { at: "2026-12-04T12:00:00Z", usb_blocked: 5, pin_failures: 0, pin_locked: false, journal_ok: true, selftest: null, fw_drops: 0, link: "", defense: [] });
-    const id = (m.d.handle({ op: "read", what: "guard" }) as { local: { proposals: { id: string }[] } }).local.proposals[0]!.id;
+    const id = (m.d.handle({ op: "read", what: "guard" }) as unknown as { local: { proposals: { id: string }[] } }).local.proposals[0]!.id;
     expect(m.d.handle({ op: "action", action: "guard.confirm", id })).toMatchObject({ ok: false, code: "pin_required" });
     expect(m.d.handle({ op: "action", action: "guard.confirm", id, pin: "00000000" })).toMatchObject({ ok: false, code: "pin_wrong" });
     expect(m.d.handle({ op: "action", action: "guard.confirm", id, pin: m.PIN })).toMatchObject({ ok: false, code: "key_not_touched" });
     expect(m.cmds().filter((c) => c.startsWith("usbguard"))).toEqual([]);
     const ok = machine();
     guardPass({ root: ok.root, run: () => ({ status: 0, stdout: "" }), now: () => 0, log: () => {} }, { at: "2026-12-04T12:00:00Z", usb_blocked: 5, pin_failures: 0, pin_locked: false, journal_ok: true, selftest: null, fw_drops: 0, link: "", defense: [] });
-    const id2 = (ok.d.handle({ op: "read", what: "guard" }) as { local: { proposals: { id: string }[] } }).local.proposals[0]!.id;
+    const id2 = (ok.d.handle({ op: "read", what: "guard" }) as unknown as { local: { proposals: { id: string }[] } }).local.proposals[0]!.id;
     expect(ok.d.handle({ op: "action", action: "guard.confirm", id: id2, pin: ok.PIN })).toMatchObject({ ok: true, done: "block_usb" });
     expect(ok.cmds()).toEqual(expect.arrayContaining(["usbguard set-parameter InsertedDevicePolicy reject"]));
     expect(read(A("shell/src/guard.ts"))).not.toMatch(/from "\.\/(settings|settingsd|v2)\.js"/);
@@ -457,13 +457,12 @@ describe("policy bundles only tighten; loosening needs the local PIN and key; bo
 // =====================================================================================================================
 // The release's keys for the updates tests: a seeded SLH-DSA key (the scheme of appliance/pins), an HSS key made with a
 // test signer (RFC 8554, below), and a Sigstore trust root of our own (openssl): never Sigstore's or the owner's keys.
-const N = 32;
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
 const u16 = (n: number) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
 const H = (...p: Buffer[]) => createHash("sha256").update(Buffer.concat(p)).digest();
 /** A test-only LMS signer: LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8 (p = 34), keys from a seed (RFC 8554 appendix A). */
 function lmsKey(seed: Buffer, I: Buffer) {
-  const h = 5, w = 8, p = 34;
+  const h = 5, p = 34; // w = 8
   const x = (q: number, i: number) => H(I, u32(q), u16(i), Buffer.from([0xff]), seed);
   const chain = (q: number, i: number, from: Buffer, a: number, b: number) => { let t = from; for (let j = a; j < b; j++) t = H(I, u32(q), u16(i), Buffer.from([j]), t); return t; };
   const otsPub = (q: number) => H(I, u32(q), u16(0x8080), ...Array.from({ length: p }, (_, i) => chain(q, i, x(q, i), 0, 255)));
@@ -540,7 +539,7 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
   it("a bad SLH-DSA or HSS signature is refused on its own", () => {
     const badSlh = Buffer.from(files["SHA256SUMS.slh-dsa.sig"]!.toString().replace(/signature: ([A-Za-z0-9+/]{10})/, "signature: AAAAAAAAAA"));
     expect(check({ ...files, "SHA256SUMS.slh-dsa.sig": badSlh })).toMatchObject({ slh_dsa: false, hss: true });
-    const badHss = Buffer.from(files["SHA256SUMS.hss.sig"]!); badHss[200] ^= 1;
+    const badHss = Buffer.from(files["SHA256SUMS.hss.sig"]!); badHss[200] = badHss[200]! ^ 1;
     expect(check({ ...files, "SHA256SUMS.hss.sig": badHss })).toMatchObject({ slh_dsa: true, hss: false });
     expect(hssVerify(hss.pub, files["SHA256SUMS.hss.sig"]!, Buffer.from("another message"))).toBe(false);
   });
@@ -563,9 +562,9 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
     for (const [name, c] of Object.entries(v.cases)) {
       const pub = Buffer.from(c.pub, "hex"), msg = Buffer.from(c.msg, "hex"), sig = Buffer.from(c.sig, "hex");
       expect(hssVerify(pub, sig, msg), name).toBe(true);
-      const m2 = Buffer.from(msg); m2[0] ^= 1;
+      const m2 = Buffer.from(msg); m2[0] = m2[0]! ^ 1;
       expect(hssVerify(pub, sig, m2), name).toBe(false);
-      const s2 = Buffer.from(sig); s2[sig.length - 1] ^= 1;
+      const s2 = Buffer.from(sig); s2[sig.length - 1] = s2[sig.length - 1]! ^ 1;
       expect(hssVerify(pub, s2, msg), name).toBe(false);
     }
   });

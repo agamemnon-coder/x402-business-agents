@@ -114,7 +114,7 @@ export function createEgress(o: EgressOptions): Server {
 
 /** egress-fetch.conf: one ALLOW=<host>:<port> per line, written by settingsd from Settings (settings.ts render()). */
 export function readAllow(path = "/etc/purser/egress-fetch.conf"): { host: string; port: number }[] {
-  let text = "";
+  let text: string;
   try { text = readFileSync(path, "utf8"); } catch { return []; }
   return [...text.matchAll(/^ALLOW=([a-z0-9.-]+):([0-9]{1,5})$/gm)].filter((m) => HOSTNAME.test(m[1]!) && Number(m[2]) > 0 && Number(m[2]) < 65536).map((m) => ({ host: m[1]!, port: Number(m[2]) }));
 }

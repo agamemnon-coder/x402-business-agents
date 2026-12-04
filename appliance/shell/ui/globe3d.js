@@ -8,6 +8,7 @@
 // public logs); a node is green only when that answer says so. Built with the DOM API only (the page's CSP requires
 // Trusted Types and allows none). prefers-reduced-motion: one still frame, redrawn only when a state changes.
 // Light on the X1's Arc iGPU: at most 1.5 device pixels, 30 frames a second, paused when Home is not shown.
+/* global document, window, matchMedia, ResizeObserver, Event */
 import * as THREE from "/vendor/three/three.module.min.js";
 import { EffectComposer } from "/vendor/three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "/vendor/three/addons/postprocessing/RenderPass.js";

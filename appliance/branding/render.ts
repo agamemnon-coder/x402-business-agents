@@ -125,7 +125,7 @@ async function shell(browser: Browser): Promise<void> {
     if (hash === "#/home") await p.waitForFunction(() => !!document.querySelector("canvas.g3d") || !!document.querySelector("canvas#globe"), null, { timeout: 120_000 });
     await p.waitForTimeout(hash === "#/home" ? 2500 : 700);
     if (then) await then();
-    await p.screenshot({ path: join(SCREENS, file) });
+    await p.screenshot({ path: join(SCREENS, file), timeout: 180_000 });
   };
   const only = process.env.PURSER_SCREENS?.split(",");
   const want = (f: string) => !only || only.includes(f);
@@ -135,6 +135,12 @@ async function shell(browser: Browser): Promise<void> {
   await S("degraded", "#/home", "home-degraded.png");
   await S("offline", "#/home", "home-offline.png");
   extra = "&gl=0"; await S("healthy", "#/home", "home-2d-fallback.png"); extra = "";
+  await S("healthy", "#/home", "home-widgets.png", "en", async () => {
+    await p.locator(".whead .btn", { hasText: "Customize" }).click();
+    await p.waitForSelector(".widgets.customizing");
+    await p.evaluate(() => document.getElementById("main")!.scrollTo(0, 650));
+    await p.waitForTimeout(800);
+  });
   await S("healthy", "#/guard", "guard.png");
   await S("healthy", "#/defense", "defense.png");
   await S("healthy", "#/ask", "ask.png");

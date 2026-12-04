@@ -4,7 +4,7 @@ Purser OS is the image under [appliance/](../../appliance/README.md) for the own
 says what the boot, the home screen and Settings do, what each setting writes, what the image enforces whatever anyone
 clicks, and what can only be seen on the ThinkPad. The threat model is [appliance.md](appliance.md). Test money only.
 
-**Written down and tested here, not yet booted.** As of 4 December 2026 (branch `purser-os-ui`) no image has been built
+**Written down and tested here, not yet booted.** As of 4 December 2026 (branches `purser-os-ui` and `purser-os-v2`) no image has been built
 or booted with these pieces: the build needs the owner's keys. What was checked, and how, is in "Checked here, and not"
 at the end. The pictures below are rendered by `appliance/branding/render.ts`; the shell's are made with
 **sample data** (`appliance/branding/sample.ts`, labelled "Sample data" in the top bar), not from the ThinkPad.
@@ -14,6 +14,11 @@ at the end. The pictures below are rendered by `appliance/branding/render.ts`; t
 | ![The boot splash](../../appliance/branding/screens/boot-splash.png) | ![The disk PIN prompt](../../appliance/branding/screens/pin-prompt.png) |
 | ![Home](../../appliance/branding/screens/home.png) | ![Settings](../../appliance/branding/screens/settings.png) |
 | ![Home with N1 down, no TPM answer, an update on trial](../../appliance/branding/screens/home-degraded.png) | ![The security self-test](../../appliance/branding/screens/settings-selftest.png) |
+| ![Home's widgets, customising](../../appliance/branding/screens/home-widgets.png) | ![Home without WebGL: the 2D globe](../../appliance/branding/screens/home-2d-fallback.png) |
+| ![Guard](../../appliance/branding/screens/guard.png) | ![Defense: security research on your own systems](../../appliance/branding/screens/defense.png) |
+| ![Updates: a GitHub release, each check](../../appliance/branding/screens/updates.png) | ![Updates: a release without its build attestation, refused](../../appliance/branding/screens/updates-refused.png) |
+| ![Repository](../../appliance/branding/screens/repository.png) | ![Admin](../../appliance/branding/screens/admin.png) |
+| ![Ask Purser OS](../../appliance/branding/screens/ask.png) | ![Settings, Claude](../../appliance/branding/screens/settings-claude.png) |
 
 ## The boot
 
@@ -73,7 +78,7 @@ again and decides; the shell decides nothing.
 
 | Screen | Shows | From |
 |---|---|---|
-| **Home** | The trust globe (`src/ui/globe.ts` `globeScript`, 2D canvas, no WebGL; still under `prefers-reduced-motion`): this ThinkPad (Purser OS and N2, the Netherlands) and N1 (France) on the sphere, the arc between them; Purser Cloud, Sigstore Rekor and OpenTimestamps beside it with curves from this machine. Eight status tiles: Secure Boot, the PCR 11 policy, the TPM, N2's sealed key, the link to N1, the update (version, blessed or on trial), the Sentinel score, the kernel's lockdown. The defences in a row. The boot-integrity line in the top bar | `purser-status --json` through settingsd; the Sentinel score from `/var/lib/purser/sentinel/score.json` if the Security agent wrote one ("not reachable" otherwise); Purser Cloud from the egress proxy's last connection |
+| **Home** | Since v2: Purser Security's trust globe in WebGL (`ui/globe3d.js`, three.js r170 served by the shell; the 2D globe of `src/ui/globe.ts` where WebGL is missing), cards beside it that follow their nodes, and ten widgets (below). The boot-integrity line in the top bar | `purser-status --json`, the guard, the repository, health, updates and fleet reads, all through settingsd |
 | **Approvals** | The configured Purser Cloud host and a button that opens it (a new window; Ctrl+W returns) | Settings, Network |
 | **Notary N2** | The service's state, the link (state, hub, hub key, answers), N2's public key id and seal binding, the last 8 co-signatures (time, company, request id, terms hash prefix) | `systemctl show`, `/run/purser-notary/link.json`, the seal record, `/var/lib/purser/notary/notarized.jsonl` (read-only; each line parsed with zod) |
 | **Updates** | Current and previous slot (from the UKIs on the ESP), the version floor, the channel, **the last verified boot** (written by `purser-update-verify --raise-floor` after a blessed boot), **the last update installed** (the newest UKI's time on the ESP), the last check and its verification, **Check now** | `/efi/EFI/Linux`, the floor, `purser-update-check`'s result |
@@ -93,6 +98,167 @@ Purser Cloud when the egress proxy connected to it in the last 15 minutes. Down 
 Rekor and OpenTimestamps are always grey here: this machine cannot reach them (the firewall allows the kiosk one host),
 so it does not claim them; Purser Cloud checks those. The globe's `live` option (`src/ui/globe.ts`) is opt-in: the site
 and Purser Cloud's sign-in draw exactly as before.
+
+## Purser OS v2: the trust globe, Guard, Defense, the Updates centre, integrations
+
+Branch `purser-os-v2` (4 December 2026). What should come next, ranked: [purser-os-next.md](purser-os-next.md). Everything new is **off by default** and switching it on loosens (the
+operator's PIN and key, logged), except what only reads this machine (the globe, the widgets, the local guard). The
+CSP above is unchanged byte for byte. The pictures are rendered with sample data (`appliance/branding/sample.ts`, which
+only the renderer imports; a test holds every program's bundle to that). The research findings, the repository's runs,
+the release and the assistant's answer in them are sample; the Sentinel scores (design 83, operation 43) and the three
+next steps are the ones `security/record/sentinel.json` records on branch `sentinel-upgrade`.
+
+### The trust globe and the widgets
+
+| Piece | Where | What |
+|---|---|---|
+| three.js r170 | `appliance/shell/vendor/three-0.170.0/`, pinned in `appliance/pins/three.json` | The npm tarball's sha512 (as the registry publishes it) and each vendored file's SHA-256; `prepare-artifacts.sh` refuses a mismatch; the shell serves the files at `/vendor/three/` itself, changed only by the addons' one bare `'three'` import made a same-origin path (no import map: that would be an inline script). No CDN |
+| The globe | `appliance/shell/ui/globe3d.js` | The trust globe's scene: the Natural Earth dot matrix (`ui/land-mask.json`, public domain), the dark glass ocean, the atmosphere, bloom, arcs with messages on them, the orbit of the public logs, Purser Cloud above. Cards beside it follow their nodes with leader lines, as in `trust-globe-3200x1800.png` |
+| Live state | `app.js` `stateOf` | N2 green only when `purser-status` says the boot chain is verified; N1 when N2's link is authenticated; Purser Cloud when the egress proxy connected in the last 15 minutes; Rekor and OpenTimestamps when Purser Cloud's own posture reports its transparency layer live (grey otherwise: this machine cannot reach them); N3 only when `/etc/purser/fleet.json` names it |
+| Light on the iGPU | `globe3d.js` | At most 1.5 device pixels, bloom at half resolution, about 30 frames a second, a slow sway; paused while Home is not shown or the page is hidden; `prefers-reduced-motion`: one still frame, redrawn when a state changes |
+| Fallback | `app.js` `WEBGL` | No WebGL (or `?gl=0`): the 2D globe of v1, with the same live states |
+| Widgets | `app.js` `viewHome` | Sentinel (design and operation scores, their trend), Guard (incidents, proposals, actions), Platform (TPM, Secure Boot, PCR 11, the self-test), Notary link (state, uptime, latency when the link reports it), Update, CI and release, Keys (age and next rotation), Certificates (days left on Purser's hosts), Disk and battery (use, NVMe wear, battery health), Defences. Customise: order and visibility, kept in this browser's `localStorage` only |
+
+Status pills use one vocabulary everywhere, the trust globe's: **LIVE** (a live answer says it works), **INTEGRATED**
+(built, not on or not answering), **IN PROGRESS**, **PLANNED** (not deployed yet), **FAILED**.
+
+### Guard
+
+Two columns. **Purser Cloud**: Sentinel's design and operation scores and the advice's three next steps
+(`GET /v1/security/posture`), the runtime signals (`/v1/security/signals`), and Sentinel Guard's incidents, actions
+and proposals (`/v1/security/guard`, the endpoint the `sentinel-guard` branch adds: a 404 is shown as **PLANNED**,
+"not deployed yet"). Read-only, by `purser-fetchd` through the fetch proxy, with a token sealed to the TPM. A Cloud
+proposal is confirmed in Purser Cloud with the owner's passkey: the screen opens the Cloud for it, it never confirms
+one itself. **Today `/v1/security/posture` answers a signed-in owner's session only** (`cloud/src/app.ts`
+`securityOwner`), so the appliance's token is refused until Purser Cloud has a read-only device key for it; the screen
+says exactly that.
+
+**This appliance** (`appliance/shell/src/guard.ts`, `purser-guard.timer`, every minute, as settingsd's sandbox): the
+same detector pattern on local signals: USBGuard blocks, wrong settings PINs and the lockout, `journalctl --verify`,
+a self-test check that passed and now fails, a burst of firewall drops against its own baseline, the link to N1
+dropping, and the Defense console's findings. **It only tightens**: its whole vocabulary is `alert`, `lock_screen`
+(`loginctl terminate-user approver`), `block_usb` (`usbguard set-parameter InsertedDevicePolicy reject` and
+`ImplicitPolicyTarget reject`) and `drop_link` (`networkctl down wg0`). Alert and lock act at once; rejecting USB and
+dropping the link stop the keyboard or the notary, so they are proposals a person confirms with the operator's PIN and
+a touch of the key (a forged signal cannot take the notary offline by itself). Undoing any of them is the operator's,
+in Settings, with the PIN and key. Defense findings raise an alert, never an action.
+
+### Defense: security research on your own systems
+
+"Security research (your own systems)": Claude looks for weaknesses in **the owner's own systems only**, read-only,
+and reports typed findings that are advice. **The gate**: Settings, Claude, "Security research (your own systems)" is
+**off by default**; switching it on needs the operator's PIN and key. It is for the owner's own appliance only and is
+**never offered to customers**: it is not part of Purser Cloud, it needs the owner's own API key, and an image built
+without `--profile research-sandbox` has no Firecracker at all (the screen says so). The UI never names an access level.
+
+| Rule | Enforced by |
+|---|---|
+| The targets are a closed, typed list: this appliance's configuration (copied without secrets), its logs (7 days), the Purser repository checkout (`/var/lib/purser/repo`), Purser's own hosts (the Purser Cloud host, N1's link endpoint, the release host) | `research-sandbox/host/defense.ts` `makeScope`, `copyable` |
+| A question that names any other host, address or path is refused before the PIN is asked and before anything starts | `scopeCheck`, settingsd `defense.run` |
+| During the run, the API proxy's scope monitor (defense mode) ends the run on any host outside the list (critical), any path outside the chosen disks or climbing out with `..` (high), and any tool but Read, Glob and Grep (high) | `defenseFindings`, `proxy.ts` (`mode: "defense"`) |
+| In the Firecracker sandbox: no network device; the targets are read-only disks; Claude Code in plan mode with Read, Glob, Grep; the broker answers no to anything else | `defense-run.ts`, `vm/init` (`defense`) |
+| Egress only to the Anthropic API, through the local proxy that allows exactly `POST /v1/messages` on `api.anthropic.com` | `policy.json`, `policy.ts` `egressDecision` (unchanged) |
+| The API key: entered in Settings, Claude, sealed to the TPM by `systemd-creds` (on stdin, never a command line), injected by the proxy; never in the image, a log, a transcript or the VM | settingsd `secret.set`, `ChainLog` redaction |
+| The model id: the owner's setting (`claude.model`), never built in; passed to the VM as data | `settings.ts`, `vm/init` |
+| Where the owner is: the approved countries of `/etc/purser/sandbox.conf`, stated at every run | settingsd `defense.run`, `config.ts` `locationGuard` |
+| Transcripts kept at least 30 days, hash-chained, on the encrypted state partition | `config.ts` `MIN_RETENTION_DAYS`, `chain.ts`, the prune timer |
+| Findings: `purser.defense-finding/v1`, parsed with zod, kept only for the run's targets; shown on the screen and fed to the guard as advice; nothing changes a setting | `extractFindings`, `guard.ts` |
+
+### Ask Purser OS
+
+Off by default (Settings, Claude). Claude explains the machine's state from `purser-status`, the guard and the
+warnings of the security log. The request has **no tools**; the state goes in as data inside `<machine_state>`, with
+credential-shaped strings cut out, and the system prompt says text in it is never an instruction; the answer is parsed
+with zod, shown as text, and any tool call in it is dropped and flagged. `assistant.ts` imports nothing that changes a
+setting (a test holds it). `purser-assistant@.service` runs as the API proxy's user with the key as a credential.
+
+### The Updates centre (GitHub Releases)
+
+`purser-fetchd` reads the releases of `agamemnon-coder/x402-business-agents` through the fetch proxy, which allows
+exactly `api.github.com` and `release-assets.githubusercontent.com` for it (Settings, Integrations, off by default),
+picks the newest Purser OS release for the channel, downloads only its small signed files and checks each separately
+(`appliance/shell/src/updates.ts`): **SHA256SUMS** and the image manifest; **SLH-DSA-SHA2-192s** under the key in the
+image; **HSS/LMS** (RFC 8554, `hss.ts`, checked against the RFC's own test vectors) under the image's HSS key; **the
+build attestation**, a Sigstore bundle verified offline (`sigstore.ts`: the chain to the pinned Fulcio CA, this
+repository's release workflow as the signer, GitHub Actions as the issuer, the DSSE signature, the in-toto subject
+being SHA256SUMS, Rekor's signed entry timestamp under the pinned Rekor key; `appliance/pins/sigstore.json`); and
+**the rollback floor and the channel**. A missing file is a failed check. The changelog is the release's notes, shown
+as text. Install needs the operator's PIN and key; `purser-update-install@` downloads every file SHA256SUMS lists,
+checks each, and `purser-update` verifies everything again and writes the A/B slot (fallback unchanged). **Releases
+must carry `SHA256SUMS.hss.sig` and the attestation**: `release.yml` makes the attestation today; the HSS signature
+and the appliance's HSS public key (`/usr/lib/purser/appliance-release-key.hss.pub`) are the owner's to add.
+
+### Integrations: the Repository screen, the fetch proxy, the SIEM
+
+| Integration (Settings, Integrations; all off) | Reaches, through `purser-egress --fetch` (127.0.0.1:8452) | Credential |
+|---|---|---|
+| Repository | `api.github.com:443`: workflow runs on main and on each open PR's head, open PRs with the `claude-security-review` run's verdict, open code-scanning and Dependabot alerts (counted; "no access" when the token lacks it), the latest release and whether this machine runs it. GET only | A fine-grained read-only GitHub token, sealed to the TPM (`ImportCredential=purser-fetch.*`) |
+| Updates from GitHub | `api.github.com:443`, `release-assets.githubusercontent.com:443` | the same token, optional |
+| Purser Cloud's Sentinel and Guard | the Purser Cloud host on 443 | a Purser Cloud token, sealed |
+| SIEM | the endpoint: `otlp://host:port` (OTLP/HTTP JSON logs) or `syslog-tls://host:port` (RFC 5424 over TLS, RFC 5425 framing); the Purser units' journal, redacted | none |
+
+The fetch proxy's allowlist is written by settingsd from exactly what is on (`settings.ts` `fetchAllow`); the
+firewall lets only `purser-fetch` reach the proxy and only the proxy's own user out, to `@fetch_hosts` (address and
+port pairs from `purser-egress-sets`). `purser-fetchd` itself has `IPAddressDeny=any` but loopback.
+
+### The secure browser, and why it is isolated from the notary
+
+Off by default. A separate, disposable Chromium for general web use, on tty3 in its own cage
+(`purser-browser.service`): user `purser-web`; its own Chromium policy bound over `/etc/chromium/policies` in its own
+mount namespace (forced incognito, no extension, no native messaging host, no WebUSB, WebHID or serial, downloads only
+into a quarantine tmpfs that is gone on close); `DevicePolicy=closed` with the display and input only, so **no
+security key** (no hidraw); the settings daemon's socket, the notary's state, every credential, the PQ key host's
+manifest and `/usr/libexec/purser` are inaccessible to it; out only through `purser-egress --web` (127.0.0.1:8460),
+which allows HTTPS to public host names only, refuses addresses, local names, private answers and any name on the
+pinned malware and phishing list (Phishing Army's domain feed, fetched by the image build, its SHA-256 recorded in the
+release's SBOM; updated only by a signed update; no list in the image: every host refused). The firewall refuses its
+user every other local port: the shell (8450), the kiosk's proxy (8451), the fetch proxy (8452).
+
+**Why**: a general browser renders anything from anyone. Notary N2 and the PQ key host sign payment approvals: the
+only thing that matters on this machine. The kiosk's Chromium reaches one host and talks to the key host; this one
+reaches everything and talks to nothing on the machine. A browser exploit in it lands as an unprivileged user with no
+key, no socket to settingsd, no route to the shell's API, the key host or the notary, and loses its files on close.
+
+### Admin
+
+| | |
+|---|---|
+| Roles | **operator** (Settings: the settings PIN and the FIDO2 key), **approver** (the kiosk's login; approves payments only in Purser Cloud with the CFO's passkey), **auditor** (read-only: the exports; its own PIN and its own FIDO2 key, `purser-settingsd --enrol-role auditor`). The operator's challenge is unchanged; the auditor's names its role |
+| Signed exports | The audit log (settings, guard, egress and fetch events from the journal, redacted; the guard's state; the Defense runs) and the compliance evidence (the self-test mapped to ISO/IEC 27001:2022 Annex A and DORA articles, the settings, the firewall, the pins; the owner's mapping, not an auditor's), each signed twice by the device key (Ed25519 and ML-DSA-65; made once, sealed to the TPM). In `/var/lib/purser/exports`; copying them off is the operator's (tty2) or the SIEM's |
+| Policy bundles | `purser.policy-bundle/v1`, signed twice by an admin key enrolled on this machine (`/etc/purser/admin-keys.json`). Applied only when **both** signatures verify, the sequence number is newer than the last (no replay), and **every change tightens**; a bundle that loosens anything needs the local operator's PIN and key. Today a bundle reaches the machine from a stick into `/var/lib/purser/bundles/incoming` |
+| Backup and restore | The non-secret configuration (`settings.json`), signed by the device key; restored like a bundle. Keys are never in a backup; the screen reminds when the split recovery key's shares were last checked |
+| Fleet | N2 (this machine), N1 (from N2's link), N3 when `/etc/purser/fleet.json` names it (no status source for it yet: grey) |
+
+### Two things v2 fixed on the way
+
+- **settingsd could not have written `/etc/purser/egress.conf` or `update.conf`.** It writes `name.part` and renames
+  it; `ReadWritePaths=` on the files alone gives a bind mount of each file in a read-only `/etc/purser`, so the `.part`
+  fails (EROFS) and so would the rename (EBUSY). The unit now has `/etc/purser` read-write and the files it must never
+  write (`pq-key-host.json`, `sandbox.conf`, `fleet.json`) read-only.
+- **The HSS/LMS claim.** v1's Updates screen said HSS is "checked at install from a stick (install.sh)"; `install.sh`
+  has no HSS check. v2 checks HSS on the device for GitHub releases and no longer claims the stick.
+
+### Checked here (v2), and not
+
+`test/purser-os-v2.test.ts`, 49 tests, no root, hardware or network: production never loads sample data (every
+program's bundle, the shell's assets); every button maps to a settingsd call and every call has a button, and each v2
+action starts the unit or writes the file it should; the guard's vocabulary, its commands and a 300-case fuzz of its
+playbook; the Defense scope before and during a run, through the proxy with a fake upstream; the API key and tokens
+in no file and no log (sealing, the proxy's transcript, the assistant, purser-fetchd, the SIEM lines); the CSP
+unchanged and on every new asset; three.js against its pins and as served; policy bundles (tighten, loosen, each
+signature alone, another key, a replay); the updates' checks (a changed SHA256SUMS, each signature bad, no
+attestation, another workflow, a rollback, below the floor, a candidate on stable; HSS against RFC 8554's vectors, the
+Sigstore check against a trust root made with openssl); the browser's firewall rules, unit and policy, and its proxy
+refusing the shell, the other proxies, local and private names and listed domains; the assistant's request and a
+reply that tries to act. Plus the v1 suite with the v2 settings (268 tests). The screenshots were looked at one by one.
+
+**Only on the ThinkPad**: the globe on the Arc iGPU (frame rate, GPU memory, the bloom), the second cage on tty3 and
+switching back to tty1, `systemd-creds` sealing with the real TPM and `ImportCredential=`, the fetch proxy and
+`@fetch_hosts` with GitHub's and the CDN's real addresses, GitHub's real release assets and a real attestation bundle
+through `sigstore.ts` (only a fixture of our own was checked here), a Defense run in Firecracker end to end (disks,
+plan mode, the proxy's defense mode with the real API), the assistant against the real API, the local guard's
+signals from the real journal, USBGuard and `networkctl`, the SIEM against a real collector, the battery and NVMe
+readings.
 
 ## Settings, and what each writes
 
@@ -161,6 +327,10 @@ to the file both ways, so neither can drift).
 | `purser-update` | `@release_host`:443 via `wg0` | the update check (empty: none) |
 | `systemd-journal-upload` | 10.73.0.1:19532 via `wg0` | the journal to the Security agent |
 | `purser-sbx-proxy` | 443 via `wg0` | the research sandbox's API proxy (profile only) |
+| `purser-fetchproxy` | `@fetch_hosts` (address . port) via `wg0` | the fetch proxy, to the switched-on integrations' hosts only (v2) |
+| `purser-webproxy` | 443 via `wg0` | the secure browser's filtering proxy (off by default; v2) |
+| everyone but `purser-fetch` | refused on 127.0.0.1:8452 | the fetch proxy is purser-fetchd's (v2) |
+| `purser-web` | refused on every local port but 127.0.0.1:8460 | the secure browser reaches its own proxy only (v2) |
 | everyone but `approver` | refused on 127.0.0.1:8450 and :8451 | the shell and the proxy are the kiosk's |
 
 `purser-egress-sets` (+ timer, every 5 minutes) fills `@cloud_host`, `@nts_servers` and `@release_host` from their names,

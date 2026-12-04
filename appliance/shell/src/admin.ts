@@ -63,7 +63,7 @@ export function hybridVerify(bytes: Uint8Array, sig: unknown, trusted: readonly 
   const key = trusted.find((k) => k.key_id === s.data.key_id && keyIdOf(k) === k.key_id);
   if (!key) return { ok: false, reason: `signed by ${s.data.key_id}, not an enrolled key` };
   if (s.data.signed_sha256 !== sha256(bytes)) return { ok: false, reason: "the signed content differs" };
-  let ed = false, pq = false;
+  let ed: boolean, pq: boolean;
   try { ed = edVerify(null, bytes, createPublicKey(key.ed25519), Buffer.from(s.data.ed25519, "base64")); } catch { ed = false; }
   try { pq = ml_dsa65.verify(Buffer.from(s.data.ml_dsa_65, "base64"), bytes, Buffer.from(key.ml_dsa_65, "base64"), { context: CONTEXT }); } catch { pq = false; }
   if (!ed || !pq) return { ok: false, reason: `${!ed ? "Ed25519" : ""}${!ed && !pq ? " and " : ""}${!pq ? "ML-DSA-65" : ""} does not verify: both are required` };

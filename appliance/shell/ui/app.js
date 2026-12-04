@@ -118,6 +118,7 @@
   if (/[?&]lang=nl\b/.test(location.search)) lang = "nl";
   // Purser OS v2's words (the screens added in v2; anything not here falls back to English).
   Object.assign(T.en, {
+    gaAlert: "Alert sent to the Security agent", gaLock: "Screen locked", gaUsb: "Reject every new USB device", gaLink: "Drop the link to N1",
     verifiedCap: "Verified", notRun: "not run yet (Settings)", guard: "Guard", defense: "Defense", ask: "Ask Purser OS", repo: "Repository", fleet: "Fleet", admin: "Admin",
     gOverview: "Overview", gSecurity: "Security", gMachine: "This machine", gOrg: "Organisation",
     LIVE: "LIVE", INTEGRATED: "INTEGRATED", PROGRESS: "IN PROGRESS", PLANNED: "PLANNED", FAILED: "FAILED",
@@ -130,7 +131,7 @@
     wSentinel: "Sentinel", wGuard: "Guard", wRepo: "CI and release", wKeys: "Keys", wLink: "Notary link", wPlatform: "Platform", wUpdate: "Update", wCerts: "Certificates", wHealth: "Disk and battery", wDefences: "Defences",
     design: "Design", operation: "Operation", trend: "Trend", trendOne: "one reading so far", noScores: "No scores from Purser Cloud yet", incidents: "incidents", proposals: "proposals", actions: "actions", none2: "none",
     ciMain: "CI on main", latest: "Latest release", running: "This machine runs it", notRunning: "This machine runs another version", age: "age", rotate: "rotate in", days2: "d", overdue: "rotate now",
-    uptime: "up", latency: "latency", notReported: "not reported", selftestSum: "self-test", battery: "Battery", disk: "Disk", wear: "wear", healthPct: "health", cycles: "cycles", certLeft: "days left",
+    uptime: "Up for", latency: "Latency", notReported: "not reported", selftestSum: "Self-test", battery: "Battery", disk: "Disk", wear: "wear", healthPct: "Health", cycles: "cycles", certLeft: "days left",
     offFeature: "Off", offFeatureD: "Off by default. Settings, Claude switches it on (PIN and key).",
     guardLede: "What Sentinel Guard (Purser Cloud) and this appliance's own guard found: incidents, the actions taken, and proposals waiting for a person. The guard only tightens; undoing anything is the operator's, with the PIN and key.",
     localGuard: "This appliance", cloudGuard: "Purser Cloud", runGuard: "Run the guard now", confirmT: "Confirm", dismiss: "Dismiss", openInCloud: "Confirm in Purser Cloud", lastPass: "Last pass",
@@ -146,10 +147,11 @@
     adminLede: "Roles, signed exports, policy bundles, backup and the SIEM export. Exports and bundles are signed twice (Ed25519 and ML-DSA-65); a bundle applies only when both verify and it only tightens, or with the operator's PIN and key.",
     roles: "Roles", exports: "Exports", auditExport: "Export the audit log", complianceExport: "Export the compliance evidence", asRole: "as", bundles: "Policy bundles", apply: "Apply", backup: "Backup", backupNow: "Export the configuration", restore: "Restore",
     keyBackup: "Sealed key backup", keyBackupD: "The disk's recovery key, split 2 of 3 (KEYS.md part 5). Confirm when you have checked the shares.", keyBackupBtn: "I checked the shares", lastConfirmed: "Last confirmed", siem: "SIEM export", siemD: "syslog over TLS or OTLP to the endpoint in Settings, Integrations, through the egress allowlist.",
+    hssV2: "RFC 8554 (HSS/LMS), verified on this machine by the Updates centre for GitHub releases; the verifier passes the RFC's own test vectors.",
     install: "Install (PIN and key)", changelog: "Changelog", ghChecks: "Verification, each check", ghRelease: "GitHub release", ghOff: "The GitHub update check is off (Settings, Integrations).",
     sClaude: "Claude", sIntegrations: "Integrations", sBrowser: "Secure browser",
     defenseSw: "Security research (your own systems)", defenseSwD: "The Defense console. Your own systems only; read-only; advice. Switching it on loosens (PIN and key).", assistantSw: "Ask Purser OS", assistantSwD: "Read-only explanations of this machine's state. Switching it on loosens (PIN and key).",
-    modelId: "Model id", modelIdD: "The model your access grants, as its id. Never built in.", apiKey: "API key", apiKeyD: "Sealed to the TPM with systemd-creds; never shown, logged or written in clear.", seal: "Seal", clear: "Remove",
+    modelId: "Model id", modelIdD: "The model id you choose. Never built in: set it here.", apiKey: "API key", apiKeyD: "Sealed to the TPM with systemd-creds; never shown, logged or written in clear.", seal: "Seal", clear: "Remove",
     ghSw: "Repository (GitHub)", ghSwD: "CI, pull requests, alerts and releases, read-only, through the fetch proxy (api.github.com only).", ghToken: "GitHub token (fine-grained, read-only)",
     cloudSw: "Purser Cloud's Sentinel and Guard", cloudSwD: "Posture, signals and Sentinel Guard, read-only, through the fetch proxy.", cloudToken: "Purser Cloud read token",
     updSw: "Updates from GitHub Releases", updSwD: "Checks releases through the fetch proxy (api.github.com, release-assets.githubusercontent.com): SLH-DSA, HSS, SHA256SUMS, the build attestation, the rollback floor.",
@@ -158,19 +160,20 @@
     authAuditor: "Confirm with the auditor's PIN and key", touchStepA: "Touch the auditor's key",
   });
   Object.assign(T.nl, {
+    gaAlert: "Melding naar de Security-agent", gaLock: "Scherm vergrendeld", gaUsb: "Elk nieuw USB-apparaat weigeren", gaLink: "Verbinding met N1 verbreken",
     verifiedCap: "Geverifieerd", notRun: "nog niet gedraaid (Instellingen)", guard: "Bewaking", defense: "Verdediging", ask: "Vraag Purser OS", repo: "Repository", fleet: "Vloot", admin: "Beheer",
     gOverview: "Overzicht", gSecurity: "Beveiliging", gMachine: "Deze machine", gOrg: "Organisatie",
     LIVE: "LIVE", INTEGRATED: "GEÏNTEGREERD", PROGRESS: "BEZIG", PLANNED: "GEPLAND", FAILED: "MISLUKT",
     heroEyebrow: "VERTROUWENSNETWERK", heroA: "Vertrouwen voorbij", heroB: "één machine.", heroSub: "Notaris N2 draait op deze ThinkPad, zijn sleutel verzegeld in deze TPM. N1, Purser Cloud en de publieke logboeken controleren hem, en elk knooppunt toont zijn live status: groen alleen als een live controle dat zegt.",
     fBoot: "OPSTARTKETEN", fNotaries: "NOTARISSEN", fSigs: "MEDEONDERTEKENINGEN", fSigsD: "beide moeten kloppen",
     lgLive: "Live", lgDown: "Uit", lgUnknown: "Niet van hieruit gecontroleerd",
-    n2Card: "N2 · deze ThinkPad", n2Role: "Purser OS · notaris · TPM-sleutelhost", n1Card: "N1 · Frankrijk", n1Role: "hubnotaris · C2SP-getuige",
+    n2Card: "N2 · deze ThinkPad", n2Role: "Purser OS · notaris · TPM-sleutelhost", n1Card: "N1 · Frankrijk", n1Role: "hubnotaris · C2SP-getuige", n3Role: "derde notaris", lastPass: "Laatste ronde", notDeployed: "Het eindpunt van Sentinel Guard staat nog niet op deze Purser Cloud", noProposals: "Geen voorstellen", noFindings: "Niets gevonden",
     cloudRole: "Cloudflare-edge · engine · checkpoints", rekorRole: "publiek transparantielogboek", otsRole: "tijdstempels verankerd in Bitcoin",
     widgets: "Widgets", customize: "Aanpassen", done: "Klaar", show: "Tonen", hide: "Verbergen", moveUp: "Omhoog", moveDown: "Omlaag", layoutSaved: "Indeling alleen op dit scherm bewaard.",
     wSentinel: "Sentinel", wGuard: "Bewaking", wRepo: "CI en release", wKeys: "Sleutels", wLink: "Notarisverbinding", wPlatform: "Platform", wUpdate: "Update", wCerts: "Certificaten", wHealth: "Schijf en accu", wDefences: "Verdediging",
     design: "Ontwerp", operation: "Werking", trend: "Trend", trendOne: "nog één meting", noScores: "Nog geen scores van Purser Cloud", incidents: "incidenten", proposals: "voorstellen", actions: "acties", none2: "geen",
     ciMain: "CI op main", latest: "Laatste release", running: "Deze machine draait hem", notRunning: "Deze machine draait een andere versie", age: "leeftijd", rotate: "vervangen over", days2: "d", overdue: "nu vervangen",
-    uptime: "actief", latency: "vertraging", notReported: "niet gemeld", selftestSum: "zelftest", battery: "Accu", disk: "Schijf", wear: "slijtage", healthPct: "gezondheid", cycles: "cycli", certLeft: "dagen over",
+    uptime: "Actief sinds", latency: "Vertraging", notReported: "niet gemeld", selftestSum: "Zelftest", battery: "Accu", disk: "Schijf", wear: "slijtage", healthPct: "Gezondheid", cycles: "cycli", certLeft: "dagen over",
     offFeature: "Uit", offFeatureD: "Standaard uit. Instellingen, Claude zet het aan (PIN en sleutel).",
     scores: "Sentinel-scores", nextSteps: "Aangeraden volgende stappen", localGuard: "Dit apparaat", cloudGuard: "Purser Cloud",
     defTitle: "Beveiligingsonderzoek (je eigen systemen)", sClaude: "Claude", sIntegrations: "Koppelingen", sBrowser: "Veilige browser",
@@ -295,7 +298,7 @@
   // The globe: the WebGL trust globe (globe3d.js: three.js r170, served by this shell) with cards that follow their
   // nodes; the 2D globe (globe.js) where WebGL is not available. Made once, moved into Home, parked elsewhere (where
   // globe3d pauses: it renders only while Home is shown). Colours only from live answers (stateOf below).
-  var WEBGL = !/[?&]gl=0\b/.test(location.search) && (function () { try { var c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } })();
+  var WEBGL = !/[?&]gl=0\b/.test(location.search) && (function () { try { var c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } })();
   var globeWrap = h("div", { class: "globe-wrap" + (WEBGL ? " g3" : "") });
   var globeCanvas = WEBGL ? null : h("canvas", { id: "globe", "data-live": JSON.stringify(["unknown", "unknown"]), role: "img", "aria-label": "Trust network" });
   var GNODES = [["n2", "n2Card", "n2Role"], ["n1", "n1Card", "n1Role"], ["n3", "n3Card", "n3Role"], ["cloud", "cloud", "cloudRole"], ["rekor", "rekor", "rekorRole"], ["ots", "ots", "otsRole"]];
@@ -381,7 +384,6 @@
   function tile(key, label, value, detail, c) {
     return h("div", { class: "card tile " + c }, h("div", { class: "k" }, h("span", { class: "dot " + c }), label), h("div", { class: "v", text: value }), h("div", { class: "d", text: detail || "" }));
   }
-  function statusTile(s, key, label) { var c = cls(key, s[key]); return tile(key, label, s[key] ? word(key, s[key], c) : t("noAnswer"), s[key] || t("noAnswerD"), c); }
 
   function offline(st) {
     return st && st.ok === false ? h("div", { class: "note warn", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: t("offline") }), " " + t("offlineD") + " (" + (st.message || st.code) + ")")) : null;
@@ -391,13 +393,13 @@
   var WIDGETS = ["sentinel", "guard", "platform", "link", "update", "repo", "keys", "certs", "health", "defences"];
   var customizing = false;
   function layout() {
-    var saved = null;
-    try { saved = JSON.parse(localStorage.getItem("purser-widgets-v1") || "null"); } catch (e) { saved = null; }
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem("purser-widgets-v1") || "null"); } catch { saved = null; }
     var list = Array.isArray(saved) ? saved.filter(function (x) { return x && WIDGETS.indexOf(x.id) >= 0; }) : [];
     WIDGETS.forEach(function (id) { if (!list.some(function (x) { return x.id === id; })) list.push({ id: id, on: true }); });
     return list;
   }
-  function saveLayout(list) { try { localStorage.setItem("purser-widgets-v1", JSON.stringify(list)); } catch (e) { /* per-viewer only */ } }
+  function saveLayout(list) { try { localStorage.setItem("purser-widgets-v1", JSON.stringify(list)); } catch { /* per-viewer only */ } }
   function widget(id, title, ic, pill, body, list, idx) {
     var head = h("div", { class: "wh" }, h("div", { class: "wt" }, icon(ic), h("span", { text: title })), pill);
     var w = h("section", { class: "card widget w-" + id + (list[idx].on ? "" : " off"), "data-widget": id }, head, h("div", { class: "wb" }, body));
@@ -565,7 +567,7 @@
         h("div", { class: "card" }, h("h2", { text: t("verification") }),
           h("div", { class: "rows" },
             h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("slh") }), h("div", { class: "desc", text: c ? c.detail : "—" })), h("span", { class: "tag " + (c && c.verified ? "ok" : c && c.source !== "usb" ? "bad" : ""), text: c && c.verified ? t("verified") : c && c.source === "usb" ? t("notCheckedUsb") : c ? t("notVerified") : "—" })),
-            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("hss") }), h("div", { class: "desc", text: "RFC 8554, verified on this machine by the Updates centre (hss.ts) for GitHub releases; at install from a stick by install.sh." })), h("span", { class: "tag", text: "HSS" }))))));
+            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("hss") }), h("div", { class: "desc", text: t("hssV2") })), h("span", { class: "tag", text: "HSS" }))))));
   }
 
   function viewKeys(k) {
@@ -600,6 +602,8 @@
   // ---------------------------------------------------------------------------------------------------------------
   // Guard: Sentinel Guard (Purser Cloud) and this appliance's own guard.
   var SEV = { critical: "bad", high: "bad", medium: "warn", low: "info" };
+  /** The guard's four actions, in words. */
+  function actName(a) { return t({ alert: "gaAlert", lock_screen: "gaLock", block_usb: "gaUsb", drop_link: "gaLink" }[a] || a); }
   function sevTag(s) { return h("span", { class: "tag " + (SEV[s] || ""), text: s }); }
   function viewGuard(g) {
     g = g || {};
@@ -610,14 +614,14 @@
       h("div", { class: "faint small", text: t("lastPass") + ": " + (lg.at ? lg.at.replace("T", " ").slice(0, 19) + " UTC" : "—") }),
       h("h3", { class: "sh", text: t("proposals") }),
       lg.proposals.length ? h("div", { class: "list" }, lg.proposals.map(function (p) {
-        return h("div", { class: "item" }, h("div", null, h("b", { text: p.action.replace("_", " ") }), h("div", { class: "small muted", text: p.reason })),
-          h("div", { class: "acts" }, h("button", { class: "btn primary sm", on: { click: function () { act({ action: "guard.confirm", id: p.id }, t("confirmT") + ": " + p.action.replace("_", " ") + " (" + p.reason + ")"); } } }, icon("fp"), t("confirmT")),
+        return h("div", { class: "item" }, h("div", null, h("b", { text: actName(p.action) }), h("div", { class: "small muted", text: p.reason })),
+          h("div", { class: "acts" }, h("button", { class: "btn primary sm", on: { click: function () { act({ action: "guard.confirm", id: p.id }, t("confirmT") + ": " + actName(p.action) + " (" + p.reason + ")"); } } }, icon("fp"), t("confirmT")),
             h("button", { class: "btn sm", on: { click: function () { act({ action: "guard.dismiss", id: p.id }, t("dismiss")); } } }, t("dismiss"))));
       })) : h("p", { class: "faint small", text: t("noProposals") }),
       h("h3", { class: "sh", text: t("incidents") }),
       lg.findings.length ? h("div", { class: "list" }, lg.findings.slice().reverse().slice(0, 8).map(function (f) { return h("div", { class: "item" }, h("div", null, h("b", { text: f.summary }), h("div", { class: "small faint", text: f.kind + " · " + ago(f.at) })), sevTag(f.severity)); })) : h("p", { class: "faint small", text: t("noFindings") }),
       h("h3", { class: "sh", text: t("actions") }),
-      lg.actions.length ? h("div", { class: "list" }, lg.actions.slice().reverse().slice(0, 6).map(function (a) { return h("div", { class: "item" }, h("div", null, h("b", { text: a.action.replace("_", " ") }), h("div", { class: "small faint", text: a.reason + " · " + ago(a.at) })), h("span", { class: "tag " + (a.status === "done" ? "ok" : "bad"), text: a.status })); })) : h("p", { class: "faint small", text: t("none2") }),
+      lg.actions.length ? h("div", { class: "list" }, lg.actions.slice().reverse().slice(0, 6).map(function (a) { return h("div", { class: "item" }, h("div", null, h("b", { text: actName(a.action) }), h("div", { class: "small faint", text: a.reason + " · " + ago(a.at) })), h("span", { class: "tag " + (a.status === "done" ? "ok" : "bad"), text: a.status })); })) : h("p", { class: "faint small", text: t("none2") }),
       h("div", { class: "actions-row" }, h("button", { class: "btn", on: { click: function () { act({ action: "guard.run" }, t("runGuard")); } } }, icon("guard"), t("runGuard"))));
     var sc = cl && cl.scores;
     var host = cl && cl.host;
@@ -687,16 +691,16 @@
       h("div", { class: "three" },
         tile("ci", t("ciMain"), s && s.main && s.main[0] ? (s.main[0].conclusion || s.main[0].status) : "—", s && s.main && s.main[0] ? s.main[0].workflow + " · " + ago(s.main[0].updated_at) : "", s && s.main && s.main[0] ? (s.main[0].conclusion === "success" ? "ok" : "bad") : "unknown"),
         tile("rel", t("latest"), s && s.release ? s.release.tag : "—", s && s.release ? (s.release.current ? t("running") : t("notRunning")) : "", s && s.release ? (s.release.current ? "ok" : "warn") : "unknown"),
-        tile("alerts", t("codeScan") + " · " + t("depAlerts"), s ? (s.code_scanning.access ? s.code_scanning.open : "—") + " · " + (s.dependabot.access ? s.dependabot.open : "—") : "—", s ? (s.code_scanning.access ? counts(s.code_scanning.by_severity) : t("noAccess")) + " | " + (s.dependabot.access ? counts(s.dependabot.by_severity) : t("noAccess")) : "", s && (s.code_scanning.open + s.dependabot.open) ? "warn" : s ? "ok" : "unknown")));
+        tile("alerts", t("codeScan") + " · " + t("depAlerts"), s ? (s.code_scanning.open + s.dependabot.open) + " " + t("open") : "—", s ? t("codeScan") + " " + (s.code_scanning.access ? s.code_scanning.open + (s.code_scanning.open ? " (" + counts(s.code_scanning.by_severity) + ")" : "") : t("noAccess")) + " · " + t("depAlerts") + " " + (s.dependabot.access ? s.dependabot.open + (s.dependabot.open ? " (" + counts(s.dependabot.by_severity) + ")" : "") : t("noAccess")) : "", s && (s.code_scanning.open + s.dependabot.open) ? "warn" : s ? "ok" : "unknown")));
     var runs = h("section", { class: "card" }, h("h2", { text: t("ciMain") }), h("div", { class: "defences" }, ((s && s.main) || []).map(function (w) { var c = w.conclusion === "success" ? "ok" : w.conclusion ? "bad" : "warn"; return h("span", { class: "pill sm " + c, title: w.updated_at }, h("span", { class: "dot" }), h("b", { text: w.workflow }), h("span", { class: "muted", text: " · " + (w.conclusion || w.status) })); })));
     var prs = h("section", { class: "card" }, h("h2", { text: t("prs") }),
       h("table", null, h("thead", null, h("tr", null, ["#", "", "CI", t("review"), ""].map(function (x) { return h("th", { text: x }); }))),
-        h("tbody", null, s && s.pulls && s.pulls.length ? s.pulls.map(function (p) { return h("tr", null, h("td", { class: "mono", text: "#" + p.number }), h("td", null, h("div", { text: p.title }), h("div", { class: "small faint", text: p.author + (p.draft ? " · draft" : "") + " · " + ago(p.updated_at) })), h("td", null, verdictTag(p.ci === "success" ? "passed" : p.ci === "failure" ? "findings" : p.ci)), h("td", null, verdictTag(p.review)), h("td")); }) : h("tr", null, h("td", { colspan: "5", class: "muted", text: t("none") })))));
+        h("tbody", null, s && s.pulls && s.pulls.length ? s.pulls.map(function (p) { return h("tr", null, h("td", { class: "mono", text: "#" + p.number }), h("td", null, h("div", { text: p.title }), h("div", { class: "small faint", text: p.author + (p.draft ? " · draft" : "") + " · " + ago(p.updated_at) })), h("td", null, h("span", { class: "tag " + (p.ci === "success" ? "ok" : p.ci === "failure" ? "bad" : p.ci === "running" ? "warn" : ""), text: p.ci })), h("td", null, verdictTag(p.review)), h("td")); }) : h("tr", null, h("td", { colspan: "5", class: "muted", text: t("none") })))));
     return h("div", null, h("h1", { class: "h1", text: t("repo") }), h("p", { class: "lede", text: t("repoLede") }), head, h("div", { class: "two", style: "margin-top:18px" }, runs, prs));
   }
 
   // Fleet: N1, N2, N3.
-  function viewFleet(f, st) {
+  function viewFleet(f) {
     f = f || {};
     return h("div", null, h("h1", { class: "h1", text: t("fleet") }), h("p", { class: "lede", text: t("fleetLede") }),
       h("div", { class: "three" }, (f.nodes || []).map(function (n) {
@@ -967,7 +971,7 @@
   function drawLang() {
     document.documentElement.lang = lang;
     fill(document.getElementById("lang"), ["nl", "en"].map(function (l) {
-      return h("button", { "aria-pressed": String(l === lang), on: { click: function () { lang = l; try { localStorage.setItem("purser-lang", l); } catch (e) { /* ignore */ } show(); } } }, l.toUpperCase());
+      return h("button", { "aria-pressed": String(l === lang), on: { click: function () { lang = l; try { localStorage.setItem("purser-lang", l); } catch { /* ignore */ } show(); } } }, l.toUpperCase());
     }));
   }
   function drawTop(st) {
