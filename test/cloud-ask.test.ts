@@ -125,7 +125,10 @@ describe("the knowledge pack", () => {
     expect(retrieve("What does a pilot cost?").map((x) => x.doc)).toContain("docs/business/model.md");
     expect(retrieve("How does Face ID approval work?").some((x) => /passkey|face id/i.test(x.text))).toBe(true);
     expect(retrieve("How do I verify a payment myself?").some((x) => /verify/i.test(x.title + x.text))).toBe(true);
-    expect(retrieve("zebra quantum lasagna")).toEqual([]);
+    // Nonsense finds nothing. Since 4 December "quantum" is not nonsense here (post-quantum signatures and TLS are in
+    // the README's security passage, and a visitor asking about it should find that), so the nonsense is a trombone.
+    expect(retrieve("zebra trombone lasagna")).toEqual([]);
+    expect(retrieve("Is Purser post-quantum?").some((x) => /ML-DSA|X25519MLKEM768/.test(x.text))).toBe(true);
   });
   // 21 Nov (Max: "jury mode"): every question the floating panel offers a juror finds passages that are about it (three
   // since 26 Nov: "at most 3 suggestions").

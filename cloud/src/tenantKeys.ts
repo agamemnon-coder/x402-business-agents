@@ -280,5 +280,3 @@ export async function checkCustomerKey(sql: Sql, tenantId: string, now: Date): P
   return customerKeyOf(tenantId);
 }
 
-/** Tests: forget every kept data key. */
-export const forgetDataKeys = (tenantId: string): void => cache.drop(tenantId);

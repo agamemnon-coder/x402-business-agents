@@ -78,8 +78,6 @@ export interface TrustedEngineInstance {
   readonly manifestCommit: string;
   readonly verifiedAt: string;
 }
-const trusted = new WeakSet<TrustedEngineInstance>();
-export const isTrustedEngineInstance = (v: unknown): v is TrustedEngineInstance => typeof v === "object" && v !== null && trusted.has(v as TrustedEngineInstance);
 
 export type EngineReleaseVerdict = { ok: true; instance: TrustedEngineInstance } | { ok: false; code: EngineReleaseCode; reason: string };
 
@@ -145,7 +143,6 @@ export function verifyEngineAttestation(att: EngineAttestation, ctx: { manifest:
       key: Object.freeze({ algorithm: att.key.algorithm, publicKey: new Uint8Array(att.key.publicKey), fingerprint: createHash("sha256").update(att.key.publicKey).digest("hex") }),
       termsSha256: challenge.termsSha256, nonce: hex(challenge.nonce), tcb, manifestCommit: ctx.manifest.manifest.git.commit, verifiedAt: now.toISOString(),
     });
-    trusted.add(instance);
     return { ok: true, instance };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, code: e.code, reason: e.message };

@@ -1,6 +1,6 @@
-// Shared fraud intelligence's refusal (src/fraudintel/): a module of its own, with no import, so the ledger's money-path
-// side (src/fraudintel/ledger.ts, imported by the execution guard) does not pull the suite's cryptography (X-Wing,
-// @noble/post-quantum) into every bundle that pays (test/passkey-pq.test.ts: the library is loaded lazily).
+// The refusal of shared fraud intelligence (./suite.ts). On its own, with no imports, so that the payment path's hold
+// (./ledger.ts, read by src/policy/approvals.ts) can name it without loading the suite's post-quantum transport: the
+// passkey code and Purser Cloud's engine load @noble/post-quantum only by a dynamic import (test/passkey-pq.test.ts).
 
 export type FraudIntelErrorCode =
   | "suite_disabled" | "malformed" | "not_participant" | "tenant_mismatch" | "no_binding" | "binding_spent" | "budget"

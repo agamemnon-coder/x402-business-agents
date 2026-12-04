@@ -91,7 +91,7 @@
       "data_shared": [
         { "level": "Restricted", "what": "Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs)" },
         { "level": "Secret", "what": "Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear)" },
-        { "level": "Public", "what": "DNS-over-HTTPS questions about Purser's own domain names (npm run domain-check: src/domainCheck/checks.ts)" }
+        { "level": "Public", "what": "The DNS names the domain check looks up (Purser's own domains), over DNS over HTTPS (cloudflare-dns.com)" }
       ],
       "location": "D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned (docs/privacy/data-inventory.md)",
       "contract": "none negotiated: the maintainer's account on Cloudflare's standard terms",
@@ -223,16 +223,13 @@
       "service": "Sign-in, Gmail and Drive as invoice sources, Sheets",
       "functions": ["Sign-in to Purser Cloud (opt-in)", "Invoice source (opt-in)"],
       "criticality": "optional",
-      "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com", "cloudkms.googleapis.com"],
-      "data_shared": [
-        { "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder" },
-        { "level": "Secret", "what": "A company's own key (BYOK/HYOK, docs/security/byok.md): a data key wrapped or unwrapped under the company's Cloud KMS key, in the company's own Google Cloud account, never Purser's (src/crypto/kek/gcpKmsKek.ts); digests to sign where an owner configures the pluggable signer for Cloud KMS (src/crypto/signer/gcpKms.ts)" }
-      ],
+      "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com"],
+      "data_shared": [{ "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder" }],
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts", "src/crypto/kek/gcpKmsKek.ts", "src/crypto/signer/gcpKms.ts"]
+      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts"]
     },
     {
       "id": "apple",
@@ -330,46 +327,69 @@
       ]
     },
     {
-      "id": "opentimestamps",
-      "name": "OpenTimestamps calendars",
-      "service": "Public timestamp calendars that commit a digest into the Bitcoin blockchain",
-      "functions": ["Timestamps the audit checkpoint heads the witness publishes (npm run witness: src/witness/ots.ts)"],
+      "id": "google-cloud-kms",
+      "name": "Google Cloud KMS (a company's own key)",
+      "service": "A company's own Cloud KMS key, in the company's own Google Cloud project: Purser Cloud's key-encryption key for that company's secrets (BYOK/HYOK), or a signing key that never leaves Cloud KMS",
+      "functions": ["Wraps and unwraps the company's data keys (cryptoKeys.encrypt and decrypt)", "Signs with a key that stays in Cloud KMS (asymmetricSign)"],
       "criticality": "optional",
-      "hosts": ["a.pool.opentimestamps.org", "b.pool.opentimestamps.org", "a.pool.eternitywall.com", "ots.btc.catallaxy.com"],
-      "data_shared": [{ "level": "Public", "what": "A SHA-256 digest of a checkpoint head; no company or personal data" }],
-      "location": "public calendar servers run by their operators (OpenTimestamps, Eternity Wall, Catallaxy)",
-      "contract": "none: public calendars, no terms recorded",
-      "substitutes": "Any other OpenTimestamps calendar (the list is configurable), or Rekor and the C2SP cosigners alone",
+      "hosts": ["cloudkms.googleapis.com"],
+      "data_shared": [
+        { "level": "Secret", "what": "A company's 32-byte data key, sent to be wrapped by the company's own key, with the tenant id and purpose as additional authenticated data" },
+        { "level": "Internal", "what": "A message, digest or ML-DSA mu to sign; the public key read back" }
+      ],
+      "location": "The region of the company's own key ring, in the company's own Google Cloud project",
+      "contract": "none: the company's own Google Cloud account; Purser holds no contract",
+      "substitutes": "The company's AWS KMS key, or Purser's own key (the default)",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/witness/ots.ts"]
-    },
-    {
-      "id": "blockstream",
-      "name": "Blockstream Esplora",
-      "service": "A public Bitcoin block explorer API",
-      "functions": ["Reads the Bitcoin block headers an OpenTimestamps proof names, to verify it (npm run witness -- upgrade, its default --esplora)"],
-      "criticality": "optional",
-      "hosts": ["blockstream.info"],
-      "data_shared": [{ "level": "Public", "what": "Bitcoin block heights; no company or personal data" }],
-      "location": "Blockstream's public service",
-      "contract": "none: Blockstream's public API on its terms of use",
-      "substitutes": "Any Esplora instance (--esplora), or one's own Bitcoin node",
-      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/witness/ots.ts", "src/cli/witness.ts"]
+      "code": ["src/crypto/kek/gcpKmsKek.ts", "src/crypto/signer/gcpKms.ts"]
     },
     {
       "id": "crt-sh",
       "name": "crt.sh (Sectigo)",
-      "service": "A public search of Certificate Transparency logs",
-      "functions": ["Lists the certificates issued for Purser's own domains, to alert on one from an unknown issuer (npm run domain-check: src/domainCheck/ct.ts)"],
+      "service": "A public search of the Certificate Transparency logs",
+      "functions": ["Lists the certificates issued for Purser's domains, so one from an unexpected issuer raises an alert (npm run domain-check)"],
       "criticality": "optional",
       "hosts": ["crt.sh"],
-      "data_shared": [{ "level": "Public", "what": "Purser's own domain names; no company or personal data" }],
+      "data_shared": [
+        { "level": "Public", "what": "Purser's own domain names; no company or personal data" }
+      ],
       "location": "Sectigo's public service",
-      "contract": "none: a public service, no terms recorded",
-      "substitutes": "Another Certificate Transparency monitor, or the CT logs' own APIs",
+      "contract": "none: a public service, used without an account",
+      "substitutes": "Another Certificate Transparency monitor, or the logs' own APIs",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/domainCheck/ct.ts"]
+      "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts"]
+    },
+    {
+      "id": "opentimestamps",
+      "name": "OpenTimestamps calendars",
+      "service": "Public calendar servers that commit a digest into a Bitcoin transaction, so a ledger head's time can be proven later",
+      "functions": ["Takes the SHA-256 of a ledger head and returns its timestamp proof once it is in a block (npm run witness)"],
+      "criticality": "optional",
+      "hosts": ["a.pool.opentimestamps.org", "b.pool.opentimestamps.org", "a.pool.eternitywall.com", "ots.btc.catallaxy.com"],
+      "data_shared": [
+        { "level": "Public", "what": "A SHA-256 digest of a ledger head; no company or personal data" }
+      ],
+      "location": "The calendar operators' public servers",
+      "contract": "none: public calendars, used without an account",
+      "substitutes": "Another calendar, or the ledger head's other witnesses alone",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/witness/ots.ts", "src/cli/witness.ts"]
+    },
+    {
+      "id": "blockstream-esplora",
+      "name": "Blockstream Esplora",
+      "service": "A public Bitcoin block explorer API",
+      "functions": ["Returns the 80-byte headers of the blocks a timestamp proof names, so the proof is then checked offline (npm run witness -- upgrade)"],
+      "criticality": "optional",
+      "hosts": ["blockstream.info"],
+      "data_shared": [
+        { "level": "Public", "what": "Bitcoin block heights and hashes; no company or personal data" }
+      ],
+      "location": "Blockstream's public service",
+      "contract": "none: a public API, used without an account",
+      "substitutes": "Any other Esplora instance (--esplora), or a Bitcoin node of one's own",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/witness/ots.ts", "src/cli/witness.ts"]
     }
   ]
 }

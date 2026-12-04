@@ -507,8 +507,6 @@ function quality(): WallTile[] {
   const pqRows = [...pqText.matchAll(/^\| (\d{4}-\d{2}-\d{2}) \| `([^`]+)` \| `([A-Za-z0-9]+)` \| ([a-z-]+) \|/gm)].map((m) => ({ date: m[1]!, host: m[2]!, group: m[3]!, result: m[4]! }));
   const pqDay = pqRows.map((r) => r.date).sort().at(-1), pqHosts = pqRows.filter((r) => r.date === pqDay);
   const pqHybrid = pqHosts.filter((r) => r.result === "pq-hybrid"), pqGroup = pqHybrid[0]?.group;
-  // 4 Dec: the row also names the ML-DSA-87 suite after "both must verify" ("; or Ed25519 **and** ML-DSA-87 where ..."),
-  // so the cell is read up to its end.
   const cpSince = /^\| Audit checkpoints [^|]*\| Ed25519 \*\*and\*\* ML-DSA-65 [^|]*both must verify[^|]*\| Post-quantum hybrid since (\d+ \w+) 20\d\d/m.exec(pqText)?.[1];
   const passkeysClassical = /^\| Passkeys [^\n]*\| \*\*Classical\*\*/m.test(pqText);
   if (pqDay && pqGroup && pqHybrid.every((r) => r.group === pqGroup)) {

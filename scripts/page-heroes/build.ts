@@ -29,7 +29,7 @@ export const FACTS = {
   /** docs/runs/2026-11-10-t0-journal-sandbox.md: entries posted to T:0 and read back. */
   t0Entries: 95,
   /** The operations each client calls (OPERATIONS in sdk/typescript/src/index.ts and sdk/python/purser_client). */
-  clientOperations: 9,
+  clientOperations: 10,
   /** The last purser-client version published to npm by hand (docs/releasing.md, "Packages"); the badge reads npm live. */
   npmPublished: "1.6.0",
   /** sdk/python/pyproject.toml requires-python and .github/workflows/python-sdk.yml's matrix. */

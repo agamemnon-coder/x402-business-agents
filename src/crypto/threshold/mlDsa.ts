@@ -43,7 +43,7 @@ import { z } from "zod";
 import { cryptoRefusal } from "../../config/cryptoAgility.js";
 import { secureRandomBytes } from "../random.js";
 import {
-  addVec, centered, concat, D, expandA, highBits, highBitsVec, infNorm, invNtt, matVec, ML_DSA, modQ, mulPolyVecCentered, N, newPoly, nttOf,
+  addVec, centered, concat, D, expandA, highBits, highBitsVec, infNorm, invNtt, matVec, ML_DSA, modQ, mulPolyVecCentered, N, newVec, nttOf,
   packModQ, packSigned24, pkEncode, pointwise, power2RoundHigh, rejBoundedPoly, sampleInBall, shake256, sigEncode, subVec, unpackBits,
   unpackModQ, unpackSigned24, w1Encode, type Level, type MlDsaParams, type PolyVec,
 } from "./mlDsaRing.js";
@@ -243,7 +243,7 @@ export function dealerKeygen(o: { level: Level; t: number; n: number; verificati
   const aHat = expandA(rho, ml);
   const perSet = new Map<number, Secret>();
   const tI = new Map<number, PolyVec>();
-  let t: PolyVec = Array.from({ length: ml.k }, newPoly);
+  let t: PolyVec = newVec(ml.k);
   for (const m of subsetsOf(o.t, o.n)) {
     const seed = secureRandomBytes(64);
     const s1 = Array.from({ length: ml.l }, (_, j) => rejBoundedPoly(seed, j, ml.eta));
@@ -492,7 +492,7 @@ function challengeOf(e: Expanded, mu: Uint8Array, all: PolyVec[][], j: number): 
 function sumSecrets(share: KeyShare, masks: number[], ml: MlDsaParams): Secret {
   const own = SECRETS.get(share);
   if (!own) throw new ThresholdMlDsaError("bad_parameters", "this key share was destroyed");
-  const s1 = Array.from({ length: ml.l }, newPoly), s2 = Array.from({ length: ml.k }, newPoly);
+  const s1 = newVec(ml.l), s2 = newVec(ml.k);
   for (const m of masks) {
     const s = own.get(m);
     if (!s) throw new ThresholdMlDsaError("bad_parameters", `party ${share.party} does not hold the secret of set ${m.toString(2)}`);
@@ -604,7 +604,7 @@ export function combine(group: GroupInfo, o: { session: string; act: number[]; m
     const parts = partitionFor(p.t, p.n, o.act);
     const bound = p.r + 0.5 * Math.sqrt(p.dim) + 1e-6;
     o.act.forEach((party, i) => {
-      let tp: PolyVec = Array.from({ length: ml.k }, newPoly);
+      let tp: PolyVec = newVec(ml.k);
       for (const m of parts.get(party)!) {
         const ti = group.verificationShares!.get(m);
         if (!ti) throw new ThresholdMlDsaError("bad_parameters", `no verification share for set ${m.toString(2)}`);

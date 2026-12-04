@@ -65,8 +65,10 @@ describe("with KIT11_ICC_RAIL absent", () => {
     const fetched = vi.fn(async () => { throw new Error("no network in tests"); });
     vi.stubGlobal("fetch", fetched);
     const db = openDb(":memory:");
-    const before = tables(db);
+    // Read after the approval: enrolling the CFO's first passkey makes the company's pq_policy table (its "require
+    // hybrid approvals", 4 Dec), which is the passkey's, not the rail's.
     const id = approvedProposal(db);
+    const before = tables(db);
     const rows = auditCount(db);
     await expect(execute(db, id)).rejects.toThrow("the ICC rail is off (KIT11_ICC_RAIL); nothing was run");
     expect(fetched).not.toHaveBeenCalled();
@@ -78,10 +80,13 @@ describe("with KIT11_ICC_RAIL absent", () => {
 
   it("the rail's own two doors are shut as well: nothing is filed, nothing runs, no table is made", async () => {
     const db = openDb(":memory:");
-    const before = tables(db);
+    let before = tables(db);
     const rows = auditCount(db);
     expect(await requestIccPurchase(db, req(), T0)).toEqual({ status: "refused", by: "purser", code: "PURSER_ICC_RAIL_OFF", reason: "the ICC rail is off (KIT11_ICC_RAIL); nothing was filed" });
+    expect(tables(db)).toEqual(before);
     const id = approvedProposal(db);
+    // The first passkey's enrolment makes pq_policy (the passkey's table, not the rail's): read again after it.
+    before = tables(db);
     const after = auditCount(db);
     const client = { createInstruction: vi.fn(), requestCredentials: vi.fn(), cancel: vi.fn() };
     expect(await executeIccPurchase(db, { client, passthrough: () => { throw new Error("not read"); } }, id)).toMatchObject({ status: "refused", code: "PURSER_ICC_RAIL_OFF" });

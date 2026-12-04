@@ -5,7 +5,7 @@
 
 /** What a step hands the recorder: who ran, on what, with which model and template, and what came out. */
 export interface AiStepFacts {
-  /** reader, checker or payer (./aiPins.ts AI_STEPS). */
+  /** reader, checker or payer (./aiPins.ts TEMPLATE_ID). */
   step: string;
   /** The agent principal whose hybrid identity key signs the record. */
   agent: string;

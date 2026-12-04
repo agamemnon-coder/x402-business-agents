@@ -30,7 +30,7 @@ runner's loopback, with a test key made per run. They are reported here, not hid
 ## The process
 
 1. CI runs OSV-Scanner daily, on every pull request that changes a lockfile, and on demand (`.github/workflows/osv-scanner.yml`). Results go to code scanning (categories `osv-product` and `osv-tooling`).
-2. A finding in `package-lock.json` or `worker/package-lock.json` fails the job. It is fixed by an update. A VEX `not_affected` statement is written only when a person has read the vulnerable code and shown it is not reachable from Purser's code, with the call path in the `impact_statement`. Otherwise it stays `affected` until fixed.
+2. A finding in `package-lock.json` or `worker/package-lock.json` fails the job. It is fixed by an update. A VEX `not_affected` statement is written only when a person has read the vulnerable code and shown it is not reachable from Purser's code, with the call path in the `impact_statement`. Otherwise it stays `affected` until fixed. A finding with no fixed version that is not a vulnerability (an informational RustSec notice) may be ignored by an `osv-scanner.toml` beside its lockfile, with a reason and an `ignoreUntil` date, and only with a statement here; `test/vex-document.test.ts` holds each ignore to that. Since 4 December: RUSTSEC-2026-0173 (`proc-macro-error2` unmaintained, a compile-time macro under libcrux-ml-dsa's `core-models`; no release removes it), in `node-linux/pq-key-host/` and `wasm/libcrux-ml-dsa/`, until 4 March 2027.
 3. A finding in CI tooling or test fixtures is reported, never blocking. It gets a statement here naming where the package is installed.
 4. Each change to the document raises `version` and `timestamp`. Statements are never deleted; a fixed one changes to `fixed`.
 

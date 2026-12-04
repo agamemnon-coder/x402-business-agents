@@ -58,7 +58,7 @@ export type IdentityCode =
 export interface IdentityEnvelope { v: 1; agent: string; key_id: string; method: string; target: string; body_sha256: string; ts: string; nonce: string }
 /** The envelope and its signature (base64url), as sent. */
 export interface IdentityProof extends IdentityEnvelope { sig: string }
-export type { HybridEnvelope, HybridProof };
+export type { HybridProof };
 /** A proof as sent: v1 (Ed25519 alone, legacy) or v2 (hybrid, both legs). */
 export type AnyIdentityProof = IdentityProof | HybridProof;
 

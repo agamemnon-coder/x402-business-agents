@@ -3,8 +3,8 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-12-02T10:00:00Z",
-  "version": 3,
+  "timestamp": "2026-12-04T12:00:00Z",
+  "version": 4,
   "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19); statements generated from its JSON output, then read one by one",
   "statements": [
     {
@@ -500,6 +500,20 @@
       "status": "not_affected",
       "justification": "component_not_present",
       "impact_statement": "pkg:npm/minimatch@10.2.6 is installed only in the TAP interop test's copy of a third-party reference CDN proxy (test/interop/tap-ref-cdn-proxy.package-lock.json, workflow tap-interop.yml), pulled in by its dev-only nodemon, whose range (^10.2.1) does not reach the fix in 11.0.8. It is not in package-lock.json or worker/package-lock.json, the product's dependencies (the root pins minimatch 11.0.9 by override), so it is not present in Purser and never runs in the payment path."
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0173"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice, not a vulnerability: pkg:cargo/proc-macro-error2@2.0.1 is unmaintained (no affected function, no fixed version). It is a procedural macro, run by rustc while hax-lib-macros 0.3.7 compiles (hax-lib 0.3.7 <- core-models 0.0.7 <- libcrux-ml-dsa 0.0.12, in node-linux/pq-key-host/Cargo.lock and wasm/libcrux-ml-dsa/Cargo.lock); none of its code is in the pq-key-host binary or the ML-DSA WebAssembly. core-models 0.0.7 is the newest release and requires hax-lib ^0.3.7, so no update removes it. The product scan filters it with osv-scanner.toml beside each lockfile, ignored until 2027-03-04, when it is read again.",
+      "timestamp": "2026-12-04T12:00:00Z"
     }
   ]
 }

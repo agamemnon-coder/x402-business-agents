@@ -16,9 +16,8 @@ import { cryptoRefusal } from "../config/cryptoAgility.js";
 import { PqEncError, resolveSuite, SUITE_X_WING } from "../crypto/pqenc/suites.js";
 import { FraudIntelError } from "./errors.js";
 
-export { FraudIntelError, type FraudIntelErrorCode } from "./errors.js";
-
 export const PSI_SUITE = "purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1";
+
 
 /** Throws (suite_disabled) unless the suite and the X-Wing transport it rides on are both on the switch now. */
 export function requireSuite(): void {

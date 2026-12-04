@@ -127,11 +127,17 @@ export const mutationFig = (mu: { caught: number; killable: number }): string =>
 const leftWords = (left: string[]): string => left.length === 0 ? "" : left.length === 1 ? ` The one left is ${left[0]!.replace(/\.?$/, ".")}` : ` The ${left.length} left: ${left.join("; ").replace(/\.?$/, ".")}`;
 
 export const VEX_REC = "docs/security/vex/purser.openvex.json";
-/** The OpenVEX statements: how many, and whether every one says the component is not in the product. */
-export function vex(r: { statements: { status: string; justification?: string }[] } = json(VEX_REC)): { statements: number; notInProduct: boolean } {
+/**
+ * The OpenVEX statements: how many are open, and whether each says the component is not in the product (CI tooling and
+ * test fixtures) or, since 4 December, that the code is not in what is built (an informational notice on a compile-time
+ * macro under a product lockfile, ignored by that lockfile's osv-scanner.toml). Any other statement: notInProduct false.
+ */
+export function vex(r: { statements: { status: string; justification?: string }[] } = json(VEX_REC)): { statements: number; notInProduct: boolean; buildOnly: number } {
   // A statement marked fixed is history (OpenVEX never deletes one); the open ones are those still not fixed.
   const open = r.statements.filter((s) => s.status !== "fixed");
-  return { statements: open.length, notInProduct: open.every((s) => s.status === "not_affected" && s.justification === "component_not_present") };
+  const is = (j: string) => (s: { status: string; justification?: string }) => s.status === "not_affected" && s.justification === j;
+  const buildOnly = open.filter(is("vulnerable_code_not_present")).length;
+  return { statements: open.length, notInProduct: open.every((s) => is("component_not_present")(s) || is("vulnerable_code_not_present")(s)), buildOnly };
 }
 
 const WORKFLOWS = ".github/workflows";
@@ -214,7 +220,7 @@ export function zeroTrustTotals(r: { attacks_run: number; attacks_stopped: numbe
 /** The section's groups and items, in the page's order. */
 export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGroup[] {
   const zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
-  if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected, component not present"; the page would need to say which`);
+  if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected" (component or code not present); the page would need to say which`);
   if (!mp.notCertified) throw new Error(`${MAPPING_REC} no longer says it is a map, not a certification`);
   if (co.inPlace + co.nothing !== co.parts) throw new Error(`${GOVERNANCE_REC}: a part of the continuity plan is not in place; the page would need to say which`);
   return [
@@ -231,7 +237,7 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
       { id: "e-mutation", fig: mutationFig(mu), label: `planted bugs that can change what the code does, caught (mutation testing, ${mu.groups} module groups)`, note: `${thousands(mu.byRun)} by the run, ${thousands(mu.byHand)} more by a named test; Stryker's score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${thousands(mu.equivalent + mu.unreachable)} left out, each with its reason: no test can catch them (equivalent or unreachable). The proof verifier: ${mu.killed} of ${mu.total}, ${mu.score}% after its new tests, ${mu.before}% before.${leftWords(mu.left)}${mu.partial ? " A partial run: not every module group is measured yet." : ""} Offline.`, tag: "test", rec: "docs/evidence/mutation-testing.md" },
     ] },
     { id: "ev-supply", title: "Supply chain", items: [
-      { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; its ${vx.statements} findings are in CI tooling and test fixtures, none in the product, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },
+      { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; ${vx.buildOnly ? `of its ${vx.statements} findings, ${vx.statements - vx.buildOnly} are in CI tooling and test fixtures and ${vx.buildOnly === 1 ? "one is an informational notice" : `${vx.buildOnly} are informational notices`} on a compile-time macro, not in the built code; none is in what runs` : `its ${vx.statements} findings are in CI tooling and test fixtures, none in the product`}, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },
       { id: "e-pinned", fig: countOf(sc.pinned, sc.actions), label: "Actions pinned to a full commit SHA", note: `${sc.slsaByTag ? `The ${sc.actions - sc.pinned === 1 ? "other is" : "others are"} the SLSA generator, by its release tag as its README requires. ` : ""}Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs${sc.auditOnly ? ", auditing egress (it blocks nothing yet)" : ""}; a CycloneDX bill of materials, ${sc.components} components; ${sc.release} the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it.`, tag: "ci", rec: RELEASE_REC(sc.release), also: [repoHref("docs/security/README.md", "#verify-a-release"), "Verify a release"] },
     ] },
     { id: "ev-written", title: "Governance, written down", items: [

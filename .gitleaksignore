@@ -566,5 +566,78 @@ f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:gene
 1ba0f37619f9078784043f73523987c541858113:docs/runs/README.md:generic-api-key:52
 # test/frost.test.ts in f0283bb: groupSecretKey is RFC 9591 Appendix E.1's published test vector, copied from the RFC.
 f0283bbfb398506b95b30cf9fe6680e6c71187d3:test/frost.test.ts:generic-api-key:17
-# test/signer.test.ts in 2ecbbd3: "AKIAWRONGWRONGWRONG0" is a made-up access key id for a refusal test against a fake KMS.
+# test/signer.test.ts in 2ecbbd3: a made-up AWS access key id (the word WRONG three times) for a refusal test against a
+# fake KMS.
 2ecbbd31e241693011a62382cf52d95837a0d39d:test/signer.test.ts:aws-access-token:129
+# .gitleaksignore in 87718c9: the comment above quoted that made-up access key id; it no longer does.
+87718c9cdf0034d5a91090aaf9b3f996510006a6:.gitleaksignore:aws-access-token:569
+# Found by the whole-history scan of pull request #555 (4 December), all checked by hand:
+# Cargo.lock files: "libcrux-secrets" is the name of a crate (Cryspen's libcrux), not a value.
+4f9a66f7c22afb3835e243023ddae2b3d33cb391:hardware/purser-key/firmware/size-probe/Cargo.lock:generic-api-key:386
+a646d64bd1c032052ec39d96c6a694d3f4c239b7:hardware/purser-key/firmware/Cargo.lock:generic-api-key:738
+f73de088131374473adced3cd37f35eeb9c56cf8:hardware/purser-key/firmware/purser-key-core/Cargo.lock:generic-api-key:342
+68a4bf828104c88dc24f1503713824d51f74b697:node-linux/pq-key-host/Cargo.lock:generic-api-key:408
+9b1cfd24ada17a0d271965ebb3f31776bf84f7fa:wasm/libcrux-ml-dsa/Cargo.lock:generic-api-key:305
+# Public AAGUIDs (authenticator model identifiers, sent in every registration): the Purser Key emulator's and the Linux
+# node key host's. Not secrets.
+b76e59c4fb8588f7515b8825ba8921e9702179e4:src/passkey/pqLegGuard.ts:generic-api-key:67
+01c570b9e2990d4552acdc2d6e0be8fc68094524:pq-authenticator/src/core/keyHost.ts:generic-api-key:19
+# node-linux/n2/notary-n2 in 1094cbf: --name= is the file name of a systemd credential (notary-ed25519.pem), no key.
+1094cbf27a0a2126c0b718c3f8396574b23e9005:node-linux/n2/notary-n2:generic-api-key:58
+# The advisory agents' tests (sentinel, Purser Security, crypto steward): a made-up PKCS#8 block whose base64 spells
+# "this is not a real key but looks like one", and made-up tokens, to prove the key-material filter strips them.
+c1997de3462f7f8facd282caefda938fc5ecf743:test/sentinel-registry.test.ts:private-key:157
+c1997de3462f7f8facd282caefda938fc5ecf743:test/sentinel-registry.test.ts:generic-api-key:196
+1e4d01656a50ce644a62a5d99d99f84233a88ea7:test/purser-security.test.ts:private-key:283
+1aacb510645674f3aa21d79feb2b686a85c14362:test/crypto-steward.test.ts:private-key:216
+1aacb510645674f3aa21d79feb2b686a85c14362:test/crypto-steward.test.ts:private-key:233
+# test/fixtures/mds/snapshot.jwt in 36aee8d: a FIDO MDS3 snapshot signed by the test's own "Test MDS Root", a fixture.
+36aee8dafd9a76bb8c8243d3b231e47a8afb2667:test/fixtures/mds/snapshot.jwt:jwt:1
+# test/go-live-status.test.ts in 385db2b: made-up notary key ids (0123456789abcdef and its reverse).
+385db2bc7b96fd36947f819b30b3f57efbab2d94:test/go-live-status.test.ts:generic-api-key:31
+# src/codeTransparency/sign.ts in 4faab17: compares a key's public half (key.edPublic) with the published one; no value.
+4faab17bf723b28fd1b2ad1db10ecf852eaa5a40:src/codeTransparency/sign.ts:generic-api-key:75
+# test/cloud-keylog.test.ts in 52377a6: a test value whose base64 reads "test-only-keylog-secret-not-secret".
+52377a6389a29c867e8819fdcad59c806bd353a1:test/cloud-keylog.test.ts:generic-api-key:27
+# security/policies/ai-models.md in 3356a1b: names the CI secret (an environment variable name), not its value.
+3356a1b6843c478349c72ec3d998c235bb5f4f7c:security/policies/ai-models.md:generic-api-key:16
+# test/adversarial-v18.test.ts in 5f3b8af: made-up tokens of each provider's shape, to prove the redactor removes them.
+5f3b8afbe6ff37689be352680d4d398380831e5a:test/adversarial-v18.test.ts:stripe-access-token:112
+5f3b8afbe6ff37689be352680d4d398380831e5a:test/adversarial-v18.test.ts:generic-api-key:114
+5f3b8afbe6ff37689be352680d4d398380831e5a:test/adversarial-v18.test.ts:generic-api-key:130
+# appliance/pins/inputs.env in f621a57: the fingerprint of Fedora 45's public RPM signing key, as Fedora publishes it.
+f621a570b7ed00af3e6a55b02565022f42eaf827:appliance/pins/inputs.env:generic-api-key:25
+# scripts/appliance-pq-sign.ts in f621a57: SECRET_TAG is a domain-separation label (purser-appliance-secret-v1).
+f621a570b7ed00af3e6a55b02565022f42eaf827:scripts/appliance-pq-sign.ts:generic-api-key:35
+# test/pq-encryption-cli.test.ts in cbc79de: a made-up ledger key (0123456789abcdef four times).
+cbc79de7ddcaf37eb59bea9cd5a8f01282236b92:test/pq-encryption-cli.test.ts:generic-api-key:182
+# test/fixtures/pqenc/hpke-pq-05-a5.json in cbc79de: the published test vector of draft-ietf-hpke-pq-05, Appendix A.5.
+cbc79de7ddcaf37eb59bea9cd5a8f01282236b92:test/fixtures/pqenc/hpke-pq-05-a5.json:generic-api-key:18
+cbc79de7ddcaf37eb59bea9cd5a8f01282236b92:test/fixtures/pqenc/hpke-pq-05-a5.json:generic-api-key:19
+cbc79de7ddcaf37eb59bea9cd5a8f01282236b92:test/fixtures/pqenc/hpke-pq-05-a5.json:generic-api-key:21
+# test/fixtures/pq-vectors/wycheproof-mldsa-*.json in c67acf6: C2SP Wycheproof's published ML-DSA signing test vectors
+# (source and commit in each file), copied unchanged.
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:11
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:13
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:15
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:17
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:19
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:2
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:7
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-noseed.json:generic-api-key:9
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-44-sign-seed.json:generic-api-key:19
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:11
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:15
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:17
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:19
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:2
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:7
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-noseed.json:generic-api-key:9
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-65-sign-seed.json:generic-api-key:19
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:13
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:15
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:19
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:2
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:7
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:9
+c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-seed.json:generic-api-key:19
