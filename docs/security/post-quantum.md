@@ -670,7 +670,9 @@ changes anything itself: a person approves each proposal through the step it nam
 **What it finds**: a classical asset and its target (`classical-asset`), a size below the minimum (`below-minimum`), a
 long-lived key that signs with a classical algorithm alone (`classical-key`), a key over or near its crypto-period
 (`key-over-age`) or whose age it was not given (`key-age-unknown`), a host without ML-KEM (`tls-no-mlkem`) or never or
-not recently measured (`tls-unmeasured`), a library advisory, unknown advisories, or a loose pin. Each finding has a
+not recently measured (`tls-unmeasured`), a library advisory, unknown advisories, or a loose pin; and an algorithm the
+CBOM marks experimental (`experimental-asset`: FrodoKEM since 4 December 2026), info while the kill switch keeps it
+off, medium once it is listed, and not counted in the post-quantum coverage while off. Each finding has a
 severity, its evidence and a proposed action, and the same facts on the same day give the same report, byte for byte:
 `npm run crypto-steward -- --record` writes [`docs/evidence/crypto-steward.json`](../evidence/crypto-steward.json), and
 `test/crypto-steward.test.ts` fails when it is not what its own day gives (re-record it when the CBOM or the TLS

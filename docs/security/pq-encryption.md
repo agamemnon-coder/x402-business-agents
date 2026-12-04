@@ -47,6 +47,7 @@ The two-family suite closes it.
 | Module lattice | ML-KEM-768 (inside X-Wing) | an advance on Module-LWE | in use, in X-Wing |
 | Quasi-cyclic codes | HQC-256 (NIST category 5) | an advance on quasi-cyclic syndrome decoding | **slot designed, disabled** |
 | Binary Goppa codes | Classic McEliece | an advance on Goppa codes (2026: see below) | **refused** |
+| Unstructured lattice | FrodoKEM-976-SHAKE (ISO/IEC 18033-2:2006/Amd 2:2026) | an advance on plain LWE (a general LWE break takes ML-KEM too) | **built, experimental, off** |
 
 **How the two families combine** (`combineFamilies`, `src/crypto/pqenc/kems.ts`): both KEMs encapsulate, and the
 shared secret is HKDF-SHA256 (RFC 9180 LabeledExtract under its own label) over **both** shared secrets, **both**
@@ -83,6 +84,15 @@ and the BSI names ML-KEM, FrodoKEM and HQC as not affected. liboqs turns it off 
 0.18.0. In JavaScript only a 2023 WebAssembly build and the unaudited liboqs-js exist, and its public keys (0.26 MB to
 1.36 MB) would sit in every recipient file.
 
+**FrodoKEM: built, experimental, off** (4 December 2026; [pq-families-research.md](pq-families-research.md)). A
+second lattice family with no algebraic structure, standardised by ISO in June 2026 and recommended by the BSI
+(TR-02102-1, at 976 and 1344) and ANSSI, but not by NIST. `src/crypto/pqenc/frodokem.ts` is Purser's own port of the
+reference C, held to all 100 counts of the official FrodoKEM-976-SHAKE and FrodoKEM-1344-SHAKE KAT files
+(`test/frodokem.test.ts`). It joins X-Wing in `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` through the same
+combiner, never alone. It hedges an attack on ML-KEM's module structure, not lattices as a whole: both are LWE. The
+suite is known to the kill switch and not listed, and the overrides only narrow, so a reviewed change to
+`src/config/cryptoAgility.ts` is the only way to turn it on.
+
 ## The suites, and the kill switch
 
 `PQ_ENCRYPTION_ALLOWED_SUITES` in `src/config/cryptoAgility.ts` is the one list of suites an envelope may be sealed or
@@ -94,6 +104,7 @@ list can only narrow what `src/crypto/pqenc/suites.ts` knows (`suite_unknown` fi
 | `purser.pqenc/x-wing-aes256gcm/v1` | RFC 9180 HPKE base mode, single shot: KEM X-Wing (`0x647a`), KDF HKDF-SHA256 (`0x0001`), AEAD AES-256-GCM (`0x0002`) | yes |
 | `purser.pqenc/local-aes256gcm/v1` | the same key schedule under its own `suite_id`, over HKDF-Extract(fresh 32-byte salt, the owner's 256-bit key) | yes |
 | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above | **no** (no HQC) |
+| `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | the same, over X-Wing AND FrodoKEM-976-SHAKE (public key 16,848 bytes, ciphertexts 1,120 + 15,792) | **no** (experimental) |
 
 Were ML-KEM to fall, removing the first line stops every new seal to a recipient (X25519 alone would not keep a
 recording secret) until the two-family suite can take its place.
