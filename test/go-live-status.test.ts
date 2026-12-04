@@ -44,7 +44,9 @@ describe("go-live status", () => {
     const ls = await goLiveStatus({ root: ROOT, offline: true, env: {}, fetch: noNetwork });
     const l = byId(ls);
     expect(l["code-transparency"]!.state).toBe("staged");
-    expect(l["appliance-image"]!.detail).toMatch(/node-linux\/install\.sh/);
+    // Every component of appliance/CONTRACT.md is in this checkout: what is left is the owner's key and the first lock.
+    expect(l["appliance-image"]!.detail).not.toMatch(/node-linux\/install\.sh|CONTRACT\.md/);
+    expect(l["appliance-image"]!.detail).toMatch(/packages\.lock/);
     expect(applianceComponents(ROOT)).toContain("node-linux/install.sh");
     expect(render(ls)).toMatch(/^STAGED +Code transparency/m);
   });

@@ -214,6 +214,66 @@ The **recovery notary key** for the quorum is never on this node while it runs: 
 Shamir-split 2-of-3 with `npm run key-split`, and put together only in a recovery ceremony
 ([recovery-notary-key.md](../../node-linux/provision/recovery-notary-key.md)).
 
+## Notary N2 on Purser OS: the outbound link
+
+On the appliance image (Purser OS, [appliance/](../../appliance/README.md)) N2 is reached without any open port on the
+ThinkPad and without a tunnel: **N2 dials out** to a hub in N1's notary process and keeps one long-lived connection;
+N1 relays requests for N2 over it and carries the answers back. The ThinkPad sits behind home NAT, and Rosenpass (the
+planned WireGuard PSK) has no Windows build for N1's side, so the tunnel could not come up; the link needs neither.
+
+```
+Purser runner ──HTTPS──▶ Caddy on N1 ──▶ N1's notary (127.0.0.1:8787) ── /peer/n2/... ──▶ hub (TCP 7443)
+                                                                                         ▲
+                       ThinkPad: notary-n2 ── dials out, TLS 1.3 X25519MLKEM768 ─────────┘  (nothing listens)
+```
+
+| Layer | What | Where |
+|---|---|---|
+| Transport | TLS 1.3 only, **X25519MLKEM768 as the only group** either end offers: a classical-only peer cannot finish the handshake | [`notary/src/link.ts`](../../notary/src/link.ts) `TLS_OPTIONS` |
+| Who is at each end | The TLS certificates are ephemeral and not trusted. Each end signs, with **Ed25519 and ML-DSA-65** (its notary key, context `purser.notary/link/v1`), its role, the TLS session's **exporter value** (RFC 8446 7.5), both ends' fresh nonces and both key hashes. Each end pins the other's key hash (SHA-256 of the two public keys; its first 16 hex are the key_id). A man in the middle has two TLS sessions with two exporter values and cannot sign for either end | `Handshake` in `link.ts` |
+| Messages | 4-byte length + JSON, at most 1 MiB, parsed with zod (strict) before use: data, never instructions. Requests carry ids that only go up; a repeated or older id, a frame before the handshake, or a frame of any other shape ends the connection | `RequestIds`, `reqSchema` |
+| What N2 answers | Only the notary's own four routes (`/healthz`, `/v1/keys`, `/v1/notarize`, `/v1/enrol`), through the same `handler` N1 runs (notarize.ts): the same checks, its own key, its own store | [`notary/src/n2.ts`](../../notary/src/n2.ts) |
+| The hub | Optional in N1's process (`NOTARY_LINK_LISTEN`, `NOTARY_LINK_PEERS=n2=<key_sha256>`), N1's own key. It relays `/peer/n2/...` and can delay or drop, never forge: Purser checks each co-signature against N2's pinned key (`src/notary/client.ts`) | [`notary/src/linkHub.ts`](../../notary/src/linkHub.ts), `install.ps1 -LinkPeerN2` |
+| Reconnect | After a drop N2 dials again, 1 s doubling to 60 s with jitter; pings every 25 s keep the NAT mapping, 75 s of silence drops the link. A new authenticated link from N2 replaces the old one at the hub | [`notary/src/linkClient.ts`](../../notary/src/linkClient.ts) |
+
+On the ThinkPad, `purser-notary-n2.service` runs as `purser-notary` with an empty capability set,
+`ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`,
+`SystemCallFilter=@system-service` minus `@privileged @resources`, `MemoryDenyWriteExecute` (Node `--jitless`),
+`IPAddressDeny=any` with **only the hub's address** allowed (a drop-in `notary-n2 --configure-link` writes), and
+**`SocketBindDeny=any`: it cannot bind a socket at all.** The firewall has no input rule for it; its output rule lets
+only the `purser-notary` user reach the one hub address and port. `systemd-analyze security --offline` scores the unit
+0.9 on the build container (4 Dec 2026).
+
+**N2's key.** Generated on the ThinkPad at its first start (or by `purser-firstboot`): `notary-n2 --init` makes the
+hybrid pair with the notary's own code on a private tmpfs, seals both files with `systemd-creds` to the **TPM 2.0 and
+the host key under the owner's signed PCR 11 policy** (plus PCR 7 in dedicated mode; not in dual-boot, where Windows
+Update changes PCR 7), checks each opens to the same bytes, and shreds the plaintext. systemd unseals them into the
+unit's private credentials at each start: a boot the owner did not sign cannot. The PQ key host's own TPM seal
+([pq-key-host.md](pq-key-host.md)) is **not** used for this: it seals only its own ML-DSA seed, behind the approver's
+PIN, in an interactive dialog, and a notary must start unattended. `systemd-creds` applies the same boot policy.
+
+**Tests** ([test/notary-link.test.ts](../../test/notary-link.test.ts), real TLS on 127.0.0.1): a hub with another key
+is refused by N2 and gets no answer; a notary not pinned is refused by the hub; a classical-only TLS client cannot
+connect; a recorded handshake replayed into another session does not verify, nor does one end's signature reflected
+back; each half of the hybrid signature is required; a repeated request id gets one answer and ends the link; a request
+before the handshake, or of another shape, gets none; after the hub goes away and comes back, N2 reconnects and
+answers; the running N2 process holds no listening socket. [test/purser-os.test.ts](../../test/purser-os.test.ts)
+covers the unit, the seal (systemd-creds faked) and the firewall.
+
+**End-to-end encryption to N2 (HPKE).** The hub sees the requests it relays (the same terms N1 itself is sent). The
+pq-phase3 branch's HPKE end-to-end notary encryption was not on any branch on 4 December 2026; when it lands it
+composes without change to the link: the runner encrypts the body to N2's key, the hub relays opaque bytes, and N2
+decrypts inside its handler. The link does not depend on it.
+
+## A USB Purser Key, later (the M5Stack Cardputer)
+
+The owner has an M5Stack Cardputer (ESP32-S3). Nothing is built for it here. If it becomes a USB "Purser Key" (a
+hardware confirm-and-sign device), it plugs into the **appliance's key host**: `pq-key-host` is the one process that
+talks to the approver's extension over native messaging and already takes an external second factor
+(`secondFactor.program`: JSON in on stdin, 32 bytes out, [`second_factor.rs`](../../node-linux/pq-key-host/src/second_factor.rs)). A Purser Key would be one more such
+program (or a host-side signer behind the same protocol), and `usbguard`'s rules on the appliance would have to allow
+that one device by its id.
+
 ## Network: no open port at home, post-quantum links
 
 - **nftables** ([`purser-node.nft`](../../node-linux/nftables/purser-node.nft)): input and output policy drop. In:
@@ -232,7 +292,8 @@ Shamir-split 2-of-3 with `npm run key-split`, and put together only in a recover
   store, so it does not apply to this private CA.)
 - **Rosenpass** (post-quantum key exchange feeding WireGuard's preshared key) documents Linux only; there is no Windows
   peer for it, so N1's link relies on the mTLS layer, and Rosenpass is for Linux-to-Linux peers
-  ([rosenpass.md](../../node-linux/wireguard/rosenpass.md)).
+  ([rosenpass.md](../../node-linux/wireguard/rosenpass.md)). On Purser OS, N2 needs neither: it dials N1 over its own
+  outbound link ("Notary N2 on Purser OS: the outbound link" above).
 - **SSH**: [`50-purser-node.conf`](../../node-linux/ssh/50-purser-node.conf) offers only `mlkem768x25519-sha256` and
   `sntrup761x25519-sha512`, keys only, FIDO keys only, on the tunnel address. OpenSSH 10.0 made
   mlkem768x25519-sha256 the default; 10.1 warns when a connection negotiates a non-post-quantum key exchange; Fedora 45

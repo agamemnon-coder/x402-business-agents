@@ -146,12 +146,20 @@ unsigned image and this part shrinks to the signing.
    discrete chip), then asks for the **disk PIN** (asked at every boot from now on), offers a **FIDO2 key** (YubiKey),
    and shows the **recovery key once**: write it down, then split it on the offline machine (KEYS.md part 5).
 3. It asks the passwords of `approver` (the browser) and `operator` (administration, tty2, `run0`).
-4. It makes the on-device keys (the key host's TPM-sealed ML-DSA-65 seed, notary N2's key, the WireGuard/Rosenpass
-   keys) and prints the **public** halves. N2's printed `key_id` (and its two public keys) go into the notary policy's
-   settings file and `ops/go-live/public-values.json` (`notaries.N2`): ops/go-live/README.md, step 5. Copy `/etc/purser/rosenpass/public` to N1 (a stick:
-   `run0 usbguard allow-device <id>` first; `usbguard list-devices` shows the id).
-5. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
-6. The tunnel to N1: write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
+4. It asks **Purser's host name** (the passkey's relying party) and writes the key host's configuration; the approver
+   makes the passkey later, from the extension, with a PIN of their own (its seed is sealed by the TPM then). It makes
+   **notary N2's key pair**, seals it to the TPM (signed PCR 11 policy; + PCR 7 in dedicated mode) and prints the
+   **public** keys and their `key_sha256`; then asks for **N1's link settings** (leave them empty the first time) and
+   makes the WireGuard/Rosenpass keys. N2's printed JSON goes into the notary policy's settings file (`keys.N2`), its
+   `key_id` into `ops/go-live/public-values.json` (`notaries.N2`), its `key_sha256` to N1 (`-LinkPeerN2`):
+   ops/go-live/README.md, steps 3 and 5. Copy `/etc/purser/rosenpass/public` to N1 (a stick: `run0 usbguard
+   allow-device <id>` first; `usbguard list-devices` shows the id).
+5. **N2's link to N1** (once N1 runs with `-LinkPeerN2` and has printed its own `key_sha256`): as operator,
+   `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IPv4 or IPv6> 7443 <N1's key_sha256>`. N2 dials out to
+   N1 (TLS 1.3, X25519MLKEM768, both ends proven by their pinned hybrid keys); nothing on this machine listens.
+   `run0 purser-status` shows `Notary N2 link  authenticated since …`.
+6. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
+7. The tunnel to N1 (the approver's browser and DNS/NTP go through it; N2 does not need it): write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
    ```
    N1_ENDPOINT=<N1's public IPv4>
    WG_PORT=51820
@@ -162,17 +170,19 @@ unsigned image and this part shrinks to the signing.
    ```
    copy N1's Rosenpass public directory to `/etc/purser/rosenpass/n1-public`, then
    `run0 systemctl restart purser-network purser-tunnel`.
-7. USBGuard: allow your YubiKey permanently: `run0 sh -c 'usbguard generate-policy | grep -i yubico > /etc/usbguard/rules.d/50-yubikey.conf'`
+8. USBGuard: allow your YubiKey permanently: `run0 sh -c 'usbguard generate-policy | grep -i yubico > /etc/usbguard/rules.d/50-yubikey.conf'`
    (check the line names your key's serial), `run0 systemctl restart usbguard`.
-8. The Security agent's journal forwarding: CONTRACT.md §6.
-9. Research sandbox (profile `research-sandbox`): docs/security/research-sandbox.md, "Setting up" (the API key into a
+9. The Security agent's journal forwarding: CONTRACT.md §6.
+10. Research sandbox (profile `research-sandbox`): docs/security/research-sandbox.md, "Setting up" (the API key into a
    TPM-bound credential, the allowed countries, the validation runs) before any research run.
-10. Reboot once and enter the PIN: the disk opens; without the PIN, or after tampering with the boot chain, it does not.
+11. Reboot once and enter the PIN: the disk opens; without the PIN, or after tampering with the boot chain, it does not.
 
 ## Part E. Checks
 
 ```sh
 run0 /usr/libexec/purser/purser-boot-check        # platform invariants: every line "ok"
+run0 /usr/libexec/purser/purser-health-check      # Purser's health: the key host runs, N2 unsealed its key and stays up
+run0 purser-status                                # Secure Boot, the PCR 11 policy, the TPM, N2's sealed key and link
 run0 /usr/libexec/purser/check.sh                 # Purser's own checks (node-linux)
 bootctl status | grep -E "Secure Boot|Setup Mode" # enabled (user); no setup mode
 run0 systemd-cryptenroll "$(run0 cryptsetup status root | awk '/device:/{print $2}')"   # tpm2 (with PIN), recovery, fido2; no PIN-less tpm2
@@ -190,8 +200,14 @@ longer opens the disk (PCR 7 changed); turn Secure Boot back on.
    `mkosi.output/` to a stick.
 2. On the appliance, as operator: `run0 usbguard allow-device <id>`, then
    `run0 /usr/libexec/purser/purser-update <stick>/mkosi.output`, then `systemctl reboot`.
-3. It refuses an unsigned, altered, older or DEV release before writing anything; a new version that fails its boot
-   checks three times is abandoned by systemd-boot, which boots the previous one.
+3. It refuses an unsigned, altered, older or DEV release before writing anything (`purser-update-verify`), and any
+   version older than the highest this machine ever blessed (the version floor, `/var/lib/purser/update/version-floor`,
+   raised after each good boot and never lowered: booting an older slot by hand does not lower it).
+4. The new version boots **on trial** (3 tries). Before `boot-complete.target`, `purser-boot-check` (the platform) and
+   `purser-health-check` (Purser: the key host runs; N2's key unseals under this boot's signed PCR 11 policy and N2
+   stays up; not below the floor) must pass, or the try is not blessed and the machine reboots; after the third,
+   systemd-boot boots the previous version. `run0 purser-status` shows `Boot counting  blessed` once it is kept.
+   Firmware's own downgrades are refused by the BIOS's "Secure Rollback Prevention" (Part C).
 
 **Firmware and dbx.** Download Lenovo's `.cab` for the X1 Carbon Gen 12 from LVFS on the build machine, then
 `run0 fwupdmgr install <file>.cab` (fwupd checks the cabinet's signature). In dedicated mode the disk is bound to PCR 7,
