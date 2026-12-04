@@ -8,7 +8,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { svgRules } from "../scripts/page-kit.js";
-import { ALT, BRAND, PLACES, SITE, SLUG, alt, classicalLine, picture, place, securitySvgs } from "../scripts/page-heroes/security.js";
+import { ALT, BRAND, PLACES, README_SECURITY_CELL, SITE, SLUG, alt, classicalLine, picture, place, readmeSecurityBlock, securitySvgs } from "../scripts/page-heroes/security.js";
+import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
 import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, intentHybrid, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
@@ -147,12 +148,39 @@ describe("where the picture is shown", () => {
 
   it("the README's Security section says what the records say, and links what exists", () => {
     const readme = read("README.md"), f = pqFacts();
-    const block = readme.slice(readme.indexOf("\n## Security\n"), readme.indexOf("\n## The proof\n"));
+    // 4 Dec 2026 (owner: "the README still looks the same"): "## Security" and "## Post-quantum" are one section,
+    // "## Security and post-quantum"; the shield moved to the Purser Security block under the badges (test below).
+    expect(readme.indexOf("\n## Security and post-quantum\n")).toBeGreaterThan(0);
+    const block = readme.slice(readme.indexOf("\n## Security and post-quantum\n"), readme.indexOf("\n## The proof\n"));
     expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
     expect(block).toContain(`audit checkpoints carry ${f.schemeWords.replace(" + ", " and ")} signatures, both must verify`);
     expect(block).toContain(`Since 4 December a money row's intent is hybrid too (${f.intent.replace(" + ", " and ")}). Still classical: the passkeys (${f.passkey}); nothing here is quantum-proof.`);
     for (const h of [...block.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });
     expect(block).toContain(`](${SITE})`);
+  });
+
+  // 4 Dec 2026 (owner: a first screen that shows Purser Security and post-quantum): a block under the badges, the shield
+  // in its left cell (PLACES), what is new in v1.8.0 in its right cell, one line each with its doc. The figures in its
+  // title are their records': the full vector run's log, the CBOM's assets, the zero-trust harness (the proof strip's).
+  it("the README's Purser Security block: v1.8.0's five points, each linking its doc, and figures from their records", () => {
+    const readme = read("README.md"), block = readmeSecurityBlock(readme), text = block.join("\n");
+    expect(block[0]).toBe(README_SECURITY_CELL);
+    expect(block).toContain(picture("README.md"));
+    const points = block.filter((l) => l.startsWith("- **")).map((l) => /^- \*\*([^:*]+):?\*\*/.exec(l)?.[1]);
+    expect(points).toEqual(["Hybrid post-quantum passkeys (experimental)", "Post-quantum on every channel Purser owns", "AI defence", "Formal proofs", "Purser OS"]);
+    for (const doc of ["docs/security/pq-passkey.md", "docs/security/post-quantum.md", "docs/security/sentinel-guard.md", "docs/security/agent-separation.md", "docs/evidence/formal-proofs.md", "docs/security/verified-core.md", "docs/security/purser-os.md", "docs/releases/v1.8.0.md"]) expect(text).toContain(`](${doc}`);
+    for (const h of [...text.matchAll(/\]\(([^)#]+)(#[^)]*)?\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });
+    // The honesty labels: the leg is experimental, Purser OS not booted, test money.
+    expect(text).toContain("(experimental)");
+    expect(text).toMatch(/Purser OS:\*\*[^\n]*not booted yet/);
+    expect(text).toContain("test money only");
+    const vectors = [...read("docs/runs/2026-12-04-pq-vectors-full.log").matchAll(/all cases: (\d+)\/(\d+) pass/g)].reduce((a, m) => [a[0]! + Number(m[1]), a[1]! + Number(m[2])], [0, 0]);
+    expect(read("docs/runs/2026-12-04-pq-vectors-full.log")).toContain("EXIT=0");
+    expect(text).toContain(`${vectors[0]!.toLocaleString("en-GB")} of ${vectors[1]!.toLocaleString("en-GB")} post-quantum test vectors pass`);
+    expect(text).toContain(`a CBOM of ${(JSON.parse(read(CBOM)) as { components: unknown[] }).components.length} assets`);
+    const a = stripFigures().attacks;
+    expect(text).toContain(`${a.stopped} of ${a.run} attacks on the payment path stopped`);
+    expect(a.moved).toBe(0);
   });
 
   it("the brand README names each file and shows it", () => {

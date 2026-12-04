@@ -9,6 +9,7 @@ import { securityPage } from "../src/redesign/security.js";
 import { MOVED } from "../src/servers/dashboard.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
 import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md"), JUDGES = read("JUDGES.md");
@@ -23,7 +24,9 @@ describe("what is not finished", () => {
     const at = README.indexOf(notFinishedMarkdown());
     expect(at).toBeGreaterThan(0);
     // + the contents under the badges since 1 Dec 2026 (owner): eight lines, each a picture (scripts/readme-nav-svg.ts).
-    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navMarkdown().split("\n").length + 1);
+    // + the Purser Security block under the badges since 4 Dec 2026 (owner: a first screen that shows Purser Security and
+    // post-quantum), its lines and the blank line above it, counted as the contents' are; the cap of 50 is unchanged.
+    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navMarkdown().split("\n").length + 1 + readmeSecurityBlock(README).length + 1);
     expect(JUDGES).toContain(notFinishedMarkdown());
     const link = README.indexOf("**For judges:** [JUDGES.md](JUDGES.md)");
     expect(link).toBeGreaterThan(0);
