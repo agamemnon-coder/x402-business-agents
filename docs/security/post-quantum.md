@@ -887,6 +887,30 @@ zod, `node:fs` and `node:path`: it cannot sign, pay, write a key or reach the ne
 **Next step.** No schedule runs it yet. Running `npm run crypto-steward -- --check` (and the report) beside the nightly
 PQ TLS check would need no new secret; it is left for a later change.
 
+## Assurance: official vectors and a second implementation
+
+*4 December 2026. Self-contained; the details, sources and limits are in [pq-assurance.md](pq-assurance.md).*
+
+The library is not independently audited, so Purser checks it itself, and does not let it decide alone where it does
+not have to:
+
+- **Official vectors.** 642 cases selected from NIST's ACVP vectors (FIPS 204 ML-DSA, FIPS 205 SLH-DSA; usnistgov/ACVP-Server
+  at `c719d09b`) and C2SP Wycheproof's ML-DSA vectors (at `c0cfeee0`), committed with the source URL, commit and
+  SHA-256 of every file (`test/fixtures/pq-vectors/provenance.json`, `npm run pq:vectors`); the library gives each one
+  exactly, in CI. Every case of the full files run so far passes too (2,377 of 3,001; SLH-DSA signing's 624 did not
+  finish), but for one deliberate refusal: a HashML-DSA or HashSLH-DSA prehash weaker than the parameter set, which
+  Purser never uses.
+- **A second implementation.** Property-based differential tests against OpenSSL 3.5 through `node:crypto`: one signs,
+  the other verifies, both refuse every mutation (`test/pq-differential.test.ts`).
+- **Dual verification.** An ML-DSA signature counts only when both the library and the platform's own ML-DSA accept it,
+  and a disagreement is refused and raised as an integrity alarm (`src/crypto/pqVerify.ts`): today the runner's
+  post-quantum passkey checks (the execution guard's), every ML-DSA check on Node 24, and Purser Cloud's passkey checks
+  on a workerd of December 2026 or later. Where the platform cannot be the second opinion (a context string on Node 22
+  or in a Worker, an older workerd), the library checks alone, as before, and says so.
+- **Robustness.** Hint encodings FIPS 204 forbids, malformed keys and signatures, contexts over 255 bytes: never
+  accepted, and Purser's verifiers never throw (`test/pq-robustness.test.ts`). A timing check of ML-DSA-65 signing and
+  benchmarks against OpenSSL are opt-in records, not claims (`npm run pq:timing`, `npm run pq:bench`).
+
 ## Verify it yourself
 
 ```

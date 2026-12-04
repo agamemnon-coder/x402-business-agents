@@ -8,7 +8,7 @@ import { createHash, randomBytes as nodeRandom } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { describe, expect, it } from "vitest";
-import { LIBCRUX_NAME, loadLibcruxNode, nobleShaped, type MlDsaLevel } from "../src/crypto/libcrux/mlDsa.js";
+import { LIBCRUX_NAME, loadLibcruxNode, type MlDsaLevel } from "../src/crypto/libcrux/mlDsa.js";
 
 /** Plain Uint8Arrays (a Buffer's slice is a view, not a copy). */
 const randomBytes = (n: number) => Uint8Array.from(nodeRandom(n));
@@ -34,7 +34,7 @@ describe("libcrux-ml-dsa (wasm32) as a second ML-DSA verifier", () => {
       expect(lc.name).toBe(LIBCRUX_NAME);
       const noble = LIBS[level];
       const both = (sig: Uint8Array, msg: Uint8Array, pk: Uint8Array, context?: Uint8Array) => {
-        const a = lc.verify(level, sig, msg, pk, context);
+        const a = lc.forLevel(level).verify(sig, msg, pk, context ? { context } : undefined);
         const b = noble.verify(sig, msg, pk, context ? { context } : undefined);
         expect(a).toBe(b);
         return a;
@@ -57,10 +57,10 @@ describe("libcrux-ml-dsa (wasm32) as a second ML-DSA verifier", () => {
           expect(both(sig, msg, flip(publicKey))).toBe(false);
           checked += 3;
         }
-        expect(lc.verify(level, sig.slice(1), msg, publicKey)).toBe(false);
-        expect(lc.verify(level, sig, msg, publicKey.slice(1))).toBe(false);
-        expect(lc.verify(level, sig, msg, publicKey, new Uint8Array(256))).toBe(false);
-        expect(nobleShaped(lc, level).verify(sigCtx, msg, publicKey, { context: ctx })).toBe(true);
+        expect(lc.forLevel(level).verify(sig.slice(1), msg, publicKey)).toBe(false);
+        expect(lc.forLevel(level).verify(sig, msg, publicKey.slice(1))).toBe(false);
+        expect(lc.forLevel(level).verify(sig, msg, publicKey, { context: new Uint8Array(256) })).toBe(false);
+        expect(lc.forLevel(level).verify(sigCtx, msg, publicKey, { context: ctx })).toBe(true);
       }
       expect(checked).toBe(216);
     }, 60_000);
@@ -71,9 +71,9 @@ describe("libcrux-ml-dsa (wasm32) as a second ML-DSA verifier", () => {
     const { publicKey, secretKey } = ml_dsa65.keygen(randomBytes(32));
     const msg = randomBytes(32);
     const sig = ml_dsa65.sign(msg, secretKey);
-    expect(lc.verify(65, sig, msg, publicKey)).toBe(true);
-    expect(lc.verify(44, sig, msg, publicKey)).toBe(false);
-    expect(lc.verify(87, sig, msg, publicKey)).toBe(false);
-    expect(lc.verify(99 as MlDsaLevel, sig, msg, publicKey)).toBe(false);
+    expect(lc.forLevel(65).verify(sig, msg, publicKey)).toBe(true);
+    expect(lc.forLevel(44).verify(sig, msg, publicKey)).toBe(false);
+    expect(lc.forLevel(87).verify(sig, msg, publicKey)).toBe(false);
+    expect(lc.forLevel(99 as MlDsaLevel).verify(sig, msg, publicKey)).toBe(false);
   });
 });

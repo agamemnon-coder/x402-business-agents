@@ -162,10 +162,10 @@ export const ASSETS: Asset[] = [
   {
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
     algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
-    uses: has(/\bml_dsa65\b/, /name:\s*"ML-DSA-65"/),
+    uses: has(/\bml_dsa65\b/, /name:\s*"ML-DSA-65"/, /"2\.16\.840\.1\.101\.3\.4\.3\.18"/),
     usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "SLH-DSA-SHA2-192s", ref: "crypto/algorithm/slh-dsa-sha2-192s", oid: "2.16.840.1.101.3.4.3.22",
@@ -178,18 +178,18 @@ export const ASSETS: Asset[] = [
   {
     name: "ML-DSA-44", ref: "crypto/algorithm/ml-dsa-44", oid: "2.16.840.1.101.3.4.3.17",
     algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "44", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
-    uses: has(/\bml_dsa44\b/, /name:\s*"ML-DSA-44"/),
+    uses: has(/\bml_dsa44\b/, /name:\s*"ML-DSA-44"/, /"2\.16\.840\.1\.101\.3\.4\.3\.17"/),
     usedFor: "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_44 signature before returning it (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 2. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "ML-DSA-87", ref: "crypto/algorithm/ml-dsa-87", oid: "2.16.840.1.101.3.4.3.19",
     algorithm: { primitive: "signature", algorithmFamily: "ML-DSA", parameterSetIdentifier: "87", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
-    uses: has(/\bml_dsa87\b/, /name:\s*"ML-DSA-87"/),
+    uses: has(/\bml_dsa87\b/, /name:\s*"ML-DSA-87"/, /"2\.16\.840\.1\.101\.3\.4\.3\.19"/),
     usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts); and the default kind of that leg, the hybrid post-quantum approval: made, unwrapped (the passkey's PRF) and signed in Purser Cloud's own dedicated Web Worker (src/passkey/pqWorker.ts, pqClient.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5: the highest level, as CIRG statement 1 advises. On the audit record paired with Ed25519, never alone; a chain at ML-DSA-87 refuses a later ML-DSA-65 or Ed25519-only line. As the passkey's PQ leg it signs beside the ES256 passkey, never alone: both must verify; a passkey is one key, as its platform makes it. For agent keys paired with Ed25519, both must verify.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",

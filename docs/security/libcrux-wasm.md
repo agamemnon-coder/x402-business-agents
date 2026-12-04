@@ -34,20 +34,20 @@ and Purser Cloud's Cloudflare Workers.
   Worker's own tests.
 
 So it is added as an implementation, [`src/crypto/libcrux/mlDsa.ts`](../../src/crypto/libcrux/mlDsa.ts), behind the
-interface a dual-verification wrapper takes:
+interface of the dual-verification wrapper, [`src/crypto/pqVerify.ts`](../../src/crypto/pqVerify.ts) (merged with
+pq-assurance on 4 December 2026): for one parameter set, the `verify(sig, msg, publicKey, { context })` of its
+`NobleMlDsa`, the shape `mlDsaVerifyDual` takes.
 
 ```ts
-interface MlDsaVerifier {
+interface LibcruxMlDsa {
   readonly name: string;
-  verify(level: 44 | 65 | 87, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array, context?: Uint8Array): boolean;
+  forLevel(level: 44 | 65 | 87): Pick<NobleMlDsa, "verify">; // NobleMlDsa and the levels: src/crypto/pqVerify.ts
 }
 ```
 
-and `nobleShaped(v, level)` gives it the shape of `@noble/post-quantum`'s `verify(sig, msg, publicKey, { context })`.
-The dual-verification wrapper itself (`src/crypto/pqVerify.ts`: a signature counts only when both implementations
-accept it, a disagreement is an integrity alarm) is built on branch `pq-assurance` and is **not on this branch**; when it
-lands, libcrux plugs in there as the second (or third, beside the platform's OpenSSL or BoringSSL) implementation.
-Nothing on this branch calls libcrux on the money path yet.
+The wrapper accepts a signature only when every implementation at hand accepts it (noble, and the platform's OpenSSL
+or BoringSSL where it passes its self-test), and a disagreement is an integrity alarm. libcrux is not yet one of the
+implementations the wrapper consults: nothing calls libcrux on the money path yet.
 
 ## What Cryspen verified, and what not
 

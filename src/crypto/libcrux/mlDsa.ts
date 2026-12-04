@@ -10,24 +10,18 @@
 //   Workers  a Worker cannot compile WebAssembly from bytes at run time; it imports the .wasm file as a module
 //            (wrangler's default rule for *.wasm gives a WebAssembly.Module) and hands it to libcruxFromModule.
 //
-// The interface (MlDsaVerifier) is what a dual-verification wrapper takes as an implementation: branch pq-assurance
-// builds src/crypto/pqVerify.ts, where a signature counts only when every implementation at hand accepts it, and a
-// disagreement is an integrity alarm. noble-shaped (nobleShaped) adapts it to that wrapper's NobleMlDsa.verify.
+// The interface is src/crypto/pqVerify.ts's (pq-assurance, integrated 4 Dec 2026): for one parameter set, the
+// verify of its NobleMlDsa, the shape mlDsaVerifyDual takes, so the same wrapper can hold libcrux beside noble and the
+// platform's own ML-DSA. There is no second interface here: the levels and their sizes are pqVerify.ts's too.
 
-export type MlDsaLevel = 44 | 65 | 87;
+import { ML_DSA_LEVELS, type MlDsaLevel, type NobleMlDsa } from "../pqVerify.js";
+export type { MlDsaLevel };
 
-/** FIPS 204 Table 2 sizes (bytes). */
-export const ML_DSA_SIZES: Readonly<Record<MlDsaLevel, { publicKey: number; signature: number }>> = {
-  44: { publicKey: 1312, signature: 2420 },
-  65: { publicKey: 1952, signature: 3309 },
-  87: { publicKey: 2592, signature: 4627 },
-};
-
-/** One ML-DSA verifier: pure ML-DSA (never HashML-DSA), with a FIPS 204 context string (empty by default). */
-export interface MlDsaVerifier {
+/** libcrux's verifier: its name, and for one parameter set the verify of pqVerify.ts's NobleMlDsa (pure ML-DSA, never HashML-DSA). */
+export interface LibcruxMlDsa {
   readonly name: string;
-  /** True only when the signature verifies; false for anything else (a wrong length, a context over 255 bytes). */
-  verify(level: MlDsaLevel, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array, context?: Uint8Array): boolean;
+  /** True only when the signature verifies; false for anything else (a wrong level or length, a context over 255 bytes). */
+  forLevel(level: MlDsaLevel): Pick<NobleMlDsa, "verify">;
 }
 
 export const LIBCRUX_NAME = "libcrux-ml-dsa 0.0.12 (Cryspen, portable, wasm32)";
@@ -35,15 +29,13 @@ export const LIBCRUX_NAME = "libcrux-ml-dsa 0.0.12 (Cryspen, portable, wasm32)";
 interface Exports { memory: WebAssembly.Memory; buf(): number; buf_len(): number; verify(level: number, pk: number, msg: number, ctx: number, sig: number): number }
 
 /** The verifier of an instantiated libcrux module (no imports). */
-export function libcruxFromModule(mod: WebAssembly.Module): MlDsaVerifier {
+export function libcruxFromModule(mod: WebAssembly.Module): LibcruxMlDsa {
   const x = new WebAssembly.Instance(mod, {}).exports as unknown as Exports;
   for (const f of ["buf", "buf_len", "verify"] as const) if (typeof x[f] !== "function") throw new Error(`libcrux wasm: no export ${f}`);
   const cap = x.buf_len();
-  return {
-    name: LIBCRUX_NAME,
-    verify(level, signature, message, publicKey, context = new Uint8Array(0)) {
+  const verify = (level: MlDsaLevel, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array, context: Uint8Array = new Uint8Array(0)): boolean => {
       const n = publicKey.length + message.length + context.length + signature.length;
-      if (!(level in ML_DSA_SIZES) || n > cap || context.length > 255) return false;
+      if (!Object.hasOwn(ML_DSA_LEVELS, level) || n > cap || context.length > 255) return false;
       const at = x.buf();
       const mem = new Uint8Array(x.memory.buffer, at, n);
       mem.set(publicKey, 0);
@@ -53,22 +45,17 @@ export function libcruxFromModule(mod: WebAssembly.Module): MlDsaVerifier {
       const r = x.verify(level, publicKey.length, message.length, context.length, signature.length);
       mem.fill(0); // nothing secret, but nothing of one call is left for the next
       return r === 1;
-    },
   };
+  return { name: LIBCRUX_NAME, forLevel: (level) => ({ verify: (sig, msg, publicKey, opts) => verify(level, sig, msg, publicKey, opts?.context) }) };
 }
 
-let node: MlDsaVerifier | null = null;
+let node: LibcruxMlDsa | null = null;
 
 /** In Node: the module next to this file, compiled once. */
-export async function loadLibcruxNode(): Promise<MlDsaVerifier> {
+export async function loadLibcruxNode(): Promise<LibcruxMlDsa> {
   if (node) return node;
   const { readFileSync } = await import("node:fs");
   const bytes = readFileSync(new URL("./libcrux_ml_dsa.wasm", import.meta.url));
   node = libcruxFromModule(new WebAssembly.Module(bytes));
   return node;
-}
-
-/** The verifier for one level in the shape of @noble/post-quantum's verify (signature, message, public key, opts). */
-export function nobleShaped(v: MlDsaVerifier, level: MlDsaLevel): { verify(sig: Uint8Array, msg: Uint8Array, publicKey: Uint8Array, opts?: { context?: Uint8Array }): boolean } {
-  return { verify: (sig, msg, publicKey, opts) => v.verify(level, sig, msg, publicKey, opts?.context) };
 }
