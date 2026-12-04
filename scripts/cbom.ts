@@ -268,7 +268,7 @@ export const ASSETS: Asset[] = [
     algorithm: { primitive: "key-agree", algorithmFamily: "ECDH", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"ECDH"/),
     usedFor: "Web Push message encryption (RFC 8291), as the push standard fixes it",
-    quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data.",
+    quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. Since 4 Dec 2026 a push carries only that something waits and an opaque reference, checked before every send (src/lib/pushPayload.ts: no amount, payee, IBAN or account); the terms are fetched over Purser's own hybrid TLS.",
     implementation: "WebCrypto",
   },
   {
@@ -308,7 +308,7 @@ export const ASSETS: Asset[] = [
     algorithm: { primitive: "pke", algorithmFamily: "RSAES-OAEP", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
     uses: has(/"RSA-OAEP(?:-256)?"/),
     usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
-    quantum: "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge.",
+    quantum: "Broken by Shor's algorithm. The partner's format fixes it (the service opens no other key transport). Since 4 Dec 2026 every ICC call carries the JWE inside TLS 1.3 that offers X25519MLKEM768 alone (src/icc/pqTransport.ts, icc-mle on the kill switch): a host that will not negotiate it gets nothing, so a recording opens only if both the hybrid key exchange and RSA break.",
     implementation: "node:crypto",
   },
   {
@@ -397,8 +397,8 @@ export const ASSETS: Asset[] = [
         { name: "Node's default TLS 1.3 suites; key exchange: OpenSSL 3.5's default groups with X25519MLKEM768 required, first, key shares for X25519MLKEM768 and X25519", algorithms: [], identifiers: ["group 0x11EC", "group 0x001D", "group 0x0017", "group 0x001E", "group 0x0018", "group 0x0019", "group 0x0100", "group 0x0101"], tlsGroups: ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"] },
       ],
     },
-    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/),
-    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS)",
+    uses: has(/\bensurePqTls\(/, /\becdhCurve:\s*TLS_GROUP\b/, /\becdhCurve:\s*ICC_PQ_GROUP\b/),
+    usedFor: "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS); and the ICC exchange, TLS 1.3 with X25519MLKEM768 as the only group, refused otherwise (src/icc/pqTransport.ts)",
     quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519 from its key share at once (no HelloRetryRequest), or P-256, X448, P-384, P-521, ffdhe2048/3072; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before.",
     implementation: "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)",
   },

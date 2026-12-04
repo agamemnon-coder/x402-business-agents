@@ -87,6 +87,8 @@ export const PQ_CONTEXT = {
   keyRotationHead: "purser.key-rotation.head/v1",
   /** A message between Purser and an approval notary, end to end (4 Dec; src/notary/link.ts). */
   notaryLink: "purser.notary-link/v1",
+  /** The hybrid co-signature on a transparency statement logged in Rekor (4 Dec; src/transparency/hybridCosign.ts). */
+  transparencyStatement: "purser.transparency-statement.hybrid/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

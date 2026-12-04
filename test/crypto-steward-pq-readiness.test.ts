@@ -99,6 +99,8 @@ describe("v3 readiness rules", () => {
     const r = buildReport(f, NOW);
     expect(r.findings.map((x) => x.id)).toContain("release-key-absent:slh-dsa");
     expect(r.hndl!.find((h) => h.id === "payment-terms-to-notaries")!.exposure).toBe("none");
-    expect(r.findings.filter((x) => x.kind === "hndl-exposure").map((x) => x.id).sort()).toEqual(["hndl-exposure:icc-exchange-tokens", "hndl-exposure:partner-api-workers", "hndl-exposure:web-push-notices"]);
+    expect(r.findings.filter((x) => x.kind === "hndl-exposure").map((x) => x.id).sort()).toEqual(["hndl-exposure:partner-api-workers", "hndl-exposure:web-push-notices"]);
+    // Policy v4: the ICC exchange's RSA-OAEP JWE travels only inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts).
+    expect(r.hndl!.find((h) => h.id === "icc-exchange-tokens")!.exposure).toBe("none");
   });
 });

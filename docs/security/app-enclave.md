@@ -159,6 +159,27 @@ The execution guard re-verifies the stored ML-DSA signature over the exact terms
 | Apple's statement that the app is genuine (App Attest), with a counter that catches a replayed or cloned assertion | Post-quantum strength for that statement. App Attest is ECDSA (a P-256 key, a P-384 chain). A quantum attacker could forge an attestation, but would still need the CFO's hardware passkey and the leg's binding signatures. The leg's own signatures are ML-DSA. |
 | A second, independent key beside the hardware passkey | Protection against a CFO who approves the wrong terms. The app shows the terms it hashed itself. What it shows is only as good as the app's screen. |
 
+## App Attest is classical, and what does not rest on it
+
+App Attest is Apple's: an ECDSA P-256 key per app instance and a P-384 certificate chain to Apple's root. Apple fixes
+it and offers no post-quantum form, so Purser cannot change it. It is one check among several, and the leg's security
+never rests on it alone:
+
+- **The ML-DSA key is pinned at binding.** `finishAppEnclaveLeg` stores the leg's ML-DSA-65 public key
+  (`pq_legs.public_key`, its SPKI hash in the audit log). Every approval and every execution-guard re-check verifies
+  the leg's ML-DSA signature over the exact terms against that pinned key. A forged App Attest assertion cannot change
+  which key must sign.
+- **The binding needs two more signatures.** The hardware passkey and the new leg both sign `pqBindHash` at binding.
+  When a leg is already active, it must vouch for the new one. An attestation alone binds nothing.
+- **The passkey is still required.** An app-enclave leg alone approves nothing. Each approval needs the hardware
+  passkey's signature and the leg's signature over the same challenge.
+- **The execution guard ignores App Attest.** It re-verifies only the stored ML-DSA signature, with the pinned key.
+
+So someone who breaks ECDSA could pass a fake app off as genuine. They would still need the CFO's hardware passkey and
+the pinned ML-DSA key. Refusal test: `test/app-enclave-leg.test.ts`, "App Attest is Apple's and classical". In it, an
+App Attest assertion over the right client data carries an ML-DSA signature by another key. It is refused at the
+approval, and the guard refuses it again when it is stored by force.
+
 ## Limits
 
 - **The app is not built.** `apps/ios/PurserApproveKit/` is code only. It was written without Xcode or an iOS SDK and

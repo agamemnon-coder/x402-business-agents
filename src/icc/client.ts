@@ -11,6 +11,10 @@
 //   3. The call budget (src/icc/callBudget.ts): the call is counted and written to the log before it is sent; a call
 //      over the approved number sends nothing. The client does not exist without a budget and a log.
 //   4. Every call has a timeout (20 s unless set).
+//   4a. The transport (src/icc/pqTransport.ts): the service's RSA-OAEP JWE travels inside TLS 1.3 that offers only the
+//      hybrid X25519MLKEM768 (the switch's icc-mle default); a host that will not negotiate it gets nothing, and the call
+//      ends as IccNotAllowed (nothing was sent), never as an unknown outcome. With the switch's icc-mle list empty, the
+//      client is not made at all.
 //   5. Nothing is sent twice. There is no retry, for a write or for a read. A write whose answer did not come, or
 //      cannot be opened or read, ends as IccNoAnswer: the caller records it as unconfirmed and stops, because no
 //      idempotency key is documented and no read call can tell what happened.
@@ -23,6 +27,7 @@ import { randomUUID, type KeyObject } from "node:crypto";
 import { inspect } from "node:util";
 import { IccCryptoError, decryptResponse, encryptRequest, requestHeaders, type IccDateHeader, type IccDigestForm, type IccMethod, type IccSigner, type MleRequestKey } from "./auth.js";
 import { assertIccBudget, countIccCall, type IccBudget } from "./callBudget.js";
+import { ICC_MLE_HYBRID, iccMleSuite, IccPqTlsRefused, pqTlsFetch, type IccMleSuite } from "./pqTransport.js";
 
 export const ICC_TEST_HOST = "apitest.cybersource.com";
 /** The documented production hosts: named so that the refusal can say what they are. Never called. */
@@ -166,6 +171,8 @@ export class IccClient {
   readonly timeoutMs: number;
   private readonly budget: IccBudget;
   private readonly fetch: typeof fetch;
+  /** The icc-mle suite this client runs under (src/icc/pqTransport.ts). */
+  readonly mleSuite: IccMleSuite;
   private readonly now: () => Date;
   private readonly uuid: () => string;
 
@@ -181,7 +188,11 @@ export class IccClient {
     this.budget = budget;
     this.timeoutMs = cfg.timeoutMs ?? ICC_DEFAULT_TIMEOUT_MS;
     if (!Number.isFinite(this.timeoutMs) || this.timeoutMs <= 0) throw new IccNotAllowed("every ICC call needs a timeout");
-    this.fetch = cfg.fetchImpl ?? ((...a) => fetch(...a));
+    const suite = iccMleSuite();
+    if (!suite) throw new IccNotAllowed("the ICC exchange is off: no icc-mle suite is in force on the crypto-agility switch (src/config/cryptoAgility.ts); nothing will be sent");
+    this.mleSuite = suite;
+    // The hybrid wrapper unless the switch leaves only the classical path; a test's stand-in replaces the transport only.
+    this.fetch = cfg.fetchImpl ?? (suite === ICC_MLE_HYBRID ? pqTlsFetch() : (...a) => fetch(...a));
     this.now = cfg.now ?? (() => new Date());
     this.uuid = cfg.uuid ?? randomUUID;
   }
@@ -213,6 +224,8 @@ export class IccClient {
       res = await this.fetch(`https://${this.host}${path}`, { method, headers: { accept: "application/json", ...headers }, ...(payload === null ? {} : { body: payload }), redirect: "error", signal: AbortSignal.timeout(this.timeoutMs) });
       raw = await res.text();
     } catch (e) {
+      // The hybrid handshake did not complete: nothing of the request was written, so the outcome is known.
+      if (e instanceof IccPqTlsRefused) throw new IccNotAllowed(`${method} ${endpoint}: ${e.message}`);
       const name = (e as { name?: string } | null)?.name;
       throw new IccNoAnswer(method, endpoint, name === "TimeoutError" || name === "AbortError" ? "timeout" : "network", write);
     }

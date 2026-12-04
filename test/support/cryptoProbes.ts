@@ -9,7 +9,8 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, signCheckpoint, signIntent, verifyCheckpointedLedger } from "../../src/audit/checkpoint.js";
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
-import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { ICC_MLE_CLASSICAL, ICC_MLE_HYBRID, iccMleRefusal } from "../../src/icc/pqTransport.js";
+import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_FULL_87, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
 import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
 import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
@@ -317,6 +318,7 @@ export const PROBES: Probe[] = [
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/audit/checkpoint.ts (money rows' intents)", genuine: true, run: intent(87) },
   { scheme: "record-suite:ed25519+ml-dsa-65", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(65) },
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(87) },
+  { scheme: `anchor-seal-suite:${SUITE_FULL_87}`, where: "src/anchor/rootSeal.ts (the anchor seal at ML-DSA-87)", genuine: false, run: sealRecord(SUITE_FULL_87) },
   { scheme: `anchor-seal-suite:${SUITE_FULL}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_FULL) },
   { scheme: `anchor-seal-suite:${SUITE_NO_LATTICE}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_NO_LATTICE) },
   { scheme: `anchor-seal-suite:${SUITE_FN_DSA}`, where: "src/anchor/rootSeal.ts (the anchor seal with an FN-DSA leg)", genuine: false, committedOff: true, run: sealRecord(SUITE_FN_DSA) },
@@ -341,6 +343,7 @@ export const PROBES: Probe[] = [
   { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
   { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
+  ...([ICC_MLE_HYBRID, ICC_MLE_CLASSICAL] as const).map((id): Probe => ({ scheme: `icc-mle:${id}`, where: "src/icc/pqTransport.ts (the ICC exchange's transport, asked when its client is made)", genuine: true, run: async () => { const r = iccMleRefusal(id); return { ok: r === null, reason: r ?? "" }; } })),
   { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },
 ];
 

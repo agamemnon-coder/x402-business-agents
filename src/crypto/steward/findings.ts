@@ -55,10 +55,14 @@ const days = (from: string, to: Date) => Math.floor((to.getTime() - Date.parse(f
 
 // --- Algorithms (the CBOM) -------------------------------------------------------------------------------------------
 
-/** Where a quantum-vulnerable algorithm of this classical strength stands under NIST IR 8547 on this date. */
-export function transitionStage(classicalBits: number | null, now: Date): "acceptable" | "deprecated" | "disallowed" {
+/**
+ * Where a quantum-vulnerable algorithm stands under final NIST IR 8547 on this date: the same dates whatever its
+ * classical strength (Tables 2 and 4 of the final report; the strength is kept in the signature for the reports that
+ * name it). A strength below the policy's minimum is its own finding (below-minimum).
+ */
+export function transitionStage(_classicalBits: number | null, now: Date): "acceptable" | "deprecated" | "disallowed" {
   if (now.getTime() >= Date.parse(NIST_IR_8547.disallowedFrom)) return "disallowed";
-  if ((classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits && now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
+  if (now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
   return "acceptable";
 }
 
@@ -103,7 +107,7 @@ function assetFindings(assets: readonly CbomAsset[], cbomSource: string, now: Da
     if (stage === "disallowed") severity = "critical";
     const target = rule?.target ?? (HNDL.has(a.primitive) ? PQ_TARGETS.kem : PQ_TARGETS.signature);
     const stageWords = stage === "acceptable"
-      ? `acceptable under ${NIST_IR_8547.document} until ${(a.classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits ? "the end of 2030 (deprecated after), " : ""}the end of 2035 (disallowed after)`
+      ? `acceptable under ${NIST_IR_8547.document} until the end of 2030 (deprecated after), the end of 2035 (disallowed after)`
       : stage === "deprecated" ? `deprecated under ${NIST_IR_8547.document} since 2031, disallowed after 2035` : `disallowed under ${NIST_IR_8547.document} since 2036`;
     const evidence = [where, `${a.name} is quantum-vulnerable (Shor's algorithm); ${stageWords}`];
     if (paired) evidence.push(`already paired with ${pair.name} (category ${pair.quantumCategory}) where Purser signs to last${rule?.notCovered ? `; not covered: ${rule.notCovered}` : ""}`);

@@ -13,7 +13,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ANCHOR_SEAL_ALLOWED_SUITES, setCryptoOverride } from "../src/config/cryptoAgility.js";
 import { merkleTree } from "../src/anchor/merkle.js";
 import {
-  LEGS, SEAL_CONTEXT, SEAL_ENV, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, SUITES, suiteUnavailable, sealKeyId, sealKeysFromEnv, sealKeysFromSeeds, sealMessage,
+  LEGS, SEAL_CONTEXT, SEAL_ENV, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_FULL_87, SUITE_NO_LATTICE, SUITES, suiteUnavailable, sealKeyId, sealKeysFromEnv, sealKeysFromSeeds, sealMessage,
   sealRoot, sealTrustOf, subjectOfRecord, verifySeal, type SealKeys, type SealLeg, type SealRecord, type SealSubject, type SealTrust,
 } from "../src/anchor/rootSeal.js";
 
@@ -183,6 +183,62 @@ describe("the anchor seal refuses", () => {
     const extra = copy(full);
     extra.legs.push({ alg: "rsa-pss" as SealLeg["alg"], key_id: "0".repeat(32), sig: "AA" });
     expect(await verifySeal(extra, S, trust)).toMatchObject({ ok: false, reason: "unexpected_leg" });
+  });
+});
+
+// ML-DSA-87 (4 Dec; docs/security/post-quantum.md, "ML-DSA-87: where it is the default"): the first suite of the switch,
+// used whenever the sealer has an ML-DSA-87 key. Seals made before, at ML-DSA-65, still verify; the refusals hold.
+describe("the anchor seal at ML-DSA-87: the default suite, older seals still verifying", () => {
+  let k: SealKeys, t: SealTrust, s87: SealRecord, s65: SealRecord;
+  beforeAll(async () => {
+    k = await sealKeysFromSeeds({ ...seeds(), mlDsa87: randomBytes(32) });
+    t = sealTrustOf(k);
+    s87 = await sealRoot(S, k, { now: T0 });
+    s65 = await sealRoot(S, k, { now: T0, suite: SUITE_FULL });
+  }, SLOW);
+
+  it("is first on the switch, and what a sealer with an ML-DSA-87 key seals by default (FIPS 204 sizes: 2,592 and 4,627 bytes)", async () => {
+    expect(ANCHOR_SEAL_ALLOWED_SUITES[0]).toBe(SUITE_FULL_87);
+    expect(s87.suite).toBe(SUITE_FULL_87);
+    expect(s87.legs.map((l) => l.alg)).toEqual(["ed25519", "ml-dsa-87", "slh-dsa-sha2-192s"]);
+    expect(Buffer.from(leg(s87, "ml-dsa-87").sig, "base64url")).toHaveLength(4627);
+    expect(Buffer.from(t["ml-dsa-87"]!, "base64url")).toHaveLength(2592);
+    expect(await verifySeal(s87, S, t)).toEqual({ ok: true, suite: SUITE_FULL_87, legs: ["ed25519", "ml-dsa-87", "slh-dsa-sha2-192s"], families: ["elliptic-curve", "module-lattice", "hash-based"] });
+    // A sealer with only an ML-DSA-65 key still seals the ML-DSA-65 suite (the migration path: set the 87 seed).
+    expect(full.suite).toBe(SUITE_FULL);
+  });
+
+  it("old signatures still verify: an ML-DSA-65 seal, against a verifier that pins both levels", async () => {
+    expect(await verifySeal(s65, S, t)).toMatchObject({ ok: true, suite: SUITE_FULL });
+    expect(await verifySeal(full, S, trust)).toMatchObject({ ok: true, suite: SUITE_FULL });
+  });
+
+  it("refuses: the ML-DSA-87 leg failing, stripped, relabelled to a smaller suite, swapped for a 65 signature, or under another key", async () => {
+    const bad = copy(s87);
+    const l87 = leg(bad, "ml-dsa-87");
+    const b = Buffer.from(l87.sig, "base64url"); b[50] = b[50]! ^ 1; l87.sig = b.toString("base64url");
+    expect(await verifySeal(bad, S, t)).toMatchObject({ ok: false, reason: "bad_signature", detail: expect.stringContaining("ml-dsa-87") });
+    const stripped = copy(s87);
+    stripped.legs = stripped.legs.filter((l) => l.alg !== "ml-dsa-87");
+    expect(await verifySeal(stripped, S, t)).toMatchObject({ ok: false, reason: "missing_leg" });
+    expect(await verifySeal({ ...stripped, suite: SUITE_NO_LATTICE }, S, t)).toMatchObject({ ok: false, reason: "downgrade" });
+    // The 87 leg replaced by the 65 seal's leg, renamed: a signature of the wrong size, and the suite inside what was signed.
+    const swapped = copy(s87);
+    swapped.legs = swapped.legs.map((l) => (l.alg === "ml-dsa-87" ? { ...leg(s65, "ml-dsa-65"), alg: "ml-dsa-87" as const } : l));
+    expect(await verifySeal(swapped, S, t)).toMatchObject({ ok: false });
+    // Relabelled from 87 to the 65 suite: the legs no longer match the suite.
+    expect(await verifySeal({ ...copy(s87), suite: SUITE_FULL }, S, t)).toMatchObject({ ok: false, reason: "unexpected_leg" });
+    // Another pinned ML-DSA-87 key.
+    const other = sealTrustOf(await sealKeysFromSeeds({ ...seeds(), mlDsa87: randomBytes(32) }));
+    expect(await verifySeal(s87, S, { ...t, "ml-dsa-87": other["ml-dsa-87"]! })).toMatchObject({ ok: false, reason: "untrusted_key" });
+    // Taken off the switch: refused, fail closed.
+    expect(await verifySeal(s87, S, t, { allowedSuites: [SUITE_FULL, SUITE_NO_LATTICE] })).toMatchObject({ ok: false, reason: "suite_disabled" });
+  });
+
+  it("refuses an ML-DSA-87 seed shared with another leg, and one of the wrong length", async () => {
+    const s = seeds();
+    await expect(sealKeysFromSeeds({ ...s, mlDsa87: s.mlDsa65 })).rejects.toThrow(/its own secret/);
+    await expect(sealKeysFromSeeds({ ...s, mlDsa87: randomBytes(31) })).rejects.toThrow(/ML-DSA-87 seal seed is 32 bytes/);
   });
 });
 
