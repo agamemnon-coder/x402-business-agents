@@ -20,8 +20,26 @@ import { SYNC_PQ_KEY } from "../../src/policy/syncPqRule.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 import type { Sql } from "./store.js";
 
-/** The routes the proof covers: the runner's push and the state it reads before pushing. */
-export const PQ_SYNC_ROUTES: ReadonlySet<string> = new Set(["POST /v1/sync", "GET /v1/sync/state"]);
+/**
+ * The routes the proof covers: every route a sync-scoped key can call (cloud/src/app.ts, need "sync"), as the route
+ * table names them: the push and the state it reads first, the runner's mail, its health report, the connected
+ * account's token and the Airwallex binding. test/cloud-sync-pq.test.ts holds this list to the route table, so a new
+ * sync route without the proof fails the build. The signed path is the request's path AND query (a mail page's cursor).
+ */
+export const PQ_SYNC_ROUTES: ReadonlySet<string> = new Set([
+  "POST /v1/sync", "GET /v1/sync/state",
+  "GET /v1/mail", "GET /v1/mail/{id}/raw", "POST /v1/mail/{id}/done",
+  "POST /v1/health/report",
+  "GET /v1/connect/{provider}/token",
+  "GET /v1/airwallex/binding",
+]);
+const PQ_SYNC_PATTERNS = [...PQ_SYNC_ROUTES].map((r) => {
+  const [method, path] = r.split(" ") as [string, string];
+  return { method, re: new RegExp(`^${path.replace(/\{[a-z]+\}/g, "[^/]+")}$`) };
+});
+/** Whether a request (its method and path, without the query) is on one of PQ_SYNC_ROUTES: the runner signs it. */
+export const isPqSyncRequest = (method: string, pathname: string): boolean =>
+  PQ_SYNC_PATTERNS.some((p) => p.method === method.toUpperCase() && p.re.test(pathname));
 /** The setting's key in the policy's vocabulary (src/policy/syncPqRule.ts, read by src/policy/loosens.ts). */
 export { SYNC_PQ_KEY };
 
