@@ -71,19 +71,42 @@ describe("@claude in issues and pull requests", () => {
     expect(notice.run).toMatch(/^echo "::notice::KIT11_ANTHROPIC_API_KEY is not set/);
   });
 
-  it("is bounded: claude-opus-5-5, at most 40 turns, 30 minutes; only the repository's checks pre-approved", () => {
+  it("is bounded: claude-opus-5-5, at most 40 turns, 30 minutes", () => {
     const args = String(action.with?.claude_args);
     expect(args).toContain("--model claude-opus-5-5\n");
     expect(Number(/--max-turns (\d+)/.exec(args)![1])).toBeLessThanOrEqual(40);
     expect(job["timeout-minutes"]).toBeLessThanOrEqual(30);
     expect(wf.concurrency["cancel-in-progress"]).toBe(false);
+  });
+
+  it("allows a strict list (--permission-mode default, not the action's auto mode): reads, edits in the checkout, read-only git and two fixed commands", () => {
+    const args = String(action.with?.claude_args);
+    // The last --permission-mode wins and the action puts its own (auto) before these args: one here, and default.
+    expect([...args.matchAll(/--permission-mode (\S+)/g)].map((m) => m[1])).toEqual(["default"]);
+    expect(args).not.toMatch(/acceptEdits|bypassPermissions|dangerously|--permission-mode auto/);
+    expect(action.with?.settings).toBeUndefined(); // no settings input that could set another mode or rules
     const allowed = /--allowedTools "([^"]+)"/.exec(args)![1]!.split(",");
-    // Fixed commands only, none of which runs code from the checkout: no wildcard, no lifecycle scripts (npm ci
-    // --ignore-scripts), no package.json script or test file Claude could have edited itself (npm run lint, vitest);
-    // the tests and the lint run in CI on the pull request, which holds no secret.
-    expect(allowed).toEqual(["Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)"]);
-    for (const a of allowed) expect(a).not.toMatch(/[*:]\)$|:\*/);
-    expect(args).not.toMatch(/vitest|npm run|bypassPermissions|dangerously/);
+    expect(allowed).toEqual([
+      "Read", "Glob", "Grep",
+      // Edits pre-approved in the checkout only: Edit(*) is the working directory, a bare Edit the whole runner.
+      "Edit(*)", "MultiEdit(*)", "Write(*)",
+      // Fixed commands, none of which runs code from the checkout: no lifecycle scripts (npm ci --ignore-scripts), no
+      // package.json script or test file Claude could have edited itself (npm run lint, vitest); the tests and the
+      // lint run in CI on the pull request, which holds no secret.
+      "Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)",
+      // Read-only git.
+      "Bash(git diff:*)", "Bash(git log:*)", "Bash(git status)",
+    ]);
+    for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Bash(*)", "WebFetch", "WebSearch"]) expect({ t, allowed: allowed.includes(t) }).toEqual({ t, allowed: false });
+    // A Bash rule is a fixed command, or a prefix only for read-only git.
+    for (const a of allowed.filter((x) => x.startsWith("Bash("))) expect({ a, ok: !a.includes("*") || /^Bash\(git (diff|log):\*\)$/.test(a) }).toEqual({ a, ok: true });
+    expect(args).not.toMatch(/vitest|npm run/);
+    // No web, and no edit of what `npx tsc` runs or the npm settings it runs under.
+    const denied = /--disallowedTools "([^"]+)"/.exec(args)![1]!.split(",");
+    expect(denied).toEqual(["WebFetch", "WebSearch", "Edit(node_modules/**)", "Edit(package-lock.json)", "Edit(.npmrc)"]);
+    // The header says the same, and says the action adds its own tools.
+    for (const w of ["--permission-mode default", "auto mode", "mcp__github_comment__update_claude_comment", "WebFetch and WebSearch are denied"]) expect({ w, in: text.replace(/\n# /g, " ").includes(w) }).toEqual({ w, in: true });
+    expect(text).not.toContain("nothing else is pre-approved");
   });
 
   it("blocks egress but for the hosts the action needs, read in its source at the pinned SHA", () => {
