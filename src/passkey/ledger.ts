@@ -14,6 +14,7 @@ import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
 import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
 import { markNewCompanyHybrid } from "./pqLegGuard.js";
+import { revokeLegsOfPasskey } from "./pqLegRevoke.js";
 
 export { normalizeCode };
 
@@ -279,6 +280,8 @@ export function recordPasskey(db: DB, p: NewPasskey, now = new Date(), confirmat
     if (old) {
       db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(old.credential_id);
       audit(db, "system", "passkey.revoked", old.credential_id, { replaced_by: p.credentialId }, now);
+      // 4 Dec review (M1): the replaced passkey's post-quantum legs stop with it (each logged where the key log is on).
+      revokeLegsOfPasskey(db, old.credential_id, "own", now);
     }
     db.prepare(
       `INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status)

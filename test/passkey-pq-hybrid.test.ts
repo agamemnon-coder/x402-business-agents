@@ -226,8 +226,11 @@ describe("the worker leg on a ledger: bound with the leg model, both signatures 
     expect(await revokePqLeg(c.db, { credential_id: legId, assertion: own }, t0)).toEqual({ ok: true, revoked: legId });
     const hash = propose(c.db, "P-0001");
     expect(await approve(c, "P-0001", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.n }) })).toMatchObject({ status: "refused", message: expect.stringMatching(/no post-quantum key bound/) });
-    // A new worker leg for the same passkey binds again (no other leg is active to vouch).
-    await bindLeg(c);
+    // 4 Dec review (M1): the requirement in force, a new worker leg needs a vouch or a recovery (two people and a
+    // cooling-off, src/passkey/pqLegRecovery.ts; test/pq-leg.test.ts): never the passkey alone.
+    const { legId: _again, ...again } = await bindBody(c);
+    expect(await finishPqLeg(c.db, again, t0)).toMatchObject({ ok: false, reason: expect.stringMatching(/none is active to vouch for a new one, or after a recovery/) });
+    expect(pqRequired(c.db)).toBe(true);
   });
 });
 
@@ -247,13 +250,17 @@ describe("hybrid by default: \"require hybrid approvals\" per company", () => {
     expect(() => beginExecution(c.db, "P-0001", undefined, t0)).toThrow(/post-quantum signature/);
   });
 
-  it("an existing company: off until its CFO binds a first leg, then on for good", async () => {
-    const c = await company();
-    c.db.prepare("DELETE FROM pq_policy WHERE key = 'require_hybrid'").run();
-    expect(hybridPolicyOf(c.db)).toMatchObject({ on: false, enforced: false, how: "off for an existing company until its CFO binds a post-quantum leg" });
+  it("an existing company: off until its CFO signs the policy change (binding a leg does not switch it on: 4 Dec review, M1)", async () => {
+    const db = openDb(":memory:");
+    // It had an approval key before hybrid approvals were the default.
+    db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status) VALUES ('old-key-0001', 'AA', 0, NULL, ?, ?, 'max', NULL, '{}', ?, 'REVOKED')").run(RP, ORIGIN, t0.toISOString());
+    const c = await company(new PrfAuthenticator(), db);
+    expect(hybridPolicyOf(c.db)).toMatchObject({ on: false, enforced: false, how: "off: the CFO switches it on with a signed policy change (approval.pq_required)" });
     await bindLeg(c);
-    expect(hybridPolicyOf(c.db)).toMatchObject({ on: true, enforced: true, how: "in force since the company's first post-quantum leg" });
-    // Deleting the policy rows lifts nothing: the requirement is read from the audit log too.
+    expect(hybridPolicyOf(c.db)).toMatchObject({ on: false, enforced: false });
+    // An unsigned settings row only tightens, and counts; deleting the policy rows beside it lifts nothing.
+    c.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.pq_required', 'on', ?)").run(t0.toISOString());
+    expect(hybridPolicyOf(c.db)).toMatchObject({ on: true, enforced: true, how: "required by the CFO's signed policy; in force since the company's first post-quantum leg" });
     c.db.prepare("DELETE FROM pq_policy").run();
     expect(pqRequired(c.db)).toBe(true);
   });

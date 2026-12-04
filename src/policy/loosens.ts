@@ -10,6 +10,7 @@ import { paymentControlLoosens } from "./paymentControlsRule.js";
 import { FRAUD_INTEL_KEY, fraudIntelLoosens } from "../fraudintel/rule.js";
 import { MANDATE_CHAIN_KEY, mandateChainLoosens } from "../ap2/setting.js";
 import { measuredEngineLoosens } from "./measuredEngineRule.js";
+import { pqPolicyLoosens } from "./pqPolicyRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -50,6 +51,10 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // a higher threshold or small amount, an older measurement, or anything unreadable loosens.
   const guarded = paymentControlLoosens(c.key, c.from, c.to);
   if (guarded !== null) return guarded;
+  // The post-quantum approval (src/policy/pqPolicyRule.ts, 4 Dec review M1 and L1): the requirement off, or the PIN
+  // fallback on, loosens; the requirement on, or the fallback off, tightens.
+  const pq = pqPolicyLoosens(c.key, c.from, c.to);
+  if (pq !== null) return pq;
   // AP2 mandate chains (src/ap2/setting.ts): required ("on") to anything else loosens; to "on" tightens.
   if (c.key === MANDATE_CHAIN_KEY) return mandateChainLoosens(c.from, c.to);
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.

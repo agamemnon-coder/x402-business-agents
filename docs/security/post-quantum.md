@@ -562,12 +562,24 @@ created; when the passkey reports it, the console binds a worker leg at once (on
 that gives no PRF output stays classical, labelled, and the next time it is used in a ceremony that does give a PRF
 output, the console offers the upgrade.
 
-**"Require hybrid approvals", per company.** On for a new company (its first approval key enrolled from this version on),
-off for an existing company until its CFO binds a first leg. In force (the leg model's `pqRequired`) from the company's
-first leg, read from the policy row and from the audit log, and never lifted: deleting the row lifts nothing. In force,
-an approval by a passkey without a leg is refused at the engine and does not run at the execution guard. A new company
+**"Require hybrid approvals", per company.** A policy key of the CFO's, `approval.pq_required` (4 Dec review, M1):
+on for a new company (its first approval key enrolled from this version on), and otherwise switched on or off only by a
+CFO-signed policy change; switching it off loosens the policy (Face ID, and the leg's signature while it is in force).
+Binding a leg does not switch it on by itself. In force (`pqRequired`) from the company's first leg; read from the audit
+log (hash-chained, checkpointed): an "off" counts only when the passkey signature of the policy change behind it
+verifies, so deleting the settings or policy rows, or writing a `policy.changed` row, lifts nothing. In force, an
+approval by a passkey without a leg is refused at the engine and does not run at the execution guard. A new company
 whose devices give no PRF output keeps approving with its classical keys until a leg exists, rather than being locked
 out. The console shows the state; it does not switch it (`src/passkey/pqLegGuard.ts` hybridPolicyOf).
+
+**When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
+so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
+leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,
+two different people confirm with their own active, sealed passkeys, it cools off for 72 hours on the secure clock's
+waiting time (any person can cancel it meanwhile), and for seven days after that the passkey's next leg binds without a
+vouch, once, revoking the lost one. It never lifts the requirement, and every step is audited. In Purser Cloud the
+route must check that the two are owners; no route calls it yet. The binding windows of legs are judged on the secure
+clock too, as every other window.
 
 **It is never weaker than the passkey alone.** The passkey's signature over SHA-256("purser/approve/v1" ‖ terms_sha256)
 is still required and checked exactly as before, at intake and again by the execution guard (money-path invariants 1
@@ -699,7 +711,8 @@ pay with both from one Face ID; refuse ES256 alone, ML-DSA alone, a leg over 0.6
 leg and another key's signature, and one cent more at pay; a wrong PRF output (or a seed moved to another company,
 passkey or leg) does not unwrap and nothing is sent; the guard refuses a tampered or deleted stored leg; removal only
 with the leg's own signature; "require hybrid approvals" on by default for a new company and refusing a classical key
-once in force, off for an existing one until its first leg, never lifted by deleting rows; the fallback label; the
+once in force, off for an existing one until its CFO's signed policy change (binding a leg does not switch it on), never
+lifted by deleting rows; a leg bound again after its removal only with a vouch or a recovery; the fallback label; the
 console's default path and upgrade prompt; the worker served from this origin under its own CSP, and the committed
 bundle is what the build makes. The leg model's own refusals are in `test/pq-leg.test.ts`.
 

@@ -8,8 +8,8 @@
 //                         lists, status not revoked or compromised. Its row in pq_leg_attestations says which model, which
 //                         MDS BLOB number, which root, and the chain's certificates' hashes.
 //   attestation policy    pq_policy "attestation" = "required": from then on a leg is bound only with a verified
-//                         attestation (a key with none is refused). Set by requireLegAttestation, audited; like
-//                         pin_fallback, it is meant to become a signed policy change (no console route sets it yet).
+//                         attestation (a key with none is refused). Set by requireLegAttestation, audited; it only
+//                         tightens (read from the audit log too); it is meant to become a signed policy change.
 //   revalidation          revalidateLegs(db, a newer BLOB): a leg whose model's MDS status became revoked or compromised
 //                         is revoked (the passkey then approves nothing until a new leg is bound: the requirement stays).
 //
@@ -25,6 +25,7 @@ import type { DB } from "../db/open.js";
 import { verifyPackedAttestation, type VerifiedAttestation } from "./attestation.js";
 import { mdsEntry, statusRefusal, type MdsBlob } from "./mds.js";
 import type { AttestationCheck } from "./webauthn.js";
+import { revokeLegRow } from "./pqLegRevoke.js";
 
 export const SECURITY_KEY_LEG = "security-key" as const;
 
@@ -97,8 +98,7 @@ export function revalidateLegs(db: DB, mds: MdsBlob, now = new Date()): string[]
     const why = e ? statusRefusal(e) : `AAGUID ${r.aaguid} is no longer in the FIDO Metadata Service (BLOB no ${mds.no})`;
     if (!why) continue;
     db.transaction(() => {
-      db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ? WHERE credential_id = ? AND status = 'ACTIVE'").run(now.toISOString(), r.credential_id);
-      audit(db, "system", "pq_leg.revoked", r.credential_id, { how: "the FIDO Metadata Service", reason: why.slice(0, 300), mds_no: mds.no }, now);
+      revokeLegRow(db, r.credential_id, "veto", now, { by: `FIDO MDS BLOB no ${mds.no}`, audited: { actor: "system", payload: { how: "the FIDO Metadata Service", reason: why.slice(0, 300), mds_no: mds.no } } });
     })();
     out.push(r.credential_id);
   }

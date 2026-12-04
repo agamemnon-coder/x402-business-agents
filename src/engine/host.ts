@@ -43,6 +43,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
+import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
@@ -1115,6 +1116,8 @@ export class EngineHost {
           db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
           if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: "erasure" }, now);
+          // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
+          revokeLegsOfPasskey(db, r.credential_id, "erasure", now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
@@ -1215,6 +1218,8 @@ export class EngineHost {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);
         audit(db, "human", "passkey.revoked", a.credential_id, { reason, by: a.by.slice(0, 120), mode: a.mode, how, ...(cooling ? { cooling_until: cooling.until } : {}) }, now);
         logRevocation(db, { credential_id: a.credential_id, how: a.mode === "veto" ? "veto" : "own", by: a.by }, now);
+        // 4 Dec review (M1): its post-quantum legs stop with it, each logged; none of them vouches for anything again.
+        revokeLegsOfPasskey(db, a.credential_id, a.mode === "veto" ? "veto" : "own", now);
         return this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       })();
       return { ok: true as const, credential_id: a.credential_id, person, how, voided };

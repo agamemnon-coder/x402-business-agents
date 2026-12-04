@@ -6,6 +6,8 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "./storedSignature.js";
+import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
+import { policyChangeRecords, signedPolicyValue } from "../policy/signedPolicyValue.js";
 
 /**
  * A credential that carries the passkey's PRF output (clientExtensionResults.prf.results, which toJSON() includes,
@@ -38,25 +40,74 @@ export interface PqLegRow {
   revoked_at: string | null;
 }
 
-/**
- * Whether this company requires the post-quantum leg: since its first leg was bound. Read from the policy row and from
- * the audit log (a hash-chained, checkpointed record), so deleting the row lifts nothing.
- */
-export function pqRequired(db: DB): boolean {
-  // Read without creating anything: a ledger that never bound a leg keeps its schema as it is.
-  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_policy'").get() !== undefined;
-  if (has && db.prepare("SELECT 1 FROM pq_policy WHERE key = 'required_since'").get()) return true;
+const hasTable = (db: DB, name: string): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
+
+/** The audit rows that say what the requirement is, in audit order (4 Dec review, M1). */
+function requirementEvents(db: DB): { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "policy" | "legacy" }[] {
+  const out: { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "policy" | "legacy" }[] = [];
   try {
-    return db.prepare("SELECT 1 FROM audit_log WHERE event = 'pq_leg.enrolled' LIMIT 1").get() !== undefined;
-  } catch {
-    return false;
-  }
+    const rows = db.prepare("SELECT seq, ts, event, payload_json FROM audit_log WHERE event IN ('pq_policy.require_hybrid_on', 'pq_leg.enrolled') ORDER BY seq").all() as { seq: number; ts: string; event: string; payload_json: string }[];
+    for (const r of rows) {
+      if (r.event === "pq_policy.require_hybrid_on") { out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "default" }); continue; }
+      // A leg bound before the requirement was a signed policy (its enrolment row names no `requirement`) switched it
+      // on as it was bound: those ledgers keep it, until a signed change says otherwise.
+      let pl: { requirement?: unknown };
+      try { pl = JSON.parse(r.payload_json) as typeof pl; } catch { pl = {}; }
+      if (pl.requirement === undefined) out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "legacy" });
+    }
+  } catch { /* no audit log here */ }
+  for (const c of policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.signed, how: "policy" });
+  return out.sort((a, b) => a.seq - b.seq);
 }
 
-/** Whether a leg verified by PIN counts in this company (default: no). */
+/**
+ * Whether the company's policy requires hybrid approvals (4 Dec review, M1): "on" for a new company by default, or by
+ * a CFO-signed policy change of approval.pq_required. Switched off only by such a change whose passkey signature
+ * verifies, recorded after every "on": deleting the settings row, the policy rows or writing an unsigned
+ * `policy.changed` row lifts nothing. An unsigned "on" (the settings row) counts: it only tightens.
+ */
+export function pqPolicyOn(db: DB): boolean {
+  let on = false;
+  for (const e of requirementEvents(db)) {
+    if (e.on) on = true;
+    else if (e.signed) on = false;
+  }
+  if (!on) {
+    try { on = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_REQUIRED_KEY) as { value: string } | undefined)?.value === "on"; } catch { /* no settings */ }
+  }
+  // An older ledger's own rows (before this was a signed policy): in force since its first leg, as it was.
+  if (!on && hasTable(db, "pq_policy") && db.prepare("SELECT 1 FROM pq_policy WHERE key = 'required_since'").get()) {
+    on = !requirementEvents(db).some((e) => e.how === "policy" && e.signed && !e.on);
+  }
+  return on;
+}
+
+/** Whether the company has ever bound a post-quantum leg (its audit log or its legs table says so). */
+function legEverBound(db: DB): boolean {
+  try {
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'pq_leg.enrolled' LIMIT 1").get()) return true;
+  } catch { /* no audit log */ }
+  return hasTable(db, "pq_legs") && db.prepare("SELECT 1 FROM pq_legs LIMIT 1").get() !== undefined;
+}
+
+/**
+ * Whether this company requires the post-quantum leg now: its policy requires hybrid approvals (pqPolicyOn) and it has
+ * bound a first leg. From then on it stays: revoking every leg, or a recovery (src/passkey/pqLegRecovery.ts), never
+ * lifts it; only a CFO-signed policy change does.
+ */
+export function pqRequired(db: DB): boolean {
+  return pqPolicyOn(db) && legEverBound(db);
+}
+
+/**
+ * Whether a leg verified by PIN counts in this company (default: no; 4 Dec review, L1). Only the CFO's signed policy
+ * change of approval.pq_pin_fallback to "on" (src/policy/pqPolicyRule.ts, a loosening: Face ID) allows it, and only
+ * while the settings row still says so: a row written into the database allows nothing.
+ */
 export function pinFallbackAllowed(db: DB): boolean {
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_policy'").get() === undefined) return false;
-  return (db.prepare("SELECT value FROM pq_policy WHERE key = 'pin_fallback'").get() as { value: string } | undefined)?.value === "allowed";
+  let row: string | undefined;
+  try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_PIN_FALLBACK_KEY) as { value: string } | undefined)?.value; } catch { row = undefined; }
+  return row === "on" && signedPolicyValue(db, PQ_PIN_FALLBACK_KEY) === "on";
 }
 
 /** How the leg verified its user, from the signed authenticator data: "prf", "pin" or null (not said). */
@@ -104,28 +155,39 @@ export function legKindOf(aaguid: string | null): PqLegKind | null {
 }
 
 /**
- * The company's "require hybrid approvals" (4 Dec, the owner's decision), in words for the console: on for a new
- * company (its first approval key enrolled from this version on), off for an existing one until its CFO binds a first
- * post-quantum leg; in force (pqRequired) from the first leg, and never lifted. Read only.
+ * The company's "require hybrid approvals" (4 Dec, the owner's decision; a signed policy since the 4 Dec review, M1), in
+ * words for the console: on for a new company (its first approval key enrolled from this version on), or by the CFO's
+ * signed policy change of approval.pq_required; in force (pqRequired) from the company's first leg. Read only.
  */
 export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: string; since: string | null } {
-  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_policy'").get() !== undefined;
-  const row = (key: string) => (has ? (db.prepare("SELECT value, at FROM pq_policy WHERE key = ?").get(key) as { value: string; at: string } | undefined) : undefined);
   const enforced = pqRequired(db);
-  const since = row("required_since")?.value ?? null;
-  const fresh = row("require_hybrid")?.value === "on";
-  return { on: fresh || enforced, enforced, since, how: enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "in force since the company's first post-quantum leg")
-    : fresh ? "on for a new company: in force from its first post-quantum leg" : "off for an existing company until its CFO binds a post-quantum leg" };
+  const on = pqPolicyOn(db);
+  const events = requirementEvents(db);
+  const fresh = events.some((e) => e.how === "default");
+  let since: string | null;
+  try { since = (db.prepare("SELECT ts FROM audit_log WHERE event = 'pq_leg.enrolled' ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null; } catch { since = null; }
+  if (!since && hasTable(db, "pq_policy")) since = (db.prepare("SELECT value FROM pq_policy WHERE key = 'required_since'").get() as { value: string } | undefined)?.value ?? null;
+  const how = !on ? "off: the CFO switches it on with a signed policy change (approval.pq_required)"
+    : enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "required by the CFO's signed policy; in force since the company's first post-quantum leg")
+    : fresh ? "on for a new company: in force from its first post-quantum leg" : "required by the CFO's signed policy: in force from the company's first post-quantum leg";
+  return { on, enforced, since: enforced ? since : null, how };
 }
 
 /**
- * A new company (the ledger's first approval key is being enrolled): "require hybrid approvals" on. Called by
- * recordPasskey (src/passkey/ledger.ts) before it inserts the key; a ledger that had keys is left as it is. True when set.
+ * A new company (the ledger's first approval key is being enrolled): "require hybrid approvals" on, as its starting
+ * policy (approval.pq_required "on", and the audit row recordPasskey writes beside it). Called by recordPasskey
+ * (src/passkey/ledger.ts) before it inserts the key; a ledger that had keys is left as it is. True when set.
  */
 export function markNewCompanyHybrid(db: DB, now: Date): boolean {
   if (db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) return false;
   db.exec("CREATE TABLE IF NOT EXISTS pq_policy (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)");
-  return db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('require_hybrid', 'on', ?)").run(now.toISOString()).changes === 1;
+  const fresh = db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('require_hybrid', 'on', ?)").run(now.toISOString()).changes === 1;
+  if (fresh) {
+    try {
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?) ON CONFLICT(key) DO NOTHING").run(PQ_REQUIRED_KEY, now.toISOString());
+    } catch { /* a ledger without settings keeps the audit row */ }
+  }
+  return fresh;
 }
 
 /**

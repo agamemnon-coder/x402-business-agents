@@ -85,8 +85,12 @@ Purser now does the same for approval keys.
   witness hand-off only publishes heads.
 - **Security keys** (the second factor for high-risk payments) are not in the log yet. A high-risk payment still needs
   a logged passkey, so an unlogged security key alone approves nothing. The `key_type` field already has
-  `security_key`, and `pq_approval_key` for the post-quantum approval keys being built, so each can be logged by
-  calling `logEnrolment` and checked with `keyLogRefusal` at its own verify point.
+  `security_key`, so it can be logged by calling `logEnrolment` and checked with `keyLogRefusal` at its own verify point.
+- **Post-quantum legs** (4 Dec review) are logged as `pq_approval_key`: bound on the engine's word `pq_bound` (the
+  passkey and the leg both signed the binding; `logLegEnrolment`), replaced as a `replace`, and every revocation (its
+  own signature, a rotation's end, the FIDO Metadata Service, its passkey stopping) as a `revoke`. The guard does not
+  check a leg against the log yet (`keyLogRefusal` is asked for the passkey beside it), and a leg bound before the log
+  was switched on is not adopted, so its revocation is not logged.
 - **The runner** (a company's own Purser on its own machine) has no log secret and keeps the enrolment seal alone, as
   before.
 
