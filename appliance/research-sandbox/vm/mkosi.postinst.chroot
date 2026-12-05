@@ -7,9 +7,21 @@ inputs="$SRCDIR/purser/appliance/.inputs"
 # shellcheck source=../../pins/inputs.env
 . "$SRCDIR/purser/appliance/pins/inputs.env"
 
-# Claude Code, offline, from the two tarballs fetch-inputs.sh checked against their npm integrity.
-npm install --global --offline --no-audit --no-fund --ignore-scripts \
-    "$inputs/claude-code-linux-x64-$CLAUDE_CODE_VERSION.tgz" "$inputs/claude-code-$CLAUDE_CODE_VERSION.tgz"
+# Claude Code, offline, from the two tarballs fetch-inputs.sh checked against their npm integrity: unpacked where
+# `npm install --global` puts them (the global node_modules, each package in its own directory), with the same `claude`
+# link to the bin its package.json names. Not `npm install <file>`: an install command without a lockfile is what
+# OpenSSF Scorecard's Pinned-Dependencies flags (5 December), though this one fetched nothing. No install script runs;
+# the one step the package's postinstall (install.cjs) takes is done here: the linux-x64 package's native `claude` is
+# copied over the bin/claude.exe placeholder, which otherwise only prints "claude native binary not installed" (what the
+# earlier `npm install --ignore-scripts` left). `claude --version` below checks the result.
+gmods="$(npm root --global)"
+for pkg in claude-code claude-code-linux-x64; do
+    install -d "$gmods/@anthropic-ai/$pkg"
+    tar -xzf "$inputs/$pkg-$CLAUDE_CODE_VERSION.tgz" -C "$gmods/@anthropic-ai/$pkg" --strip-components=1 --no-same-owner
+done
+ccbin="$(node -p 'require(process.argv[1]).bin.claude' "$gmods/@anthropic-ai/claude-code/package.json")"
+install -m 0755 "$gmods/@anthropic-ai/claude-code-linux-x64/claude" "$gmods/@anthropic-ai/claude-code/$ccbin"
+ln -sfn "$gmods/@anthropic-ai/claude-code/$ccbin" "$(npm prefix --global)/bin/claude"
 claude --version | grep -q "$CLAUDE_CODE_VERSION"
 
 # The staging Purser: a copy of this repository at the recorded commit, dependencies included (contract §7).

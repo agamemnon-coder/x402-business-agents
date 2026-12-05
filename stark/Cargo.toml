@@ -30,9 +30,9 @@ winter-math = { version = "=0.13.1", default-features = false }
 winter-utils = { version = "=0.13.1", default-features = false }
 winter-verifier = { version = "=0.13.1", default-features = false }
 winter-prover = { version = "=0.13.1", default-features = false, optional = true }
-serde = { version = "=1.0.228", default-features = false, features = ["derive", "alloc"] }
-serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }
-sha2 = { version = "=0.10.9", default-features = false }
+serde = { version = "=1.0.229", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["alloc"] }
+sha2 = { version = "=0.11.1", default-features = false }
 
 [profile.release]
 opt-level = 3

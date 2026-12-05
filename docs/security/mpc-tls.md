@@ -203,8 +203,8 @@ crates). REUSE.toml gives the file `MIT AND ISC AND Apache-2.0 AND BSD-3-Clause 
 CDLA-Permissive-2.0 AND Unicode-3.0`, each text under `LICENSES/`; `reuse lint` passes, and
 `test/mpc-tls-licensing.test.ts` holds the notice, the annotation and the texts to each other.
 
-GitHub's dependency review will see `mpctls/Cargo.lock` (320 crates, the demo's native tree included) and, with
-`allow-licenses` as it stands, has two concerns: **CDLA-Permissive-2.0** (`webpki-roots` and `webpki-root-certs` 1.0.7,
+GitHub's dependency review will see `mpctls/Cargo.lock` (310 crates since 5 December, the demo's native tree included) and, with
+`allow-licenses` as it stands, has two concerns: **CDLA-Permissive-2.0** (`webpki-roots` and `webpki-root-certs` 1.0.12,
 Mozilla's root certificates, linked into the `.wasm` through TLSNotary's core crate) and **Zlib** (`foldhash` 0.1.5 and
 0.2.0, native only). 27 crates from TLSNotary's git repositories (`mpz-*`, `tlsn-attestation`, `tlsn-deap`,
 `tlsn-formats`, `futures-plex`, `clmul`, `matrix-transpose`) declare no licence in their manifests; their repositories
@@ -242,7 +242,7 @@ a floor. Allowances: 2 KB sent, 4 KB received; the request was 196 bytes and the
 | **Peak memory**, prover and notary together (one process, VmHWM) | **291 MiB** | 274 to 298 MiB |
 | The presentation (what a third party receives) | 7.6 kB | |
 | Verifying it (WebAssembly + policy, Node, module loaded; 20 runs) | 12 ms | 5 to 21 ms |
-| The WebAssembly verifier | 844 KiB | |
+| The WebAssembly verifier | 843 KiB | 844 KiB in the 4 December record; rebuilt on 5 December with the patched `rustls-webpki` and `webpki-roots` |
 
 What it means: the bank's answer is tiny (320 bytes) and nearly all the cost is fixed. The traffic is the garbled
 circuits the prover sends, about 40 MB per session whatever the answer: at 100 Mbps of upload that is 3.2 s on the wire

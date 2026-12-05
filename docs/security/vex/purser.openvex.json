@@ -3,9 +3,9 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-12-04T12:00:00Z",
-  "version": 4,
-  "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19); statements generated from its JSON output, then read one by one",
+  "timestamp": "2026-12-05T12:00:00Z",
+  "version": 5,
+  "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19 and 2026-12-05); statements generated from its JSON output, then read one by one",
   "statements": [
     {
       "vulnerability": {
@@ -512,8 +512,549 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
-      "impact_statement": "An informational notice, not a vulnerability: pkg:cargo/proc-macro-error2@2.0.1 is unmaintained (no affected function, no fixed version). It is a procedural macro, run by rustc while hax-lib-macros 0.3.7 compiles (hax-lib 0.3.7 <- core-models 0.0.7 <- libcrux-ml-dsa 0.0.12, in node-linux/pq-key-host/Cargo.lock and wasm/libcrux-ml-dsa/Cargo.lock); none of its code is in the pq-key-host binary or the ML-DSA WebAssembly. core-models 0.0.7 is the newest release and requires hax-lib ^0.3.7, so no update removes it. The product scan filters it with osv-scanner.toml beside each lockfile, ignored until 2027-03-04, when it is read again.",
-      "timestamp": "2026-12-04T12:00:00Z"
+      "impact_statement": "An informational notice, not a vulnerability: pkg:cargo/proc-macro-error2@2.0.1 is unmaintained (no affected function, no fixed version). It is a procedural macro, run by rustc while hax-lib-macros 0.3.7 compiles (hax-lib 0.3.7 <- core-models 0.0.7 <- libcrux-ml-dsa 0.0.12, in node-linux/pq-key-host/Cargo.lock and wasm/libcrux-ml-dsa/Cargo.lock); none of its code is in the pq-key-host binary or the ML-DSA WebAssembly. core-models 0.0.7 is the newest release and requires hax-lib ^0.3.7, so no update removes it. The product scan filters it with osv-scanner.toml beside each lockfile, ignored until 2027-03-04, when it is read again. Since 2026-12-05 the same macro, by the same chain, is ignored the same way in the Purser Key firmware's lockfiles (hardware/purser-key/firmware/Cargo.lock, size-probe/Cargo.lock, stack-probe/Cargo.lock): a research build off the payment path, and none of the macro's code is in the firmware, the emulator or the probes.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2023-0089"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/atomic-polyfill@1.0.3 is unmaintained (no fixed version). It is in hardware/purser-key/firmware/Cargo.lock and verified/zk/host/Cargo.lock only as a target dependency of heapless 0.7.17, which links it only on AVR, riscv32i/imc, thumbv6m and xtensa-esp32s2; the Purser Key builds for thumbv8m.main and x86_64 and the zk host for x86_64, all with native atomics, so it is never compiled in. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0574"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0575"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0576"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0577"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0578"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0579"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0580"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0581"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0582"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/heapless@0.7.17 (fixed only in 0.9.4) is in hardware/purser-key/firmware/Cargo.lock through postcard 0.7.3 (trussed 0.2.1 and trussed-core 0.2.3, the newest releases, still require it; the rest of the firmware uses heapless 0.9.4) and in verified/zk/host/Cargo.lock through postcard 1.2.0 under risc0-binfmt and risc0-circuit-rv32im, with the host's non-default prove feature only. Trussed calls postcard::to_slice and postcard::from_bytes on byte slices, RISC Zero serializes to slices and std Vec, and postcard uses heapless only for its heapless::Vec output flavour and MaxSize impls, which nothing here calls; the affected functions (sorted_linked_list, spsc, index_map, deque, history_buf, the pools, vec::IntoIter::drop) never run. Neither lockfile is the product's. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0110"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/bare-metal@0.2.5 is deprecated (no vulnerability, no fixed version). It arrives through cortex-m 0.7.10, the newest 0.7 release, in hardware/purser-key/firmware/stack-probe/Cargo.lock: the stack probe run on QEMU to measure stack use, not firmware and off the payment path. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2025-0141"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/bincode@1.3.3 is unmaintained (no vulnerability, no affected function, no fixed version; bincode 3.0.0 contains only a compile_error!). It is the wire format of TLSNotary presentations (mpctls/Cargo.lock, the MPC-TLS prototype) and of RISC Zero receipts (verified/zk/host/Cargo.lock, verified/zk/verify-wasm/Cargo.lock, the zk research prototype); neither is in the payment path, and another serializer would change the formats and the committed fixtures. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2025-0134"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/rustls-pemfile@1.0.4 is unmaintained (no vulnerability, no affected function, no fixed version). It arrives through tlsn-tls-core at TLSNotary's pinned commit in mpctls/Cargo.lock, the MPC-TLS research prototype, off the payment path. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0543"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/chrono@0.4.45 is unmaintained (no fixed version). In verified/zk/host/Cargo.lock it is only an optional dependency of serde_with 3.22.0 that no feature of this build turns on (cargo tree --features prove --target all does not reach it), so it is never compiled. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2024-0388"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/derivative@2.2.0 is unmaintained (no vulnerability, no fixed version). A procedural macro under ark-crypto-primitives 0.5.0 <- ark-groth16 0.5.0 <- risc0-groth16 3.0.6 <- risc0-zkvm 3.1.0 (the newest releases) in verified/zk/host/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock: it runs inside rustc and is in no built binary or WebAssembly. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2024-0436"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "An informational notice: pkg:cargo/paste@1.0.15 is unmaintained (no vulnerability, no fixed version). A procedural macro under ark-ff 0.5.0 (risc0-groth16 3.0.6, the newest release) in verified/zk/host/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock: it runs inside rustc and is in no built binary or WebAssembly. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2025-0055"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "pkg:cargo/tracing-subscriber@0.2.25 (fixed only in 0.3.20) arrives through ark-relations 0.5.1 (risc0-groth16 3.0.6 <- risc0-zkvm 3.1.0, the newest releases, which require arkworks 0.5) in verified/zk/host/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock, with default features off. The advisory is ANSI escapes from logged input reaching a terminal through the fmt layer; ark-relations uses only the layer and registry traits, the fmt and ansi features are not built, and Purser installs no subscriber. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-xwfj-jgwm-7wp5"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The GitHub alias of RUSTSEC-2025-0055: pkg:cargo/tracing-subscriber@0.2.25 (fixed only in 0.3.20) arrives through ark-relations 0.5.1 (risc0-groth16 3.0.6 <- risc0-zkvm 3.1.0, the newest releases, which require arkworks 0.5) in verified/zk/host/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock, with default features off. The advisory is ANSI escapes from logged input reaching a terminal through the fmt layer; ark-relations uses only the layer and registry traits, the fmt and ansi features are not built, and Purser installs no subscriber. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside each, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2023-0071"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/rsa@0.9.10, the Marvin timing attack on RSA private-key operations (fixed only in 0.10.0), arrives through rzup 0.5.2 in verified/zk/host/Cargo.lock (risc0-build 3.0.7 and risc0-zkvm 3.1.0, the newest releases, require rzup ^0.5.2). rzup's private-key code signs its own toolchain distributions and is never called here; it only locates toolchains and verifies with RISC Zero's public key, and the zk research host holds no RSA private key. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-c38w-74pg-36hr"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The GitHub alias of RUSTSEC-2023-0071: pkg:cargo/rsa@0.9.10, the Marvin timing attack on RSA private-key operations (fixed only in 0.10.0), arrives through rzup 0.5.2 in verified/zk/host/Cargo.lock (risc0-build 3.0.7 and risc0-zkvm 3.1.0, the newest releases, require rzup ^0.5.2). rzup's private-key code signs its own toolchain distributions and is never called here; it only locates toolchains and verifies with RISC Zero's public key, and the zk research host holds no RSA private key. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0344"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "pkg:cargo/ruzstd@0.7.3, a decompression bomb on crafted zstd input (fixed only in 0.9.1), arrives through object 0.36.7's compression feature in verified/zk/host/Cargo.lock (risc0-zkvm 3.1.0, the newest release, requires object 0.36). object reads ELF files there, and the only ELF is the guest verified/zk/methods builds from this repository: no outside input reaches it. Ignored for OpenSSF Scorecard and the OSV-Scanner tooling scan by osv-scanner.toml beside that lockfile, until 2027-03-05, when it is read again.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0190"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by anyhow 1.0.102 -> 1.0.105, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0204"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by crossbeam-epoch 0.9.18 -> 0.9.21, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0385"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by ctutils 0.4.2 -> 0.4.8, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0620"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by curve25519-dalek 5.0.0 -> 5.1.0, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0258"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by h2 0.4.13 -> 0.4.21, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0285"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-2mjx-qc3c-rqvc"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0346"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-c8m5-c952-6cm4"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0348"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-h2v8-394m-p7vv"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0349"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-w44r-93j7-qv28"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls 0.23.40 -> 0.23.48, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0382"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by rustls-webpki 0.103.13 -> 0.103.17, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0386"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by tokio 1.52.1 -> 1.54.1, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0383"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by webpki-root-certs 1.0.7 -> 1.0.12, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0381"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Was in mpctls/Cargo.lock (the MPC-TLS research prototype, off the payment path); fixed on 2026-12-05 by webpki-roots 1.0.7 -> 1.0.12, semver-compatible, with the WebAssembly verifier mpctls/wasm/purser_mpctls_verify.wasm rebuilt from the new lockfile and its SHA-256 pinned again in src/proof/mpcTls.ts.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0387"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "affected",
+      "action_statement": "pkg:cargo/crypto-bigint (constant-time operations that can branch on secrets; fixed in 0.7.6). Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock (the MPC tree). Open: 0.5.5 in mpctls/Cargo.lock (p256 0.13 under TLSNotary's pinned tlsn-core) and 0.2.5 in hardware/purser-key/firmware/Cargo.lock (p256 0.9 under p256-cortex-m4 under trussed 0.2.1, the newest release). No release of either parent takes a fixed crypto-bigint; both are research builds off the payment path. Move when TLSNotary and Trussed move to elliptic-curve 0.14; not ignored, because signing code reaches it.",
+      "timestamp": "2026-12-05T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0220"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "affected",
+      "action_statement": "pkg:cargo/ruint@1.17.2 (shift operations with wrong overflow flags; fixed in 1.20.0) in verified/zk/methods/guest/Cargo.lock, the zkVM guest of the zk research prototype, through risc0-binfmt 3.0.6. 1.21.1 is semver-compatible (the host's lockfile already has it), but the guest's lockfile decides the guest ELF and its image id (verified/zk/zk-record.json) and the committed receipt; raising it needs the RISC Zero toolchain to rebuild the guest and a new proof, so it is left until that rebuild.",
+      "timestamp": "2026-12-05T12:00:00Z"
     }
   ]
 }
