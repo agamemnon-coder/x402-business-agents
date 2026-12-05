@@ -46,7 +46,8 @@ const ICONS: Record<string, string> = {
   doc: "M7 3h7l5 5v13H7z M14 3v5h5 M9.5 14.5l2 2 4-4.5",
 };
 
-const css = (dur: number, rows: number, f: (i: number) => number) => `<style>
+const css = (c: Pal, dur: number, rows: number, f: (i: number) => number) => `<style>
+${textCss(c)}
 .flow{stroke-dasharray:2 10;animation:dash 1.3s linear infinite}
 .pkt{animation:pkt ${dur}s linear infinite}
 .hl{opacity:0;animation:hl ${dur}s ease-out infinite}
@@ -75,24 +76,43 @@ ${markGradient("mk")}
 <filter id="sh" x="-5%" y="-20%" width="110%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="${c.shadow}"/></filter>
 </defs>`;
 
+/** The two typefaces are set once (5 Dec 2026: the wide picture was 45 KB, above the 30 KB a page's picture keeps to,
+ * nine of it the same font-family repeated on every text): FONT on the <svg>, MONO by the class "m"; the weight 500
+ * too is set once, on the <svg>. */
+export const FONT_ATTR = `font-family="${FONT}"`;
+export const MONO_CSS = `.m{font-family:${MONO}}`;
+/** The classes a text uses ("m", "t"), for a picture of this palette. */
+export const textCss = (c: Pal) => `${MONO_CSS}.t{fill:${c.title}}`;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+/** A text's classes: "m" for MONO, "t" for the title colour (set by frame()); another face as its own attribute. */
+const face = (font: string | undefined, fill: string) => {
+  const cls = [font === MONO ? "m" : "", fill === PAL.dark.title || fill === PAL.light.title ? "t" : ""].filter(Boolean).join(" ");
+  return (cls ? ` class="${cls}"` : "") + (font && font !== FONT && font !== MONO ? ` font-family="${font}"` : "") + (cls.includes("t") ? "" : ` fill="${fill}"`);
+};
 const txt = (x: number, y: number, s: string, o: { size: number; weight?: number; fill: string; font?: string; anchor?: string; ls?: number; cls?: string }) =>
-  `<text x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} font-family="${o.font ?? FONT}" font-size="${o.size}" font-weight="${o.weight ?? 500}"${o.ls ? ` letter-spacing="${o.ls}"` : ""} fill="${o.fill}">${esc(s)}</text>`;
+  `<text x="${r2(x)}" y="${r2(y)}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""}${face(o.font, o.fill)} font-size="${o.size}"${o.weight && o.weight !== 500 ? ` font-weight="${o.weight}"` : ""}${o.ls ? ` letter-spacing="${o.ls}"` : ""}>${esc(s)}</text>`;
+
+/** The pills and the crypto chips' frames a picture uses, each drawn once in <defs> and placed with <use> (5 Dec 2026,
+ * to keep the picture small); frame() writes them out and empties this. */
+const PILL_DEFS = new Map<string, string>();
 
 /** A status pill: tinted fill, its colour's outline (dashed when planned), the label in small capitals. */
 export function pill(c: Pal, x: number, y: number, s: Status, w = 150): string {
-  const col = c.status[s];
-  return `<rect x="${x}" y="${y}" width="${w}" height="20" rx="10" fill="${col}" fill-opacity=".11" stroke="${col}" stroke-opacity=".55"${s === "planned" ? ' stroke-dasharray="3 3"' : ""}/>` +
-    `<circle cx="${x + 11}" cy="${y + 10}" r="3.2" fill="${s === "planned" ? "none" : col}" stroke="${col}" stroke-width="1.3"/>` +
-    txt(x + 21, y + 14, STATUS[s].short, { size: 9.6, weight: 700, fill: col, font: MONO, ls: 0.5 });
+  const col = c.status[s], id = `p-${s}-${w}`;
+  if (!PILL_DEFS.has(id)) PILL_DEFS.set(id, `<g id="${id}"><rect width="${w}" height="20" rx="10" fill="${col}" fill-opacity=".11" stroke="${col}" stroke-opacity=".55"${s === "planned" ? ' stroke-dasharray="3 3"' : ""}/>` +
+    `<circle cx="11" cy="10" r="3.2" fill="${s === "planned" ? "none" : col}" stroke="${col}" stroke-width="1.3"/>` +
+    txt(21, 14, STATUS[s].short, { size: 9.6, weight: 700, fill: col, font: MONO, ls: 0.5 }) + "</g>");
+  return `<use href="#${id}" x="${x}" y="${y}"/>`;
 }
+const pillDefs = () => { const d = `<defs>${[...PILL_DEFS.values()].join("")}</defs>`; PILL_DEFS.clear(); return d; };
 
 /** A crypto chip: the family's square, the algorithm, the status dot. */
 function chip(c: Pal, x: number, y: number, alg: string, fam: Family, s: Status, w = 196, size = 11.5): string {
-  const col = c.status[s];
-  return `<rect x="${x}" y="${y}" width="${w}" height="26" rx="8" fill="${c.chip}" stroke="${c.chipLine}"${s === "planned" ? ' stroke-dasharray="3 3"' : ""}/>` +
-    `<rect x="${x + 10}" y="${y + 9}" width="8" height="8" rx="2" fill="${c.family[fam]}"/>` +
-    txt(x + 26, y + 17.5, alg, { size, weight: 600, fill: c.title, font: MONO }) +
-    `<circle cx="${x + w - 13}" cy="${y + 13}" r="3.6" fill="${s === "planned" ? "none" : col}" stroke="${col}" stroke-width="1.3"/>`;
+  const col = c.status[s], id = `k-${fam}-${s}-${w}`;
+  if (!PILL_DEFS.has(id)) PILL_DEFS.set(id, `<g id="${id}"><rect width="${w}" height="26" rx="8" fill="${c.chip}" stroke="${c.chipLine}"${s === "planned" ? ' stroke-dasharray="3 3"' : ""}/>` +
+    `<rect x="10" y="9" width="8" height="8" rx="2" fill="${c.family[fam]}"/>` +
+    `<circle cx="${w - 13}" cy="13" r="3.6" fill="${s === "planned" ? "none" : col}" stroke="${col}" stroke-width="1.3"/></g>`);
+  return `<use href="#${id}" x="${x}" y="${y}"/>` + txt(x + 26, y + 17.5, alg, { size, weight: 600, fill: c.title, font: MONO });
 }
 
 const iconTile = (c: Pal, name: string, x: number, y: number, size: number) =>
@@ -126,7 +146,7 @@ function legend(c: Pal, x: number, y: number, wrapAt: number): { svg: string; h:
     const w = 18 + label.length * 8.6 + 12 + algs.length * 7.2 + 26;
     if (cx + w > wrapAt) { cx = x + 76; cy += 28; }
     out += `<rect x="${cx}" y="${cy + 5}" width="10" height="10" rx="2.5" fill="${c.family[f]}"/>` +
-      `<text x="${cx + 18}" y="${cy + 14.5}" font-family="${FONT}" font-size="13" font-weight="700" fill="${c.title}">${esc(label)}<tspan dx="10" font-family="${MONO}" font-size="11" font-weight="500" fill="${c.sub}">${esc(algs)}</tspan></text>`;
+      `<text x="${cx + 18}" y="${cy + 14.5}" font-size="13" font-weight="700" fill="${c.title}">${esc(label)}<tspan dx="10" class="m" font-size="11" font-weight="500" fill="${c.sub}">${esc(algs)}</tspan></text>`;
     cx += w;
   }
   return { svg: out, h: cy + 22 - y };
@@ -140,9 +160,10 @@ function label(): string {
 }
 
 const frame = (c: Pal, w: number, h: number, body: string, dur: number, rows: number, f: (i: number) => number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label())}">
-${css(dur, rows, f)}
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" ${FONT_ATTR} font-weight="500" role="img" aria-label="${esc(label())}">
+${css(c, dur, rows, f)}
 ${defs(c)}
+${pillDefs()}
 <rect width="${w}" height="${h}" rx="28" fill="url(#bg)"/>
 <rect width="${w}" height="${h}" rx="28" fill="url(#dots)"/>
 <ellipse class="br" cx="${w * 0.86}" cy="${h * 0.06}" rx="${w * 0.42}" ry="${h * 0.22}" fill="url(#ga)"/>
@@ -197,7 +218,7 @@ export function wideSvg(theme: Theme): string {
   for (const [z, a, e] of zoneRuns()) {
     const ya = TOP + a * (RH + GAP) + 8, ye = TOP + e * (RH + GAP) + RH - 8, mid = (ya + ye) / 2;
     b += `<path d="M${ZX - 6} ${ya} H${ZX} V${ye} H${ZX - 6}" fill="none" stroke="${c.zone}" stroke-width="1.4"/>`;
-    b += `<text transform="translate(${ZX + 22} ${mid}) rotate(90)" text-anchor="middle" font-family="${MONO}" font-size="10.5" font-weight="700" letter-spacing="1.6" fill="${c.zone}">${esc(ZONES[z])}</text>`;
+    b += `<text transform="translate(${ZX + 22} ${mid}) rotate(90)" text-anchor="middle" class="m" font-size="10.5" font-weight="700" letter-spacing="1.6" fill="${c.zone}">${esc(ZONES[z])}</text>`;
   }
   b += `<circle class="pkt" r="13" fill="url(#pg)" style="offset-path:path('M${SX} ${y0} V${y1}')"/><circle class="pkt" r="4.2" fill="#ffffff" style="offset-path:path('M${SX} ${y0} V${y1}')"/>`;
   const FY = y1 + RH / 2 + 46;

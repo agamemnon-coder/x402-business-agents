@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, type Theme, type Tone } from "../page-kit.js";
-import { FONT as DFONT, MONO as DMONO, PAL as DPAL, lockup } from "../security-visuals/architecture.js";
+import { FONT_ATTR, MONO as DMONO, PAL as DPAL, lockup, textCss } from "../security-visuals/architecture.js";
 import { markGradient, markGroup } from "../security-visuals/mark.js";
 
 /** What the pictures state, each checked against the code or a record by test/page-heroes-root.test.ts. */
@@ -170,8 +170,9 @@ export const REPORT_STEPS = (s: typeof FACTS.security): readonly ReportStep[] =>
   { n: "5", title: "Disclose", when: `≤ ${s.discloseDays} days`, lines: ["advisory published;", "credit by name"], tone: "green" },
 ];
 
-const dtxt = (x: number, y: number, t: string, o: { size: number; weight?: number; fill: string; font?: string; ls?: number; anchor?: string; cls?: string }) =>
-  `<text${o.cls ? ` class="${o.cls}"` : ""} x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} font-family="${o.font ?? DFONT}" font-size="${o.size}" font-weight="${o.weight ?? 500}"${o.ls ? ` letter-spacing="${o.ls}"` : ""} fill="${o.fill}">${esc(t)}</text>`;
+/** A text in the deck's faces: Inter from the <svg> (FONT_ATTR), JetBrains Mono when `font` is DMONO. */
+const dtxt = (x: number, y: number, t: string, o: { size: number; weight?: number; fill: string; font?: typeof DMONO; ls?: number; anchor?: string }) =>
+  `<text${o.font === DMONO ? ' class="m"' : ""} x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} font-size="${o.size}" font-weight="${o.weight ?? 500}"${o.ls ? ` letter-spacing="${o.ls}"` : ""} fill="${o.fill}">${esc(t)}</text>`;
 
 export function securitySvg(theme: Theme): string {
   const c = DPAL[theme], s = FACTS.security, steps = REPORT_STEPS(s);
@@ -196,8 +197,9 @@ export function securitySvg(theme: Theme): string {
   }).join("\n");
   const end = CY + CH, H = end + 50;
   const label = `From your private report to the advisory: you report privately through GitHub's private vulnerability reporting (Security, Advisories, Report a vulnerability), which only you and the maintainer see; 1, acknowledged within ${s.ackDays} working days, with who is looking at it; 2, assessed within ${s.assessDays} working days, in scope and how severe; 3, fixed in private in the advisory's private fork, with a regression test that fails before the fix; 4, a PATCH release as soon as the fix is ready, the test preview redeployed if affected; 5, the advisory published, normally within ${s.discloseDays} days, the reporter credited by name. Never a public issue; test money only.`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${FONT_ATTR} role="img" aria-label="${esc(label)}">
 <style>
+${textCss(c)}
 .rail{stroke-dasharray:2 10;animation:dash 1.3s linear infinite}.pkt{animation:pkt ${DUR}s linear infinite}.hl{opacity:0;animation:hl ${DUR}s ease-out infinite}
 @keyframes dash{to{stroke-dashoffset:-24}}
 @keyframes pkt{0%{offset-distance:0%;opacity:0}4%{opacity:1}88%{offset-distance:100%;opacity:1}94%,100%{offset-distance:100%;opacity:0}}
@@ -219,7 +221,7 @@ ${markGradient("mk")}
 <rect width="${W}" height="${H}" rx="20" fill="url(#dots)"/>
 ${lockup(c, X0, 26, 28)}
 ${dtxt(W - X0, 45, "COORDINATED DISCLOSURE", { size: 10.5, weight: 700, fill: c.accent, font: DMONO, ls: 1.6, anchor: "end" })}
-<text x="${X0}" y="${96}" font-family="${DFONT}" font-size="25" font-weight="700" letter-spacing="-.6" fill="${c.title}">From your private report <tspan fill="url(#tg)">to the advisory</tspan></text>
+<text x="${X0}" y="96" font-size="25" font-weight="700" letter-spacing="-.6" fill="${c.title}">From your private report <tspan fill="url(#tg)">to the advisory</tspan></text>
 ${dtxt(X0, 121, "Security → Advisories → Report a vulnerability, on GitHub: never a public issue, pull request or discussion.", { size: 13.5, weight: 450, fill: c.sub })}
 <path d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8" opacity=".3"/>
 <path class="rail" d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8"/>
