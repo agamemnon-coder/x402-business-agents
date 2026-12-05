@@ -100,6 +100,8 @@ const MCP_PUBLIC_PER_MINUTE = 60;
 export interface CloudEnv {
   sql: Sql;
   blobs: Blobs;
+  /** Cloudflare's rate limiting binding EDGE_LIMIT (./worker.ts): every request counted per address first (ASVS V11.1.4). */
+  edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
   sessionSecret: string;
   /**
@@ -245,6 +247,13 @@ interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: stri
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 /** Every error has one shape: a sentence for a person and a stable code for a program. */
+/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (one subscriber gets a /64). */
+export function edgeKey(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const full = ip.includes("::") ? (() => { const [a, b] = ip.split("::"); const l = a ? a.split(":") : [], r = b ? b.split(":") : []; return [...l, ...Array(8 - l.length - r.length).fill("0"), ...r]; })() : ip.split(":");
+  return `${full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 const CODES: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "unprocessable", 429: "rate_limited", 500: "internal", 502: "upstream" };
 // A 429 says when to come back (security scan, 14 Nov).
 export const err = (status: number, error: string) => {
@@ -1581,6 +1590,13 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
     // other proxy this header must not be trusted (docs/cloud.md).
     const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
+    // ASVS V11.1.4: Cloudflare's own rate limit per address (an IPv6 address by its /64), before any database read or
+    // any route's work; then the per-route limits below, kept in D1. A binding that errors is logged and the D1 limits
+    // still hold (a counter's failure must not take the API down).
+    if (env.edgeLimit) {
+      const under = await env.edgeLimit.limit({ key: `ip:${edgeKey(ip)}` }).then((o) => o.success, (e: unknown) => { logEvent("warn", "edge_limit_error", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, now); return true; });
+      if (!under) return err(429, "too many requests from this address; wait a minute");
+    }
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
       // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.

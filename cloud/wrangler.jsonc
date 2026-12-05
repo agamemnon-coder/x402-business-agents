@@ -30,6 +30,10 @@
   },
   // The engine: one Durable Object per company (cloud/src/engine/object.ts), on its own SQLite. A class is SQLite-backed
   // only from its first deploy, and a deploy with a migration cannot be rolled back past it.
+  // ASVS V11.1.4: Cloudflare's rate limiting per address, before the Worker reads anything (cloud/src/app.ts handle,
+  // EDGE_LIMIT): 600 requests a minute, the D1 limits per route and key below it. namespace_id is this account's own
+  // number for the counter, not a secret.
+  "ratelimits": [{ "name": "EDGE_LIMIT", "namespace_id": "4403", "simple": { "limit": 600, "period": 60 } }],
   "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "CompanyEngine" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CompanyEngine"] }],
   // The engine's modules read import.meta.url, dirname and filename when they load; a Worker's bundle has none.
