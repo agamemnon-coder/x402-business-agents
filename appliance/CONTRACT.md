@@ -79,6 +79,12 @@ node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file>
 - `purser-notary-n2.service` (User=`purser-notary`; **listens nowhere**: `SocketBindDeny=any`; dials its hub,
   notary/src/dialout.ts) and `purser-witness.service` (User=`purser-witness`, 127.0.0.1:8441 only, starts once
   `/etc/purser/witness.env` exists), both `WantedBy=multi-user.target`.
+- `purser-witness-setup --name <cosigner name> --log-vkey <vkey>[,...]` (root; `/usr/bin` and `/usr/libexec/purser/`)
+  writes `/etc/purser/witness.env`, starts `purser-witness.service` and prints the vkey the running witness gives.
+- `notary-n2 --configure-features [--purser-link <keys.json>] [--link-required] [--bank-key]` writes
+  `/etc/purser/notary-n2.env` (the post-quantum link with Purser's pinned keys, a bank-key share), which the unit reads;
+  N2 answers N1's attestation requests through `purser-attest-quote.socket` (root, group `purser-notary`: one TPM quote
+  per connection), so the hub can require a passing quote before it relays anything to N2.
 - While this machine is off, or booted into Windows in dual-boot mode, N2 does not answer: the quorum must not need it
   (docs/security/appliance.md, "Availability").
 

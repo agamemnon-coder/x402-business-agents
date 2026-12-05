@@ -13,6 +13,8 @@ The owner's ThinkPad as a daily desktop, with the Purser Vault beside it. The de
 | `src/hub.ts`, `src/actions.ts` | The agents hub's graph and its fixed task catalogue; every action of the apps, the palette and the server, by role |
 | `src/desk.ts`, `src/live.ts`, `src/io.ts` | purser-desk (127.0.0.1:8470, the shell's CSP) and its production backend |
 | `src/claude.ts`, `src/kb.ts`, `src/releases.ts`, `src/socials.ts`, `src/migrate.ts`, `src/config.ts`, `src/cli.ts`, `src/guardMap.ts` | Claude, the knowledge base, the release centre, socials, Move from Windows, settings and egress, `purser`, the guard's workstation commands |
+| `src/uptime.ts`, `bin/purser-uptime.ts`, `bin/purser-uptime-egress.ts` | The owner's own uptime monitor (Purser's public hosts, the N1 link, N2, the witness, the vault) and its proxy to the two public hosts |
+| `src/posture.ts`, `src/integrity.ts`, `bin/purser-integrity.ts` | The security panel (each protection as its command reports it); AIDE and ostree integrity with alerts |
 | `ui/` | The apps' page (`desk.js`, `graph.js`, `desk.css`): createElement only, Trusted Types, no framework |
 | `rootfs/` | Everything the image adds under `/`: units, sysusers, polkit, udev, dconf (desktop and GDM), firewalld, browser policies, containers policy, the Ptyxis palette, the prompt, the GNOME Shell extension, the apps' launchers (GJS), the vault and gate helpers, icons and wallpaper |
 | `vault/` | The vault's own image: mkosi config, `vault-init`, `build-vault.sh` |

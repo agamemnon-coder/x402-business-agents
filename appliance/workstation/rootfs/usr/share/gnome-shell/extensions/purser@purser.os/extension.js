@@ -17,7 +17,7 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 import { indicatorView, notifications, petView } from "./state.js";
 
-const APPS = {
+const APPS = { status: "os.purser.Status.desktop",
   security: "os.purser.SecurityCenter.desktop",
   approvals: "os.purser.Approvals.desktop",
   ask: "os.purser.Ask.desktop",

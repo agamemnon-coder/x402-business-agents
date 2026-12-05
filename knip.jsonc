@@ -43,7 +43,7 @@
   // shell's security-key sign-in, appliance/shell/src/auth.ts); rpm-ostree (the workstation's live update), tpm2-tools'
   // tpm2_flushcontext (the TPM attestation test), poppler's pdftoppm (the hardening test's PDF render) and nft (the
   // workstation test's firewall check), systemd-creds (the workstation's sealed secrets, appliance/workstation/bin/purser-gated.ts).
-  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm", "fido2-token", "fido2-assert", "fido2-cred", "rpm-ostree", "tpm2_flushcontext", "pdftoppm", "nft", "systemd-creds"],
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm", "fido2-token", "fido2-assert", "fido2-cred", "rpm-ostree", "tpm2_flushcontext", "pdftoppm", "nft", "systemd-creds", "qrencode", "loginctl", "aide", "ostree"],
   // Imported by tests from what other packages install (esbuild with tsx and vitest, wrangler for the D1 tests from
   // worker/); not listed in package.json. Listing them is a follow-up. (@noble/curves is listed since FROST uses it.)
   // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.

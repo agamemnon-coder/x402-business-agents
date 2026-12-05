@@ -92,7 +92,9 @@ In this order, before installing:
 
 1. **Supervisor password** (strong, written down offline). Without it every setting below can be undone by anyone with
    the laptop. The User Guide warns there is no service procedure to remove a forgotten supervisor password.
-2. **Security Chip**: enabled, the discrete TPM 2.0 (not Intel PTT).
+2. **Security Chip**: enabled, the discrete TPM 2.0 (not Intel PTT). The attestation's EK root
+   (`src/attest/deviceAttestation.ts`) is then the discrete chip's manufacturer's, read from its EK certificate at
+   enrolment (`purser-attest enrol`), never Intel's.
 3. **Secure Boot**: on. After the install, if the firmware offers it, put Secure Boot in **deployed mode**
    (`check.sh` reads the `DeployedMode` UEFI variable).
 4. **Kernel DMA Protection / VT-d**: on. **Thunderbolt**: the highest security level the BIOS offers (user
@@ -106,8 +108,10 @@ In this order, before installing:
 7. **Total Memory Encryption**: on, if offered.
 8. **Radios and sensors you do not need**: Bluetooth, WWAN, the camera and microphone off. Wi-Fi stays only if the node
    has no Ethernet adapter.
-9. **Intel AMT** and **Absolute Persistence**: off. The User Guide notes that *permanently* disabling them prevents a
-   later reset to factory defaults; disabling (not permanently) is enough here.
+9. **Intel AMT**: Disabled. **Absolute Persistence Module**: **Permanently Disable**, as
+   [appliance/INSTALL.md](../../appliance/INSTALL.md) part C says: it is a firmware agent that can reinstall software
+   into the operating system, and only the permanent setting keeps a later BIOS reset from turning it back on. The User
+   Guide notes that it cannot be undone; on this machine that is the point.
 
 Firmware updates: **fwupd** (`fwupdmgr refresh && fwupdmgr get-updates`), from the LVFS; the kernel's Thunderbolt guide
 also points to fwupd for Thunderbolt firmware. A firmware or Secure Boot database update changes PCR 7 and PCR 0: read
@@ -235,6 +239,16 @@ Purser runner ──HTTPS──▶ Caddy on N1 ──▶ N1's notary (127.0.0.1:
 | What N2 answers | Only the notary's own routes (`/healthz`, `/v1/keys`, `/v1/notarize`, `/v1/enrol`, and pq-phase3's `/v1/link`, `/v1/link-key`), through the same `handler` N1 runs (notarize.ts): the same checks, its own key, its own store | [`notary/src/n2.ts`](../../notary/src/n2.ts) |
 | The hub | Optional in N1's process (`NOTARY_DIALOUT_LISTEN`, `NOTARY_DIALOUT_PEERS=n2=<key_sha256>`), N1's own key. It relays `/peer/n2/...` and can delay or drop, never forge: Purser checks each co-signature against N2's pinned key (`src/notary/client.ts`) | [`notary/src/dialoutHub.ts`](../../notary/src/dialoutHub.ts), `install.ps1 -LinkPeerN2` |
 | Reconnect | After a drop N2 dials again, 1 s doubling to 60 s with jitter; pings every 25 s keep the NAT mapping, 75 s of silence drops the link. A new authenticated link from N2 replaces the old one at the hub | [`notary/src/dialoutClient.ts`](../../notary/src/dialoutClient.ts) |
+
+**What N2 carries besides the link** (since the runbook review, December 2026; `notary/src/n2.ts` `n2Features`, the
+same variables as N1's `main.ts`): with `notary-n2 --configure-features --purser-link <Purser's link keys>` it answers
+the post-quantum `/v1/link` and `/v1/link-key` (an X-Wing key made once in its state directory; `--link-required` turns
+its plaintext routes off); with `--bank-key` it holds a share of a company's bank key
+([bank-key-quorum.md](bank-key-quorum.md); `notary-n2 --console bank-key-pub`, then `bank-key-install`); and it
+answers N1's attestation request on every link with a TPM quote from `purser-attest-quote.socket` (root's
+`purser-attest quote-stdin`; N2 itself has no TPM access). N1 prints its link certificate at install (`cli.js
+hub-cert --out`), and `notary-n2 --configure-link ... @hub_cert.b64` or `HUB_CERT_FILE=` loads it from that file.
+Tests: test/purser-os-runbook.test.ts.
 
 On the ThinkPad, `purser-notary-n2.service` runs as `purser-notary` with an empty capability set,
 `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`,

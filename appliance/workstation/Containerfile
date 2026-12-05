@@ -10,7 +10,7 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:741d0e3ad4de733b7ef08225fbbf667eb07772d149ae41645da118332ca09373
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:0b157a12caf09143362415352c0679db27f5fe9f33e6c518008ffeb4ab1c0837
 ARG PROFILE=full
 FROM ${BASE}
 ARG PROFILE
@@ -25,7 +25,7 @@ ARG IMAGE_VERSION=dev
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="usbguard nodejs24 socat fido2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils"; \
+    common="usbguard nodejs24 socat fido2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \
@@ -57,6 +57,9 @@ COPY workstation/keys/ /usr/share/purser/workstation/
 # The vault's own image (vault/build-vault.sh: erofs root and the pinned guest kernel), or its placeholder: without the
 # image the vault never starts and the Security Center says so (the workflow builds it before this image).
 COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
+# The tamper seal's check (the appliance's own script and unit, one copy): PCRs 0, 2, 4, 7 against the owner's record.
+COPY hardening/mkosi.extra/usr/libexec/purser/purser-seal /usr/libexec/purser/purser-seal
+COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr/lib/systemd/system/purser-seal-check.service
 
 RUN set -eux; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
@@ -66,8 +69,19 @@ RUN set -eux; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
     systemd-sysusers; \
+    chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.d/10-purser-base.conf; \
+    chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \
+    ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
+    if [ "$PROFILE" = full ]; then \
+      [ -e /etc/pam.d/gdm-password ] || cp /usr/lib/pam.d/gdm-password /etc/pam.d/gdm-password; \
+      grep -Eq '^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)' /etc/pam.d/gdm-password || { echo "gdm-password changed shape: the unlock key cannot be added" >&2; cat /etc/pam.d/gdm-password >&2; exit 1; }; \
+      sed -i -E '0,/^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)/s||&\nauth        required      pam_u2f.so authfile=/etc/security/purser-u2f-keys origin=pam://purser-workstation appid=pam://purser-workstation cue nouserok|' /etc/pam.d/gdm-password; \
+      grep -q 'pam_u2f.so authfile=/etc/security/purser-u2f-keys' /etc/pam.d/gdm-password; \
+    fi; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
-      purser-guard.timer purser-update-stage.timer purser-firstboot.service; \
+      purser-guard.timer purser-update-stage.timer purser-firstboot.service \
+      purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
+      purser-integrity-fsck.timer purser-seal-check.service auditd.service usbguard.service; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \

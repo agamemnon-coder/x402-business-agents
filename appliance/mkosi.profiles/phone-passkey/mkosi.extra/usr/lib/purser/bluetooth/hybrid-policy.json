@@ -1,0 +1,11 @@
+{
+  "schema": "purser.bluetooth-hybrid-policy/v1",
+  "purpose": "FIDO hybrid transport (caBLE v2) for the approver's phone passkey, nothing else",
+  "default": "off",
+  "window_seconds": 120,
+  "opens_on": ["the approver chooses 'Use my iPhone' at a passkey ceremony in the kiosk"],
+  "closes_on": ["the window's timeout", "the ceremony's end (the shell closes it)", "the screen lock", "purser-guard's tighten-only actions"],
+  "radio": { "mode": "le", "pairable": false, "discoverable": false, "profiles": [] },
+  "web_bluetooth": "blocked (DefaultWebBluetoothGuardSetting 2): pages never reach the radio",
+  "money_path": "unchanged: the phone's passkey signs the exact terms' challenge like any passkey; Purser Cloud's execution guard checks it"
+}

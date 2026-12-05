@@ -9,11 +9,15 @@
 //             (auth.ts). Every change, and every refusal, is logged to the journal (PURSER_SETTINGS_EVENT=), never the PIN;
 //   - action: allow one blocked USB device until it is unplugged (loosen), forget a Wi-Fi network (tighten), check for
 //             an update now (read-only), factory reset (PIN + key + the machine's name typed).
+// Provisional (provisional.ts): until the first FIDO2 key is enrolled, a fresh TOTP code from the owner's phone takes
+// the touch's place for loosening, never for KEY_ONLY actions; the first key then switches that fallback off for good.
 // `purser-settingsd --apply` (purser-settings-apply.service, every boot) renders every file from the settings again, so
 // an edit by hand in /etc does not survive a reboot and a missing settings file means the strict defaults.
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
+import { isatty } from "node:tty";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { afterFailure, challengeFor, enrolKey, fidoTouch, hashPin, Lockout, MAX_TRIES, OperatorKey, readText, verifyPin, type Touch } from "./auth.js";
@@ -23,6 +27,8 @@ import { guardPass } from "./guard.js";
 import { commands, defaults, DEFS, propose, render, Settings, type Direction } from "./settings.js";
 import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
 import { hardening, HARDENING_ACTIONS, HARDENING_READS } from "../../hardening/src/service.js";
+import { otpauthUri } from "../../hardening/src/totp.js";
+import { auditLine, BT_WINDOW_S, btMayOpen, checkTotp, CONSOLE_DEVICE, type ConsoleState, keyOnly, localConsole, readConsoleState, peelTotp, PROVISIONAL_BANNER, PROVISIONAL_FILES, TOTP_CRED_NAME, type SecondFactor } from "./provisional.js";
 
 export const SOCKET = "/run/purser/settingsd.sock";
 export const FILES = {
@@ -38,6 +44,8 @@ const ActionRequest = z.discriminatedUnion("action", [
   z.object({ op: z.literal("action"), action: z.literal("usb.allow_once"), device: z.number().int().min(1).max(1_000_000), pin: z.string().max(64).optional() }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("wifi.forget"), network: z.string().regex(/^[A-Za-z0-9=._ -]{1,96}\.(psk|open|8021x)$/) }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("update.check") }).strict(),
+  // The iPhone's passkey in the kiosk (profile phone-passkey): a Bluetooth LE window for FIDO hybrid only, 120 s at most.
+  z.object({ op: z.literal("action"), action: z.literal("bluetooth.hybrid"), state: z.enum(["open", "close"]), pin: z.string().max(64).optional() }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("factory_reset"), pin: z.string().max(64).optional(), confirm: z.string().max(64) }).strict(),
   ...V2_ACTIONS,
   ...HARDENING_ACTIONS,
@@ -58,6 +66,8 @@ export interface Env {
   /** A prefix for every path (tests write under a temporary root; "" on the device). */
   root: string;
   run: (cmd: string[], input?: string) => Run;
+  /** The provisional TOTP secret, unsealed (null when none). Default: systemd-creds decrypt of its credential. */
+  totpSecret?: () => Uint8Array | null;
   touch: Touch;
   now: () => number;
   log: (event: Record<string, unknown>) => void;
@@ -102,10 +112,51 @@ export function settingsd(env: Env) {
   const lockout = (): Lockout => { const r = Lockout.safeParse((() => { try { return JSON.parse(readText(p(FILES.lockout)) ?? "") as unknown; } catch { return null; } })()); return r.success ? r.data : { failures: 0, lockouts: 0, locked_until: 0 }; };
   const enrolled = () => existsSync(p(FILES.pin)) && OperatorKey.safeParse((() => { try { return JSON.parse(readText(p(FILES.key)) ?? "") as unknown; } catch { return null; } })()).success;
 
+  /** key: PIN + FIDO2 key (the design); provisional: PIN + the phone's TOTP, until the first key; none: refuse. */
+  const secondFactor = (): SecondFactor => enrolled() ? "key" : existsSync(p(FILES.pin)) && existsSync(p(PROVISIONAL_FILES.totpCred)) ? "provisional" : "none";
+  const totpSecret = env.totpSecret ?? (() => {
+    const r = env.run(["systemd-creds", "decrypt", `--name=${TOTP_CRED_NAME}`, p(PROVISIONAL_FILES.totpCred), "-"]);
+    const hex = r.status === 0 ? r.stdout.trim() : "";
+    return /^[0-9a-f]{40}$/.test(hex) ? Buffer.from(hex, "hex") : null;
+  });
+  const lastStep = (): number => { const r = z.object({ step: z.number().int().min(0) }).safeParse((() => { try { return JSON.parse(readText(p(PROVISIONAL_FILES.totpLast)) ?? "") as unknown; } catch { return null; } })()); return r.success ? r.data.step : 0; };
+  const audit = (event: string, detail: Record<string, string | number | boolean>) => {
+    const f = p(PROVISIONAL_FILES.audit);
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(f, `${auditLine(readText(f) ?? "", event, detail, new Date(env.now()))}\n`, { flag: "a", mode: 0o600 });
+  };
+  /** The request's TOTP code (handle() takes it off the request before parsing it strictly), for authorize only. */
+  let requestTotp: string | undefined;
+  /** PIN, then the provisional code, for the operator while no key is enrolled. Same lockout as the PIN. */
+  function authorizeProvisional(subject: Record<string, unknown>, pin: string | undefined): Reply | null {
+    if (keyOnly(subject)) { env.log({ event: "settings.refused", reason: "needs_security_key", subject }); return fail("needs_security_key", "This needs a security key, which is not enrolled yet (provisional): it stays refused until one is."); }
+    const l = lockout();
+    if (l.locked_until > env.now()) return fail("locked", "Too many wrong PINs or codes: locked for now.", { until: new Date(l.locked_until).toISOString() });
+    if (!pin) return fail("pin_required", "This change loosens security: the operator's PIN and the code from the phone's authenticator are needed (no security key yet).", { second_factor: "totp" });
+    if (!requestTotp) { env.log({ event: "settings.refused", reason: "totp_required", subject }); return fail("totp_required", "While no security key is enrolled, the code from your phone's authenticator is needed too.", { second_factor: "totp" }); }
+    const bad = (reason: string) => {
+      const next = afterFailure(l, env.now());
+      write(FILES.lockout, JSON.stringify(next), 0o600);
+      env.log({ event: "settings.refused", reason, subject });
+      return next.locked_until > env.now() ? fail("locked", "Too many wrong PINs or codes: locked for now.", { until: new Date(next.locked_until).toISOString() }) : null;
+    };
+    if (!verifyPin(readText(p(FILES.pin)) ?? "", pin)) return bad("pin_wrong") ?? fail("pin_wrong", "Wrong PIN.", { tries_left: MAX_TRIES - afterFailure(l, env.now()).failures });
+    const secret = totpSecret();
+    if (!secret) { env.log({ event: "settings.refused", reason: "totp_unreadable", subject }); return fail("totp_unavailable", "The provisional code's secret could not be unsealed: loosening is refused."); }
+    const t = checkTotp(secret, requestTotp, env.now(), lastStep());
+    if (!t.ok && t.code === "totp_replayed") { env.log({ event: "settings.refused", reason: "totp_replayed", subject }); return fail(t.code, t.message); }
+    if (!t.ok) return bad(t.code) ?? fail(t.code, t.message);
+    write(PROVISIONAL_FILES.totpLast, JSON.stringify({ step: t.step }), 0o600);
+    write(FILES.lockout, JSON.stringify({ ...l, failures: 0 }), 0o600);
+    env.log({ event: "settings.authorized", via: "pin+totp", provisional: true, subject });
+    return null;
+  }
+
   const enrolledAs = (role: "operator" | "auditor") => role === "operator" ? enrolled() : existsSync(p(ROLE_FILES.auditor.pin)) && OperatorKey.safeParse((() => { try { return JSON.parse(readText(p(ROLE_FILES.auditor.key)) ?? "") as unknown; } catch { return null; } })()).success;
 
   /** PIN, then the key's touch over `subject`, with this role's own credential. Both, or nothing. */
   function authorize(subject: Record<string, unknown>, pin: string | undefined, role: "operator" | "auditor" = "operator"): Reply | null {
+    if (role === "operator" && secondFactor() === "provisional") return authorizeProvisional(subject, pin);
     if (!enrolledAs(role)) return fail("not_enrolled", role === "operator" ? "No operator PIN and security key are enrolled (purser-firstboot, step 3): loosening is refused." : "No auditor PIN and key are enrolled (run0 purser-settingsd --enrol-role auditor).");
     const files = ROLE_FILES[role];
     if (role !== "operator") subject = { ...subject, role }; // the operator's challenges are unchanged from v1
@@ -190,7 +241,7 @@ export function settingsd(env: Env) {
         try { status = z.record(z.string(), z.string()).parse(JSON.parse(r.stdout)); } catch { /* shown as unknown */ }
         const sentinel = z.object({ score: z.number().min(0).max(100), at: z.string().max(40) }).strict().safeParse(json("/var/lib/purser/sentinel/score.json"));
         const egress = z.object({ host: z.string(), last_ok: z.string(), last_refused: z.string(), refused: z.number() }).safeParse(json("/run/purser-egress/state.json"));
-        return { ok: true, status, sentinel: sentinel.success ? sentinel.data : null, egress: egress.success ? egress.data : null };
+        return { ok: true, status, second_factor: secondFactor(), ...(secondFactor() === "provisional" ? { banner: PROVISIONAL_BANNER } : {}), sentinel: sentinel.success ? sentinel.data : null, egress: egress.success ? egress.data : null };
       }
       case "notary": {
         const active = sh(["systemctl", "show", "-P", "ActiveState", "purser-notary-n2.service"]).stdout.trim() || "unknown";
@@ -221,7 +272,7 @@ export function settingsd(env: Env) {
         const kh = json(FILES.keyHost) as { relyingParties?: { rpId?: string }[]; secondFactor?: unknown } | null;
         const present = presentTokens(env.root);
         const s = load();
-        return { ok: true, keyHost: { runs: hostVersion.status === 0, version: hostVersion.stdout.trim().slice(0, 80), configured: !!kh, rp: kh?.relyingParties?.[0]?.rpId ?? "", secondFactor: !!kh?.secondFactor }, operatorKey: enrolled(), enrolled: s.usb.enrolled, present };
+        return { ok: true, keyHost: { runs: hostVersion.status === 0, version: hostVersion.stdout.trim().slice(0, 80), configured: !!kh, rp: kh?.relyingParties?.[0]?.rpId ?? "", secondFactor: !!kh?.secondFactor }, operatorKey: enrolled(), second_factor: secondFactor(), ...(secondFactor() === "provisional" ? { banner: PROVISIONAL_BANNER } : {}), enrolled: s.usb.enrolled, present };
       }
       case "activity": {
         const r = sh(["journalctl", "-o", "json", "--no-pager", "-n", "150", "-u", "purser-*", "-u", "usbguard.service", "-u", "nftables.service", "-u", "chronyd.service"]);
@@ -293,14 +344,82 @@ export function settingsd(env: Env) {
   const isHardAction = (a: string) => HARDENING_ACTIONS.some((o) => o.shape.action.value === a);
 
   function handle(raw: unknown): Reply {
+    const peeled = peelTotp(raw);
+    if (peeled.bad) return fail("bad_request", "A code is six digits.");
+    requestTotp = peeled.totp;
+    try { return handleParsed(peeled.rest); } finally { requestTotp = undefined; }
+  }
+  function handleParsed(raw: unknown): Reply {
     const r = Request.safeParse(raw);
     if (!r.success) return fail("bad_request", "Not a request settingsd knows.");
     const q = r.data;
     if (q.op === "read") return isV2Read(q.what) ? more.read(q.what) : isHardRead(q.what) ? hard.read(q.what) : read(q.what as Parameters<typeof read>[0]);
     if (q.op === "change") return change(q.key, q.value, q.pin);
+    if (q.action === "bluetooth.hybrid") {
+      // Only with the profile installed; LE, unpaired, undiscoverable, closed by its own timer (hybrid-policy.json).
+      if (!existsSync(p("/usr/libexec/purser/purser-bt-hybrid"))) return fail("not_installed", "This image has no phone-passkey profile: Bluetooth stays off.");
+      // Opening a radio loosens: the operator's factor (PIN + key, or PIN + code while provisional), and a rate limit.
+      // Closing always works, for anyone who may ask settingsd.
+      if (q.state === "open") {
+        const opensFile = "/var/lib/purser/settings/bt-hybrid.json";
+        const opens = z.array(z.number()).max(64).catch([]).parse((() => { try { return JSON.parse(readText(p(opensFile)) ?? "[]") as unknown; } catch { return []; } })());
+        const may = btMayOpen(opens, env.now());
+        if (!may.ok) return fail("rate_limited", may.reason);
+        const refused = authorize({ action: "bluetooth.hybrid", state: "open" }, q.pin);
+        if (refused) return refused;
+        write(opensFile, JSON.stringify([...opens.filter((t) => env.now() - t < 3_600_000), env.now()]), 0o600);
+      }
+      const r = env.run(["/usr/libexec/purser/purser-bt-hybrid", q.state, ...(q.state === "open" ? [String(BT_WINDOW_S)] : [])]);
+      env.log({ event: "settings.bluetooth_hybrid", state: q.state, status: r.status, direction: q.state === "open" ? "loosen (120 s, LE only)" : "tighten" });
+      return r.status === 0 ? { ok: true, state: q.state, window_seconds: q.state === "open" ? 120 : 0 } : fail("failed", "The Bluetooth window could not be changed; it is closed.");
+    }
     if (q.action === "usb.allow_once" || q.action === "wifi.forget" || q.action === "update.check" || q.action === "factory_reset") return action(q);
     if (isHardAction(q.action)) return hard.action(q as Parameters<typeof hard.action>[0]);
     return more.action(q as Parameters<typeof more.action>[0]);
+  }
+
+  /** First boot without a security key: seal the TOTP secret once the owner typed a current code from the phone. Never
+   *  after a key is enrolled (the fallback is not added back), and never without the operator's PIN set. */
+  function enrolTotp(secret: Uint8Array, code: string, replace?: { pin: string; code: string }): Reply {
+    if (enrolled()) return fail("key_enrolled", "A security key is enrolled: the TOTP fallback is off for good.");
+    if (!existsSync(p(FILES.pin))) return fail("no_pin", "Set the operator's settings PIN first.");
+    // A sealed secret is replaced only with the PIN and a current code of the secret in force (never silently).
+    if (existsSync(p(PROVISIONAL_FILES.totpCred))) {
+      if (!replace) return fail("totp_exists", "A provisional code is already set: replacing it needs the PIN and a current code from it.");
+      requestTotp = replace.code;
+      try { const refused = authorizeProvisional({ action: "totp.replace" }, replace.pin); if (refused) return refused; } finally { requestTotp = undefined; }
+    }
+    if (secret.length !== 20) return fail("bad_secret", "The secret is 20 bytes.");
+    const t = checkTotp(secret, code, env.now(), 0);
+    if (!t.ok) return fail(t.code, "That is not the authenticator's current code: scan the QR code again and type the code it shows.");
+    const cred = p(PROVISIONAL_FILES.totpCred);
+    mkdirSync(dirname(cred), { recursive: true, mode: 0o700 });
+    const r = env.run(["systemd-creds", "encrypt", "--with-key=host+tpm2", `--name=${TOTP_CRED_NAME}`, "-", cred], Buffer.from(secret).toString("hex"));
+    if (r.status !== 0) return fail("seal_failed", "systemd-creds could not seal the secret to the TPM.");
+    write(PROVISIONAL_FILES.totpLast, JSON.stringify({ step: t.step }), 0o600);
+    audit("second_factor.provisional", { mode: "pin+totp", reason: "no security key at first boot" });
+    env.log({ event: "settings.second_factor", mode: "provisional" });
+    return { ok: true, second_factor: "provisional" };
+  }
+
+  /** The first FIDO2 key while provisional: the local console only, the PIN and a fresh code, then the key; the TOTP
+   *  fallback is switched off (its sealed secret deleted) and the hash-chained audit records it. */
+  function enrolFirstKey(o: { pin: string; code: string; console: ConsoleState; echoed: boolean; env: Record<string, string | undefined>; makeKey: () => OperatorKey }): Reply {
+    if (secondFactor() !== "provisional") return fail("not_provisional", enrolled() ? "A security key is already enrolled." : "Nothing is enrolled: this is purser-firstboot's step.");
+    const local = localConsole(o);
+    if (!local.ok) { env.log({ event: "settings.refused", reason: "not_local_console" }); audit("second_factor.refused", { reason: "not_local_console" }); return fail("not_local_console", local.reason); }
+    requestTotp = o.code;
+    try {
+      const refused = authorizeProvisional({ action: "key.enrol_first" }, o.pin);
+      if (refused) { audit("second_factor.refused", { reason: String(refused.code) }); return refused; }
+    } finally { requestTotp = undefined; }
+    const key = OperatorKey.parse(o.makeKey());
+    write(FILES.key, `${JSON.stringify(key)}\n`, 0o644);
+    rmSync(p(PROVISIONAL_FILES.totpCred), { force: true });
+    rmSync(p(PROVISIONAL_FILES.totpLast), { force: true });
+    audit("second_factor.key_enrolled", { mode: "pin+key", totp_fallback: "off", credential_sha256: createHash("sha256").update(key.credential_id).digest("hex") });
+    env.log({ event: "settings.second_factor", mode: "key", totp_fallback: "off" });
+    return { ok: true, second_factor: "key" };
   }
 
   /** Every boot: the files from the settings (or the strict defaults), and the radio's state. */
@@ -311,7 +430,7 @@ export function settingsd(env: Env) {
     env.log({ event: "settings.applied", from: existsSync(p(FILES.settings)) ? "settings.json" : "strict defaults" });
   }
 
-  return { handle, applyAll, load };
+  return { handle, applyAll, load, secondFactor, enrolTotp, enrolFirstKey };
 }
 
 /** The USB security keys the Keys screen names, by vendor (and product): present or not. */
@@ -350,6 +469,55 @@ export function serve(d: ReturnType<typeof settingsd>): Server {
   });
 }
 
+/** One line (at most 128 bytes) from a file descriptor, byte by byte: never more than the line. */
+function readLineFd(fd: number): string {
+  const buf = Buffer.alloc(1);
+  let line = "";
+  while (line.length < 128) {
+    let n: number;
+    try { n = readSync(fd, buf, 0, 1, null); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EAGAIN") continue; throw e; }
+    if (n === 0 || buf[0] === 0x0a) break;
+    line += String.fromCharCode(buf[0]!);
+  }
+  return line.replace(/\r$/, "").trim();
+}
+
+/** One line from this process's terminal, with echo off for a PIN; never the rest of stdin. */
+export function readLineSync(prompt: string, secret: boolean): string {
+  process.stdout.write(prompt);
+  const tty = isatty(0);
+  if (secret && tty) spawnSync("stty", ["-echo"], { stdio: ["inherit", "ignore", "ignore"] });
+  try { return readLineFd(0); } finally { if (secret && tty) { spawnSync("stty", ["echo"], { stdio: ["inherit", "ignore", "ignore"] }); process.stdout.write("\n"); } }
+}
+
+/** The first key's enrolment input, tied to tty2 itself: a one-time word shown on tty2 that the caller must type back,
+ *  then the PIN (echo off) and the code read from tty2, never from the caller. Paths are parameters for the tests. */
+export function consoleEnrolment(o: { tty?: string; sysRoot?: string; run: (cmd: string[]) => { status: number | null; stdout: string }; callerLine: (prompt: string) => string; word?: string }): { console: ConsoleState; echoed: boolean; pin: string; code: string } {
+  const state = readConsoleState({ sysRoot: o.sysRoot, run: o.run });
+  const dev = o.tty ?? CONSOLE_DEVICE;
+  const word = o.word ?? randomBytes(3).toString("hex");
+  let rfd = -1, wfd = -1;
+  try {
+    rfd = openSync(dev, "r");
+    wfd = openSync(dev, "a");
+    const tty = isatty(rfd);
+    writeSync(wfd, `\nPurser OS: enrolling the first security key. Type this word where you started it: ${word}\n`);
+    const echoed = o.callerLine("Type the word shown on tty2: ") === word;
+    writeSync(wfd, "Operator's settings PIN (not shown): ");
+    if (tty) spawnSync("stty", ["-F", dev, "-echo"], { stdio: "ignore" });
+    let pin: string;
+    try { pin = readLineFd(rfd); } finally { if (tty) spawnSync("stty", ["-F", dev, "echo"], { stdio: "ignore" }); writeSync(wfd, "\n"); }
+    writeSync(wfd, "The 6-digit code from your phone's authenticator: ");
+    const code = readLineFd(rfd);
+    return { console: state, echoed, pin, code };
+  } catch {
+    return { console: state, echoed: false, pin: "", code: "" };
+  } finally {
+    if (rfd >= 0) closeSync(rfd);
+    if (wfd >= 0) closeSync(wfd);
+  }
+}
+
 export function main(argv = process.argv.slice(2)): void {
   const d = settingsd(deviceEnv());
   if (argv[0] === "--apply") { d.applyAll(); return; }
@@ -372,7 +540,33 @@ export function main(argv = process.argv.slice(2)): void {
     writeFileSync(ROLE_FILES.auditor.key, `${JSON.stringify(enrolKey())}\n`, { mode: 0o644 });
     return;
   }
+  // First boot without a security key (purser-firstboot): the provisional TOTP. A random secret, shown once as an
+  // otpauth:// URI (and a QR code when qrencode is there), confirmed by a current code typed on stdin, then sealed.
+  if (argv[0] === "--enrol-totp") {
+    const secret = randomBytes(20);
+    const uri = otpauthUri(secret, "Purser OS settings (provisional)");
+    const qr = spawnSync("qrencode", ["-t", "ANSIUTF8", uri], { encoding: "utf8" });
+    // Replacing a sealed code needs the PIN and a current code of the one in force (settingsd.enrolTotp).
+    const replace = existsSync(PROVISIONAL_FILES.totpCred) ? { pin: readLineSync("Operator's settings PIN (not shown): ", true), code: readLineSync("A current code of the code in force: ", false) } : undefined;
+    process.stdout.write(`${qr.status === 0 ? qr.stdout : ""}Add this to the iPhone's authenticator (Settings, Passwords, or any TOTP app):\n${uri}\n`);
+    const code = readLineSync("Then type the 6-digit code it shows: ", false);
+    const r = d.enrolTotp(secret, code, replace);
+    secret.fill(0);
+    if (!r.ok) throw new Error(r.message);
+    process.stdout.write("Provisional second factor set: the PIN plus this code, until the first security key is enrolled.\n");
+    return;
+  }
   if (argv[0] === "--enrol-key") {
+    // While provisional, the first key needs the local console, the PIN and a code (stdin: PIN, then the code).
+    if (d.secondFactor() === "provisional") {
+      // Tied to tty2's own input: the word shown there, the PIN and the code read from /dev/tty2 (consoleEnrolment).
+      const input = consoleEnrolment({ run: (cmd) => { const x = spawnSync(cmd[0]!, cmd.slice(1), { encoding: "utf8" }); return { status: x.status, stdout: x.stdout ?? "" }; }, callerLine: (prompt) => readLineSync(prompt, false) });
+      const r = d.enrolFirstKey({ ...input, env: process.env, makeKey: enrolKey });
+      if (!r.ok) throw new Error(r.message);
+      process.stdout.write("Security key enrolled: PIN + key from now on; the TOTP fallback is off and recorded in the settings audit.\n");
+      return;
+    }
+    if (d.secondFactor() === "key") throw new Error("a security key is already enrolled");
     writeFileSync(FILES.key, `${JSON.stringify(enrolKey())}\n`, { mode: 0o644 });
     return;
   }

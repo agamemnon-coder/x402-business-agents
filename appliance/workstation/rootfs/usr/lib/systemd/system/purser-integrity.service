@@ -1,0 +1,17 @@
+# File integrity (src/integrity.ts): AIDE over /etc and the vault's, the gate's and the credentials' folders, against
+# the baseline purser-ws-firstboot made; the result for the Status app. Reads everything, writes only its own state.
+[Unit]
+Description=Purser OS Workstation: file integrity check (AIDE)
+ConditionPathExists=/var/lib/purser/integrity/aide.db.gz
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-integrity.mjs check
+Nice=19
+IOSchedulingClass=idle
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/purser/integrity
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER

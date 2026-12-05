@@ -26,7 +26,7 @@ export const PORT = 8470;
 export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]], view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`;
 export { CSP };
 
-export const READS = ["state", "security", "approvals", "cloud", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const READS = ["state", "security", "status", "approvals", "cloud", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type ReadId = (typeof READS)[number];
 
 export type Reply = { ok: true; data?: unknown; message?: string; open?: string } | { ok: false; code: string; message: string };

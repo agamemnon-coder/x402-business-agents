@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+# Never at boot: purser-bt-hybrid starts bluetoothd for one window and stops it again.
+disable bluetooth.service

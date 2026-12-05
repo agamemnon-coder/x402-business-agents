@@ -104,6 +104,8 @@ async function apps(browser: Browser): Promise<Record<string, Buffer>> {
   await p.setViewportSize({ width: 1180, height: 874 });
   out["window-security"] = await appShot(p, s.port, "security");
   await p.setViewportSize({ width: W, height: H });
+  out["status-security"] = await appShot(p, s.port, "status");
+  out["status-uptime"] = await appShot(p, s.port, "status/uptime");
   out.approvals = await appShot(p, s.port, "approvals");
   out.cloud = await appShot(p, s.port, "cloud");
   out.kb = await appShot(p, s.port, "kb/Vault.md");

@@ -150,6 +150,14 @@ unsigned image and this part shrinks to the signing.
    key** (YubiKey, Solo 2 or a Purser Key) to enrol it for Settings. Purser OS Settings asks for both before any change
    that loosens security; without them it can only tighten. Use a key you keep with you: it also locks the screen when
    you pull it out.
+   **D3a. No security key yet** (the Solo 2 comes later): answer "no" when it asks whether the key is plugged in. It
+   then shows a QR code: scan it with the iPhone's authenticator (Settings, Passwords, or any TOTP app) and type the
+   6-digit code. Until a key is enrolled, Settings takes the **PIN and a fresh code** for anything that loosens; what
+   needs the key itself (factory reset, firmware, a duress PIN) stays refused, and home shows "PROVISIONAL: no security
+   key" in amber. When the key arrives, log in on tty2 at the laptop (Ctrl+Alt+F2) and run `run0 purser-settingsd
+   --enrol-key` there: type the word it shows back at the prompt, then the PIN and a current code on tty2, and touch the key. The TOTP fallback is then switched off for good
+   and the change is in the settings audit. Run first boot again if it stopped: it skips what is done (the recovery
+   key, a FIDO2 disk key, the enrolled Settings key).
 4. It asks **Purser's host name** (the passkey's relying party) and writes the key host's configuration; the approver
    makes the passkey later, from the extension, with a PIN of their own (its seed is sealed by the TPM then). It makes
    **notary N2's key pair**, seals it to the TPM (signed PCR 11 policy; + PCR 7 in dedicated mode) and prints the
@@ -260,7 +268,8 @@ the notary quorum).
 ## Part W. Purser OS Workstation
 
 The daily desktop with the Purser Vault beside it ([docs/security/purser-os-workstation.md](../docs/security/purser-os-workstation.md)).
-**Dual-boot first**: Windows and its BitLocker volume stay as they are until the Workstation has run for a while. The
+**Dual-boot as the transition, dedicated as the end state** (as for the appliance, docs/security/appliance.md): Windows
+and its BitLocker volume stay as they are until the Workstation has run for a while; then Windows goes (W9 below). The
 dedicated appliance (parts A to G) and the Workstation are two ways to use the ThinkPad; the strongest setup is still
 the appliance on its own machine.
 
@@ -309,6 +318,15 @@ Actions: read, this repository only) and a Purser Cloud connector token; on the 
 untouched, so import from the USB stick of W0 (documents, `Bookmarks`, the Wi-Fi exports). Everything is copied from a
 read-only mount; nothing on Windows changes. Import the bookmarks in Firefox (Bookmarks, Manage, Import from HTML,
 `~/Windows/bookmarks.html`).
+
+**W7a. The upgrade's protections (5 December 2026).** As root, once: `purser-unlock-enrol <you>` (touch the key: login
+and unlock then need it; enrol a spare the same way), `purser-seal new` (photograph the bottom cover's screws with the
+printed nonce, docs/security/purser-os-hardening.md section 15), and, if first boot ran before this image,
+`purser-integrity init`. A USB device you use (a stick, a dock's keyboard) is blocked until `purser-usb-enrol` lists
+it and `purser-usb-enrol <n>` enrols it; a YubiKey needs its OTP keyboard off (`ykman config usb --disable OTP`).
+**Before rebooting into this image the first time**, check that `usbguard list-devices` shows the laptop's own keyboard
+and touchpad as `with-connect-type "hardwired"` (if not, enrol them first, or pick the previous deployment in the boot
+menu to come back). Then open **Status**: every line green or saying why, the uptime probes up.
 
 **W8. Checks.** `purser status` (all green, or says why), `bootc status` (signed, a rollback deployment), `getenforce`
 (Enforcing), `firewall-cmd --get-default-zone` (purser), `usbguard list-devices`, `systemctl --failed`. Test the trusted

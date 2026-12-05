@@ -8,6 +8,8 @@
 #   purser-attest activate <cred file>  answer N1's challenge: TPM2_ActivateCredential with the EK; prints the secret (hex)
 #   purser-attest quote <nonce hex>     the evidence for one attestation: a quote over PCRs 0,2,7,11 (and 10 with IMA)
 #                                       with that nonce, the PCR values and the IMA list, as JSON
+#   purser-attest quote-stdin           the same, the nonce read as one line from stdin (purser-attest-quote@.service:
+#                                       notary N2 asks over its socket for N1's nonce; it never touches the TPM itself)
 # The verifier never trusts anything printed here: it checks the quote's signature, the nonce, every PCR against the
 # pinned policy, and the AK's binding to the EK.
 set -euo pipefail
@@ -33,13 +35,13 @@ activate)
     tpm2_flushcontext s.ctx >/dev/null
     od -An -tx1 -v secret | tr -d ' \n'; echo
     ;;
-quote)
-    nonce="${2:?nonce hex}"; [[ "$nonce" =~ ^[0-9a-f]{64}$ ]] || { echo "the nonce is 32 bytes, hex" >&2; exit 2; }
+quote|quote-stdin)
+    if [ "$1" = quote-stdin ]; then IFS= read -r -t 10 -n 65 nonce || true; else nonce="${2:?nonce hex}"; fi; [[ "$nonce" =~ ^[0-9a-f]{64}$ ]] || { echo "the nonce is 32 bytes, hex" >&2; exit 2; }
     pcrs=0,2,7,11; ima=()
     if [ -r /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ]; then pcrs=0,2,7,10,11; cp /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ima.txt; ima=(--ima ima.txt); fi
     tpm2_readpublic -c "$AK" -f tss -o ak.pub >/dev/null
     tpm2_quote -c "$AK" -l "sha256:$pcrs" -q "$nonce" -m attest.bin -s sig.bin -o pcrs.bin -F values -g sha256 >/dev/null
     /usr/libexec/purser/purser-hardening attest-evidence --ak ak.pub --attest attest.bin --sig sig.bin --pcrs pcrs.bin --pcrs-list "$pcrs" "${ima[@]}"
     ;;
-*) echo "usage: purser-attest enrol | activate <credential file> | quote <nonce hex>" >&2; exit 2 ;;
+*) echo "usage: purser-attest enrol | activate <credential file> | quote <nonce hex> | quote-stdin" >&2; exit 2 ;;
 esac

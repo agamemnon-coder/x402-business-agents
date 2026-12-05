@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# At every boot: the firmware's measurements against the tamper seal's record (purser-seal). A change is shown in the
+# Security panel and the status view; it changes nothing by itself (only the person, comparing the photo, decides).
+[Unit]
+Description=Purser OS: the tamper seal's boot check (PCRs 0, 2, 4, 7)
+ConditionPathExists=/var/lib/purser/seal/seal.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-seal check
+SuccessExitStatus=1
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/purser/seal
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+
+[Install]
+WantedBy=multi-user.target

@@ -36,7 +36,14 @@ param(
   [string]$InstallDir = "C:\Program Files\PurserNotary",
   [string]$DataRoot = "C:\ProgramData\PurserNotary",
   # N2's key_sha256 (the ThinkPad's notary-n2 --init prints it): makes N1 the hub of N2's outbound link (TCP 7443).
-  [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$LinkPeerN2 = ""
+  [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$LinkPeerN2 = "",
+  # N2's attestation on the link (install.ps1): its device policy, the verifier module and the company id, together.
+  [string]$LinkDevicePolicy = "",
+  [string]$AttestVerifier = "",
+  [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$AttestVerifierSha256 = "",
+  # Only until N2's TPM is enrolled: the link without attestation, knowingly (install.ps1 refuses it otherwise).
+  [switch]$AllowUnattestedLink,
+  [ValidatePattern('^([A-Za-z0-9_-]{1,80})?$')][string]$Company = ""
 )
 
 Set-StrictMode -Version Latest
@@ -116,6 +123,11 @@ if ($PSCmdlet.ShouldProcess("notary N1 ($Domain)", "Run $Installer")) {
   $args4 = @{ Domain = $Domain; InstallDir = $InstallDir; DataRoot = $DataRoot }
   if ($AdminIp -ne "") { $args4.AdminIp = $AdminIp }
   if ($LinkPeerN2 -ne "") { $args4.LinkPeerN2 = $LinkPeerN2.ToLowerInvariant() }
+  if ($LinkDevicePolicy -ne "") { $args4.LinkDevicePolicy = $LinkDevicePolicy }
+  if ($AttestVerifier -ne "") { $args4.AttestVerifier = $AttestVerifier }
+  if ($AttestVerifierSha256 -ne "") { $args4.AttestVerifierSha256 = $AttestVerifierSha256 }
+  if ($AllowUnattestedLink) { $args4.AllowUnattestedLink = $true }
+  if ($Company -ne "") { $args4.Company = $Company }
   & $Installer @args4
 }
 

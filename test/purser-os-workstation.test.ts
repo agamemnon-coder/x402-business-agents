@@ -318,7 +318,7 @@ describe("the egress rules", () => {
     expect(nft).toMatch(/skuid "purser-gate" counter drop/);
     expect(renderNft(defaults())).not.toMatch(/daddr .* tcp dport 7443 accept/);
     const dir = mkdtempSync(join(tmpdir(), "purser-nft-"));
-    writeFileSync(join(dir, "w.nft"), nft.replace(/"@DESKTOP_USER@"/g, '"root"').replace(/"purser-(vault|gate)"/g, '"root"'));
+    writeFileSync(join(dir, "w.nft"), nft.replace(/"@DESKTOP_USER@"/g, '"root"').replace(/"purser-(vault|gate|uptime|uptime-egress)"/g, '"root"'));
     const r = spawnSync("nft", ["-c", "-f", join(dir, "w.nft")], { encoding: "utf8" });
     if (r.status !== null && !/Operation not permitted|cache initialization/.test(r.stderr)) expect(r.status, r.stderr).toBe(0);
     rmSync(dir, { recursive: true, force: true });

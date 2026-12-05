@@ -192,7 +192,15 @@ the EVK before the Hacker is flashed (checklist step 3). Flash: 470,448 of 524,2
 
 ### M5Stack Cardputer
 
-**Not built.** `espup` (0.19.0, from crates.io) could not install the Xtensa Rust toolchain: its version query,
+**5 December 2026: the target's code, host-tested; the board glue not yet.** [targets/cardputer](../../hardware/purser-key/firmware/targets/cardputer/README.md)
+holds what sits between the board and the core, with no board crate so it runs on the host: CTAPHID over 64-byte USB
+HID reports (every limit), the confirm key (Enter held 1.5 s, pressed only after the terms show), PIN entry on the
+keyboard, and the TFT's RGB565 mapping with a fixed "DEV KIT - NO SECURE ELEMENT" strip; 9 tests. The Xtensa toolchain
+(about 2 GB) did not fit the build machine's free disk, so the esp-hal glue (USB OTG HID, the ST7789 panel, the
+keyboard matrix) is written on the owner's machine; the README has the exact `espup`, `cargo +esp` and `espflash`
+commands. **Dev kit, no secure element.**
+
+**Earlier, not built.** `espup` (0.19.0, from crates.io) could not install the Xtensa Rust toolchain: its version query,
 `GET https://api.github.com/repos/esp-rs/rust-build/releases?page=1&per_page=100`, was refused by this environment's
 proxy with 403 ("GitHub access to this repository is not enabled for this session"), which espup reports as a GitHub
 rate limit. The port stops there until that host is reachable (or the toolchain is installed on the owner's machine).

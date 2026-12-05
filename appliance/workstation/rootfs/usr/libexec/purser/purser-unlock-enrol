@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-unlock-enrol <user>: the screen lock's key requirement on Purser OS Workstation. Makes a FIDO2 credential on
+# the security key for this machine's login and unlock (pam_u2f, origin pam://purser-workstation) and adds it to the
+# central mappings file (/etc/security/purser-u2f-keys, root's: the desktop user cannot add or remove a key).
+# From then on GDM's login and the lock screen need the PIN or password AND a touch of that key; a user with no
+# enrolled key logs in as before (nouserok), and the Security panel says the requirement is not on yet.
+#   run0 purser-unlock-enrol <user>     plug the key in; touch it when it blinks (pamu2fcfg asks for its PIN if set)
+set -euo pipefail
+MAP="${PURSER_U2F_MAPPINGS:-/etc/security/purser-u2f-keys}"
+user="${1:?usage: purser-unlock-enrol <user>}"
+[[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "not a user name" >&2; exit 2; }
+getent passwd "$user" >/dev/null || { echo "no such user: $user" >&2; exit 1; }
+cred="$(pamu2fcfg -u "$user" -o pam://purser-workstation -i pam://purser-workstation)"
+[[ "$cred" =~ ^$user: ]] || { echo "pamu2fcfg gave no credential" >&2; exit 1; }
+install -d -m 0755 "$(dirname "$MAP")"
+touch "$MAP"; chmod 0644 "$MAP"
+if grep -q "^$user:" "$MAP"; then
+    # One more key for this user (a spare): appended to the user's line, as pam_u2f's format has it.
+    sed -i "s|^$user:.*|&:${cred#"$user":}|" "$MAP"
+else
+    printf '%s\n' "$cred" >>"$MAP"
+fi
+echo "Enrolled: $user's login and unlock now need this key. Keep a spare enrolled the same way."

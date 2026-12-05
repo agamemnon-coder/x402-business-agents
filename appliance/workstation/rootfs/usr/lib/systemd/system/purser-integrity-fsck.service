@@ -1,0 +1,13 @@
+# The image's own files: ostree re-hashes every object of the repository /usr is made of (src/integrity.ts).
+[Unit]
+Description=Purser OS Workstation: ostree fsck of the image
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-integrity.mjs fsck
+Nice=19
+IOSchedulingClass=idle
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/purser/integrity

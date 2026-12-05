@@ -38,7 +38,7 @@ export const defaults = (): Settings => ({
 });
 
 /** Who leaves, how. "fetch" = through purser-egress --fetch (127.0.0.1:8452); "nft" = a per-user nftables rule. */
-export interface EgressRule { who: string; via: "fetch" | "nft" | "vsock-relay"; host: string; port: number; why: string; on: boolean }
+export interface EgressRule { who: string; via: "fetch" | "nft" | "vsock-relay" | "uptime-proxy"; host: string; port: number; why: string; on: boolean }
 
 /** The image's registry (bootc pulls the signed image from GitHub's container registry). */
 export const IMAGE_REGISTRY = ["ghcr.io", "pkg-containers.githubusercontent.com"] as const;
@@ -54,6 +54,17 @@ export function egressRules(s: Settings): EgressRule[] {
     { who: "purser-vault (N2's link relay)", via: "vsock-relay", host: s.n1.host ?? "(not set)", port: s.n1.port, why: "Notary N2 inside the vault dials out to N1; TLS 1.3 + X25519MLKEM768 end to end, the relay sees ciphertext", on: s.n1.host !== null },
   ];
   return r;
+}
+
+/** The uptime monitor's egress (src/uptime.ts), always on and fixed: purser-uptime reaches only 127.0.0.1 (its unit's
+ *  IPAddressAllow=localhost), and its own proxy, purser-uptime-egress, CONNECTs to exactly these two hosts on 443. */
+export const UPTIME_HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
+export const UPTIME_EGRESS_PORT = 8453;
+export function uptimeEgress(): EgressRule[] {
+  return UPTIME_HOSTS.map((h): EgressRule => ({ who: "purser-uptime (via purser-uptime-egress)", via: "uptime-proxy", host: h, port: 443, why: "The owner's own uptime probes: GET /, /security and /health, anonymous, no secret", on: true }));
+}
+export function renderUptimeEgressConf(): string {
+  return `# purser-uptime-egress's allowlist (config.ts UPTIME_HOSTS): fixed in the image, not a setting.\n${UPTIME_HOSTS.map((h) => `ALLOW=${h}:443`).join("\n")}\n`;
 }
 
 /** The fetch proxy's allowlist (egress-fetch.conf), exactly the "fetch" rules that are on. */
@@ -84,6 +95,14 @@ ${n1}    meta skuid "purser-vault" counter drop comment "the vault's broker reac
     meta skuid "purser-gate" ip daddr 127.0.0.1 tcp dport 8452 accept comment "purser-gated's outward calls go through the fetch proxy"
     meta skuid "purser-gate" counter drop comment "purser-gated reaches nothing directly"
     ip daddr 127.0.0.1 tcp dport { 8470, 8452 } meta skuid != { "@DESKTOP_USER@", "purser-gate" } counter reject comment "purser-desk and the fetch proxy are the desktop user's"
+    # The uptime monitor (src/uptime.ts): purser-uptime reaches loopback only (its unit's IPAddressAllow=localhost);
+    # its proxy, purser-uptime-egress, is the only one of the two that leaves: HTTPS, and the local resolver.
+    ip daddr 127.0.0.1 tcp dport ${UPTIME_EGRESS_PORT} meta skuid != "purser-uptime" counter reject comment "purser-uptime-egress is purser-uptime's alone"
+    meta skuid "purser-uptime" ip daddr != 127.0.0.0/8 counter drop comment "the monitor itself never leaves the machine"
+    meta skuid "purser-uptime-egress" ip daddr 127.0.0.53 meta l4proto { udp, tcp } th dport 53 accept comment "the local resolver (systemd-resolved)"
+    meta skuid "purser-uptime-egress" ip daddr != 127.0.0.0/8 tcp dport 443 accept comment "HTTPS to Purser's two public hosts (the proxy checks the name)"
+    meta skuid "purser-uptime-egress" ip daddr != 127.0.0.0/8 counter drop comment "nothing else"
+    meta skuid "purser-uptime-egress" meta nfproto ipv6 counter drop comment "IPv4 only, as the proxy resolves"
   }
 }
 `;

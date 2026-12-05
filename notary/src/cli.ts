@@ -6,6 +6,10 @@
 //                                               a company's enrolment, from the bundle Purser exports
 //                                               (npm run notary -- bundle <proposal id>): shows each passkey's
 //                                               fingerprint, the people and the policy, asks for "yes", records it
+//   node dist/cli.js hub-cert [--out <file>]    the notary link hub's TLS certificate (made once beside the keys, as the
+//                                               hub makes it at start): its SHA-256 and hub_cert (base64 DER) on stdout;
+//                                               with --out, the base64 also into <file> (0644; public) for N2's
+//                                               notary-n2 --configure-link ... @<file> (HUB_CERT_FILE)
 //   node dist/cli.js show <company>             the enrolment in force
 //   node dist/cli.js partner-enrol <bundle.json> [--replace] [--yes]
 //                                               a PARTNER notary (NOTARY_ROLE=partner) enrols a tenant from the minimal
@@ -22,7 +26,7 @@
 // Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR (and NOTARY_KEYS_DIR, when the
 // key files are elsewhere) as for the server.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { readEnrolment } from "./enrolment.js";
@@ -32,6 +36,7 @@ import { enrolOnConsole } from "./notarize.js";
 import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
+import { certDer, certSha256, linkCert } from "./selfCert.js";
 import { BankKeyStore, installBankKey, loadOrCreateBankKeyKem, manifestSchema } from "./bankKey.js";
 
 const dir = process.env.NOTARY_DATA_DIR ?? defaultDataDir();
@@ -52,6 +57,17 @@ async function main(): Promise<void> {
   if (cmd === "dialout-key") {
     const k = keys();
     out(JSON.stringify({ key_id: k.keyId, key_sha256: keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic }) }, null, 2));
+    return;
+  }
+  if (cmd === "hub-cert") {
+    // The hub's certificate is public: N2 pins it (HUB_CERT). Made here exactly as the hub makes it (linkCert), so the
+    // installer can print it before the first link, and the hub's own start then reuses this same file.
+    keys();
+    const der = certDer(linkCert(keysDir).cert);
+    const outFile = arg === "--out" ? flags[0] : undefined;
+    if (arg !== undefined && (arg !== "--out" || !outFile)) throw new Error("usage: cli.js hub-cert [--out <file>]");
+    if (outFile) writeFileSync(outFile, `${der.toString("base64")}\n`, { mode: 0o644 });
+    out(JSON.stringify({ cert_sha256: certSha256(der), hub_cert: der.toString("base64"), ...(outFile ? { written: outFile } : {}) }, null, 2));
     return;
   }
   if (cmd === "show" && arg) {

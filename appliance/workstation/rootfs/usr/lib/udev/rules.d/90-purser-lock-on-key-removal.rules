@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Lock every session when a FIDO security key leaves (systemd's 60-fido-id.rules marks them ID_SECURITY_TOKEN=1), as
+# the Purser OS appliance does (appliance/mkosi.extra/usr/lib/udev/rules.d/90-purser-key-removal.rules): on the
+# workstation the session is locked, not ended, so unsaved work stays. Unlocking then needs the key (pam_u2f).
+ACTION=="remove", SUBSYSTEM=="hidraw", ENV{ID_SECURITY_TOKEN}=="1", RUN+="/usr/bin/loginctl lock-sessions"

@@ -1,0 +1,45 @@
+# purser-uptime's only way out (the Purser OS fetch proxy, reused): CONNECT to exactly Purser's two public hosts on 443
+# (/usr/lib/purser/workstation/uptime-egress.conf, fixed in the image), public IPv4 addresses only, TLS end to end.
+# nftables lets only this user out, on 443 and to the local resolver; only purser-uptime may connect to it.
+[Unit]
+Description=Purser uptime monitor's proxy: Purser's two public hosts only
+Requires=purser-uptime-egress.socket
+
+[Service]
+ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-uptime-egress.mjs
+DynamicUser=yes
+User=purser-uptime-egress
+Group=purser-uptime-egress
+RuntimeDirectory=purser-uptime-egress
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Never this machine's networks: private, shared (CGNAT), link-local and multicast addresses (the proxy refuses them
+# by name too; this is the kernel's second fence).
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 multicast
+SocketBindDeny=any
+DevicePolicy=closed
+KeyringMode=private

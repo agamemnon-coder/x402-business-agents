@@ -1,0 +1,39 @@
+## SPDX-License-Identifier: MIT
+## Purser OS Workstation: kernel audit rules for the vault and the keys (auditd; augenrules loads rules.d at start).
+## Every path below is one the image or its scripts create (test/purser-os-ws-hardening.test.ts checks each against
+## the units and scripts that name it). Keys start with purser- so `ausearch -k purser-` finds them all.
+
+## The vault: its sealed seed, its per-machine config disk and the three words, and the programs that make or serve them.
+-w /var/lib/purser-vault/ -p rwa -k purser-vault-seed
+-w /etc/purser/workstation/vault-config.erofs -p rwa -k purser-vault-config
+-w /etc/purser/workstation/phrase.json -p rwa -k purser-vault-config
+-w /usr/libexec/purser/purser-vault-setup -p x -k purser-vault-exec
+-w /usr/libexec/purser/purser-vault-serve-seed -p x -k purser-vault-exec
+-w /usr/libexec/purser/purser-vault-measure -p x -k purser-vault-exec
+## Root reading another process's memory is the one way past the VM boundary on one kernel (purser-os-workstation.md,
+## "Limits"): every ptrace attach and cross-process memory read or write is recorded.
+-a always,exit -F arch=b64 -S ptrace -F a0=0x10 -k purser-ptrace
+-a always,exit -F arch=b64 -S ptrace -F a0=0x4206 -k purser-ptrace
+-a always,exit -F arch=b64 -S process_vm_readv,process_vm_writev -k purser-ptrace
+
+## The keys: sealed credentials (the audit key, the outward tokens), the operator's PIN record and key, the unlock keys.
+-w /etc/credstore.encrypted/ -p wa -k purser-credentials
+-w /etc/purser/workstation/operator-pin -p rwa -k purser-operator
+-w /etc/security/purser-u2f-keys -p wa -k purser-unlock-keys
+-w /var/lib/purser-gate/ -p wa -k purser-gate
+-w /usr/bin/systemd-creds -p x -k purser-creds-exec
+-w /usr/bin/systemd-cryptenroll -p x -k purser-cryptenroll
+-w /usr/sbin/cryptsetup -p x -k purser-cryptenroll
+
+## What decides who and what may connect: USB, PAM, the firewall's per-service rules, the image policy.
+-w /etc/usbguard/ -p wa -k purser-usb
+-w /etc/pam.d/ -p wa -k purser-pam
+-w /etc/purser/workstation/workstation.nft -p wa -k purser-firewall
+-w /etc/containers/policy.json -p wa -k purser-image-policy
+-w /etc/passwd -p wa -k purser-identity
+-w /etc/shadow -p wa -k purser-identity
+-w /etc/group -p wa -k purser-identity
+
+## Kernel modules and kexec (lockdown refuses unsigned ones; this records the attempt), and the clock.
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module,kexec_load,kexec_file_load -k purser-kernel
+-a always,exit -F arch=b64 -S clock_settime,settimeofday,adjtimex -k purser-time

@@ -21,6 +21,8 @@ import { buildIndex, loadVault, search, type Index } from "../src/kb.js";
 import { draftNotes, dryRun, type ReleaseView } from "../src/releases.js";
 import { newDraft, type Draft } from "../src/socials.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
+import { posture } from "../src/posture.js";
+import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 export const SAMPLE_KB = join(import.meta.dirname, "sample-kb");
@@ -96,6 +98,30 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     role: () => currentRole,
     reads: {
       state: async () => state,
+      // The Status app: the real status() over a sample week of rounds (one every 10 minutes, a short purser-try /health
+      // outage two days ago, the link reconnecting once), and the real posture() over sample answers.
+      status: async () => {
+        const rounds: Round[] = [];
+        for (let m = 7 * 24 * 60; m >= 0; m -= 10) {
+          const outage = m <= 2 * 24 * 60 + 40 && m >= 2 * 24 * 60;
+          const reconnect = m <= 26 * 60 && m >= 26 * 60 - 10;
+          rounds.push({ at: iso(m), results: PROBES.map((p) => p.kind === "https" ? { id: p.id, state: outage && p.id === "purser-try:health" ? "down" : "up", ms: outage && p.id === "purser-try:health" ? null : 70 + ((m / 10 + p.id.length * 7) % 60), detail: outage && p.id === "purser-try:health" ? "HTTP 503" : "HTTP 200" }
+            : p.kind === "link" ? { id: p.id, state: reconnect ? "degraded" : "up", ms: reconnect ? null : 41 + ((m / 10) % 9), detail: reconnect ? "connecting" : "authenticated" }
+            : p.kind === "witness" ? { id: p.id, state: "off", ms: null, detail: "no witness on this machine" }
+            : { id: p.id, state: "up", ms: null, detail: p.kind === "vault" ? "ready" : "running" }) });
+        }
+        const up = uptimeStatus(rounds, now);
+        return { uptime: up, posture: posture({
+          uptime: up,
+          firewall: { state: "running", zone: "purser", perService: "active" },
+          boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "rhgb quiet lockdown=integrity module.sig_enforce=1" },
+          updates: { booted: { version: "45.20261204.0", signed: true }, staged: null, timer: "active", lastCheck: hhmm(40), available: null },
+          vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" },
+          usbguard: "active", auditd: "active", selinux: "Enforcing",
+          integrity: { schema: "purser.integrity/v1", at: iso(300), state: "ok", aide: { added: [], removed: [], changed: [], expected: 3 }, ostree: { at: iso(3 * 24 * 60), ok: true, detail: "every object's hash holds" } },
+          seal: { state: "ok", changed: [] }, unlockKeys: 1,
+        }, now) };
+      },
       security: async () => ({
         state, overall: incident ? "alert" : "attention",
         image: { signed: true, booted: "45.20261204.1", digest: "sha256:7f3a…c19e" },

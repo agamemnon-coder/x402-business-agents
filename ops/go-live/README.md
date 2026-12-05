@@ -232,7 +232,10 @@ step 5).
 
 ## 5. The ThinkPad, end to end: the appliance image and N2
 
-**Who, where:** the owner, with the ThinkPad X1 Carbon Gen 12, dual-boot first. Every step below links the part of
+**Who, where:** the owner, with the ThinkPad X1 Carbon Gen 12. **Dedicated is the end state**
+([appliance.md](../../docs/security/appliance.md), "dual-boot": "the dedicated mode is the end state"): dual-boot is
+only the transition while Windows is still needed, and the table below starts there; once the appliance has run for a
+while, reinstall it with `--mode dedicated` (Windows wiped, PCR 7 added to every seal). Every step below links the part of
 [appliance/INSTALL.md](../../appliance/INSTALL.md) that has the details; each has its check.
 
 **What changed:** the components that stopped the build now exist (`node-linux/install.sh`, N2's `notary-n2` and its
@@ -247,7 +250,7 @@ waits for a tunnel: it dials N1 itself (step 3, "N1 is also N2's hub").
 | 5.3 Write the sticks | The Fedora 45 live USB with Fedora Media Writer or `dd`, read back and hashed; `PURSER-INSTALL` with `mkosi.output/`, `sb-auth/` and the repository ([INSTALL B9, B10](../../appliance/INSTALL.md#part-b-the-build-machine)) | `sudo head -c <iso size> /dev/sdX \| sha256sum` equals the ISO's; `repo/appliance/scripts/verify-release.sh mkosi.output` on the stick prints `release ok: …` |
 | 5.4 Dual-boot install | Back up Windows and its BitLocker key, shrink C: by 32 GB or more, suspend BitLocker, then from the live USB: `sudo appliance/scripts/install.sh --mode dual-boot --disk /dev/nvme0n1 --release <stick>/mkosi.output --sb-auth <stick>/sb-auth --gpt-backup <stick>/gpt-backup-$(date +%F).bin`; then Setup Mode, F12, hold the space bar, enrol ([INSTALL A, C](../../appliance/INSTALL.md#part-c-install)) | `lsblk -o NAME,SIZE,PARTLABEL /dev/nvme0n1`: `purser-esp`, slot A, three `_empty`, Windows unchanged; firmware: Secure Boot On, User Mode; Windows still boots (BitLocker re-armed, C6) |
 | 5.5 First boot | `purser-firstboot` on tty1: PIN, optional YubiKey, the recovery key once (split it, KEYS part 5), two passwords, Purser's host name for the key host, N2's key pair (made and sealed to the TPM under the signed PCR 11 policy; it prints the public keys and `key_sha256`), and N1's link settings (leave empty the first time: 5.6) ([INSTALL D](../../appliance/INSTALL.md#part-d-first-boot-of-the-appliance)) | `run0 /usr/libexec/purser/purser-boot-check` (every line ok); `run0 purser-status` (Secure Boot on, PCR 11 policy signed by the image's key, a discrete TPM, N2's key sealed); after a reboot the PIN opens the disk ([INSTALL E](../../appliance/INSTALL.md#part-e-checks)) |
-| 5.6 Pin N1 and N2 to each other | On N1: step 3's script again with `-LinkPeerN2 <N2's key_sha256>`; it prints N1's `key_sha256`. On the appliance: `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256> <N1's hub_cert>` (the base64 certificate N1 prints at start, event `notary.link_tls_cert`; N2 pins it). A link configured before 4 December 2026 lacks it and does not start: run the command again. N2's public keys: `run0 /usr/libexec/purser/notary-n2 --public` is their source of truth | Both hashes compared on paper (their first 16 hex are the key_ids); `notaries.N2` in `public-values.json` is `{ "url": "https://notary1.<domain>/peer/n2", "key_id": <N2's key_id> }`; `keys.N2` in the policy settings file is the JSON `--public` printed |
+| 5.6 Pin N1 and N2 to each other | On N1: step 3's script again with `-LinkPeerN2 <N2's key_sha256>` and either the link's attestation (`-LinkDevicePolicy`, `-AttestVerifier` with its pinned `-AttestVerifierSha256`, `-Company`) or, only until N2's TPM is enrolled, `-AllowUnattestedLink` (it refuses an unattested link otherwise); it prints N1's `key_sha256` and its `hub_cert`, and writes the certificate to `C:\ProgramData\PurserNotary\link\hub_cert.b64`. On the appliance: `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256> @hub_cert.b64` (that file, copied on a stick; N2 pins it; the base64 itself also works). A link configured before 4 December 2026 lacks it and does not start: run the command again. N2's public keys: `run0 /usr/libexec/purser/notary-n2 --public` is their source of truth | Both hashes compared on paper (their first 16 hex are the key_ids); `notaries.N2` in `public-values.json` is `{ "url": "https://notary1.<domain>/peer/n2", "key_id": <N2's key_id> }`; `keys.N2` in the policy settings file is the JSON `--public` printed |
 | 5.7 N2 answers | On the appliance: `run0 purser-status` shows `Notary N2 link  authenticated since …`; `run0 systemctl status purser-notary-n2` (active). From anywhere: `curl -s https://notary1.<domain>/peer/n2/healthz` gives N2's key_id | `npm run go-live:status`: `ON  Notary N2 … answers with the pinned key_id` while the appliance runs; `OFF` (`peer_unreachable`) while the ThinkPad is off or in Windows (expected: tier B then pays through N1) |
 | 5.8 Updates | `run0 purser-update <stick>/mkosi.output` (a newer signed release): it refuses a bad or foreign signature, a changed file, a DEV build, and any version older than the running one or the highest this machine ever blessed. The new slot boots on trial (3 tries): if `purser-health-check` fails (N2's key does not unseal, the key host does not run) it reboots, and the previous slot boots after the last try | `run0 purser-status`: `Boot counting  blessed` and `Version floor` the new version after a good boot |
 
@@ -289,18 +292,24 @@ up the same way to record it.
 
 ## 7. The genesis pin and the notary policy
 
-**Who, where:** the owner on the runner (the machine that holds the company's ledger), and the CFO with the passkey.
-Purser Cloud does not read the pin yet (a Worker secret, not wired): this step turns the notaries on for the runner.
+**Who, where:** the owner on the runner (the machine that holds the company's ledger), and the CFO with the passkey;
+for Purser Cloud, the owner with Cloudflare access. Purser Cloud reads the pin per company from its Worker secret
+`PURSER_NOTARY_GENESIS_BY_TENANT` (`{"<tenant id>": ["<sha256>"]}`; `cloud/src/engine/hostWorker.ts` hands each
+company's engine its own entry, [approval-notary.md](../../docs/security/approval-notary.md#the-policy-cannot-be-lowered-from-one-place));
+the runner reads `PURSER_NOTARY_GENESIS`. A company without an entry has no pin in the Cloud.
 
 1. A settings file on the runner (not committed): the company id, the policy (currency, the most for one payment,
    people, the payee beneficiary ids, the longest window), the thresholds, and `keys.N1`, `keys.N2`, `keys.N3` (steps
    3, 5, 6). `npm run notary -- enrol settings.json` prints the proposal id and its `terms_sha256`.
 2. The CFO approves it with the passkey, reading the notaries' key ids on the confirm screen.
-3. The pin, in the runner's environment (not a secret; keep a copy with the key backups):
-   `PURSER_NOTARY_GENESIS=<that terms_sha256>`.
+3. The pin (not a secret; keep a copy with the key backups): in the runner's environment
+   `PURSER_NOTARY_GENESIS=<that terms_sha256>`; in Purser Cloud, the company's entry of the Worker secret
+   (`cd cloud && npx wrangler secret put PURSER_NOTARY_GENESIS_BY_TENANT`, the whole JSON object, every company's
+   entries kept).
 4. `npm run notary -- bundle <proposal id> > bundle.json`; on each notary's console `node dist/cli.js enrol bundle.json`
    (compare the passkey fingerprints, type yes), keep each receipt; then
-   `npm run notary -- adopt bundle.json receipt-N1.json receipt-N2.json receipt-N3.json --url N1=https://notary1.<domain> --url N2=<N2's URL>`.
+   `npm run notary -- adopt bundle.json receipt-N1.json receipt-N2.json receipt-N3.json --url N1=https://notary1.<domain> --url N2=https://notary1.<domain>/peer/n2` (N2 listens nowhere: N1's hub relays
+   its routes, step 5.6).
 
 **Check it is on:** `npm run notary -- show` ends `"stands": "yes"`; `npm run go-live:status` shows `ON  Notary policy
 genesis pin`.

@@ -10,7 +10,11 @@ follow-up), **#4's expiring "latest" metadata is built** (TUF-style timestamp; t
 workflow remain), **#7 has its script and CI job** (no comparison has run yet), **#8 is partly done** (the fwupd HSI
 firmware panel and offline cabinet installs; not yet in the attestation), #9 is still open (a systemd-only userns policy
 stands in), and #10 is met the other way round: untrusted files now open in a Firecracker DisposableVM. The rest below
-is not built.
+is not built. After the upgrade of 5 December 2026 (branch `claude/purser-os-upgrade`): #5 has a stopgap until the
+key arrives (a provisional PIN + phone TOTP factor that fails closed, purser-os.md); on the Workstation, kernel
+lockdown (`integrity`), the sysctls, USBGuard's base policy, auditd rules for the vault and the keys, the screen lock
+with the key, AIDE and ostree integrity and the tamper seal are in the image (purser-os-workstation.md, "More
+hardening"), and the owner's own uptime monitor watches Purser's hosts, the N1 link and the vault from the laptop.
 
 | # | Improvement | Why it ranks here | Cost |
 |---|---|---|---|

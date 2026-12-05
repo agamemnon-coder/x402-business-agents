@@ -1,0 +1,11 @@
+[Unit]
+Description=Purser Vault status (purser-uptime's door: status only)
+[Socket]
+ListenStream=/run/purser-vault/status.sock
+FileDescriptorName=status
+Service=purser-vault-broker.service
+SocketUser=purser-vault
+SocketGroup=purser-uptime
+SocketMode=0660
+[Install]
+WantedBy=sockets.target

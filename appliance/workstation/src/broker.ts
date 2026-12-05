@@ -57,11 +57,24 @@ export async function vsockRequest(uds: string, port: number, line: string, time
 export type Forward = (line: string) => Promise<string | null>;
 
 /** The desktop-facing broker. `forward` is vsockRequest to API_PORT in production. */
-export function createBroker(o: { forward: Forward; log?: (e: Record<string, unknown>) => void }): Server {
+/** purser-uptime's door (status.sock, group purser-uptime): the vault's `status` and nothing else, so the monitor can
+ *  see whether the vault is ready without being able to ask it for an approval. */
+export const STATUS_SOCKET = "/run/purser-vault/status.sock";
+
+/** The listening sockets systemd passed (LISTEN_FDS, named by FileDescriptorName=): fd 3 onwards, by name. */
+export function passedFds(env: NodeJS.ProcessEnv): Record<string, number> {
+  const n = Number(env.LISTEN_FDS ?? "0");
+  if (!Number.isInteger(n) || n < 1 || n > 8) return {};
+  const names = (env.LISTEN_FDNAMES ?? "").split(":");
+  return Object.fromEntries(Array.from({ length: n }, (_, i) => [names[i] || (i === 0 ? "api" : `fd${i}`), 3 + i]));
+}
+
+export function createBroker(o: { forward: Forward; log?: (e: Record<string, unknown>) => void; statusOnly?: boolean }): Server {
   const log = o.log ?? (() => undefined);
   const answer = async (line: string): Promise<ApiReply> => {
     const req = parseRequest(line);
     if (!req.ok) { log({ event: "broker.refused", code: req.code }); return refusal(req.id, req.code, req.message); }
+    if (o.statusOnly && req.value.op !== "status") { log({ event: "broker.refused", code: "status_only", op: req.value.op }); return refusal(req.value.id, "not_in_api", "this socket answers status only"); }
     const raw = await o.forward(JSON.stringify(req.value));
     if (raw === null) return refusal(req.value.id, "internal", "the vault did not answer");
     const rep = parseReply(raw);

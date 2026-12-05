@@ -4,7 +4,7 @@
 # Run as root on the owner's Fedora build machine (appliance/INSTALL.md, part B). Never in CI: it needs the keys.
 #
 #   sudo appliance/scripts/build.sh --keys <dir> [--profile research-sandbox] [--profile ai-reader]
-#                                   [--profile remote-admin] [--write-lock] [--allow-placeholders]
+#                                   [--profile remote-admin|phone-passkey] [--write-lock] [--allow-placeholders]
 #   sudo appliance/scripts/build.sh --dev-keys ...    throwaway keys, for a VM test only; the image says DEV
 #
 # <dir> holds db.key db.crt verity.key verity.crt pcr.key pcr.crt (appliance/KEYS.md): on the owner's encrypted key
@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || die "run as root (mkosi needs loop devices and to own the image's files)"
 for p in "${profiles[@]}"; do
-    case "$p" in research-sandbox|ai-reader|remote-admin|npu-triage|platform-passkeys) ;; *) die "unknown profile $p" ;; esac
+    case "$p" in research-sandbox|ai-reader|remote-admin|npu-triage|platform-passkeys|phone-passkey) ;; *) die "unknown profile $p" ;; esac
 done
 
 # 1. The builder is the pinned one.

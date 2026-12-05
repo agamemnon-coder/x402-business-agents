@@ -13,6 +13,12 @@ lock-delay=uint32 0
 [org/gnome/desktop/session]
 idle-delay=uint32 300
 
+# The lock is automatic (5 minutes idle, at once) and cannot be switched off by the user (locks/purser). Unlocking
+# needs the enrolled security key too (pam_u2f in gdm-password, the image build), and removing the key locks
+# (udev, 90-purser-lock-on-key-removal.rules).
+[org/gnome/desktop/lockdown]
+disable-lock-screen=false
+
 [org/gnome/desktop/interface]
 color-scheme='prefer-dark'
 accent-color='blue'

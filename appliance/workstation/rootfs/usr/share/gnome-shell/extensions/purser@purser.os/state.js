@@ -6,7 +6,9 @@
 //   - nothing is green without a live answer: a state older than STALE_MS, or missing, is grey ("not checked");
 //   - green only when the guard has no open incident AND the vault answers ready AND N2's link to N1 is authenticated;
 //   - red on a guard incident, a vault that is down or degraded, a link that is down;
-//   - amber for what waits on the person: approvals, a sealed vault, an update or a key rotation that is due.
+//   - amber for what waits on the person: approvals, a sealed vault, an update or a key rotation that is due;
+//   - the uptime monitor (purser-uptime) and the integrity checks add a row only when they answered: a probe down, a
+//     changed file or tamper seal is red; a notification when a probe goes down and when it recovers.
 // Approvals are counted here; they are approved only in the vault, on its trusted prompt (never from this menu).
 
 /** A state older than this is not shown as live. purser-desk rewrites it every 15 seconds. */
@@ -28,6 +30,9 @@ export function normalise(raw) {
   const u = r.update && typeof r.update === "object" ? r.update : {};
   const k = r.keys && typeof r.keys === "object" ? r.keys : {};
   const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
+  const up = r.uptime && typeof r.uptime === "object" ? r.uptime : {};
+  const ig = r.integrity && typeof r.integrity === "object" ? r.integrity : {};
+  const down = Array.isArray(up.down) ? up.down.filter((d) => d && typeof d.id === "string" && /^[a-z0-9:-]{3,40}$/.test(d.id)).slice(0, 16).map((d) => ({ id: d.id, label: typeof d.label === "string" ? d.label.slice(0, 60) : d.id })) : null;
   return {
     at: Number.isFinite(at) ? at : null,
     guard: { state: pick(g.state, GUARD), incidents: int(g.incidents) ?? 0, proposals: int(g.proposals) ?? 0 },
@@ -36,6 +41,8 @@ export function normalise(raw) {
     approvals: int(a.waiting),
     update: { due: u.due === true, version: typeof u.version === "string" ? u.version.slice(0, 32) : null },
     keys: { rotationDue: k.rotation_due === true },
+    uptime: { down },
+    integrity: pick(ig.state, ["ok", "changed", "unknown"]),
   };
 }
 
@@ -54,7 +61,9 @@ export function indicatorView(raw, nowMs) {
   ];
   if (s.update.due) rows.push({ id: "update", label: "Update", value: s.update.version ? `${s.update.version} ready` : "Ready to install", level: "warn" });
   if (s.keys.rotationDue) rows.push({ id: "keys", label: "Keys", value: "Rotation due", level: "warn" });
-  const alert = s.guard.state === "incident" || s.vault.state === "degraded" || s.vault.state === "down" || s.n1 === "down";
+  if (s.uptime.down !== null) rows.push({ id: "uptime", label: "Uptime", value: s.uptime.down.length ? `${s.uptime.down.length} down: ${s.uptime.down.map((d) => d.label).join(", ").slice(0, 60)}` : "All up", level: s.uptime.down.length ? "bad" : "ok" });
+  if (s.integrity === "changed") rows.push({ id: "integrity", label: "Integrity", value: "A file or the seal changed", level: "bad" });
+  const alert = s.guard.state === "incident" || s.vault.state === "degraded" || s.vault.state === "down" || s.n1 === "down" || (s.uptime.down?.length ?? 0) > 0 || s.integrity === "changed";
   const green = s.guard.state === "ok" && s.vault.state === "ready" && s.n1 === "authenticated";
   const attention = (s.approvals ?? 0) > 0 || s.vault.state === "sealed" || s.update.due || s.keys.rotationDue || s.n1 === "connecting" || s.n1 === "not_configured";
   const level = stale ? "unknown" : alert ? "alert" : attention ? "attention" : green ? "ok" : "unknown";
@@ -73,6 +82,14 @@ export function notifications(prevRaw, nextRaw, nowMs) {
   if (n.guard.state === "incident" && (p.guard.state !== "incident" || n.guard.incidents > p.guard.incidents)) out.push({ id: "guard", title: "Guard incident", body: `${n.guard.incidents} open: open the Security Center to see it.`, urgency: "critical", open: "security" });
   if ((n.approvals ?? 0) > (a.stale ? 0 : p.approvals ?? 0)) out.push({ id: "approvals", title: "Approval waiting", body: `${n.approvals} waiting. Approve on the vault's own screen, with your security key.`, urgency: "normal", open: "approvals" });
   if ((n.vault.state === "down" || n.vault.state === "degraded") && p.vault.state !== n.vault.state) out.push({ id: "vault", title: "The vault is not ready", body: "Approvals cannot be signed until it is. Open the Security Center.", urgency: "critical", open: "security" });
+  // The uptime monitor: one notification per probe that went down, and one when it recovers (only between two live
+  // answers: a monitor that stopped answering is not a recovery).
+  if (n.uptime.down !== null && p.uptime.down !== null && !a.stale) {
+    const was = new Set(p.uptime.down.map((d) => d.id)), now = new Set(n.uptime.down.map((d) => d.id));
+    for (const d of n.uptime.down) if (!was.has(d.id)) out.push({ id: `uptime-down:${d.id}`, title: `${d.label} is down`, body: "Seen from this laptop (purser-uptime). Open Status for its history.", urgency: "critical", open: "status" });
+    for (const d of p.uptime.down) if (!now.has(d.id)) out.push({ id: `uptime-up:${d.id}`, title: `${d.label} recovered`, body: "It answers again (purser-uptime).", urgency: "normal", open: "status" });
+  }
+  if (n.integrity === "changed" && p.integrity !== "changed") out.push({ id: "integrity", title: "A file or the tamper seal changed", body: "Open Status, Security: see what changed before you type a PIN.", urgency: "critical", open: "status" });
   return out;
 }
 
@@ -89,7 +106,7 @@ export function petView(raw, nowMs, prefs) {
   const v = indicatorView(raw, nowMs);
   const s = v.stale ? unknownState() : normalise(raw);
   let mood, says;
-  if (v.level === "alert") { mood = "alert"; says = s.guard.state === "incident" ? "A guard incident needs you." : s.n1 === "down" ? "The link to N1 is down." : "The vault is not ready."; }
+  if (v.level === "alert") { mood = "alert"; says = s.guard.state === "incident" ? "A guard incident needs you." : s.n1 === "down" ? "The link to N1 is down." : s.vault.state === "down" || s.vault.state === "degraded" ? "The vault is not ready." : s.integrity === "changed" ? "Something changed: look at Status." : "Something Purser runs is down."; }
   else if ((s.approvals ?? 0) > 0) { mood = "note"; says = `${s.approvals} approval${s.approvals === 1 ? "" : "s"} waiting.`; }
   else if (v.level === "attention") { mood = "nudge"; says = s.update.due ? "An update is ready." : s.keys.rotationDue ? "A key rotation is due." : s.vault.state === "sealed" ? "The vault is sealed." : "N2's link is not up yet."; }
   else if (v.level === "ok") { mood = "calm"; says = "All checks hold."; }

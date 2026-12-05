@@ -1,0 +1,15 @@
+# The Purser Key on the M5Stack Cardputer (ESP32-S3): its hardware abstraction, host-tested. DEV KIT, NO SECURE
+# ELEMENT: test money only. No dependencies here (no_std, no allocator); the device build adds the core, the app and
+# the board's HAL (targets/cardputer/README.md). Test money only.
+[package]
+name = "purser-cardputer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[workspace]

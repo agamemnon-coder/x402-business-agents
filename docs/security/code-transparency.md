@@ -139,7 +139,9 @@ and attested is not touched.
 | Purser transparency key (`PURSER_TRANSPARENCY_KEY`, ECDSA P-256) | The Rekor entry for each manifest (Rekor's hashedrekord takes ECDSA; it takes Ed25519 only pre-hashed) | As for Purser's other Rekor entries ([transparency](../transparency/README.md)) |
 | Rekor's key | The log's signed entry timestamps and checkpoints | Sigstore; committed in `docs/transparency/rekor.sigstore.dev.pub` |
 
-The code transparency key is **its own key**: `npm run code-transparency -- keygen --out <file>` makes it at random;
+The code transparency key is **its own key**, made at random **once**: by `npm run go-live:keys` (ops/go-live step 1,
+which makes it with the release key), or by `npm run code-transparency -- keygen --out <file>` for a rotation; never
+both for the first key (the second run refuses, since the public file is already in the clone);
 it is never derived from another key, and `loadCodeKey` refuses it when it is the same PEM as another Purser key's
 variable. Its ML-DSA-65 half is derived from its own seed by the hybrid construction of
 [post-quantum.md](post-quantum.md) (`src/audit/pq.ts`), under its own HKDF label `purser/code-manifest/ml-dsa-65/v1`,
@@ -300,7 +302,7 @@ only.
 
 ## Owner steps
 
-1. Make the key and commit its public halves (this ends the [staged mode](#staged-until-the-key-exists): do steps 1 and 2 together, before the next deploy): `npm run code-transparency -- keygen --out ~/purser-keys/code-transparency.key.pem`, then commit `docs/transparency/code/purser-code-transparency.pub.json` on a branch and merge it.
+1. Make the key and commit its public halves (this ends the [staged mode](#staged-until-the-key-exists): do steps 1 and 2 together, before the next deploy): `npm run go-live:keys -- --out-dir ~/purser-keys` ([ops/go-live step 1](../../ops/go-live/README.md#1-the-release-key-and-the-code-transparency-key); it makes this key and the release key in one run; do not also run `code-transparency -- keygen`, which is for rotation), then commit `docs/transparency/code/purser-code-transparency.pub.json` on a branch and merge it.
 2. Create the GitHub environment `code-transparency` (protection rules: `main` only, a required reviewer) with the secrets `PURSER_CODE_TRANSPARENCY_KEY` (the PEM) and `PURSER_TRANSPARENCY_KEY` (the existing Rekor key's PEM).
 3. Sign commits on `main` (or merge through GitHub, whose merge commits GitHub signs): the gate refuses an unsigned one.
 4. Run one deploy (Actions, deploy, or `npm run deploy` at home with both keys in the environment). Check that kit11
