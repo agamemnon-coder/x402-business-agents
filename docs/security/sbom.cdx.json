@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "x402-business-agents@1.8.0",
+      "bom-ref": "x402-business-agents@1.8.1",
       "type": "library",
       "name": "x402-business-agents",
-      "version": "1.8.0",
+      "version": "1.8.1",
       "scope": "required",
       "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
-      "purl": "pkg:npm/x402-business-agents@1.8.0",
+      "purl": "pkg:npm/x402-business-agents@1.8.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9102,7 +9102,7 @@
   ],
   "dependencies": [
     {
-      "ref": "x402-business-agents@1.8.0",
+      "ref": "x402-business-agents@1.8.1",
       "dependsOn": [
         "@anthropic-ai/sdk@1.14.0",
         "@metalntwx/metal-agent@0.3.3",
