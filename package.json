@@ -241,6 +241,7 @@
     "key-split": "tsx src/cli/keySplit.ts",
     "recovery-drill": "tsx src/cli/recoveryDrill.ts",
     "domain-check": "tsx src/cli/domainCheck.ts",
+    "tls-scan": "tsx scripts/tls-scan.ts",
     "gameday": "tsx src/cli/gameday.ts",
     "compliance-map": "tsx src/cli/complianceMap.ts",
     "frost": "tsx src/cli/frost.ts",
