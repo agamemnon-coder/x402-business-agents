@@ -5,6 +5,8 @@
 // "runner offline" and points to the recorded run, so a demo can carry on.
 // Options after -- go to the first start only (e.g. --enrol); restarts never reopen an enrolment window.
 
+// First: secrets from the store, none in a .env in the clear, the ledger on an encrypted volume (src/ops/startGate.ts).
+import "../ops/runnerStart.js";
 import { envWithoutOrigin } from "../provenance/origin.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
