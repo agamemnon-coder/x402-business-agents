@@ -58,7 +58,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.7.0"], date: "2 Dec 2026", prs: 17, since: "v1.6.0" },
   { versions: ["v1.7.1"], date: "3 Dec 2026", prs: 4, since: "v1.7.0" },
   { versions: ["v1.8.0"], date: "4 Dec 2026", prs: 8, since: "v1.7.0" },
-  { versions: ["v1.8.1"], date: "5 Dec 2026", prs: 15, since: "v1.7.0" },
+  { versions: ["v1.8.1"], date: "5 Dec 2026", prs: 17, since: "v1.7.0" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */

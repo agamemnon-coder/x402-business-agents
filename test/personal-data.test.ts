@@ -97,4 +97,16 @@ describe("the shapes of personal data (src/lib/personalData.ts)", () => {
     expect(accountsMasked("BE68-5390-0754-7034")).toBe("…7034");
     expect(accountsMaskedJson({ note: "pay BE68 5390 0754 7034" })).toEqual({ note: "pay …7034" });
   });
+
+  // 5 Dec (CI on #576): a payout's request id is a UUID; one that began "ee" and two digits, with its first 20 letters and
+  // digits passing the mod-97 check, was read as an Estonian IBAN and the audit row kept "…9118-91681e075b35" in place of
+  // the id. A UUID-shaped id is never an account; a real IBAN beside one, or written in capitals, still goes.
+  it("leaves a UUID that looks like an Estonian IBAN, and still masks a real one next to it", () => {
+    const id = "ee38cc5b-ea46-5abe-9118-91681e075b35";
+    expect(accountsMaskedJson({ request_id: id, subject: id }), id).toEqual({ request_id: id, subject: id });
+    expect(accountsMasked(`resent ${id} once`)).toBe(`resent ${id} once`);
+    expect(accountsMasked(`resent ${id.toUpperCase()} once`)).toBe(`resent ${id.toUpperCase()} once`);
+    expect(accountsMasked(`${id} to EE38 2200 2210 2014 5685`)).toBe(`${id} to …5685`);
+    expect(accountsMaskedJson({ iban: "EE382200221020145685" })).toEqual({ iban: "…5685" });
+  });
 });
