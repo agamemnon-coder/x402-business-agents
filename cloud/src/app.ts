@@ -101,10 +101,10 @@ export interface CloudEnv {
   sql: Sql;
   blobs: Blobs;
   /**
-   * A production deployment (the var DEPLOYMENT=production, cloud/wrangler.jsonc; ASVS V14.2.2): no samples. The demo
+   * A deployment without samples (the var DEPLOYMENT=production, cloud/wrangler.jsonc; ASVS V14.2.2). The demo
    * company, its guest sign-in and public read-only key, and the hands-on demo's test companies answer 404 there.
    */
-  production?: boolean;
+  noSamples?: boolean;
   /** Cloudflare's rate limiting binding EDGE_LIMIT (./worker.ts): every request counted per address first (ASVS V11.1.4). */
   edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
@@ -1599,7 +1599,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       return refused;
     }
     // ASVS V14.2.2: a production deployment carries no samples; the guest sign-in to the demo company is not there.
-    if (env.production && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
+    if (env.noSamples && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
@@ -1658,7 +1658,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         throw e;
       }
       // ASVS V14.2.2: in production the demo company, its public key and any test company are no one's to call.
-      if (env.production && (isDemoTenant(caller.tenantId) || caller.purpose === DEMO_API_PURPOSE || isTryTenant(caller.tenantId))) return err(404, "this deployment holds no demo or test company");
+      if (env.noSamples && (isDemoTenant(caller.tenantId) || caller.purpose === DEMO_API_PURPOSE || isTryTenant(caller.tenantId))) return err(404, "this deployment holds no demo or test company");
       audit.tenant = caller.tenantId;
       audit.actor = caller.principal;
       if (caller.kind === "key") audit.keyExpiresAt = caller.expiresAt ?? null;

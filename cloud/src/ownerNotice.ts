@@ -114,7 +114,7 @@ async function tellThePerson(t: TenantDb, env: OwnerNoticeEnv, n: { kind: string
   if (!email) return "no_provider";
   const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
   const text = `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
-  let ok = false;
+  let ok: boolean;
   try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}` })).ok; } catch { ok = false; }
   logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, person: n.person, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, new Date(iso));
   return ok ? "sent" : "failed";

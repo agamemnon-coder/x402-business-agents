@@ -101,7 +101,8 @@ describe("every credential change is a security event told to every owner (cloud
       expect((await w.c.req("DELETE", `/v1/users/${second.id}/passkeys/${second.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
       expect(w.mails.map((m) => m.to)).not.toContain("vera@acme.test");
       w.mails.length = 0;
-      expect((await w.c.req("DELETE", `/v1/users/${w.b.id}/passkeys/${(await w.c.req("GET", `/v1/users/${w.b.id}/passkeys`, { key: w.t.session })).json.items[0].credential_id}`, { key: w.t.session })).status).toBe(200);
+      const beaKeys = (await w.c.req("GET", `/v1/users/${w.b.id}/passkeys`, { key: w.t.session })).json.items as { credential_id: string }[];
+      expect((await w.c.req("DELETE", `/v1/users/${w.b.id}/passkeys/${beaKeys[0]!.credential_id}`, { key: w.t.session })).status).toBe(200);
       expect(w.mails.filter((m) => m.to === "bea@acme.test")).toHaveLength(1);
     } finally { w.c.close(); }
   });

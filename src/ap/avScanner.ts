@@ -14,7 +14,7 @@ export async function avScan(bytes: Uint8Array, env: Record<string, string | und
   try { u = new URL(url); } catch { return { ok: false, finding: "PURSER_AV_URL is not an address; nothing is filed until it is" }; }
   if (!(u.protocol === "https:" || (u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname)))) return { ok: false, finding: "PURSER_AV_URL must be https (or http on this machine)" };
   try {
-    const res = await fetchFn(u, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: bytes, signal: AbortSignal.timeout(30_000) });
+    const res = await fetchFn(u, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: new Uint8Array(bytes), signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return { ok: false, finding: `the virus scanner answered ${res.status}; the file is not filed` };
     const a = Answer.safeParse(await res.json());
     if (!a.success) return { ok: false, finding: "the virus scanner's answer could not be read; the file is not filed" };

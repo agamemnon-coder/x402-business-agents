@@ -40,7 +40,7 @@ export function pdfNames(text: string): Set<string> {
 
 async function inflate(data: Uint8Array, budget: { left: number }): Promise<Uint8Array | null> {
   try {
-    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const stream = new Blob([new Uint8Array(data)]).stream().pipeThrough(new DecompressionStream("deflate"));
     const reader = stream.getReader();
     const parts: Uint8Array[] = [];
     for (;;) {

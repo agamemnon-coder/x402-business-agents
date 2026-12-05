@@ -17,7 +17,7 @@ describe("no samples in a production deployment", () => {
       const session = (g.json as { session: string }).session;
       expect((await c.req("GET", "/v1/vendors", { key: session })).status).toBe(200);
       expect((await c.req("GET", "/v1/vendors", { key: DEMO_API_KEY })).status).toBe(200);
-      c.env.production = true;
+      c.env.noSamples = true;
       expect((await c.req("POST", "/v1/auth/guest", { key: null })).status).toBe(404);
       expect((await c.req("GET", "/v1/vendors", { key: session })).status).toBe(404);
       expect((await c.req("GET", "/v1/vendors", { key: DEMO_API_KEY })).status).toBe(404);
@@ -32,6 +32,6 @@ describe("no samples in a production deployment", () => {
     expect(prod).toMatch(/"DEPLOYMENT": "production"/);
     expect(prod).not.toMatch(/"HANDS_ON": "on"|"ENGINE_MODE": "test_money"|"ENGINE_CLAUDE": "on"/);
     expect(config("wrangler.try.jsonc")).not.toMatch(/"DEPLOYMENT": "production"/);
-    expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { production: true }');
+    expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true }');
   });
 });

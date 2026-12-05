@@ -81,9 +81,9 @@ export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Ex
 }
 
 /** The P-256 public key as the COSE_Key the library reads (RFC 9053: kty EC2, alg ES256, crv P-256, x, y). */
-export async function coseOfXY(key: PublicKeyXY): Promise<Uint8Array> {
+export async function coseOfXY(key: PublicKeyXY): Promise<Uint8Array<ArrayBuffer>> {
   const [, { isoCBOR }] = await library();
-  return isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, fromB64u(key.x)], [-3, fromB64u(key.y)]]));
+  return new Uint8Array(isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, fromB64u(key.x)], [-3, fromB64u(key.y)]])));
 }
 
 /**
