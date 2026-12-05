@@ -6,7 +6,7 @@
 
 **What is backed up today and what is not, the recovery targets, a restore drill that also checks that no payout is sent twice, and the break-glass access a second person must hold.**
 
-[![Targets, not measured](https://img.shields.io/badge/RTO%2FRPO-targets%2C_not_measured-f59e0b?style=flat-square&labelColor=1f2937)](#targets)&nbsp;[![Restore drills: none yet](https://img.shields.io/badge/restore_drills-none_yet-f43f5e?style=flat-square&labelColor=1f2937)](#drill-record)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+[![Targets, not measured](https://img.shields.io/badge/RTO%2FRPO-targets%2C_not_measured-f59e0b?style=flat-square&labelColor=1f2937)](#targets)&nbsp;[![Restore drills: on test data](https://img.shields.io/badge/restore_drills-on_test_data-f59e0b?style=flat-square&labelColor=1f2937)](#drill-record)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
 
 [What is backed up](#what-is-backed-up-today) · [Targets](#targets) · [The drill](#the-restore-drill) · [Break-glass](#break-glass) · [Record](#drill-record)
 
@@ -80,6 +80,22 @@ step is recorded in the [drill record](#drill-record).
    a test passkey. Record the times: that is the measured RTO; the bookmark's age is the RPO.
 7. **Clean up.** Delete the scratch database, company and object.
 
+## Off-site sealed backups
+
+Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recovery)):
+
+| Store | Command | Where it goes |
+|---|---|---|
+| The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT/GET) or `--dest dir:<path>` outside any repository |
+| Purser Cloud's D1 (purser-try today) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
+| D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>`) | Cloudflare's Time Travel window |
+
+Each backup is checked before it is sealed (integrity, every table's rows, every hash chain), sealed with X-Wing to the
+owner's recipient key with its facts in a sealed manifest, pushed, and read back. The owner's secret key alone opens it:
+`npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <owner.key> --scratch <new file>` refuses a
+changed byte, another backup's manifest, another key and a database whose rows or chains are not the manifest's.
+Rehearsed on test data: `npm run drill:backup -- record` ([backup-drill.md](../evidence/backup-drill.md)).
+
 ## Break-glass
 
 When the maintainer cannot act (ill, away, locked out), someone else must be able to stop payments and keep the data
@@ -103,7 +119,7 @@ afterwards. The second person signs a confidentiality undertaking (the
 
 | Date | Drill | RPO measured | RTO measured | Payout twice? | By | Notes |
 |---|---|---|---|---|---|---|
-| *none yet* | | | | | | |
+| 5 December 2026 | Sealed off-site round trip, both stores, on test data, local (`npm run drill:backup`) | the backup | under a second ([backup-drill.md](../evidence/backup-drill.md), the procedure, not a large store) | not in scope (the payout drill: [restore-drill.md](../evidence/restore-drill.md)) | Claude, for the maintainer | 15 of 15 steps; D1 Time Travel not rehearsed on the account |
 
 ## See also
 

@@ -26,7 +26,7 @@ export class UptimeDesk {
     sql.exec("CREATE INDEX IF NOT EXISTS uptime_probes_at ON uptime_probes (at_ms)");
     sql.exec("CREATE TABLE IF NOT EXISTS uptime_alerts (key TEXT PRIMARY KEY, firing INTEGER NOT NULL, since TEXT NOT NULL, summary TEXT NOT NULL, incident INTEGER NOT NULL)");
     sql.exec(`CREATE TABLE IF NOT EXISTS uptime_notices (
-      id TEXT PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, at_ms INTEGER NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL,
+      id TEXT PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, at_ms INTEGER NOT NULL, headline TEXT NOT NULL, words TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, deliveries TEXT NOT NULL DEFAULT '[]'
     )`);
   }
@@ -52,7 +52,7 @@ export class UptimeDesk {
     const { next, notices } = transitions(this.alerts(), evaluate(this.rows(now - KEEP_MS), now), now);
     for (const a of next) this.sql.exec("INSERT INTO uptime_alerts (key, firing, since, summary, incident) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET firing = excluded.firing, since = excluded.since, summary = excluded.summary, incident = excluded.incident", a.key, a.firing ? 1 : 0, a.since, a.summary, a.incident);
     // The id is the key: a notice already recorded is never recorded (or sent) again.
-    for (const n of notices) this.sql.exec("INSERT OR IGNORE INTO uptime_notices (id, key, kind, at, at_ms, subject, text) VALUES (?, ?, ?, ?, ?, ?, ?)", n.id, n.key, n.kind, n.at, Date.parse(n.at), n.subject, n.text);
+    for (const n of notices) this.sql.exec("INSERT OR IGNORE INTO uptime_notices (id, key, kind, at, at_ms, headline, words) VALUES (?, ?, ?, ?, ?, ?, ?)", n.id, n.key, n.kind, n.at, Date.parse(n.at), n.subject, n.text);
     const alerting = await this.sendPending(now);
     return { probes: rows.length, failed: rows.filter((r) => !r.ok).length, notices: notices.length, alerting_ok: alerting.ok };
   }
@@ -61,7 +61,7 @@ export class UptimeDesk {
   private async sendPending(now: number): Promise<Alerting> {
     const alerting = this.alerting();
     const log = this.opts.log ?? ((l: string) => console.error(l));
-    const pending = this.sql.exec("SELECT id, key, kind, at, at_ms, subject, text, attempts, deliveries FROM uptime_notices WHERE done = 0 ORDER BY at_ms, id").toArray() as (Notice & { at_ms: number; attempts: number; deliveries: string })[];
+    const pending = this.sql.exec("SELECT id, key, kind, at, at_ms, headline AS subject, words AS text, attempts, deliveries FROM uptime_notices WHERE done = 0 ORDER BY at_ms, id").toArray() as (Notice & { at_ms: number; attempts: number; deliveries: string })[];
     if (!alerting.ok) {
       // Fails closed and visibly: the notices wait, the log says why on every round, /status/uptime.json shows it.
       log(`uptime.alerting_off ${JSON.stringify({ problems: alerting.problems, waiting: pending.length })}`);
@@ -87,7 +87,7 @@ export class UptimeDesk {
   /** What /status/uptime.json shows: the probes, the objectives, the open alerts, the latest notices (subjects only). */
   status(): UptimeStatus {
     const now = this.now();
-    const notices = (this.sql.exec("SELECT id, kind, at, subject, done, deliveries FROM uptime_notices ORDER BY at_ms DESC, id LIMIT 20").toArray() as { id: string; kind: "alert" | "recovery"; at: string; subject: string; done: number; deliveries: string }[])
+    const notices = (this.sql.exec("SELECT id, kind, at, headline AS subject, done, deliveries FROM uptime_notices ORDER BY at_ms DESC, id LIMIT 20").toArray() as { id: string; kind: "alert" | "recovery"; at: string; subject: string; done: number; deliveries: string }[])
       .map((n) => ({ id: n.id, kind: n.kind, at: n.at, subject: n.subject, delivered: n.done === 1, deliveries: JSON.parse(n.deliveries) as Delivery[] }));
     return uptimeStatus(this.rows(now - KEEP_MS), now, { from: "the kit11 Worker (Cloudflare cron, every 5 minutes)", alerting: this.alerting(), alerts: this.alerts(), notices });
   }

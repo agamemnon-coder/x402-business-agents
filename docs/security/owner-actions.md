@@ -228,3 +228,27 @@ What only the owner can do for the programme of 4 December ([disclosure-policy.m
 5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write` and, once a domain
    exists, a daily CT watch: each adds a CI job, so the pinned-action and Harden-Runner counts in
    [SECURITY-MAPPING.md](SECURITY-MAPPING.md) and [README.md](README.md) move with it.
+
+## Monitoring, alerting, backups and log shipping (5 December)
+
+Built and tested; each needs a secret only the owner sets, and each fails visibly until it is set
+([runbook.md](../runbook.md#uptime-and-slo-alerts)). Never commit a value: every one below is a secret.
+
+1. **Alert channels**, at least one, on the kit11 Worker (from `worker/`: `npx wrangler secret put <NAME>`) and as
+   GitHub repository secrets of the same names: `UPTIME_EMAIL_WEBHOOK_URL` (an e-mail service's send webhook, https)
+   with `UPTIME_EMAIL_WEBHOOK_TOKEN`, `UPTIME_NTFY_URL` (an ntfy topic URL) with `UPTIME_NTFY_TOKEN`,
+   `UPTIME_SLACK_WEBHOOK_URL` (a Slack-compatible incoming webhook). A channel host other than ntfy.sh or
+   hooks.slack.com goes in the repository variable `UPTIME_ALERT_EGRESS` (`host:443`, space-separated).
+2. **The log sink**, on both Workers (`worker/` and, for Purser Cloud, `cloud/` with `-c wrangler.try.jsonc` or the
+   production config): `LOG_SINK_URL` (a Logpush-compatible https endpoint) and `LOG_SINK_TOKEN`.
+3. **Deploy kit11** with the five-minute cron (`worker/wrangler.jsonc`), then check
+   `https://kit11.max-31b.workers.dev/status/uptime.json`: `alerting.ok` and `log_shipping.ok` true.
+4. **Off-site backups.** Make the recipient key pair outside the repository (`npm run export-sealed -- keygen --out
+   <dir>`), keep `<name>.key` offline, and set the GitHub secrets `PURSER_BACKUP_RECIPIENT` (the `.pub` file's text),
+   `PURSER_BACKUP_DEST` (an https base that takes PUT and GET, in another account than Cloudflare's) with
+   `PURSER_BACKUP_DEST_TOKEN`, `CLOUDFLARE_API_TOKEN` (D1 access) and `CLOUDFLARE_ACCOUNT_ID`; its host in the
+   repository variable `PURSER_BACKUP_EGRESS`. On the runner, schedule `npm run backup:offsite -- ledger --to <name>.pub`
+   nightly with the same `PURSER_BACKUP_DEST`.
+5. **Drills.** Once: `npm run cloud:time-travel -- drill --database purser-drill --record <file>` on a scratch D1
+   database (`npx wrangler d1 create purser-drill --location weur` from `worker/`); then quarterly a restore of the
+   latest real backup with `npm run backup:offsite -- restore`, its result committed under `docs/evidence/`.

@@ -75,7 +75,7 @@ named where used. Nothing in this section is new work.
 | Notaries | Owner notaries N1/N2, partner-notary protocol with a 17-case conformance kit | **None deployed with keys pinned; no partner runs one** | [approval-notary.md](approval-notary.md), [partner-notaries.md](partner-notaries.md) |
 | Hardware | iOS Secure Enclave leg (Swift never compiled); Purser Key firmware runs in an emulator only (`purser-key-firmware` branch) | Not built on hardware | [app-enclave.md](app-enclave.md) |
 | Sentinel | Design 83, operation 43, findings 62 (weakest: post-quantum); 7 layers live, 7 integrated not live, 3 in progress (on its own base) | Record on the `sentinel-upgrade` branch | `security/record/sentinel.json` on `sentinel-upgrade` |
-| Controls and compliance | 42 controls: implemented 41, tested 39, deployed as a record shows 18, **independently verified 0**; 125 requirements of 9 frameworks, 14 gaps | Readiness, not audited | [controls.md](../controls.md), [compliance/README.md](../compliance/README.md) |
+| Controls and compliance | 42 controls: implemented 41, tested 40, deployed as a record shows 18, **independently verified 0**; 125 requirements of 9 frameworks, 14 gaps | Readiness, not audited | [controls.md](../controls.md), [compliance/README.md](../compliance/README.md) |
 | Crypto Steward | Policy v3: 21 findings, 0 critical, 0 high, 5 medium | Its policy still pins NIST IR 8547's **draft** of November 2024 (`src/crypto/steward/policy.ts`) | [crypto-steward.json](../evidence/crypto-steward.json) |
 
 On `pq-integration` the three layers Sentinel scored "in progress" (hybrid passkeys, held-out evaluation, the formal
