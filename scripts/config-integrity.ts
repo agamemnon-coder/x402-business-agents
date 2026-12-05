@@ -41,7 +41,7 @@ export function configFiles(root = "."): string[] {
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** A workflow's text with each `uses: owner/action@<sha> # <version>` pin reduced to `uses: owner/action@pinned`. */
-export const withoutPins = (text: string) => text.replace(/(uses:\s*[\w.\/-]+)@[0-9a-f]{40}(\s*#[^\n]*)?/g, "$1@pinned");
+export const withoutPins = (text: string) => text.replace(/(uses:\s*[\w./-]+)@[0-9a-f]{40}(\s*#[^\n]*)?/g, "$1@pinned");
 
 export function manifestOf(root = "."): Record<string, string> {
   return Object.fromEntries(configFiles(root).map((f) => {
