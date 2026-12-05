@@ -38,6 +38,8 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     // + "## Post-quantum" since 4 Dec 2026, later (owner: post-quantum clearly in the README), under Security.
     // 4 Dec 2026, latest (owner: "the README still looks the same"; a Purser Security block under the badges, the README
     // cleaned up): the two are one section, "## Security and post-quantum"; what both said twice is said once.
+    // 4 Dec 2026, later still (owner: the block too high under the pitch): the Purser Security block under "## Contents";
+    // the headings and their order unchanged.
     expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Contents", "## Security and post-quantum", "## The proof", "## How it works", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
     expect(lines.indexOf("## The business hypothesis")).toBeGreaterThan(0);

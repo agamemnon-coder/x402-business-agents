@@ -19,7 +19,8 @@ import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkRe
 // count, as the proof strip and /proof's Claude tile say it; "worst-case AI: 0 wrong payments" (the 50-case test of
 // 15 Nov) became the newest held-out eval's figures.
 // 4 Dec 2026 (owner, on GitHub: "fewer badge rows; group them, and drop the ones that duplicate a figure shown in the
-// Security block"): both rows together under the title, then the pitch, then the Purser Security block. Gone, as the
+// Security block"): both rows together under the title, then the pitch (the Purser Security block, under it until 4 Dec
+// 2026, later still, owner: too high, is now under the contents, after the demo and the three steps). Gone, as the
 // block says them with their docs: post-quantum families, post-quantum TLS, the TLA+ model and Dafny (its "Formal
 // proofs" point); the MCP server badge (the contents and "Try it" link it). Sigstore, SLSA 3 and the reproducible build
 // are one "releases" badge linking release-verification.md, where all three are checked.
@@ -173,7 +174,13 @@ describe("README badges", () => {
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
-    expect(topLine).toContain("[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)");
+    // 4 Dec 2026 (coordinator: bestpractices.dev's own image, /projects/16923/badge, showed as a broken image on GitHub,
+    // the site not serving GitHub's image proxy reliably): a static shields.io badge in the row's flat-square style, grey
+    // and silver as before, still linking the project's entry; its "silver" is the level docs/security/openssf-gold.md
+    // records ("at the *silver* level since 19 November 2026").
+    expect(topLine).toContain("[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)");
+    expect(topLine).not.toContain("bestpractices.dev/projects/16923/badge");
+    expect(read("docs/security/openssf-gold.md")).toContain("at the *silver* level");
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
     // 30 Nov 2026: SLSA Build Level 3, once slsa-verifier passed with the tag pinned on the releases since v1.5.0 (and
     // v1.4.0), checked again nightly by release-verify.yml with slsa-verifier pinned by version and SHA-256; and the

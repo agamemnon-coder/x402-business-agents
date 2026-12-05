@@ -26,6 +26,9 @@ function pointsHere(b: Badge): boolean {
   const u = new URL(b.url), decoded = decodeURIComponent(b.url);
   if (decoded.includes(REPO_SLUG)) return true;
   if (u.hostname === "www.bestpractices.dev") return u.pathname === "/projects/16923/badge";
+  // 4 Dec 2026: the OpenSSF Best Practices badge as a static shields.io badge (bestpractices.dev's own image showed
+  // broken on GitHub), still linking the project's entry.
+  if (u.hostname === "img.shields.io" && u.pathname === "/badge/openssf_best_practices-silver-c0c0c0") return b.link === "https://www.bestpractices.dev/projects/16923";
   if (u.hostname === "img.shields.io" && u.pathname.startsWith("/mozilla-observatory/grade/")) return OWN_SITES.includes(u.pathname.split("/").pop()!);
   if (u.hostname === "shieldcn.dev" && u.pathname === `/chart/github/commits/${OWNER}.svg`) return true;
   if (u.hostname === "slsa.dev") return u.pathname === "/images/gh-badge-level3.svg" && /release-verification\.md#slsa-build-level-3$/.test(b.link ?? "");

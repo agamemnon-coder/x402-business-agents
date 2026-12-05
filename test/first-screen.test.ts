@@ -87,10 +87,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, qualityRow, pitch, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
     expect(inOrder([top.start, ...story, top.end])).toBe(true);
     // 4 Dec 2026, later (owner, screenshots of GitHub on a phone): the Purser Security block's text is left aligned in a
-    // <div align="left"> of its own too, so the contents are the first such line after that block.
-    const securityBlock = readmeSecurityBlock(README), securityEnd = lineOf(lines, securityBlock[0]!) + securityBlock.length;
-    const navAt = lines.indexOf(nav[0]!, securityEnd);
-    expect(lines.indexOf(nav[0]!, navAt + 1)).toBe(-1);
+    // <div align="left"> of its own too. Since 4 Dec 2026, later still (owner: the block too high under the pitch), the
+    // block under the contents, so the contents are the first such line after the three steps' links.
+    const navAt = lines.indexOf(nav[0]!, lineOf(lines, links));
     expect(lines.slice(navAt, navAt + nav.length)).toEqual(nav);
     const tracksAt = lineStarting(lines, "| Sponsor track |");
     const tracks = tableFrom(lines, tracksAt);
@@ -99,12 +98,15 @@ describe("the first screen (section D, 6 Nov)", () => {
     // 4 Dec 2026 (owner: "the README still looks the same": a first screen that shows Purser and Purser Security with
     // post-quantum): the Purser Security block (scripts/page-heroes/security.ts; its words and figures,
     // test/page-heroes-security.test.ts) right under the badges, before the small demo.
+    // 4 Dec 2026, later still (owner: the block sat too high, right under the pitch): title, badges, pitch, the small
+    // demo and the three steps as they are, then the contents, then the Purser Security block, then the sponsor tracks.
     const security = readmeSecurityBlock(README), securityAt = lineOf(lines, security[0]!);
     expect(lines.slice(securityAt, securityAt + security.length)).toEqual(security);
     expect(nextNonBlank(lines, ciRow)).toBe(qualityRow);
     expect(nextNonBlank(lines, qualityRow)).toBe(pitch);
-    expect(nextNonBlank(lines, pitch)).toBe(securityAt);
-    expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(lineOf(lines, readmeDemoLine()));
+    expect(nextNonBlank(lines, pitch)).toBe(lineOf(lines, readmeDemoLine()));
+    expect(nextNonBlank(lines, navAt + nav.length - 1)).toBe(securityAt);
+    expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(tracksAt);
     const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks, ...security]);
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
     // The table of what ran live: three columns, the live one labelled test money, one row per track.

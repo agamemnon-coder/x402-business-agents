@@ -100,7 +100,8 @@ export const picture = (page: string) => {
  * section "## Security and post-quantum" below keeps the trust globe and the architecture. Since 4 Dec 2026, later
  * (owner, screenshots of GitHub on a phone: the table's left column a narrow strip with a tiny shield, the text column
  * long and cramped), no table: the shield card full width, then the title line and the five points as Markdown, left
- * aligned in the centred top. The block starts at this comment, which GitHub does not show. */
+ * aligned in the centred top. Since 4 Dec 2026, later still (owner: too high under the pitch), the block under the
+ * Contents list, after the demo and the 3 steps. The block starts at this comment, which GitHub does not show. */
 export const README_SECURITY_START = "<!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->";
 /** The Purser Security block's last line on the README: the end of the left-aligned text under the shield. */
 export const README_SECURITY_END = "</div>";

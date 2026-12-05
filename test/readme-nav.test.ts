@@ -1,5 +1,6 @@
 // The README's contents (1 December 2026, owner: chapters that take you everywhere). 4 Dec 2026 (owner, looking at the
-// README on GitHub: "remove the visual Contents navigation", the Purser Security block in its place): the chapter
+// README on GitHub: "remove the visual Contents navigation", the Purser Security block in its place; since 4 Dec 2026,
+// later still, owner: that block too high under the pitch, the block right under the text contents): the chapter
 // banners and their header (docs/assets/readme/nav-*.svg) are gone with the code that drew them, so nothing checks
 // their pictures any more; the text contents stays, written by scripts/readme-nav.ts. The README carries the block as
 // the script writes it, no picture of the old banners is left, and every point's link lands (a heading in this README,
