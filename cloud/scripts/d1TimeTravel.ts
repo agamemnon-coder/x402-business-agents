@@ -92,9 +92,23 @@ export async function payoutsPaused(exec: Exec, db: string): Promise<{ paused: b
   return { paused: on.length === 0, on };
 }
 
+export class PayoutsStillOn extends TimeTravelRefused {}
+
+/** Writes "off" to both payout switches, then reads them back; anything but off is a loud failure (the restore is done). */
+export async function forcePayoutsOff(exec: Exec, db: string, now: Date): Promise<void> {
+  const iso = now.toISOString();
+  const values = PAYOUT_SWITCHES.map((k) => `('${k}', 'off', '${iso}')`).join(", ");
+  const write = await exec(["d1", "execute", db, "--remote", "--json", "--command", `INSERT INTO try_switches (key, value, updated_at) VALUES ${values} ON CONFLICT(key) DO UPDATE SET value = 'off', updated_at = excluded.updated_at`, ...configOf(db)]);
+  let p: { paused: boolean; on: string[] } | null;
+  try { p = await payoutsPaused(exec, db); } catch { p = null; }
+  if (write.code !== 0 || !p?.paused) {
+    throw new PayoutsStillOn(`THE RESTORE IS DONE, BUT THE PAYOUT SWITCHES ARE NOT CONFIRMED OFF (${p ? `on: ${p.on.join(", ")}` : "they could not be read back"}). Switch awx_act and awx_act_try off in the platform's switches NOW, before anything else, and check them; the restore brought back the switches of the restore point`);
+  }
+}
+
 /** What the owner does after a restore: what the restored database has forgotten is put back, nothing re-sent. */
 export const AFTER_RESTORE = [
-  "Payouts: leave awx_act and awx_act_try off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
+  "Payouts: awx_act and awx_act_try were written off right after the restore and read back off (the restore had brought back the switches of the restore point); leave them off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
   "Revocations: re-apply every revocation made after the restore point (API keys, sessions, passkeys, lost devices): the security log at the sink (LOG_SINK_URL) lists them (key.revoked, passkey.removed, access.change); revoke each again.",
   "Spent nonces and one-time links: the sync channel's nonces (sync_channel_nonces) and used export links (export_links_used) went back in time; rotate each runner's sync key and let open export links expire (15 minutes) before switching payouts on.",
   "Then check GET /v1/health, each company's chains (npm run backup:offsite -- d1 on a fresh export), and only then switch awx_act on again.",
@@ -113,6 +127,9 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   }
   const undo = await info(exec, db);
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
+  // Re-review, 5 Dec: try_switches lives in the same database, so the restore brought back the switches as they stood
+  // at the restore point; one that was on then is on again. Switch both off at once, then read them back.
+  if (PRODUCTION.has(db)) await forcePayoutsOff(exec, db, now);
   return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: AFTER_RESTORE };
 }
 

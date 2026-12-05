@@ -8,12 +8,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { bookmarkOf, checkPoint, drill, restore, TimeTravelRefused, type Exec } from "../cloud/scripts/d1TimeTravel.js";
+import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, type Exec } from "../cloud/scripts/d1TimeTravel.js";
 import { audit } from "../src/audit/log.js";
 import { run as cli } from "../src/cli/offsiteBackup.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
 import { openDb } from "../src/db/open.js";
-import { backupSigner, BackupRefused, checkSql, compareFacts, destinationFrom, dirDestination, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, checkSql, unquoted, compareFacts, destinationFrom, dirDestination, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
 import { restartCheck } from "../src/ops/restartCheck.js";
 
 const dir = mkdtempSync(join(tmpdir(), "offsite-backup-test-"));
@@ -245,7 +245,8 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     const log: string[][] = [];
     const r = await restore(fakeExec(log), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW });
     expect(r.undo_bookmark).toBe(BM);
-    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 time-travel restore"]);
+    // Then both payout switches written off and read back (re-review, 5 Dec).
+    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try"]);
     expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
     expect(log[2]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     let n = 0;
@@ -272,3 +273,57 @@ describe("the record", () => {
     expect(readFileSync("docs/evidence/backup-drill.md", "utf8")).toContain(`**PASS: ${r.steps.length} of ${r.steps.length} steps passed.**`);
   });
 });
+
+describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches come back off, nothing of another's deleted", () => {
+  const REVIEW = `CREATE TRIGGER x AFTER INSERT ON "t'" BEGIN INSERT INTO t(begin) VALUES(1); END; ATTACH DATABASE char(47) AS l; DELETE FROM l.supplier_payouts; CREATE TRIGGER y AFTER INSERT ON t BEGIN SELECT CASE WHEN 1 THEN 'x' END; END`;
+
+  it("refuses the reviewer's input, and nothing reaches the file system", () => {
+    expect(() => checkSql(REVIEW)).toThrow(BackupRefused);
+    expect(() => loadSql(`CREATE TABLE "t'" (a);CREATE TABLE t (begin);${REVIEW}`, join(dir, "review.sqlite"))).toThrow(BackupRefused);
+    rmSync(join(dir, "review.sqlite"), { force: true });
+    // Quotes are blanked exactly as the splitter reads them: a lone ' inside "t'" hides nothing after it.
+    expect(unquoted(`ON "t'" BEGIN; ATTACH DATABASE 'x' AS l`)).toContain("ATTACH DATABASE");
+  });
+
+  it("runs one statement per prepare: a chunk the splitter took for one statement but that is not, is refused", () => {
+    // CASE … END closes the splitter's trigger early; the allowed-looking chunk is an incomplete trigger: refused, not run.
+    expect(() => loadSql("CREATE TABLE t (a);CREATE TRIGGER z AFTER INSERT ON t BEGIN SELECT CASE WHEN 1 THEN 1 END; END;")).toThrow(BackupRefused);
+  });
+
+  it("refuses a restore whose -wal, -shm or -journal already exists, and leaves that file alone", async () => {
+    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(2), owner, signer, NOW);
+    const { plaintext } = openBackup({ index: new TextEncoder().encode(JSON.stringify(b.index)), data: b.data, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner", signer });
+    for (const side of ["-wal", "-shm", "-journal"]) {
+      const scratch = join(dir, `side${side}.sqlite`);
+      writeFileSync(`${scratch}${side}`, "someone else's");
+      await expect(restoreInto("runner-ledger", plaintext, manifest, scratch)).rejects.toThrow(/exists/);
+      expect(readFileSync(`${scratch}${side}`, "utf8")).toBe("someone else's");
+      expect(existsSync(scratch)).toBe(false);
+    }
+  });
+
+  it("D1: the restore brings back a switch that was on: written off and read back; still on, the script fails loudly", async () => {
+    const BM = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
+    const sw = (v: string) => JSON.stringify([{ results: [{ key: "awx_act", value: v }, { key: "awx_act_try", value: "off" }] }]);
+    const run = (after: string) => {
+      const log: string[][] = [];
+      let restored = false;
+      const exec: Exec = async (args) => {
+        log.push([...args]);
+        if (args[2] === "restore") restored = true;
+        if (args[2] === "info") return { code: 0, stdout: JSON.stringify({ bookmark: BM }), stderr: "" };
+        if (args.some((a) => a.startsWith("SELECT key, value FROM try_switches"))) return { code: 0, stdout: sw(restored ? after : "off"), stderr: "" };
+        return { code: 0, stdout: "[]", stderr: "" };
+      };
+      return { log, p: restore(exec, { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW }) };
+    };
+    const bad = run("on");
+    await expect(bad.p).rejects.toThrow(PayoutsStillOn);
+    await expect(bad.p).rejects.toThrow(/NOT CONFIRMED OFF/);
+    // The order: read the switches, the undo bookmark, the restore, then write off and read back.
+    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : "read") : a[2]))).toEqual(["read", "info", "restore", "write-off", "read"]);
+    const good = run("off");
+    await expect(good.p).resolves.toMatchObject({ database: "purser-try" });
+  });
+});
+

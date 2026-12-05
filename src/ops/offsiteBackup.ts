@@ -157,7 +157,31 @@ const ALLOWED: readonly RegExp[] = [
 ];
 /** Words no allowed statement needs, anywhere outside a quoted value: each reaches outside the database or the rows. */
 const OUTSIDE_WORDS = /\b(ATTACH|DETACH|VACUUM|PRAGMA|load_extension|readfile|writefile|fts3_tokenizer)\b/i;
-const unquoted = (stmt: string) => stmt.replace(/'(?:[^']|'')*'/g, "''");
+/**
+ * The statement with every quoted span ('…', "…", `…`, […]) and comment blanked, walked exactly as splitSql walks
+ * (re-review, 5 Dec: a lone quote inside "t'" desynchronised a simpler pattern and hid an ATTACH from the check).
+ */
+export function unquoted(stmt: string): string {
+  let out = "", i = 0;
+  while (i < stmt.length) {
+    const c = stmt[i]!;
+    if (c === "-" && stmt[i + 1] === "-") { const e = stmt.indexOf("\n", i); i = e < 0 ? stmt.length : e + 1; out += " "; continue; }
+    if (c === "/" && stmt[i + 1] === "*") { const e = stmt.indexOf("*/", i + 2); if (e < 0) throw new BackupRefused("the SQL holds an unterminated comment"); i = e + 2; out += " "; continue; }
+    if (c === "'" || c === '"' || c === "`" || c === "[") {
+      const close = c === "[" ? "]" : c;
+      let j = i + 1;
+      for (;;) {
+        const e = stmt.indexOf(close, j);
+        if (e < 0) throw new BackupRefused("the SQL holds an unterminated quote");
+        if (close !== "]" && stmt[e + 1] === close) { j = e + 2; continue; }
+        j = e + 1; break;
+      }
+      out += c === "'" ? "''" : '""'; i = j; continue;
+    }
+    out += c; i++;
+  }
+  return out;
+}
 
 /** Each statement checked against the allowlist before any runs. Refused: anything else, wherever it is. */
 export function checkSql(sql: string): string[] {
@@ -175,7 +199,9 @@ export function checkSql(sql: string): string[] {
 export function loadSql(sql: string, path = ":memory:"): Database.Database {
   const stmts = checkSql(sql);
   const db = new Database(path);
-  try { for (const st of stmts) db.exec(st); } catch (e) { db.close(); throw new BackupRefused(`the SQL does not load: ${(e as Error).message}`); }
+  // One statement per prepare (re-review, 5 Dec): SQLite's own parser refuses a chunk that holds more than one, so a
+  // statement the splitter got wrong can never carry another one past the allowlist. Never db.exec.
+  try { for (const st of stmts) db.prepare(st).run(); } catch (e) { db.close(); throw new BackupRefused(`the SQL does not load: ${(e as Error).message}`); }
   return db;
 }
 
@@ -331,9 +357,11 @@ export async function fetchBackup(dest: Destination, name: string): Promise<{ in
 
 /** A restore into a scratch database, checked against the manifest. Returns the facts found. */
 export async function restoreInto(kind: BackupKind, plaintext: Uint8Array, manifest: Manifest, scratchPath: string): Promise<Facts> {
-  if (existsSync(scratchPath)) throw new BackupRefused(`${scratchPath} exists: a restore never writes over a database`);
+  const sidecars = [`${scratchPath}-wal`, `${scratchPath}-shm`, `${scratchPath}-journal`];
+  for (const f of [scratchPath, ...sidecars]) if (existsSync(f)) throw new BackupRefused(`${f} exists: a restore never writes over a database or its files`);
   // A refused restore leaves nothing behind: the scratch file and its -wal and -shm are deleted.
-  const scrap = () => { for (const f of [scratchPath, `${scratchPath}-wal`, `${scratchPath}-shm`, `${scratchPath}-journal`]) rmSync(f, { force: true }); };
+  // Only what this restore made: none of these existed when it started (checked above).
+  const scrap = () => { for (const f of [scratchPath, ...sidecars]) rmSync(f, { force: true }); };
   if (kind === "d1") { try { checkSql(new TextDecoder().decode(plaintext)); } catch (e) { scrap(); throw e; } }
   let db: Database.Database | undefined;
   try {
