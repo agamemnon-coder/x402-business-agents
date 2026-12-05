@@ -87,7 +87,7 @@
 
 ## The proof
 
-<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 15,726 tests passing (4 Dec); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 4 Dec, test world)." width="100%"></picture></a>
+<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 15,726 tests passing (4 Dec); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 5 Dec, test world)." width="100%"></picture></a>
 
 **Evidence wall, from the records:** 60 soak payments read back · 132 /try payouts PAID · 894 forged copies refused · 71 Airwallex endpoints live · [every figure, with its record](https://kit11.max-31b.workers.dev/proof#evidence) · [the index of /proof's figures](docs/evidence/proof-index.md)
 
