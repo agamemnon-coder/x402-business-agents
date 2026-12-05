@@ -27,6 +27,8 @@ import { AWX_EVENTS_PATH, type AwxEventsAnswer } from "./awxEvents.js";
 import { awxBooksResponse, booksCache, isAwxBooksPath } from "./awxBooks.js";
 import type { AwxBadgeCache } from "../../src/finance/awxBadge.js";
 import { StatusDesk } from "./statusDesk.js";
+import { UptimeDesk } from "./uptimeDesk.js";
+import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
 import { PilotDesk, isPilotPath } from "./pilotDesk.js";
@@ -56,6 +58,16 @@ export interface Env extends GatewayEnv {
   AIRWALLEX_CLIENT_ID?: string;
   /** Its API key, the same way. Without both, /try/sign shows the main run's recorded quote, labelled, in no signature. */
   AIRWALLEX_API_KEY?: string;
+  /**
+   * The uptime monitor's alert channels (src/ops/uptime.ts CHANNEL_ENV; worker/src/uptimeDesk.ts): Worker secrets the
+   * owner sets with wrangler secret put; no script or config in this repo sets them. Unset, the monitor still probes and
+   * records, and says on /status/uptime.json that it cannot alert (fails closed and visibly).
+   */
+  UPTIME_EMAIL_WEBHOOK_URL?: string;
+  UPTIME_EMAIL_WEBHOOK_TOKEN?: string;
+  UPTIME_NTFY_URL?: string;
+  UPTIME_NTFY_TOKEN?: string;
+  UPTIME_SLACK_WEBHOOK_URL?: string;
   /** "on" declares a live run (a plain var, off by default): /health then keeps the alarm however long the runner is silent. */
   LIVE_RUN?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
@@ -141,6 +153,7 @@ export class RelayObject extends DurableObject<Env> {
   private awxFx?: AwxFxDesk;
   private awxPayout?: AwxPayoutDesk;
   private status?: StatusDesk;
+  private uptime?: UptimeDesk;
   private pilot?: PilotDesk;
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
@@ -165,6 +178,19 @@ export class RelayObject extends DurableObject<Env> {
   /** What /status and /status.json show: read only. */
   async statusSummary(): Promise<StatusSummary> {
     return this.statusDesk().summary();
+  }
+
+  /** The "uptime" instance's desk (./uptimeDesk.ts): the five-minute probes, the alerts and their notices. */
+  private uptimeDesk(): UptimeDesk {
+    return (this.uptime ??= new UptimeDesk(this.ctx.storage.sql, { fetch: (url, init) => fetch(url, init), env: this.env as unknown as Record<string, unknown> }));
+  }
+  /** One round of the uptime monitor, by RPC from the five-minute cron only (no HTTP path reaches it). */
+  async uptimeRun(): Promise<{ probes: number; failed: number; notices: number; alerting_ok: boolean }> {
+    return this.uptimeDesk().run();
+  }
+  /** What /status/uptime.json shows: read only (channel kinds, never their URLs or tokens). */
+  async uptimeStatus(): Promise<UptimeStatus> {
+    return this.uptimeDesk().status();
   }
 
   /** /try's sandbox payout, by RPC from the AwxFx entrypoint only: the "awx-payout" instance's desk, with the payout key inside its client. */
@@ -329,8 +355,10 @@ export class AwxCards extends WorkerEntrypoint<Env> {
 }
 
 export default {
-  /** Hourly (wrangler.jsonc triggers.crons): the synthetic checks behind /status (src/ops/syntheticChecks.ts). */
-  async scheduled(_controller, env, ctx): Promise<void> {
+  /** Hourly (wrangler.jsonc triggers.crons): the synthetic checks behind /status (src/ops/syntheticChecks.ts). Every
+   *  five minutes (UPTIME_CRON): the uptime monitor alone (./uptimeDesk.ts, src/ops/uptime.ts). */
+  async scheduled(controller, env, ctx): Promise<void> {
+    if (controller.cron === UPTIME_CRON) { ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeRun().then(() => undefined)); return; }
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("status")).statusRun().then(() => undefined));
     // Pilot requests are kept 12 months (src/business/pilotRequest.ts): the hourly job deletes the older ones.
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
@@ -355,6 +383,9 @@ export default {
     // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
     const status = await statusResponse(req, env);
     if (status) return status;
+    // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
+    const uptime = await uptimeResponse(req, env);
+    if (uptime) return uptime;
     const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null });
     if (page) return page;
     const path = new URL(req.url).pathname;
@@ -378,6 +409,21 @@ export default {
     return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
   },
 } satisfies ExportedHandler<Env>;
+
+/** The uptime monitor's cron (wrangler.jsonc triggers.crons): every five minutes. */
+export const UPTIME_CRON = "*/5 * * * *";
+export const UPTIME_PATH = "/status/uptime.json";
+
+/** /status/uptime.json from the "uptime" instance; null for any other request. 503 when it cannot be read. */
+async function uptimeResponse(req: Request, env: Env): Promise<Response | null> {
+  if ((req.method !== "GET" && req.method !== "HEAD") || new URL(req.url).pathname !== UPTIME_PATH) return null;
+  const headers = { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+  try {
+    return Response.json(await env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeStatus(), { headers });
+  } catch {
+    return Response.json({ error: "the uptime monitor could not be read just now" }, { status: 503, headers });
+  }
+}
 
 /** /status.json, and /status with its checks' card filled in, from the "status" instance; null for any other request. */
 async function statusResponse(req: Request, env: Env): Promise<Response | null> {

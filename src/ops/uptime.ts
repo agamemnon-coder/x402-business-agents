@@ -1,0 +1,274 @@
+// The uptime monitor (5 Dec; controls L4 and L5): every five minutes the kit11 Worker's cron (worker/src/uptimeDesk.ts)
+// asks the public addresses below from outside, keeps one row per probe, evaluates the service level objectives over
+// the rows (availability and its error budget, the budget's burn rate, p95 latency per address) and tells the owner
+// when an address is down or an objective is missed, once per incident, and again once when it recovers. A second,
+// independent probe runs from GitHub Actions (.github/workflows/uptime-probe.yml, scripts/uptime-probe.ts) on the same
+// targets, so an outage of Cloudflare as a whole, which would stop the Worker's own cron too, is still seen.
+//
+// The alert channels are the owner's: an e-mail sending service's webhook, an ntfy topic, a Slack-compatible incoming
+// webhook. Every URL and token is a secret (wrangler secret put, or a GitHub Actions secret), never in the repository.
+// With no channel set, or one set wrongly, the monitor fails closed and visibly: it still probes and records, keeps
+// every notice it could not send, says `alerting.ok: false` with the reason on /status/uptime.json, and the GitHub
+// probe fails its run and opens an issue on that. An alert only tells: it carries the address, the HTTP status and the
+// timing, never a response body (a page's text is not ours to forward) and never a secret.
+//
+// Plain functions over an injected fetch and clock, no imports but the shared checks: the Worker bundles this file,
+// and test/uptime-monitor.test.ts runs it with fake clocks and answers.
+
+import { runChecks, percentile, STATUS_CLOUD, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
+
+export type Host = "kit11" | "purser-try";
+export interface UptimeTarget extends CheckTarget {
+  host: Host;
+  /** The objective for this address's p95 time to the full answer, over 24 hours. */
+  p95_ms: number;
+}
+
+const parsed = (body: string): unknown => { try { return JSON.parse(body); } catch { return null; } };
+const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+const isHtml = (status: number, type: string, body: string) => status === 200 && type.startsWith("text/html") && /<html[\s>]/i.test(body);
+
+/** The pages' and the APIs' p95 objectives (5 Dec, from /status.json's 7-day p95 measured from the same Worker: 0.3 to 1.6 s for pages, 3.0 s for the APIs). */
+export const PAGE_P95_MS = 2_500;
+export const API_P95_MS = 5_000;
+
+/** The addresses probed every five minutes: each host's front page, its security page, its health routes. */
+export const UPTIME_TARGETS: readonly UptimeTarget[] = [
+  { key: "kit11_home", host: "kit11", label: "kit11 /", method: "GET", url: `${STATUS_SITE}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  { key: "kit11_security", host: "kit11", label: "kit11 /security", method: "GET", url: `${STATUS_SITE}/security`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  {
+    key: "kit11_health", host: "kit11", label: "kit11 /health", method: "GET", url: `${STATUS_SITE}/health`, p95_ms: API_P95_MS,
+    expect: "200 or 503 (the runner's alarm), /health's JSON: a status and a list of alerts",
+    // 503 is /health's own answer while a runner alarm stands (worker/src/core.ts): the site answered as designed.
+    pass: (status, _t, body) => { const b = obj(parsed(body)); return (status === 200 || status === 503) && typeof b?.status === "string" && Array.isArray(b.alerts); },
+  },
+  {
+    key: "kit11_health_live", host: "kit11", label: "kit11 API health (/health/live)", method: "GET", url: `${STATUS_SITE}/health/live`, p95_ms: API_P95_MS,
+    expect: "200, or 503 while the runner is off or alarmed, with JSON naming its status and alerts",
+    // Between live runs the runner is off and /health/live says so with a 503 (runner_down): that is the route working.
+    pass: (status, _t, body) => { const b = obj(parsed(body)); return (status === 200 || status === 503) && typeof b?.status === "string" && Array.isArray(b.alerts); },
+  },
+  { key: "try_home", host: "purser-try", label: "purser-try /", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  {
+    // purser-try serves no /security page (404); its security contact is security.txt (RFC 9116).
+    key: "try_security", host: "purser-try", label: "purser-try /.well-known/security.txt", method: "GET", url: `${STATUS_CLOUD}/.well-known/security.txt`, p95_ms: PAGE_P95_MS,
+    expect: "200, text/plain with a Contact: line", pass: (status, type, body) => status === 200 && type.startsWith("text/plain") && /^Contact:/m.test(body),
+  },
+  {
+    key: "try_health", host: "purser-try", label: "purser-try API health (/v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`, p95_ms: API_P95_MS,
+    expect: "200, JSON whose ok is true (its database and document store answer)", pass: (status, _t, body) => status === 200 && obj(parsed(body))?.ok === true,
+  },
+];
+
+/** The availability objective, per host, over a rolling 30 days ([docs/ops/slo.md](../../docs/ops/slo.md), objective 1). */
+export const SLO = {
+  availability_pct: 99.5,
+  window_days: 30,
+  /** An address is down after this many failed probes in a row (one failed probe is a blip, not an outage). */
+  down_after: 2,
+  /** The budget burns too fast when, over 6 hours, failures run at 6 times the rate the budget allows (it would be spent in 5 days). */
+  burn_window_h: 6,
+  burn_rate: 6,
+  /** No objective is judged on fewer probes than these (so a fresh deploy alerts on nothing but an address that is down). */
+  min_probes_budget: 288,
+  min_probes_burn: 36,
+  min_probes_latency: 24,
+} as const;
+
+export const PROBE_INTERVAL = "every 5 minutes";
+export const RECORD_FORMAT = "purser-uptime-record/v1";
+
+export type ConditionKind = "down" | "budget" | "burn" | "latency";
+export interface Condition {
+  /** Stable: an alert's identity across runs, e.g. down:kit11_home, budget:kit11. */
+  key: string;
+  kind: ConditionKind;
+  firing: boolean;
+  /** Too few probes to judge: a firing alert is left as it stands, a quiet one stays quiet. */
+  insufficient: boolean;
+  summary: string;
+}
+
+const pct = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}%`;
+
+/** The objectives evaluated over the stored probes, as of `nowMs`. Rows in the future are ignored. */
+export function evaluate(all: readonly CheckRow[], nowMs: number, targets: readonly UptimeTarget[] = UPTIME_TARGETS): Condition[] {
+  const rows = all.filter((r) => { const t = Date.parse(r.at); return Number.isFinite(t) && t <= nowMs; }).sort((a, b) => a.at.localeCompare(b.at));
+  const since = (ms: number) => rows.filter((r) => Date.parse(r.at) > nowMs - ms);
+  const out: Condition[] = [];
+  for (const t of targets) {
+    const mine = rows.filter((r) => r.target === t.key);
+    const lastN = mine.slice(-SLO.down_after);
+    const down = lastN.length === SLO.down_after && lastN.every((r) => !r.ok);
+    const last = mine.at(-1);
+    out.push({
+      key: `down:${t.key}`, kind: "down", firing: down, insufficient: mine.length === 0,
+      summary: down ? `${t.label} is down: ${SLO.down_after} probes in a row failed, the last at ${last!.at} (${last!.status || "no answer"}${last!.error ? `: ${last!.error}` : ""})` : `${t.label} answers (${last ? `${last.status}, ${last.ms} ms at ${last.at}` : "no probe yet"})`,
+    });
+    const day = since(24 * 3600_000).filter((r) => r.target === t.key && r.status > 0).map((r) => r.ms).sort((a, b) => a - b);
+    const p95 = percentile(day, 95);
+    const slow = day.length >= SLO.min_probes_latency && p95 !== null && p95 > t.p95_ms;
+    out.push({
+      key: `latency:${t.key}`, kind: "latency", firing: slow, insufficient: day.length < SLO.min_probes_latency,
+      summary: `${t.label}: p95 ${p95 ?? "—"} ms over 24 h (${day.length} answers), objective under ${t.p95_ms} ms`,
+    });
+  }
+  const allowed = 1 - SLO.availability_pct / 100;
+  for (const host of [...new Set(targets.map((t) => t.host))]) {
+    const keys = new Set(targets.filter((t) => t.host === host).map((t) => t.key));
+    const win = since(SLO.window_days * 86_400_000).filter((r) => keys.has(r.target));
+    const failed = win.filter((r) => !r.ok).length;
+    const avail = win.length ? (1 - failed / win.length) * 100 : null;
+    const left = win.length ? 1 - failed / (allowed * win.length) : null;
+    out.push({
+      key: `budget:${host}`, kind: "budget", insufficient: win.length < SLO.min_probes_budget,
+      firing: win.length >= SLO.min_probes_budget && left !== null && left < 0,
+      summary: `${host}: availability ${avail === null ? "—" : pct(avail)} over ${SLO.window_days} days (${win.length} probes, ${failed} failed), objective ${SLO.availability_pct}%; error budget left ${left === null ? "—" : pct(Math.max(left, -9.99) * 100)}`,
+    });
+    const burnRows = since(SLO.burn_window_h * 3600_000).filter((r) => keys.has(r.target));
+    const burnFailed = burnRows.filter((r) => !r.ok).length;
+    const rate = burnRows.length ? burnFailed / burnRows.length / allowed : null;
+    out.push({
+      key: `burn:${host}`, kind: "burn", insufficient: burnRows.length < SLO.min_probes_burn,
+      firing: burnRows.length >= SLO.min_probes_burn && rate !== null && rate > SLO.burn_rate,
+      summary: `${host}: error budget burning at ${rate === null ? "—" : `${Math.round(rate * 10) / 10}x`} over ${SLO.burn_window_h} h (${burnFailed} of ${burnRows.length} probes failed), alert above ${SLO.burn_rate}x`,
+    });
+  }
+  return out;
+}
+
+/** One alert's stored state. `incident` counts this alert's incidents: a notice's id carries it, so each goes out once. */
+export interface AlertState { key: string; firing: boolean; since: string; summary: string; incident: number }
+export type NoticeKind = "alert" | "recovery";
+export interface Notice { id: string; key: string; kind: NoticeKind; at: string; subject: string; text: string }
+
+const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)" };
+
+/**
+ * The alerts after this run, and the notices to send: one when an alert starts firing, one when it stops. An alert
+ * that keeps firing, or keeps quiet, sends nothing (deduplicated); too few probes leave an alert as it stands.
+ */
+export function transitions(prev: readonly AlertState[], conds: readonly Condition[], nowMs: number, from = "the kit11 Worker"): { next: AlertState[]; notices: Notice[] } {
+  const at = new Date(nowMs).toISOString();
+  const before = new Map(prev.map((a) => [a.key, a]));
+  const next = new Map(before);
+  const notices: Notice[] = [];
+  for (const c of conds) {
+    const p = before.get(c.key);
+    if (c.firing && !p?.firing) {
+      const incident = (p?.incident ?? 0) + 1;
+      next.set(c.key, { key: c.key, firing: true, since: at, summary: c.summary, incident });
+      notices.push({ id: `${c.key}#${incident}:alert`, key: c.key, kind: "alert", at, subject: `Purser ${KIND_WORDS[c.kind]}: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nSeen by ${from} at ${at}. Runbook: docs/runbook.md#uptime-and-slo-alerts. Status: ${STATUS_SITE}/status/uptime.json` });
+    } else if (!c.firing && !c.insufficient && p?.firing) {
+      next.set(c.key, { ...p, firing: false, since: at, summary: c.summary });
+      notices.push({ id: `${c.key}#${p.incident}:recovery`, key: c.key, kind: "recovery", at, subject: `Purser RECOVERED: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nFiring since ${p.since}; recovered at ${at}, seen by ${from}.` });
+    } else if (c.firing && p?.firing) {
+      next.set(c.key, { ...p, summary: c.summary });
+    }
+  }
+  return { next: [...next.values()].sort((a, b) => a.key.localeCompare(b.key)), notices };
+}
+
+// ── The owner's alert channels ──
+
+export type ChannelKind = "email_webhook" | "ntfy" | "slack";
+export interface Channel { kind: ChannelKind; url: string; token: string | null }
+/** The secrets' names, the same in the Worker (wrangler secret put) and in GitHub Actions (repository secrets). */
+export const CHANNEL_ENV: Record<ChannelKind, { url: string; token: string | null }> = {
+  email_webhook: { url: "UPTIME_EMAIL_WEBHOOK_URL", token: "UPTIME_EMAIL_WEBHOOK_TOKEN" },
+  ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" },
+  slack: { url: "UPTIME_SLACK_WEBHOOK_URL", token: null },
+};
+export interface Alerting { ok: boolean; channels: ChannelKind[]; problems: string[]; list: Channel[] }
+
+/**
+ * The channels the owner set, from the environment. Fails closed: no channel, a URL that is not https, a URL with a
+ * user name or password in it, or a token without its URL make `ok` false with the reason (names only, never a value).
+ */
+export function alertingFrom(env: Record<string, unknown>): Alerting {
+  const list: Channel[] = [];
+  const problems: string[] = [];
+  for (const kind of Object.keys(CHANNEL_ENV) as ChannelKind[]) {
+    const names = CHANNEL_ENV[kind];
+    const raw = typeof env[names.url] === "string" ? (env[names.url] as string).trim() : "";
+    const token = names.token && typeof env[names.token] === "string" && (env[names.token] as string).trim() ? (env[names.token] as string).trim() : null;
+    if (!raw) { if (token) problems.push(`${names.token} is set without ${names.url}`); continue; }
+    let u: URL;
+    try { u = new URL(raw); } catch { problems.push(`${names.url} is not a URL`); continue; }
+    if (u.protocol !== "https:") { problems.push(`${names.url} is not https`); continue; }
+    if (u.username || u.password) { problems.push(`${names.url} carries a user name or password: use its token secret`); continue; }
+    list.push({ kind, url: u.toString(), token });
+  }
+  if (!list.length && !problems.length) problems.push(`no alert channel is set: set at least one of ${Object.values(CHANNEL_ENV).map((n) => n.url).join(", ")}`);
+  return { ok: list.length > 0 && problems.length === 0, channels: list.map((c) => c.kind), problems, list };
+}
+
+/** The request one channel gets for one notice. ntfy's headers must be ASCII, so its title is reduced to it. */
+export function noticeRequest(n: Notice, ch: Channel): { url: string; init: RequestInit } {
+  const auth: Record<string, string> = ch.token ? { authorization: `Bearer ${ch.token}` } : {};
+  if (ch.kind === "ntfy") {
+    return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "text/plain; charset=utf-8", title: n.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: n.kind === "alert" ? "urgent" : "default", tags: n.kind === "alert" ? "rotating_light" : "white_check_mark" }, body: n.text } };
+  }
+  if (ch.kind === "slack") return { url: ch.url, init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `*${n.subject}*\n${n.text}` }) } };
+  return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ subject: n.subject, text: n.text, kind: n.kind, id: n.id, at: n.at }) } };
+}
+
+export interface Delivery { channel: ChannelKind; ok: boolean; status: number; error: string | null }
+export const DELIVERY_TIMEOUT_MS = 10_000;
+
+/** Sends one notice to the given channels; a 2xx is delivered, anything else (or no answer in 10 s) is not. */
+export async function deliver(n: Notice, channels: readonly Channel[], fetchFn: FetchLike, timeoutMs = DELIVERY_TIMEOUT_MS): Promise<Delivery[]> {
+  const out: Delivery[] = [];
+  for (const ch of channels) {
+    const { url, init } = noticeRequest(n, ch);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
+    try {
+      const res = await fetchFn(url, { ...init, redirect: "manual", signal: ac.signal });
+      await res.body?.cancel().catch(() => undefined);
+      out.push({ channel: ch.kind, ok: res.status >= 200 && res.status < 300, status: res.status, error: res.status >= 200 && res.status < 300 ? null : `HTTP ${res.status}` });
+    } catch (e) {
+      // The error's text only: a fetch error can quote the URL, which is a secret.
+      out.push({ channel: ch.kind, ok: false, status: 0, error: ac.signal.aborted ? "no answer within 10 s" : `network error (${(e as Error)?.name ?? "Error"})` });
+    } finally { clearTimeout(timer); }
+  }
+  return out;
+}
+
+// ── What /status/uptime.json and a record show ──
+
+export interface TargetStatus { key: string; host: Host; label: string; url: string; expect: string; last: CheckRow | null; p95_24h_ms: number | null; p95_objective_ms: number; uptime_24h_pct: number | null }
+export interface UptimeStatus {
+  format: typeof RECORD_FORMAT;
+  generated_at: string;
+  from: string;
+  interval: string;
+  last_run_at: string | null;
+  alerting: { ok: boolean; channels: ChannelKind[]; problems: string[] };
+  slo: { availability_pct: number; window_days: number; conditions: Condition[] };
+  targets: TargetStatus[];
+  open_alerts: AlertState[];
+  notices: { id: string; kind: NoticeKind; at: string; subject: string; delivered: boolean; deliveries: Delivery[] }[];
+}
+
+export function uptimeStatus(rows: readonly CheckRow[], nowMs: number, opts: { from: string; alerting: Alerting; alerts: readonly AlertState[]; notices?: UptimeStatus["notices"]; targets?: readonly UptimeTarget[] }): UptimeStatus {
+  const targets = opts.targets ?? UPTIME_TARGETS;
+  const day = rows.filter((r) => { const t = Date.parse(r.at); return t > nowMs - 86_400_000 && t <= nowMs; });
+  return {
+    format: RECORD_FORMAT, generated_at: new Date(nowMs).toISOString(), from: opts.from, interval: PROBE_INTERVAL,
+    last_run_at: rows.length ? rows.reduce((m, r) => (r.at > m ? r.at : m), rows[0]!.at) : null,
+    alerting: { ok: opts.alerting.ok, channels: opts.alerting.channels, problems: opts.alerting.problems },
+    slo: { availability_pct: SLO.availability_pct, window_days: SLO.window_days, conditions: evaluate(rows, nowMs, targets) },
+    targets: targets.map((t) => {
+      const mine = day.filter((r) => r.target === t.key);
+      const ms = mine.filter((r) => r.status > 0).map((r) => r.ms).sort((a, b) => a - b);
+      const last = [...rows].filter((r) => r.target === t.key).sort((a, b) => a.at.localeCompare(b.at)).at(-1) ?? null;
+      return { key: t.key, host: t.host, label: t.label, url: t.url, expect: t.expect, last, p95_24h_ms: percentile(ms, 95), p95_objective_ms: t.p95_ms, uptime_24h_pct: mine.length ? Math.round((mine.filter((r) => r.ok).length / mine.length) * 10_000) / 100 : null };
+    }),
+    open_alerts: opts.alerts.filter((a) => a.firing),
+    notices: opts.notices ?? [],
+  };
+}
+
+/** One round of probes (the shared runner of ./syntheticChecks.ts, with the uptime targets). */
+export const probeOnce = (fetchFn: FetchLike, now: () => number, targets: readonly UptimeTarget[] = UPTIME_TARGETS): Promise<CheckRow[]> => runChecks(fetchFn, now, targets);
