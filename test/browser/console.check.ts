@@ -371,12 +371,10 @@ await page.fill("#alert-target", "alerts@example.com");
 await page.click("#alert-add");
 await page.waitForSelector("#alerts >> text=a***@example.com");
 ok(!((await page.textContent("#alerts")) ?? "").includes("alerts@example.com"), "Settings, Alerts shows an e-mail address masked, never whole");
-// "Ask again before sensitive changes" is off by default; the owner switches it on (the fresh sign-in is the check).
+// 5 Dec 2026 (ASVS A4f): "Ask again before sensitive changes" is on by default; no switch to flip.
 await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("#step-up");
-ok(!(await page.isChecked("#step-up")), "Settings, Security: \"Ask again before sensitive changes\" is off by default");
-await page.check("#step-up");
-await page.waitForSelector("#security .note-ok");
+ok(await page.isChecked("#step-up"), "Settings, Security: \"Ask again before sensitive changes\" is on by default");
 await page.goto(`${ORIGIN}/#/connections`);
 await page.waitForSelector("#alert-channel");
 skewMs = 6 * 60_000;
@@ -568,7 +566,7 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   await touch("key");
   await p.goto(`${E.origin}/#/settings`);
   await p.waitForSelector("#add-key");
-  ok(!(await p.isChecked("#step-up")), "second key: Settings, Security shows \"Ask again before sensitive changes\" off by default");
+  ok(await p.isChecked("#step-up"), "second key: Settings, Security shows \"Ask again before sensitive changes\" on by default");
   await p.click("#add-key");
   await p.waitForSelector("#security .note-ok", { timeout: 20_000 });
   const onUsb = (await cdp.send("WebAuthn.getCredentials", { authenticatorId: usb })).credentials;
