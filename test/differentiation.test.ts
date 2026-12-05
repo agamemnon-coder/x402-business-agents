@@ -130,7 +130,8 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // 2 Dec (site audit): the phone's sentence on every screen; the three stats in the evidence wall's own words, the
     // attacks the zero-trust harness's (one set of headline numbers); "What is not finished" beside the finalist line.
     // 4 Dec: the zero-trust record was re-run on 4 Dec by the security rounds, so its date reads 4 Dec.
-    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 20 Nov 132 Airwallex sandbox transfers PAID from the public /try 21 Nov 55 attacks on the payment path stopped, money moved in 0 4 Dec Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished Workflow Sandbox · no account needed`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
+    // 5 Dec: re-run with the claimed-hash refusal (PASSKEY-T14), so it reads 5 Dec.
+    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 20 Nov 132 Airwallex sandbox transfers PAID from the public /try 21 Nov 55 attacks on the payment path stopped, money moved in 0 5 Dec Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished Workflow Sandbox · no account needed`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(t).not.toContain(DIFFERENTIATORS[1]);
     expect(t).not.toContain(DIFFERENTIATORS[2]);
