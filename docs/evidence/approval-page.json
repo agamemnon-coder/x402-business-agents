@@ -29,7 +29,7 @@
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "fd267ab17cbec7df844eb25b29716de3d4b4b5a10ec3ea536a53aeb72672c778",
+      "sha256": "7278173bc0a954d9b825d645e491d30f178528fc619d0ac3ab7b89b69afd34f4",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
     }
   ]

@@ -55,7 +55,8 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut)",
     // tenant_keys (4 Dec): which customer-held key protects the company's secrets (BYOK/HYOK; no key material).
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "sync_channel_keys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "sync_channel_keys", "pending_changes"], recipients: ["cloudflare", "google", "microsoft", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {

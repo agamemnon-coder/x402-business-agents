@@ -15,9 +15,11 @@ export class RestoreRefused extends Error {}
  * Tables a restore does not write: their rows carry secrets the export leaves out, or the target already has its own,
  * or (awx_accounts) only the platform links an Airwallex account to a company, never an uploaded file, or (exports)
  * they point at parts that were not restored, or (sync_channel_*, 4 Dec) a runner key is pinned to an API key, which is
- * not restored, nonces are spent, and the new company already holds its own setting.
+ * not restored, nonces are spent, and the new company already holds its own setting; or (pending_changes,
+ * key_ip_allowlist, 5 Dec) a change a key proposed names keys and people that were not restored, and the new company's
+ * owners set its own network for keys.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 

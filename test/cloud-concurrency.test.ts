@@ -56,7 +56,7 @@ let c: TestCloud;
 let gate: ReturnType<typeof barrier>;
 let db: DB;
 let dir: string;
-let tenant: { id: string; key: string; owner: string };
+let tenant: { id: string; key: string; owner: string; session: string };
 const count = async (t: string) => (await c.env.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE tenant_id = ?`, [tenant.id]))!.n;
 
 beforeEach(async () => {
@@ -145,7 +145,7 @@ describe("two pushes at once", () => {
 
 describe("a push racing a key revoke", () => {
   it("the revoke lands first: the push writes nothing and says why; a retry with the revoked key is refused", async () => {
-    const made = await c.req("POST", "/v1/keys", { key: tenant.key, body: { name: "runner", scopes: ["sync"] } });
+    const made = await c.req("POST", "/v1/keys", { key: tenant.session, body: { name: "runner", scopes: ["sync"] } });
     const syncKey = made.json.api_key as string;
     const b = all(batchesFor(db, await state(syncKey), { now: NOW }));
     gate.arm(2, (b) => b.some((x) => x.sql.startsWith("UPDATE api_keys")));
@@ -196,11 +196,11 @@ describe("mail at once", () => {
 
 describe("people at once", () => {
   it("two owners erasing each other at once leave one owner, never none", async () => {
-    const second = (await c.req("POST", "/v1/users", { key: tenant.key, body: { display_name: "Second Owner", role: "owner" } })).json.id as string;
+    const second = (await c.req("POST", "/v1/users", { key: tenant.session, body: { display_name: "Second Owner", role: "owner" } })).json.id as string;
     gate.arm(2);
     const [a, b] = await Promise.all([
-      c.req("POST", `/v1/users/${second}/erase`, { key: tenant.key }),
-      c.req("POST", `/v1/users/${tenant.owner}/erase`, { key: tenant.key }),
+      c.req("POST", `/v1/users/${second}/erase`, { key: tenant.session }),
+      c.req("POST", `/v1/users/${tenant.owner}/erase`, { key: tenant.session }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect((a.status === 409 ? a : b).json.error).toMatch(/last owner/);

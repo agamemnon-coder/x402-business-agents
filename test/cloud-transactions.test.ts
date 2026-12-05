@@ -11,7 +11,7 @@ import { testCloud, type TestCloud } from "./support/cloud.js";
 const NOW = new Date("2026-11-09T10:00:00Z");
 let c: TestCloud;
 let db: DB;
-let tenant: { id: string; key: string; owner: string };
+let tenant: { id: string; key: string; owner: string; session: string };
 const target = () => ({ url: "https://cloud.test", key: tenant.key, fetch: c.fetch });
 const get = async (p: string, key = tenant.key) => c.req("GET", p, { key });
 
@@ -68,7 +68,7 @@ describe("the transactions register in the cloud", () => {
 
   it("needs the read scope, and shows another company nothing", async () => {
     await pushToCloud(db, target(), NOW);
-    const syncOnly = (await c.req("POST", "/v1/keys", { key: tenant.key, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
+    const syncOnly = (await c.req("POST", "/v1/keys", { key: tenant.session, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
     const refused = await get("/v1/transactions", syncOnly);
     expect(refused.status).toBe(403);
     expect(refused.json).toMatchObject({ code: "forbidden" });

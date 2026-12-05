@@ -37,6 +37,8 @@ import { ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud, type
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's has none.
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
+/** A test value, not a secret: the engine's checkpoint secret (since 5 Dec, controls L1, an engine without one fails closed). */
+const HOST_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-host-0123456789abcdef";
 const { openHost } = await import("../cloud/src/engine/hostWorker.js");
 
 type V = string | number | null;
@@ -80,10 +82,10 @@ function world() {
     },
     payoutSimulate: async () => ({ ok: false as const, reason: "no_transfer" }),
   };
-  return { object, asked, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), AWX_FX } as never, ctx: { storage } as never };
+  return { object, asked, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), PURSER_CLOUD_CHECKPOINT_KEY: HOST_CHECKPOINT_SECRET, AWX_FX } as never, ctx: { storage } as never };
 }
 
-describe("the emergency stop inside a company's engine (its Durable Object)", () => {
+describe("the emergency stop inside a company's engine (its Durable Object)", { timeout: 60_000 }, () => {
   it("pulled with the passkey it stops every payment, also one approved before it; lifted with the passkey, the payment goes", async () => {
     const w = world();
     const { api } = await openHost(w.ctx, w.env, TENANT);

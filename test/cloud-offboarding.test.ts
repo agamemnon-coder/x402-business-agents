@@ -48,7 +48,7 @@ async function company(slug: string): Promise<TestTenant> {
   const raw = emlWith(await pdfOf(`${EN}\n${slug}`), "mail.pdf");
   const m = { from: "billing@bergtex.example", to: `${slug}@${DOMAIN}`, raw: new Uint8Array(raw), rawSize: raw.length, setReject() {} };
   expect(await receiveEmail(c.env.sql, c.env.blobs, m, { domain: DOMAIN, now: NOW })).toMatchObject({ queued: true });
-  const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: `Accountant of ${slug}`, email: `acc@${slug}.example`, role: "accountant" } });
+  const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: `Accountant of ${slug}`, email: `acc@${slug}.example`, role: "accountant" } });
   expect(u.status).toBe(201);
   return t;
 }

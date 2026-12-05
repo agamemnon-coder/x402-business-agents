@@ -93,7 +93,7 @@ describe("what a Sentinel posture key does: reads its own company's posture, not
   });
 
   it("a plain read key, an admin key and the demo company's public key do not read the device posture", async () => {
-    const ro = (await c.req("POST", "/v1/keys", { key: A.key, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
+    const ro = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
     expect((await c.req("GET", "/v1/security/posture/device", { key: ro })).status).toBe(403);
     expect((await c.req("GET", "/v1/security/posture/device", { key: A.key })).status).toBe(403);
     expect((await c.req("GET", "/v1/security/posture/device", { key: "purser-demo-api-read-only" })).status).toBe(403);

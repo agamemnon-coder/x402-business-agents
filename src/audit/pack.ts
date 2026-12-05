@@ -32,7 +32,8 @@ import { WITHIN_LIMIT } from "../policy/signedApproval.js";
 import { policySha } from "../policy/versions.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { keyIdOf, normalisePublicKey, rawPublicKey, splitTrusted } from "./checkpoint.js";
-import { HYBRID_SCHEME, isMlDsaPublicKey, PQ_LIBRARY, pqKeyIdOf, pqSign, pqSignerFor, pqVerify } from "./pq.js";
+import { HYBRID_SCHEME, isMlDsaPublicKey, PQ_CONTEXT, PQ_LIBRARY, pqKeyIdOf, pqSign, pqSignerFor, pqVerify } from "./pq.js";
+import { hybridPublicKeys, signHybrid, type HybridSigner } from "../crypto/signer/fromConfig.js";
 import { checkChainLinks, GENESIS, verifyAuditChain, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
 
 export const AUDIT_PACK_FORMAT = "purser.audit-pack/v1";
@@ -239,6 +240,26 @@ export function manifestSignatureChecks(m: { public_key: string; key_id: string;
  * verify: a pack never vouches for a broken one.
  */
 export function buildAuditPack(db: DB, period: { from: string; to: string }, signer: PackSigner, now = new Date()): AuditPack {
+  const publicKey = rawPublicKey(signer.key);
+  const { manifest, sections } = auditPackParts(db, period, { publicKey, ...hybridManifestFields(signer) }, now);
+  const signature = signManifest(manifest, signer);
+  return { format: AUDIT_PACK_FORMAT, note: AUDIT_PACK_NOTE, manifest, signature, pq_signature: signManifestPq(manifest, signer), sections };
+}
+
+/**
+ * The audit pack signed by Purser's manifest keys in a KMS or an HSM (controls B4, 5 Dec 2026; PURSER_SIGNER,
+ * src/crypto/signer/fromConfig.ts): the same pack as buildAuditPack, its manifest naming the KMS keys' public halves,
+ * Ed25519 over its canonical JSON and ML-DSA-65 under the manifest context (purser.signed-manifest/v1), so
+ * npm run verify-audit-pack checks it as it checks one signed with the key file.
+ */
+export async function buildAuditPackSigned(db: DB, period: { from: string; to: string }, signer: HybridSigner, now = new Date()): Promise<AuditPack> {
+  const keys = hybridPublicKeys(signer);
+  const { manifest, sections } = auditPackParts(db, period, { publicKey: keys.ed25519, sig_scheme: HYBRID_SCHEME, pq_public_key: keys.ml_dsa_65 }, now);
+  const signed = await signHybrid(signer, jcs(manifest as unknown as Json), PQ_CONTEXT.manifest);
+  return { format: AUDIT_PACK_FORMAT, note: AUDIT_PACK_NOTE, manifest, signature: signed.sig, pq_signature: signed.pq_sig, sections };
+}
+
+function auditPackParts(db: DB, period: { from: string; to: string }, keys: { publicKey: string; sig_scheme: typeof HYBRID_SCHEME; pq_public_key: string }, now: Date): { manifest: AuditPackManifest; sections: AuditPack["sections"] } {
   const { start, end, rows, before, beforeHead, chain } = periodAuditRows(db, period);
   const ledger = verifyLedger(db);
   if (!ledger.ok) throw new Error(`the bookkeeping ledger does not verify at entry ${ledger.entry_id} (${ledger.reason}); no pack is made over it (npm run verify)`);
@@ -273,7 +294,7 @@ export function buildAuditPack(db: DB, period: { from: string; to: string }, sig
     chain_before: before.map((r) => ({ seq: r.seq, prev_hash: r.prev_hash, row_hash: r.row_hash })),
     audit_rows: rows, ...derived, proposals, policy_versions,
   };
-  const publicKey = rawPublicKey(signer.key);
+  const publicKey = keys.publicKey;
   const manifest: AuditPackManifest = {
     format: AUDIT_PACK_FORMAT, period: { from: period.from, to: period.to }, made_at: now.toISOString(),
     audit: {
@@ -284,10 +305,9 @@ export function buildAuditPack(db: DB, period: { from: string; to: string }, sig
     ledger: { entries: ledger.entries, head: ledger.head },
     derive: rules,
     sections: Object.fromEntries(SECTIONS.map((s) => [s, digest(sections[s])])) as Record<Section, SectionDigest>,
-    key_id: keyIdOf(publicKey), public_key: publicKey, ...hybridManifestFields(signer),
+    key_id: keyIdOf(publicKey), public_key: publicKey, sig_scheme: keys.sig_scheme, pq_public_key: keys.pq_public_key,
   };
-  const signature = signManifest(manifest, signer);
-  return { format: AUDIT_PACK_FORMAT, note: AUDIT_PACK_NOTE, manifest, signature, pq_signature: signManifestPq(manifest, signer), sections };
+  return { manifest, sections };
 }
 
 /** What the pack holds, in a line per section, for the command line. */

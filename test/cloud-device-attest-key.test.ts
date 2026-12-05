@@ -116,7 +116,7 @@ describe("what a device-attest key does: its own laptop's nonce and quote, nothi
 
   it("an admin key's misuse is limited: it neither fetches a laptop's nonce nor posts a quote (nor does a session or a plain read key)", async () => {
     await pin(A);
-    const ro = (await c.req("POST", "/v1/keys", { key: A.key, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
+    const ro = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
     for (const key of [A.key, A.session, ro, "purser-demo-api-read-only"]) {
       expect((await nonce(key)).status, key.slice(0, 12)).toBe(403);
       expect((await attest(key)).status, key.slice(0, 12)).toBe(403);

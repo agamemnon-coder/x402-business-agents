@@ -502,8 +502,9 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
 CREATE INDEX IF NOT EXISTS alert_deliveries_by_time ON alert_deliveries (tenant_id, updated_at);
 
 -- Security settings an owner chooses (cloud/src/stepUp.ts). step_up 1: sensitive settings ask for the passkey again
--- after five minutes ("Ask again before sensitive changes"); 0 or no row (the default): signing in with the passkey is
--- enough. Changed only by a signed-in owner after a fresh passkey check; every change is a security event.
+-- after five minutes ("Ask again before sensitive changes"); no row: on (the default since 5 Dec 2026); -1: off, as an
+-- owner chose since that day; 0 (the old default's off) is read as on. Changed only by a signed-in owner after a fresh passkey check; every
+-- change is a security event.
 CREATE TABLE IF NOT EXISTS security_settings (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -673,3 +674,15 @@ CREATE TABLE IF NOT EXISTS sync_channel_keys (tenant_id TEXT NOT NULL, key_id TE
 CREATE TABLE IF NOT EXISTS sync_channel_nonces (tenant_id TEXT NOT NULL, pub_sha256 TEXT NOT NULL, nonce TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (tenant_id, pub_sha256, nonce));
 CREATE INDEX IF NOT EXISTS sync_channel_nonces_by_expiry ON sync_channel_nonces (tenant_id, expires_at);
 CREATE TABLE IF NOT EXISTS sync_channel_settings (tenant_id TEXT NOT NULL, id TEXT NOT NULL, required INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+
+-- A change an API key proposed (cloud/src/pendingChanges.ts; cloud/migrations/0021_access_hardening.sql adds it) (a key, a person, a passkey enrolment, an erasure, a runner's pinned sync key): it runs
+-- only once a signed-in owner confirms it with a fresh passkey assertion. route: "METHOD pattern"; params_json: the
+-- path's parameters; body: the JSON body as proposed (body_mac: HMAC-SHA256 under a Worker key over the change, checked
+-- before it runs); confirm_challenge: the id of the one passkey challenge issued to confirm this change.
+-- status: pending, confirmed, rejected; expires_at a day after proposed_at.
+CREATE TABLE IF NOT EXISTS pending_changes (tenant_id TEXT NOT NULL, id TEXT NOT NULL, route TEXT NOT NULL, params_json TEXT NOT NULL, body TEXT NOT NULL, body_mac TEXT NOT NULL, confirm_challenge TEXT, proposed_by TEXT NOT NULL, proposed_by_user TEXT, proposed_at TEXT NOT NULL, expires_at TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'rejected')), decided_by TEXT, decided_at TEXT, result_status INTEGER, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS pending_changes_by_status ON pending_changes (tenant_id, status, expires_at);
+
+-- The networks a company's API keys may call from (one row, id 'main'): cidrs a JSON list of CIDR ranges, [] or no row
+-- for none. When set, a key call from anywhere else, or without an address, is refused.
+CREATE TABLE IF NOT EXISTS key_ip_allowlist (tenant_id TEXT NOT NULL, id TEXT NOT NULL, cidrs TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
