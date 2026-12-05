@@ -22,7 +22,7 @@
 
 <img src="../assets/security/trust-globe-3200x1800.png" alt="The Purser Security trust network, statuses as of 4 December 2026: Purser Cloud on Cloudflare's edge and Sigstore Rekor (entry 4128274903) live; notaries N1 (Windows VPS, France) and N2 (Linux appliance, Netherlands) and OpenTimestamps integrated, not live; partner notaries planned, their places illustrative. Test money only." width="100%">
 
-The trust architecture in seven layers, each part with its status, the six layer cards and the globe: [all the visuals](../assets/security/README.md) · [the six cards as a PDF](../assets/security/cards/purser-security-cards.pdf) · [the cards](../assets/security/cards/) · [the trust globe, full size](../assets/security/trust-globe-3200x1800.png) (the architecture picture is shown there and in the [README](../../README.md#security-and-post-quantum): at about 45 KB it is above the 30 KB this page's pictures keep to).
+The trust architecture in seven layers, each part with its status, the six layer cards and the globe: [all the visuals](../assets/security/README.md) · [the six cards as a PDF](../assets/security/cards/purser-security-cards.pdf) · [the cards](../assets/security/cards/) · [the trust globe, full size](../assets/security/trust-globe-3200x1800.png) (the architecture picture is shown there, in the [README](../../README.md#security-and-post-quantum) and in [SECURITY.md](../../SECURITY.md#purser-security)).
 
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
 has tested these controls, and no third-party penetration test has been run ([what is not in place

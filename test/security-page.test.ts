@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { evidenceWall } from "../src/redesign/evidenceWallData.js";
 import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
-import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
+import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, PRODUCT_LOCKFILES, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
 import { MARK_ART_CSS, SITE_HERO_CSS, pqFacts, securityLayers, siteFigureHtml } from "../src/redesign/securityHero.js";
 import { ADVISORY_NEW, DEFENCES_CSS, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
@@ -182,13 +182,28 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     const broken = structuredClone(rec) as unknown as NonNullable<Parameters<typeof mutation>[0]>;
     broken.groups!.terms!.left_after = [];
     expect(() => mutation(broken)).toThrow(/group terms left 1 mutants but classes 0/);
-    const open = json<{ statements: { status: string; justification?: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed");
+    type St = { vulnerability: { name: string }; status: string; justification?: string; impact_statement?: string; action_statement?: string };
+    const open = json<{ statements: St[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed");
     // Since 4 December one open statement is an informational notice on a compile-time macro under a product lockfile
-    // (RUSTSEC-2026-0173, vulnerable_code_not_present): the note says so, and how many of the rest are tooling.
-    const buildOnly = open.filter((s) => s.justification === "vulnerable_code_not_present").length;
-    expect(buildOnly).toBe(1);
-    expect(byId["e-scan"]!.note).toContain(`its ${open.length} findings: ${open.length - 1} in CI tooling and test fixtures, 1 a build-time macro's notice; none in what runs, each with an OpenVEX statement.`);
+    // (RUSTSEC-2026-0173, vulnerable_code_not_present). Since 5 December the Rust research builds' findings (MPC-TLS and
+    // zk prototypes, the Purser Key firmware; OpenSSF Scorecard counts them) have statements too, two still affected
+    // there: the note says how many are where, and none is in the product.
+    const product = [...read(".github/workflows/osv-scanner.yml").split("--output=osv-product.sarif")[1]!.split("--output=osv-tooling.sarif")[0]!.matchAll(/--lockfile=(\S+)/g)].map((m) => m[1]);
+    expect([...PRODUCT_LOCKFILES].sort()).toEqual(product.sort());
+    const text = (s: St) => `${s.impact_statement ?? ""} ${s.action_statement ?? ""}`;
+    const research = open.filter((s) => /\b(?:mpctls|verified|hardware)\/[\w./-]*Cargo\.lock/.test(text(s)) && !PRODUCT_LOCKFILES.some((l) => new RegExp(`(?:^|[\\s(])${l.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`).test(text(s))));
+    expect(research.map((s) => s.vulnerability.name)).toContain("RUSTSEC-2026-0387");
+    expect(research.filter((s) => s.status === "affected").map((s) => s.vulnerability.name).sort()).toEqual(["RUSTSEC-2026-0220", "RUSTSEC-2026-0387"]);
+    const buildOnly = open.filter((s) => !research.includes(s) && s.justification === "vulnerable_code_not_present").map((s) => s.vulnerability.name);
+    expect(buildOnly).toEqual(["RUSTSEC-2026-0173"]);
+    expect(open.filter((s) => !research.includes(s)).every((s) => s.status === "not_affected" && ["component_not_present", "vulnerable_code_not_present"].includes(s.justification ?? ""))).toBe(true);
+    expect(vexFigures()).toMatchObject({ statements: open.length, notInProduct: true, buildOnly: 1, research: research.length, researchAffected: 2 });
+    expect(byId["e-scan"]!.note).toContain(`its ${open.length} findings: ${open.length - 1 - research.length} in CI tooling and test fixtures, ${research.length} in the Rust research builds off the payment path (2 still affected there), 1 a build-time macro's notice; none in the product, each with an OpenVEX statement.`);
+    // The refusals: a statement that names no lockfile, or names a product lockfile, and is not "not present" stops the page.
     expect(vexFigures({ statements: [{ status: "not_affected", justification: "vulnerable_code_not_in_execute_path" }] }).notInProduct).toBe(false);
+    expect(vexFigures({ statements: [{ status: "affected", action_statement: "in mpctls/Cargo.lock and stark/Cargo.lock" }] }).notInProduct).toBe(false);
+    expect(vexFigures({ statements: [{ status: "affected", action_statement: "in package-lock.json" }] }).notInProduct).toBe(false);
+    expect(vexFigures({ statements: [{ status: "affected", action_statement: "in mpctls/Cargo.lock" }] })).toMatchObject({ notInProduct: true, research: 1, researchAffected: 1 });
     const wf = readdirSync(new URL("../.github/workflows", import.meta.url)).map((f) => read(`.github/workflows/${f}`)).join("\n");
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*([^\s#]+)/gm)].map((m) => m[1]!).filter((u) => !u.startsWith("./"));
     // Every Action pinned to a full commit SHA, with one exception (the owner's decision, 19 November 2026): the SLSA

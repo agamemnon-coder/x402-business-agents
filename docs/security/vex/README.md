@@ -27,6 +27,29 @@ runner's loopback, with a test key made per run. They are reported here, not hid
 - The proxy's `http-proxy-middleware`: 2.0.10 to 2.0.12 on 2 Dec, inside the proxy's own range; its two statements say `fixed`.
 - The TAP reference's proxy packages (`axios` and the rest): our lockfiles reproduce the reference's own ranges as of 19 October, on purpose (the interop test runs it unchanged). Open: move to a newer reference commit, or patch the copies.
 
+## The scan of 5 December 2026
+
+OpenSSF Scorecard's Vulnerabilities check (main at 8a806624) counted 33 known vulnerabilities: it runs OSV-Scanner over
+every lockfile in the repository, the Rust research builds included, and every finding counts against the score, report
+only or not. OSV-Scanner 2.7.1 (`scan source -r`, release binary checked against its SHA-256) found 35 that day, all in
+Rust lockfiles off the payment path (none in the product's lockfiles). What changed:
+
+- **Fixed** in `mpctls/Cargo.lock` by semver-compatible updates (17 `fixed` statements: 13 RustSec ids and 4 GitHub
+  aliases): `anyhow`, `crossbeam-epoch`, `ctutils`, `curve25519-dalek`, `h2`, `rustls` (four advisories),
+  `rustls-webpki`, `tokio`, `webpki-roots` and `webpki-root-certs`; and `crypto-bigint` 0.7.5 to 0.7.11, whose advisory
+  stays open for two older copies (below). The verifier's WebAssembly was rebuilt from the new lockfile
+  (the old lockfile rebuilds the old file byte for byte on the same machine) and its SHA-256 pinned again in
+  `src/proof/mpcTls.ts`.
+- **Ignored with a reason and an end date (2027-03-05)** in an `osv-scanner.toml` beside each lockfile, each with a
+  `not_affected` statement here: the informational notices with no fixed version (`atomic-polyfill`, `bare-metal`,
+  `bincode`, `chrono`, `derivative`, `paste`, `proc-macro-error2`, `rustls-pemfile`), and four with no fixed version any
+  parent accepts whose affected code does not run here: `heapless` 0.7 (nine advisories, functions postcard and Trussed
+  never call), `tracing-subscriber` 0.2 (the fmt layer, not built), `rsa` 0.9 (private-key operations, none here) and
+  `ruzstd` 0.7 (only the repository's own guest ELF is read).
+- **Open, `affected`**: RUSTSEC-2026-0387 (`crypto-bigint` 0.5.5 under TLSNotary's pinned core in `mpctls/`, 0.2.5 under
+  Trussed 0.2.1 in the Purser Key firmware; signing code reaches both, so they are not ignored) and RUSTSEC-2026-0220
+  (`ruint` 1.17.2 in the zkVM guest; the update needs the guest rebuilt with RISC Zero's toolchain and a new proof).
+
 ## The process
 
 1. CI runs OSV-Scanner daily, on every pull request that changes a lockfile, and on demand (`.github/workflows/osv-scanner.yml`). Results go to code scanning (categories `osv-product` and `osv-tooling`).

@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, eyebrow, FONT, frame, icon, mono, pageFile, pagePicture, type Theme, type Tone } from "../page-kit.js";
+import { cardsData } from "../../src/redesign/securityVisuals.js";
 import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
 
 export const SLUG = "security-shield";
@@ -83,9 +84,56 @@ ${lock}
   return frame(c, 640, end + 96, alt(f), body);
 }
 
+/** The wide variant for SECURITY.md (5 Dec 2026, owner: SECURITY.md should show Purser Security itself; the card above
+ * is 640 wide, about 680 px tall at GitHub's 880): the same mark, layers, lines and animation, 1000 wide and about 300
+ * px tall there. The mark in the middle, its four layers two on each side, wired to the ring; the lockup under it. */
+export const WIDE_SLUG = "security-shield-wide";
+export function shieldWideSvg(theme: Theme, f: PqFacts = pqFacts()): string {
+  const c = C[theme], layers = securityLayers(f), copper = COPPER[theme];
+  const W = 1000, K = 0.85, AX = W / 2, AY = 172, CW = 360, CH = 64, GAP = 12, TOP = 102, R = 94 * K;
+  const end = TOP + 2 * CH + GAP;
+  const cards = layers.map((l, i) => {
+    const right = i >= 2, row = i % 2, x = right ? W - 30 - CW : 30, y = TOP + row * (CH + GAP), ty = y + CH / 2;
+    const deg = right ? [-22, 22][row]! : [202, 158][row]!, r = (deg * Math.PI) / 180;
+    const nx = AX + R * Math.cos(r), ny = AY + R * Math.sin(r), ex = right ? x : x + CW, bend = right ? 26 : -26;
+    const wire = `<path class="sxw sxl${i + 1}" d="M${nx.toFixed(1)} ${ny.toFixed(1)} C${(nx + bend).toFixed(1)} ${ny.toFixed(1)} ${ex - bend} ${ty} ${ex} ${ty}" fill="none" stroke="${copper}" stroke-width="1.4"/>`;
+    // The ring's own copper nodes are on its right; on the left the wire starts from a node of the same kind.
+    const node = right ? "" : `<circle class="sxl sxl${i + 1}" cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="${(3.2 * K).toFixed(2)}" fill="${copper}"/>`;
+    return `${wire}${node}<g class="sxl sxl${i + 1}">` +
+      `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="16" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.3"/>` +
+      icon(ICON[l.key]!, x + 14, y + 14, 36, TONE[l.tone]) +
+      `<text x="${x + 64}" y="${y + 28}" font-family="${FONT}" font-size="16.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
+      mono(c, x + 64, y + 48, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 12, 600) +
+      `<circle cx="${ex}" cy="${ty}" r="3.4" fill="${copper}"/></g>`;
+  }).join("\n");
+  const LY = AY + 100 * K + 30;
+  const lock = `<g class="sxl sxl5"><text x="${AX - 4}" y="${LY}" text-anchor="end" font-family="${FONT}" font-size="19" font-weight="800" letter-spacing="-.3" fill="${c.title}">Purser</text>` +
+    `<rect x="${AX + 4}" y="${LY - 16}" width="1.4" height="20" fill="${c.sub}" opacity=".5"/>` +
+    `<text x="${AX + 13}" y="${LY - 1}" font-family="${FONT}" font-size="11" font-weight="800" letter-spacing="3.2" fill="${theme === "dark" ? "#a8c6ff" : "#2469db"}">SECURITY</text></g>`;
+  const FY = Math.max(end, LY) + 34;
+  const body = `<style>
+:root { ${MARK_ART_VARS[theme]} }
+${MARK_ART_CSS}
+.sxl { animation: sxl-in .7s cubic-bezier(.2,.7,.2,1) both; }
+.sxw { opacity: .55; stroke-dasharray: 2 6; animation: sxw-in .7s cubic-bezier(.2,.7,.2,1) both, dash 1.4s linear infinite; }
+${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; } .sxw.sxl${i + 1} { animation-delay: ${d}s, 0s; }`).join("\n")}
+@keyframes sxl-in { from { opacity: 0; } }
+@keyframes sxw-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }
+</style>
+${eyebrow(c, "PURSER · SECURITY", TITLE)}
+<g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
+${cards}
+${lock}
+<text x="30" y="${FY}" font-family="${FONT}" font-size="13.5" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
+<text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(FOOT)}</text>`;
+  return frame(c, W, FY + 26, alt(f), body);
+}
+
 export function securitySvgs(): Record<string, string> {
   const f = pqFacts(), out: Record<string, string> = {};
   for (const t of ["dark", "light"] as const) out[pageFile(SLUG, t)] = shieldSvg(t, f);
+  for (const t of ["dark", "light"] as const) out[pageFile(WIDE_SLUG, t)] = shieldWideSvg(t, f);
   for (const [file, draw] of Object.entries(BRAND)) out[file] = draw();
   return out;
 }
@@ -126,6 +174,86 @@ export function place(md: string, page: string, after: string): string {
   return lines.join("\n");
 }
 
+// ---------------------------------------------------------------- SECURITY.md's Purser Security section
+// 5 Dec 2026 (owner, on PR #574: "still looks simple, and Purser Security is about security, not how to report a bug.
+// The globe and the connect stuff is cool"): SECURITY.md opens with Purser Security itself, drawn from what is
+// committed: the wide shield (WIDE_SLUG), the README's figures line (checked against its records by
+// test/page-heroes-security.test.ts), the trust globe with its statuses (status.json), the trust architecture and the six
+// layer cards (cards-data.js), each card linking its doc. This script writes the block between the two markers.
+export const SECURITY_MD = "SECURITY.md";
+export const SECURITY_MD_START = "<!-- Purser Security: the wide shield, the figures, the globe, the architecture, the six cards (scripts/page-heroes/security.ts) -->";
+export const SECURITY_MD_END = "<!-- /Purser Security -->";
+/** Each card's doc: where what the card says is written out (status.ts's sources for its statements). */
+export const CARD_DOCS: Record<string, string> = {
+  passkeys: "docs/security/pq-passkey.md",
+  families: "docs/security/post-quantum.md#families-beyond-ml-kem-ml-dsa-and-slh-dsa",
+  notaries: "docs/security/approval-notary.md",
+  transparency: "docs/transparency/README.md",
+  ai: "docs/security/agent-separation.md",
+  appliance: "docs/security/appliance.md",
+};
+const CARD_FILE = (n: number, id: string) => `docs/assets/security/cards/purser-security-${String(n).padStart(2, "0")}-${id}.png`;
+
+/** The README's <img> or <picture> for a file, by its path: its alt text, so both pages say the same. */
+function readmeAlt(readme: string, file: string): string {
+  const m = new RegExp(`src="${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" alt="([^"]+)"`).exec(readme);
+  if (!m) throw new Error(`README.md shows no ${file}`);
+  return m[1]!;
+}
+
+/** The globe's statuses, as the legend under it: each status's label and the nodes that have it (status.json). */
+export function globeLegend(text: string = readFileSync("docs/assets/security/status.json", "utf8")): string {
+  const s = JSON.parse(text) as { as_of: string; statuses: Record<string, { label: string }>; network: { label: string; status: string }[] };
+  const by = new Map<string, string[]>();
+  for (const n of s.network) by.set(n.status, [...new Set([...(by.get(n.status) ?? []), n.label])]);
+  return `<sub>${[...by].map(([st, ls]) => `**${s.statuses[st]!.label}:** ${ls.join(", ")}`).join(" · ")} · statuses as of ${s.as_of}; the partner notaries' places are illustrative; test money only</sub>`;
+}
+
+/** The section's lines, from the start marker to the end marker. */
+export function securityMdBlock(readme: string = readFileSync("README.md", "utf8"), d = cardsData()): string[] {
+  const figures = readmeSecurityBlock(readme)[6]!;
+  const globe = "docs/assets/security/trust-globe-3200x1800.png", arch = "docs/assets/security/trust-architecture-light.svg";
+  const cardAlt = (k: (typeof d.cards)[number]) => `${String(k.n).padStart(2, "0")} ${k.eyebrow.toLowerCase().replace(/^./, (x) => x.toUpperCase()).replace(/\bai\b/i, "AI")}: ${k.title} ${k.pills.map((p) => `${p.text}: ${d.status[p.status]!.label.toLowerCase()}`).join("; ")}`;
+  const cell = (k: (typeof d.cards)[number]) => {
+    const doc = CARD_DOCS[k.id];
+    if (!doc) throw new Error(`no doc for the card ${k.id}`);
+    return `<td><a href="${doc}"><img src="${CARD_FILE(k.n, k.id)}" alt="${esc(cardAlt(k))}" width="260"></a></td>`;
+  };
+  const rows = [d.cards.slice(0, 3), d.cards.slice(3, 6)].map((r) => `<tr>${r.map(cell).join("")}</tr>`);
+  return [
+    SECURITY_MD_START,
+    "",
+    `<a href="${SITE}">${pagePicture(WIDE_SLUG, ".", ALT)}</a>`,
+    "",
+    figures,
+    "",
+    "**Purser Security** is how Purser guards a payment and its record, and the department that keeps checking it",
+    "([security/](security/README.md)): every defence layer is enforced by code that does not trust the layer before it, and",
+    "has a test that shows it refusing ([the layers](security/layers.md)). Nothing here is quantum-proof.",
+    "",
+    `<img src="${globe}" alt="${readmeAlt(readme, globe)}" width="100%">`,
+    "",
+    globeLegend(),
+    "",
+    `<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/security/trust-architecture-dark.svg"><img src="${arch}" alt="${readmeAlt(readme, arch)}" width="100%"></picture>`,
+    "",
+    "<table>",
+    ...rows,
+    "</table>",
+    "",
+    "The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.pdf) · [all the visuals](docs/assets/security/README.md) · [/security](" + SITE + ") · [every measure, with its record](docs/security/README.md) · [post-quantum: what holds now, and what does not](docs/security/post-quantum.md)",
+    "",
+    SECURITY_MD_END,
+  ];
+}
+
+/** SECURITY.md with the section's block written between its markers; unchanged when it already is. */
+export function placeSecurityMd(md: string, block: string[] = securityMdBlock()): string {
+  const lines = md.split("\n"), a = lines.indexOf(SECURITY_MD_START), b = lines.indexOf(SECURITY_MD_END, a);
+  if (a < 0 || b < 0) throw new Error(`${SECURITY_MD} has no Purser Security markers`);
+  return [...lines.slice(0, a), ...block, ...lines.slice(b + 1)].join("\n");
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   for (const [f, s] of Object.entries(securitySvgs())) {
     mkdirSync(dirname(f), { recursive: true });
@@ -133,4 +261,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${f}: ${Buffer.byteLength(s)} bytes`);
   }
   for (const p of PLACES) writeFileSync(p.page, place(readFileSync(p.page, "utf8"), p.page, p.after));
+  writeFileSync(SECURITY_MD, placeSecurityMd(readFileSync(SECURITY_MD, "utf8")));
 }

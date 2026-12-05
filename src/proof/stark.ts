@@ -14,7 +14,7 @@ export const STARK_AIR = "purser.payment-policy/v1";
 /** The payment record the prover reads (stark/src/statement.rs RECORD_FORMAT): private, never published. */
 export const STARK_RECORD_FORMAT = "purser.stark-record/v1";
 /** SHA-256 of stark/wasm/purser_stark_verify.wasm as `npm run stark:wasm` builds it; a file that differs is refused. */
-export const STARK_WASM_SHA256 = "275b601817bb72632ec482e98c4d8e60fe20c23142aeccaa1234f49d54ce9cf1";
+export const STARK_WASM_SHA256 = "aa17f7280b4a679da172c64110eac8eda6f1ea4a0cf7b76a9619ce6ce124e859";
 
 /** What a valid proof proves, and what it does not, word for word in `npm run stark:verify` and the docs. */
 export const STARK_MEANS = [

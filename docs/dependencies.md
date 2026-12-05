@@ -22,3 +22,9 @@ otherwise come from Dependabot (`.github/dependabot.yml`; `solc` is left out the
 
 A dependency CI's audit accepts without a fix is listed apart, in `.audit-allow.json`, with its own expiry
 (`scripts/audit-check.ts`); none is today.
+
+The Rust sub-projects (the MPC-TLS and zk prototypes, the Purser Key firmware and its probes) keep their own lockfiles.
+OpenSSF Scorecard counts every advisory OSV-Scanner finds in any of them. Since 5 December, an advisory with no fixed
+version that a parent accepts, and whose affected code does not run here, is ignored by an `osv-scanner.toml` beside
+its lockfile, with a reason and the date to look again (2027-03-05). Each has an OpenVEX statement, and the ones still
+open are listed there: [security/vex/README.md](security/vex/README.md).

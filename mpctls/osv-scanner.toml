@@ -1,0 +1,18 @@
+# OSV-Scanner reads this file for the Cargo.lock beside it (.github/workflows/osv-scanner.yml, the tooling scan, and
+# OpenSSF Scorecard's Vulnerabilities check, which runs OSV-Scanner over every lockfile in the repository).
+# Each entry: no fixed version can be chosen today, and it reaches no runtime path; each has a statement in
+# docs/security/vex/purser.openvex.json (docs/security/vex/README.md). Accepted 5 December 2026, read again on the date.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0141"
+ignoreUntil = 2027-03-05
+reason = """bincode 1.3.3 is unmaintained (an informational RustSec notice: no vulnerability, no affected function, no fixed \
+version; bincode 3.0.0 is a release whose only code is a compile_error!, so it cannot be built). It is the wire format \
+of TLSNotary's presentations (mpctls/fixtures/*.tlsn) and of its MPC circuits (mpz-circuits-core); another serializer would change that format and the committed fixtures. Re-read on the date above."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0134"
+ignoreUntil = 2027-03-05
+reason = """rustls-pemfile 1.0.4 is unmaintained (an informational RustSec notice: no vulnerability, no fixed version). It \
+arrives through tlsn-tls-core at TLSNotary's pinned commit (40a06956, v0.1.0-beta.1), which nothing newer replaces in \
+this lockfile; the notice names no affected function. Re-read on the date above, or when the TLSNotary pin moves."""
