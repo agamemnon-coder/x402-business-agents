@@ -5,7 +5,9 @@
 //   - a security event in the company's log (GET /v1/security/events, which every owner reads), naming the owners told;
 //   - an event to the company's signed alert webhook, when one is set (./monitor.ts notify);
 //   - an e-mail to each owner who has an address, through the alert e-mail provider when one is set (./alerts.ts), each
-//     with its own idempotency key; not only to whoever made the change.
+//     with its own idempotency key; not only to whoever made the change;
+//   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
+//     is told when their authentication factor changes, not only the owners), through the same provider.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
@@ -57,13 +59,13 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.removed": "The company's evidence sink was removed",
 };
 
-export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[] }
+export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
 
 /**
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
@@ -90,9 +92,30 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }
     }
+    if (n.person) out.person_told = await tellThePerson(t, env, n as typeof n & { person: string }, out, owners.map((o) => o.id), iso);
   } catch (e) {
     // The security log has the request's event already; only telling the owners failed.
     logEvent("error", "security_tell_owners_failed", { kind: n.kind, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);
   }
   return out;
+}
+
+/**
+ * ASVS V2.5.5: the person whose own passkey was added or removed is told too, when they are not an owner (an owner
+ * already had the owners' e-mail). Only a person of this company (the tenant-scoped read), not erased, with an address;
+ * the same words and no link. Never fails the notice.
+ */
+async function tellThePerson(t: TenantDb, env: OwnerNoticeEnv, n: { kind: string; actor: string; detail: Record<string, string | null>; person: string }, out: NoticeResult, owners: string[], iso: string): Promise<NonNullable<NoticeResult["person_told"]>> {
+  if (owners.includes(n.person)) return "owner";
+  const p = await t.one<{ email: string | null; erased_at: string | null }>("users", { id: n.person });
+  if (!p || p.erased_at) return "unknown";
+  if (!p.email) return "no_address";
+  const email = env.alerts?.email;
+  if (!email) return "no_provider";
+  const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
+  const text = `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
+  let ok = false;
+  try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}` })).ok; } catch { ok = false; }
+  logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, person: n.person, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, new Date(iso));
+  return ok ? "sent" : "failed";
 }

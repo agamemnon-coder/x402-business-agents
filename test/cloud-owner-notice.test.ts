@@ -80,6 +80,31 @@ describe("every credential change is a security event told to every owner (cloud
     } finally { w.c.close(); }
   });
 
+  it("ASVS V2.5.5: the person whose own passkey was added or removed is told too, not only the owners", async () => {
+    const w = await world();
+    try {
+      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      await w.c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", ["carla@acme.test", w.t.id, cfo.id]);
+      const second = await addPerson(w.c, "acme", w.t.session, "viewer", "Vera Viewer");
+      w.mails.length = 0;
+      expect((await w.c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
+      const toCarla = w.mails.filter((m) => m.to === "carla@acme.test");
+      expect(toCarla).toHaveLength(1);
+      expect(toCarla[0]!.subject).toBe(`[Purser] ${NOTICE_WORDS["passkey.removed"]}`);
+      expect(toCarla[0]!.text).toContain("on your own Purser Cloud sign-in");
+      expect(toCarla[0]!.text).not.toMatch(/https?:\/\/|pck_|pcs\.|token/i);
+      // Refused: nobody else is told about Carla's passkey, and an owner's own change is not mailed twice.
+      expect(w.mails.map((m) => m.to).sort()).toEqual([...EVERY_OWNER, "carla@acme.test"].sort());
+      w.mails.length = 0;
+      await w.c.env.sql.run("UPDATE users SET email = ?, erased_at = ? WHERE tenant_id = ? AND id = ?", ["vera@acme.test", new Date().toISOString(), w.t.id, second.id]);
+      expect((await w.c.req("DELETE", `/v1/users/${second.id}/passkeys/${second.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
+      expect(w.mails.map((m) => m.to)).not.toContain("vera@acme.test");
+      w.mails.length = 0;
+      expect((await w.c.req("DELETE", `/v1/users/${w.b.id}/passkeys/${(await w.c.req("GET", `/v1/users/${w.b.id}/passkeys`, { key: w.t.session })).json.items[0].credential_id}`, { key: w.t.session })).status).toBe(200);
+      expect(w.mails.filter((m) => m.to === "bea@acme.test")).toHaveLength(1);
+    } finally { w.c.close(); }
+  });
+
   it("an approval key added (the company's first too), replaced, and removed with its person", async () => {
     const w = await world();
     try {

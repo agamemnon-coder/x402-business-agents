@@ -496,7 +496,8 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
-  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}` }, c.now);
+  // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
 }
 
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
@@ -1311,6 +1312,8 @@ export const ROUTES: Route[] = [
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
     if (!cred) return notFound("passkey");
+    // Whose passkey it was: told too, not only the owners (ASVS V2.5.5, ./securityAudit.ts tellOwners).
+    c.audit.detail = { ...(c.audit.detail ?? {}), credential_id: c.params[1]!.slice(0, 12), person: c.params[0]! };
     const person = await t.one<{ role: Role }>("users", { id: c.params[0]! });
     const iso = c.now.toISOString();
     try {
