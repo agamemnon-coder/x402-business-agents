@@ -1,6 +1,7 @@
 // Purser Cloud's sign-in and keys (cloud/src/auth.ts), the edges test/cloud-auth.test.ts leaves: a company's first key
 // with no scope or an unknown one, a key that lives the default term, too many sign-ins open at once, a passkey enrolled
 // twice, and the platform admin's token given in any other form than a Bearer header.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthError, firstApiKey, isPlatformAdmin, MAX_OPEN_CHALLENGES, newChallenge } from "../cloud/src/auth.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -45,7 +46,7 @@ describe("enrolment", () => {
     expect(e.status).toBe(201);
     const pk = t.ownerPasskey.pk;
     const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-    const r = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "enrol", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: t.ownerPasskey.credential_id, x, y, assertion: signInAssertion(t.ownerPasskey, e.json.token as string) } });
+    const r = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "enrol", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: t.ownerPasskey.credential_id, x, y, assertion: signInAssertion(t.ownerPasskey, e.json.token as string) } });
     expect(r).toMatchObject({ status: 401, json: { error: "this passkey is already enrolled" } });
   });
 });

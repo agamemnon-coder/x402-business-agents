@@ -1,6 +1,7 @@
 // Purser Cloud's people: they enrol a passkey with an enrolment an owner starts, sign in with it (real ES256 assertions
 // from a software passkey, test only) and get a 15-minute session. The challenge is used once; another origin, an
 // unknown passkey, an expired session, a person erased or demoted since: all refused. Only the owner manages the company.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -33,7 +34,7 @@ async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
   expect(e.status).toBe(201);
   const token = e.json.token as string;
   const ea = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
-  const enrolled = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token, credential_id, x, y,
+  const enrolled = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token, credential_id, x, y,
     assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
   expect(enrolled.status).toBe(201);
   const login = async (o: { origin?: string; challengeId?: string; challenge?: string } = {}) => {
@@ -172,7 +173,7 @@ describe("a company that does not exist, to the caller", () => {
     const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
     const token = "t".repeat(43);
     const a = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
-    const enrol = (tenant: string) => c.req("POST", "/v1/auth/enrol", { body: { tenant, enrolment_id: "nNoSuchEnrolment", token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y, assertion: assertionOf(a) } });
+    const enrol = (tenant: string) => c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant, enrolment_id: "nNoSuchEnrolment", token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y, assertion: assertionOf(a) } });
     const known = await enrol("acme"), unknown = await enrol("nobody-here");
     expect(unknown.status).toBe(401);
     expect(unknown.status).toBe(known.status);

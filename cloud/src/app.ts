@@ -25,7 +25,7 @@ import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
-import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
@@ -926,7 +926,10 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/enrol", summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, enrolment_id: z.string().max(80), token: z.string().min(40).max(80), credential_id: z.string().min(8).max(400),
       x: z.string().min(40).max(50), y: z.string().min(40).max(50),
-      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict(),
+      // ASVS V8.3.3: the person's own opt-in to the privacy notice, by its version (./privacy.ts PRIVACY_NOTICE).
+      privacy_notice: z.string().max(40).optional() }).strict());
+    if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the enrolment`);
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
     // No such company, or a closed one: the answer of an unknown enrolment (./auth.ts decoyEnrol), never "no company".
@@ -937,6 +940,9 @@ export const ROUTES: Route[] = [
     c.audit.tenant = t.id;
     const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
+    // The person's acceptance of the privacy notice, kept with the company's security events (ASVS V8.3.3).
+    const td = new TenantDb(c.env.sql, t.id);
+    await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
     if (r.recovery) await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id }, event: false }, c.now);
     return json(201, r);

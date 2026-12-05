@@ -3,6 +3,7 @@
 // company's session; keys created by keys outliving an erasure; an admin-only key exporting everything; unthrottled
 // failed sign-ins; a changed audit row keeping its old hash; a ledger entry unbalanced through float rounding; 500s for
 // bad input; orphan document bytes after a refused push; a malformed date that blocks the purge; unlimited inbound mail.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +50,7 @@ async function enrol(userId: string, issuer = t.key) {
   if (e.status !== 201) return { status: e.status, json: e.json, key: null };
   const key = passkey();
   const token = e.json.token as string;
-  const r = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token, credential_id: key.credential_id, x: key.x, y: key.y, assertion: key.assertion(token) } });
+  const r = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token, credential_id: key.credential_id, x: key.x, y: key.y, assertion: key.assertion(token) } });
   return { status: r.status, json: r.json, key, token, enrolmentId: e.json.enrolment_id as string };
 }
 
@@ -90,14 +91,14 @@ describe("passkeys: a sync key cannot become owner", () => {
     expect(s.res.json.role).toBe("cfo");
     // The same enrolment again, with another passkey: used.
     const again = passkey();
-    const reuse = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: ok.enrolmentId, token: ok.token, credential_id: again.credential_id, x: again.x, y: again.y, assertion: again.assertion(ok.token!) } });
+    const reuse = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: ok.enrolmentId, token: ok.token, credential_id: again.credential_id, x: again.x, y: again.y, assertion: again.assertion(ok.token!) } });
     expect(reuse.status).toBe(401);
     // An enrolment past its time.
     const late = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
     c.clock.now = new Date(c.clock.now.getTime() + 31 * 60_000);
     const k3 = passkey();
     const token = late.json.token as string;
-    expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: late.json.enrolment_id, token, credential_id: k3.credential_id, x: k3.x, y: k3.y, assertion: k3.assertion(token) } })).status).toBe(401);
+    expect((await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: late.json.enrolment_id, token, credential_id: k3.credential_id, x: k3.x, y: k3.y, assertion: k3.assertion(token) } })).status).toBe(401);
   });
 
   it("needs the enrolment's secret and a signature by the new passkey over it", async () => {
@@ -105,13 +106,13 @@ describe("passkeys: a sync key cannot become owner", () => {
     const e = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
     const k = passkey();
     const token = e.json.token as string;
-    const wrongToken = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: "x".repeat(43), credential_id: k.credential_id, x: k.x, y: k.y, assertion: k.assertion("x".repeat(43)) } });
+    const wrongToken = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token: "x".repeat(43), credential_id: k.credential_id, x: k.x, y: k.y, assertion: k.assertion("x".repeat(43)) } });
     expect(wrongToken.status).toBe(401);
     const e2 = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
     const other = passkey();
     // Signed by another key than the one being enrolled: refused.
     const t2 = e2.json.token as string;
-    const forged = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e2.json.enrolment_id, token: t2, credential_id: k.credential_id, x: k.x, y: k.y, assertion: other.assertion(t2) } });
+    const forged = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e2.json.enrolment_id, token: t2, credential_id: k.credential_id, x: k.x, y: k.y, assertion: other.assertion(t2) } });
     expect(forged.status).toBe(401);
     expect(token).not.toBe(t2);
   });

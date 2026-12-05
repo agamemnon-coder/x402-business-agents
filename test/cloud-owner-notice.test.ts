@@ -6,6 +6,7 @@
 // passkey written straight into D1 can sign in, but approve nothing: the approval key lives in the company's engine,
 // a new one needs an active key's endorsement or a second owner, waits out its 72-hour cooling-off, and every owner is
 // told the moment it is added.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
@@ -157,7 +158,7 @@ describe("every credential change is a security event told to every owner (cloud
       const e = await w.c.req("POST", `/v1/users/${w.b.id}/enrolment`, { key: r.json.recovery_key as string });
       const pk = softPasskey();
       const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
-      const en = await w.c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
+      const en = await w.c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
         x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"), assertion: signInAssertion({ pk }, e.json.token as string) } });
       expect(en.status).toBe(201);
       expect(w.hooks.map((h) => h.type)).toContain("security.recovery_completed");
