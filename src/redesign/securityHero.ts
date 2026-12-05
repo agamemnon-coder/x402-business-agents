@@ -14,6 +14,7 @@
 
 import { repoText } from "./productPage.js";
 import { countOf } from "./ui.js";
+import { backdropSvg } from "./securityBackdrop.js";
 
 /** The feather: Lucide's feather (ISC, src/ui/lucide-LICENSE.txt), the same paths as the site header's MARK. */
 export const FEATHER = [
@@ -205,10 +206,13 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
 
 const SITE_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
 
-/** The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. */
+/**
+ * The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. Behind
+ * the mark, centred on it, the hero's own background (./securityBackdrop.ts: the lattice, the hash chain, the glow).
+ */
 export function siteFigureHtml(icon: (name: string, size: number) => string, esc: (s: string) => string, layers: Layer[] = securityLayers()): string {
   return `<figure class="sxm" aria-label="${esc("Purser Security: the layers around the record")}">
-<div class="sxm-art"><svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg>
+<div class="sxm-art"><span class="sxm-sv">${backdropSvg("sxb")}<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></span>
 <p class="sxm-lock" aria-hidden="true"><b>Purser</b><span>Security</span></p></div>
 <ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(SITE_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
 </figure>`;
@@ -220,7 +224,7 @@ export const SITE_HERO_CSS = `${MARK_ART_CSS}
 .sxm { ${MARK_ART_VARS.light} --sxm-copper: ${COPPER.light}; margin: 0; display: grid; gap: 14px; min-width: 0; }
 ${DARK_SEL(`.sxm { ${MARK_ART_VARS.dark} --sxm-copper: ${COPPER.dark}; }`)}
 .sxm-art { display: grid; justify-items: center; gap: 4px; }
-.sxm-art svg { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
+.sxm-art svg:not(.sxb) { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
 .sxm-lock { margin: 0; display: flex; align-items: center; gap: 12px; animation: sxm-in .7s 1.9s cubic-bezier(.2,.7,.2,1) both; }
 .sxm-lock b { font-size: 22px; font-weight: 780; letter-spacing: -.02em; }
 .sxm-lock span { padding-left: 12px; border-left: 1.5px solid var(--border); font-size: 14px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }

@@ -15,6 +15,8 @@ const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
 export const SECURITY_VISUALS: Record<string, { file: string; type: string }> = {
   "security-trust-globe-1600x900.webp": { file: "docs/assets/security/web/trust-globe-1600x900.webp", type: "image/webp" },
   "security-trust-globe-1080x1080.webp": { file: "docs/assets/security/web/trust-globe-1080x1080.webp", type: "image/webp" },
+  "security-trust-globe-3200x1800.webp": { file: "docs/assets/security/web/trust-globe-3200x1800.webp", type: "image/webp" },
+  "security-trust-globe-2160x2160.webp": { file: "docs/assets/security/web/trust-globe-2160x2160.webp", type: "image/webp" },
   "security-trust-architecture-light.svg": { file: "docs/assets/security/trust-architecture-light.svg", type: "image/svg+xml" },
   "security-trust-architecture-dark.svg": { file: "docs/assets/security/trust-architecture-dark.svg", type: "image/svg+xml" },
   "security-trust-architecture-tall-light.svg": { file: "docs/assets/security/trust-architecture-tall-light.svg", type: "image/svg+xml" },
@@ -43,13 +45,22 @@ export function globeAlt(text: string = read("docs/assets/security/status.json")
   return `The Purser Security trust network, statuses as of ${s.as_of ?? "4 December 2026"}: ${[...by].map(([w, ls]) => `${[...new Set(ls)].join(", ")} ${w}`).join("; ")}. Test money only.`;
 }
 
-const pic = (alt: string, phone: string, wide: string, w: number, h: number, pw: number, ph: number, cls: string) =>
-  `<picture class="${cls}"><source media="(max-width: 640px)" srcset="/assets/${phone}" width="${pw}" height="${ph}"><img src="/assets/${wide}" alt="${esc(alt)}" width="${w}" height="${h}" loading="eager" decoding="async"></picture>`;
+/**
+ * The globe at two sizes for each shape (4 Dec 2026, later, owner: it "looks blurry or soft on a large screen"): the
+ * 1600 x 900 copy alone was drawn 2880 px wide on a 1440 px window at 2x. Now the browser picks by the width it draws
+ * (sizes: the page's width, at most 1600 px): the 1600 or the render's own 3200 x 1800, and on a phone the 1080 or the
+ * 2160 x 2160. The same render, scaled, not redrawn (scripts/security-visuals/web.ts).
+ */
+export const GLOBE = {
+  wide: [["security-trust-globe-1600x900.webp", 1600], ["security-trust-globe-3200x1800.webp", 3200]],
+  phone: [["security-trust-globe-1080x1080.webp", 1080], ["security-trust-globe-2160x2160.webp", 2160]],
+} as const;
+const set = (files: readonly (readonly [string, number])[]) => files.map(([f, w]) => `/assets/${f} ${w}w`).join(", ");
 
 /** The globe: the page's first picture. */
 export function globeHtml(): string {
   return `<section class="sxv sxv-globe" aria-label="${esc("The trust network")}">
-${pic(globeAlt(), "security-trust-globe-1080x1080.webp", "security-trust-globe-1600x900.webp", 1600, 900, 1080, 1080, "sxv-g")}
+<picture class="sxv-g"><source media="(max-width: 640px)" srcset="${set(GLOBE.phone)}" sizes="100vw" width="1080" height="1080"><img src="/assets/${GLOBE.wide[0][0]}" srcset="${set(GLOBE.wide)}" sizes="(min-width: 1600px) 1600px, 100vw" alt="${esc(globeAlt())}" width="1600" height="900" loading="eager" fetchpriority="high" decoding="async"></picture>
 </section>`;
 }
 

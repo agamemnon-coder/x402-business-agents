@@ -91,14 +91,15 @@ describe("the page on the site, and the one that went", () => {
     expect(HEADER_PATHS.filter((h) => ["/pricing", "/security"].includes(h.path))).toEqual(expect.arrayContaining([{ path: "/pricing", kind: "redirect", status: 302 }, { path: "/security", kind: "page", status: 200 }]));
   });
 
-  // 21 Nov (Max: "security page is still not upgraded"): one script, the site's wave behind the heading, so a policy
-  // with its hash and the style's, and nothing else (no connect-src: the wave calls nothing).
-  it("carries one script, the wave, and is served under a policy of its own that hashes it and its style", () => {
+  // 21 Nov (Max: "security page is still not upgraded"): one script, the site's wave behind the heading. 4 Dec 2026, later
+  // (owner: the hero's own background in place of the main page's): no script at all, the background CSS and inline
+  // SVG, so a policy with the style's hash and nothing else (no script-src, no connect-src).
+  it("carries no script and is served under a policy of its own that hashes its style", () => {
     for (const [name, html, csp] of [["security", SECURITY_PAGE, SECURITY_CSP]] as const) {
-      expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
-      expect(scriptBlocks(html)[0]).toContain('document.querySelector("canvas.sx-wave")');
+      expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 0 });
+      expect(html).not.toContain("<canvas");
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
-      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/) });
+      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/) });
       expect(pages.csp[name]).toBe(csp);
       const res = pageResponse(new Request(`https://x.test/${name}`), pages)!;
       expect({ name, status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ name, status: 200, type: "text/html; charset=utf-8", csp });

@@ -18,7 +18,8 @@ import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
-import { cardsData, globeAlt, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
+import { cardsData, globeAlt, GLOBE, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
+import { BACKDROP_CSS, BASIS, CHAIN, backdropSvg } from "../src/redesign/securityBackdrop.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
@@ -32,14 +33,14 @@ describe("/security: served, one h1, every link reaches something that exists", 
   const html = pages.security!;
 
   // 21 Nov (Max: "security page is still not upgraded"): one script, the site's wave behind the heading, hashed.
-  it("responds 200 with its own policy (the wave's script and the style, by hash), and has exactly one h1", async () => {
+  it("responds 200 with its own policy (the style, by hash; no script since 4 Dec 2026), and has exactly one h1", async () => {
     const res = pageResponse(new Request("https://x.test/security"), pages)!;
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
+    expect(res.headers.get("content-security-policy")).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
     const body = await res.text();
     expect((body.match(/<h1\b/g) ?? []).length).toBe(1);
-    expect(scriptBlocks(body)).toHaveLength(1);
+    expect(scriptBlocks(body)).toHaveLength(0);
     expect(body).not.toMatch(/\sstyle="/);
   });
 
@@ -320,8 +321,9 @@ describe("/security's visuals: the globe, the seven layers, the six cards, the P
     const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="trust-layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(main).toContain('<source media="(max-width: 640px)" srcset="/assets/security-trust-globe-1080x1080.webp" width="1080" height="1080">');
-    expect(main).toContain('<img src="/assets/security-trust-globe-1600x900.webp" alt="The Purser Security trust network, statuses as of 4 December 2026:');
+    // 4 Dec 2026, later (owner: the globe "looks blurry or soft on a large screen"): 1x and 2x of each shape.
+    expect(main).toContain('<source media="(max-width: 640px)" srcset="/assets/security-trust-globe-1080x1080.webp 1080w, /assets/security-trust-globe-2160x2160.webp 2160w" sizes="100vw" width="1080" height="1080">');
+    expect(main).toContain('<img src="/assets/security-trust-globe-1600x900.webp" srcset="/assets/security-trust-globe-1600x900.webp 1600w, /assets/security-trust-globe-3200x1800.webp 3200w" sizes="(min-width: 1600px) 1600px, 100vw" alt="The Purser Security trust network, statuses as of 4 December 2026:');
     expect(main).toContain('srcset="/assets/security-trust-architecture-tall-light.svg"');
   });
 
@@ -345,5 +347,50 @@ describe("/security's visuals: the globe, the seven layers, the six cards, the P
       for (const p of c.pills) expect(main).toContain(esc(`${p.text}: ${d.status[p.status]!.label}`));
     }
     expect(globeAlt()).toMatch(/integrated, not live/);
+  });
+});
+
+/** A WebP's width and height, from its header (lossy VP8, lossless VP8L or extended VP8X). */
+function webpSize(b: Buffer): [number, number] {
+  const kind = b.toString("ascii", 12, 16);
+  if (kind === "VP8 ") return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  if (kind === "VP8L") { const v = b.readUInt32LE(21); return [(v & 0x3fff) + 1, ((v >> 14) & 0x3fff) + 1]; }
+  if (kind === "VP8X") return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  throw new Error(`not a WebP (${kind})`);
+}
+
+// 4 Dec 2026, later (owner: the hero "should get its own background that clearly fits the theme of security,
+// post-quantum and passkeys"; the trust globe "looks low quality, blurry or soft on a large screen").
+describe("/security's own hero background and a sharp globe", () => {
+  const pages = buildPages() as Pages;
+  const main = /<main[\s\S]*<\/main>/.exec(pages.security!)?.[0] ?? "";
+  const hero = main.slice(main.indexOf('class="sxh"'), main.indexOf("</section>", main.indexOf('class="sxh"')));
+
+  it("draws the lattice, the hash chain and the glow behind the shield: one inline SVG, hidden from readers, no words, no script", () => {
+    const svg = backdropSvg("sxb");
+    expect(hero).toContain(`<span class="sxm-sv">${svg}<svg viewBox="0 0 200 200"`);
+    expect(svg).toMatch(/^<svg class="sxb" width="1" height="1" overflow="visible" aria-hidden="true" focusable="false">/);
+    expect(svg).not.toMatch(/<text|<image|<foreignObject|href=|<script/);
+    expect(svg).toContain(`patternTransform="matrix(${BASIS.b1[0]} ${BASIS.b1[1]} ${BASIS.b2[0]} ${BASIS.b2[1]} `);
+    expect((svg.match(/class="sxb-blk/g) ?? []).length).toBe(CHAIN.length);
+    expect(main).not.toMatch(/<canvas|sx-wave/);
+  });
+
+  it("stands still for a reader who asks for reduced motion, and has its colours for light and dark", () => {
+    expect(BACKDROP_CSS).toContain("@media (prefers-reduced-motion: reduce) { .sxm-sv > svg.sxb, .sxb-glow, .sxb-run { animation: none; } }");
+    expect(BACKDROP_CSS).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sxm-sv > svg.sxb {');
+    expect(BACKDROP_CSS).toContain(':root[data-theme="dark"] .sxm-sv > svg.sxb {');
+    expect(pages.security).toContain(BACKDROP_CSS);
+  });
+
+  it("serves the globe at 1x and 2x of each shape, each file the size its srcset says, from the same render", () => {
+    for (const [name, w] of [...GLOBE.wide, ...GLOBE.phone]) {
+      const v = SECURITY_VISUALS[name]!;
+      const [fw, fh] = webpSize(readFileSync(new URL(`../${v.file}`, import.meta.url)));
+      expect({ name, w: fw }).toEqual({ name, w });
+      expect({ name, ratio: fh / fw }).toEqual({ name, ratio: name.includes("x1800") || name.includes("x900") ? 9 / 16 : 1 });
+    }
+    expect(main).toContain("security-trust-globe-3200x1800.webp 3200w");
+    expect(main).toContain("security-trust-globe-2160x2160.webp 2160w");
   });
 });
