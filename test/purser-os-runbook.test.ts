@@ -10,7 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { handler } from "../notary/src/http.js";
+import { linkAttestationFrom } from "../notary/src/linkAttestConfig.js";
 import { loadOrCreateKeys } from "../notary/src/keys.js";
 import { attestViaSocket, n2Features, parseLinkConf } from "../notary/src/n2.js";
 import { certDer, certPem, ephemeralCert, linkCert } from "../notary/src/selfCert.js";
@@ -155,12 +157,36 @@ describe("2. N1's link certificate: printed at install, loaded by N2 from a file
   it("N1's installer sets the link-attestation variables together, and prints and writes hub_cert", () => {
     const ps = readFileSync(join(ROOT, "notary/deploy/windows/install.ps1"), "utf8");
     for (const v of ["NOTARY_DIALOUT_DEVICE_PEERS", "NOTARY_DIALOUT_DEVICE_POLICIES", "NOTARY_ATTEST_VERIFIER", "NOTARY_COMPANY", "NOTARY_REVOCATIONS_FILE", "NOTARY_LOST_NOTICES_DIR"]) expect(ps, v).toContain(`<env name=""${v}""`);
-    expect(ps).toMatch(/-LinkDevicePolicy, -AttestVerifier and -Company go together/);
+    expect(ps).toMatch(/-LinkDevicePolicy, -AttestVerifier, -AttestVerifierSha256 and -Company go together/);
+    expect(ps).toMatch(/-LinkPeerN2 needs the link's attestation .* or -AllowUnattestedLink/);
+    expect(ps).toMatch(/if \(\$hash -ne \$pin\) \{ throw /);
+    expect(ps).toContain('<env name=""NOTARY_ATTEST_VERIFIER_SHA256"" value=""$pin"" />');
+    // The verifier and the policy live under the install folder, read-only for the notary; only the data stays writable.
+    expect(ps).toMatch(/\$LinkCodeDir = Join-Path \$InstallDir "link"/);
+    expect(ps).toMatch(/Set-PrivateAcl \$LinkCodeDir \$NotaryAccount "RX"/);
+    expect(ps).toMatch(/Join-Path \$LinkCodeDir 'link-attestation\.mjs'/);
+    expect(ps).not.toMatch(/Join-Path \$LinkDir 'link-attestation\.mjs'|Join-Path \$LinkDir "device-policies\.json"/);
     expect(ps).toMatch(/purser\.device-attestation-policy\/v1/);
     expect(ps).toMatch(/hub-cert --out \$hubCertFile/);
     expect(ps).toMatch(/Write-Warning "N2's link is NOT attested/);
     const n1 = readFileSync(join(ROOT, "ops/go-live/n1-windows.ps1"), "utf8");
-    for (const p of ["LinkDevicePolicy", "AttestVerifier", "Company"]) expect(n1).toContain(`$args4.${p} = $${p}`);
+    for (const p of ["LinkDevicePolicy", "AttestVerifier", "AttestVerifierSha256", "Company"]) expect(n1).toContain(`$args4.${p} = $${p}`);
+    expect(n1).toMatch(/\$args4\.AllowUnattestedLink = \$true/);
+  });
+
+  it("the notary refuses a verifier module whose SHA-256 is not the pinned one, before loading it", async () => {
+    const d = temp();
+    writeFileSync(join(d, "verifier.mjs"), "export const linkAttestation = () => ({});\n");
+    writeFileSync(join(d, "policies.json"), JSON.stringify({ n2: { schema: "purser.device-attestation-policy/v1", device: "thinkpad" } }));
+    writeFileSync(join(d, "revocations.json"), "[]");
+    const env = { NOTARY_DIALOUT_DEVICE_PEERS: "n2", NOTARY_DIALOUT_DEVICE_POLICIES: join(d, "policies.json"), NOTARY_ATTEST_VERIFIER: join(d, "verifier.mjs"), NOTARY_COMPANY: "acme", NOTARY_REVOCATIONS_FILE: join(d, "revocations.json") };
+    let loaded = 0;
+    const load = async () => { loaded++; return { linkAttestation: () => ({ required: () => true }) }; };
+    await expect(linkAttestationFrom({ ...env, NOTARY_ATTEST_VERIFIER_SHA256: "0".repeat(64) }, { n2: "ab".repeat(32) }, () => undefined, load)).rejects.toThrow(/not the pinned/);
+    expect(loaded).toBe(0);
+    const good = createHash("sha256").update(readFileSync(join(d, "verifier.mjs"))).digest("hex");
+    await linkAttestationFrom({ ...env, NOTARY_ATTEST_VERIFIER_SHA256: good }, { n2: "ab".repeat(32) }, () => undefined, load);
+    expect(loaded).toBe(1);
   });
 });
 
@@ -230,7 +256,7 @@ describe("3. One command configures the witness on the appliance", () => {
     const witness = "purser-witness+deadbeef+AAAA";
     const { r, root, calls } = await setup(["--name", "witness.example.fr/purser", "--log-vkey", VKEY], witness);
     expect(r.status, r.stderr).toBe(0);
-    expect(readFileSync(join(root, "etc/witness.env"), "utf8")).toMatch(new RegExp(`^WITNESS_NAME=witness\\.example\\.fr/purser\\nWITNESS_LOG_VKEYS=${VKEY.replace(/[+/]/g, "\\$&")}$`, "m"));
+    expect(readFileSync(join(root, "etc/witness.env"), "utf8")).toMatch(new RegExp(`^WITNESS_NAME=witness\\.example\\.fr/purser\\nWITNESS_LOG_VKEYS=${VKEY.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"));
     expect(calls).toMatch(/systemctl restart purser-witness\.service/);
     expect(r.stdout.trim().split("\n").at(-1)).toBe(witness);
   });

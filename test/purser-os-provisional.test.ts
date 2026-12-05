@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { hashPin, type OperatorKey, SETTINGS_RP, type Touch } from "../appliance/shell/src/auth.js";
-import { checkTotp, KEY_ONLY, localConsole, peelTotp, PROVISIONAL_BANNER, verifySettingsAudit } from "../appliance/shell/src/provisional.js";
+import { checkTotp, frontSession, KEY_ONLY, localConsole, peelTotp, PROVISIONAL_BANNER, verifySettingsAudit } from "../appliance/shell/src/provisional.js";
 import { type Env, settingsd } from "../appliance/shell/src/settingsd.js";
 import { totp } from "../appliance/hardening/src/totp.js";
 
@@ -63,7 +63,8 @@ describe("refusals first: provisional fails closed", () => {
   });
   it("what needs the hardware key itself stays refused while provisional, with a good PIN and code", () => {
     const m = device();
-    expect([...KEY_ONLY].sort()).toEqual(["duress.set", "factory_reset", "firmware.install"]);
+    expect([...KEY_ONLY].sort()).toEqual(["backup.restore", "bundle.apply", "duress.clear", "duress.set", "factory_reset", "firmware.install", "secret.set", "update.install"]);
+    expect(m.d.handle({ op: "action", action: "duress.clear", pin: PIN, totp: codeAt(T0) })).toMatchObject({ ok: false, code: "needs_security_key" });
     expect(m.d.handle({ op: "action", action: "factory_reset", confirm: "purser-security", pin: PIN, totp: codeAt(T0) })).toMatchObject({ ok: false, code: "needs_security_key" });
     expect(m.d.handle({ op: "action", action: "duress.set", duress_pin: "11223344", scope: "vault", pin: PIN, totp: codeAt(T0) })).toMatchObject({ ok: false, code: "needs_security_key" });
   });
@@ -82,6 +83,13 @@ describe("refusals first: provisional fails closed", () => {
     expect(tryEnrol({ tty: null })).toMatchObject({ ok: false, code: "not_local_console" });
     expect(existsSync(join(m.root, "etc/purser/settings/operator-key.json"))).toBe(false);
     expect(localConsole({ tty: "/dev/tty2", env: {} })).toEqual({ ok: true });
+    expect(localConsole({ tty: "tty1", env: {} })).toEqual({ ok: true });
+    expect(localConsole({ tty: "tty7", env: {} }).ok).toBe(false);
+    // Decided by logind's session in front on seat0, not by stdin (run0 gives its command a pty of its own).
+    const fake = (tty: string, remote: string) => (cmd: string[]) => ({ status: 0, stdout: cmd.includes("show-seat") ? "c3\n" : cmd.at(-1) === "TTY" ? `${tty}\n` : `${remote}\n` });
+    expect(frontSession(fake("tty2", "no"))).toEqual({ tty: "tty2", remote: false });
+    expect(frontSession(fake("pts/0", "yes"))).toEqual({ tty: "pts/0", remote: true });
+    expect(frontSession(() => ({ status: 1, stdout: "" }))).toEqual({ tty: null, remote: true });
     expect(verifySettingsAudit(m.audit())).toEqual({ ok: true, count: 4 });
   });
   it("the first key needs the PIN and a fresh code too, even at the console", () => {
@@ -138,6 +146,16 @@ describe("provisional, working", () => {
     const tampered = JSON.stringify({ ...JSON.parse(lines[0]!), detail: { mode: "pin+totp" } });
     writeFileSync(join(m.root, "x"), "");
     expect(verifySettingsAudit(`${tampered}\n${JSON.stringify({ ...JSON.parse(lines[0]!), seq: 2 })}\n`).ok).toBe(false);
+  });
+  it("a sealed provisional code is replaced only with the PIN and a current code of the one in force", () => {
+    const m = device();
+    const other = Buffer.alloc(20, 7);
+    const otherCode = totp(other, Math.floor(T0 / 1000));
+    expect(m.d.enrolTotp(other, otherCode)).toMatchObject({ ok: false, code: "totp_exists" });
+    expect(m.d.enrolTotp(other, otherCode, { pin: "11111111", code: codeAt(T0) })).toMatchObject({ ok: false, code: "pin_wrong" });
+    expect(m.d.enrolTotp(other, otherCode, { pin: PIN, code: "000000" })).toMatchObject({ ok: false });
+    expect(m.ran.some((c) => c[1] === "encrypt")).toBe(false);
+    expect(m.d.enrolTotp(other, otherCode, { pin: PIN, code: codeAt(T0) })).toMatchObject({ ok: true });
   });
   it("first boot's TOTP enrolment: a current code seals the secret with systemd-creds (on stdin, never a command line)", () => {
     const m = device({ provisional: false });

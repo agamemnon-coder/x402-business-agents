@@ -33,7 +33,9 @@ export const STEP_SECONDS = 30;
 export const WINDOW = 1;
 
 /** What needs the hardware key itself: refused while provisional, whatever code is given. */
-export const KEY_ONLY: ReadonlySet<string> = new Set(["factory_reset", "firmware.install", "duress.set"]);
+/** What needs the hardware key itself: wiping keys, installing firmware or an image, a duress PIN set or cleared,
+ *  restoring or applying a whole settings set, and sealing a secret. Refused while provisional, whatever code is given. */
+export const KEY_ONLY: ReadonlySet<string> = new Set(["factory_reset", "firmware.install", "duress.set", "duress.clear", "update.install", "backup.restore", "bundle.apply", "secret.set"]);
 export const keyOnly = (subject: Record<string, unknown>): boolean => typeof subject.action === "string" && KEY_ONLY.has(subject.action);
 
 export type SecondFactor = "key" | "provisional" | "none";
@@ -67,11 +69,30 @@ export function checkTotp(secret: Uint8Array, code: string | undefined, nowMs: n
   return { ok: true, step: hit };
 }
 
-/** The local console only: a virtual terminal (/dev/ttyN), and nothing that says the session came over the network. */
+/** The local console only, decided by the logind session that is in front on seat0 (run0 gives its command a pty of
+ *  its own, so stdin's terminal says nothing): a tty session on tty1 or tty2, not remote, and no SSH variable. */
 export function localConsole(o: { tty: string | null; env: Record<string, string | undefined>; remote?: boolean }): { ok: true } | { ok: false; reason: string } {
   if (o.env.SSH_CONNECTION || o.env.SSH_CLIENT || o.env.SSH_TTY) return { ok: false, reason: "this is an SSH session: the first security key is enrolled at the laptop's own console only" };
   if (o.remote) return { ok: false, reason: "logind says this session is remote: the first security key is enrolled at the laptop's own console only" };
-  if (!o.tty || !/^\/dev\/tty[1-9][0-9]?$/.test(o.tty)) return { ok: false, reason: `not a virtual terminal (${o.tty ?? "no terminal"}): log in on tty2 at the laptop itself` };
+  if (!o.tty || !/^(\/dev\/)?tty[12]$/.test(o.tty)) return { ok: false, reason: `the session in front is not tty1 or tty2 (${o.tty ?? "no terminal"}): log in on tty2 at the laptop itself` };
+  return { ok: true };
+}
+
+/** The session in front on seat0, as logind reports it (show-seat's ActiveSession, then that session's TTY and Remote). */
+export function frontSession(run: (cmd: string[]) => { status: number | null; stdout: string }): { tty: string | null; remote: boolean } {
+  const id = run(["loginctl", "show-seat", "seat0", "-P", "ActiveSession"]).stdout.trim();
+  if (!/^[A-Za-z0-9]{1,32}$/.test(id)) return { tty: null, remote: true };
+  const prop = (k: string) => run(["loginctl", "show-session", id, "-P", k]).stdout.trim();
+  return { tty: prop("TTY") || null, remote: prop("Remote") !== "no" };
+}
+
+/** At most a few FIDO hybrid windows: not while one is open (120 s), and no more than 6 in an hour. */
+export const BT_WINDOW_S = 120;
+export const BT_MAX_PER_HOUR = 6;
+export function btMayOpen(opens: readonly number[], nowMs: number): { ok: true } | { ok: false; reason: string } {
+  const hour = opens.filter((t) => nowMs - t < 3_600_000);
+  if (hour.some((t) => nowMs - t < BT_WINDOW_S * 1000)) return { ok: false, reason: "a Bluetooth window is already open" };
+  if (hour.length >= BT_MAX_PER_HOUR) return { ok: false, reason: `${BT_MAX_PER_HOUR} Bluetooth windows in the last hour: wait` };
   return { ok: true };
 }
 

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ACTIONS, type Env, settingsd } from "../appliance/shell/src/settingsd.js";
+import { hashPin, SETTINGS_RP } from "../appliance/shell/src/auth.js";
 
 const ROOT = process.cwd();
 const dirs: string[] = [];
@@ -48,15 +49,35 @@ describe("the iPhone's passkey in the kiosk: Bluetooth for FIDO hybrid only, onl
     expect(run("status").stdout.trim()).toBe("closed");
     expect(run("open", "x").status).toBe(2);
   });
-  it("settingsd opens it only on an image with the profile; the kiosk's button is that action", () => {
+  it("opening needs the operator's factor and is rate-limited; closing always works; only on an image with the profile", () => {
     const root = temp();
     const ran: string[][] = [];
-    const env: Env = { root, run: (cmd) => { ran.push(cmd); return { status: 0, stdout: "", stderr: "" }; }, touch: () => ({ ok: true }), now: () => Date.now(), log: () => undefined, hostname: () => "purser-security" };
-    expect(settingsd(env).handle({ op: "action", action: "bluetooth.hybrid", state: "open" })).toMatchObject({ ok: false, code: "not_installed" });
+    let now = Date.parse("2026-12-05T12:00:00Z"), touched = 0;
+    const env: Env = { root, run: (cmd) => { ran.push(cmd); return { status: 0, stdout: "", stderr: "" }; }, touch: () => { touched++; return { ok: true }; }, now: () => now, log: () => undefined, hostname: () => "purser-security" };
+    const open = (pin?: string) => settingsd(env).handle({ op: "action", action: "bluetooth.hybrid", state: "open", ...(pin ? { pin } : {}) });
+    expect(open()).toMatchObject({ ok: false, code: "not_installed" });
     mkdirSync(join(root, "usr/libexec/purser"), { recursive: true });
     writeFileSync(join(root, "usr/libexec/purser/purser-bt-hybrid"), "");
-    expect(settingsd(env).handle({ op: "action", action: "bluetooth.hybrid", state: "open" })).toMatchObject({ ok: true, window_seconds: 120 });
+    // Refusals first: nothing enrolled, then no PIN, then a wrong PIN; the radio script never runs.
+    expect(open("12345678")).toMatchObject({ ok: false, code: "not_enrolled" });
+    mkdirSync(join(root, "etc/purser/settings"), { recursive: true });
+    writeFileSync(join(root, "etc/purser/settings/operator-pin"), hashPin("12345678", 1 << 10));
+    writeFileSync(join(root, "etc/purser/settings/operator-key.json"), JSON.stringify({ rp_id: SETTINGS_RP, credential_id: "c29sbzItY3JlZGVudGlhbC0wMDE=", public_key_pem: "-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----\n", type: "es256" }));
+    expect(open()).toMatchObject({ ok: false, code: "pin_required" });
+    expect(open("87654321")).toMatchObject({ ok: false, code: "pin_wrong" });
+    expect(ran.filter((c) => c[1] === "open")).toEqual([]);
+    // Closing never asks.
+    expect(settingsd(env).handle({ op: "action", action: "bluetooth.hybrid", state: "close" })).toMatchObject({ ok: true, state: "close" });
+    expect(open("12345678")).toMatchObject({ ok: true, window_seconds: 120 });
+    expect(touched).toBe(1);
     expect(ran.at(-1)).toEqual(["/usr/libexec/purser/purser-bt-hybrid", "open", "120"]);
+    // Not again while a window is open, and at most 6 an hour.
+    expect(open("12345678")).toMatchObject({ ok: false, code: "rate_limited" });
+    for (let i = 0; i < 5; i++) { now += 121_000; expect(open("12345678").ok).toBe(true); }
+    now += 121_000;
+    expect(open("12345678")).toMatchObject({ ok: false, code: "rate_limited" });
+    now += 3_600_000;
+    expect(open("12345678").ok).toBe(true);
     expect(settingsd(env).handle({ op: "action", action: "bluetooth.hybrid", state: "on-forever" })).toMatchObject({ ok: false, code: "bad_request" });
     expect(ACTIONS).toContain("bluetooth.hybrid");
     expect(readFileSync(join(ROOT, "appliance/shell/ui/app.js"), "utf8")).toMatch(/act\(\{ action: "bluetooth\.hybrid", state: "open" \}/);

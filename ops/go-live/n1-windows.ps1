@@ -40,6 +40,9 @@ param(
   # N2's attestation on the link (install.ps1): its device policy, the verifier module and the company id, together.
   [string]$LinkDevicePolicy = "",
   [string]$AttestVerifier = "",
+  [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$AttestVerifierSha256 = "",
+  # Only until N2's TPM is enrolled: the link without attestation, knowingly (install.ps1 refuses it otherwise).
+  [switch]$AllowUnattestedLink,
   [ValidatePattern('^([A-Za-z0-9_-]{1,80})?$')][string]$Company = ""
 )
 
@@ -122,6 +125,8 @@ if ($PSCmdlet.ShouldProcess("notary N1 ($Domain)", "Run $Installer")) {
   if ($LinkPeerN2 -ne "") { $args4.LinkPeerN2 = $LinkPeerN2.ToLowerInvariant() }
   if ($LinkDevicePolicy -ne "") { $args4.LinkDevicePolicy = $LinkDevicePolicy }
   if ($AttestVerifier -ne "") { $args4.AttestVerifier = $AttestVerifier }
+  if ($AttestVerifierSha256 -ne "") { $args4.AttestVerifierSha256 = $AttestVerifierSha256 }
+  if ($AllowUnattestedLink) { $args4.AllowUnattestedLink = $true }
   if ($Company -ne "") { $args4.Company = $Company }
   & $Installer @args4
 }

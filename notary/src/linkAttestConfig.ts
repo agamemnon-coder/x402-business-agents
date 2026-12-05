@@ -8,6 +8,8 @@
 //                                  every peer named in it must attest on every link, again every few minutes
 //   NOTARY_ATTEST_VERIFIER         the verifier module's path (esbuild src/attest/linkAttestation.ts --bundle
 //                                  --platform=node --format=esm); required with the policies: none, no start
+//   NOTARY_ATTEST_VERIFIER_SHA256  the module's SHA-256 (64 hex), pinned by the installer: a module with another hash is
+//                                  refused before it is loaded (it is code the notary runs); required by install.ps1
 //   NOTARY_COMPANY                 the company these notaries serve: only its revocations count
 //   NOTARY_REVOCATIONS_FILE        the company's revocations (GET /v1/security/devices/revocations, as JSON), re-read
 //                                  when it changes; required with the policies (an empty list is "[]")
@@ -15,6 +17,7 @@
 //
 // Fail closed: a malformed file, a missing verifier, a device peer without a policy, a policy for a peer the hub does
 // not know: an error at start, and nothing is served.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -67,6 +70,11 @@ export async function linkAttestationFrom(env: NodeJS.ProcessEnv, peers: Record<
   };
   revocations();
   if (!env.NOTARY_ATTEST_VERIFIER || !existsSync(env.NOTARY_ATTEST_VERIFIER)) throw new Error("NOTARY_ATTEST_VERIFIER is required with NOTARY_DIALOUT_DEVICE_POLICIES: no verifier, no start");
+  if (env.NOTARY_ATTEST_VERIFIER_SHA256 !== undefined) {
+    if (!/^[0-9a-f]{64}$/.test(env.NOTARY_ATTEST_VERIFIER_SHA256)) throw new Error("NOTARY_ATTEST_VERIFIER_SHA256 is 64 lowercase hex");
+    const got = createHash("sha256").update(readFileSync(env.NOTARY_ATTEST_VERIFIER)).digest("hex");
+    if (got !== env.NOTARY_ATTEST_VERIFIER_SHA256) throw new Error(`NOTARY_ATTEST_VERIFIER's SHA-256 is ${got.slice(0, 16)}…, not the pinned ${env.NOTARY_ATTEST_VERIFIER_SHA256.slice(0, 16)}…: refused, nothing is loaded`);
+  }
   const mod = (await load(env.NOTARY_ATTEST_VERIFIER)) as { linkAttestation?: unknown };
   if (typeof mod.linkAttestation !== "function") throw new Error("NOTARY_ATTEST_VERIFIER does not export linkAttestation");
   out.attestation = (mod.linkAttestation as Factory)({ policies, company, revocations, log });
