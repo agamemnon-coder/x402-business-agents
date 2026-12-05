@@ -8,7 +8,7 @@ import { strongSuite, tlsVerdicts, type TlsScanRecord } from "../scripts/tls-sca
 const newest = readdirSync("docs/evidence").filter((f) => /^tls-scan-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().at(-1)!;
 const record = JSON.parse(readFileSync(`docs/evidence/${newest}`, "utf8")) as TlsScanRecord;
 const asvs = readFileSync("docs/security/asvs-l2.md", "utf8");
-const verdictOf = (id: string) => new RegExp(`^\\| ${id.replace(/\./g, "\\.")} \\| [^|]+ \\| (\\*\\*Fail\\*\\*|Pass|N/A) \\|`, "m").exec(asvs)?.[1];
+const verdictOf = (id: string) => new RegExp(`^\\| ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\| [^|]+ \\| (\\*\\*Fail\\*\\*|Pass|N/A) \\|`, "m").exec(asvs)?.[1];
 
 describe("the recorded TLS scan", () => {
   it("scanned both public hosts, every address", () => {

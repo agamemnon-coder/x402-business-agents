@@ -245,7 +245,7 @@ describe("ASVS V13.3.1: XSD validation against OASIS UBL 2.1's official schema, 
   it("refuses an unknown element, one out of its order, one too many, a missing required one", () => {
     refused(INVOICE.replace("<cbc:IssueDate>", "<cbc:Evil>1</cbc:Evil><cbc:IssueDate>"), /XSD\) at line \d+, Invoice: IssueDate is required here \(found Evil\)/);
     const issue = /<cbc:IssueDate>[^<]*<\/cbc:IssueDate>/.exec(INVOICE)![0];
-    refused(INVOICE.replace(issue, "").replace("</cbc:ID>", `</cbc:ID>`).replace(/(<cbc:DocumentCurrencyCode>[^<]*<\/cbc:DocumentCurrencyCode>)/, `$1${issue}`), /IssueDate is required here|is not allowed here/);
+    refused(INVOICE.replace(issue, "").replace(/(<cbc:DocumentCurrencyCode>[^<]*<\/cbc:DocumentCurrencyCode>)/, `$1${issue}`), /IssueDate is required here|is not allowed here/);
     refused(INVOICE.replace(issue, `${issue}${issue}`), /AccountingSupplierParty is required here \(found IssueDate\)/);
     refused(INVOICE.replace(issue, ""), /IssueDate is required here \(found DueDate\)/);
   });

@@ -18,7 +18,9 @@ const BOT = new Set(["dependabot[bot]"]);
 
 /** The issue numbers a description names with a linking word or this repository's issue address. */
 export function ticketRefs(body: string): number[] {
-  const text = body.replace(/<!--[\s\S]*?-->/g, "");
+  // Comments out, repeated until none is left (an unclosed one runs to the end), so "<!-<!---->-" leaves no "<!--".
+  let text = body, was;
+  do { was = text; text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, ""); } while (text !== was);
   return [...new Set([...text.matchAll(VERB), ...text.matchAll(URL_RE)].map((m) => Number(m[1])))].filter((n) => n > 0).sort((a, b) => a - b);
 }
 
