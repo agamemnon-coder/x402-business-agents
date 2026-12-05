@@ -46,7 +46,7 @@ export default defineConfig({
     // sealing key, as a deployed Worker has it (test/support/fieldSealKey.ts).
     // Every fast-check property runs from one seed, fixed unless FC_SEED names another (test/support/fastCheckSeed.ts);
     // the slow kinds of test file get their longer timeout (test/support/fileTimeout.ts, from fileTimeouts below).
-    setupFiles: ["test/support/noNetwork.ts", "test/support/sealKey.ts", "test/support/checkpointFixture.ts", "test/support/fieldSealKey.ts", "test/support/fastCheckSeed.ts", "test/support/fileTimeout.ts"],
+    setupFiles: ["test/support/noNetwork.ts", "test/support/runnerGate.ts", "test/support/sealKey.ts", "test/support/checkpointFixture.ts", "test/support/fieldSealKey.ts", "test/support/fastCheckSeed.ts", "test/support/fileTimeout.ts"],
     // A test file that starts tsx or node as a child process (60 s), or runs fast-check properties (30 s), found from its
     // source (test/support/slowFiles.ts): its default timeout is set here once, not test by test (1 Dec: CI shards timed
     // out at 5 s in both kinds on a busy runner).

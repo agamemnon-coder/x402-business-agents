@@ -10,6 +10,7 @@
 //    second after), a 401 stops it and renews once, a hidden page makes no request at all, and on coming back the
 //    session is renewed before the next poll.
 // npx tsx test/browser/try.check.ts [screenshot dir]
+import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -95,7 +96,7 @@ async function company(slug: string): Promise<Visitor> {
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const e = await cloud("POST", `/v1/users/${owner}/enrolment`, starter);
   const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: "localhost" });
-  await cloud("POST", "/v1/auth/enrol", null, { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
+  await cloud("POST", "/v1/auth/enrol", null, { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
     x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"),
     assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } });
   const ch = await cloud("POST", "/v1/auth/challenge", null, { tenant: slug });

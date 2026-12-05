@@ -19,6 +19,7 @@
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { pdfOf } from "../src/e2e/documents.js";
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { REFUSED_OTHER_TERMS } from "../src/engine/host.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -98,7 +99,7 @@ export async function runSmoke(o: {
       const e = await req("POST", `/v1/users/${s.owner}/enrolment`, { key: s.starter });
       expectThat(e.status === 201 || e.status === 200, "the enrolment starts", { status: e.status, error: e.json.error });
       const a = signIn.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: rp.origin, rpId: rp.rpId });
-      const r = await req("POST", "/v1/auth/enrol", { body: {
+      const r = await req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version,
         tenant: s.slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: signInId,
         x: Buffer.from(signIn.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(signIn.key.qy.slice(2), "hex").toString("base64url"),
         assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) },

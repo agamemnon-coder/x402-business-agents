@@ -15,6 +15,14 @@ import { ensureSessionsTable } from "./sessions.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 
+/**
+ * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
+ * before their data is used): its address and its date, which names the version. POST /v1/auth/enrol refuses an
+ * enrolment that does not carry this version, and records the acceptance as the person's security event
+ * (privacy.accepted). A new version of the notice is a new date here.
+ */
+export const PRIVACY_NOTICE = { version: "2026-11-30", path: "/privacy" } as const;
+
 export class PrivacyRefused extends Error {}
 
 /**

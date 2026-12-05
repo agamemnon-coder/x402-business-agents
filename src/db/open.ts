@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { prepareDb } from "./migrate.js";
+import { DEFAULT_LEDGER_PATH } from "../ops/ledgerPath.js";
 // Every ledger the runner opens is governed by the full task-mandate gate (src/policy/aloneGate.ts): loading this module
 // installs it. The cloud engine opens its ledgers elsewhere and carries the gate that fails closed instead.
 import "../policy/taskMandates.js";
@@ -24,7 +25,7 @@ const SCHEMA = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
 const LEDGER = readFileSync(new URL("./ledger.sql", import.meta.url), "utf8");
 
 /** Where the ledger is when KIT11_DB names no other file. */
-export const DEFAULT_LEDGER = "data/kit11.sqlite";
+export const DEFAULT_LEDGER = DEFAULT_LEDGER_PATH;
 
 /** Opens (and creates) the ledger. Use ":memory:" in tests. */
 export function openDb(path = process.env.KIT11_DB ?? DEFAULT_LEDGER): DB {

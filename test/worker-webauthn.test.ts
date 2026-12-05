@@ -87,3 +87,31 @@ describe("the Worker's passkey check", () => {
     expect(await verifyAssertion({ authenticatorData: "x", clientDataJSON: "y", signature: "z" }, key, { ...expect_, lastCounter: 0 })).toMatchObject({ ok: false });
   });
 });
+
+describe("ASVS V1.2.3: the vetted library verifies every assertion too (@simplewebauthn/server)", () => {
+  /** Signs authenticator data and a clientDataJSON of our choosing with the soft passkey's private key. */
+  function signRaw(o: { clientData: Record<string, unknown>; counter?: number }) {
+    const pk = softPasskey();
+    const key: PublicKeyXY = { x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url") };
+    const authData = Buffer.concat([createHash("sha256").update(RP).digest(), Buffer.from([0x05]), Buffer.from([0, 0, 0, o.counter ?? 1])]);
+    const clientDataJSON = Buffer.from(JSON.stringify(o.clientData));
+    const sig = nodeSign("sha256", Buffer.concat([authData, createHash("sha256").update(clientDataJSON).digest()]), pk.privateKey);
+    return { key, a: { authenticatorData: b64u(authData), clientDataJSON: b64u(clientDataJSON), signature: b64u(sig) } };
+  }
+
+  it("accepts what both accept", async () => {
+    const { key, a } = signRaw({ clientData: { type: "webauthn.get", challenge: CHALLENGE, origin: ORIGIN, crossOrigin: false } });
+    expect(await verifyAssertion(a, key, { ...expect_, lastCounter: 0 })).toEqual({ ok: true, counter: 1 });
+  });
+
+  it("refuses an assertion Purser's own checks pass but the library refuses (a topOrigin outside a cross-origin frame)", async () => {
+    const { key, a } = signRaw({ clientData: { type: "webauthn.get", challenge: CHALLENGE, origin: ORIGIN, crossOrigin: false, topOrigin: "https://evil.example" } });
+    expect(await verifyAssertion(a, key, { ...expect_, lastCounter: 0 })).toEqual({ ok: false, why: "vetted verifier" });
+  });
+
+  it("the library is asked with the stored counter: a replayed counter is refused before it, never after", async () => {
+    const { key, a } = signRaw({ clientData: { type: "webauthn.get", challenge: CHALLENGE, origin: ORIGIN }, counter: 4 });
+    expect(await verifyAssertion(a, key, { ...expect_, lastCounter: 4 })).toMatchObject({ ok: false, why: "counter" });
+    expect(await verifyAssertion(a, key, { ...expect_, lastCounter: 3 })).toEqual({ ok: true, counter: 4 });
+  });
+});

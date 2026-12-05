@@ -64,3 +64,38 @@ describe("everything else", () => {
     expect(r.some((x) => x.verdict === "ok")).toBe(false);
   });
 });
+
+describe("every account where an API allows it, for passkey-only sign-in (5 Dec 2026)", () => {
+  const CF = "https://api.cloudflare.com/client/v4";
+  it("Cloudflare: a user without 2FA, an account that does not enforce it, a member without it need attention; the token goes to Cloudflare only", async () => {
+    const { cloudflareChecks } = await import("../src/ops/ownerAccounts.js");
+    const seen: { url: string; auth: string | undefined }[] = [];
+    const f = fake({ [`${CF}/user`]: [200, { result: { two_factor_authentication_enabled: false } }], [`${CF}/accounts`]: [200, { result: [{ id: "a1", name: "Purser", settings: { enforce_twofactor: false } }] }],
+      [`${CF}/accounts/a1/members?per_page=50`]: [200, { result: [{ user: { email: "o@x", two_factor_authentication_enabled: true } }, { user: { email: "m@x", two_factor_authentication_enabled: false } }] }] }, seen);
+    const r = await cloudflareChecks(f, "cf-t0k");
+    expect(r.map((x) => [x.check, x.verdict])).toEqual([["2fa", "attention"], ["Purser: 2FA enforced", "attention"], ["Purser: members' 2FA", "attention"], ["2fa_kind", "not_possible"]]);
+    expect(seen.every((s) => s.url.startsWith(CF) && s.auth === "Bearer cf-t0k")).toBe(true);
+    expect(JSON.stringify(r)).not.toContain("cf-t0k");
+    const good = fake({ [`${CF}/user`]: [200, { result: { two_factor_authentication_enabled: true } }], [`${CF}/accounts`]: [200, { result: [{ id: "a1", name: "Purser", settings: { enforce_twofactor: true } }] }],
+      [`${CF}/accounts/a1/members?per_page=50`]: [200, { result: [{ user: { two_factor_authentication_enabled: true } }] }] });
+    expect((await cloudflareChecks(good, "t")).filter((x) => x.verdict !== "not_possible").every((x) => x.verdict === "ok")).toBe(true);
+    expect(await cloudflareChecks(good)).toMatchObject([{ verdict: "not_possible" }]);
+  });
+
+  it("npm: 2FA for sign-in only, or none, needs attention; for sign-in and writes is ok", async () => {
+    const { npmAccountChecks } = await import("../src/ops/ownerAccounts.js");
+    const U = "https://registry.npmjs.org/-/npm/v1/user";
+    expect((await npmAccountChecks(fake({ [U]: [200, { name: "purseragent", tfa: { mode: "auth-only" } }] }), "t"))[0]).toMatchObject({ verdict: "attention" });
+    expect((await npmAccountChecks(fake({ [U]: [200, { name: "purseragent", tfa: false }] }), "t"))[0]).toMatchObject({ verdict: "attention", detail: expect.stringMatching(/mode off/) });
+    expect((await npmAccountChecks(fake({ [U]: [200, { name: "purseragent", tfa: { mode: "auth-and-writes" } }] }), "t"))[0]).toMatchObject({ verdict: "ok" });
+  });
+
+  it("Microsoft Entra: passkey-only is two passkeys and nothing weaker; a phone or an app code needs attention", async () => {
+    const { microsoftChecks } = await import("../src/ops/ownerAccounts.js");
+    const M = "https://graph.microsoft.com/v1.0/me/authentication/methods";
+    const m = (...t: string[]) => fake({ [M]: [200, { value: t.map((x) => ({ "@odata.type": `#microsoft.graph.${x}AuthenticationMethod` })) }] });
+    expect((await microsoftChecks(m("password", "fido2", "phone"), "t"))[0]).toMatchObject({ verdict: "attention", detail: expect.stringMatching(/keep two.*remove the weaker method\(s\): phone/) });
+    expect((await microsoftChecks(m("password", "fido2", "fido2", "softwareOath"), "t"))[0]).toMatchObject({ verdict: "attention", detail: expect.stringMatching(/softwareOath/) });
+    expect((await microsoftChecks(m("password", "fido2", "fido2"), "t"))[0]).toMatchObject({ verdict: "ok" });
+  });
+});

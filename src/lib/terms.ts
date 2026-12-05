@@ -2,6 +2,7 @@
 // canonicalised with RFC 8785 JCS, the same function metal-pay uses for credential hashes.
 
 import { createHash } from "node:crypto";
+import { cryptoRefusal } from "../config/cryptoAgility.js";
 import { jcs, type Json, type JsonObject } from "@metalntwx/metal-pay/mandates";
 
 export const TERMS_SCHEMA = "kit11.approval-terms/v1";
@@ -69,6 +70,10 @@ export function sha256Hex(text: string): string {
 }
 
 export function termsHash(terms: Terms): string {
+  // The crypto-agility switch (ASVS V6.2.4): SHA-256 of the terms is a scheme that can be taken out; then nothing is
+  // hashed, so nothing is approved or paid, fail closed.
+  const no = cryptoRefusal("terms-hash", "sha256");
+  if (no) throw new Error(no);
   return sha256Hex(canonicalTerms(terms));
 }
 

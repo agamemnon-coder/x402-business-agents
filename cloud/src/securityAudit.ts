@@ -143,5 +143,8 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
  */
 async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKind, actor: string | null, pattern: string, detail: Record<string, unknown> | undefined, now: Date): Promise<void> {
   const ids = Object.fromEntries(["credential_id", "key_id", "enrolment_id"].filter((k) => typeof detail?.[k] === "string").map((k) => [k, String(detail![k]).slice(0, 20)]));
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}` }, now);
+  // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
+  // enrolled it.
+  const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
 }

@@ -1,6 +1,7 @@
 // Red team 6, the cloud: an owner recovery that leaves no foothold of whoever held the lost passkey, staged exports that
 // end with an erasure and record every part fetched, and the platform side (one connected account per opening however
 // it is retried, events applied by the documented id field only, the consent kept, the signed account binding).
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -18,7 +19,7 @@ async function redeem(c: TestCloud, slug: string, e: { enrolment_id: string; tok
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
   const a = pk.assert("0x00", { challenge: signInChallengeFor(e.token), origin: ORIGIN, rpId: RP });
-  const r = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
+  const r = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   return { status: r.status, pk, credential_id };
 }

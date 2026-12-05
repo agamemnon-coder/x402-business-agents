@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:29d5cedd-8588-51c1-83bf-b1467829c65b",
+  "serialNumber": "urn:uuid:c778a119-6ae8-53be-929b-8c03799ba8ee",
   "version": 1,
   "metadata": {
     "component": {
@@ -496,6 +496,9 @@
           },
           {
             "location": "src/seller/standIns.ts"
+          },
+          {
+            "location": "src/servers/approvals.ts"
           },
           {
             "location": "src/servers/dashboard.ts"
