@@ -10,18 +10,31 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
 
-[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
+[Purser Security](#purser-security) · [Report](#reporting-a-vulnerability) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit (animated)" width="100%"></picture>
+## Purser Security
+
+<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/purser-security-lockup-dark.svg"><img src="docs/assets/brand/purser-security-lockup.svg" alt="Purser Security" height="36"></picture></a>
+
+**Purser Security** is how Purser guards a payment and its record, and the department that keeps checking it
+([security/](security/README.md)): every defence layer is enforced by code that does not trust the layer before it, and
+has a test that shows it refusing ([the layers](security/layers.md)). Above its limit, the CFO's passkey signs the exact
+terms; audit checkpoints carry Ed25519 and ML-DSA-65 signatures, both must verify; TLS to both public hosts uses
+X25519MLKEM768. Still classical: the passkeys (ES256); nothing here is quantum-proof. Test money only: the Airwallex
+sandbox and the Alta (formerly Metal) testnet.
+
+[/security](https://kit11.max-31b.workers.dev/security) · [every measure, with its record](docs/security/README.md) · [post-quantum: what holds now, and what does not](docs/security/post-quantum.md) · [the six layers as cards (PDF)](docs/assets/security/cards/purser-security-cards.pdf)
+
+## Reporting a vulnerability
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: reported through GitHub's private form, acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit by name (animated)" width="100%"></picture>
 
 > [!CAUTION]
 > **Never report a vulnerability in a public issue, pull request or discussion.** Use GitHub's private form below.
 > Test money only (the Airwallex sandbox, Alta (formerly Metal) testnet): do not test against the hosted relay with real
 > credentials, and do not test partners' systems.
-
-## Reporting a vulnerability
 
 | Channel | How |
 |---|---|

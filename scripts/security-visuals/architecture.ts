@@ -99,7 +99,8 @@ const iconTile = (c: Pal, name: string, x: number, y: number, size: number) =>
   `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${(size * 0.3).toFixed(1)}" fill="${c.tile}" stroke="${c.tileLine}"/>` +
   `<g transform="translate(${(x + size * 0.2).toFixed(1)} ${(y + size * 0.2).toFixed(1)}) scale(${((size * 0.6) / 24).toFixed(3)})"><path d="${ICONS[name]}" fill="none" stroke="url(#ig)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 
-const lockup = (c: Pal, x: number, y: number, size = 40) =>
+/** Purser's security mark, "Purser", a rule and SECURITY: the deck's lockup (also drawn by scripts/page-heroes/root.ts). */
+export const lockup = (c: Pal, x: number, y: number, size = 40) =>
   markGroup(x, y, size, "mk", { ring: "rgba(168,198,255,.25)" }) +
   txt(x + size + 14, y + size * 0.69, "Purser", { size: size * 0.6, weight: 700, fill: c.title, ls: -0.4 }) +
   `<rect x="${(x + size + 14 + size * 2.12).toFixed(1)}" y="${(y + size * 0.3).toFixed(1)}" width="1.4" height="${(size * 0.48).toFixed(1)}" fill="${c.zone}" opacity=".6"/>` +

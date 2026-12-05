@@ -4,7 +4,8 @@
 // - governance: how a change gets into main (propose, the 11 required checks, the maintainer's review, merge), and the
 //   three other paths the page draws: a release, a second maintainer, continuity.
 // - roadmap: the releases so far, the five intents, and real customer money only after the go-live list.
-// - security: a private report's five steps, from acknowledgement to the published advisory and the credit.
+// - security: a private report's five steps, from acknowledgement to the published advisory and the credit; since
+//   5 Dec 2026 a wide strip in the Purser Security deck's style (scripts/security-visuals/), not the phone-first panel.
 // - judges: the 2-minute path: /judge, /try (the agent pays alone; above the limit you sign; one cent changed is refused),
 //   /proof, and the offline check.
 // - airwallex: the main run's P-0005 at Airwallex: the quote for the shortfall, the CFO's signature, the payout carrying
@@ -14,6 +15,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, type Theme, type Tone } from "../page-kit.js";
+import { FONT as DFONT, MONO as DMONO, PAL as DPAL, lockup } from "../security-visuals/architecture.js";
+import { markGradient, markGroup } from "../security-visuals/mark.js";
 
 /** What the pictures state, each checked against the code or a record by test/page-heroes-root.test.ts. */
 export const FACTS = {
@@ -151,27 +154,81 @@ ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list 
 
 // ---------------------------------------------------------------- SECURITY.md
 
+// 5 December 2026, owner, on GitHub: the report-flow picture was far too large (a tall dark panel, oversized cards, a
+// big letter-spaced caption); draw it in the Purser Security deck's style instead (docs/assets/security/cards/, the
+// trust architecture): its palette, Inter and JetBrains Mono, the lockup, hairline cards, small status pills, one rail
+// in the mark's blue-to-green. A wide strip, 1000 wide, about a third of the old height, the same facts.
+
+/** A step of the report flow: its title, the pill under it (when it happens), one or two short lines, its tone. */
+export type ReportStep = { n: string; title: string; when: string; lines: readonly [string, string]; tone: "blue" | "green" };
+export const REPORT_STEPS = (s: typeof FACTS.security): readonly ReportStep[] => [
+  { n: "", title: "Report privately", when: "GitHub advisory", lines: ["only you and the", "maintainer see it"], tone: "blue" },
+  { n: "1", title: "Acknowledge", when: `≤ ${s.ackDays} working days`, lines: ["and who is", "looking at it"], tone: "blue" },
+  { n: "2", title: "Assess", when: `≤ ${s.assessDays} working days`, lines: ["in scope?", "how severe?"], tone: "blue" },
+  { n: "3", title: "Fix in private", when: "private fork", lines: ["a regression test,", "red before the fix"], tone: "blue" },
+  { n: "4", title: "Release a PATCH", when: "as soon as ready", lines: ["test preview", "redeployed if affected"], tone: "green" },
+  { n: "5", title: "Disclose", when: `≤ ${s.discloseDays} days`, lines: ["advisory published;", "credit by name"], tone: "green" },
+];
+
+const dtxt = (x: number, y: number, t: string, o: { size: number; weight?: number; fill: string; font?: string; ls?: number; anchor?: string; cls?: string }) =>
+  `<text${o.cls ? ` class="${o.cls}"` : ""} x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} font-family="${o.font ?? DFONT}" font-size="${o.size}" font-weight="${o.weight ?? 500}"${o.ls ? ` letter-spacing="${o.ls}"` : ""} fill="${o.fill}">${esc(t)}</text>`;
+
 export function securitySvg(theme: Theme): string {
-  const c = C[theme], s = FACTS.security;
-  const top = 104;
-  const head = note(c, top, "lock", "You report privately", "Security → Advisories → Report a vulnerability", "red");
-  const r = rail(c, [
-    { n: "1", ic: "chat", title: "Acknowledge", code: `within ${s.ackDays} working days` },
-    { n: "2", ic: "shield", title: "Assess", code: `within ${s.assessDays} working days: in scope? severity?` },
-    { n: "3", ic: "lock", title: "Fix in private", code: "private fork · a regression test, red first" },
-    { n: "4", ic: "bolt", title: "Release a PATCH", code: "test preview redeployed if affected", tone: "green" },
-    { n: "5", ic: "doc", title: "Disclose", code: `the advisory published, within ${s.discloseDays} days`, tone: "green" },
-  ], top + 90, 80, 12);
-  const end = r.end + 16;
-  const body = `
-${eyebrow(c, "PRIVATE REPORT · COORDINATED DISCLOSURE", "From your report to the advisory")}
-${halo((top + r.end) / 2, 260)}
-<path class="in" d="M${X} ${top + 62} V${top + 90 + 40}" stroke="${c.bad}" stroke-width="2" opacity=".7"/>
-${head}
-${r.svg}
-${note(c, end, "book", "Credit, by name", "in the advisory and the release notes", "green")}
-${foot(c, end + 90, "Never a public issue · test money only: do not test with real credentials")}`;
-  return frame(c, 640, end + 112, `From your report to the advisory: you report privately through GitHub's private vulnerability reporting; 1, acknowledged within ${s.ackDays} working days; 2, assessed within ${s.assessDays} working days, in scope and how severe; 3, fixed in private in the advisory's private fork, with a regression test that fails before the fix; 4, a PATCH release, the test preview redeployed if affected; 5, the advisory published, normally within ${s.discloseDays} days; the reporter credited by name in the advisory and the release notes. Never a public issue; test money only.`, body);
+  const c = DPAL[theme], s = FACTS.security, steps = REPORT_STEPS(s);
+  const W = 1000, X0 = 28, GAP = 10, N = steps.length, CW = (W - 2 * X0 - (N - 1) * GAP) / N, RY = 156, CY = RY + 22, CH = 106, DUR = 7;
+  const grad = theme === "dark" ? ["#a8c6ff", "#6ea0ff", "#34d399"] : ["#2b5bd7", "#2459c7", "#0a7a46"];
+  const cx = (i: number) => X0 + i * (CW + GAP), nx = (i: number) => cx(i) + 26;
+  const x0 = nx(0), x1 = nx(N - 1);
+  const cards = steps.map((st, i) => {
+    const x = cx(i), col = st.tone === "green" ? c.status.live : c.status.integrated, label = st.when.toUpperCase();
+    const pw = Math.round(label.length * 5.6 + 26);
+    const node = st.n
+      ? `<circle cx="${nx(i)}" cy="${RY}" r="12" fill="${c.bg1}" stroke="url(#sp)" stroke-width="1.8"/>` + dtxt(nx(i), RY + 4, st.n, { size: 11.5, weight: 700, fill: c.title, font: DMONO, anchor: "middle" })
+      : markGroup(nx(i) - 13, RY - 13, 26, "mk", { ring: "rgba(168,198,255,.25)" });
+    return `<rect x="${x}" y="${CY}" width="${CW.toFixed(1)}" height="${CH}" rx="14" fill="url(#cd)" stroke="${c.cardLine}"/>` +
+      `<rect class="hl" style="animation-delay:${((0.88 * i / (N - 1) - 0.04) * DUR).toFixed(2)}s" x="${x}" y="${CY}" width="${CW.toFixed(1)}" height="${CH}" rx="14" fill="url(#hg)" stroke="url(#sp)" stroke-width="1.2"/>` +
+      node +
+      dtxt(x + 14, CY + 30, st.title, { size: 15, weight: 700, fill: c.title, ls: -0.2 }) +
+      `<rect x="${x + 14}" y="${CY + 42}" width="${pw}" height="18" rx="9" fill="${col}" fill-opacity=".11" stroke="${col}" stroke-opacity=".5"/>` +
+      `<circle cx="${x + 24}" cy="${CY + 51}" r="3" fill="${col}"/>` +
+      dtxt(x + 31, CY + 54.6, label, { size: 9, weight: 700, fill: col, font: DMONO, ls: 0.2 }) +
+      st.lines.map((l, k) => dtxt(x + 14, CY + 80 + k * 16, l, { size: 11.5, weight: 500, fill: c.sub })).join("");
+  }).join("\n");
+  const end = CY + CH, H = end + 50;
+  const label = `From your private report to the advisory: you report privately through GitHub's private vulnerability reporting (Security, Advisories, Report a vulnerability), which only you and the maintainer see; 1, acknowledged within ${s.ackDays} working days, with who is looking at it; 2, assessed within ${s.assessDays} working days, in scope and how severe; 3, fixed in private in the advisory's private fork, with a regression test that fails before the fix; 4, a PATCH release as soon as the fix is ready, the test preview redeployed if affected; 5, the advisory published, normally within ${s.discloseDays} days, the reporter credited by name. Never a public issue; test money only.`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+<style>
+.rail{stroke-dasharray:2 10;animation:dash 1.3s linear infinite}.pkt{animation:pkt ${DUR}s linear infinite}.hl{opacity:0;animation:hl ${DUR}s ease-out infinite}
+@keyframes dash{to{stroke-dashoffset:-24}}
+@keyframes pkt{0%{offset-distance:0%;opacity:0}4%{opacity:1}88%{offset-distance:100%;opacity:1}94%,100%{offset-distance:100%;opacity:0}}
+@keyframes hl{0%{opacity:0}4%{opacity:1}20%,100%{opacity:0}}
+@media (prefers-reduced-motion: reduce){.rail,.pkt,.hl{animation:none}.pkt,.hl{opacity:0}}
+</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.bg0}"/><stop offset="1" stop-color="${c.bg1}"/></linearGradient>
+<linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.card0}"/><stop offset="1" stop-color="${c.card1}"/></linearGradient>
+${markGradient("mk")}
+<linearGradient id="rl" gradientUnits="userSpaceOnUse" x1="${x0}" y1="0" x2="${x1}" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+<linearGradient id="sp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+<linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${grad[0]}"/><stop offset=".5" stop-color="${grad[1]}"/><stop offset="1" stop-color="${grad[2]}"/></linearGradient>
+<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".14"/><stop offset="1" stop-color="#34d399" stop-opacity=".03"/></linearGradient>
+<radialGradient id="pg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".35" stop-color="#8fb4ff" stop-opacity=".55"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
+<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.1" fill="${c.grid}"/></pattern>
+</defs>
+<rect width="${W}" height="${H}" rx="20" fill="url(#bg)"/>
+<rect width="${W}" height="${H}" rx="20" fill="url(#dots)"/>
+${lockup(c, X0, 26, 28)}
+${dtxt(W - X0, 45, "COORDINATED DISCLOSURE", { size: 10.5, weight: 700, fill: c.accent, font: DMONO, ls: 1.6, anchor: "end" })}
+<text x="${X0}" y="${96}" font-family="${DFONT}" font-size="25" font-weight="700" letter-spacing="-.6" fill="${c.title}">From your private report <tspan fill="url(#tg)">to the advisory</tspan></text>
+${dtxt(X0, 121, "Security → Advisories → Report a vulnerability, on GitHub: never a public issue, pull request or discussion.", { size: 13.5, weight: 450, fill: c.sub })}
+<path d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8" opacity=".3"/>
+<path class="rail" d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8"/>
+${cards}
+<circle class="pkt" r="10" fill="url(#pg)" style="offset-path:path('M${x0} ${RY} H${x1}')"/><circle class="pkt" r="3.4" fill="#ffffff" style="offset-path:path('M${x0} ${RY} H${x1}')"/>
+${dtxt(X0, end + 30, "Test money only: do not test with real credentials, or against partners' systems. The full policy: docs/security/disclosure-policy.md", { size: 12, weight: 500, fill: c.faint })}
+<rect x=".7" y=".7" width="${W - 1.4}" height="${H - 1.4}" rx="19.3" fill="none" stroke="${c.cardLine}" stroke-width="1.4"/>
+</svg>
+`;
 }
 
 // ---------------------------------------------------------------- JUDGES.md
@@ -223,11 +280,12 @@ export const ROOT_PICTURES = {
 } as const;
 export type Slug = keyof typeof ROOT_PICTURES;
 
-/** Where each page shows its picture: right under the line `after` (the header's closing tag), with its alt text. */
+/** Where each page shows its picture: right under the line `after` (the header's closing tag, or a heading), with its alt text. */
 export const ROOT_PAGES: readonly { page: string; slug: Slug; after: string; alt: string }[] = [
   { page: "GOVERNANCE.md", slug: "governance", after: "</div>", alt: "How a change gets into main: propose, the required checks in CI, the maintainer's review, merge; and a release, a second maintainer and continuity if the maintainer is gone (animated)" },
   { page: "ROADMAP.md", slug: "roadmap", after: "</div>", alt: "Shipped so far, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" },
-  { page: "SECURITY.md", slug: "security", after: "</div>", alt: `From your private report to the advisory: acknowledged within ${FACTS.security.ackDays} working days, assessed within ${FACTS.security.assessDays}, fixed in private, a PATCH release, disclosed within ${FACTS.security.discloseDays} days, with credit (animated)` },
+  // Since 5 Dec 2026 SECURITY.md opens with a compact Purser Security section; the report flow sits under its own heading.
+  { page: "SECURITY.md", slug: "security", after: "## Reporting a vulnerability", alt: `From your private report to the advisory: reported through GitHub's private form, acknowledged within ${FACTS.security.ackDays} working days, assessed within ${FACTS.security.assessDays}, fixed in private, a PATCH release, disclosed within ${FACTS.security.discloseDays} days, with credit by name (animated)` },
   { page: "JUDGES.md", slug: "judges", after: "</div>", alt: "The 2-minute path: the /judge tour, your own test company on /try, sign above the limit, one cent changed is refused, every figure on /proof; verify offline (animated)" },
   { page: "docs/airwallex.md", slug: "airwallex", after: "</div>", alt: "The main run at Airwallex: P-0005, a quote for the shortfall, the CFO's Face ID, the payout carrying the signed hash, read back (animated)" },
 ];
