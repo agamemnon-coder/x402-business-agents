@@ -19,7 +19,7 @@ import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { CLOUD_COMPANY_DEFAULTS, TEST_RUN_DEFAULTS, TRY_DEMO_DEFAULTS } from "../../../src/policy/companyDefaults.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, TEST_RUN_DEFAULTS, TRY_DEMO_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
@@ -42,7 +42,7 @@ import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
-import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
@@ -68,7 +68,7 @@ import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
-export interface HostEnv extends CheckpointSecrets {
+export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
   /**
    * The notary policies' genesis pins, per company (a Worker secret): {"<tenant id>": ["<sha256 hex>", ...]}. Each
@@ -144,7 +144,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
   const outbound = (url: string, init: RequestInit) => fetch(url, init);
   const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
-  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice });
+  // 5 Dec (L1, B4): the anchors are signed, by the company's checkpoint key or by Purser's anchor key in AWS KMS when the
+  // owner chose it (PURSER_SIGNER); a KMS that cannot be used makes the ledger fail closed, as a missing secret does.
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
   const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
@@ -216,6 +218,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   if (state.get("seeded") === null) {
     await host.seed();
     state.set("seeded", new Date().toISOString());
+  } else if (!tenantId.startsWith("t_try_")) {
+    // A company seeded before a secure default existed gets it at the engine's next start (5 Dec, controls A2: four eyes
+    // above EUR 10,000.00), labelled, only where it has no value yet: a value the CFO signed is never overwritten.
+    applyCompanyDefaults(db, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS, new Date());
   }
   const acts = airwallexActions({ host, db, rail: awx.routed, guard, store: actStore, caps: () => guard.caps() });
   /** After an action that followed payments: the bank as it stands now is the one kept. */

@@ -37,7 +37,7 @@ describe("GET /v1/engine/proposals/{id}/bank-file", () => {
   });
 
   it("is the approver's only: a read-only key gets 403 (the file holds both full IBANs)", async () => {
-    const k = (await c.req("POST", "/v1/keys", { key: A.key, body: { name: "viewer", scopes: ["read"], expires_in_days: 10 } })).json as { api_key: string };
+    const k = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "viewer", scopes: ["read"], expires_in_days: 10 } })).json as { api_key: string };
     expect((await c.req("GET", "/v1/engine/proposals/P-0001/bank-file", { key: k.api_key })).status).toBe(403);
   });
 

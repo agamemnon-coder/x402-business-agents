@@ -1,5 +1,8 @@
 # Roles in Purser Cloud: who may do what
 
+Since 5 December 2026 (controls A4f, A8): step-up is on by default, an API key only proposes a key, a person, an invite
+or an erasure for an owner's passkey to confirm, and an owner may hold the company's keys to listed networks.
+
 Since 20 November 2026 (review finding 5). Before that day a CFO in Purser Cloud could only read: every approval and
 passkey route needed `admin`, so only owners approved, and owners also managed people, keys, webhooks and exports.
 
@@ -20,6 +23,14 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
 - **API keys**: `read`, `sync`, `propose`, `admin`, never `approve` and never `ap` (`admin` covers `ap`, so an admin key
   still uploads invoices). No key approves, whatever its scopes: approving is
   a signed-in person's passkey over the exact terms. A key row that says `approve` is read without it.
+- **Since 5 December 2026 (controls A4f) an API key only proposes** a key, a person (with their role), a passkey
+  invite or an erasure: the call answers `202` with a change that waits a day at most, every owner is told, and nothing
+  changes until a signed-in owner confirms it with a passkey assertion over that change's own challenge
+  (`POST /v1/changes/{id}/challenge`, then `.../confirm`; never a key): one assertion confirms one change. It then runs
+  once, as that owner, with the body the key proposed; a new key's secret or an invite link goes to that owner, never
+  to the key, and a key made so stays the proposing key's child (no more scope, no later expiry, revoked with it). Revoking the key voids what it proposed. A key keeps the tighten-only paths: revoking a
+  key, filing the CFO's rules (a policy change the CFO signs) and pinning a runner's sync key once. The starter key and
+  an owner recovery key keep their one enrolment (there is no owner passkey yet, or none left, to confirm it).
 
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with. A company without one keeps working as
@@ -74,11 +85,19 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | admin |
+| See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
+| Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
+| Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | admin |
 
 Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
 on a held invoice (notes, call-backs: the record names a person), take a signed-in person only (a key is refused
-whatever its scopes); alert targets and the security setting take a signed-in owner; with
-"Ask again before sensitive changes" on, sensitive routes need a fresh passkey check (cloud/src/stepUp.ts).
+whatever its scopes); alert targets, the security setting, the IP allowlist for keys and confirming a key's proposal
+take a signed-in owner with a fresh passkey assertion; "Ask again before sensitive changes" is on by default (since 5
+December 2026, for new and existing companies), so sensitive routes need a fresh passkey check unless an owner switched
+it off, and a policy, limit, payee, role or key change needs one always (cloud/src/stepUp.ts `CONTROL_ROUTES`). The
+"API key" column names the scope a route needs; on `POST /v1/keys`, `POST /v1/users`, `POST /v1/users/{id}/enrolment`
+and `POST /v1/users/{id}/erase` a key's call is only a proposal (above). When an owner sets an IP allowlist for the
+company's keys, a key's call from any other address is refused before any route runs (`403 ip_not_allowed`).
 
 ## The approval key's life
 

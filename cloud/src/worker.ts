@@ -18,6 +18,7 @@ import { sqlBlobs } from "./blobsSql.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
 import { placementLookup, placementSetting } from "./engine/placement.js";
 import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
+import { runScheduledCheckpoints } from "./checkpointSchedule.js";
 import { consumeMail, enqueueMail, requeueWaitingMail, type MailQueue, type QueuedMessage } from "./edge/inbox.js";
 import { countsOf, countUp, pruneCounts, writeCounts } from "./edge/stats.js";
 import { sweepTry } from "./try/sweep.js";
@@ -351,6 +352,9 @@ export default {
       const r = await resealAll(env.sql, new Date());
       logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
+    // Signed audit checkpoints on a schedule (./engine/checkpoints.ts, controls L1): every company's engine opened, so a
+    // quiet company's chain is signed and its anchor moved (signed) too; one without the key fails closed and is logged.
+    if (env.engine) await edge("checkpoint_schedule_failed", () => runScheduledCheckpoints(env.sql, env.engine!, { now: new Date() }));
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
     if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
     await edge("autopilot_prune_failed", () => pruneAutopilot(env.sql, new Date()));

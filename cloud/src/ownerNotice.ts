@@ -37,6 +37,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "recovery.completed": "An owner recovery was completed",
   "recovery.cancelled": "An owner recovery was cancelled from inside the company",
   "key.created": "An API key was created",
+  "change.proposed": "An API key proposed a change that waits for an owner's passkey",
+  "change.confirmed": "A change an API key proposed was confirmed with an owner's passkey",
+  "change.rejected": "A change an API key proposed was refused",
+  "security.ip_allowlist_set": "The networks the company's API keys may call from were set",
+  "security.ip_allowlist_cleared": "The IP allowlist for the company's API keys was cleared",
   "key.revoked": "An API key was revoked",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
@@ -60,6 +65,9 @@ export const NOTICE_WORDS: Record<string, string> = {
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+
+/** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
+export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
 
 /**
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
@@ -92,7 +100,10 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }
     }
-    if (n.person) out.person_told = await tellThePerson(t, env, n as typeof n & { person: string }, out, owners.map((o) => o.id), iso);
+    // The person whose own factor it was (ASVS V2.5.5): named by the caller, or, for a passkey, approval key or security
+    // key notice, by its detail's person (a user id of this company).
+    const person = n.person ?? (PERSON_TOLD.test(n.kind) ? n.detail.person ?? null : null);
+    if (person) out.person_told = await tellThePerson(t, env, { ...n, person }, out, owners.map((o) => o.id), iso);
   } catch (e) {
     // The security log has the request's event already; only telling the owners failed.
     logEvent("error", "security_tell_owners_failed", { kind: n.kind, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);

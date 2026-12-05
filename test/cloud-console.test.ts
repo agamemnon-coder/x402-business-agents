@@ -21,7 +21,7 @@ import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.
 import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
 let c: TestCloud;
-let t: { id: string; key: string; owner: string };
+let t: { id: string; key: string; owner: string; session: string };
 beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
 afterEach(() => c.close());
 
@@ -233,8 +233,9 @@ describe("the API behind the console", () => {
     const evil = await make("https://evil.example");
     expect(evil.status).toBe(403);
     expect(evil.json).toMatchObject({ code: "forbidden" });
-    expect((await make(ORIGIN)).status).toBe(201);
-    expect((await make()).status).toBe(201);
+    // A key only proposes a new key (A4f, cloud/src/pendingChanges.ts): 202 is the proposal taken, from its origin or a program.
+    expect((await make(ORIGIN)).status).toBe(202);
+    expect((await make()).status).toBe(202);
     // A page elsewhere can still not read: reads need the bearer token the console keeps in its own tab.
     expect((await c.req("GET", "/v1/invoices", { headers: { origin: "https://evil.example" } })).status).toBe(401);
     const sync = await c.req("POST", "/v1/sync", { key: t.key, body: {}, headers: { origin: "null" } });
@@ -256,7 +257,7 @@ describe("the API behind the console", () => {
     expect((await c.req("POST", "/v1/company", { key: t.key, body: { name: "Acme B.V." } })).json).toEqual({ name: "Acme B.V.", language: "nl" });
     expect((await c.req("GET", "/v1/me", { key: t.key })).json.tenant).toMatchObject({ name: "Acme B.V.", slug: "acme" });
     expect((await c.req("GET", "/v1/me", { key: other.key })).json.tenant).toMatchObject({ name: "other test company" });
-    const reader = (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "r", scopes: ["read"] } })).json.api_key as string;
+    const reader = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "r", scopes: ["read"] } })).json.api_key as string;
     expect((await c.req("POST", "/v1/company", { key: reader, body: { name: "Hacked" } })).status).toBe(403);
     expect((await c.req("POST", "/v1/company", { key: t.key, body: { name: "" } })).status).toBe(400);
     expect((await c.req("POST", "/v1/company", { key: t.key, body: { name: "x".repeat(201) } })).status).toBe(400);

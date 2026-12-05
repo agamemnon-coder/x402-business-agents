@@ -25,13 +25,30 @@
 //               that is signed with the rest. An anchor the owner sets to n 0 in D1 starts
 //               the company's checkpoints afresh the same way (a lost secret; docs/security/key-management.md).
 //
-// Without the secret: off for the company's ledger, exactly as before, whatever process.env holds (a Worker's bindings
+// Without the secret (since 5 Dec 2026, controls L1): FAIL CLOSED and visibly, never off in silence. The company's
+// ledger takes no payment, no loosening policy change and no key enrolment (each refused with the reason), GET /v1/engine
+// says audit_checkpoints.state "broken" with the words "PURSER_CLOUD_CHECKPOINT_KEY is not set", GET /v1/health's
+// integrity.ok is false, and the Worker logs it. Whatever process.env holds is never read for it (a Worker's bindings
 // are copied into process.env under nodejs_compat, so the runner's PURSER_CHECKPOINT_KEY would otherwise be read there;
 // that is also why the cloud's secret has a name of its own).
-import { createPrivateKey, hkdfSync, randomUUID } from "node:crypto";
-import { checkpointId, keyIdOf, parseCheckpoint, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
+//
+//   on a schedule (5 Dec, L1): beside the checkpoint after every money row, each company's chain gets a checkpoint at
+//               least every CLOUD_CHECKPOINT_EVERY_MS whenever its engine is used, and the Worker's scheduled job opens
+//               every company's engine (../checkpointSchedule.ts runScheduledCheckpoints) so a quiet company is signed on that schedule too.
+//   signed anchors (5 Dec, L1): the anchor kept in D1 is a signed statement (purser.checkpoint-anchor/v1: the company,
+//               n, the checkpoint's id and key, the time), Ed25519 + ML-DSA-65, by the company's checkpoint key or, when
+//               the owner chose one, by Purser's anchor key in a KMS (B4: PURSER_SIGNER, src/crypto/signer/fromConfig.ts).
+//               An anchor in D1 whose signature is missing or does not verify is refused at the engine's start (fail
+//               closed): a writer of D1 alone cannot move the anchor to another checkpoint. It can still set n 0 or
+//               delete the row: the chain then starts afresh (owner_reset, anchor_missing), which is never silent (a
+//               critical security event, every owner told) but is not refused. The signed statement is published with
+//               each anchor to the company's evidence sink and signed webhook (audit.anchor).
+import { createPrivateKey, createPublicKey, hkdfSync, randomUUID, sign as edSign, verify as edVerify } from "node:crypto";
+import { checkpointId, INTENT_SCHEMA, keyIdOf, parseCheckpoint, signatureValid, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { loadPq, pqSign, pqVerify } from "../../../src/audit/pq.js";
+import { hybridPublicKeys, hybridSignerConfig, openHybridSigner, signHybrid, type HybridSigner, type SignerAccess } from "../../../src/crypto/signer/fromConfig.js";
 import { CheckpointConfigError, checkpointRefusal, signerForChain, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
-import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
@@ -60,6 +77,12 @@ const STORE_TABLE = "CREATE TABLE IF NOT EXISTS engine_audit_checkpoints (seq IN
 const ANCHOR_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_anchors (tenant_id TEXT PRIMARY KEY, n INTEGER NOT NULL, checkpoint_id TEXT NOT NULL, key_id TEXT NOT NULL, at TEXT NOT NULL)";
 // Security review item 4 (30 Nov): as in cloud/migrations/0015_security_review.sql, for a database made before it.
 const RESETS_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_resets (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, reason TEXT NOT NULL, stored INTEGER NOT NULL, key_id TEXT NOT NULL, told_at TEXT, PRIMARY KEY (tenant_id, id))";
+/** The signed statement of each company's latest anchor (5 Dec, L1): one row per company, replaced as the anchor moves. */
+const ANCHOR_SIGS_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_anchor_sigs (tenant_id TEXT PRIMARY KEY, n INTEGER NOT NULL, checkpoint_id TEXT NOT NULL, statement TEXT NOT NULL, signer TEXT NOT NULL, public_key TEXT NOT NULL, pq_public_key TEXT NOT NULL, sig TEXT NOT NULL, pq_sig TEXT NOT NULL, at TEXT NOT NULL)";
+/** The schema of an anchor statement (its ML-DSA-65 half is signed under the checkpoint context; the schema tells it apart). */
+export const ANCHOR_SCHEMA = "purser.checkpoint-anchor/v1";
+/** At least one checkpoint this often while a company's engine is used, and from the Worker's scheduled job. */
+export const CLOUD_CHECKPOINT_EVERY_MS = 60 * 60_000;
 const KEYS_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_keys (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, public_key TEXT NOT NULL, first_seen TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id))";
 
 /**
@@ -139,6 +162,46 @@ function tableStore(db: DB, id: string): CheckpointStore {
   };
 }
 
+/** Who signs a company's anchors: the company's own checkpoint key (software, the default), or Purser's anchor key in a KMS (B4). */
+export interface AnchorSigner {
+  signer: string;
+  publicKey: string;
+  pqPublicKey: string;
+  sign(statement: string): Promise<{ sig: string; pq_sig: string }>;
+}
+
+/** The company's checkpoint key as its anchor signer (Ed25519 and its ML-DSA-65 half). */
+export function softwareAnchorSigner(s: CheckpointSigner): AnchorSigner {
+  if (!s.pq) throw new CheckpointConfigError("an anchor is signed hybrid: the checkpoint key has no ML-DSA half");
+  const pq = s.pq;
+  return {
+    signer: `software:${s.keyId}`, publicKey: s.publicKey, pqPublicKey: pq.publicKey,
+    sign: async (statement) => ({ sig: edSignB64(statement, s), pq_sig: pqSign("checkpoint", statement, pq) }),
+  };
+}
+const edSignB64 = (statement: string, s: CheckpointSigner): string => edSign(null, Buffer.from(statement, "utf8"), s.key).toString("base64url");
+
+/** Purser's anchor key in a KMS or an HSM (src/crypto/signer/fromConfig.ts), as an anchor signer. */
+export function kmsAnchorSigner(h: HybridSigner): AnchorSigner {
+  const keys = hybridPublicKeys(h);
+  return { signer: `${h.provider}:${h.ed25519.keyId}`, publicKey: keys.ed25519, pqPublicKey: keys.ml_dsa_65, sign: (statement) => signHybrid(h, statement, "purser.checkpoint/v1") };
+}
+
+/** The statement an anchor signs: canonical JSON (RFC 8785). */
+export function anchorStatement(a: { tenantId: string; n: number; checkpointId: string; keyId: string; at: string }): string {
+  return jcs({ v: ANCHOR_SCHEMA, tenant: a.tenantId, n: a.n, checkpoint_id: a.checkpointId, key_id: a.keyId, at: a.at } as unknown as Json);
+}
+
+/** Whether a stored anchor signature verifies under one of the trusted (Ed25519, ML-DSA-65) key pairs, both halves. */
+export function anchorSignatureValid(row: { statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }, trusted: { publicKey: string; pqPublicKey: string }[]): boolean {
+  if (!trusted.some((t) => t.publicKey === row.public_key && t.pqPublicKey === row.pq_public_key)) return false;
+  try {
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: row.public_key }, format: "jwk" });
+    if (!edVerify(null, Buffer.from(row.statement, "utf8"), key, Buffer.from(row.sig, "base64url"))) return false;
+  } catch { return false; }
+  return pqVerify("checkpoint", row.statement, row.pq_sig, row.pq_public_key) === true;
+}
+
 export interface CompanyCheckpoints {
   on: boolean;
   /** Puts the latest checkpoint written since the last call into D1 (never a lower one); a failure is logged, not thrown. */
@@ -147,16 +210,30 @@ export interface CompanyCheckpoints {
 
 const OFF: CompanyCheckpoints = { on: false, anchor: async () => undefined };
 
+/** The reason a company's ledger refuses while the checkpoint secret is not set (fail closed, L1). */
+export const KEY_NOT_SET = `${CHECKPOINT_SECRET} is not set: this company's audit log cannot be signed, so payments, loosening policy changes and key enrolments are refused until the owner sets it (fail closed)`;
+
 /** Sets the company's checkpoints up on its ledger, as the Worker's secrets say; call before the engine writes to it. */
 /**
  * `notice`: how owners are told and the witness reached (the Worker's fetch, the alert e-mail provider): each new
  * checkpoint goes to the company's signed webhook as audit.checkpoint, and a start afresh to every owner.
  */
-export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyCheckpoints> {
+/**
+ * `anchorSigner`: Purser's anchor key in a KMS (B4), opened by the host; absent, the company's own checkpoint key signs
+ * its anchors; an Error, the configured one could not be opened, and the company's ledger fails closed with its words.
+ */
+export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql">; anchorSigner?: AnchorSigner | Error | null }): Promise<CompanyCheckpoints> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secrets.PURSER_CLOUD_CHECKPOINT_KEY) {
-    useHostedCheckpoints(db, { signer: null, off: `off: ${CHECKPOINT_SECRET} is not set, so this company's audit log is hash-chained but not checkpointed` });
+    // Fail closed, visibly (L1, 5 Dec): the gates refuse with these words, GET /v1/engine says broken, the log says why.
+    logEvent("error", "engine_checkpoint_key_not_set", { tenant: tenantId });
+    useHostedCheckpoints(db, { signer: null, error: KEY_NOT_SET });
+    return OFF;
+  }
+  if (a.anchorSigner instanceof Error) {
+    logEvent("error", "engine_anchor_signer_unavailable", { tenant: tenantId, error: a.anchorSigner.message.slice(0, 200) });
+    useHostedCheckpoints(db, { signer: null, error: `the anchor signer configured (PURSER_SIGNER) cannot be used: ${a.anchorSigner.message.slice(0, 200)}; payments, loosening policy changes and key enrolments are refused until it can (fail closed)` });
     return OFF;
   }
   let signer: CheckpointSigner;
@@ -196,10 +273,65 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   await listKey(sql, tenantId, signer, now());
   if (previous) await listKey(sql, tenantId, previous, now());
 
+  // The anchor's signer (L1, B4) and the keys an anchor in D1 is trusted under: the company's checkpoint key (and the
+  // previous one during a rotation), and Purser's anchor key in a KMS when the owner chose one.
+  let anchorSigner: AnchorSigner;
+  const trustedAnchors: { publicKey: string; pqPublicKey: string }[] = [];
+  try {
+    const own = softwareAnchorSigner(signer);
+    anchorSigner = a.anchorSigner ?? own;
+    trustedAnchors.push({ publicKey: own.publicKey, pqPublicKey: own.pqPublicKey }, { publicKey: anchorSigner.publicKey, pqPublicKey: anchorSigner.pqPublicKey });
+    if (previous) { const p = softwareAnchorSigner(previous); trustedAnchors.push({ publicKey: p.publicKey, pqPublicKey: p.pqPublicKey }); }
+  } catch (e) {
+    useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
+    return OFF;
+  }
+  // An anchor in D1 (n above 0: n 0 is the owner's documented fresh start) must carry its signed statement, for that
+  // very n and checkpoint, verifying under a trusted key: else whoever wrote D1 moved it, and the ledger fails closed.
+  if (kept && kept.n > 0) {
+    await sql.exec(ANCHOR_SIGS_TABLE);
+    let row = await sql.first<{ n: number; checkpoint_id: string; statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }>(
+      "SELECT n, checkpoint_id, statement, public_key, pq_public_key, sig, pq_sig FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]);
+    let fine: boolean;
+    // An anchor kept before anchors were signed (5 Dec): no statement yet. Signed once, here, only when it names a
+    // checkpoint the stored chain holds, whose signature verifies under this deployment's checkpoint key (or the previous
+    // one during a rotation); then it is as if it had been signed when it was written. Anything else fails closed.
+    if (!row) {
+      const edKeys = [signer.publicKey, ...(previous ? [previous.publicKey] : [])];
+      const held = splitCheckpointFile(store.read()).map(parseCheckpoint).find((x): x is Checkpoint =>
+        typeof x === "object" && x.v !== INTENT_SCHEMA && x.n === kept.n && checkpointId(x as Checkpoint) === kept.checkpoint_id);
+      if (held && edKeys.includes(held.public_key) && signatureValid(held)) {
+        const iso = now().toISOString();
+        const statement = anchorStatement({ tenantId, n: kept.n, checkpointId: kept.checkpoint_id, keyId: held.key_id, at: iso });
+        try {
+          const signed = await anchorSigner.sign(statement);
+          await sql.run(`INSERT INTO engine_checkpoint_anchor_sigs (tenant_id, n, checkpoint_id, statement, signer, public_key, pq_public_key, sig, pq_sig, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tenant_id) DO NOTHING`, [tenantId, kept.n, kept.checkpoint_id, statement, anchorSigner.signer, anchorSigner.publicKey, anchorSigner.pqPublicKey, signed.sig, signed.pq_sig, iso]);
+          logEvent("info", "engine_checkpoint_anchor_signed_once", { tenant: tenantId, n: kept.n });
+        } catch (e) {
+          logEvent("error", "engine_checkpoint_anchor_not_signed", { tenant: tenantId, n: kept.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        }
+        row = await sql.first<typeof row & object>("SELECT n, checkpoint_id, statement, public_key, pq_public_key, sig, pq_sig FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]);
+      }
+    }
+    try {
+      const st = row ? JSON.parse(row.statement) as { v?: unknown; tenant?: unknown; n?: unknown; checkpoint_id?: unknown } : null;
+      fine = !!row && !!st && st.v === ANCHOR_SCHEMA && st.tenant === tenantId && st.n === kept.n && st.checkpoint_id === kept.checkpoint_id && row.n === kept.n && row.checkpoint_id === kept.checkpoint_id && anchorSignatureValid(row, trustedAnchors);
+    } catch { fine = false; }
+    if (!fine) {
+      logEvent("error", "engine_checkpoint_anchor_unsigned", { tenant: tenantId, n: kept.n });
+      await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_anchor_unsigned", n: kept.n } }, now(), alarmRules(undefined)).catch(() => undefined);
+      useHostedCheckpoints(db, { signer: null, error: `the audit anchor kept for this company (checkpoint ${kept.n}) carries no signature this deployment's keys verify: it was written outside Purser, or signed by a key no longer configured (during a rotation, set PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS); payments, loosening policy changes and key enrolments are refused until a person has checked it (npm run verify-audit)` });
+      return OFF;
+    }
+  }
+
   // Every start afresh is told (security review item 4): which one, and how many checkpoints were stored before it.
   const storedBefore = splitCheckpointFile(store.read()).length;
   const reset: CheckpointReset | null = kept && kept.n === 0 ? "owner_reset" : !kept ? (storedBefore ? "anchor_missing" : "first_use") : null;
   if (reset) await recordReset(sql, tenantId, { reason: reset, stored: storedBefore, keyId: signer.keyId }, now(), notice);
+  // A start afresh drops the old anchor's signed statement too: the next anchor (n from 1 again) writes its own.
+  if (reset) { await sql.exec(ANCHOR_SIGS_TABLE); await sql.run("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]); }
   if (kept && kept.n === 0) {
     // The owner's fresh start (a lost secret): the stored checkpoints go, and the first is signed over the ledger below.
     db.prepare("DELETE FROM engine_audit_checkpoints").run();
@@ -224,6 +356,17 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   const cp: CompanyCheckpoints = {
     on: true,
     anchor: async () => {
+      // On a schedule (L1, 5 Dec): a checkpoint at least every CLOUD_CHECKPOINT_EVERY_MS, even over a quiet ledger, so
+      // the company's latest signed state is never older than that while its engine is used (or opened by the job).
+      if (!db.inTransaction) {
+        // The newest checkpoint (intents are lines too; a line that does not parse counts as none).
+        const parsed = splitCheckpointFile(store.read()).map(parseCheckpoint);
+        const last = [...parsed].reverse().find((x): x is Checkpoint => typeof x === "object" && x.v !== INTENT_SCHEMA);
+        if (!last || !(now().getTime() - Date.parse(last.ts) < CLOUD_CHECKPOINT_EVERY_MS)) {
+          const w = writeCheckpoint(db, { now: now() });
+          if (!w.ok) logEvent("error", "engine_checkpoint_scheduled_refused", { tenant: tenantId, reason: w.reason.slice(0, 200) });
+        }
+      }
       // The outside witness (security review item 4): each new checkpoint to the company's signed webhook, so the customer
       // keeps a copy no writer of Purser's storage can change. A webhook that does not answer misses it; the next carries
       // prev, so a gap shows.
@@ -241,13 +384,42 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       }
       const at: Checkpoint | null = latest;
       if (!at || at.n <= anchoredN) return;
+      const iso = now().toISOString();
+      const statement = anchorStatement({ tenantId, n: at.n, checkpointId: checkpointId(at), keyId: at.key_id, at: iso });
+      let signed: { sig: string; pq_sig: string };
       try {
-        await sql.run(`INSERT INTO engine_checkpoint_anchors (tenant_id, n, checkpoint_id, key_id, at) VALUES (?, ?, ?, ?, ?)
+        signed = await anchorSigner.sign(statement);
+      } catch (e) {
+        // Not signed, not moved: the anchor stays at the last signed one (still a valid floor), and the log says why.
+        logEvent("error", "engine_checkpoint_anchor_not_signed", { tenant: tenantId, n: at.n, signer: anchorSigner.signer, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        return;
+      }
+      try {
+        await sql.exec(ANCHOR_SIGS_TABLE);
+        // The anchor and its signed statement in one batch: neither moves without the other.
+        await sql.batch([
+          { sql: `INSERT INTO engine_checkpoint_anchors (tenant_id, n, checkpoint_id, key_id, at) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(tenant_id) DO UPDATE SET n = excluded.n, checkpoint_id = excluded.checkpoint_id, key_id = excluded.key_id, at = excluded.at WHERE excluded.n > engine_checkpoint_anchors.n`,
-        [tenantId, at.n, checkpointId(at), at.key_id, now().toISOString()]);
+          params: [tenantId, at.n, checkpointId(at), at.key_id, iso] },
+          { sql: `INSERT INTO engine_checkpoint_anchor_sigs (tenant_id, n, checkpoint_id, statement, signer, public_key, pq_public_key, sig, pq_sig, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(tenant_id) DO UPDATE SET n = excluded.n, checkpoint_id = excluded.checkpoint_id, statement = excluded.statement, signer = excluded.signer, public_key = excluded.public_key,
+            pq_public_key = excluded.pq_public_key, sig = excluded.sig, pq_sig = excluded.pq_sig, at = excluded.at
+          WHERE (SELECT n FROM engine_checkpoint_anchors WHERE tenant_id = excluded.tenant_id) = excluded.n
+            AND (SELECT checkpoint_id FROM engine_checkpoint_anchors WHERE tenant_id = excluded.tenant_id) = excluded.checkpoint_id`,
+          params: [tenantId, at.n, checkpointId(at), statement, anchorSigner.signer, anchorSigner.publicKey, anchorSigner.pqPublicKey, signed.sig, signed.pq_sig, iso] },
+        ]);
         anchoredN = Math.max(anchoredN, at.n);
       } catch (e) {
         logEvent("warn", "engine_checkpoint_anchor_failed", { tenant: tenantId, n: at.n, error: e instanceof Error ? e.message : String(e) });
+        return;
+      }
+      // The signed anchor, published (L1): to the company's evidence sink and its signed webhook, as each checkpoint is.
+      try {
+        const data = { statement, signer: anchorSigner.signer, public_key: anchorSigner.publicKey, pq_public_key: anchorSigner.pqPublicKey, sig: signed.sig, pq_sig: signed.pq_sig };
+        await queueEvidence(sql, tenantId, "audit.anchor", `${at.n}`, iso, data);
+        await notify(sql, tenantId, "audit.anchor", data, now(), notice.outbound, notice.retryDelayMs);
+      } catch (e) {
+        logEvent("warn", "engine_checkpoint_anchor_not_published", { tenant: tenantId, n: at.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
       }
     },
   };
@@ -265,4 +437,37 @@ export function anchoring<T extends object>(api: T, cp: CompanyCheckpoints): T {
       : f;
   }
   return out as T;
+}
+
+/** The Worker secrets and vars that choose Purser's anchor key in a KMS (B4; src/crypto/signer/fromConfig.ts). */
+export interface AnchorSignerEnv {
+  PURSER_SIGNER?: string; PURSER_SIGNER_ED25519_KEY?: string; PURSER_SIGNER_ML_DSA_KEY?: string;
+  PURSER_SIGNER_ED25519_SHA256?: string; PURSER_SIGNER_ML_DSA_SHA256?: string;
+  /** Purser's own IAM principal for its anchor keys: allowed kms:GetPublicKey and kms:Sign on those two keys only. */
+  PURSER_SIGNER_AWS_ACCESS_KEY_ID?: string; PURSER_SIGNER_AWS_SECRET_ACCESS_KEY?: string;
+}
+
+let anchorCache: { spec: string; p: Promise<AnchorSigner | Error> } | null = null;
+
+/**
+ * Purser's anchor key in a KMS, as the Worker's env chooses it (B4): null for the software default (each company's own
+ * checkpoint key signs its anchors), the signer when it opened, or the Error that keeps it from being used (a company's
+ * ledger then fails closed). In a Worker only AWS KMS is reachable (Cloud KMS and PKCS#11 are the runner's: its manifests).
+ * Opened once per isolate and configuration; `access` (tests) replaces how AWS is reached.
+ */
+export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<SignerAccess, "fetch" | "now"> & { aws?: SignerAccess["aws"] }): Promise<AnchorSigner | Error | null> {
+  let cfg;
+  try { cfg = hybridSignerConfig(env as Record<string, string | undefined>); } catch (e) { return e as Error; }
+  if (!cfg) return null;
+  if (cfg.provider !== "aws-kms") return new Error(`PURSER_SIGNER is ${cfg.provider}: in Purser Cloud the anchor key is in AWS KMS (aws-kms) or the software default; Cloud KMS and PKCS#11 sign the runner's manifests`);
+  const id = env.PURSER_SIGNER_AWS_ACCESS_KEY_ID, secret = env.PURSER_SIGNER_AWS_SECRET_ACCESS_KEY;
+  const aws = access?.aws ?? (id && secret ? { credentials: async () => ({ accessKeyId: id, secretAccessKey: secret }) } : undefined);
+  if (!aws) return new Error("PURSER_SIGNER is aws-kms: set the Worker secrets PURSER_SIGNER_AWS_ACCESS_KEY_ID and PURSER_SIGNER_AWS_SECRET_ACCESS_KEY");
+  const spec = JSON.stringify([cfg, id ?? "", access ? "test" : ""]);
+  if (anchorCache?.spec !== spec) {
+    anchorCache = { spec, p: openHybridSigner(cfg, { aws, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(access?.now ? { now: access.now } : {}) }).then(kmsAnchorSigner, (e: unknown) => (e instanceof Error ? e : new Error(String(e)))) };
+  }
+  const r = await anchorCache.p;
+  if (r instanceof Error) anchorCache = null;
+  return r;
 }

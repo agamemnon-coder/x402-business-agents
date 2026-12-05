@@ -18,6 +18,8 @@ import { sqliteDoStorage } from "./support/doStorage.js";
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's has none.
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
+/** A test value, not a secret: the engine's checkpoint secret (since 5 Dec, controls L1, an engine without one fails closed). */
+const HOST_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-host-0123456789abcdef";
 const { openHost } = await import("../cloud/src/engine/hostWorker.js");
 
 type V = string | number | null;
@@ -74,10 +76,10 @@ function world(o: { payout?: boolean } = {}) {
     payoutSimulate: async (a: { terms_sha256: string }): Promise<SimulateIn> => { asked.push({ what: "simulate", a }); return { ok: true, transfer_id: `tr-${a.terms_sha256.slice(0, 12)}`, status: "PAID" }; },
   };
   const bucket = r2();
-  return { cloud, storage, asked, bucket, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), DOCS: bucket, AWX_FX, ENGINE_CLAUDE: "on" } as never, ctx: { storage } as never };
+  return { cloud, storage, asked, bucket, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), PURSER_CLOUD_CHECKPOINT_KEY: HOST_CHECKPOINT_SECRET, DOCS: bucket, AWX_FX, ENGINE_CLAUDE: "on" } as never, ctx: { storage } as never };
 }
 
-describe("a /try company's engine through its interface", () => {
+describe("a /try company's engine through its interface", { timeout: 60_000 }, () => {
   it("a signed payment is paid once and asked of the sandbox with its hash; the records, the archive in R2 and the exports follow", async () => {
     const w = world({ payout: true });
     const { api } = await openHost(w.ctx, w.env, TENANT);

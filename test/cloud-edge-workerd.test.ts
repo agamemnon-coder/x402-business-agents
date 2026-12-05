@@ -25,6 +25,8 @@ interface Workerd { ready: Promise<void>; fetch(url: string, init?: RequestInit)
 interface Wrangler { unstable_startWorker(options: { config: string; dev: Record<string, unknown> }): Promise<Workerd> }
 type Answer = { status: number; json: Record<string, unknown> & { error?: string } };
 
+/** A test value, not a secret: the checkpoint secret of this local Worker (since 5 Dec an engine without one fails closed). */
+const WORKERD_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-workerd-0123456789abcd";
 const D1 = process.env.CLOUD_DB === "d1";
 /** Test values, not secrets: the session secret of this local Worker and the hash of the tests' admin token. */
 const SESSION_SECRET = "s".repeat(48);
@@ -73,7 +75,7 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, testScheduled: true, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;

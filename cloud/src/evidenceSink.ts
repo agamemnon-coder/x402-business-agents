@@ -128,7 +128,7 @@ export async function sinkOf(sql: Sql, tenantId: string, now: Date): Promise<Rec
  * The engine's step (./engine/checkpoints.ts): a new checkpoint waits in D1 for the Worker to send it to the sink. Only
  * while the company has a sink; never throws (a checkpoint that cannot be queued is logged: the next carries prev).
  */
-export async function queueEvidence(sql: Sql, tenantId: string, kind: "audit.checkpoint", ref: string, at: string, data: Record<string, string>): Promise<void> {
+export async function queueEvidence(sql: Sql, tenantId: string, kind: "audit.checkpoint" | "audit.anchor", ref: string, at: string, data: Record<string, string>): Promise<void> {
   try {
     if (!(await sql.first("SELECT 1 AS x FROM evidence_sinks WHERE tenant_id = ? AND id = 'main'", [tenantId]))) return;
     await sql.run("INSERT OR IGNORE INTO evidence_outbox (tenant_id, kind, ref, at, data_json) VALUES (?, ?, ?, ?, ?)", [tenantId, kind, ref, at, JSON.stringify(data)]);

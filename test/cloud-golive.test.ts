@@ -7,12 +7,12 @@ import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cl
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 
 let c: TestCloud;
-let t: { id: string; key: string; owner: string };
+let t: { id: string; key: string; owner: string; session: string };
 beforeEach(async () => { c = testCloud(); t = await c.tenant("northwind"); });
 afterEach(() => { c.close(); vi.restoreAllMocks(); });
 
-const syncKey = async () => (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "runner", scopes: ["sync"], expires_in_days: 30 } })).json.api_key as string;
-const readKey = async () => (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "accountant", scopes: ["read"], expires_in_days: 30 } })).json.api_key as string;
+const syncKey = async () => (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "runner", scopes: ["sync"], expires_in_days: 30 } })).json.api_key as string;
+const readKey = async () => (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "accountant", scopes: ["read"], expires_in_days: 30 } })).json.api_key as string;
 const report = (key: string, alerts: { code: string; severity: string; words?: string }[]) =>
   c.req("POST", "/v1/health/report", { key, body: { at: c.clock.now.toISOString(), status: alerts.length ? "alert" : "ok", alerts } });
 
@@ -152,7 +152,7 @@ describe("structured logs", () => {
     const sk = await syncKey();
     await c.req("GET", "/v1/invoices", { key: "pck_not_a_real_key_0000000000000000" });
     await c.req("GET", "/v1/invoices", { key: t.key });
-    const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Accountant", email: "acc@example.test", role: "accountant" } })).json.id as string;
+    const u = (await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Accountant", email: "acc@example.test", role: "accountant" } })).json.id as string;
     const inv = (await c.req("POST", `/v1/users/${u}/enrolment`, { key: t.key })).json;
     await report(sk, [{ code: "airwallex_disagrees", severity: "critical", words: "IBAN DE89370400440532013000" }]);
     const log = out.join("\n");

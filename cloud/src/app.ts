@@ -9,7 +9,7 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -25,6 +25,8 @@ import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
+import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
+import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
@@ -83,7 +85,7 @@ import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView
 import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
-import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
 import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
@@ -245,7 +247,7 @@ export interface CloudEnv {
 }
 
 /** audit: what the request found out about its caller, for its security event (./securityAudit.ts); a route may add to it. */
-interface Ctx { env: CloudEnv; req: Request; url: URL; now: Date; params: string[]; caller: Caller | null; db: TenantDb | null; audit: Audit }
+interface Ctx { env: CloudEnv; req: Request; url: URL; now: Date; params: string[]; caller: Caller | null; db: TenantDb | null; audit: Audit; /** A confirmed change's proposing key (./pendingChanges.ts): a key it makes stays that key's child. */ proposedBy?: string }
 type Need = "public" | "platform" | Scope;
 interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: string; need: Need; run: (c: Ctx) => Promise<Response> }
 
@@ -337,6 +339,16 @@ async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null>
 const db = (c: Ctx) => c.db!;
 /** The clock itself, not the demo company's month end (c.now): a link's five minutes are real minutes for everyone. */
 const wallClock = (c: Ctx) => (c.env.now ?? (() => new Date()))();
+/** A new person's request: their name, e-mail and role. */
+const UserBody = z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional(), role: z.enum(ROLES as [Role, ...Role[]]) }).strict();
+/**
+ * What an API key may only propose (./stepUp.ts PROPOSE_ONLY_ROUTES; ./pendingChanges.ts), with the schema its body is
+ * checked against when it is proposed (null: the route takes no body). The route checks it again when it runs.
+ */
+const PROPOSAL_BODIES: Record<string, z.ZodType<unknown> | null> = {
+  "POST /v1/keys": z.lazy(() => KeyBody), "POST /v1/users": UserBody,
+  "POST /v1/users/{id}/enrolment": null, "POST /v1/users/{id}/erase": null,
+};
 /** A new API key's request: its name, its scopes (read, sync, admin, propose) and its life in days. */
 const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict();
 /** The request bodies the OpenAPI document shows, from the zod schemas the routes parse them with. */
@@ -517,6 +529,67 @@ async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | 
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
 }
 
+/**
+ * An API key's call to a PROPOSE_ONLY route (A4f, ./pendingChanges.ts): its body is checked against the route's schema
+ * (400 when it does not fit, as the route would answer), stored as sent with the path's parameters, and every owner is
+ * told. Answers 202 with the change; nothing else changes until a signed-in owner confirms it with their passkey.
+ */
+async function proposeAsKey(c: Ctx, routeKey: string): Promise<Response> {
+  const schema = PROPOSAL_BODIES[routeKey];
+  let text = "";
+  if (schema) {
+    text = await rawJson(c, MAX_CHANGE_BODY);
+    const parsed = await body(c, schema, MAX_CHANGE_BODY, text);
+    // A key proposes no key with more scope than its own (the confirmed key is also capped to its expiry: ./auth.ts).
+    if (routeKey === "POST /v1/keys") {
+      const more = (parsed as { scopes: Scope[] }).scopes.filter((x) => !hasScope(c.caller!.scopes, x));
+      if (more.length) throw new AuthError(403, `a key cannot propose a key with more scope than its own (${more.join(", ")})`);
+    }
+  }
+  // A person the company does not have (or erased): refused now, as the route would, not stored for an owner to find.
+  if (routeKey.includes("/v1/users/{id}/")) {
+    const u = await db(c).one<{ erased_at: string | null }>("users", { id: c.params[0]! });
+    if (!u || u.erased_at) return notFound("such person in this company");
+  }
+  const change = await proposeChange(c.env.sql, { tenantId: c.caller!.tenantId, route: routeKey, params: c.params, body: text, by: c.caller!.principal, byUser: c.caller!.user, now: c.now, macKey: c.env.sessionSecret });
+  c.audit.detail = { ...(c.audit.detail ?? {}), pending_change: change.id, proposed: routeKey };
+  await tellOwners(c, "change.proposed", { change: change.id, route: routeKey, key_id: c.caller!.principal, expires_at: change.expires_at });
+  return json(202, { change, code: "confirmation_required", message: "an API key only proposes this change: it waits for a signed-in owner to confirm it with their passkey (POST /v1/changes/{id}/confirm). Nothing has changed yet." });
+}
+
+/**
+ * A change a key proposed, now confirmed by a signed-in owner: the route it names runs once, as that owner, with the
+ * body as proposed. Its own security event is recorded as if the owner had called it, with the change's id.
+ */
+async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> {
+  const [method, pattern] = change.route.split(" ") as [string, string];
+  const r = ROUTES.find((x) => x.method === method && x.path === pattern);
+  if (!r || !PROPOSE_ONLY_ROUTES.has(change.route)) { await noteResult(c.env.sql, c.caller!.tenantId, change.id, 409); return err(409, "this change names a route that is no longer one a key proposes; it is not run"); }
+  const params = viewOf(change, c.now).params;
+  let i = 0;
+  const url = new URL(pattern.replace(/\{[^}]+\}/g, () => encodeURIComponent(params[i++] ?? "")), c.url);
+  const headers = new Headers(c.req.headers);
+  headers.delete("content-length");
+  if (change.body) headers.set("content-type", "application/json"); else headers.delete("content-type");
+  const req = new Request(url, { method, headers, ...(change.body ? { body: change.body } : {}) });
+  need(c.caller!, r.need as Scope);
+  const audit: Audit = { tenant: c.caller!.tenantId, actor: c.caller!.principal, detail: { pending_change: change.id, proposed_by: change.proposed_by } };
+  const inner: Ctx = { ...c, req, url, params, audit, proposedBy: change.proposed_by };
+  let res: Response;
+  try {
+    res = await r.run(inner);
+  } catch (e) {
+    await noteResult(c.env.sql, c.caller!.tenantId, change.id, e instanceof AuthError ? e.status : e instanceof BadRequest ? 400 : 500);
+    throw e;
+  }
+  await noteResult(c.env.sql, c.caller!.tenantId, change.id, res.status);
+  await auditRequest(c.env, req, res.clone(), pattern, audit, c.now);
+  await tellOwners(c, "change.confirmed", { change: change.id, route: change.route, proposed_by: change.proposed_by, status: String(res.status) });
+  const out = new Response(res.body, res);
+  out.headers.set("x-purser-change", change.id);
+  return out;
+}
+
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
@@ -597,7 +670,7 @@ export const ROUTES: Route[] = [
     if (removed) await tellWhoHears(c, "evidence_sink.removed", {}, true);
     return json(200, { removed });
   } },
-  { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; off by default).", need: "admin", run: async (c) =>
+  { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always).", need: "admin", run: async (c) =>
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId) }) },
   { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ step_up: z.boolean() }).strict(), 1_000);
@@ -1274,12 +1347,55 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
+  { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
+    json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
+  { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner confirms a change a key proposed, with their passkey");
+    return json(200, await changeChallenge(c.env.sql, { tenantId: c.caller!.tenantId, id: c.params[0]!, macKey: c.env.sessionSecret, now: c.now }));
+  } },
+  { method: "POST", path: "/v1/changes/{id}/confirm", summary: "Confirm a change an API key proposed: a signed-in owner (never a key), with { challenge_id, credential_id, assertion }: their own passkey's assertion over this change's own challenge (POST /v1/changes/{id}/challenge), so one assertion confirms one change. It runs once, as the owner who confirms it, with the body that was proposed; the route's own answer is returned (a new key's secret, an invite link: to this owner, never to the key that asked). 409 for one already confirmed, refused, expired, tampered, or signed for another change.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner confirms a change a key proposed, with their passkey");
+    const b = await body(c, z.object({ challenge_id: z.string().min(1).max(64), credential_id: z.string().min(1).max(256), assertion: z.object({ authenticatorData: z.string().max(4096), clientDataJSON: z.string().max(4096), signature: z.string().max(4096) }).strict() }).strict(), 20_000);
+    const row = await db(c).one<{ confirm_challenge: string | null }>("pending_changes", { id: c.params[0]! });
+    if (!row) return notFound("change");
+    if (row.confirm_challenge !== b.challenge_id) throw new ChangeRefused(409, "change_challenge_mismatch", "this confirmation was signed for another change, or no challenge was issued for this one (POST /v1/changes/{id}/challenge)");
+    await stepUpAssertion(c.env.sql, { caller: c.caller!, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+    const change = await takeChange(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now, { macKey: c.env.sessionSecret, challengeId: b.challenge_id });
+    return runConfirmedChange(c, change);
+  } },
+  { method: "POST", path: "/v1/changes/{id}/reject", summary: "Refuse a change an API key proposed: any owner, or the key that proposed it. It runs never. Answers { change }.", need: "admin", run: async (c) => {
+    const caller = c.caller!;
+    const row = await db(c).one<{ proposed_by: string }>("pending_changes", { id: c.params[0]! });
+    if (!row) return notFound("change");
+    if (caller.kind === "key" ? row.proposed_by !== caller.principal : caller.role !== "owner") return err(403, "a change is refused by an owner, or withdrawn by the key that proposed it");
+    const out = await rejectChange(c.env.sql, caller.tenantId, c.params[0]!, caller.principal, c.now);
+    await tellOwners(c, "change.rejected", { change: out.id, route: out.route, proposed_by: out.proposed_by });
+    return json(200, { change: out });
+  } },
+  { method: "GET", path: "/v1/security/ip-allowlist", summary: "The networks the company's API keys may call from: { cidrs } (CIDR ranges; [] when none is set, and keys work from anywhere). Sessions are not held to it.", need: "admin", run: async (c) => {
+    const l = await keyAllowlist(c.env.sql, c.caller!.tenantId);
+    return json(200, { cidrs: l.cidrs, updated_at: l.updated_at, updated_by: l.updated_by, enforced: l.cidrs.length > 0 });
+  } },
+  { method: "POST", path: "/v1/security/ip-allowlist", summary: "Set the networks the company's API keys may call from: { cidrs } of at most 50 IPv4 or IPv6 addresses or CIDR ranges (none wider than /8, or /32 for IPv6); [] clears it. Set, a key call from any other address, or with none, is refused (403 ip_not_allowed). A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the network the company's keys may call from, with their passkey");
+    const b = await body(c, AllowlistBody, 4_000);
+    const out = await setKeyAllowlist(c.env.sql, c.caller!.tenantId, b.cidrs, c.caller!.principal, c.now);
+    await tellOwners(c, out.cidrs.length ? "security.ip_allowlist_set" : "security.ip_allowlist_cleared", { ranges: out.cidrs.join(" ") || null });
+    return json(200, { cidrs: out.cidrs, enforced: out.cidrs.length > 0 });
+  } },
   { method: "GET", path: "/v1/keys", summary: "The company's API keys (never their secrets); paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "api_keys", "id", {}, c.url.searchParams, withoutSecret)) },
   { method: "POST", path: "/v1/keys", summary: "A new API key; returned once.", need: "admin", run: async (c) => {
     const b = await body(c, KeyBody);
     // The person behind the new key is the person behind the caller (a key made by a key inherits it), so erasing that
     // person revokes the whole chain.
-    const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now });
+    // A key an API key proposed and an owner confirmed (A4f): still that key's child, bounded by its scope and expiry.
+    let onBehalfOf: { keyId: string; scopes: Set<Scope> } | undefined;
+    if (c.proposedBy) {
+      const p = await db(c).one<{ scopes: string }>("api_keys", { id: c.proposedBy });
+      if (!p) return err(409, "the key that proposed this key no longer exists; no key was made");
+      onBehalfOf = { keyId: c.proposedBy, scopes: new Set(p.scopes.split(" ").filter((x): x is Scope => (SCOPES as string[]).includes(x))) };
+    }
+    const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now, ...(onBehalfOf ? { onBehalfOf } : {}) });
     return json(201, { id: k.id, api_key: k.key, expires_at: k.expires_at, note: "shown once" });
   } },
   { method: "POST", path: "/v1/keys/{id}/pq-channel", summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key.", need: "admin", run: async (c) => {
@@ -1354,7 +1470,7 @@ export const ROUTES: Route[] = [
     return json(200, { removed: c.params[1], sessions_ended: c.params[0] });
   } },
   { method: "POST", path: "/v1/users", summary: "Add a person (owner, cfo, accountant, viewer); they then enrol a passkey with an enrolment an owner starts.", need: "admin", run: async (c) => {
-    const b = await body(c, z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional(), role: z.enum(ROLES as [Role, ...Role[]]) }).strict());
+    const b = await body(c, UserBody);
     const id = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     const t = db(c);
     await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() })]);
@@ -1662,6 +1778,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       audit.tenant = caller.tenantId;
       audit.actor = caller.principal;
       if (caller.kind === "key") audit.keyExpiresAt = caller.expiresAt ?? null;
+      // The company's IP allowlist for its API keys (./keyNetwork.ts, A8): set, a key call from anywhere else (or from
+      // an address nobody can read) is refused here, before any route runs. Fail closed.
+      if (caller.kind === "key") await requireKeyNetwork(env.sql, caller.tenantId, req.headers.get("cf-connecting-ip"));
       // A visitor's test company calls only the hands-on demo's routes, while it lives (cloud/src/try/gate.ts).
       const tryCaller = isTryTenant(caller.tenantId);
       if (tryCaller) {
@@ -1711,6 +1830,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (!tryPoll && !(await withinRate(env.sql, bucket, now, { windowSec: 60, max: rate.perMinute }))) return err(429, "too many requests; wait a minute");
       ctx.caller = caller;
       ctx.db = new TenantDb(env.sql, caller.tenantId);
+      // An API key only PROPOSES a key, a person, an enrolment or an erasure (A4f, ./pendingChanges.ts): what it asked
+      // is stored and waits for a signed-in owner's fresh passkey assertion. Nothing changes here. After the rate limit,
+      // so a key cannot flood the owners with proposals (and ./pendingChanges.ts caps how many wait at once).
+      const routeKey = `${req.method} ${hit.r.path}`;
+      if (caller.kind === "key" && PROPOSE_ONLY_ROUTES.has(routeKey) && !PROPOSE_EXEMPT_PURPOSES.has(caller.purpose ?? "")) return await proposeAsKey(ctx, routeKey);
       // The demo company is a month that ended on DEMO_END: every page and the connector read it as of that day
       // (jury, 13 Nov: the overview, the decisions and what needs attention gave three different days).
       // Its dates follow today (./guest/guest.ts): made again on a new day before it is read.
@@ -1734,6 +1858,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       return r;
     }
     if (e instanceof StepUpRequired) return json(403, { error: e.message, code: e.code });
+    if (e instanceof NetworkRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof ChangeRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
     if (e instanceof ActivationRefused) return err(e.status, e.message);
     if (e instanceof SinkRefused) return err(e.status, e.message);

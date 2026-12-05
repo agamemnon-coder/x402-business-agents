@@ -42,7 +42,7 @@ describe("API keys", () => {
     expect((await c.req("GET", "/v1/invoices")).status).toBe(401);
     expect((await c.req("GET", "/v1/invoices", { key: "pck_kAAAAAAAAAAAA_" + "a".repeat(43) })).status).toBe(401);
     expect((await c.req("GET", "/v1/invoices", { key: t.key.slice(0, -1) + (t.key.endsWith("a") ? "b" : "a") })).status).toBe(401);
-    const made = await c.req("POST", "/v1/keys", { key: t.key, body: { name: "accountant export", scopes: ["read"] } });
+    const made = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "accountant export", scopes: ["read"] } });
     expect(made.status).toBe(201);
     const readOnly = made.json.api_key as string;
     expect((await c.req("GET", "/v1/invoices", { key: readOnly })).status).toBe(200);

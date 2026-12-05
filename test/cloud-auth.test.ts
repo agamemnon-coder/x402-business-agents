@@ -4,7 +4,7 @@
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 import { SIGN_IN_FAILED } from "../cloud/src/auth.js";
 
@@ -22,7 +22,7 @@ async function lastCause(): Promise<unknown> {
 }
 
 async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
-  const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: `A ${role}`, role } });
+  const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: `A ${role}`, role } });
   const userId = u.json.id as string;
   const pk = softPasskey();
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
@@ -30,7 +30,7 @@ async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
   // An owner starts the enrolment (an owner's passkey: a signed-in owner, since the first owner has one); the person's
   // new passkey signs its secret.
-  const e = await c.req("POST", `/v1/users/${userId}/enrolment`, { key: role === "owner" ? t.session : t.key });
+  const e = await c.req("POST", `/v1/users/${userId}/enrolment`, { key: t.session });
   expect(e.status).toBe(201);
   const token = e.json.token as string;
   const ea = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
@@ -87,9 +87,10 @@ describe("passkey sign-in", () => {
     const s2 = (await p.login()).json.session as string;
     await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [p.userId]);
     expect((await c.req("GET", "/v1/invoices", { key: s2 })).status).toBe(401);
+    t.session = await signIn(c, "acme", t.ownerPasskey);
     const q = await person("cfo");
     const s3 = (await q.login()).json.session as string;
-    expect((await c.req("POST", `/v1/users/${q.userId}/erase`, { key: t.key })).status).toBe(200);
+    expect((await c.req("POST", `/v1/users/${q.userId}/erase`, { key: t.session })).status).toBe(200);
     expect((await c.req("GET", "/v1/invoices", { key: s3 })).status).toBe(401);
     // The erased person's passkey is gone: no new sign-in.
     expect((await q.login()).status).toBe(401);
@@ -106,7 +107,9 @@ describe("passkey sign-in", () => {
   });
 
   it("will not start an enrolment for a person the company did not add, and a push never brings a passkey", async () => {
-    expect((await c.req("POST", "/v1/users/u_nobody/enrolment", { key: t.key })).status).toBe(403);
+    expect((await c.req("POST", "/v1/users/u_nobody/enrolment", { key: t.session })).status).toBe(403);
+    // A key, which only proposes an enrolment (A4f), is refused at once for a person the company does not have.
+    expect((await c.req("POST", "/v1/users/u_nobody/enrolment", { key: t.key })).status).toBe(404);
     const p = await person("viewer");
     const cred = (await c.env.sql.first<{ credential_id: string }>("SELECT credential_id FROM credentials WHERE user_id = ?", [p.userId]))!;
     const swap = await c.req("POST", "/v1/sync", { key: t.key, body: { credentials: [{ credential_id: cred.credential_id, user_id: p.userId, x: "x".repeat(43), y: "y".repeat(43), counter: 0 }] } });

@@ -1,17 +1,24 @@
-// Step-up for sensitive settings (13 Nov, zero-trust hardening of the console), an owner's choice: OFF by default
-// (Max's decision of 13 Nov: signing in is already a passkey, so the sign-in itself is the strong factor). Switched on
-// in Settings, Security ("Ask again before sensitive changes"), it guards against a stolen session: a session is a
-// bearer token that lives 15 minutes in the browser tab, and a stolen one could change who hears about payments, make a
-// connector token, add a person or a key. With it on, on the routes listed here a session must also show a FRESH
+// Step-up for sensitive settings (13 Nov, zero-trust hardening of the console). Since 5 Dec 2026 (controls A4f, ASVS
+// V1.2.4) it is ON by default, for new companies and existing ones: "Ask again before sensitive changes" holds unless an
+// owner switched it off (with a fresh passkey assertion) since: that choice is stored as step_up -1 (STEP_UP_OFF_CHOSEN).
+// A row that says 0, the old default's off (or a choice made under it), is read as on (cloud/migrations/
+// 0021_access_hardening.sql sets those to 1 in D1 as well). Before that day it
+// was off by default (Max's decision of 13 Nov: signing in is already a passkey). It guards against a stolen session: a
+// session is a bearer token that lives 15 minutes in the browser tab, and a stolen one could change who hears about
+// payments, make a connector token, add a person or a key. On the routes listed here a session must also show a FRESH
 // passkey check: either it was
 // signed in with the passkey less than five minutes ago, or it carries a step-up token from a passkey assertion made
 // less than five minutes ago. The step-up token is bound to the session it was made for (the hash of that session
 // token, the person and the company): copied next to any other session it is refused, and it ends with its session.
 //
-// Keys are not people and cannot make a passkey assertion: on a step-up route an admin key keeps working as before
-// (it is scoped, expiring, revocable and logged), except on the SESSION_ONLY routes, which only a signed-in owner may
-// call (who hears about payments is a person's decision). test/cloud-step-up.test.ts and test/cloud-route-auth.test.ts
-// hold the lists to the route table.
+// CONTROL_ROUTES (5 Dec, A4f): a policy, limit, payee, role or key change needs that fresh check ALWAYS, whatever the
+// setting says. Keys are not people and cannot make a passkey assertion: on PROPOSE_ONLY_ROUTES an API key (admin scope
+// or not) no longer makes the change at all, it only PROPOSES it (./pendingChanges.ts), and a signed-in owner's fresh
+// passkey assertion confirms it. The tighten-only and already-signed paths stay as they were: a key still revokes a key
+// (DELETE /v1/keys/{id}: it only takes away), and a key may still propose the CFO's rules (policy/second-key,
+// policy/cooldown), which are policy changes the CFO signs with the passkey before anything changes. The SESSION_ONLY
+// routes are a signed-in owner's alone (who hears about payments is a person's decision). test/cloud-step-up.test.ts,
+// test/cloud-access-hardening.test.ts and test/cloud-route-auth.test.ts hold the lists to the route table.
 
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
@@ -24,6 +31,13 @@ import { TenantDb } from "./tenant.js";
 /** How long a passkey check counts for sensitive settings: a sign-in, or a step-up. */
 export const STEP_UP_TTL_MS = 5 * 60 * 1000;
 export const STEP_UP_HEADER = "x-purser-step-up";
+/**
+ * An owner's "off" chosen since step-up became the default (A4f, 5 Dec 2026). The old "off" (0) reads as on: it was the
+ * old default, or a choice made under it, and the D1 migration 0021 writes it to 1.
+ */
+export const STEP_UP_OFF_CHOSEN = -1;
+/** A /try visitor's test company (./try/start.ts TRY_PREFIX; not imported, to keep this module free of /try). */
+const TRY_TENANT_PREFIX = "t_try_";
 
 /**
  * Sensitive settings: alert targets, the signed webhook, connector tokens (Claude and OAuth connections), API keys, team
@@ -53,7 +67,32 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   // The runner's post-quantum sync proof (./syncChannel.ts, 4 Dec): pinning a runner's key to a sync key, and requiring
   // the proof or not (stopping it also needs a fresh passkey assertion in the route itself, whatever this setting says).
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
+  // The per-company IP allowlist for the company's API keys (./keyNetwork.ts, A8).
+  "POST /v1/security/ip-allowlist",
 ]);
+/**
+ * A policy, limit, payee, role or key change (A4f, 5 Dec 2026): a fresh passkey check always, whatever the company's
+ * setting. Policy and limits are the CFO's passkey-signed proposals (the engine's policy routes); a payee is added only
+ * through the CFO's passkey too (POST /v1/engine/invoices/{id}/supplier): both stay as they were for a key, and a
+ * session filing them needs the fresh check. Roles are people and their passkeys; keys are API keys, the runner's
+ * pinned sync key and the network they may call from.
+ */
+export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
+  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
+  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
+  "POST /v1/security/ip-allowlist",
+  "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
+]);
+/**
+ * What an API key may only PROPOSE (A4f): the change waits for a signed-in owner's fresh passkey assertion
+ * (POST /v1/changes/{id}/challenge, then .../confirm with an assertion over it: ./pendingChanges.ts). A starter key (first-owner) and an owner recovery key keep their
+ * one enrolment: there is no owner passkey yet, or none left, to confirm it (both are held to that one call in the router).
+ * Pinning a runner's post-quantum key to a sync key (POST /v1/keys/{id}/pq-channel) stays a key's: it is done once per
+ * key, refused when one is pinned, and only ever adds a proof that key must then carry (a tightening).
+ */
+export const PROPOSE_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/keys", "POST /v1/users", "POST /v1/users/{id}/enrolment", "POST /v1/users/{id}/erase"]);
+/** Key purposes held to one enrolment by the router, which a key-proposal would only stall: the bootstrap and the recovery. */
+export const PROPOSE_EXEMPT_PURPOSES: ReadonlySet<string> = new Set(["first-owner", "recovery"]);
 /**
  * Who hears about payments (security review item 1, 30 Nov): alert targets, chat hooks, the signed webhook, the
  * step-up setting itself and a second owner's confirmation of a waiting target. A session needs a fresh passkey
@@ -69,16 +108,28 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // A Sentinel posture key for the workstation's Cloud app (./auth.ts POSTURE_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/posture-keys",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
-  "POST /v1/security/device-attest-keys"]);
+  "POST /v1/security/device-attest-keys",
+  // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
+  // assertion over that change's challenge: ./pendingChanges.ts.)
+  "POST /v1/security/ip-allowlist"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys"]);
-/** Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, and who hears about payments. */
-export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist"]);
+/**
+ * Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, who
+ * hears about payments, and every policy, limit, payee, role or key change (CONTROL_ROUTES, A4f).
+ */
+export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES, ...CONTROL_ROUTES]);
 
-/** Whether the company asks for the passkey again before sensitive changes (off unless an owner switched it on). */
+/**
+ * Whether the company asks for the passkey again before sensitive changes: ON unless an owner switched it off since it
+ * became the default (STEP_UP_OFF_CHOSEN; A4f: on by default for new and existing companies).
+ */
 export async function stepUpOn(sql: Sql, tenantId: string): Promise<boolean> {
   const r = await new TenantDb(sql, tenantId).one<{ step_up: number }>("security_settings", { id: "main" });
-  return r?.step_up === 1;
+  // A /try visitor's test company (test money, an hour's life, labelled; its page signs in and enrols at once) keeps the
+  // old default: off unless switched on. Every real company is on.
+  if (!r) return !tenantId.startsWith(TRY_TENANT_PREFIX);
+  return r.step_up !== STEP_UP_OFF_CHOSEN;
 }
 
 /** An owner switches it on or off; the change is a security event. */
@@ -87,7 +138,7 @@ export async function setStepUp(sql: Sql, tenantId: string, on: boolean, by: str
   const iso = now.toISOString();
   const had = await db.one("security_settings", { id: "main" });
   await db.apply([
-    had ? db.update("security_settings", { id: "main" }, { step_up: on ? 1 : 0, updated_at: iso, updated_by: by }) : db.insert("security_settings", { id: "main", step_up: on ? 1 : 0, updated_at: iso, updated_by: by }),
+    had ? db.update("security_settings", { id: "main" }, { step_up: on ? 1 : STEP_UP_OFF_CHOSEN, updated_at: iso, updated_by: by }) : db.insert("security_settings", { id: "main", step_up: on ? 1 : STEP_UP_OFF_CHOSEN, updated_at: iso, updated_by: by }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: on ? "security.step_up_on" : "security.step_up_off", actor: by, detail_json: JSON.stringify({ setting: "Ask again before sensitive changes", on }) }),
   ]);
   return { step_up: on };
@@ -134,12 +185,18 @@ export async function freshPasskey(secret: string, req: Request, caller: Caller,
 }
 
 /**
+ * The approver's own keys (approve scope): enrolling or replacing an approval passkey or a security key is a key change
+ * too (A4f), so a fresh passkey check always, whatever the setting.
+ */
+export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish"]);
+
+/**
  * The gate the router runs on a step-up route, after the route's scope check. A key never calls a session-only route;
  * a session needs a fresh passkey check on the setting itself always, and on the other sensitive routes when the
  * company switched "Ask again before sensitive changes" on.
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
-  const always = ALWAYS_STEP_UP_ROUTES.has(routeKey);
+  const always = ALWAYS_STEP_UP_ROUTES.has(routeKey) || (CONTROL_APPROVER_ROUTES.has(routeKey) && caller.kind === "session" && !caller.tenantId.startsWith(TRY_TENANT_PREFIX));
   if (!STEP_UP_ROUTES.has(routeKey) && !always) return;
   if (caller.kind === "key") {
     if (SESSION_ONLY_ROUTES.has(routeKey)) throw new AuthError(403, "only a signed-in owner changes this, with their passkey; a key cannot");

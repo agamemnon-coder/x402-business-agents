@@ -21,7 +21,7 @@ const forged = async (payload: Record<string, unknown>, secret = SECRET) => {
   return `pcu.${body}.${await hmacB64u(`step-up:${secret}`, body)}`;
 };
 /** The SQL a stepUpOn read needs: the company's setting, nothing else. */
-const settingSql = (stepUp: 0 | 1 | null): Sql => ({
+const settingSql = (stepUp: -1 | 0 | 1 | null): Sql => ({
   first: async () => (stepUp === null ? null : { step_up: stepUp }),
   all: async () => (stepUp === null ? [] : [{ step_up: stepUp }]),
   run: async () => ({ changes: 0 }),
@@ -96,16 +96,23 @@ describe("the gate on a route", () => {
     }
   });
 
-  it("an old session passes a sensitive route while the company has step-up off, but never the setting itself", async () => {
+  it("an old session passes a sensitive route only while an owner chose step-up off; never the setting itself, nor a key or person change", async () => {
     const s = await sessionToken(SECRET, { tenantId: owner.tenantId, userId: "u_max", role: "owner", gen: 1 }, minutes(-30));
-    for (const off of [settingSql(0), settingSql(null)]) await expect(requireStepUp(off, SECRET, "POST /v1/keys", req(s), owner, now)).resolves.toBeUndefined();
-    for (const route of ALWAYS_STEP_UP_ROUTES) await expect(requireStepUp(settingSql(0), SECRET, route, req(s), owner, now)).rejects.toBeInstanceOf(StepUpRequired);
+    // Off as an owner chose it since 5 Dec (-1): a sensitive setting passes an old session.
+    await expect(requireStepUp(settingSql(-1), SECRET, "POST /v1/company", req(s), owner, now)).resolves.toBeUndefined();
+    // On by default (A4f): no row, and the old default's off (0), both ask.
+    for (const on of [settingSql(null), settingSql(0), settingSql(1)]) await expect(requireStepUp(on, SECRET, "POST /v1/company", req(s), owner, now)).rejects.toBeInstanceOf(StepUpRequired);
+    for (const route of ALWAYS_STEP_UP_ROUTES) await expect(requireStepUp(settingSql(-1), SECRET, route, req(s), owner, now)).rejects.toBeInstanceOf(StepUpRequired);
+    for (const route of ["POST /v1/keys", "POST /v1/users", "POST /v1/users/{id}/enrolment", "POST /v1/users/{id}/erase", "DELETE /v1/keys/{id}", "POST /v1/engine/policy/second-key", "POST /v1/engine/invoices/{id}/supplier"]) {
+      expect(ALWAYS_STEP_UP_ROUTES.has(route), route).toBe(true);
+    }
     const e = await requireStepUp(settingSql(1), SECRET, "POST /v1/keys", req(s), owner, now).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(StepUpRequired);
     expect((e as StepUpRequired).code).toBe("step_up_required");
     const up = (await stepUpToken(SECRET, s, owner, now)).token;
     await expect(requireStepUp(settingSql(1), SECRET, "POST /v1/keys", req(s, up), owner, now)).resolves.toBeUndefined();
   });
+
 });
 
 describe("the passkey check behind a step-up", () => {

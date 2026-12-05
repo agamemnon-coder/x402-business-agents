@@ -71,7 +71,7 @@ describe("authentication decisions (V7.2.1)", () => {
 
 describe("access control decisions (V7.2.2)", () => {
   it("a key that may not: access.denied with the key's id and why", async () => {
-    const read = (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "reader", scopes: ["read"] } })).json as { id: string; api_key: string };
+    const read = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "reader", scopes: ["read"] } })).json as { id: string; api_key: string };
     expect((await c.req("POST", "/v1/keys", { key: read.api_key, body: { name: "x", scopes: ["admin"] } })).status).toBe(403);
     const [r] = await rows("access.denied");
     expect(r).toMatchObject({ tenant_id: t.id, actor: read.id, route: "POST /v1/keys", status: 403 });
@@ -165,7 +165,7 @@ describe("alarms (V8.1.4, V11.1.8)", () => {
   });
 
   it("a runner newly reporting tampered terms is a tamper alarm, raised at once (threshold 1)", async () => {
-    const sk = (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
+    const sk = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
     const report = () => c.req("POST", "/v1/health/report", { key: sk, body: { at: c.clock.now.toISOString(), status: "alert", alerts: [{ code: "passkey_terms_tampered", severity: "critical" }] } });
     expect((await report()).status).toBe(200);
     expect((await report()).status).toBe(200);

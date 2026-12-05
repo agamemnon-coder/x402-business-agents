@@ -45,6 +45,7 @@ import { pollQuarantine } from "../policy/quarantine.js";
 import { LiveReceivePolicy } from "../metal/receivePolicy.js";
 import { issuingFromEnv } from "../airwallex/issuing.js";
 import { assertRoleKeys } from "../airwallex/keyScopes.js";
+import { recordRoleKeys, roleKeyStates } from "../airwallex/roleKeysAudit.js";
 import { cardPollMs, cardRows, pollCardTransactions, recoverCardWindows, syncCardsIfChanged } from "../policy/cards.js";
 import { handleAirwallexHook } from "../policy/cardHooks.js";
 import { WEBHOOK_SECRET_FILE } from "../airwallex/webhooks.js";
@@ -209,6 +210,8 @@ process.on("SIGTERM", stop);
 // Scoped Airwallex keys (src/airwallex/keyScopes.ts): a role key that Purser's code would use outside its scopes stops
 // the runner here, at its start, before any card or payout call.
 assertRoleKeys(process.env);
+// Which role keys this runner holds, in its audit log (A8): only whether each is set, recorded when that changes.
+if (recordRoleKeys(db, process.env)) console.log(`airwallex role keys ${Object.entries(roleKeyStates(process.env)).map(([r, s]) => `${r}: ${s}`).join(", ")} (recorded in the audit log)`);
 const issuing = issuingFromEnv(db);
 // awx-1: KIT11_CARD_POLL_MS=off leaves the transactions to the webhooks (each poll is a counted call); limits still sync.
 const pollEvery = cardPollMs();

@@ -76,8 +76,10 @@ describe("secure defaults for a real company", () => {
   it("Purser Cloud starts a real company with a 10-minute cancel window, labelled; the demo's own values say they are the demo's", () => {
     const db = openDb(":memory:");
     expect(cooldownMinutes(db)).toBe(0); // the rule's own fallback (the runner's)
-    expect(applyCompanyDefaults(db, CLOUD_COMPANY_DEFAULTS, NOW)).toEqual(["approval.cooldown_minutes"]);
+    expect(applyCompanyDefaults(db, CLOUD_COMPANY_DEFAULTS, NOW)).toEqual(["approval.cooldown_minutes", "approval.four_eyes_eur"]);
     expect(cooldownMinutes(db)).toBe(10);
+    // Four eyes for a business account (A2, 5 Dec): above EUR 10,000.00, two different people.
+    expect(policyValue(db, "approval.four_eyes_eur")).toBe("10000.00");
     const rec = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = 'approval.cooldown_minutes'").get(SYSTEM_DEFAULT_EVENT) as { payload_json: string }).payload_json) as { value: string; label: string };
     expect(rec).toEqual({ key: "approval.cooldown_minutes", value: "10", label: expect.stringMatching(/Purser Cloud's secure default/) });
     // Never over a value the company has: a second run writes nothing.
@@ -87,6 +89,7 @@ describe("secure defaults for a real company", () => {
     const demo = openDb(":memory:");
     applyCompanyDefaults(demo, TRY_DEMO_DEFAULTS, NOW);
     expect(policyValue(demo, "approval.anomaly_first_eur")).toBe("");
+    expect(policyValue(demo, "approval.four_eyes_eur")).toBe("");
     const labels = (demo.prepare("SELECT payload_json FROM audit_log WHERE event = ?").all(SYSTEM_DEFAULT_EVENT) as { payload_json: string }[]).map((r) => (JSON.parse(r.payload_json) as { label: string }).label);
     expect(labels.length).toBeGreaterThan(0);
     for (const l of labels) expect(l).toMatch(/hands-on demo's own value/);

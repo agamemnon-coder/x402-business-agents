@@ -104,14 +104,14 @@ describe("privacy and retention", () => {
   });
 
   it("erases a person's personal data but keeps the books; the last owner cannot be erased", async () => {
-    const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Some Accountant", email: "acc@example.test", role: "accountant" } })).json.id as string;
-    const r = await c.req("POST", `/v1/users/${u}/erase`, { key: t.key });
+    const u = (await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Some Accountant", email: "acc@example.test", role: "accountant" } })).json.id as string;
+    const r = await c.req("POST", `/v1/users/${u}/erase`, { key: t.session });
     expect(r.status).toBe(200);
     const row = await c.env.sql.first<{ display_name: string; email: string | null; erased_at: string | null }>("SELECT display_name, email, erased_at FROM users WHERE id = ?", [u]);
     expect(row).toMatchObject({ display_name: "[erased]", email: null });
     expect(row!.erased_at).toBeTruthy();
     expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toContain("acc@example.test");
-    const last = await c.req("POST", `/v1/users/${t.owner}/erase`, { key: t.key });
+    const last = await c.req("POST", `/v1/users/${t.owner}/erase`, { key: t.session });
     expect(last.status).toBe(409);
     expect(last.json.error).toMatch(/last owner/);
   });
@@ -119,14 +119,14 @@ describe("privacy and retention", () => {
   // 30 Nov (GDPR layer): erasure used to end the person's sessions (session_gen) but keep their rows (network, user
   // agent) until the prune, and kept an alert target that was the person's own address. Both go now, in its write.
   it("erasure deletes the person's session rows and the e-mail alert targets that are their address, and records it", async () => {
-    const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Some Accountant", email: "Acc@Example.test", role: "accountant" } })).json.id as string;
+    const u = (await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Some Accountant", email: "Acc@Example.test", role: "accountant" } })).json.id as string;
     await recordSession(c.env.sql, { tenantId: t.id, userId: u, userAgent: "Mozilla/5.0 (test)", ip: "198.51.100.7", now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 3_600_000) });
     for (const target of ["acc@example.test", "someone.else@example.test"]) expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target } })).status).toBe(201);
     const sessionsOf = async (id: string) => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [t.id, id]))!.n;
     const ownerSessions = await sessionsOf(t.owner);
     expect(ownerSessions).toBeGreaterThan(0);
     expect(await sessionsOf(u)).toBe(1);
-    const r = await c.req("POST", `/v1/users/${u}/erase`, { key: t.key });
+    const r = await c.req("POST", `/v1/users/${u}/erase`, { key: t.session });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ erased: u, sessions_removed: 1, alert_targets_removed: 1 });
     expect(await sessionsOf(u)).toBe(0);

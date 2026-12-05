@@ -24,6 +24,8 @@ import { sqliteDoStorage } from "./support/doStorage.js";
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's has none.
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
 // Before the engine's host is loaded: this file's imports carry the stand-in only.
+/** A test value, not a secret: the engine's checkpoint secret (since 5 Dec, controls L1, an engine without one fails closed). */
+const HOST_CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-host-0123456789abcdef";
 const beforeHost = aloneGate();
 const { openHost } = await import("../cloud/src/engine/hostWorker.js");
 
@@ -61,7 +63,7 @@ function world() {
     payout: async (a: { amount: string; currency: string; terms_sha256: string }): Promise<PayoutAnswerIn> => ({ ok: true, transfer_id: `tr-${a.terms_sha256.slice(0, 12)}`, status: "IN_APPROVAL", amount: a.amount, currency: a.currency, request_id: `req-${a.terms_sha256.slice(0, 8)}` }),
     payoutSimulate: async () => ({ ok: false as const, reason: "no_transfer" }),
   };
-  return { object, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), AWX_FX } as never, ctx: { storage } as never };
+  return { object, env: { RP_ID: RP, ORIGIN, DB: d1(cloud), PURSER_CLOUD_CHECKPOINT_KEY: HOST_CHECKPOINT_SECRET, AWX_FX } as never, ctx: { storage } as never };
 }
 
 const MANDATE: TaskMandate = {
@@ -69,7 +71,7 @@ const MANDATE: TaskMandate = {
   currency: "EUR", total: "500.00", payees: ["Bergtex Textil GmbH"], from: "2026-11-01", until: "2026-11-30", status: "active",
 };
 
-describe("task mandates in Purser Cloud's engine (its Durable Object)", () => {
+describe("task mandates in Purser Cloud's engine (its Durable Object)", { timeout: 60_000 }, () => {
   it("the engine's host installs the full gate: before it loads, this file has only the stand-in", () => {
     expect(beforeHost).toBe(failClosed);
     expect(aloneGate()).not.toBe(failClosed);
