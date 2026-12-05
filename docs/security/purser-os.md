@@ -271,7 +271,7 @@ factor instead (`appliance/shell/src/provisional.ts`), and everything else fails
 |---|---|---|
 | Loosening a setting, an outward action | the operator's PIN **and** a fresh TOTP code from the iPhone's authenticator; a code is used once (a later time step only), wrong PINs and codes share the lockout | the PIN and a touch of the key, as before; a code is worth nothing |
 | What needs the key itself (factory reset, firmware install, a duress PIN) | **refused**, whatever is typed | PIN + key |
-| Enrolling the first key | `run0 purser-settingsd --enrol-key` at the laptop's own console only (a virtual terminal; SSH, a remote logind session or a pseudo-terminal are refused), with the PIN and a code | — |
+| Enrolling the first key | `run0 purser-settingsd --enrol-key` on tty2 only, tied to tty2's own input: tty2 must be the active VT with a local tty session in front (tty1, the kiosk, and remote or graphical sessions are refused); a one-time word shown only on tty2 must be typed back where the command was started, and the PIN (echo off) and the code are read from `/dev/tty2` itself, so an SSH caller gets nowhere even while the owner is logged in on tty2 | — |
 | The TOTP fallback | its secret sealed with `systemd-creds` to the TPM and host key | **switched off for good**: the sealed secret is deleted, and the event is a line in the hash-chained settings audit (`/var/lib/purser/settings/audit.jsonl`) |
 | Approving a payment | always the CFO's passkey (CLAUDE.md invariant 1): this factor guards the machine's settings, never an approval | the same |
 

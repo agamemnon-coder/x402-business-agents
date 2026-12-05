@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { hashPin, type OperatorKey, SETTINGS_RP, type Touch } from "../appliance/shell/src/auth.js";
-import { checkTotp, frontSession, KEY_ONLY, localConsole, peelTotp, PROVISIONAL_BANNER, verifySettingsAudit } from "../appliance/shell/src/provisional.js";
-import { type Env, settingsd } from "../appliance/shell/src/settingsd.js";
+import { checkTotp, type ConsoleState, KEY_ONLY, localConsole, peelTotp, PROVISIONAL_BANNER, verifySettingsAudit } from "../appliance/shell/src/provisional.js";
+import { consoleEnrolment, type Env, settingsd } from "../appliance/shell/src/settingsd.js";
 import { totp } from "../appliance/hardening/src/totp.js";
 
 const roots: string[] = [];
@@ -34,7 +34,8 @@ function device(o: { provisional?: boolean; key?: boolean } = {}) {
   const d = settingsd(env);
   return { root, d, logs, ran, touches, at: (ms: number) => { now = ms; }, now: () => now, audit: () => readFileSync(join(root, "var/lib/purser/settings/audit.jsonl"), "utf8") };
 }
-const local = { tty: "/dev/tty2", env: {} as Record<string, string | undefined> };
+const TTY2: ConsoleState = { activeVt: "tty2", session: { type: "tty", tty: "tty2", remote: false } };
+const local = { console: TTY2, echoed: true, env: {} as Record<string, string | undefined> };
 
 describe("refusals first: provisional fails closed", () => {
   it("loosening with the PIN but no code is refused, and says the phone's code is needed", () => {
@@ -74,23 +75,39 @@ describe("refusals first: provisional fails closed", () => {
     expect(peelTotp({ a: 1, totp: "abc123" }).bad).toBe(true);
     expect(peelTotp({ a: 1 })).toEqual({ rest: { a: 1 }, totp: undefined, bad: false });
   });
-  it("the first key is enrolled at the local console only: SSH, a remote logind session or a pseudo-terminal are refused", () => {
+  it("the first key is enrolled at tty2 only, tied to tty2's input: remote, tty1 (the kiosk), tty2 not active are refused", () => {
     const m = device();
-    const tryEnrol = (o: { tty: string | null; env?: Record<string, string>; remote?: boolean }) => m.d.enrolFirstKey({ pin: PIN, code: codeAt(T0), tty: o.tty, env: o.env ?? {}, remote: o.remote, makeKey: () => KEY });
-    expect(tryEnrol({ tty: "/dev/tty2", env: { SSH_CONNECTION: "203.0.113.5 50000 10.0.0.2 22" } })).toMatchObject({ ok: false, code: "not_local_console" });
-    expect(tryEnrol({ tty: "/dev/tty2", remote: true })).toMatchObject({ ok: false, code: "not_local_console" });
-    expect(tryEnrol({ tty: "/dev/pts/3" })).toMatchObject({ ok: false, code: "not_local_console" });
-    expect(tryEnrol({ tty: null })).toMatchObject({ ok: false, code: "not_local_console" });
+    const tryEnrol = (o: { console?: ConsoleState; echoed?: boolean; env?: Record<string, string> }) => m.d.enrolFirstKey({ pin: PIN, code: codeAt(T0), console: o.console ?? TTY2, echoed: o.echoed ?? true, env: o.env ?? {}, makeKey: () => KEY });
+    // A remote caller while the owner's local tty2 session is in front: it never sees the word shown on tty2.
+    expect(tryEnrol({ echoed: false })).toMatchObject({ ok: false, code: "not_local_console", message: expect.stringMatching(/word shown on tty2/) });
+    expect(tryEnrol({ env: { SSH_CONNECTION: "203.0.113.5 50000 10.0.0.2 22" } })).toMatchObject({ ok: false, code: "not_local_console" });
+    // tty1 (the kiosk), another VT, a remote or graphical session in front: refused.
+    expect(tryEnrol({ console: { activeVt: "tty1", session: { type: "tty", tty: "tty1", remote: false } } })).toMatchObject({ ok: false, code: "not_local_console" });
+    expect(tryEnrol({ console: { activeVt: "tty2", session: { type: "wayland", tty: "tty2", remote: false } } })).toMatchObject({ ok: false, code: "not_local_console" });
+    expect(tryEnrol({ console: { activeVt: "tty2", session: { type: "tty", tty: "tty2", remote: true } } })).toMatchObject({ ok: false, code: "not_local_console" });
+    expect(tryEnrol({ console: { activeVt: "tty2", session: null } })).toMatchObject({ ok: false, code: "not_local_console" });
+    // tty2 not the active VT.
+    expect(tryEnrol({ console: { activeVt: "tty3", session: { type: "tty", tty: "tty2", remote: false } } })).toMatchObject({ ok: false, code: "not_local_console" });
     expect(existsSync(join(m.root, "etc/purser/settings/operator-key.json"))).toBe(false);
-    expect(localConsole({ tty: "/dev/tty2", env: {} })).toEqual({ ok: true });
-    expect(localConsole({ tty: "tty1", env: {} })).toEqual({ ok: true });
-    expect(localConsole({ tty: "tty7", env: {} }).ok).toBe(false);
-    // Decided by logind's session in front on seat0, not by stdin (run0 gives its command a pty of its own).
-    const fake = (tty: string, remote: string) => (cmd: string[]) => ({ status: 0, stdout: cmd.includes("show-seat") ? "c3\n" : cmd.at(-1) === "TTY" ? `${tty}\n` : `${remote}\n` });
-    expect(frontSession(fake("tty2", "no"))).toEqual({ tty: "tty2", remote: false });
-    expect(frontSession(fake("pts/0", "yes"))).toEqual({ tty: "pts/0", remote: true });
-    expect(frontSession(() => ({ status: 1, stdout: "" }))).toEqual({ tty: null, remote: true });
-    expect(verifySettingsAudit(m.audit())).toEqual({ ok: true, count: 4 });
+    expect(localConsole({ console: TTY2, env: {}, echoed: true })).toEqual({ ok: true });
+    expect(verifySettingsAudit(m.audit())).toEqual({ ok: true, count: 7 });
+  });
+  it("its input comes from tty2 itself (a fake /sys and a fake tty): the active VT, the word, the PIN and the code", () => {
+    const d = mkdtempSync(join(tmpdir(), "purser-console-"));
+    roots.push(d);
+    mkdirSync(join(d, "sys/class/tty/tty0"), { recursive: true });
+    const tty = join(d, "tty2");
+    writeFileSync(tty, `${PIN}\n${codeAt(T0)}\n`);
+    const logind = (type: string, ttyName: string, remote: string) => (cmd: string[]) => ({ status: 0, stdout: cmd.includes("show-seat") ? "c3\n" : cmd.at(-1) === "Type" ? `${type}\n` : cmd.at(-1) === "TTY" ? `${ttyName}\n` : `${remote}\n` });
+    const read = (active: string, typed: string, l = logind("tty", "tty2", "no")) => { writeFileSync(join(d, "sys/class/tty/tty0/active"), `${active}\n`); return consoleEnrolment({ tty, sysRoot: join(d, "sys"), run: l, callerLine: () => typed, word: "a1b2c3" }); };
+    const ok = read("tty2", "a1b2c3");
+    expect(ok).toEqual({ console: TTY2, echoed: true, pin: PIN, code: codeAt(T0) });
+    expect(readFileSync(tty, "utf8")).toContain("Type this word where you started it: a1b2c3"); // shown on tty2, not to the caller
+    expect(localConsole({ ...ok, env: {} })).toEqual({ ok: true });
+    expect(localConsole({ ...read("tty2", "000000"), env: {} }).ok).toBe(false); // the caller did not see tty2
+    expect(localConsole({ ...read("tty1", "a1b2c3"), env: {} }).ok).toBe(false);
+    expect(localConsole({ ...read("tty2", "a1b2c3", logind("tty", "tty1", "no")), env: {} }).ok).toBe(false);
+    expect(consoleEnrolment({ tty: join(d, "none"), sysRoot: join(d, "sys"), run: logind("tty", "tty2", "no"), callerLine: () => "a1b2c3" })).toMatchObject({ echoed: false, pin: "" });
   });
   it("the first key needs the PIN and a fresh code too, even at the console", () => {
     const m = device();

@@ -15,7 +15,7 @@
 // an edit by hand in /etc does not survive a reboot and a missing settings file means the strict defaults.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { isatty } from "node:tty";
 import { dirname, join } from "node:path";
@@ -28,7 +28,7 @@ import { commands, defaults, DEFS, propose, render, Settings, type Direction } f
 import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
 import { hardening, HARDENING_ACTIONS, HARDENING_READS } from "../../hardening/src/service.js";
 import { otpauthUri } from "../../hardening/src/totp.js";
-import { auditLine, BT_WINDOW_S, btMayOpen, checkTotp, frontSession, keyOnly, localConsole, peelTotp, PROVISIONAL_BANNER, PROVISIONAL_FILES, TOTP_CRED_NAME, type SecondFactor } from "./provisional.js";
+import { auditLine, BT_WINDOW_S, btMayOpen, checkTotp, CONSOLE_DEVICE, type ConsoleState, keyOnly, localConsole, readConsoleState, peelTotp, PROVISIONAL_BANNER, PROVISIONAL_FILES, TOTP_CRED_NAME, type SecondFactor } from "./provisional.js";
 
 export const SOCKET = "/run/purser/settingsd.sock";
 export const FILES = {
@@ -404,7 +404,7 @@ export function settingsd(env: Env) {
 
   /** The first FIDO2 key while provisional: the local console only, the PIN and a fresh code, then the key; the TOTP
    *  fallback is switched off (its sealed secret deleted) and the hash-chained audit records it. */
-  function enrolFirstKey(o: { pin: string; code: string; tty: string | null; env: Record<string, string | undefined>; remote?: boolean; makeKey: () => OperatorKey }): Reply {
+  function enrolFirstKey(o: { pin: string; code: string; console: ConsoleState; echoed: boolean; env: Record<string, string | undefined>; makeKey: () => OperatorKey }): Reply {
     if (secondFactor() !== "provisional") return fail("not_provisional", enrolled() ? "A security key is already enrolled." : "Nothing is enrolled: this is purser-firstboot's step.");
     const local = localConsole(o);
     if (!local.ok) { env.log({ event: "settings.refused", reason: "not_local_console" }); audit("second_factor.refused", { reason: "not_local_console" }); return fail("not_local_console", local.reason); }
@@ -469,24 +469,53 @@ export function serve(d: ReturnType<typeof settingsd>): Server {
   });
 }
 
-/** One line from the terminal (at most 128 bytes), with echo off for a PIN; never the rest of stdin. */
+/** One line (at most 128 bytes) from a file descriptor, byte by byte: never more than the line. */
+function readLineFd(fd: number): string {
+  const buf = Buffer.alloc(1);
+  let line = "";
+  while (line.length < 128) {
+    let n: number;
+    try { n = readSync(fd, buf, 0, 1, null); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EAGAIN") continue; throw e; }
+    if (n === 0 || buf[0] === 0x0a) break;
+    line += String.fromCharCode(buf[0]!);
+  }
+  return line.replace(/\r$/, "").trim();
+}
+
+/** One line from this process's terminal, with echo off for a PIN; never the rest of stdin. */
 export function readLineSync(prompt: string, secret: boolean): string {
   process.stdout.write(prompt);
   const tty = isatty(0);
   if (secret && tty) spawnSync("stty", ["-echo"], { stdio: ["inherit", "ignore", "ignore"] });
-  const buf = Buffer.alloc(1);
-  let line = "";
+  try { return readLineFd(0); } finally { if (secret && tty) { spawnSync("stty", ["echo"], { stdio: ["inherit", "ignore", "ignore"] }); process.stdout.write("\n"); } }
+}
+
+/** The first key's enrolment input, tied to tty2 itself: a one-time word shown on tty2 that the caller must type back,
+ *  then the PIN (echo off) and the code read from tty2, never from the caller. Paths are parameters for the tests. */
+export function consoleEnrolment(o: { tty?: string; sysRoot?: string; run: (cmd: string[]) => { status: number | null; stdout: string }; callerLine: (prompt: string) => string; word?: string }): { console: ConsoleState; echoed: boolean; pin: string; code: string } {
+  const state = readConsoleState({ sysRoot: o.sysRoot, run: o.run });
+  const dev = o.tty ?? CONSOLE_DEVICE;
+  const word = o.word ?? randomBytes(3).toString("hex");
+  let rfd = -1, wfd = -1;
   try {
-    while (line.length < 128) {
-      let n = 0;
-      try { n = readSync(0, buf, 0, 1, null); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EAGAIN") continue; throw e; }
-      if (n === 0 || buf[0] === 0x0a) break;
-      line += String.fromCharCode(buf[0]!);
-    }
+    rfd = openSync(dev, "r");
+    wfd = openSync(dev, "a");
+    const tty = isatty(rfd);
+    writeSync(wfd, `\nPurser OS: enrolling the first security key. Type this word where you started it: ${word}\n`);
+    const echoed = o.callerLine("Type the word shown on tty2: ") === word;
+    writeSync(wfd, "Operator's settings PIN (not shown): ");
+    if (tty) spawnSync("stty", ["-F", dev, "-echo"], { stdio: "ignore" });
+    let pin: string;
+    try { pin = readLineFd(rfd); } finally { if (tty) spawnSync("stty", ["-F", dev, "echo"], { stdio: "ignore" }); writeSync(wfd, "\n"); }
+    writeSync(wfd, "The 6-digit code from your phone's authenticator: ");
+    const code = readLineFd(rfd);
+    return { console: state, echoed, pin, code };
+  } catch {
+    return { console: state, echoed: false, pin: "", code: "" };
   } finally {
-    if (secret && tty) { spawnSync("stty", ["echo"], { stdio: ["inherit", "ignore", "ignore"] }); process.stdout.write("\n"); }
+    if (rfd >= 0) closeSync(rfd);
+    if (wfd >= 0) closeSync(wfd);
   }
-  return line.replace(/\r$/, "").trim();
 }
 
 export function main(argv = process.argv.slice(2)): void {
@@ -530,11 +559,9 @@ export function main(argv = process.argv.slice(2)): void {
   if (argv[0] === "--enrol-key") {
     // While provisional, the first key needs the local console, the PIN and a code (stdin: PIN, then the code).
     if (d.secondFactor() === "provisional") {
-      // The console is decided by logind's session in front on seat0 (run0 runs this on a pty of its own).
-      const front = frontSession((cmd) => { const x = spawnSync(cmd[0]!, cmd.slice(1), { encoding: "utf8" }); return { status: x.status, stdout: x.stdout ?? "" }; });
-      const pin = readLineSync("Operator's settings PIN (not shown): ", true);
-      const code = readLineSync("The 6-digit code from your phone's authenticator: ", false);
-      const r = d.enrolFirstKey({ pin, code, tty: front.tty, env: process.env, remote: front.remote, makeKey: enrolKey });
+      // Tied to tty2's own input: the word shown there, the PIN and the code read from /dev/tty2 (consoleEnrolment).
+      const input = consoleEnrolment({ run: (cmd) => { const x = spawnSync(cmd[0]!, cmd.slice(1), { encoding: "utf8" }); return { status: x.status, stdout: x.stdout ?? "" }; }, callerLine: (prompt) => readLineSync(prompt, false) });
+      const r = d.enrolFirstKey({ ...input, env: process.env, makeKey: enrolKey });
       if (!r.ok) throw new Error(r.message);
       process.stdout.write("Security key enrolled: PIN + key from now on; the TOTP fallback is off and recorded in the settings audit.\n");
       return;

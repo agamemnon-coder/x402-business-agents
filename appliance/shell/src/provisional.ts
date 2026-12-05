@@ -16,6 +16,8 @@
 // systemd-creds to this machine's TPM and host key, read only by settingsd (root). RFC 6238, SHA-1, 6 digits, 30 s,
 // as every phone authenticator reads an otpauth:// URI (../../hardening/src/totp.ts).
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { totp } from "../../hardening/src/totp.js";
 
@@ -69,21 +71,35 @@ export function checkTotp(secret: Uint8Array, code: string | undefined, nowMs: n
   return { ok: true, step: hit };
 }
 
-/** The local console only, decided by the logind session that is in front on seat0 (run0 gives its command a pty of
- *  its own, so stdin's terminal says nothing): a tty session on tty1 or tty2, not remote, and no SSH variable. */
-export function localConsole(o: { tty: string | null; env: Record<string, string | undefined>; remote?: boolean }): { ok: true } | { ok: false; reason: string } {
-  if (o.env.SSH_CONNECTION || o.env.SSH_CLIENT || o.env.SSH_TTY) return { ok: false, reason: "this is an SSH session: the first security key is enrolled at the laptop's own console only" };
-  if (o.remote) return { ok: false, reason: "logind says this session is remote: the first security key is enrolled at the laptop's own console only" };
-  if (!o.tty || !/^(\/dev\/)?tty[12]$/.test(o.tty)) return { ok: false, reason: `the session in front is not tty1 or tty2 (${o.tty ?? "no terminal"}): log in on tty2 at the laptop itself` };
-  return { ok: true };
+/** The console where the first key is enrolled: tty2, the operator's (tty1 is the kiosk's, never this). */
+export const CONSOLE_VT = "tty2";
+export const CONSOLE_DEVICE = "/dev/tty2";
+
+/** What the machine says about tty2, read as data: the kernel's active VT (/sys/class/tty/tty0/active) and logind's
+ *  session on it (show-seat seat0's ActiveSession, then that session's Type, TTY and Remote). */
+export interface ConsoleState { activeVt: string | null; session: { type: string; tty: string; remote: boolean } | null }
+
+export function readConsoleState(o: { sysRoot?: string; run: (cmd: string[]) => { status: number | null; stdout: string } }): ConsoleState {
+  let activeVt: string | null;
+  try { activeVt = readFileSync(join(o.sysRoot ?? "/sys", "class/tty/tty0/active"), "utf8").trim() || null; } catch { activeVt = null; }
+  const id = o.run(["loginctl", "show-seat", "seat0", "-P", "ActiveSession"]).stdout.trim();
+  if (!/^[A-Za-z0-9]{1,32}$/.test(id)) return { activeVt, session: null };
+  const prop = (k: string) => o.run(["loginctl", "show-session", id, "-P", k]).stdout.trim();
+  return { activeVt, session: { type: prop("Type"), tty: prop("TTY"), remote: prop("Remote") !== "no" } };
 }
 
-/** The session in front on seat0, as logind reports it (show-seat's ActiveSession, then that session's TTY and Remote). */
-export function frontSession(run: (cmd: string[]) => { status: number | null; stdout: string }): { tty: string | null; remote: boolean } {
-  const id = run(["loginctl", "show-seat", "seat0", "-P", "ActiveSession"]).stdout.trim();
-  if (!/^[A-Za-z0-9]{1,32}$/.test(id)) return { tty: null, remote: true };
-  const prop = (k: string) => run(["loginctl", "show-session", id, "-P", k]).stdout.trim();
-  return { tty: prop("TTY") || null, remote: prop("Remote") !== "no" };
+/** The first key is enrolled at tty2 only, and the check is tied to the input, not to whoever is in front:
+ *  - tty2 is the active VT and logind's session there is a local tty session (not tty1, the kiosk; not remote);
+ *  - the PIN and the code are read from /dev/tty2 itself, with echo off (settingsd's main), never from the caller;
+ *  - the caller typed back the one-time word shown only on tty2's screen (`echoed`), so a caller somewhere else (SSH
+ *    while the owner is logged in on tty2) cannot go on: they never see it. */
+export function localConsole(o: { console: ConsoleState; env: Record<string, string | undefined>; echoed: boolean }): { ok: true } | { ok: false; reason: string } {
+  if (o.env.SSH_CONNECTION || o.env.SSH_CLIENT || o.env.SSH_TTY) return { ok: false, reason: "this is an SSH session: the first security key is enrolled at the laptop's own console only" };
+  if (o.console.activeVt !== CONSOLE_VT) return { ok: false, reason: `${CONSOLE_VT} is not the active console (${o.console.activeVt ?? "unknown"}): switch to it at the laptop (Ctrl+Alt+F2)` };
+  const s = o.console.session;
+  if (!s || s.type !== "tty" || s.tty !== CONSOLE_VT || s.remote) return { ok: false, reason: `logind's session in front is not a local tty session on ${CONSOLE_VT}` };
+  if (!o.echoed) return { ok: false, reason: "the word shown on tty2 was not typed back: the caller is not at the laptop's console" };
+  return { ok: true };
 }
 
 /** At most a few FIDO hybrid windows: not while one is open (120 s), and no more than 6 in an hour. */

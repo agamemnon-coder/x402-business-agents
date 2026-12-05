@@ -154,8 +154,8 @@ unsigned image and this part shrinks to the signing.
    then shows a QR code: scan it with the iPhone's authenticator (Settings, Passwords, or any TOTP app) and type the
    6-digit code. Until a key is enrolled, Settings takes the **PIN and a fresh code** for anything that loosens; what
    needs the key itself (factory reset, firmware, a duress PIN) stays refused, and home shows "PROVISIONAL: no security
-   key" in amber. When the key arrives, at the laptop's own console (tty2, not SSH): `run0 purser-settingsd
-   --enrol-key`, type the PIN and a code (one per line), touch the key. The TOTP fallback is then switched off for good
+   key" in amber. When the key arrives, log in on tty2 at the laptop (Ctrl+Alt+F2) and run `run0 purser-settingsd
+   --enrol-key` there: type the word it shows back at the prompt, then the PIN and a current code on tty2, and touch the key. The TOTP fallback is then switched off for good
    and the change is in the settings audit. Run first boot again if it stopped: it skips what is done (the recovery
    key, a FIDO2 disk key, the enrolled Settings key).
 4. It asks **Purser's host name** (the passkey's relying party) and writes the key host's configuration; the approver
