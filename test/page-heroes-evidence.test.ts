@@ -76,7 +76,7 @@ describe("the evidence pages' headers and pictures", () => {
     expect(areas.length).toBe(k.areas);
     expect(new Set(areas)).toEqual(new Set([k.areaFloor]));
     // The page's own headline says the same.
-    expect(read("docs/evidence/coverage.md")).toContain(`**The product now: 95.1% of statements (71,994 of 75,739) and 86.0% of branches (54,817 of 63,720), in 880 files.**`);
+    expect(read("docs/evidence/coverage.md")).toContain(`**The product now: 93.3% of statements (108,969 of 116,846) and 84.4% of branches (79,760 of 94,552), in 1,367 files.**`);
   });
 
   it("formal model: the page's result, the spec's bound and properties, the planted bugs scripts/formal.sh checks", () => {
@@ -120,7 +120,11 @@ describe("the evidence pages' headers and pictures", () => {
     expect((spec.match(/^(S\d_\w+|LedgerKnowsEverySend|Completes) ==/gm) ?? []).length).toBe(a.properties);
     const vec = json<{ vectors: { group: string }[] }>("formal/vectors/approval-guard.json");
     expect(vec.vectors.length).toBe(a.vectors);
-    expect(vec.vectors.filter((v) => v.group === "base").length).toBe(a.replayed);
+    // Replayed on the real guard: every group's vectors, each bound by test/formal-approval-conformance.test.ts (all five since 4 Dec).
+    const conformance = read("test/formal-approval-conformance.test.ts");
+    const groups = [...new Set(vec.vectors.map((v) => v.group))];
+    for (const g of groups) expect({ g, bound: new RegExp(`\\b${g}: \\{ code: \\[[^\\]]*\\], bound: true`).test(conformance) }).toEqual({ g, bound: true });
+    expect(vec.vectors.length).toBe(a.replayed);
   });
 
   it("mutation testing: the record, as src/redesign/securityEvidence.ts reads it", () => {

@@ -6,29 +6,34 @@
 
 **How much of the product the tests run, statement by statement and branch by branch, from which run, and the floor CI holds.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 95.1%, 71,994 of 75,739, from coverage.json](https://img.shields.io/badge/statements-95.1%25_(71%2C994_of_75%2C739)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Branches: 86.0%, 54,817 of 63,720, from coverage.json](https://img.shields.io/badge/branches-86.0%25_(54%2C817_of_63%2C720)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Coverage run on 7d42f9209, 880 files](https://img.shields.io/badge/coverage_run-7d42f9209_%C2%B7_880_files-2563eb?style=flat-square&labelColor=1f2937)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](https://img.shields.io/badge/floor-91%25_statements_%C2%B7_80%25_branches-2563eb?style=flat-square&labelColor=1f2937)](../../vitest.config.ts)&nbsp;[![13 areas held at 90% of lines by test/coverage-areas.ts](https://img.shields.io/badge/areas-13_held_at_90%25_of_lines-2563eb?style=flat-square&labelColor=1f2937)](../../test/coverage-areas.ts)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 93.3%, 108,969 of 116,846, from coverage.json](https://img.shields.io/badge/statements-93.3%25_(108%2C969_of_116%2C846)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Branches: 84.4%, 79,760 of 94,552, from coverage.json](https://img.shields.io/badge/branches-84.4%25_(79%2C760_of_94%2C552)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Coverage run on a005340a, 1,367 files](https://img.shields.io/badge/coverage_run-a005340a_%C2%B7_1%2C367_files-2563eb?style=flat-square&labelColor=1f2937)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](https://img.shields.io/badge/floor-91%25_statements_%C2%B7_80%25_branches-2563eb?style=flat-square&labelColor=1f2937)](../../vitest.config.ts)&nbsp;[![13 areas held at 90% of lines by test/coverage-areas.ts](https://img.shields.io/badge/areas-13_held_at_90%25_of_lines-2563eb?style=flat-square&labelColor=1f2937)](../../test/coverage-areas.ts)
 
 [Which run](#which-run-these-figures-are-from) · [How it was measured](#how-it-was-measured) · [The figures](#the-figures) · [By area](#by-area) · [Largest gaps](#the-largest-gaps-left-in-the-measured-scope) · [Limits](#limits-of-these-figures)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-coverage-dark.svg"><img src="../assets/pages/evidence-coverage-light.svg" alt="Test coverage, measured: the suite runs with V8 coverage over src, cloud/src and worker/src; the product, 880 files: 95.1% of statements and 86.0% of branches; the run fails below 91% and 80% (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-coverage-dark.svg"><img src="../assets/pages/evidence-coverage-light.svg" alt="Test coverage, measured: the suite runs with V8 coverage over src, cloud/src and worker/src; the product, 1,367 files: 93.3% of statements and 84.4% of branches; the run fails below 91% and 80% (animated)" width="100%"></picture>
 
-Measured on 20 November 2026 (the previous records: 19 November) for the OpenSSF Best Practices criteria
+Measured on 4 December 2026 (the previous records: 20 and 19 November) for the OpenSSF Best Practices criteria
 `test_statement_coverage80` (silver), `test_statement_coverage90` and `test_branch_coverage80` (gold), and the test
 policy in [CONTRIBUTING.md](../../CONTRIBUTING.md#tests-come-with-the-change). The data: [coverage.json](coverage.json).
 
-**The product now: 95.1% of statements (71,994 of 75,739) and 86.0% of branches (54,817 of 63,720), in 880 files.**
+**The product now: 93.3% of statements (108,969 of 116,846) and 84.4% of branches (79,760 of 94,552), in 1,367 files.**
 
 ## Which run these figures are from
 
-- **The product's figure above** is the latest coverage run, on commit `7d42f9209` (the evening of 20 November, after
-  the red-team re-run, the long run, evals v9 and v10 and about 680 new behaviour tests), on a Linux machine with four
-  cores shared with other jobs, not CI: 10,229 tests passed, 6 failed and 5 skipped, in 968 files, with
-  `test/cloud-engine-bundle.test.ts` left out as before. The six failures and the exact command are in `run` in
-  [coverage.json](coverage.json). Only the product's totals were taken from that run (by hand, from its
-  `coverage-summary.json`); the coverage badge names its commit. The previous coverage run, on `33fdb0211`: 92.2% of
-  statements (68,941 of 74,760) and 82.2% of branches (51,775 of 62,978), in 868 files.
+- **The product's figure above** is the latest coverage run, on commit `a005340a` (the evening of 4 December: main at
+  `282975a1` with this refresh's record and docs commits, the product code unchanged), on a Linux machine with four
+  cores shared with other jobs, not CI: 15,719 tests passed, 3 failed and 46 skipped, in 1,397 files, with
+  `test/cloud-engine-bundle.test.ts` left out as before. It ran in 4 shards merged into one report, because the disk
+  could not hold one unsharded run's V8 temporary files. The three failures (a proof index and a run count written
+  before the records they count, corrected after the run) and the exact commands are in `run` in
+  [coverage.json](coverage.json) and in [the run's log](coverage-2026-12-04/run.log); the product's totals and files
+  are from the merged [`coverage-summary.json`](coverage-2026-12-04/coverage-summary.json), kept beside it. Every one
+  of the 13 areas of `test/coverage-areas.ts` held its 90% floor in that run. The product grew from 880 files to 1,367
+  since the previous record; the coverage badge names the run's commit. The previous coverage runs: on `7d42f9209`
+  (20 November), 95.1% of statements (71,994 of 75,739) and 86.0% of branches (54,817 of 63,720), in 880 files; on
+  `33fdb0211`, 92.2% of statements (68,941 of 74,760) and 82.2% of branches (51,775 of 62,978), in 868 files.
 - **The rest of this page** (the other scopes, the areas, the files and the largest gaps) is from the earlier run on
   commit `8d50fc19c` (the third round's tests; recorded on top of it in `53183c8e5`, which changes no code or test),
   and is not refreshed: there the product was 92.0% of statements (65,458 of 71,122) and 81.9% of branches (49,091 of
@@ -77,7 +82,7 @@ As for the run on `8d50fc19c`; the later runs used the same tool, scope and floo
 
 ## The figures
 
-From the run on `8d50fc19c`; the product's newer figure, from `7d42f9209`, is [at the top](#which-run-these-figures-are-from).
+From the run on `8d50fc19c`; the product's newer figure, from `a005340a`, is [at the top](#which-run-these-figures-are-from).
 
 | Scope | Files | Statements before | Statements after | Branches before | Branches after |
 |---|---|---|---|---|---|

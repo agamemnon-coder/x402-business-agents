@@ -1,0 +1,35 @@
+# npm run formal (FORMAL_LOGS=<logs dir>), run on commit 282975a1 with OpenJDK 21.0.13.1 and Node v22.23.5, 4 Dec 2026; each TLC log is in tlc/ beside this file (ApprovalVectors.log left out: formal/vectors/approval-guard.json is what it prints, checked by this run); JAVA_TOOL_OPTIONS lines and local paths redacted.
+
+
+> x402-business-agents@1.8.0 formal
+> bash scripts/formal.sh
+
+formal: Bug_no_idem_key caught (Invariant NeverPaidTwice is violated)
+formal: Bug_no_hash_check caught (Invariant OnlySignedTermsPaid is violated)
+formal: Bug_webhook_trusted caught (Action property WebhooksMoveNoMoney is violated)
+formal: ApprovalMut_no_recheck caught (Invariant S1_OnlyCfoApprovedTermsPaid is violated)
+formal: ApprovalMut_trust_hash_column caught (Invariant S1_OnlyCfoApprovedTermsPaid is violated)
+formal: ApprovalMut_resend_new_id caught (Invariant S2_NeverPaidTwice is violated)
+formal: ApprovalMut_row_after_call caught (Invariant LedgerKnowsEverySend is violated)
+formal: ApprovalMut_no_notary caught (Invariant S3_QuorumBehindEveryPayment is violated)
+formal: ApprovalMut_count_rows caught (Invariant S3_QuorumBehindEveryPayment is violated)
+formal: ApprovalMut_no_cosig_verify caught (Invariant S3_QuorumBehindEveryPayment is violated)
+formal: ApprovalMut_no_kt caught (Invariant S4_OnlyLoggedKeysAuthorise is violated)
+formal: ApprovalMut_no_consistency caught (Invariant S6_NoDowngrade is violated)
+formal: ApprovalMut_no_downgrade_check caught (Invariant S6_NoDowngrade is violated)
+formal: ApprovalMut_no_downgrade_check_s5 caught (Invariant S5_QuantumSafeForHybrid is violated)
+formal: ApprovalMut_no_payee_cooling caught (Invariant S7_NewPayeeCoolsOff is violated)
+formal: ApprovalMut_tierB_needs_two caught (Temporal properties were violated)
+formal: ApprovalExp_no_tpm caught (Invariant S1_OnlyCfoApprovedTermsPaid is violated)
+formal: ApprovalExp_quantum_classical caught (Invariant S1_OnlyCfoApprovedTermsPaid is violated)
+formal: ApprovalExp_cfo_not_watching caught (Invariant S1_OnlyCfoApprovedTermsPaid is violated)
+formal: ApprovalExp_notaries_down caught (Temporal properties were violated)
+formal: the bound holds: 13432409 states generated, 1102845 distinct states found, 0 states left on queue. The depth of the complete state graph search is 33. 158 s.
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+formal: ApprovalLiveness holds: 754 states generated, 382 distinct states found, 0 states left on queue. The depth of the complete state graph search is 19. seconds=2
+formal: the 376 committed conformance vectors are the model's
+
+real	4m35.106s
+user	6m42.848s
+sys	0m17.932s
+EXIT=0

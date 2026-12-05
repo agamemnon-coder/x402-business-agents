@@ -1,0 +1,31 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 94 and seed -539403497845055711 with 2 workers on 4 cores with 1333MB heap and 64MB offheap memory [pid: 12724] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/PurserApproval.tla
+Parsing file <repo>/formal/ApprovalGuard.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/FiniteSets.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ApprovalGuard
+Semantic processing of module PurserApproval
+Starting... (2026-12-04 21:11:25)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 9 distinct states generated at 2026-12-04 21:11:25.
+Progress(6) at 2026-12-04 21:11:28: 475,514 states generated (475,514 s/min), 139,424 distinct states found (139,424 ds/min), 79,698 states left on queue.
+Progress(14) at 2026-12-04 21:12:28: 14,408,268 states generated (13,932,754 s/min), 3,338,769 distinct states found (3,199,345 ds/min), 657,544 states left on queue.
+Progress(19) at 2026-12-04 21:13:28: 27,444,996 states generated (13,036,728 s/min), 5,816,043 distinct states found (2,477,274 ds/min), 212,516 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.1E-6
+  based on the actual fingerprints:  val = 1.7E-6
+28132380 states generated, 5914543 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 21.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 31 and the 95th percentile is 3).
+Finished in 02min 07s at (2026-12-04 21:13:32)
+PURSER_FORMAL seconds=128 exit=0 workers=2 heap=1500m

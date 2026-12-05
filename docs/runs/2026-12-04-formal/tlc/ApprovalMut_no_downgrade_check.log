@@ -1,0 +1,127 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 119 and seed -433055867987972960 with 2 workers on 4 cores with 1333MB heap and 64MB offheap memory [pid: 9123] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/PurserApproval.tla
+Parsing file <repo>/formal/ApprovalGuard.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/FiniteSets.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ApprovalGuard
+Semantic processing of module PurserApproval
+Starting... (2026-12-04 21:05:20)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 9 distinct states generated at 2026-12-04 21:05:20.
+Error: Invariant S6_NoDowngrade is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ klog = <<[k |-> "kH", ev |-> "enrol", ty |-> "hybrid", how |-> "endorsed"]>>
+/\ atk = 0
+/\ runs = 0
+/\ dbKeys = {"kH"}
+/\ cooled = {}
+/\ sigs = {}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "none", t |-> "none", legs |-> {}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "idle"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "A", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "PENDING"
+/\ cfoKey = "kH"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kH"
+
+State 2: <AApprove line 220, col 5 to line 228, col 116 of module PurserApproval>
+/\ klog = <<[k |-> "kH", ev |-> "enrol", ty |-> "hybrid", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 0
+/\ dbKeys = {"kH"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kH", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kH", t |-> "t0", legs |-> {"es"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "idle"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "A", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "APPROVED"
+/\ cfoKey = "kH"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kH"
+
+State 3: <ExecStart line 286, col 5 to line 291, col 13 of module PurserApproval>
+/\ klog = <<[k |-> "kH", ev |-> "enrol", ty |-> "hybrid", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 1
+/\ dbKeys = {"kH"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kH", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kH", t |-> "t0", legs |-> {"es"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "submit"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = TRUE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "A", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "EXECUTING"
+/\ cfoKey = "kH"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kH"
+
+2892 states generated, 1847 distinct states found, 1807 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 30 (minimum is 25, the maximum 31 and the 95th percentile is 31).
+Finished in 02s at (2026-12-04 21:05:21)
+PURSER_FORMAL seconds=2 exit=12 workers=2 heap=1500m

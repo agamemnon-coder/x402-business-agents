@@ -646,7 +646,7 @@
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md",
           "rec": "docs/evidence/fuzzing.json",
-          "asOf": "2026-12-03"
+          "asOf": "2026-12-04"
         },
         {
           "key": "zero-trust",
@@ -811,14 +811,14 @@
         },
         {
           "key": "coverage",
-          "fig": "95.05%",
-          "label": "of the product's statements covered by tests; branches 86.02%",
-          "note": "V8 coverage over src, cloud/src and worker/src, 20 Nov. The previous coverage run: 92.21% of statements, 82.21% of branches.",
+          "fig": "93.25%",
+          "label": "of the product's statements covered by tests; branches 84.35%",
+          "note": "V8 coverage over src, cloud/src and worker/src, 4 Dec. The previous coverage run: 95.05% of statements, 86.02% of branches.",
           "tag": "measured",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/coverage.md",
           "rec": "docs/evidence/coverage.json",
-          "asOf": "2026-11-20"
+          "asOf": "2026-12-04"
         },
         {
           "key": "mutation",

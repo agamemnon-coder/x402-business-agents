@@ -1,0 +1,230 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 50 and seed 1838779949928458827 with 2 workers on 4 cores with 1333MB heap and 64MB offheap memory [pid: 9806] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/PurserApproval.tla
+Parsing file <repo>/formal/ApprovalGuard.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/FiniteSets.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ApprovalGuard
+Semantic processing of module PurserApproval
+Starting... (2026-12-04 21:05:39)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 9 distinct states generated at 2026-12-04 21:05:39.
+Progress(5) at 2026-12-04 21:05:42: 268,321 states generated (268,321 s/min), 82,070 distinct states found (82,070 ds/min), 54,134 states left on queue.
+Error: Invariant S1_OnlyCfoApprovedTermsPaid is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 0
+/\ runs = 0
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "none", t |-> "none", legs |-> {}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "idle"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "PENDING"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+State 2: <AApprove line 220, col 5 to line 228, col 116 of module PurserApproval>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 0
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kC", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kC", t |-> "t0", legs |-> {"es", "ml"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "idle"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "APPROVED"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+State 3: <ExecStart line 286, col 5 to line 291, col 13 of module PurserApproval>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 1
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kC", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kC", t |-> "t0", legs |-> {"es", "ml"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "submit"
+/\ bank = {}
+/\ row = "none"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "EXECUTING"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+State 4: <Submit line 304, col 5 to line 312, col 13 of module PurserApproval>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 1
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kC", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kC", t |-> "t0", legs |-> {"es", "ml"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "send"
+/\ bank = {}
+/\ row = "SUBMITTING"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {1}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "EXECUTING"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+State 5: <Send line 316, col 5 to line 323, col 13 of module PurserApproval>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 1
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kC", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kC", t |-> "t0", legs |-> {"es", "ml"}]
+/\ resp = [rid |-> 0, k |-> "none"]
+/\ pc = "wait_first"
+/\ bank = {}
+/\ row = "SUBMITTING"
+/\ net = {[rid |-> 1, t |-> "t0", hyb |-> FALSE, early |-> FALSE, cur |-> TRUE]}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {1}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "EXECUTING"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+State 6: <BankStep line 409, col 13 to line 409, col 37 of module PurserApproval>
+/\ klog = <<[k |-> "kC", ev |-> "enrol", ty |-> "classical", how |-> "endorsed"]>>
+/\ atk = 1
+/\ runs = 1
+/\ dbKeys = {"kC"}
+/\ cooled = {}
+/\ sigs = {<<"es", "kC", "t0">>}
+/\ payeeSt = "absent"
+/\ apprRow = [k |-> "kC", t |-> "t0", legs |-> {"es", "ml"}]
+/\ resp = [rid |-> 1, k |-> "ok"]
+/\ pc = "wait_first"
+/\ bank = {[rid |-> 1, t |-> "t0", hyb |-> FALSE, early |-> FALSE]}
+/\ row = "SUBMITTING"
+/\ net = {}
+/\ downgraded = FALSE
+/\ tJson = "t0"
+/\ losses = 0
+/\ rowRids = {1}
+/\ dbType = [kC |-> "classical", kH |-> "hybrid", kA |-> "classical"]
+/\ cos = {}
+/\ tv = "t0"
+/\ crashes = 0
+/\ tSha = "t0"
+/\ tier = [t0 |-> "A", t1 |-> "B", t2 |-> "A"]
+/\ rid = 1
+/\ alarm = FALSE
+/\ status = "EXECUTING"
+/\ cfoKey = "kC"
+/\ crow = {}
+/\ cfoSigned = {}
+/\ authBad = FALSE
+/\ fork = "none"
+/\ npin = "kC"
+
+534923 states generated, 155753 distinct states found, 82404 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 31 and the 95th percentile is 3).
+Finished in 05s at (2026-12-04 21:05:44)
+PURSER_FORMAL seconds=6 exit=12 workers=2 heap=1500m

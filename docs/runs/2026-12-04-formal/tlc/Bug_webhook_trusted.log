@@ -1,0 +1,181 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 100 and seed -3176449241801860861 with 2 workers on 4 cores with 1333MB heap and 64MB offheap memory [pid: 7864] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/PurserPayment.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/FiniteSets.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module PurserPayment
+Starting... (2026-12-04 21:04:10)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-04 21:04:11.
+Error: Action property WebhooksMoveNoMoney is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ runs = (p1 :> 0 @@ p2 :> 0)
+/\ signed = {}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "idle" @@ p2 :> "idle")
+/\ awx = {}
+/\ row = (p1 :> "none" @@ p2 :> "none")
+/\ appr = (p1 :> 9 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "PENDING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 2: <Approve line 132, col 5 to line 136, col 111 of module PurserPayment>
+/\ runs = (p1 :> 0 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "idle" @@ p2 :> "idle")
+/\ awx = {}
+/\ row = (p1 :> "none" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "APPROVED" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 3: <ExecStart line 151, col 5 to line 164, col 104 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "submit" @@ p2 :> "idle")
+/\ awx = {}
+/\ row = (p1 :> "none" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 4: <Submit line 168, col 5 to line 178, col 97 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "send" @@ p2 :> "idle")
+/\ awx = {}
+/\ row = (p1 :> "SUBMITTING" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 5: <SendFirst line 182, col 5 to line 184, col 124 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "wait_first" @@ p2 :> "idle")
+/\ awx = {}
+/\ row = (p1 :> "SUBMITTING" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {[p |-> p1, v |-> 0, cur |-> TRUE]}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 6: <AirwallexStep line 309, col 18 to line 309, col 42 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "ok", id |-> 1] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "wait_first" @@ p2 :> "idle")
+/\ awx = {[id |-> 1, p |-> p1, v |-> 0]}
+/\ row = (p1 :> "SUBMITTING" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 0 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 7: <Receive line 188, col 5 to line 200, col 96 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "done" @@ p2 :> "idle")
+/\ awx = {[id |-> 1, p |-> p1, v |-> 0]}
+/\ row = (p1 :> "RECORDED" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 1 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+State 8: <WebhookStep line 308, col 16 to line 308, col 43 of module PurserPayment>
+/\ runs = (p1 :> 1 @@ p2 :> 0)
+/\ signed = {<<p1, 0>>}
+/\ resp = (p1 :> [k |-> "none", id |-> 0] @@ p2 :> [k |-> "none", id |-> 0])
+/\ pc = (p1 :> "done" @@ p2 :> "idle")
+/\ awx = {[id |-> 1, p |-> p1, v |-> 0]}
+/\ row = (p1 :> "CANCELLED" @@ p2 :> "none")
+/\ appr = (p1 :> 0 @@ p2 :> 9)
+/\ net = {}
+/\ tJson = (p1 :> 0 @@ p2 :> 0)
+/\ losses = 0
+/\ tv = (p1 :> 0 @@ p2 :> 0)
+/\ crashes = 0
+/\ rowTr = (p1 :> 1 @@ p2 :> 0)
+/\ tSha = (p1 :> 0 @@ p2 :> 0)
+/\ alarm = (p1 :> FALSE @@ p2 :> FALSE)
+/\ status = (p1 :> "EXECUTING" @@ p2 :> "PENDING")
+/\ edits = 0
+/\ seen = {}
+
+5783 states generated, 1305 distinct states found, 612 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 11 and the 95th percentile is 5).
+Finished in 03s at (2026-12-04 21:04:12)
+PURSER_FORMAL seconds=3 exit=13 workers=2 heap=1500m
