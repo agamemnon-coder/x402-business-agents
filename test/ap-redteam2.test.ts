@@ -212,7 +212,7 @@ describe("round 2, 7: reading a PDF cannot stop or crash the process", () => {
     const ok = await pdfOf(EN);
     expect((await pdfText(ok)).text).toMatch(/BTX-2026-21/);
   });
-  // Since 5 Dec 2026 (ASVS V12.4.2, src/ap/fileScan.ts) a bomb is refused at the door by the malware scan, before
+  // Since 5 Dec 2026 (ASVS V12.4.2, src/lib/fileScan.ts) a bomb is refused at the door by the malware scan, before
   // anything is stored, rather than filed for a person: a file that cannot be scanned is never kept. The inbox goes on.
   it("a bomb in the inbox is refused before anything is stored, and the inbox goes on", async () => {
     await expect(ingestDocument(db, deps, { bytes: deflateBomb(80 * 1024 * 1024), filename: "bomb.pdf", source: "upload" }))

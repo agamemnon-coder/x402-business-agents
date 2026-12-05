@@ -4,7 +4,7 @@
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
 import { avScan } from "./avScanner.js";
-import { scanUntrusted } from "./fileScan.js";
+import { scanUntrusted } from "../lib/fileScan.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -183,7 +183,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // A photo (JPEG or PNG) is kept as a one-page PDF and read like a scan; its size is checked from its header first.
   const photo = peppol || isPdf(doc.bytes) ? null : imageInfo(doc.bytes);
   if (!peppol && !isPdf(doc.bytes) && !photo) throw new Error(`${doc.filename} is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed`);
-  // ASVS V12.4.2: scanned for malicious content before anything is stored (src/ap/fileScan.ts), and by a signature
+  // ASVS V12.4.2: scanned for malicious content before anything is stored (src/lib/fileScan.ts), and by a signature
   // scanner too when PURSER_AV_URL names one (src/ap/avScanner.ts); a finding refuses the file, nothing is filed.
   for (const v of [await scanUntrusted(doc.bytes, peppol ? "xml" : photo ? "image" : "pdf"), await avScan(doc.bytes, deps.avEnv ?? envOf())]) {
     if (!v.ok) throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding}; nothing was filed`);

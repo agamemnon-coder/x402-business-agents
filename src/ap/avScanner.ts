@@ -1,9 +1,9 @@
-// A signature scanner beside the built-in scan (ASVS V12.4.2; src/ap/fileScan.ts): with PURSER_AV_URL set (an
+// A signature scanner beside the built-in scan (ASVS V12.4.2; src/lib/fileScan.ts): with PURSER_AV_URL set (an
 // HTTPS address, or http on loopback), every file the inbox takes in is POSTed there as application/octet-stream
 // before it is stored. The scanner answers JSON {"clean": true} or {"clean": false, "signature": "<name>"} (a thin
 // front on clamd, for example). Anything else (an error, a timeout, another shape) refuses the file: fail closed.
 import { z } from "zod";
-import type { ScanVerdict } from "./fileScan.js";
+import type { ScanVerdict } from "../lib/fileScan.js";
 
 const Answer = z.object({ clean: z.boolean(), signature: z.string().max(200).optional() });
 

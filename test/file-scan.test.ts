@@ -1,4 +1,4 @@
-// ASVS V12.4.2: every untrusted file is scanned for malicious content before it is stored (src/ap/fileScan.ts), in the
+// ASVS V12.4.2: every untrusted file is scanned for malicious content before it is stored (src/lib/fileScan.ts), in the
 // runner's inbox, Purser Cloud's sync intake and its inbound mail; with PURSER_AV_URL, a signature scanner too
 // (src/ap/avScanner.ts), failing closed. Refusals first; an ordinary invoice PDF passes.
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { avScan } from "../src/ap/avScanner.js";
-import { eicarForTests, MAX_INFLATED, pdfNames, scanUntrusted } from "../src/ap/fileScan.js";
+import { eicarForTests, MAX_INFLATED, pdfNames, scanUntrusted } from "../src/lib/fileScan.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb } from "../src/db/open.js";

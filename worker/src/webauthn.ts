@@ -8,8 +8,9 @@
 // library the runner already verifies approvals with (src/passkey/webauthn.ts), with user verification required. The
 // library is the vetted verifier; Purser's checks stay as a second, stricter gate (cross-origin refused outright, a
 // device-bound company's synced passkey refused). Either one refusing refuses: verifying twice can only refuse more.
-import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
+// The library is loaded on the first assertion, not when the Worker starts (test/cloud-engine-bundle.test.ts: nothing
+// heavy on the Worker's start path).
+const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 
 export interface PublicKeyXY { x: string; y: string }
 export interface AssertionB64 { authenticatorData: string; clientDataJSON: string; signature: string }
@@ -80,7 +81,8 @@ export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Ex
 }
 
 /** The P-256 public key as the COSE_Key the library reads (RFC 9053: kty EC2, alg ES256, crv P-256, x, y). */
-export function coseOfXY(key: PublicKeyXY): Uint8Array {
+export async function coseOfXY(key: PublicKeyXY): Promise<Uint8Array> {
+  const [, { isoCBOR }] = await library();
   return isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, fromB64u(key.x)], [-3, fromB64u(key.y)]]));
 }
 
@@ -91,11 +93,12 @@ export function coseOfXY(key: PublicKeyXY): Uint8Array {
  */
 async function vettedAccepts(a: AssertionB64, key: PublicKeyXY, exp: Expected, counter: number): Promise<boolean> {
   try {
+    const [{ verifyAuthenticationResponse }] = await library();
     const id = "cHVyc2Vy"; // The library compares id with rawId only; the credential was chosen by the caller.
     const v = await verifyAuthenticationResponse({
       response: { id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, signature: a.signature } },
       expectedChallenge: exp.challenge, expectedOrigin: exp.origin, expectedRPID: exp.rpId, requireUserVerification: true,
-      credential: { id, publicKey: coseOfXY(key), counter: exp.lastCounter },
+      credential: { id, publicKey: await coseOfXY(key), counter: exp.lastCounter },
     });
     return v.verified && v.authenticationInfo.newCounter === counter;
   } catch {
