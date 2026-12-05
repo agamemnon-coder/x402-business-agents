@@ -1,6 +1,7 @@
 // The security package (QA, 2 November): the headers on every answer of the relay Worker and of the runner's local
 // pages, read from the code that serves them, and the rate limits the docs promise (docs/security.md row 12, 21, 29,
 // 31; docs/hardening.md HF1, HF13, R2; docs/airwallex.md), each checked where the docs say it is.
+import { createHash } from "node:crypto";
 import { request } from "node:http";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -181,9 +182,9 @@ describe("relay Worker: the headers per kind of answer (A3; test/security-header
 });
 
 /** A GET to a local server with an explicit Host header (fetch cannot set one). */
-function get(port: number, path: string, host = `127.0.0.1:${port}`): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> {
+function get(port: number, path: string, host = `127.0.0.1:${port}`): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
   return new Promise((resolve, reject) => {
-    const r = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => { res.resume(); res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers })); });
+    const r = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => { let body = ""; res.setEncoding("utf8"); res.on("data", (d: string) => { body += d; }); res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body })); });
     r.on("error", reject);
     r.end();
   });
@@ -231,6 +232,18 @@ describe("the runner's local pages: security headers", () => {
       expect(csp).toMatch(/frame-ancestors 'none'/);
       expect(csp).toMatch(/form-action 'self'/);
       expect(csp).toMatch(/base-uri 'none'/);
+      // No 'unsafe-inline' (docs/security.md, the local approvals page): the page's one style and one script by hash,
+      // and each hash is of exactly the inline block the page serves, so an injected script or style is refused.
+      expectStrictCsp(csp, "approvals page");
+      const html = String(res.body);
+      const inline = (tag: string) => [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => m[1]!);
+      const sha = (t: string) => `'sha256-${createHash("sha256").update(t, "utf8").digest("base64")}'`;
+      expect(inline("style")).toHaveLength(1);
+      expect(inline("script")).toHaveLength(1);
+      expect(csp).toContain(`style-src ${sha(inline("style")[0]!)};`);
+      expect(csp).toContain(`script-src ${sha(inline("script")[0]!)};`);
+      expect(csp).not.toContain(sha("alert(1)"));
+      expect(html).not.toMatch(/\son[a-z]+=|\sstyle=/i);
       expect(res.headers["x-content-type-options"]).toBe("nosniff");
       expect(res.headers["cache-control"]).toBe("no-store");
       expect(res.headers["referrer-policy"]).toBe("no-referrer");
