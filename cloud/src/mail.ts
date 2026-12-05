@@ -2,6 +2,7 @@
 // stores the raw message (R2) and queues it; the company's Purser runner pulls it, files its PDF attachments through
 // the inbox (src/ap/inbox.ts, ingestEmail) and marks it done. An unknown address is refused at the door.
 
+import { scanUntrusted } from "../../src/ap/fileScan.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -47,6 +48,10 @@ export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, op
   if (msg.rawSize > MAX_MAIL_BYTES) return refuse("message too large (25 MB at most)");
   const bytes = await bytesOf(msg.raw);
   if (bytes.length > MAX_MAIL_BYTES) return refuse("message too large (25 MB at most)");
+  // ASVS V12.4.2: the raw message scanned before it is stored (src/ap/fileScan.ts); its attachments are scanned again,
+  // each as what it is, when the runner files them (src/ap/inbox.ts).
+  const scan = await scanUntrusted(bytes, "email");
+  if (!scan.ok) return refuse(`refused by the malware scan: ${scan.finding}`);
   const sha = await sha256Hex(bytes);
   const db = new TenantDb(sql, tenant.id);
   const id = `m_${sha.slice(0, 24)}`;

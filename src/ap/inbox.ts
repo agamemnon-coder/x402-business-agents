@@ -3,6 +3,8 @@
 // The document is written once to <dir>/docs/<sha256>.<ext> and never changed; the ledger keeps its hash. Then it is
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
+import { avScan } from "./avScanner.js";
+import { scanUntrusted } from "./fileScan.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -50,6 +52,8 @@ export type Source = "upload" | "folder" | "email" | "api";
 export interface InboxDeps {
   /** The payables folder: documents are kept in <dir>/docs. */
   dir: string;
+  /** Where PURSER_AV_URL is read (src/ap/avScanner.ts); absent: the process's environment, if it has one. */
+  avEnv?: Record<string, string | undefined>;
   /** The company the invoices are read under, when it is not the runner's own (a /try test company). */
   companyName?: string;
   reader: Asker;
@@ -156,6 +160,8 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * read now instead of being called a duplicate (the autopilot, src/ap/autopilot.ts). One document never gets two
  * invoices: ap_invoices.doc_sha256 is unique.
  */
+const envOf = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: { resumeUnread?: boolean } = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
@@ -177,6 +183,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // A photo (JPEG or PNG) is kept as a one-page PDF and read like a scan; its size is checked from its header first.
   const photo = peppol || isPdf(doc.bytes) ? null : imageInfo(doc.bytes);
   if (!peppol && !isPdf(doc.bytes) && !photo) throw new Error(`${doc.filename} is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed`);
+  // ASVS V12.4.2: scanned for malicious content before anything is stored (src/ap/fileScan.ts), and by a signature
+  // scanner too when PURSER_AV_URL names one (src/ap/avScanner.ts); a finding refuses the file, nothing is filed.
+  for (const v of [await scanUntrusted(doc.bytes, peppol ? "xml" : photo ? "image" : "pdf"), await avScan(doc.bytes, deps.avEnv ?? envOf())]) {
+    if (!v.ok) throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding}; nothing was filed`);
+  }
   const bytes = photo ? await imageToPdf(doc.bytes, photo) : doc.bytes;
   const meta = photo ? { ...doc.meta, original_type: photo.type, original_bytes: String(doc.bytes.length) } : doc.meta;
   const now = (deps.now ?? (() => new Date()))();
