@@ -11,6 +11,7 @@ import { envWithoutOrigin } from "../provenance/origin.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { openDb } from "../db/open.js";
+import { backupOnce, backupPlan } from "../ops/scheduledBackup.js";
 import { osProcesses } from "../ops/processes.js";
 import { asWorldGroup, holdRunnerLock } from "../ops/runnerLock.js";
 
@@ -71,3 +72,16 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 start(true);
+
+// Regular backups, each tested by opening it again (ASVS V8.1.5, V8.1.6; src/ops/scheduledBackup.ts).
+const plan = backupPlan(process.env);
+if ("off" in plan) console.warn(`${at()} up       ${plan.off}`);
+else {
+  const take = () => {
+    const r = backupOnce(plan, process.env.KIT11_DB!, new Date(), process.env);
+    if (r.ok) console.log(`${at()} up       ledger backup sealed and verified: ${r.file}${r.deleted.length ? ` (${r.deleted.length} older removed)` : ""}`);
+    else console.error(`${at()} up       LEDGER BACKUP FAILED (${r.file}): ${r.lines.join(" | ").slice(0, 400)}`);
+  };
+  take();
+  setInterval(take, plan.everyMs).unref();
+}
