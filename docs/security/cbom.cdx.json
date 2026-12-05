@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:29d5cedd-8588-51c1-83bf-b1467829c65b",
+  "serialNumber": "urn:uuid:8dc9728a-ceb2-5f57-8b7f-1574b2324972",
   "version": 1,
   "metadata": {
     "component": {
@@ -1179,7 +1179,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens, AWS Signature Version 4 on the KMS signer's requests (src/crypto/signer/awsKms.ts; not wired in)"
+          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens, AWS Signature Version 4 on the KMS signer's requests (src/crypto/signer/awsKms.ts; since 5 Dec 2026 the owner's option for Purser Cloud's checkpoint anchors, PURSER_SIGNER)"
         },
         {
           "name": "purser:implementation",
@@ -1536,6 +1536,9 @@
             "location": "src/crypto/signer/awsKms.ts"
           },
           {
+            "location": "src/crypto/signer/fromConfig.ts"
+          },
+          {
             "location": "src/crypto/signer/gcpKms.ts"
           },
           {
@@ -1636,6 +1639,9 @@
           },
           {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "cloud/src/engine/checkpoints.ts"
           },
           {
             "location": "cloud/src/tenant.ts"
@@ -1798,7 +1804,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1), the measured engine's image manifests (purser.engine-image-manifest/v1, src/policy/measuredEngine.ts) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2), key rotations (purser.agent-key-rotation/v1), agents' capability statements (purser.agent-attestation/v1), AP2 mandates (purser.ap2-mandate/v1, src/ap2/) and AI provenance records (purser.ai-provenance/v1, src/provenance/), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in). And since 4 Dec 2026 the app-enclave leg: a key Purser's iOS app makes in the Secure Enclave (CryptoKit SecureEnclave.MLDSA65, iOS 26), bound through Apple App Attest, which signs approvals and opens the approval channel (src/passkey/appEnclave.ts, src/approve/pqchannel/server.ts). Since 4 Dec also key rotations (each rotated key's proof, context purser.key-rotation/v1, and the key-rotation log's heads, purser.key-rotation.head/v1; src/crypto/rotation/) and the notary link's signatures (purser.notary-link/v1; src/notary/link.ts, notary/src/link.ts)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1), the measured engine's image manifests (purser.engine-image-manifest/v1, src/policy/measuredEngine.ts) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2), key rotations (purser.agent-key-rotation/v1), agents' capability statements (purser.agent-attestation/v1), AP2 mandates (purser.ap2-mandate/v1, src/ap2/) and AI provenance records (purser.ai-provenance/v1, src/provenance/), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; since 5 Dec 2026 the owner's option, PURSER_SIGNER, for Purser Cloud's checkpoint anchors and the runner's audit-pack manifests: src/crypto/signer/fromConfig.ts). And since 4 Dec 2026 the app-enclave leg: a key Purser's iOS app makes in the Secure Enclave (CryptoKit SecureEnclave.MLDSA65, iOS 26), bound through Apple App Attest, which signs approvals and opens the approval channel (src/passkey/appEnclave.ts, src/approve/pqchannel/server.ts). Since 4 Dec also key rotations (each rotated key's proof, context purser.key-rotation/v1, and the key-rotation log's heads, purser.key-rotation.head/v1; src/crypto/rotation/) and the notary link's signatures (purser.notary-link/v1; src/notary/link.ts, notary/src/link.ts)"
         },
         {
           "name": "purser:implementation",

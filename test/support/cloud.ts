@@ -244,3 +244,29 @@ export async function issueRecovery(c: TestCloud, tenantId: string, owner: strin
   if (asked.status !== 202) return asked;
   return c.req("POST", `/v1/admin/tenants/${tenantId}/recovery/${asked.json.request_id as string}/approve`, { key: admins.second });
 }
+
+/**
+ * Confirms a change an API key proposed (cloud/src/pendingChanges.ts, A4f): the owner's session, after a fresh passkey
+ * assertion. Answers the route's own answer as the owner gets it.
+ */
+export async function confirmChange(c: TestCloud, t: Pick<TestTenant, "session" | "ownerPasskey">, proposal: { status: number; json: Record<string, unknown> }): Promise<{ status: number; json: Record<string, unknown> & { error?: string } }> {
+  if (proposal.status !== 202) throw new Error(`not a proposal: ${proposal.status} ${JSON.stringify(proposal.json)}`);
+  const id = (proposal.json.change as { id: string }).id;
+  const r = await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) });
+  return { status: r.status, json: r.json };
+}
+
+/**
+ * A key a key made BEFORE 5 Dec 2026 (A4f: since then a key only proposes one, ./pendingChanges.ts): written as the
+ * old route wrote it, a child of `parent` with its person and no more scope or later expiry, so the protections on such
+ * chains (revoked with their maker, dead with their person) stay tested. Answers the key's full text.
+ */
+export async function legacyChildKey(c: TestCloud, parentKey: string, scopes: string[]): Promise<string> {
+  const parentId = /^pck_(k[A-Za-z0-9]{12})_/.exec(parentKey)![1]!;
+  const p = (await c.env.sql.first<{ tenant_id: string; created_by_user: string | null; expires_at: string }>("SELECT tenant_id, created_by_user, expires_at FROM api_keys WHERE id = ?", [parentId]))!;
+  const id = `k${createHash("sha256").update(parentKey + scopes.join(" ") + Math.random()).digest("hex").replace(/[^A-Za-z0-9]/g, "").slice(0, 12)}`;
+  const secret = createHash("sha256").update(id).digest("base64url").slice(0, 43);
+  await c.env.sql.run("INSERT INTO api_keys (id, tenant_id, name, scopes, secret_sha256, created_by, created_by_user, parent_key, purpose, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+    [id, p.tenant_id, "legacy child", scopes.join(" "), createHash("sha256").update(secret).digest("hex"), parentId, p.created_by_user, parentId, c.clock.now.toISOString(), p.expires_at]);
+  return `pck_${id}_${secret}`;
+}

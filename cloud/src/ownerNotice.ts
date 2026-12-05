@@ -6,6 +6,8 @@
 //   - an event to the company's signed alert webhook, when one is set (./monitor.ts notify);
 //   - an e-mail to each owner who has an address, through the alert e-mail provider when one is set (./alerts.ts), each
 //     with its own idempotency key; not only to whoever made the change.
+//   - since 5 Dec 2026 (ASVS V2.5.5), the person whose passkey, approval key or security key it was (detail.person, a
+//     user id), by e-mail to their address on file, when they are not an owner (an owner is told above already).
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
@@ -35,6 +37,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "recovery.completed": "An owner recovery was completed",
   "recovery.cancelled": "An owner recovery was cancelled from inside the company",
   "key.created": "An API key was created",
+  "change.proposed": "An API key proposed a change that waits for an owner's passkey",
+  "change.confirmed": "A change an API key proposed was confirmed with an owner's passkey",
+  "change.rejected": "A change an API key proposed was refused",
+  "security.ip_allowlist_set": "The networks the company's API keys may call from were set",
+  "security.ip_allowlist_cleared": "The IP allowlist for the company's API keys was cleared",
   "key.revoked": "An API key was revoked",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
@@ -58,6 +65,9 @@ export const NOTICE_WORDS: Record<string, string> = {
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[] }
+
+/** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
+export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
 
 /**
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
@@ -88,6 +98,18 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text, idempotencyKey: key })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
+      }
+      // The person whose factor changed, when they are not an owner (an owner was told above): ASVS V2.5.5.
+      const who = n.detail.person;
+      if (who && PERSON_TOLD.test(n.kind) && !owners.some((o) => o.id === who)) {
+        const p = await t.one<{ id: string; email: string | null; erased_at: string | null }>("users", { id: who });
+        if (p?.email && !p.erased_at) {
+          const personal = `${words} for your own sign-in or approval key in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nIf this was not you or someone you expected, tell an owner of the company now: they remove the passkey or key in Settings. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
+          let ok = false;
+          try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text: personal, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:${p.id}` })).ok; } catch { ok = false; }
+          out.emails.push({ owner: p.id, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" });
+          logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, person: p.id, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, now);
+        }
       }
     }
   } catch (e) {

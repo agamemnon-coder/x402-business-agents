@@ -117,6 +117,11 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/security/settings": "getSecuritySettings",
   "GET /v1/security/sync-pq": "getSyncPqSetting",
   "POST /v1/security/sync-pq": "setSyncPqSetting",
+  "GET /v1/security/ip-allowlist": "getKeyIpAllowlist",
+  "POST /v1/security/ip-allowlist": "setKeyIpAllowlist",
+  "GET /v1/changes": "listProposedChanges",
+  "POST /v1/changes/{id}/confirm": "confirmProposedChange",
+  "POST /v1/changes/{id}/reject": "rejectProposedChange",
   "POST /v1/security/settings": "setSecuritySettings",
   // The company's own key (cloud/src/tenantKeys.ts, 4 Dec).
   "GET /v1/security/customer-key": "getCustomerKey",

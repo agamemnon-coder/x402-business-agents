@@ -23,7 +23,7 @@ import { testCloud, type TestCloud } from "./support/cloud.js";
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
 let a: TestCloud, b: TestCloud, db: DB, dir: string;
-let t: { id: string; key: string; owner: string };
+let t: { id: string; key: string; owner: string; session: string };
 
 beforeEach(async () => {
   a = testCloud(); b = testCloud();
@@ -38,7 +38,7 @@ beforeEach(async () => {
     { account: "6100", debit: 5_000, currency: "EUR", vat_code: "P21", vat_cents: 1_050 }, { account: "1510", debit: 1_050, currency: "EUR" }, { account: "1200", credit: 6_050, currency: "EUR" }] }, NOW);
   audit(db, "human", "test.note", "x", { note: "kept through a restore" }, NOW);
   await pushToCloud(db, { url: "https://cloud.test", key: t.key, fetch: a.fetch }, NOW);
-  await a.req("POST", "/v1/users", { key: t.key, body: { display_name: "Accountant", email: "acc@example.test", role: "accountant" } });
+  await a.req("POST", "/v1/users", { key: t.session, body: { display_name: "Accountant", email: "acc@example.test", role: "accountant" } });
 });
 afterEach(() => { a.close(); b.close(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -65,6 +65,9 @@ describe("export → import round trip", () => {
       // The runner's sync proof (cloud/src/syncChannel.ts): its pinned key belongs to an API key, which is not restored;
       // its nonces are spent; the fresh company holds its own setting. None is restored (cloud/src/restore.ts NOT_RESTORED).
       if (["sync_channel_keys", "sync_channel_nonces", "sync_channel_settings"].includes(table)) continue;
+      // A change a key proposed names keys and people that are not restored; the fresh company's owners set its own
+      // network for keys (cloud/src/restore.ts NOT_RESTORED, 5 Dec).
+      if (["pending_changes", "key_ip_allowlist"].includes(table)) continue;
       // The fresh company's own first passkey and key are security events of its own (told to its owners); every event
       // the backup held is back beside them.
       if (table === "security_events") { expect(strip(after[table], target.id)).toEqual(expect.arrayContaining(strip(before.data[table], t.id) as unknown[])); continue; }

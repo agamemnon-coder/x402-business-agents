@@ -60,7 +60,7 @@ beforeAll(async () => {
   // does not have, so the probe below asks for B's object and only B's.
   await c.env.sql.run("UPDATE invoices SET id = 'AP-BRAVO-1' WHERE tenant_id = ?", [B.id]);
   const bInvoice = "AP-BRAVO-1";
-  const bKey = (await c.req("POST", "/v1/keys", { key: B.key, body: { name: "bravo reader", scopes: ["read"] } })).json.id as string;
+  const bKey = (await c.req("POST", "/v1/keys", { key: B.session, body: { name: "bravo reader", scopes: ["read"] } })).json.id as string;
   await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_bravo', 't/x/mail/y.eml', 'aa', 1, ?, 'queued')", [B.id, NOW.toISOString()]);
   // B's engine: an invoice of its own, and its payment filed for approval. A's engine holds nothing.
   const up = await c.req("POST", "/v1/engine/documents", { key: B.key, body: { filename: "b-engine.pdf", base64: (await pdfOf(EN)).toString("base64") } });

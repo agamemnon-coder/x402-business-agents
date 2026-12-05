@@ -10,7 +10,7 @@ import { auditRowHash, ledgerEntryHash, GENESIS } from "../cloud/src/chains.js";
 import { receiveEmail, type InboundEmail } from "../cloud/src/mail.js";
 import { graceDay, retentionDay } from "../cloud/src/privacy.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { legacyChildKey, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
@@ -44,7 +44,7 @@ function ownerKey(): ReturnType<typeof passkey> {
 }
 
 /** The owner-issued enrolment, then the person's own passkey enrolled with it. */
-async function enrol(userId: string, issuer = t.key) {
+async function enrol(userId: string, issuer = t.session) {
   const e = await c.req("POST", `/v1/users/${userId}/enrolment`, { key: issuer });
   if (e.status !== 201) return { status: e.status, json: e.json, key: null };
   const key = passkey();
@@ -59,11 +59,11 @@ async function login(key: ReturnType<typeof passkey>) {
   return { body, res: await c.req("POST", "/v1/auth/login", { body }) };
 }
 
-async function user(role: "owner" | "cfo" | "accountant" | "viewer", by = t.key): Promise<string> {
+async function user(role: "owner" | "cfo" | "accountant" | "viewer", by = t.session): Promise<string> {
   return (await c.req("POST", "/v1/users", { key: by, body: { display_name: `A ${role}`, role } })).json.id as string;
 }
 
-async function key(scopes: string[], by = t.key, extra: Record<string, unknown> = {}): Promise<string> {
+async function key(scopes: string[], by = t.session, extra: Record<string, unknown> = {}): Promise<string> {
   const r = await c.req("POST", "/v1/keys", { key: by, body: { name: scopes.join("+"), scopes, ...extra } });
   if (r.status !== 201) throw new Error(JSON.stringify(r.json));
   return r.json.api_key as string;
@@ -93,7 +93,7 @@ describe("passkeys: a sync key cannot become owner", () => {
     const reuse = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: ok.enrolmentId, token: ok.token, credential_id: again.credential_id, x: again.x, y: again.y, assertion: again.assertion(ok.token!) } });
     expect(reuse.status).toBe(401);
     // An enrolment past its time.
-    const late = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
+    const late = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.session });
     c.clock.now = new Date(c.clock.now.getTime() + 31 * 60_000);
     const k3 = passkey();
     const token = late.json.token as string;
@@ -102,12 +102,12 @@ describe("passkeys: a sync key cannot become owner", () => {
 
   it("needs the enrolment's secret and a signature by the new passkey over it", async () => {
     const cfo = await user("cfo");
-    const e = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
+    const e = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.session });
     const k = passkey();
     const token = e.json.token as string;
     const wrongToken = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: "x".repeat(43), credential_id: k.credential_id, x: k.x, y: k.y, assertion: k.assertion("x".repeat(43)) } });
     expect(wrongToken.status).toBe(401);
-    const e2 = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.key });
+    const e2 = await c.req("POST", `/v1/users/${cfo}/enrolment`, { key: t.session });
     const other = passkey();
     // Signed by another key than the one being enrolled: refused.
     const t2 = e2.json.token as string;
@@ -119,7 +119,9 @@ describe("passkeys: a sync key cannot become owner", () => {
   it("an owner's passkey: once an owner has one (the first run), only a signed-in owner may start another, not an admin key", async () => {
     const first = { key: ownerKey() };
     const second = await user("owner");
-    expect((await c.req("POST", `/v1/users/${second}/enrolment`, { key: t.key })).status).toBe(403);
+    // An admin key only proposes it (A4f): no enrolment is started, and none can be until an owner confirms with a passkey.
+    expect((await c.req("POST", `/v1/users/${second}/enrolment`, { key: t.key })).status).toBe(202);
+    expect(await c.env.sql.first("SELECT id FROM enrolments WHERE tenant_id = ? AND user_id = ?", [t.id, second])).toBeFalsy();
     const ownerSession = (await login(first.key!)).res.json.session as string;
     expect((await enrol(second, ownerSession)).status).toBe(201);
   });
@@ -156,9 +158,11 @@ describe("API keys", () => {
     const k2 = (await enrol(owner2, ownerSession)).key!;
     const s2 = (await login(k2)).res.json.session as string;
     const k1 = await key(["read", "admin"], s2);
-    const kk = await key(["read", "admin"], k1);
+    // Since 5 Dec (A4f) a key only proposes a key; a chain made before then must still die with its person.
+    expect((await c.req("POST", "/v1/keys", { key: k1, body: { name: "child", scopes: ["read"] } })).status).toBe(202);
+    const kk = await legacyChildKey(c, k1, ["read", "admin"]);
     expect((await c.req("GET", "/v1/users", { key: kk })).status).toBe(200);
-    expect((await c.req("POST", `/v1/users/${owner2}/erase`, { key: t.key })).status).toBe(200);
+    expect((await c.req("POST", `/v1/users/${owner2}/erase`, { key: t.session })).status).toBe(200);
     expect((await c.req("GET", "/v1/users", { key: k1 })).status).toBe(401);
     expect((await c.req("GET", "/v1/users", { key: kk })).status).toBe(401);
   });
@@ -166,7 +170,7 @@ describe("API keys", () => {
   it("every key expires: 90 days by default, or what it was made with", async () => {
     expect((await c.req("POST", "/v1/keys", { key: t.key, body: { name: "x", scopes: ["read"], expires_in_days: 9999 } })).status).toBe(400);
     const plain = await key(["read"]);
-    const short = await key(["read"], t.key, { expires_in_days: 7 });
+    const short = await key(["read"], t.session, { expires_in_days: 7 });
     c.clock.now = new Date(c.clock.now.getTime() + 8 * 86_400_000);
     expect((await c.req("GET", "/v1/invoices", { key: short })).status).toBe(401);
     expect((await c.req("GET", "/v1/invoices", { key: plain })).status).toBe(200);

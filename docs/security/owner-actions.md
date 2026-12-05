@@ -171,8 +171,11 @@ Check: a `git push --force` to `main` is refused, and a pull request merges only
 
 ## The audit checkpoint secret for Purser Cloud's engine (30 November)
 
-Purser Cloud's hosted engine signs audit checkpoints per company once this Worker secret is set; until then it runs as
-before and `GET /v1/engine` says `audit_checkpoints.state: "off"` ([security.md](../security.md#in-purser-clouds-hosted-engine-30-november)).
+Purser Cloud's hosted engine signs audit checkpoints per company once this Worker secret is set. **Since 5 December
+2026 (controls L1) it fails closed without it**: every company's engine refuses payments, loosening policy changes and
+key enrolments, and `GET /v1/engine` says `audit_checkpoints.state: "broken"` with "PURSER_CLOUD_CHECKPOINT_KEY is not
+set" ([security.md](../security.md#in-purser-clouds-hosted-engine-30-november)). **Set it before deploying this
+change**, on each deployment that runs the engine, /try included.
 On your own computer, once per deployment (the value goes straight from `openssl` to Cloudflare, never to a file or a chat):
 
 ```bash
@@ -184,6 +187,26 @@ Each deployment gets its own value. The secret cannot be read back from Cloudfla
 checkpoints start afresh by hand, so rotate it only as [key-management.md](key-management.md#rotation) says
 (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS`), never by setting a new value alone. After the next request to a company's
 engine, check that `GET /v1/engine` shows `audit_checkpoints.state: "ok"`.
+
+## Purser's anchor key in AWS KMS, optional (5 December, controls B4)
+
+The software key stays the default: each company's checkpoint key (from `PURSER_CLOUD_CHECKPOINT_KEY`) signs its
+anchors. To have Purser's own anchor key in AWS KMS sign them instead, create two asymmetric keys in AWS KMS (key spec
+`ECC_NIST_EDWARDS25519` and `ML_DSA_65`, usage `SIGN_VERIFY`) and an IAM user whose policy allows only
+`kms:GetPublicKey` and `kms:Sign` on those two key ARNs, then (no value in a file or a chat):
+
+```bash
+cd ~/x402-business-agents
+worker/node_modules/.bin/wrangler secret put PURSER_SIGNER_AWS_ACCESS_KEY_ID -c cloud/wrangler.jsonc
+worker/node_modules/.bin/wrangler secret put PURSER_SIGNER_AWS_SECRET_ACCESS_KEY -c cloud/wrangler.jsonc
+```
+
+and set the vars `PURSER_SIGNER=aws-kms`, `PURSER_SIGNER_ED25519_KEY=<the Ed25519 key's ARN>` and
+`PURSER_SIGNER_ML_DSA_KEY=<the ML-DSA-65 key's ARN>` (optionally `PURSER_SIGNER_ED25519_SHA256` and
+`PURSER_SIGNER_ML_DSA_SHA256`, the SHA-256 of each raw public key, to pin them). A KMS that cannot be used makes every
+company's engine fail closed, as a missing checkpoint secret does. For the runner's audit-pack manifests, the same three
+variables with `gcp-kms` or `pkcs11` (a module at `PURSER_PKCS11_MODULE` exporting `openSession(uri)`), in the runner's
+environment; AWS KMS cannot sign a manifest (its Ed25519 limit is 4,096 bytes).
 
 ## The sealing key `OAUTH_TOKEN_KEY` for Purser Cloud (30 November)
 

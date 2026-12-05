@@ -6,13 +6,13 @@
 
 **Every ASVS 4.0.3 Level 2 requirement checked against Purser's code: pass, fail with the plan, or not applicable.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 2: 190 of the 212 requirements that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_2-190_pass_of_212_that_apply-10b981?style=flat-square&labelColor=1f2937)](#summary)&nbsp;[![22 fail, each with the plan](https://img.shields.io/badge/fail-22_%C2%B7_with_the_plan-f43f5e?style=flat-square&labelColor=1f2937)](#the-failures-and-the-plan)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-f59e0b?style=flat-square&labelColor=1f2937)](#owasp-asvs-403-level-2-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![ASVS 4.0.3 Level 2: 191 of the 212 requirements that apply pass](https://img.shields.io/badge/ASVS_4.0.3_Level_2-191_pass_of_212_that_apply-10b981?style=flat-square&labelColor=1f2937)](#summary)&nbsp;[![21 fail, each with the plan](https://img.shields.io/badge/fail-21_%C2%B7_with_the_plan-f43f5e?style=flat-square&labelColor=1f2937)](#the-failures-and-the-plan)&nbsp;[![A self-assessment, not a certification and not an audit](https://img.shields.io/badge/assessment-self_%C2%B7_not_a_certification-f59e0b?style=flat-square&labelColor=1f2937)](#owasp-asvs-403-level-2-a-self-assessment-of-purser)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Summary](#summary) · [The failures and the plan](#the-failures-and-the-plan) · [V2 Authentication](#v2-authentication) · [V4 Access control](#v4-access-control) · [V6 Cryptography](#v6-stored-cryptography) · [How this was made](#how-this-was-made)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/asvs-l2-dark.svg"><img src="../assets/pages/asvs-l2-light.svg" alt="OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 190 pass and 22 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/asvs-l2-dark.svg"><img src="../assets/pages/asvs-l2-light.svg" alt="OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 191 pass and 21 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" width="100%"></picture>
 
 **A self-assessment, not a certification and not an audit.** Nobody independent has verified Purser against the ASVS. It is strict: where a requirement is met only in part, or only by the platform without a check recorded here, it is a **Fail**, with a fix plan. Each verdict cites where it can be checked. Purser moves test money only (the Airwallex sandbox, Alta testnet).
 
@@ -29,7 +29,7 @@ Scope: the two deployed Cloudflare Workers (the site, `kit11`, in `worker/`, and
 | Chapter | Pass | Fail | N/A | Level 2 requirements |
 |---|---|---|---|---|
 | V1 Architecture, design and threat modelling | 32 | 4 | 2 | 38 |
-| V2 Authentication | 15 | 3 | 35 | 53 |
+| V2 Authentication | 16 | 2 | 35 | 53 |
 | V3 Session management | 17 | 0 | 1 | 18 |
 | V4 Access control | 8 | 1 | 0 | 9 |
 | V5 Validation, sanitization and encoding | 27 | 0 | 3 | 30 |
@@ -42,9 +42,9 @@ Scope: the two deployed Cloudflare Workers (the site, `kit11`, in `worker/`, and
 | V12 Files and resources | 14 | 1 | 0 | 15 |
 | V13 API and web service | 9 | 1 | 3 | 13 |
 | V14 Configuration | 21 | 1 | 1 | 23 |
-| **Total** | **190** | **22** | **47** | **259** |
+| **Total** | **191** | **21** | **47** | **259** |
 
-Of the 212 requirements that apply, 190 pass and 22 fail (163 and 49 at the first assessment; the 27 closed since are listed under "Fixed since"). Most N/A are authentication mechanisms Purser does not have (passwords, one-time passwords, out-of-band codes, lookup secrets), plus GraphQL, SOAP and LDAP.
+Of the 212 requirements that apply, 191 pass and 21 fail (163 and 49 at the first assessment; the 28 closed since are listed under "Fixed since"). Most N/A are authentication mechanisms Purser does not have (passwords, one-time passwords, out-of-band codes, lookup secrets), plus GraphQL, SOAP and LDAP.
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#10b981, #f43f5e"}}}}%%
@@ -52,17 +52,16 @@ xychart-beta
   title "Level 2 requirements per chapter: pass (emerald), fail (rose, in front)"
   x-axis ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14"]
   y-axis "Requirements" 0 --> 32
-  bar [32, 15, 17, 8, 27, 7, 12, 13, 4, 4, 7, 14, 9, 21]
-  bar [4, 3, 0, 1, 0, 5, 0, 2, 3, 0, 1, 1, 1, 1]
+  bar [32, 16, 17, 8, 27, 7, 12, 13, 4, 4, 7, 14, 9, 21]
+  bar [4, 2, 0, 1, 0, 5, 0, 2, 3, 0, 1, 1, 1, 1]
 ```
 
-<sub>Record: [the summary table above](asvs-l2.md#summary), read by `test/docs-charts.test.ts`: per chapter V1 to V14, its Pass and Fail columns; 190 pass and 22 fail in all.</sub>
+<sub>Record: [the summary table above](asvs-l2.md#summary), read by `test/docs-charts.test.ts`: per chapter V1 to V14, its Pass and Fail columns; 191 pass and 21 fail in all.</sub>
 
 ## The failures and the plan
 
 Grouped by what would fix them, most important first for a deployment with real customer data. Each group names the requirements it closes.
 
-- **Security event logging and alerting** (V2.5.5): tell the person whose passkey changed, not only the owners.
 - **Platform admin and authentication strength** (V1.2.3, V1.2.4, V2.5.4, V4.3.1, V2.10.1): Delete the legacy shared admin token once `ADMIN_KEYS` is set (owner action), then put the platform admin behind passkeys; step-up on by default and required for admin-scope keys' sensitive routes; verify WebAuthn with a maintained library or get the verifier reviewed; short-lived, runner-bound credentials for services.
 - **Edge protection and TLS** (V9.1.2, V9.1.3, V9.2.4, V11.1.4): A custom domain with minimum TLS 1.2, a recorded TLS scan (testssl.sh) and OCSP stapling checked; Cloudflare rate-limiting rules (a WAF) and Turnstile on public starts.
 - **Data at rest and secrets** (V6.1.1, V6.1.3, V1.6.2, V6.4.1, V6.4.2, V6.2.4): Encrypt the runner's SQLite ledger (SQLCipher or an encrypted volume) and record a check of D1 and R2 encryption; keep the runner's keys in the OS keychain or a secret manager; a KMS for the platform signing key; an algorithm field in signed records.
@@ -90,6 +89,10 @@ Six more closed later on branch `asvs2`, each with its test:
 - **Sessions** (V3.3.4): see and end one's sessions, in the API and in Settings (`cloud/src/sessions.ts`, `test/cloud-sessions.test.ts`).
 - **Outbound** (V12.6.1): one allow rule for every address a company or client sets, checked when set and before each call (`cloud/src/egress.ts`, `test/egress-allow.test.ts`).
 - **Deployment** (V1.14.4, V14.1.1): `npm run deploy` refuses unmerged or uncommitted code, stamps each Worker with its commit and checks the live health reports it (`scripts/deploy.ts`, `test/deploy-traceable.test.ts`).
+
+One more closed on branch `claude/access-hardening` (5 December 2026, not deployed by this change), with its test:
+
+- **Authentication factor changes** (V2.5.5): the person whose passkey, approval key or security key was added, removed or replaced is e-mailed too when they are not an owner, beside every owner (`cloud/src/ownerNotice.ts` `PERSON_TOLD`), `test/cloud-access-hardening.test.ts` ("the person whose factor changed is told too").
 
 Also done, without closing a requirement on its own: the platform admin as named, scoped, expiring keys (`ADMIN_KEYS`, `cloud/src/adminKeys.ts`, `test/cloud-admin-keys.test.ts`; towards V2.5.4 and V4.3.1).
 
@@ -174,7 +177,7 @@ Also done, without closing a requirement on its own: the platform admin as named
 | V2.5.2 | No password hints or secret questions | Pass | Neither exists: there are no passwords, and recovery is a recovery key, not questions (`cloud/src/auth.ts`). |
 | V2.5.3 | Credential Recovery | N/A | No passwords anywhere: people sign in with a passkey (WebAuthn), programs with scoped keys (`cloud/src/auth.ts`). |
 | V2.5.4 | No shared or default accounts | **Fail** | The platform admin can now be named people, each with their own scoped key that ends within 90 days (`ADMIN_KEYS`, `cloud/src/adminKeys.ts`, `test/cloud-admin-keys.test.ts`), but the shared legacy token (`ADMIN_TOKEN_SHA256`) keeps working while it is set (each use logged as `admin.legacy_token_used`), and the keys are not passkeys. Fix: the owner sets `ADMIN_KEYS` and deletes `ADMIN_TOKEN_SHA256` (`docs/runbook.md`, Platform admin keys); then passkeys for the platform admin. (The demo company's public read-only token is shared on purpose, for made-up data.) |
-| V2.5.5 | User notified when an authentication factor changes | **Fail** | A passkey or key change is told to the company's owners (security events and their alert webhook, as V2.2.3), but not to the person whose passkey it was when they are not an owner, and nobody is told when no webhook is set. Fix: tell the person too (e-mail to their address on file). |
+| V2.5.5 | User notified when an authentication factor changes | Pass | Since 5 December 2026 a passkey, approval key or security key added, removed or replaced is told to every owner (security events, the alert webhook, an e-mail to each owner with an address, as V2.2.3) **and to the person whose factor it was** when they are not an owner, by e-mail to their address on file (`cloud/src/ownerNotice.ts` `tellEveryOwner`, `PERSON_TOLD`; the routes name the person: `cloud/src/app.ts`, `cloud/src/engine/routes.ts`); `test/cloud-access-hardening.test.ts` ("the person whose factor changed is told too"). The e-mail needs the alert e-mail provider set (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`); without it the change is in the company's security events every owner reads. |
 | V2.5.6 | Secure recovery mechanism | Pass | Recovery is a one-day key for one enrolment of the named owner, issued by the platform with who checked recorded, ending the owner's other passkeys and sessions (`cloud/src/auth.ts`, `cloud/src/app.ts`); `test/cloud-recovery.test.ts`. |
 | V2.5.7 | Identity proofing when factors are lost | Pass | The recovery records who checked the owner's identity (`checked_by`) as a security event; the new passkey is the owner's own (`test/cloud-recovery.test.ts`). The proofing itself is a person's, outside the code. |
 | V2.6.1 | Look-up Secret Verifier | N/A | No lookup secrets (recovery codes) are offered. |

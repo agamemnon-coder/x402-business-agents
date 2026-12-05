@@ -83,7 +83,7 @@ describe("the runner's post-quantum sync proof", () => {
     expect((await c.req("POST", `/v1/keys/${keyId(t3.key)}/pq-channel`, { key: a.t.key, body: pub(a.s) })).status).toBe(404);
     // A key is pinned once; a key without the sync scope takes none.
     expect((await c.req("POST", `/v1/keys/${keyId(a.t.key)}/pq-channel`, { key: a.t.key, body: pub(b.s) })).status).toBe(409);
-    const ro = (await c.req("POST", "/v1/keys", { key: a.t.key, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
+    const ro = (await c.req("POST", "/v1/keys", { key: a.t.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
     expect((await c.req("POST", `/v1/keys/${keyId(ro)}/pq-channel`, { key: a.t.key, body: pub(b.s) })).status).toBe(409);
   });
 

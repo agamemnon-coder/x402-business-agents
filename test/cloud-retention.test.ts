@@ -54,10 +54,10 @@ const rows = async (tenantId: string) => {
 describe("retention on the Worker's own stores", () => {
   it("erasing a person removes their name, e-mail and passkeys, and keeps every document and record", async () => {
     const t = await company("northwind");
-    const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Accountant Person", email: "acc@example.test", role: "accountant" } })).json.id as string;
+    const u = (await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Accountant Person", email: "acc@example.test", role: "accountant" } })).json.id as string;
     const docsBefore = await c.env.blobs.list(`t/${t.id}/`);
     const before = await rows(t.id);
-    expect((await c.req("POST", `/v1/users/${u}/erase`, { key: t.key })).status).toBe(200);
+    expect((await c.req("POST", `/v1/users/${u}/erase`, { key: t.session })).status).toBe(200);
     expect(JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json)).not.toMatch(/Accountant Person|acc@example\.test/);
     expect(await c.env.blobs.list(`t/${t.id}/`)).toEqual(docsBefore);
     expect(await rows(t.id)).toBe(before + 1); // the erasure's own record

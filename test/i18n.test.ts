@@ -188,7 +188,7 @@ describe("the language a local page reads", () => {
 
 describe("the console's language", () => {
   let c: TestCloud;
-  let ten: { id: string; key: string; owner: string };
+  let ten: { id: string; key: string; owner: string; session: string };
   beforeEach(async () => { c = testCloud(); ten = await c.tenant("acme"); });
   afterEach(() => c.close());
   const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
@@ -199,18 +199,18 @@ describe("the console's language", () => {
     expect((await c.req("GET", "/v1/me", { key: ten.key })).json).toMatchObject({ language: "en" });
     expect((await c.req("POST", "/v1/company", { key: ten.key, body: { language: "de" } })).status).toBe(400);
     expect((await c.req("POST", "/v1/company", { key: ten.key, body: {} })).status).toBe(400);
-    const reader = (await c.req("POST", "/v1/keys", { key: ten.key, body: { name: "r", scopes: ["read"] } })).json.api_key as string;
+    const reader = (await c.req("POST", "/v1/keys", { key: ten.session, body: { name: "r", scopes: ["read"] } })).json.api_key as string;
     expect((await c.req("POST", "/v1/company", { key: reader, body: { language: "nl" } })).status).toBe(403);
     // A key is not a person: it has no language of its own.
     expect((await c.req("POST", "/v1/me/language", { key: ten.key, body: { language: "nl" } })).status).toBe(400);
 
     // A CFO signs in and chooses Dutch for themself; the company stays English.
-    const u = await c.req("POST", "/v1/users", { key: ten.key, body: { display_name: "The CFO", role: "cfo" } });
+    const u = await c.req("POST", "/v1/users", { key: ten.session, body: { display_name: "The CFO", role: "cfo" } });
     const pk = softPasskey();
     const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
     const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
     const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-    const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: ten.key });
+    const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: ten.session });
     const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: RP });
     await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
       assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });

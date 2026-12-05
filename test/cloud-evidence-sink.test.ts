@@ -203,10 +203,14 @@ describe("what the sink receives", () => {
     const ledger = openDb(":memory:");
     const cp = await companyCheckpoints({ db: ledger, sql: c.env.sql, tenantId: t.id, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" }, now: () => c.clock.now });
     expect(cp.on).toBe(true);
-    expect((await c.env.sql.all("SELECT ref FROM evidence_outbox WHERE tenant_id = ?", [t.id])).length).toBe(1);
+    // The checkpoint, and since 5 Dec (L1) its anchor's signed statement beside it.
+    expect((await c.env.sql.all("SELECT kind FROM evidence_outbox WHERE tenant_id = ? ORDER BY kind", [t.id]))).toEqual([{ kind: "audit.anchor" }, { kind: "audit.checkpoint" }]);
     await forward();
     const written = bucket.list().filter((o) => o.kind === "audit.checkpoint");
     expect(written).toHaveLength(1);
+    const anchor = bucket.list().filter((o) => o.kind === "audit.anchor");
+    expect(anchor).toHaveLength(1);
+    expect(JSON.parse((anchor[0]!.data as Record<string, string>).statement!)).toMatchObject({ v: "purser.checkpoint-anchor/v1", n: Number((written[0]!.data as Record<string, string>).n) });
     const d = written[0]!.data as Record<string, string>;
     const asCheckpoint = parseCheckpoint(JSON.stringify({ v: "purser.checkpoint/v1", n: Number(d.n), entries: Number(d.entries), head: d.head, prev: d.prev, ts: d.ts, key_id: d.key_id, public_key: d.public_key, sig: d.sig,
       ...(d.sig_scheme ? { sig_scheme: d.sig_scheme, pq_public_key: d.pq_public_key, pq_sig: d.pq_sig } : {}) }));

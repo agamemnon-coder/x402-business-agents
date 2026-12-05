@@ -16,7 +16,8 @@ describe("the integrity keys' status", () => {
     const k = integrityKeys({}, true);
     expect(k.ok).toBe(false);
     expect(k.unset.map((u) => u.name)).toEqual(["PURSER_CLOUD_CHECKPOINT_KEY", "PURSER_ENROLMENT_SEAL_KEY"]);
-    expect(k.unset[0]!.off).toMatch(/not checkpointed/);
+    // Since 5 Dec (L1) the engine fails closed without it, and the status says so.
+    expect(k.unset[0]!.off).toMatch(/cannot be signed.*refuses payments.*fail closed/);
     expect(k.unset[1]!.off).toMatch(/no re-seal step/);
     expect(integrityKeys({ PURSER_CLOUD_CHECKPOINT_KEY: "   " }, true).unset.map((u) => u.name)).toContain("PURSER_CLOUD_CHECKPOINT_KEY");
   });

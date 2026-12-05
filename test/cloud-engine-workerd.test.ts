@@ -50,10 +50,10 @@ const IDLE_MS = 12_000;
 
 /**
  * The product's configuration (documents in R2) and the engine's own deployment (cloud/wrangler.try.jsonc: no R2, the
- * documents in D1). The second runs with signed audit checkpoints on (30 Nov; cloud/src/engine/checkpoints.ts), the
- * first without, as before.
+ * documents in D1). Both run with signed audit checkpoints on (30 Nov; cloud/src/engine/checkpoints.ts): since 5 Dec
+ * (controls L1) an engine without the secret fails closed (test/cloud-engine-checkpoints.test.ts holds that refusal).
  */
-const CONFIGS = [{ file: "cloud/wrangler.jsonc", checkpoints: false }, { file: "cloud/wrangler.try.jsonc", checkpoints: true }];
+const CONFIGS = [{ file: "cloud/wrangler.jsonc", checkpoints: true }, { file: "cloud/wrangler.try.jsonc", checkpoints: true }];
 /** A test value, not a secret: the checkpoint secret of this local Worker. */
 const CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-workerd-0123456789abcd";
 

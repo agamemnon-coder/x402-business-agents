@@ -19,8 +19,8 @@ beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
 afterEach(() => c.close());
 
 async function invite(name = "Fleur") {
-  const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: name, role: "cfo" } });
-  const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: t.key });
+  const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: name, role: "cfo" } });
+  const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: t.session });
   expect(e.status).toBe(201);
   return e.json as { enrolment_id: string; token: string; expires_at: string; link: string; qr_svg: string };
 }

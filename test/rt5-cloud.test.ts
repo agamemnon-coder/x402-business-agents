@@ -2,7 +2,7 @@
 // asserting the safe outcome.
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { ADMIN_TOKEN, confirmChange, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
@@ -70,23 +70,29 @@ describe("red team 5: invites are cancelled", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
-      const first = await start(c, t.key, u.json.id as string);
-      const second = await start(c, t.key, u.json.id as string);
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      const first = await start(c, t.session, u.json.id as string);
+      const second = await start(c, t.session, u.json.id as string);
       expect((await redeem(c, "acme", first)).status).toBe(401);
       expect((await redeem(c, "acme", second)).status).toBe(201);
     } finally { c.close(); }
   });
 
-  it("2: revoking the key that started an invite voids it", async () => {
+  it("2: revoking the key that asked for an invite voids it", async () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
-      const k = await c.req("POST", "/v1/keys", { key: t.key, body: { name: "erp", scopes: ["read", "admin"], expires_in_days: 1 } });
-      const inv = await start(c, k.json.api_key as string, u.json.id as string);
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      const k = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "erp", scopes: ["read", "admin"], expires_in_days: 1 } });
+      // Since 5 Dec (A4f) a key only proposes an invite: none is started, and revoking the key voids the proposal.
+      const asked = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: k.json.api_key as string });
+      expect(asked.status).toBe(202);
+      expect(asked.json.token).toBeUndefined();
       await c.req("DELETE", `/v1/keys/${k.json.id as string}`, { key: t.key });
-      expect((await redeem(c, "acme", inv)).status).toBe(401);
+      const late = await confirmChange(c, t, asked);
+      expect(late.status).toBe(409);
+      expect(late.json.code).toBe("proposer_key_revoked");
+      expect(await c.env.sql.first("SELECT id FROM enrolments WHERE tenant_id = ? AND user_id = ?", [t.id, u.json.id as string])).toBeFalsy();
     } finally { c.close(); }
   });
 
@@ -94,10 +100,10 @@ describe("red team 5: invites are cancelled", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const o2 = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Second owner", role: "owner" } });
+      const o2 = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second owner", role: "owner" } });
       const o2pk = await redeem(c, "acme", await start(c, t.session, o2.json.id as string));
       const s2 = await login(c, "acme", o2pk);
-      const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
       const inv = await start(c, s2.session, u.json.id as string);
       expect((await c.req("POST", `/v1/users/${o2.json.id as string}/erase`, { key: t.session })).status).toBe(200);
       expect((await redeem(c, "acme", inv)).status).toBe(401);
@@ -110,8 +116,8 @@ describe("red team 5: an owner sees and removes passkeys", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
-      const cfo = await redeem(c, "acme", await start(c, t.key, u.json.id as string));
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      const cfo = await redeem(c, "acme", await start(c, t.session, u.json.id as string));
       const cs = await login(c, "acme", cfo);
       const list = await c.req("GET", `/v1/users/${u.json.id as string}/passkeys`, { key: t.session });
       expect(list.status).toBe(200);
@@ -158,8 +164,8 @@ describe("red team 5: invite links", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
-      const inv = await start(c, t.key, u.json.id as string);
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      const inv = await start(c, t.session, u.json.id as string);
       const q = new URLSearchParams(inv.link.split("#/enrol?")[1]);
       expect([...q.keys()].sort()).toEqual(["e", "k"]);
       const info = await c.req("POST", "/v1/auth/invite", { body: { enrolment_id: q.get("e"), token: q.get("k") } });
@@ -168,8 +174,8 @@ describe("red team 5: invite links", () => {
       expect((await c.req("POST", "/v1/auth/invite", { body: { enrolment_id: q.get("e"), token: "x".repeat(43) } })).status).toBe(401);
       // Another company's invite cannot be redeemed under this company's address.
       const t2 = await c.tenant("other");
-      const u2 = await c.req("POST", "/v1/users", { key: t2.key, body: { display_name: "Eve", role: "viewer" } });
-      const inv2 = await start(c, t2.key, u2.json.id as string);
+      const u2 = await c.req("POST", "/v1/users", { key: t2.session, body: { display_name: "Eve", role: "viewer" } });
+      const inv2 = await start(c, t2.session, u2.json.id as string);
       expect((await redeem(c, "acme", inv2)).status).toBe(401);
     } finally { c.close(); }
   });

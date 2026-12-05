@@ -56,7 +56,7 @@ describe("renewal instructions before a key expires (V2.3.3)", () => {
   });
 
   it("a revoked or already expired key is not warned about", async () => {
-    const k = (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "short", scopes: ["read"], expires_in_days: 10 } })).json as { id: string };
+    const k = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "short", scopes: ["read"], expires_in_days: 10 } })).json as { id: string };
     expect((await c.req("DELETE", `/v1/keys/${k.id}`, { key: t.key })).status).toBe(200);
     await warnExpiringKeys(c.env.sql, c.clock.now);
     expect((await ownerEvents("key.expiring")).some((e) => JSON.parse(e.detail_json).key_id === k.id)).toBe(false);

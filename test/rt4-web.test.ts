@@ -39,7 +39,7 @@ describe("red team 4, web", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const sk = (await c.req("POST", "/v1/keys", { key: t.key, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
+      const sk = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
       const good = {
         id: "tx1", at: "2026-11-02T10:00:00Z", direction: "out", flow: "out", rail: "metal", rail_label: "Alta", description: "x", counterparty: "y", counterparty_account: null,
         amount: "10.00", currency: "EUR", eur_equivalent: "10.00", fee: null, moved: true, status: "paid", status_words: "paid", invoice: null,

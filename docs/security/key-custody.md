@@ -181,8 +181,15 @@ an HSM provides the session over their vendor's module; the PIN is theirs, never
 
 ## Integration note
 
-Nothing in `src/audit/` or `cloud/src/` uses the `Signer` yet (another change owns those files). The call sites that
-would switch to it, as of this branch:
+**Since 5 December 2026 (controls B4) the `Signer` is wired in as the owner's option**, `PURSER_SIGNER` (`software`, the
+default, `aws-kms`, `gcp-kms`, `pkcs11`; `src/crypto/signer/fromConfig.ts`): in Purser Cloud, Purser's anchor key in AWS
+KMS signs every company's checkpoint anchor (`cloud/src/engine/checkpoints.ts` `anchorSignerFrom`; the Worker secrets
+`PURSER_SIGNER_AWS_ACCESS_KEY_ID`, `PURSER_SIGNER_AWS_SECRET_ACCESS_KEY`); on the runner, AWS KMS, Cloud KMS or a PKCS#11
+token signs the audit pack's manifest (`npm run audit-pack`, `src/audit/pack.ts` `buildAuditPackSigned`). A KMS that
+cannot be used fails closed. Two limits stand: the per-row checkpoints and the money rows' intents are still signed in
+the process (they are signed inside the ledger's transaction, where a remote call cannot be awaited), and AWS KMS signs
+pure Ed25519 over 4,096 bytes at most, so a manifest (larger) goes to Cloud KMS or PKCS#11. The call sites that would
+switch to it, as before this change:
 
 | Call site | Signs today | Would become |
 |---|---|---|

@@ -111,19 +111,20 @@ async function pay(api: Awaited<ReturnType<typeof open>>, at: { phone: FakeAuthe
   return api.approve({ proposal_id: at.proposal.id, terms_sha256: at.proposal.terms_sha256, credential });
 }
 
-describe("without PURSER_CLOUD_CHECKPOINT_KEY: the hosted engine runs as before, and says checkpoints are off", () => {
-  it("pays, writes no checkpoint and no anchor, and ignores the runner's variables that process.env carries", async () => {
+describe("without PURSER_CLOUD_CHECKPOINT_KEY: the hosted engine fails closed, and says why (L1, 5 Dec)", () => {
+  it("refuses the payment and the key enrolment, writes no checkpoint, says broken, and ignores the runner's variables that process.env carries", async () => {
     // A Worker's bindings are copied into process.env (nodejs_compat): the runner's own variable must not switch anything on.
     process.env.PURSER_CHECKPOINT_KEY = "not a key";
     const db = cloud();
     const o = object();
     const api = await open(o, db, A);
-    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "off", key_id: null, words: expect.stringContaining("PURSER_CLOUD_CHECKPOINT_KEY is not set") });
-    const at = await toProposal(api);
-    forgeMoneyRow(o.raw); // as today: the hash chain verifies, nothing checks it against a signature
-    expect(await pay(api, at)).toMatchObject({ status: "approved" });
-    expect(tableExists(o.raw, TABLE)).toBe(false);
-    expect(tableExists(db, ANCHORS)).toBe(false);
+    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "broken", key_id: null, words: expect.stringContaining("PURSER_CLOUD_CHECKPOINT_KEY is not set") });
+    await api.seed();
+    const st = await api.passkeyStart({ rpId: RP, origin: ORIGIN });
+    expect(await said(api.passkeyFinish({ code: st.code, credential: new FakeAuthenticator().register({ challenge: st.challenge, origin: ORIGIN, rpId: RP }), label: "Visitor", person: "u_visitor" }))).toMatch(/PURSER_CLOUD_CHECKPOINT_KEY is not set.*refused/);
+    expect((await api.status()).passkey).toBeNull();
+    expect(tableExists(o.raw, TABLE) ? stored(o.raw) : []).toEqual([]);
+    expect(tableExists(db, ANCHORS) ? db.prepare(`SELECT COUNT(*) AS n FROM ${ANCHORS} WHERE tenant_id = ?`).get(A) : { n: 0 }).toEqual({ n: 0 });
   });
 });
 
@@ -163,7 +164,11 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
   it("switched on for a company that already has a ledger: its first checkpoint covers the ledger as it stands, and it pays", async () => {
     const db = cloud();
     const o = object();
-    const at = await toProposal(await open(o, db, A)); // before the secret was set: money rows, no checkpoint
+    // A ledger with money rows and no checkpoint, no anchor (as a company made before the secret was set has it).
+    const at = await toProposal(await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }));
+    o.raw.exec(`DELETE FROM ${TABLE}`);
+    db.prepare(`DELETE FROM ${ANCHORS} WHERE tenant_id = ?`).run(A);
+    db.prepare("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?").run(A);
     const api = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
     const rows = (o.raw.prepare("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n;
     expect(checkpoints(o.raw)[0]).toMatchObject({ n: 1, entries: rows, key_id: derived(SECRET, A).keyId });
@@ -220,7 +225,8 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     const o = object();
     await toProposal(await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }));
     const alone = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: NEXT_SECRET });
-    expect((await alone.status()).audit_checkpoints).toMatchObject({ state: "mismatch", key_id: derived(NEXT_SECRET, A).keyId });
+    // Refused: the anchor in D1 is signed by the old key only (L1, 5 Dec: signed anchors), which a new secret alone does not trust.
+    expect((await alone.status()).audit_checkpoints).toMatchObject({ state: "broken", words: expect.stringMatching(/no signature this deployment's keys verify.*PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS/) });
     const rotating = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: NEXT_SECRET, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: SECRET });
     expect((await rotating.status()).audit_checkpoints).toMatchObject({ state: "ok", key_id: derived(NEXT_SECRET, A).keyId });
     const cps = checkpoints(o.raw);
@@ -250,5 +256,26 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     const api = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
     expect((await api.status()).audit_checkpoints).toMatchObject({ state: "ok", latest: { n: 1 } });
     expect((db.prepare(`SELECT n FROM ${ANCHORS} WHERE tenant_id = ?`).get(A) as { n: number }).n).toBeGreaterThan(0);
+  });
+});
+
+describe("four eyes on by default reaches a company seeded before it (A2, 5 Dec)", () => {
+  it("writes the default at the engine's next start, labelled, and never over the company's own value", async () => {
+    const db = cloud();
+    // A real company (a /try test company keeps four eyes off, labelled as the demo's).
+    const R = "t_realco00001";
+    db.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, 'real-co', 'Real Co', 'en', '2026-11-01')").run(R);
+    const o = object();
+    await open(o, db, R, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
+    const value = () => (o.raw.prepare("SELECT value FROM settings WHERE key = 'approval.four_eyes_eur'").get() as { value: string } | undefined)?.value;
+    expect(value()).toBe("10000.00");
+    // A company seeded before the default existed: no value. The next start writes it.
+    o.raw.prepare("DELETE FROM settings WHERE key = 'approval.four_eyes_eur'").run();
+    await open(o, db, R, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
+    expect(value()).toBe("10000.00");
+    // The company's own value stays.
+    o.raw.prepare("UPDATE settings SET value = '2500.00' WHERE key = 'approval.four_eyes_eur'").run();
+    await open(o, db, R, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
+    expect(value()).toBe("2500.00");
   });
 });

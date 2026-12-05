@@ -1,6 +1,7 @@
-// Step-up for sensitive settings (cloud/src/stepUp.ts), an owner's choice, off by default. Off: signing in with the
-// passkey is enough, at any point of the session; only switching the setting itself needs a fresh passkey check, from a
-// signed-in owner, and the switch is a security event. On, it holds: a session signed in with the passkey less than five
+// Step-up for sensitive settings (cloud/src/stepUp.ts): on by default since 5 Dec 2026 (A4f), an owner may switch it
+// off. Off: signing in with the passkey is enough for most settings, at any point of the session; switching the setting
+// itself, and any key, person, payee or policy change, needs a fresh passkey check from a signed-in owner, and the switch
+// is a security event. On, it holds: a session signed in with the passkey less than five
 // minutes ago may change a sensitive setting; an older one is refused with code step_up_required until the person
 // confirms with their own passkey; the step-up token that check returns lasts five minutes and works with the session
 // it was made for only (not next to another session of the same person, not after sign-out); a passkey that is not the
@@ -35,23 +36,27 @@ async function signIn(): Promise<string> {
 }
 const addSlack = (session: string, headers: Record<string, string> = {}) => c.req("POST", "/v1/alerts/targets", { key: session, headers, body: { channel: "slack", target: "https://hooks.slack.com/services/T000/B000/XXXX" } });
 
-describe("step-up switched off (the default)", () => {
-  it("lets a signed-in owner change sensitive settings at any point of the session", async () => {
-    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toEqual({ step_up: false });
+describe("step-up: on by default since 5 Dec (A4f), and an owner may switch it off", () => {
+  it("is on for a new company; switched off, a signed-in owner changes a sensitive setting at any point of the session, but never a key or a person", async () => {
+    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toEqual({ step_up: true });
+    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: (await stepUp(t.session)).token }, body: { step_up: false } })).json).toEqual({ step_up: false });
     later(14);
     // Who hears about payments is the exception (security review item 1, 30 Nov): always a fresh passkey assertion.
     expect((await addSlack(t.session)).json.code).toBe("step_up_required");
     expect((await addSlack(t.session, { [STEP_UP_HEADER]: (await stepUp(t.session)).token })).status).toBe(201);
-    expect((await c.req("POST", "/v1/keys", { key: t.session, body: { name: "late", scopes: ["read"] } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/company", { key: t.session, body: { name: "Renamed late" } })).status).toBe(200);
+    // A key or a person is a control change (A4f): a fresh check always, whatever the setting.
+    expect((await c.req("POST", "/v1/keys", { key: t.session, body: { name: "late", scopes: ["read"] } })).json.code).toBe("step_up_required");
+    expect((await c.req("POST", "/v1/keys", { key: t.session, headers: { [STEP_UP_HEADER]: (await stepUp(t.session)).token }, body: { name: "late", scopes: ["read"] } })).status).toBe(201);
   });
 
   it("asks a fresh passkey check to switch it, records the switch, and never lets a key switch it", async () => {
     later(6);
-    expect((await c.req("POST", "/v1/security/settings", { key: t.session, body: { step_up: true } })).json.code).toBe("step_up_required");
+    expect((await c.req("POST", "/v1/security/settings", { key: t.session, body: { step_up: false } })).json.code).toBe("step_up_required");
     const up = await stepUp(t.session);
-    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: up.token }, body: { step_up: true } })).json).toEqual({ step_up: true });
-    expect((await c.req("POST", "/v1/security/settings", { key: t.key, body: { step_up: false } })).status).toBe(403);
     expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: up.token }, body: { step_up: false } })).json).toEqual({ step_up: false });
+    expect((await c.req("POST", "/v1/security/settings", { key: t.key, body: { step_up: true } })).status).toBe(403);
+    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: up.token }, body: { step_up: true } })).json).toEqual({ step_up: true });
     const kinds = ((await c.req("GET", "/v1/security/events", { key: t.session })).json.items as { kind: string }[]).map((e) => e.kind);
     expect(kinds.filter((k) => k.startsWith("security.step_up")).sort()).toEqual(["security.step_up_off", "security.step_up_on"]);
   });
@@ -121,9 +126,10 @@ describe("step-up switched on", () => {
     expect((await c.req("POST", "/v1/company", { key: t.session, headers: { [STEP_UP_HEADER]: up.token }, body: { name: "Renamed" } })).status).toBe(200);
   });
 
-  it("lets an admin key keep its routes, but never set or remove alert targets", async () => {
+  it("lets an admin key keep its other routes, only propose a key (A4f), and never set or remove alert targets", async () => {
     later(60);
-    expect((await c.req("POST", "/v1/keys", { key: t.key, body: { name: "by key", scopes: ["read"] } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/keys", { key: t.key, body: { name: "by key", scopes: ["read"] } })).status).toBe(202);
+    expect((await c.req("GET", "/v1/alerts", { key: t.key })).status).toBe(200);
     const r = await addSlack(t.key);
     expect(r.status).toBe(403);
     expect(r.json.error).toMatch(/signed-in owner/);

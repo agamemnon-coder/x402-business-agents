@@ -110,6 +110,9 @@ export function securityKindOf(method: string, pattern: string, status: number, 
   if (status === 401) return audit.platform ? "admin.auth_failure" : WEBHOOK_ROUTES.has(key) ? "webhook.signature_failure" : PASSKEY_ROUTES.has(key) ? "passkey.failure" : "auth.failure";
   if (status === 403) return PASSKEY_ROUTES.has(key) && /passkey|signature|assertion/i.test(String(audit.detail?.reason ?? "")) ? "passkey.failure" : "access.denied";
   if (status === 429) return "rate.limited";
+  // An API key's proposal (./pendingChanges.ts, A4f): nothing changed yet, so not the route's own kind (a key created,
+  // a person added); the route's kind is recorded when an owner confirms it.
+  if (status === 202 && typeof audit.detail?.pending_change === "string" && typeof audit.detail?.proposed === "string") return "access.change";
   if (status >= 200 && status < 300) return audit.platform ? "admin.action" : SECURITY_ROUTES[key] ?? null;
   return null;
 }
@@ -142,6 +145,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
  * alert webhook if set, and an e-mail to each owner with an address when the alert e-mail provider is set.
  */
 async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKind, actor: string | null, pattern: string, detail: Record<string, unknown> | undefined, now: Date): Promise<void> {
-  const ids = Object.fromEntries(["credential_id", "key_id", "enrolment_id"].filter((k) => typeof detail?.[k] === "string").map((k) => [k, String(detail![k]).slice(0, 20)]));
+  // person: whose passkey it was, so they are told too when they are not an owner (ASVS V2.5.5; ./ownerNotice.ts).
+  const ids = Object.fromEntries(["credential_id", "key_id", "enrolment_id", "person", "pending_change"].filter((k) => typeof detail?.[k] === "string").map((k) => [k, String(detail![k]).slice(0, 40)]));
   await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}` }, now);
 }
