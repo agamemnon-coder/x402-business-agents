@@ -74,8 +74,8 @@ RUN set -eux; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
     if [ "$PROFILE" = full ]; then \
       [ -e /etc/pam.d/gdm-password ] || cp /usr/lib/pam.d/gdm-password /etc/pam.d/gdm-password; \
-      grep -Eq '^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth)' /etc/pam.d/gdm-password || { echo "gdm-password changed shape: the unlock key cannot be added" >&2; cat /etc/pam.d/gdm-password >&2; exit 1; }; \
-      sed -i -E '0,/^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth)/s||&\nauth        required      pam_u2f.so authfile=/etc/security/purser-u2f-keys origin=pam://purser-workstation appid=pam://purser-workstation cue nouserok|' /etc/pam.d/gdm-password; \
+      grep -Eq '^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)' /etc/pam.d/gdm-password || { echo "gdm-password changed shape: the unlock key cannot be added" >&2; cat /etc/pam.d/gdm-password >&2; exit 1; }; \
+      sed -i -E '0,/^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)/s||&\nauth        required      pam_u2f.so authfile=/etc/security/purser-u2f-keys origin=pam://purser-workstation appid=pam://purser-workstation cue nouserok|' /etc/pam.d/gdm-password; \
       grep -q 'pam_u2f.so authfile=/etc/security/purser-u2f-keys' /etc/pam.d/gdm-password; \
     fi; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
