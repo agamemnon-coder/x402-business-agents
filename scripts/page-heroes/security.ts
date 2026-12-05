@@ -44,90 +44,49 @@ export function alt(f: PqFacts = pqFacts()): string {
 /** The short alt text the pages use for the <img>. */
 export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)";
 
-/** The animated picture, dark or light. */
-export function shieldSvg(theme: Theme, f: PqFacts = pqFacts()): string {
+/**
+ * The picture, dark or light (5 Dec 2026, owner: the 640-wide card was too big and busy on the README): compact and
+ * clean, the mark on the left and its four layers on the right in two columns, 1000 wide, about 250 px tall at
+ * GitHub's 880. The same mark, layers, lines and honest line as before; no wires, no lockup (the eyebrow names it).
+ */
+function compactSvg(theme: Theme, f: PqFacts): string {
   const c = C[theme], layers = securityLayers(f), copper = COPPER[theme];
-  // The mark: a 200-unit box at 0.9, its centre at (AX, AY); four cards on the right, the ring's nodes wired to them.
-  const K = 0.9, AX = 30 + 100 * K, AY = 248, CX = 238, CW = 372, CH = 64, GAP = 12, TOP = 104;
-  const cardY = (i: number) => TOP + i * (CH + GAP);
+  const W = 1000, K = 0.62, TOP = 100, CH = 58, GAP = 10, X0 = 30 + 200 * K + 36, CW = (W - 30 - X0 - GAP) / 2;
+  const gridH = 2 * CH + GAP, AX = 30 + 100 * K, AY = TOP + gridH / 2;
   const cards = layers.map((l, i) => {
-    const y = cardY(i), deg = [-62, -22, 22, 62][i]!, r = (deg * Math.PI) / 180;
-    const nx = AX + 94 * K * Math.cos(r), ny = AY + 94 * K * Math.sin(r), ty = y + CH / 2;
-    const wire = `<path class="sxw sxl${i + 1}" d="M${nx.toFixed(1)} ${ny.toFixed(1)} C${(nx + 28).toFixed(1)} ${ny.toFixed(1)} ${CX - 26} ${ty} ${CX} ${ty}" fill="none" stroke="${copper}" stroke-width="1.4"/>`;
-    return `${wire}<g class="sxl sxl${i + 1}">` +
-      `<rect x="${CX}" y="${y}" width="${CW}" height="${CH}" rx="16" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.3"/>` +
-      icon(ICON[l.key]!, CX + 14, y + 14, 36, TONE[l.tone]) +
-      `<text x="${CX + 64}" y="${y + 28}" font-family="${FONT}" font-size="16.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
-      mono(c, CX + 64, y + 48, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 12, 600) +
-      `<circle cx="${CX}" cy="${ty}" r="3.4" fill="${copper}"/></g>`;
+    const col = i % 2, row = Math.floor(i / 2), x = X0 + col * (CW + GAP), y = TOP + row * (CH + GAP);
+    return `<g class="sxl sxl${i + 1}">` +
+      `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="14" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.2"/>` +
+      icon(ICON[l.key]!, x + 12, y + 13, 32, TONE[l.tone]) +
+      `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
+      mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 11.5, 600) + `</g>`;
   }).join("\n");
-  const end = cardY(layers.length - 1) + CH;
-  const lock = `<g class="sxl sxl5"><text x="${AX - 4}" y="${AY + 128}" text-anchor="end" font-family="${FONT}" font-size="19" font-weight="800" letter-spacing="-.3" fill="${c.title}">Purser</text>` +
-    `<rect x="${AX + 4}" y="${AY + 112}" width="1.4" height="20" fill="${c.sub}" opacity=".5"/>` +
-    `<text x="${AX + 13}" y="${AY + 127}" font-family="${FONT}" font-size="11" font-weight="800" letter-spacing="3.2" fill="${theme === "dark" ? "#a8c6ff" : "#2469db"}">SECURITY</text></g>`;
+  const FY = TOP + gridH + 34;
   const body = `<style>
 :root { ${MARK_ART_VARS[theme]} }
 ${MARK_ART_CSS}
 .sxl { animation: sxl-in .7s cubic-bezier(.2,.7,.2,1) both; }
-.sxw { opacity: .55; stroke-dasharray: 2 6; animation: sxw-in .7s cubic-bezier(.2,.7,.2,1) both, dash 1.4s linear infinite; }
-${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; } .sxw.sxl${i + 1} { animation-delay: ${d}s, 0s; }`).join("\n")}
-@keyframes sxl-in { from { opacity: 0; transform: translateX(10px); } }
-@keyframes sxw-in { from { opacity: 0; } }
+${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; }`).join("\n")}
+@keyframes sxl-in { from { opacity: 0; transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }
 </style>
 ${eyebrow(c, "PURSER · SECURITY", TITLE)}
 <g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
 ${cards}
-${lock}
-<text x="30" y="${end + 50}" font-family="${FONT}" font-size="13.5" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
-<text x="30" y="${end + 72}" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(FOOT)}</text>`;
-  return frame(c, 640, end + 96, alt(f), body);
+<text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
+<text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="12.5" fill="${c.sub}">${esc(FOOT)}</text>`;
+  return frame(c, W, FY + 24, alt(f), body);
 }
 
-/** The wide variant for SECURITY.md (5 Dec 2026, owner: SECURITY.md should show Purser Security itself; the card above
- * is 640 wide, about 680 px tall at GitHub's 880): the same mark, layers, lines and animation, 1000 wide and about 300
- * px tall there. The mark in the middle, its four layers two on each side, wired to the ring; the lockup under it. */
+/** The picture the README and docs/security/README.md show. */
+export function shieldSvg(theme: Theme, f: PqFacts = pqFacts()): string {
+  return compactSvg(theme, f);
+}
+
+/** The variant SECURITY.md shows (5 Dec 2026): the same compact picture. */
 export const WIDE_SLUG = "security-shield-wide";
 export function shieldWideSvg(theme: Theme, f: PqFacts = pqFacts()): string {
-  const c = C[theme], layers = securityLayers(f), copper = COPPER[theme];
-  const W = 1000, K = 0.85, AX = W / 2, AY = 172, CW = 360, CH = 64, GAP = 12, TOP = 102, R = 94 * K;
-  const end = TOP + 2 * CH + GAP;
-  const cards = layers.map((l, i) => {
-    const right = i >= 2, row = i % 2, x = right ? W - 30 - CW : 30, y = TOP + row * (CH + GAP), ty = y + CH / 2;
-    const deg = right ? [-22, 22][row]! : [202, 158][row]!, r = (deg * Math.PI) / 180;
-    const nx = AX + R * Math.cos(r), ny = AY + R * Math.sin(r), ex = right ? x : x + CW, bend = right ? 26 : -26;
-    const wire = `<path class="sxw sxl${i + 1}" d="M${nx.toFixed(1)} ${ny.toFixed(1)} C${(nx + bend).toFixed(1)} ${ny.toFixed(1)} ${ex - bend} ${ty} ${ex} ${ty}" fill="none" stroke="${copper}" stroke-width="1.4"/>`;
-    // The ring's own copper nodes are on its right; on the left the wire starts from a node of the same kind.
-    const node = right ? "" : `<circle class="sxl sxl${i + 1}" cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="${(3.2 * K).toFixed(2)}" fill="${copper}"/>`;
-    return `${wire}${node}<g class="sxl sxl${i + 1}">` +
-      `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="16" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.3"/>` +
-      icon(ICON[l.key]!, x + 14, y + 14, 36, TONE[l.tone]) +
-      `<text x="${x + 64}" y="${y + 28}" font-family="${FONT}" font-size="16.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
-      mono(c, x + 64, y + 48, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 12, 600) +
-      `<circle cx="${ex}" cy="${ty}" r="3.4" fill="${copper}"/></g>`;
-  }).join("\n");
-  const LY = AY + 100 * K + 30;
-  const lock = `<g class="sxl sxl5"><text x="${AX - 4}" y="${LY}" text-anchor="end" font-family="${FONT}" font-size="19" font-weight="800" letter-spacing="-.3" fill="${c.title}">Purser</text>` +
-    `<rect x="${AX + 4}" y="${LY - 16}" width="1.4" height="20" fill="${c.sub}" opacity=".5"/>` +
-    `<text x="${AX + 13}" y="${LY - 1}" font-family="${FONT}" font-size="11" font-weight="800" letter-spacing="3.2" fill="${theme === "dark" ? "#a8c6ff" : "#2469db"}">SECURITY</text></g>`;
-  const FY = Math.max(end, LY) + 34;
-  const body = `<style>
-:root { ${MARK_ART_VARS[theme]} }
-${MARK_ART_CSS}
-.sxl { animation: sxl-in .7s cubic-bezier(.2,.7,.2,1) both; }
-.sxw { opacity: .55; stroke-dasharray: 2 6; animation: sxw-in .7s cubic-bezier(.2,.7,.2,1) both, dash 1.4s linear infinite; }
-${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; } .sxw.sxl${i + 1} { animation-delay: ${d}s, 0s; }`).join("\n")}
-@keyframes sxl-in { from { opacity: 0; } }
-@keyframes sxw-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }
-</style>
-${eyebrow(c, "PURSER · SECURITY", TITLE)}
-<g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
-${cards}
-${lock}
-<text x="30" y="${FY}" font-family="${FONT}" font-size="13.5" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
-<text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(FOOT)}</text>`;
-  return frame(c, W, FY + 26, alt(f), body);
+  return compactSvg(theme, f);
 }
 
 export function securitySvgs(): Record<string, string> {
