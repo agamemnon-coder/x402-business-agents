@@ -4,7 +4,9 @@
 //
 // Enrolment (once, with the owner present, like Keylime's registrar):
 //   1. the laptop sends its EK public area, its EK certificate (and chain) and a new AK public area;
-//   2. checkEkCertificate: the EK is a real TPM's, by a pinned manufacturer root (Intel's, for the X1 Carbon's PTT);
+//   2. checkEkCertificate: the EK is a real TPM's, by a pinned manufacturer root: the X1 Carbon Gen 12's discrete TPM's
+//      maker's (docs/security/linux-node.md: the Security Chip is the discrete TPM, not Intel PTT; firstboot shows the
+//      manufacturer), as read from its EK certificate's chain at enrolment, never assumed;
 //   3. makeCredential: a random secret, encrypted so that only that TPM can recover it, and only for that AK;
 //   4. the laptop answers with TPM2_ActivateCredential's result; checkActivation compares it in constant time;
 //   5. the AK's Name is pinned in the policy (ak_name). From then on only quotes by that AK count.

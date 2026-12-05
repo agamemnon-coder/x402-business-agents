@@ -1,0 +1,17 @@
+# Purser OS Workstation's kernel arguments (bootc applies kargs.d at install, switch and upgrade). Each is one the
+# Purser OS appliance already boots with (appliance/mkosi.conf, KernelCommandLine), minus what a daily desktop cannot
+# take: lockdown is "integrity" here, not "confidentiality" (that also blocks kernel tracing, hibernation images and
+# reading kernel memory through BPF, which desktop tools use), and 32-bit programs stay possible (ia32_emulation).
+# test/purser-os-ws-hardening.test.ts holds every line to the appliance's list.
+#
+#   lockdown=integrity       root cannot change the running kernel: no unsigned module, no /dev/mem writes, no kexec of
+#                            an unsigned kernel (Fedora's kernel turns it on under Secure Boot too; this makes it explicit)
+#   module.sig_enforce=1     only modules signed by the kernel's key load
+#   intel_iommu=on, iommu=force, iommu.strict=1, efi=disable_early_pci_dma
+#                            DMA from Thunderbolt and PCI devices stays inside what its driver mapped, from the start
+#   init_on_alloc=1, init_on_free=1, slab_nomerge, page_alloc.shuffle=1, randomize_kstack_offset=on
+#                            kernel memory zeroed, caches kept apart, allocations and stacks harder to predict
+#   vsyscall=none, debugfs=off   two old interfaces exploits use, off
+#   audit=1, audit_backlog_limit=8192   the audit rules (etc/audit/rules.d) from the first process on
+kargs = ["lockdown=integrity", "module.sig_enforce=1", "intel_iommu=on", "iommu=force", "iommu.strict=1", "efi=disable_early_pci_dma", "init_on_alloc=1", "init_on_free=1", "slab_nomerge", "page_alloc.shuffle=1", "randomize_kstack_offset=on", "vsyscall=none", "debugfs=off", "audit=1", "audit_backlog_limit=8192"]
+match-architectures = ["x86_64"]

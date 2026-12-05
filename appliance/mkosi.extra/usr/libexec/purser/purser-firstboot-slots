@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The disk's key slots, for purser-firstboot (sourced; appliance/INSTALL.md, part D): what is already enrolled, so that
+# a first boot run again (it stopped half-way, or the owner ran systemctl start purser-firstboot) never enrols a second
+# recovery key or a second FIDO2 key. A second recovery key would be a second secret that opens the disk, and the
+# owner's paper (split 2 of 3, appliance/KEYS.md part 5) would hold only one of them.
+#
+#   slot_present <LUKS device> <type>     true when systemd-cryptenroll lists a slot of that type (recovery, fido2, tpm2)
+#   enrol_recovery_once <LUKS device>     enrol a recovery key only if none is there; otherwise say so and show nothing
+
+# purser-firstboot defines these; the defaults let the functions run on their own (the tests source this file alone).
+declare -F ask_yes >/dev/null || ask_yes() { local a; read -r -p "$1 [type yes] " a; [ "$a" = yes ]; }
+declare -F die >/dev/null || die() { printf 'purser-firstboot: STOPPED: %s\n' "$*" >&2; exit 1; }
+
+slot_present() { # DEVICE TYPE
+    systemd-cryptenroll "$1" 2>/dev/null | awk -v t="$2" 'NR > 1 && $2 == t { found = 1 } END { exit !found }'
+}
+
+enrol_recovery_once() { # DEVICE
+    if slot_present "$1" recovery; then
+        echo "A recovery key is already enrolled: it is not made or shown again (the one on your paper stays valid)."
+        echo "To replace a lost one, deliberately: systemd-cryptenroll --wipe-slot=recovery --recovery-key $1"
+        return 0
+    fi
+    echo "A recovery key follows. It is shown ONCE. Write it down for the key ceremony (split it 2 of 3 with"
+    echo "npm run key-split on the offline machine, appliance/KEYS.md part 5); never photograph it, never type it here again."
+    ask_yes "Ready to see the recovery key?" || die "the recovery key was not enrolled"
+    systemd-cryptenroll "$1" --unlock-tpm2-device=auto --recovery-key || die "could not enrol a recovery key"
+    ask_yes "Have you written it down?" || die "write the recovery key down before going on"
+}

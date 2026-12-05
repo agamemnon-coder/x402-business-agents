@@ -6,10 +6,10 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { build } from "esbuild";
-import { defaults, renderNft, type Settings } from "../src/config.js";
+import { defaults, renderNft, renderUptimeEgressConf, type Settings } from "../src/config.js";
 
 const HERE = join(import.meta.dirname, "..");
-export const PROGRAMS = ["purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch"] as const;
+export const PROGRAMS = ["purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity"] as const;
 
 export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   rmSync(out, { recursive: true, force: true });
@@ -28,6 +28,9 @@ export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   const nft = renderNft({ ...defaults(), n1: { host: "@N1_HOST@", port: 7443 } } as unknown as Settings).replace("tcp dport 7443", "tcp dport @N1_PORT@");
   writeFileSync(join(out, "workstation.nft"), nft);
   files.push(join(out, "workstation.nft"));
+  // purser-uptime-egress's fixed allowlist (the two public hosts the monitor probes).
+  writeFileSync(join(out, "uptime-egress.conf"), renderUptimeEgressConf());
+  files.push(join(out, "uptime-egress.conf"));
   return files;
 }
 

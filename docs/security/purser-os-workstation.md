@@ -6,6 +6,12 @@ co-signs. This page says how that is built, what it protects against, and where 
 ([purser-os.md](purser-os.md)) it grows out of. The files are under [appliance/workstation/](../../appliance/workstation/README.md);
 the owner's steps are [appliance/INSTALL.md, part W](../../appliance/INSTALL.md#part-w-purser-os-workstation). Test money only.
 
+**The upgrade of 5 December 2026** (branch `claude/purser-os-upgrade`): the owner's own [uptime monitor](#the-owners-uptime-monitor)
+and the Status app, [more hardening](#more-hardening-the-upgrade-of-5-december-2026) (kernel arguments with lockdown, sysctls,
+USBGuard's base policy, auditd rules for the vault and the keys, the screen lock with the key, AIDE and ostree
+integrity, the tamper seal), and the [security panel](#the-security-panel). Tested here; nothing of it has run on the
+ThinkPad yet ("Not done", at the end of each section).
+
 **Written, tested and built here, not yet booted.** As of 4 December 2026 (branch `purser-os-workstation`): the code
 and its 54 tests run here; the image's Purser layer was built here on Fedora's small bootc base and passed
 `bootc container lint`; the full desktop image (about 8 GB unpacked) is built by the `workstation-image` workflow, not
@@ -24,7 +30,8 @@ screen are **renders** of what GNOME, GDM, Ptyxis and the trusted prompt draw wi
 | ![Settings: Claude, integrations, the egress table](../../appliance/branding/screens/workstation-settings-claude.png) | ![Purser Cloud](../../appliance/branding/screens/workstation-cloud.png) |
 | ![The terminal: the Purser palette, the prompt's guard, vault and N1 segment, the purser command (render)](../../appliance/branding/screens/workstation-terminal.png) | ![The audit log, hash-chained and signed](../../appliance/branding/screens/workstation-audit.png) |
 | ![Welcome: the first run](../../appliance/branding/screens/workstation-welcome.png) | ![Move from Windows: read-only, BitLocker untouched](../../appliance/branding/screens/workstation-migrate.png) |
-| ![The auditor's view: fewer apps, nothing that changes anything](../../appliance/branding/screens/workstation-role-auditor.png) | |
+| ![The auditor's view: fewer apps, nothing that changes anything](../../appliance/branding/screens/workstation-role-auditor.png) | ![Status, Security: every protection as its own command reports it](../../appliance/branding/screens/workstation-status-security.png) |
+| ![Status, Uptime: Purser's hosts, the N1 link, N2, the witness and the vault, from this laptop](../../appliance/branding/screens/workstation-status-uptime.png) | |
 
 ## The problem, and the answer in one picture
 
@@ -166,7 +173,7 @@ tag -s`, which `release.yml`'s gate then checks.
 | Lock | GNOME's lock screen over the timed wallpaper; notifications hidden on the lock screen (dconf, locked) | |
 | Wallpaper | `usr/share/backgrounds/purser/`: four stills of the trust globe at 00, 06, 12 and 18 UTC, cross-faded by GNOME's own timed background | The "live" variant at no cost: no process runs for it |
 | Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons (hicolor, scalable); the Ptyxis palette `purser` | |
-| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log: each with its `.desktop` entry |
+| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log: each with its `.desktop` entry |
 | purser-desk | `desk.ts`, `live.ts`: the user's service on 127.0.0.1:8470 (only that user: `workstation.nft`) | The same Content Security Policy as the Purser OS shell, byte for byte; Host, Origin and header checks; zod on every body; the role checked again |
 | Indicator and companion | GNOME Shell extension `purser@purser.os` (`state.js`, `extension.js`) | The guard, the vault and the N1 link, approvals waiting (a badge), notifications for a new approval or incident. The companion: calm, alert, a note, a nudge or asleep; two frames swapped at its period (a few redraws a minute), still under reduced motion, off with one switch; a click opens Ask Purser. Green only on a live answer |
 | Command palette | Ctrl+K in every app | Every action of the role, from one registry (`actions.ts`): the palette, the buttons and the server all use it, so nothing is a dead button |
@@ -227,9 +234,72 @@ what their job needs (`config.ts`; the Settings app shows the table, read-only):
 | the vault's relay (user purser-vault) | N1's one IPv4 address and port | N2 is set up |
 | the vault itself | nothing: no network device | |
 | purser-gated | only the fetch proxy | |
+| purser-uptime (the monitor) | 127.0.0.1 only (`IPAddressAllow=localhost`): its proxy, the witness's 127.0.0.1:8441, the vault's status socket | always |
+| purser-uptime-egress (the monitor's proxy, the fetch proxy reused) | `kit11.max-31b.workers.dev` and `purser-try.max-31b.workers.dev`, 443 only, by name; DNS to the local resolver | always (fixed in the image) |
 
 `workstation.nft` (beside firewalld; `nft -c` passes on the image) enforces the per-user lines; firewalld's zone
-`purser` takes nothing inbound.
+`purser` takes nothing inbound. The monitor's two users are static names (sysusers) so nftables can name them; their
+units still set `DynamicUser=yes`, which then uses the static user and keeps DynamicUser's sandbox.
+
+## The owner's uptime monitor
+
+Purser's own vantage point, on the owner's laptop, independent of any cloud-side monitor (a separate branch builds one
+for Purser Cloud): what it says comes from this machine's probes, so it stays true when the cloud's view is wrong or
+gone. `purser-uptime.service` ([src/uptime.ts](../../appliance/workstation/src/uptime.ts)) runs every minute:
+
+| Probe | How | Up when |
+|---|---|---|
+| kit11 and purser-try, each at `/`, `/security`, `/health` (6 probes) | an anonymous HTTPS GET through `purser-uptime-egress` (CONNECT to exactly those two hosts, public addresses only), the certificate checked for that host; only the status and the time are kept | HTTP 200-399 within 10 s |
+| N1 ↔ N2 | N2's own report: the vault's `status` (`n2`) on the workstation, `/run/purser-notary/link.json` on the appliance (with its round-trip time) | `authenticated`; `connecting` is degraded |
+| Local N2 | the same report: N2 running and saying something | anything but no report |
+| Witness | `GET 127.0.0.1:8441/healthz`, only where `/etc/purser/witness.env` exists (the appliance); elsewhere "not here" | `{"status":"ok"}` |
+| Vault | the broker's **status-only** socket (`/run/purser-vault/status.sock`, group `purser-uptime`: `status` and nothing else, so the monitor can never ask for an approval) | `ready` and measured; `sealed` or `degraded` is degraded |
+
+A probe is **down only after two failed rounds in a row** (one lost packet is not an incident). The history is one
+JSON line per round, 7 days, in the unit's private state directory; the status (`/run/purser-uptime/status.json`,
+world-readable, no secret) gives each probe's state and since when, uptime over 24 hours and 7 days, the last and the
+median latency, and the last 20 incidents. purser-desk reads it into the **Status** app (Uptime tab) and into the
+top-bar indicator's state: a red row when a probe is down, and a **desktop notification when a probe goes down and
+another when it recovers** (only between two live answers: a monitor that stopped answering is grey, never a
+recovery).
+
+**Sandbox** (both units score ≤ 2.0 in `systemd-analyze security --offline`; the monitor 1.1): `DynamicUser=yes`,
+`NoNewPrivileges=yes`, no capabilities, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateDevices=yes`,
+`RestrictAddressFamilies=AF_UNIX AF_INET`, `IPAddressDeny=any` with `IPAddressAllow=localhost` (the monitor) or private,
+shared, link-local and multicast ranges denied (its proxy), `SocketBindDeny=any`, `MemoryDenyWriteExecute=yes` with
+Node's `--jitless`, `@system-service` system calls. **Not done: proven on the ThinkPad** (the probes against the real
+hosts through the proxy, the notifications in GNOME, the vault's status socket under socket activation).
+
+## The security panel
+
+The Status app's first tab, one line per protection, each from what its own command reports now
+([src/posture.ts](../../appliance/workstation/src/posture.ts)): the uptime monitor; the firewall (`firewall-cmd --state`,
+the default zone, `purser-ws-nft.service` active); **Secure Boot and the TPM as `bootctl status` reports them** (its
+"Secure Boot:" and "TPM2 Support:" lines); the kernel's lockdown mode (`/sys/kernel/security/lockdown`) and whether the
+image's kernel arguments are on the command line; updates (`rpm-ostree status`, `purser-update-stage.timer`, the last
+check); the vault (`status`); USBGuard, auditd, SELinux; file integrity; the tamper seal; and whether unlocking needs
+the key. Green only on a live, good answer; red when a protection is off or something changed; grey when nothing
+answered. (The Security Center's Updates tile read `bootc-fetch-apply-updates.timer`, which the image masks on purpose;
+it now reads `purser-update-stage.timer`, the one that runs.)
+
+## More hardening (the upgrade of 5 December 2026)
+
+Each is a file in the image and a test in `test/purser-os-ws-hardening.test.ts`. Picked from purser-os-next.md and
+purser-os-hardening.md's open items, for what they remove at little cost.
+
+| Control | File | What it closes | Not done: proven on the ThinkPad |
+|---|---|---|---|
+| **Kernel arguments**, applied by bootc (`kargs.d`): `lockdown=integrity`, `module.sig_enforce=1`, the IOMMU strict and from early boot, memory zeroed on allocation and free, `slab_nomerge`, `vsyscall=none`, `debugfs=off`, `audit=1`. Each is one the appliance already boots with; lockdown is `integrity`, not the appliance's `confidentiality`, which also blocks kernel tracing and BPF reads desktop tools use | `usr/lib/bootc/kargs.d/10-purser-hardening.toml` | Root changing the running kernel (unsigned modules, `/dev/mem` writes, kexec); DMA from a Thunderbolt or PCI device outside its mapping | that `bootc switch` applies them, and every desktop program and Flatpak works under them |
+| **Sysctls**: the appliance's, each with its reason, minus two desktop exceptions (`ptrace_scope` 1, not 2, so the owner's debuggers run what they start; `io_uring_disabled` 1, not 2); **no core dumps** (a dump of Firecracker would hold the vault's memory) | `usr/lib/sysctl.d/90-purser-workstation.conf` | Kernel pointer leaks, unprivileged BPF and perf, kexec, ptrace between the desktop's own programs, TIOCSTI, userfaultfd | compatibility on the desktop |
+| **USBGuard's base policy**: keyboard + storage and keyboard + radio refused on any port; the laptop's internal (hardwired) devices; the Solo 2 (`1209:beee`) and Yubico's keys only while they show no keyboard, storage, network, audio, video or radio interface (a YubiKey's OTP keyboard must be off: `ykman config usb --disable OTP`); Espressif's `303a` never by vendor (every ESP32 board has it). Everything else, one device at a time, with `run0 purser-usb-enrol <n>`. First boot no longer allows every device present | `etc/usbguard/rules.d/10-purser-base.conf`, `usbguard-daemon.conf`, `purser-usb-enrol` | A malicious USB device plugged in or present at first boot | **that the X1's internal devices report "hardwired"**: check `usbguard list-devices` before rebooting into it; if the internal keyboard or touchpad were blocked, boot the previous deployment from the boot menu |
+| **auditd rules for the vault and the keys**: the vault's sealed seed and config disk and the programs that make them; **every ptrace attach and cross-process memory read** (the one way past the VM boundary on one kernel); the sealed credentials, the operator's PIN record, the unlock keys, the gate's state; USBGuard, PAM, the firewall's rules, the image policy, identities; modules, kexec and the clock; the rules locked until reboot (`-e 2`) | `etc/audit/rules.d/50-purser-workstation.rules`, `99-purser-finalize.rules`; `audit` in the image | Quiet tampering with the vault or the keys, and root reading the VM's memory unseen | the rules loading under Silverblue's auditd and their volume |
+| **The screen lock with the key**: locks after 5 minutes idle, at once, and the user cannot turn it off (dconf locks); removing a security key locks (udev); login and unlock need a touch of the enrolled key (`pam_u2f` in GDM's `gdm-password`, added by the image build, which fails if GDM's file changes shape; `run0 purser-unlock-enrol <you>`; `nouserok` until a key is enrolled, which the panel shows) | `etc/dconf/db/local.d/`, `usr/lib/udev/rules.d/90-purser-lock-on-key-removal.rules`, `purser-unlock-enrol`, the Containerfile | A shoulder-surfed password opening a locked session; a laptop left unlocked | GNOME's unlock through `gdm-password` with the key, on the ThinkPad |
+| **File integrity, with alerts in Status**: AIDE over `/etc`, the vault's, the gate's and the credentials' folders, daily, against the first boot's baseline; a change that only restores the image's own default (`/usr/etc`) is not an incident; `ostree fsck` over the image's objects, weekly. A change is red in the panel and the indicator, with a notification | `usr/lib/purser/workstation/aide.conf`, `src/integrity.ts`, `purser-integrity.{service,timer}`, `purser-integrity-fsck.{service,timer}` | A changed file the owner did not change | the first baseline's size and the daily run's time; AIDE's report format on Fedora 45 |
+| **The tamper seal** (purser-os-hardening.md section 15): the screws photographed with a nonce, PCRs 0, 2, 4, 7 recorded and checked at every boot | `purser-seal`, `purser-seal-check.service` (the appliance's own, copied into the image) | The laptop opened or its firmware changed while out of sight | the PCR values themselves |
+
+Honest limits: AIDE's database is root's, so it finds a change made without rewriting the database too, not a careful
+root attacker (ostree's object hashes protect the image itself better). `lockdown=integrity` does not stop root reading
+the vault's memory through ptrace: the audit records it, it does not prevent it. The workstation is still one kernel.
 
 ## Threats: the desktop against the vault
 
@@ -240,10 +310,12 @@ what their job needs (`config.ts`; the Settings app shows the table, read-only):
 | **Desktop malware trying outward actions** (release, post, token) | purser-gated: PIN on the secure screen and a touch over that exact action; the tokens are gated's, sealed for host+TPM, unreadable by the desktop user; one-time grants | It can ask, and the secure screen shows what it asked; the person must read it |
 | **A malicious Flatpak** | Flathub's verified subset only (`--subset=verified`), Flatpak's sandbox, no access to `/run/purser-*` sockets beyond what the desktop user has | Flatpak portals are as strong as their permissions; a verified publisher is not a reviewed app |
 | **Injected text** (an invoice, a note, a web page, a model's answer) | Data, never instructions: zod on every boundary; the agents hub starts only catalogue tasks; Ask has no tools; citations are kept only for notes sent | A misleading answer still reads as advice: it can change nothing |
-| **Root on the host, or a host kernel exploit** | Raises the bar only: lockdown is not on for the desktop kernel, and a root attacker can read the VM's memory and draw on any VT | **This is the limit.** It can take the seed and sign. Against it: N2 and the key host on separate hardware (the appliance), and the Purser Key with its own screen. N1 and the notary quorum must not depend on N2 alone (appliance.md, "Availability") |
+| **Root on the host, or a host kernel exploit** | Raises the bar only: `lockdown=integrity` (since 5 December 2026) stops root changing the kernel, not reading the VM's memory through ptrace (the audit rules record every attach and cross-process read), and a root attacker can draw on any VT | **This is the limit.** It can take the seed and sign. Against it: N2 and the key host on separate hardware (the appliance), and the Purser Key with its own screen. N1 and the notary quorum must not depend on N2 alone (appliance.md, "Availability") |
 | **A stolen laptop** | LUKS2 with TPM2 + PIN (Silverblue's installer, `systemd-cryptenroll`), the vault's seed sealed to the TPM under PCR 7 + 15 | Suspended, keys are in RAM (as on the appliance); power off when travelling |
 | **Evil maid** | Secure Boot with the owner's db key (or Fedora's shim in dual-boot), PCR 7 in the vault's seal | Fedora's GRUB/shim path in dual-boot is the weaker chain; a changed boot changes PCR 7, so the vault does not unseal (fail closed) |
-| **A malicious USB device** | USBGuard: the devices present at first boot allowed, new ones blocked (`ImplicitPolicyTarget=block`) | Clones of an allowed device's ids |
+| **A malicious USB device** | USBGuard's base policy (5 December 2026): BadUSB shapes refused on any port, the security keys without a keyboard interface, the internal devices; everything else enrolled one by one (`purser-usb-enrol`), nothing allowed wholesale at first boot | Clones of an allowed device's ids that present a keyboard as a generic HID interface |
+| **A Purser host down or serving the wrong thing** | The owner's own monitor, from the laptop: `/`, `/security` and `/health` of kit11 and purser-try every minute, a notification on down and recover | It sees status codes and times, not content: a host answering 200 with tampered content looks up (code transparency, `check-live`, is that check) |
+| **A changed file, an opened laptop** | AIDE and ostree fsck with alerts in Status; the tamper seal's PCR check at boot and the photo with a nonce | A careful root attacker who rewrites AIDE's database too |
 | **A compromised update server** | containers-policy: `sigstoreSigned` with the owner's key for the image's repository; the base pinned by digest; bootc keeps the previous deployment | A withheld update looks like "no update"; Fedora's own unsigned base is trusted by digest at build time |
 | **A compromised Purser Cloud** | It can show anything in its profile; it cannot approve (the vault signs only what it showed on VT 9), and its profile reaches only the proxy's hosts | As on the appliance: the person compares the vault's screen with what they meant |
 
@@ -287,6 +359,11 @@ Checked on 4 December 2026 in a container without KVM, a TPM, a display or GNOME
   **`bootc container lint`: 12 checks passed**; inside it, `systemd-analyze verify` on the Purser units and `nft -c` on
   the egress rules. The full image (Silverblue, about 8 GB unpacked) did not fit here: the workflow builds it.
 - `shellcheck` on every script, `node --check` on the GJS programs, `tsc` and `eslint`.
+
+Added on 5 December 2026: `test/purser-os-ws-hardening.test.ts` (the monitor's probes, its flap rule, incidents,
+uptime, history and status file; its units and both scores; the proxy's allowlist and the firewall's lines, `nft -c`;
+the vault's status-only socket; the down and recover notifications; the panel's rules; every hardening file above, the
+USB and unlock enrolment scripts with fake commands, AIDE's report and exit bits) and the Status screenshots.
 
 **Only on the ThinkPad:** GNOME loading the extension and the companion, the trusted prompt on VT 9 and the VT switch,
 the security key under udev's rule, Firecracker under KVM with the vault image (`vault/build-vault.sh` needs mkosi and

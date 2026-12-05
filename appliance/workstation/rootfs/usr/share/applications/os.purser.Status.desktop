@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Status
+Comment=Uptime of Purser's hosts, the notary link and the vault, from this laptop; the security panel
+Exec=/usr/libexec/purser/purser-app status
+Icon=os.purser.Status
+Terminal=false
+Categories=System;Security;Monitor;
+Keywords=uptime;status;monitor;security;firewall;tpm;
+StartupWMClass=os.purser.Status
+X-GNOME-UsesNotifications=false

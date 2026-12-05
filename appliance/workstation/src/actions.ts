@@ -9,7 +9,7 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "approvals", "cloud", "ask", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
@@ -27,6 +27,7 @@ const OP: readonly Role[] = ["operator"];
 
 const OPEN: Action[] = [
   ["security", "Security Center", ALL, "Home with the trust globe: guard, defense, updates, keys, activity"],
+  ["status", "Status", ALL, "Uptime of Purser's hosts, the N1 link, N2, the witness and the vault; the security panel"],
   ["approvals", "Approvals", ["operator", "approver"], "Payments waiting for the CFO, approved on the vault's own screen"],
   ["cloud", "Purser Cloud", ALL, "Health, Sentinel's scores, approvals waiting; the console in a confined browser"],
   ["ask", "Ask Purser", ALL, "Questions about this machine and the notes, answered with citations"],

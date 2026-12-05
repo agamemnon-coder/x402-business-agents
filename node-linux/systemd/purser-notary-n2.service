@@ -17,8 +17,8 @@
 Description=Purser notary N2 (outbound link to N1; test money only)
 Documentation=https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/linux-node.md
 Requires=purser-notary-n2-keys.service
-After=network-online.target purser-notary-n2-keys.service purser-notary-link-firewall.service purser-firstboot.service
-Wants=network-online.target purser-notary-link-firewall.service
+After=network-online.target purser-notary-n2-keys.service purser-notary-link-firewall.service purser-firstboot.service purser-attest-quote.socket
+Wants=network-online.target purser-notary-link-firewall.service purser-attest-quote.socket
 ConditionPathExists=/etc/purser/notary-link.conf
 
 [Service]
@@ -30,6 +30,10 @@ Environment=NOTARY_KEYS_DIR=%t/purser-notary
 Environment=NOTARY_DATA_DIR=%S/purser/notary
 Environment=NOTARY_DIALOUT_CONF=/etc/purser/notary-link.conf
 Environment=NOTARY_STATUS_FILE=%t/purser-notary/link.json
+# N1's hub asks for a TPM quote on every link: N2 asks root's purser-attest-quote.socket (it never touches the TPM).
+Environment=NOTARY_ATTEST_SOCKET=/run/purser-attest/quote.sock
+# The optional features (the post-quantum link with Purser's keys, a bank-key share): notary-n2 --configure-features.
+EnvironmentFile=-/etc/purser/notary-n2.env
 LoadCredentialEncrypted=notary-ed25519.pem:/etc/credstore.encrypted/purser-notary-n2-ed25519.pem.cred
 LoadCredentialEncrypted=notary-ml-dsa-65.seed:/etc/credstore.encrypted/purser-notary-n2-ml-dsa-65.seed.cred
 ExecStartPre=/usr/bin/install -m 0600 -T %d/notary-ed25519.pem %t/purser-notary/notary-ed25519.pem

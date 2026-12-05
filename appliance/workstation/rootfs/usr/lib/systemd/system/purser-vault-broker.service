@@ -2,9 +2,11 @@
 # parses the vault's reply. Also relays the trusted prompt and N2's link (to N1's one address).
 [Unit]
 Description=Purser Vault broker
-Requires=purser-vault-broker.socket
+Requires=purser-vault-broker.socket purser-vault-status.socket
+After=purser-vault-broker.socket purser-vault-status.socket
 After=purser-vault.service
 [Service]
+Sockets=purser-vault-broker.socket purser-vault-status.socket
 User=purser-vault
 Group=purser-vault
 SupplementaryGroups=purser-vaultctl

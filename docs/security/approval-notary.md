@@ -33,7 +33,10 @@ the counted notaries. On top of it, by amount (the defaults; each company sets i
 | Tier B: above the solo limit | The CFO and **any 1** of N1, N2 |
 | Tier C: above a higher threshold | The CFO and **2 distinct** of N1, N2, N3 (normally N1 and N2; N3 substitutes when one is down) |
 
-- **N1**: the Windows VPS in France. **N2**: the owner's Linux node (a ThinkPad, systemd). Both always online.
+- **N1**: the Windows VPS in France. **N2**: the owner's ThinkPad on Purser OS, which **listens nowhere**: it dials out
+  to a hub in N1's process and Purser reaches it through N1 at `https://notary1.<your domain>/peer/n2`
+  ([linux-node.md, "Notary N2 on Purser OS"](linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)). N1
+  online is enough for tier B; N2 is online while the ThinkPad runs Purser OS.
 - **N3**: an offline recovery notary. Its key pair exists only as Shamir shares (`npm run key-split`) and is brought
   online in a recovery ceremony.
 - **Partner notaries** (optional): the same notary run by an independent bank or payment partner. Above a partner
@@ -238,6 +241,15 @@ folder before the first start (the notary refuses half a pair), so the pinned ke
 
 ## Linux (N2, the owner's node)
 
+**On Purser OS (the design in force): no inbound port.** N2 is `purser-notary-n2.service` on the appliance image: it
+dials out to N1's hub (TLS 1.3 with X25519MLKEM768 only, both ends pinned) and its unit cannot bind a socket
+(`SocketBindDeny=any`); there is no Caddy, no port 443 and no DNS name for it. Its URL in Purser is N1's relay,
+`https://notary1.<your domain>/peer/n2`. Install: [appliance/INSTALL.md](../../appliance/INSTALL.md) part D
+(`notary-n2 --init`, then `notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256> @hub_cert.b64`, the certificate
+file N1's installer writes) and, for the post-quantum link and a bank-key share, `notary-n2 --configure-features`
+([linux-node.md](linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)).
+
+**Only for a separate, always-on Linux server** (not the ThinkPad), the inbound install below still exists:
 [notary/deploy/linux/install.sh](../../notary/deploy/linux/install.sh) (root, idempotent): Node 26.13.1 and Caddy 2.11.4
 for x86_64 at pinned SHA-256; the notary built with `npm ci`; a system user `purser-notary` with keys and store in
 `/var/lib/purser-notary` (0700, files 0600, the notary refuses to start on a key file others can read); the unit
@@ -275,7 +287,7 @@ No secret is ever pasted: what moves between machines are public keys, signed bu
    no secret). On each console: `node dist/cli.js enrol bundle.json`. It shows each CFO passkey's fingerprint: compare
    it with the fingerprint the phone showed when the passkey was enrolled, and type `yes` only if they match. It prints
    its receipt; save it as `receipt-N1.json` (and so on). Restart the notary service.
-4. On the runner: `npm run notary -- adopt bundle.json receipt-N1.json receipt-N2.json receipt-N3.json --url N1=https://notary1.<your domain> --url N2=https://notary2.<your domain>`.
+4. On the runner: `npm run notary -- adopt bundle.json receipt-N1.json receipt-N2.json receipt-N3.json --url N1=https://notary1.<your domain> --url N2=https://notary1.<your domain>/peer/n2` (N2 on Purser OS, through N1's relay; `https://notary2.<your domain>` only for a separate inbound server).
    `npm run notary -- show` says whether the policy stands.
 
 A change (a new CFO passkey, another payee, other tiers) is the same with a higher `version`, signed by the CFO; sent to

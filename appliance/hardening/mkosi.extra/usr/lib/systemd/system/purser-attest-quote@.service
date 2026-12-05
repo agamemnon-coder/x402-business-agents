@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# One TPM quote for one nonce from notary N2 (purser-attest-quote.socket): stdin is the nonce (64 hex, one line),
+# stdout the evidence JSON (purser-attest quote). No network; the TPM, the IMA list and nothing else.
+[Unit]
+Description=Purser OS: a TPM quote for notary N2's link
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-attest quote-stdin
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=60s
+PrivateNetwork=yes
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native

@@ -31,6 +31,9 @@ import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
 import { findWindows, bookmarksToHtml } from "./migrate.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
+import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
+import { posture } from "./posture.js";
+import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
 
 const HOME = homedir();
 const P = {
@@ -46,6 +49,10 @@ const P = {
   role: "/var/lib/purser-gate/role.json",
   guard: "/var/lib/purser/guard/state.json",
   update: "/var/lib/purser/update-check.json",
+  uptime: UPTIME_FILE,
+  integrity: INTEGRITY_FILE,
+  seal: "/var/lib/purser/seal/last.json",
+  unlockKeys: "/etc/security/purser-u2f-keys",
 };
 const rid = () => `d-${randomBytes(6).toString("hex")}`;
 const ok = (data?: unknown, message?: string, open?: string): Reply => ({ ok: true, data, message, open });
@@ -98,7 +105,43 @@ export async function deskState(cloudWaiting: number | null): Promise<Record<str
     approvals: { waiting: cloudWaiting },
     update: { due: !!upd?.available, version: upd?.available ?? null },
     keys: { rotation_due: false },
+    ...monitorState(),
   };
+}
+
+/** The uptime monitor's and the integrity checks' part of the state file: which probes are down (the indicator raises
+ *  a notification when one goes down and when it recovers), and whether files or the seal changed. */
+function monitorState(): Record<string, unknown> {
+  const up = StatusFile.safeParse(readJson(P.uptime, null));
+  const ig = IntegrityState.safeParse(readJson(P.integrity, null));
+  const seal = readJson<{ state?: string } | null>(P.seal, null);
+  return {
+    uptime: up.success && Date.now() - Date.parse(up.data.at) < 5 * 60_000 ? { down: up.data.probes.filter((p) => p.state === "down").map((p) => ({ id: p.id, label: p.label })) } : { down: null },
+    integrity: { state: ig.success ? (ig.data.state === "changed" || seal?.state === "changed" ? "changed" : "ok") : seal?.state === "changed" ? "changed" : "unknown" },
+  };
+}
+
+/** The security panel's raw answers (posture.ts decides what they mean). */
+async function postureNow(): Promise<ReturnType<typeof posture>> {
+  const up = StatusFile.safeParse(readJson(P.uptime, null));
+  const dep = deployments() as { booted: { version: string; signed: boolean } | null; staged: { version: string } | null };
+  const v = await vaultStatus();
+  const ig = IntegrityState.safeParse(readJson(P.integrity, null));
+  const text = (f: string) => { try { return readFileSync(f, "utf8"); } catch { return null; } };
+  const upd = readJson<{ at?: string; available?: string | null } | null>(P.update, null);
+  return posture({
+    uptime: up.success ? up.data : null,
+    firewall: { state: run("firewall-cmd", ["--state"]).stdout, zone: run("firewall-cmd", ["--get-default-zone"]).stdout, perService: run("systemctl", ["is-active", "purser-ws-nft.service"]).stdout },
+    boot: { bootctl: run("bootctl", ["status", "--no-pager"]).stdout, lockdown: text("/sys/kernel/security/lockdown"), cmdline: text("/proc/cmdline") ?? "" },
+    updates: { booted: dep.booted, staged: dep.staged, timer: run("systemctl", ["is-active", "purser-update-stage.timer"]).stdout, lastCheck: upd?.at ?? "never", available: upd?.available ?? null },
+    vault: v ? { vault: v.vault, n2: v.n2, measured: v.measured, fido2: v.fido2 } : null,
+    usbguard: run("systemctl", ["is-active", "usbguard"]).stdout,
+    auditd: run("systemctl", ["is-active", "auditd"]).stdout,
+    selinux: run("getenforce", []).stdout,
+    integrity: ig.success ? ig.data : null,
+    seal: readJson<{ state: string; changed: string[] } | null>(P.seal, null),
+    unlockKeys: (text(P.unlockKeys) ?? "").split("\n").filter((l) => /^[a-z_][a-z0-9_-]*:/.test(l)).length,
+  }, Date.now());
 }
 
 export function liveBackend(): DeskBackend {
@@ -151,7 +194,8 @@ export function liveBackend(): DeskBackend {
             { name: "SELinux", value: sel, detail: "targeted policy", level: sel === "Enforcing" ? "ok" : "bad" },
             { name: "Firewall", value: run("firewall-cmd", ["--state"]).stdout.trim() === "running" ? "firewalld running" : "NOT running", detail: "zone purser", level: run("firewall-cmd", ["--state"]).status === 0 ? "ok" : "bad" },
             { name: "USBGuard", value: run("systemctl", ["is-active", "usbguard"]).stdout.trim(), detail: "new devices blocked", level: run("systemctl", ["is-active", "usbguard"]).status === 0 ? "ok" : "bad" },
-            { name: "Updates", value: run("systemctl", ["is-enabled", "bootc-fetch-apply-updates.timer"]).stdout.trim(), detail: "bootc, signed images only", level: run("systemctl", ["is-enabled", "bootc-fetch-apply-updates.timer"]).status === 0 ? "ok" : "warn" },
+            // bootc's own timer is masked on purpose (it reboots); Purser's staging timer is the one that runs.
+            { name: "Updates", value: run("systemctl", ["is-active", "purser-update-stage.timer"]).stdout.trim(), detail: "staged every 6 h, signed images only", level: run("systemctl", ["is-active", "purser-update-stage.timer"]).status === 0 ? "ok" : "warn" },
           ],
           guard: { last: g?.at ?? null, findings: g?.findings ?? [] },
           defense: { targets: TARGETS.map((t) => [t, t]), findings: [] },
@@ -165,6 +209,7 @@ export function liveBackend(): DeskBackend {
           pet,
         };
       },
+      status: async () => { const up = StatusFile.safeParse(readJson(P.uptime, null)); return { uptime: up.success ? up.data : null, posture: await postureNow() }; },
       approvals: async () => {
         const v = await vaultStatus(), h = settings().cloud_host;
         const d = h ? ((await cloudMcp(h, "pending_approvals").catch(() => null)) as { invoices?: { id?: string; supplier?: string; amount?: string; currency?: string; memo?: string; expires_at?: string; terms_sha256?: string }[] } | null) : null;

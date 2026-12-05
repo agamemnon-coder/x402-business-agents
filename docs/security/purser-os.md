@@ -261,6 +261,38 @@ plan mode, the proxy's defense mode with the real API), the assistant against th
 signals from the real journal, USBGuard and `networkctl`, the SIEM against a real collector, the battery and NVMe
 readings.
 
+## Before the security key arrives: the provisional second factor
+
+The owner has the ThinkPad's TPM, an iPhone and an M5Stack Cardputer; the Solo 2 comes later (17 December 2026).
+`purser-firstboot` no longer stops at the security key: when none is plugged in, it sets a **provisional** second
+factor instead (`appliance/shell/src/provisional.ts`), and everything else fails closed.
+
+| | Provisional (no key yet) | Once the first key is enrolled |
+|---|---|---|
+| Loosening a setting, an outward action | the operator's PIN **and** a fresh TOTP code from the iPhone's authenticator; a code is used once (a later time step only), wrong PINs and codes share the lockout | the PIN and a touch of the key, as before; a code is worth nothing |
+| What needs the key itself (factory reset, firmware install, a duress PIN) | **refused**, whatever is typed | PIN + key |
+| Enrolling the first key | `run0 purser-settingsd --enrol-key` at the laptop's own console only (a virtual terminal; SSH, a remote logind session or a pseudo-terminal are refused), with the PIN and a code | — |
+| The TOTP fallback | its secret sealed with `systemd-creds` to the TPM and host key | **switched off for good**: the sealed secret is deleted, and the event is a line in the hash-chained settings audit (`/var/lib/purser/settings/audit.jsonl`) |
+| Approving a payment | always the CFO's passkey (CLAUDE.md invariant 1): this factor guards the machine's settings, never an approval | the same |
+
+The home screen and Keys show **"PROVISIONAL: no security key"** in amber until then. The TOTP secret is its own, not
+the boot TOTP's (which the splash shows at every boot, purser-os-hardening.md section 2). Tests:
+`test/purser-os-provisional.test.ts` (no code, a replayed code, PIN-only loosening, a remote session, a key-only
+action, then the switch-off and its audit line).
+
+## The iPhone's passkey in the kiosk (profile `phone-passkey`)
+
+The base image has no Bluetooth at all (`mkosi.conf` removes its modules; `modprobe.d` refuses them). With the profile
+`phone-passkey` (`build.sh --profile phone-passkey`) the approver can use the iPhone's passkey through FIDO's hybrid
+transport (caBLE): "Use my iPhone's passkey" on the Approvals screen asks `purser-settingsd` for a window
+(`bluetooth.hybrid`), and `purser-bt-hybrid` loads the modules, unblocks the radio and starts bluetoothd with Purser's
+`main.conf`: **Low Energy only, never pairable, never discoverable, no profiles**, for at most **120 seconds**, then a
+timer closes it (bluetoothd stopped, the radio blocked, the modules unloaded); the screen lock closes it too. The policy
+is a file (`/usr/lib/purser/bluetooth/hybrid-policy.json`) and the test holds the configuration to it. What it does not
+do: detect Chromium's ceremony from outside (the approver opens the window at the ceremony); a nearby attacker could
+see the laptop's BLE scan during those two minutes, nothing more (hybrid needs no pairing, and the phone's assertion
+is checked by Purser Cloud's execution guard like any passkey's).
+
 ## Settings, and what each writes
 
 Every setting writes real system configuration (`settings.ts` `render()`; the test holds each setting to exactly the
@@ -444,7 +476,16 @@ start under `node --jitless` (bundled as CommonJS: Node 22's ESM facade of `node
 WebAssembly that `--jitless` turns off); shellcheck on every changed script; `systemd-analyze security --offline` on the
 new units; the screenshots, looked at one by one.
 
-**Only on the ThinkPad:** that cage without `-s` really ignores Ctrl+Alt+Fn on this panel's keyboard; that the
+**Added on 5 December 2026** (branch `claude/purser-os-upgrade`): the provisional second factor
+(`test/purser-os-provisional.test.ts`); the `phone-passkey` profile's policy, window and settingsd action, the tamper
+seal (`purser-seal`) and the Cardputer target's files (`test/purser-os-owner-kit.test.ts`); N2's post-quantum link,
+bank-key share and attestation, N1's printed link certificate, the witness's setup command, the owner programs on PATH
+and an idempotent first boot (`test/purser-os-runbook.test.ts`).
+
+**Only on the ThinkPad:** the provisional factor with the iPhone's authenticator and then the Solo 2's enrolment at
+tty2; Bluetooth LE hybrid with the iPhone inside cage (whether Chromium's hybrid flow works in this kiosk's policy
+set, and the X1's Bluetooth controller with the profile's modules); the seal's PCR values after a firmware update;
+that cage without `-s` really ignores Ctrl+Alt+Fn on this panel's keyboard; that the
 Thunderbolt sysfs reads as the self-test expects with the firmware's settings; that Plymouth runs in the initrd and the PIN prompt appears in the theme (the mkosi profile,
 the agent, the label plugin's font), and how it scales on the panel; the systemd-boot entry names; that the console
 palette and tuigreet's colours look as intended; Chromium's `IdleTimeout` firing inside cage (it needs the compositor's

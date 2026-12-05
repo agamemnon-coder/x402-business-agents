@@ -27,6 +27,7 @@ an app more) needs the operator's PIN and a touch of the security key, and is lo
 | 12 | Platform passkeys | [passkeyd](https://github.com/bjn7/passkeyd) (v1.9.3, Nov 2026); see also [tpm-fido](https://github.com/psanford/tpm-fido), [credentialsd](https://github.com/linux-credentials/credentialsd) | Phishable passwords for the desktop's other web logins | `src/platformPasskey.ts`, profile `platform-passkeys` |
 | 13 | Independent rebuild check | Reproducible Builds; GitHub build provenance | A compromised build machine | `src/rebuild.ts`, `scripts/rebuild-check.sh`, `.github/workflows/purser-os-rebuild.yml` |
 | 14 | App permissions manager | [Flatseal](https://github.com/tchx84/Flatseal); flatpak-override(1), flatpak-metadata(5) | Apps holding more than they need (sockets, devices, folders, portals) | `src/flatpakPerms.ts`, the Security Center |
+| 15 | Tamper seal: screws photographed with a nonce, PCRs 0/2/4/7 checked at boot | [Heads](https://osresearch.net/) (measured-boot checks before the PIN); tamper-evident nail-polish seals (common practice for travelling laptops) | A laptop opened or its firmware changed while out of sight | `purser-seal`, `purser-seal-check.service` |
 
 ## 1. DisposableVMs
 
@@ -231,12 +232,34 @@ For each Flatpak app: what it asks for (`flatpak info --show-permissions`), the 
 network, IPC, sockets, devices, folders (none/ro/rw/create) and bus names. Revoking is one click, granting needs the PIN
 and the key; the override is Flatpak's own keyfile in `/var/lib/flatpak/overrides/`.
 
+## 15. The tamper seal
+
+The laptop travels; a quiet change while it was out of sight (a bottom cover opened, a chip clipped onto the flash, a
+firmware or Secure Boot change) must be visible before the owner types a PIN. Two halves, each weak alone:
+
+1. **The screws, with a nonce.** `run0 purser-seal new` prints a fresh nonce (12 hex) and the record's SHA-256. Write
+   both on a card, lay it beside the bottom cover's screws, and photograph the cover with the card in frame (on the
+   iPhone, which stays with you). The nonce proves the photo was taken at that seal, not earlier; optionally, a drop of
+   glitter nail polish on each screw head makes a pattern no one can repeat.
+2. **The firmware's measurements.** The same command records TPM PCRs 0 (firmware), 2 (option ROMs), 4 (boot loader)
+   and 7 (Secure Boot's state and keys) in `/var/lib/purser/seal/seal.json`. `purser-seal-check.service` compares them
+   at every boot and writes `last.json`; the Security panel and the status view show "seal changed" in red, naming the
+   PCR. It changes nothing by itself.
+
+When the laptop comes back: compare the screws (and the polish) with the photo, then look at the panel's seal line
+before the disk PIN on the next boot (the boot TOTP, 2, covers the moment before the PIN). A firmware update you made
+yourself changes PCR 0: make a new seal right after it. **Tests:** test/purser-os-owner-kit.test.ts (a fake
+`tpm2_pcrread`: the record, a match, PCR 7 changed and named, no record, a TPM that gives no PCRs). **ThinkPad only:**
+the PCR values themselves and the photo.
+
 ## Follow-ups (not done on this branch)
 
 - The lost-report page in Purser Cloud's console, and N3's key-log endpoint calling `acceptLostReport` (the Cloud's
   routes, N1's link attestation and forwarding, and the engine's attestation feed are done).
-- The laptop's attestation timer (fetch a nonce, `purser-attest quote`, post the evidence) as a unit in the image: the
-  steps are in 7, run by hand or by the owner's own timer until then.
+- The laptop's attestation timer for the **engine's** feed (fetch a nonce, `purser-attest quote`, post the evidence) as
+  a unit in the image: the steps are in 7, run by hand or by the owner's own timer until then. (N1's **link**
+  attestation is wired: N2 answers the hub's nonce through `purser-attest-quote.socket`, and N1's installer sets the
+  link-attestation variables with `-LinkDevicePolicy`, `-AttestVerifier` and `-Company`.)
 - Install the DispVM PDF reader with `usePdfReader` in whichever appliance process reads invoices (the workstation's
   apps); a `dispvmPdfReader` adapter around `convert`.
 - Run every image-level item on the ThinkPad: the DispVM boot, the initrd agent and TOTP panel, hardened_malloc

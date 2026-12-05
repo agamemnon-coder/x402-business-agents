@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-usb-enrol: allow one blocked USB device for good, by its exact identity (vendor, product, serial, the hash of
+# its descriptors), on Purser OS Workstation. USBGuard's base policy allows only the security keys and the laptop's
+# internal devices (etc/usbguard/rules.d/10-purser-base.conf); everything else is enrolled here, one device at a time,
+# at the console, after the owner reads what it is.
+#
+#   run0 purser-usb-enrol              list the blocked devices
+#   run0 purser-usb-enrol <number>     enrol that one (it asks "yes" after showing it)
+# A device that matches the base policy's refusals (keyboard + storage, keyboard + radio) stays refused: those rules
+# come first. Every enrolment goes to the journal and the audit (the rule file is in the audit rules' watch list).
+set -euo pipefail
+RULES="${PURSER_USB_RULES:-/etc/usbguard/rules.d/50-purser-enrolled.conf}"
+if [ $# -eq 0 ]; then usbguard list-devices --blocked; exit 0; fi
+n="$1"
+[[ "$n" =~ ^[0-9]{1,6}$ ]] || { echo "a device number from: purser-usb-enrol" >&2; exit 2; }
+line="$(usbguard list-devices --blocked | sed -n "s/^$n: block //p")"
+[ -n "$line" ] || { echo "no blocked device $n" >&2; exit 1; }
+# The rule USBGuard printed, with its id, serial, name, hash and interfaces; never a rule of the owner's own wording.
+if ! [[ "$line" =~ ^id\ [0-9a-f]{4}:[0-9a-f]{4}\  ]] || [[ "$line" != *' hash "'* ]]; then
+    echo "USBGuard's description of device $n has no id or hash: refused" >&2; exit 1
+fi
+rule="allow ${line%% parent-hash *}"
+rule="${rule%% via-port *}"
+echo "Device $n: $rule"
+read -r -p "Allow this device on this laptop from now on? [type yes] " a
+[ "$a" = yes ] || { echo "nothing changed"; exit 1; }
+install -d -m 0700 "$(dirname "$RULES")"
+touch "$RULES"; chmod 0600 "$RULES"
+printf '%s\n' "$rule" >>"$RULES"
+usbguard allow-device "$n"
+echo "Enrolled. USBGuard reads $RULES at its next start; this device is allowed now."

@@ -13,6 +13,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { connect } from "node:net";
 import { join, relative } from "node:path";
 import { z } from "zod";
+import { peelTotp, TotpCode } from "./provisional.js";
 import { globeScript } from "../../../src/ui/globe.js";
 import { markSvg } from "./brand.js";
 import { type Reply, Request } from "./settingsd.js";
@@ -107,7 +108,8 @@ export function loadAssets(uiDir: string, vendorDir = join(uiDir, "..", "vendor"
   return m;
 }
 
-const ChangeBody = z.object({ key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional() }).strict();
+// totp: the provisional second factor (provisional.ts), six digits, passed through to settingsd, which checks it.
+const ChangeBody = z.object({ key: z.string().max(64), value: z.unknown(), pin: z.string().max(64).optional(), totp: TotpCode.optional() }).strict();
 
 export function createShell(o: { uiDir: string; backend: Backend; port?: number }): Server {
   const port = o.port ?? PORT;
@@ -151,8 +153,9 @@ export function createShell(o: { uiDir: string; backend: Backend; port?: number 
       return c.success ? json(res, 200, await o.backend.ask({ op: "change", ...c.data })) : json(res, 400, { ok: false, code: "bad_request", message: "Not a change." });
     }
     if (url.pathname === "/api/action") {
-      const a = Request.safeParse({ ...(parsed as object), op: "action" });
-      return a.success ? json(res, 200, await o.backend.ask(a.data)) : json(res, 400, { ok: false, code: "bad_request", message: "Not an action." });
+      const peeled = peelTotp(parsed);
+      const a = Request.safeParse({ ...(peeled.rest as object), op: "action" });
+      return a.success && !peeled.bad ? json(res, 200, await o.backend.ask({ ...a.data, ...(peeled.totp ? { totp: peeled.totp } : {}) } as typeof a.data)) : json(res, 400, { ok: false, code: "bad_request", message: "Not an action." });
     }
     return json(res, 404, { ok: false, code: "not_found", message: "No such call." });
   });

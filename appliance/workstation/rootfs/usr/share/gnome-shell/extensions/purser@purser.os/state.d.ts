@@ -9,8 +9,10 @@ export interface Normalised {
   approvals: number | null;
   update: { due: boolean; version: string | null };
   keys: { rotationDue: boolean };
+  uptime: { down: { id: string; label: string }[] | null };
+  integrity: "ok" | "changed" | "unknown";
 }
-export interface Notice { id: string; title: string; body: string; urgency: "normal" | "critical"; open: "security" | "approvals" }
+export interface Notice { id: string; title: string; body: string; urgency: "normal" | "critical"; open: "security" | "approvals" | "status" }
 export interface Pet { visible: boolean; mood: "calm" | "alert" | "note" | "nudge" | "sleep" | "off"; animation: "breathe" | "pulse" | "bob" | "wave" | "none"; periodMs: number; says: string; open: "ask" }
 export const STALE_MS: number;
 export function normalise(raw: unknown): Normalised;

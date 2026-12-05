@@ -29,6 +29,7 @@
   function s(tag, attrs) { var el = document.createElementNS(NS, tag); for (var k in attrs || {}) el.setAttribute(k, attrs[k]); for (var i = 2; i < arguments.length; i++) if (arguments[i]) el.appendChild(arguments[i]); return el; }
   var ICON = {
     security: ["M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z", "m9 12 2 2 4-4"],
+    status: ["M3 12h4l3-8 4 16 3-8h4"],
     approvals: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
     cloud: ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"],
     ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 15.5h.01"],
@@ -100,7 +101,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     APPS.forEach(function (a) {
@@ -235,6 +236,41 @@
     });
   }
   function tile(k, v, sub, level) { return h("div", { cls: "tile" }, h("div", { cls: "row between" }, h("div", { cls: "k", text: k }), h("span", { cls: "dot " + level })), h("div", { cls: "v " + level + "-t", text: v }), h("div", { cls: "s", text: sub })); }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Status: the security panel (every protection, as its own command reports it) and the owner's own uptime monitor
+  // (purser-uptime: Purser's public hosts, the N1 link, N2, the witness and the vault, seen from this laptop)
+  function stateLevel(x) { return x === "up" ? "ok" : x === "degraded" ? "warn" : x === "down" ? "bad" : "off"; }
+  function pctText(x) { return x === null || x === undefined ? "—" : (Math.round(x * 100) / 100).toFixed(2) + " %"; }
+  function msText(x) { return x === null || x === undefined ? "—" : Math.round(x) + " ms"; }
+  function viewStatus(sub) {
+    sub = sub === "uptime" ? "uptime" : "security";
+    return read("status").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(tabs([["security", "Security"], ["uptime", "Uptime"]], sub, function (x) { go("status", x); }));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      if (sub === "security") {
+        var p = d.posture;
+        box.appendChild(head("Security", "Each line is what this laptop's own commands report now: the monitor, the firewall, Secure Boot and the TPM (bootctl), the kernel's lockdown, updates, the vault, USB, the audit, file integrity and the tamper seal. Green only on a live, good answer."));
+        box.appendChild(h("div", { cls: "banner" + (p.overall === "alert" ? " bad" : p.overall === "attention" ? " warn" : "") }, h("span", { cls: "dot " + (p.overall === "ok" ? "ok" : p.overall === "alert" ? "bad" : p.overall === "attention" ? "warn" : "off") }), h("div", null, h("b", { text: { ok: "All protections hold. ", attention: "Something waits for you. ", alert: "Needs attention now. ", unknown: "No live answer. " }[p.overall] }), p.rows.filter(function (x) { return x.level === "bad" || x.level === "warn"; }).map(function (x) { return x.label; }).join(" · "))));
+        var grid = h("div", { cls: "grid g4" });
+        p.rows.forEach(function (x) { grid.appendChild(h("div", { cls: "card low", "data-row": x.id }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.label }), h("span", { cls: "dot " + x.level })), h("div", { cls: x.level + "-t", style: "font-weight:650;font-size:16px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
+        box.appendChild(grid);
+      } else {
+        var u = d.uptime;
+        box.appendChild(head("Uptime", "Purser's public hosts, the notary link, N2, the witness and the vault, probed every minute from this laptop: the owner's own vantage point, independent of any cloud-side monitor. Down after two failed rounds in a row; a notification when something goes down and when it recovers."));
+        if (!u) { box.appendChild(empty("purser-uptime has not reported yet (systemctl status purser-uptime).")); return box; }
+        var t = h("table", null, h("tr", null, h("th", { text: "Probe" }), h("th", { text: "Now" }), h("th", { text: "Since" }), h("th", { text: "24 h" }), h("th", { text: "7 days" }), h("th", { text: "Latency" }), h("th", { text: "Median 24 h" })));
+        u.probes.forEach(function (x) { t.appendChild(h("tr", { "data-probe": x.id }, h("td", { text: x.label }), h("td", null, pill(stateLevel(x.state), x.state === "off" ? "not here" : x.state)), h("td", { cls: "mono faint", text: x.since ? x.since.slice(5, 16).replace("T", " ") : "—" }), h("td", { cls: "mono", text: pctText(x.uptime_24h) }), h("td", { cls: "mono", text: pctText(x.uptime_7d) }), h("td", { cls: "mono", text: msText(x.last_ms) }), h("td", { cls: "mono", text: msText(x.p50_ms_24h) }))); });
+        box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Probes · last round " + u.at.slice(11, 16) + " UTC" }), t));
+        var it = h("table", null, h("tr", null, h("th", { text: "From" }), h("th", { text: "To" }), h("th", { text: "Probe" }), h("th", { text: "What" })));
+        u.incidents.forEach(function (x) { it.appendChild(h("tr", null, h("td", { cls: "mono", text: x.from.slice(5, 16).replace("T", " ") }), h("td", { cls: x.to ? "mono" : "mono bad-t", text: x.to ? x.to.slice(5, 16).replace("T", " ") + " (" + x.minutes + " min)" : "still down" }), h("td", { text: x.label }), h("td", { cls: "muted", text: x.detail }))); });
+        box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Last incidents" }), u.incidents.length ? it : h("p", { cls: "muted", text: "No incident in the last 7 days." })));
+      }
+      return box;
+    });
+  }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Approvals
@@ -518,8 +554,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

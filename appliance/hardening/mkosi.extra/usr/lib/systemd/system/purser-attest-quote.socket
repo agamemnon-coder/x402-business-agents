@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# N2's attestation to N1 (docs/security/purser-os-hardening.md, 7): N1's hub sends a nonce over the link, notary N2
+# (user purser-notary, no TPM, no capabilities) passes it here, and root's purser-attest answers with a TPM quote over
+# it. Only N2's group may connect; one connection is one quote (Accept=yes). The quote is evidence N1 checks itself.
+[Unit]
+Description=Purser OS: a TPM quote for notary N2's link (socket)
+
+[Socket]
+ListenStream=/run/purser-attest/quote.sock
+Accept=yes
+SocketUser=root
+SocketGroup=purser-notary
+SocketMode=0660
+DirectoryMode=0755
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

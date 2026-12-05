@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The laptop's tamper-evident seal (docs/security/purser-os-hardening.md, "The seal"): a photograph of the bottom
+# cover's screws with a fresh nonce in the frame, and the firmware's measurements (TPM PCRs 0, 2, 4 and 7) recorded at
+# the same moment; at every boot, and before the laptop is trusted again after it was out of sight, the PCRs are
+# compared with that record. A photo proves the screws; the PCRs prove the firmware, its option ROMs, the boot loader
+# and Secure Boot's keys. Neither proves anything alone against a careful attacker; together they make a quiet change
+# visible. Nothing here is secret: the nonce is printed for the photo, the PCR values are public measurements.
+#
+#   purser-seal new        (root) a nonce for the photo, and the PCRs now, recorded in /var/lib/purser/seal/seal.json;
+#                          prints the nonce and the record's SHA-256 (write its first 16 hex on the photo's paper too)
+#   purser-seal check      compare the PCRs now with the record: exit 0 if all match, 1 naming each that changed,
+#                          2 without a record; writes the result to /var/lib/purser/seal/last.json (the status view)
+#   purser-seal show       the record and the last check
+set -euo pipefail
+umask 022
+DIR="${PURSER_SEAL_DIR:-/var/lib/purser/seal}"
+PCRS="${PURSER_SEAL_PCRS:-0,2,4,7}"
+REC="$DIR/seal.json"
+LAST="$DIR/last.json"
+
+die() { printf 'purser-seal: %s\n' "$*" >&2; exit "${2:-1}"; }
+
+# "  7 : 0xABCD..." lines of tpm2_pcrread sha256:<list>, as "7=abcd..." (lowercase hex).
+pcrs_now() {
+    tpm2_pcrread "sha256:$PCRS" 2>/dev/null |
+        sed -n 's/^ *\([0-9]\{1,2\}\) *: *0x\([0-9A-Fa-f]\{64\}\) *$/\1=\2/p' | tr 'A-F' 'a-f'
+}
+
+json_pcrs() { # from "n=hex" lines to {"n":"hex",...}
+    local first=1
+    printf '{'
+    while IFS='=' read -r n v; do
+        [ "$first" = 1 ] || printf ','
+        printf '"%s":"%s"' "$n" "$v"; first=0
+    done
+    printf '}'
+}
+
+case "${1:-}" in
+new)
+    now="$(pcrs_now)"
+    [ "$(printf '%s\n' "$now" | grep -c .)" -eq "$(tr ',' '\n' <<<"$PCRS" | grep -c .)" ] || die "the TPM did not give every PCR ($PCRS)"
+    nonce="$(od -An -tx1 -N6 /dev/urandom | tr -d ' \n')"
+    install -d -m 0755 "$DIR"
+    at="$(date -u +%FT%TZ)"
+    printf '{"schema":"purser.seal/v1","at":"%s","nonce":"%s","pcr_bank":"sha256","pcrs":%s}\n' "$at" "$nonce" "$(json_pcrs <<<"$now")" >"$REC.part"
+    chmod 0644 "$REC.part" && mv "$REC.part" "$REC"
+    digest="$(sha256sum "$REC" | cut -c1-64)"
+    echo "Seal recorded at $at."
+    echo "Write this on a card, put it beside the screws, photograph the whole bottom cover (keep the photo on your phone):"
+    echo "  nonce  ${nonce:0:4}-${nonce:4:4}-${nonce:8:4}"
+    echo "  record ${digest:0:16}"
+    ;;
+check)
+    [ -f "$REC" ] || { install -d -m 0755 "$DIR"; printf '{"at":"%s","state":"no_seal","changed":[]}\n' "$(date -u +%FT%TZ)" >"$LAST"; die "no seal recorded: run0 purser-seal new" 2; }
+    now="$(pcrs_now)"
+    changed=()
+    while IFS='=' read -r n v; do
+        want="$(sed -n "s/.*\"$n\":\"\([0-9a-f]\{64\}\)\".*/\1/p" "$REC")"
+        if [ -z "$v" ] || [ "$v" != "$want" ]; then changed+=("$n"); fi
+    done < <(tr ',' '\n' <<<"$PCRS" | while read -r n; do printf '%s=%s\n' "$n" "$(sed -n "s/^$n=//p" <<<"$now")"; done)
+    list=""; for n in "${changed[@]+"${changed[@]}"}"; do list+="\"$n\","; done
+    state=ok; [ "${#changed[@]}" -eq 0 ] || state=changed
+    install -d -m 0755 "$DIR"
+    printf '{"at":"%s","state":"%s","changed":[%s],"record_sha256":"%s"}\n' "$(date -u +%FT%TZ)" "$state" "${list%,}" "$(sha256sum "$REC" | cut -c1-64)" >"$LAST.part"
+    mv "$LAST.part" "$LAST"
+    if [ "$state" = ok ]; then echo "seal: the firmware's measurements match the record ($PCRS)"; exit 0; fi
+    echo "seal: CHANGED since the seal: PCR ${changed[*]} (0 firmware, 2 option ROMs, 4 boot loader, 7 Secure Boot)." >&2
+    echo "Compare the screws with your photo before typing any PIN; a firmware update you made also changes PCR 0." >&2
+    exit 1
+    ;;
+show) cat "$REC" 2>/dev/null || echo "no seal recorded"; cat "$LAST" 2>/dev/null || true ;;
+*) echo "usage: purser-seal new | check | show" >&2; exit 2 ;;
+esac

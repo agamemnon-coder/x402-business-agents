@@ -79,6 +79,10 @@ install -m 0644 "$here/systemd/purser-notary-n2.service" "$units/purser-notary-n
 for u in purser-notary-n2-keys.service purser-notary-link-firewall.service purser-witness.service; do
     install -m 0644 "$here/appliance/$u" "$units/$u"
 done
+# The witness's one-command setup (writes /etc/purser/witness.env, starts it, prints its vkey), also on PATH.
+install -m 0755 "$here/appliance/purser-witness-setup" "$libexec/purser-witness-setup"
+install -d -m 0755 "$destdir/usr/bin"
+ln -sfn ../libexec/purser/purser-witness-setup "$destdir/usr/bin/purser-witness-setup"
 
 # --- §6 The checks -------------------------------------------------------------------------------------------------
 install -m 0755 "$here/check.sh" "$libexec/check.sh"

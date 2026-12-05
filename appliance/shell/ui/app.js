@@ -395,6 +395,10 @@
     return h("div", { class: "card tile " + c }, h("div", { class: "k" }, h("span", { class: "dot " + c }), label), h("div", { class: "v", text: value }), h("div", { class: "d", text: detail || "" }));
   }
 
+  /** Amber while no security key is enrolled: PIN + the phone's code stand in for the touch (settingsd provisional). */
+  function provisional(st) {
+    return st && st.second_factor === "provisional" ? h("div", { class: "note warn", role: "status", "data-provisional": "1", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: st.banner || "PROVISIONAL: no security key" }), " Loosening a setting needs your PIN and the code from your phone's authenticator; what needs the key itself stays refused. Enrol the security key at the laptop's console: run0 purser-settingsd --enrol-key.")) : null;
+  }
   function offline(st) {
     return st && st.ok === false ? h("div", { class: "note warn", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: t("offline") }), " " + t("offlineD") + " (" + (st.message || st.code) + ")")) : null;
   }
@@ -514,7 +518,7 @@
       if (!x.on && !customizing) return null;
       var w = W[x.id](); return widget(x.id, w[0], w[1], w[2], w[3], list, i);
     }));
-    return h("div", null, offline(st), hero,
+    return h("div", null, offline(st), provisional(st), hero,
       h("div", { class: "whead" }, h("h2", { text: t("widgets") }), customizing ? h("span", { class: "faint small", text: t("layoutSaved") }) : null,
         h("button", { class: "btn ghost", on: { click: function () { customizing = !customizing; show(); } } }, icon("sliders"), customizing ? t("done") : t("customize"))),
       grid);
@@ -526,7 +530,11 @@
       h("div", { class: "card", style: "max-width:900px" }, h("h2", { text: t("cloud") }),
         host ? h("div", { class: "big mono", style: "font-size:22px;margin-bottom:16px", text: host }) : h("p", { class: "muted", text: t("noHost") }),
         h("button", { class: "btn primary", disabled: !host, on: { click: function () { window.open("https://" + host + "/", "_blank", "noopener"); } } }, icon("globe"), t("openCloud")),
-        h("div", { class: "note" }, icon("info"), h("div", { text: t("egressNote") }))));
+        h("div", { class: "note" }, icon("info"), h("div", { text: t("egressNote") })),
+        // The iPhone's passkey (profile phone-passkey): Bluetooth LE for FIDO hybrid only, for 120 s, then off again.
+        h("div", { class: "row", style: "margin-top:12px;gap:8px" },
+          h("button", { class: "btn", "data-call": "bluetooth.hybrid", on: { click: function () { act({ action: "bluetooth.hybrid", state: "open" }, "Bluetooth for the iPhone's passkey, 120 s"); } } }, "Use my iPhone's passkey (Bluetooth, 2 min)"),
+          h("button", { class: "btn", "data-call": "bluetooth.hybrid", on: { click: function () { act({ action: "bluetooth.hybrid", state: "close" }, "Bluetooth off"); } } }, "Bluetooth off now"))));
   }
 
   function kvs(pairs) { return h("dl", { class: "kv" }, pairs.map(function (p) { return [h("dt", { text: p[0] }), h("dd", { class: p[2] || "", text: p[1] })]; })); }
@@ -586,7 +594,7 @@
   function viewKeys(k) {
     k = k || {};
     var kh = k.keyHost || {};
-    return h("div", null, h("h1", { class: "h1", text: t("keys") }), h("p", { class: "lede", text: t("keysLede") }),
+    return h("div", null, h("h1", { class: "h1", text: t("keys") }), h("p", { class: "lede", text: t("keysLede") }), provisional(k),
       h("div", { class: "two" },
         h("div", { class: "card" }, h("h2", { text: t("keyHost") }), kvs([[t("runs"), kh.runs ? t("yes") + " · " + kh.version : t("no")], [t("configured"), kh.configured ? t("yes") : t("no")], [t("rp"), kh.rp || "—"], ["Second factor", kh.secondFactor ? t("yes") : t("no")], [t("operatorKey"), k.operatorKey ? t("yes") : t("no")]])),
         h("div", { class: "card" }, h("h2", { text: t("slots") }),
@@ -941,23 +949,27 @@
   function send(path, body, what, role) {
     post(path, body).then(function (r) {
       if (done(r)) return;
-      if (r.code === "pin_required") return authDialog(path, body, what, role);
+      if (r.code === "pin_required") return authDialog(path, body, what, role, r.second_factor === "totp");
       toast(explain(r), true);
     });
   }
-  function authDialog(path, body, what, role) {
+  /** totp: provisional (no security key enrolled yet): the PIN and the phone authenticator's code, no touch. */
+  function authDialog(path, body, what, role, totp) {
     var auditor = role === "auditor";
+    var code = totp ? h("input", { class: "input pin", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", "aria-label": "Code from your phone's authenticator" }) : null;
     var pin = h("input", { class: "input pin", type: "password", inputmode: "numeric", autocomplete: "off", maxlength: "32", "aria-label": t("pinLabel") });
     var err = h("div", { class: "err" });
     var s1 = h("div", { class: "step on" }, h("span", { class: "dot info" }), "1 · " + t("pinStep"));
-    var s2 = h("div", { class: "step" }, h("span", { class: "dot" }), "2 · " + (auditor ? t("touchStepA") : t("touchStep")));
+    var s2 = h("div", { class: "step" }, h("span", { class: "dot" }), "2 · " + (totp ? "The 6-digit code from your phone's authenticator (provisional: no security key yet)" : auditor ? t("touchStepA") : t("touchStep")));
     var touch = h("div", { class: "touchrow" }, h("div", { class: "touch" }, icon("fp")), h("div", { text: t("touchNow") }));
     touch.style.display = "none";
     var modal;
     function submit() {
       if (!/^[0-9]{8,32}$/.test(pin.value)) { err.textContent = t("pinLabel") + ": 8–32"; return; }
-      go.disabled = true; s1.className = "step"; s2.className = "step on"; touch.style.display = "flex"; err.textContent = "";
+      if (code && !/^[0-9]{6}$/.test(code.value)) { err.textContent = "The authenticator's code: 6 digits"; return; }
+      go.disabled = true; s1.className = "step"; s2.className = "step on"; touch.style.display = code ? "none" : "flex"; err.textContent = "";
       var b = JSON.parse(JSON.stringify(body)); b.pin = pin.value; pin.value = "";
+      if (code) { b.totp = code.value; code.value = ""; }
       post(path, b).then(function (r) {
         if (done(r)) { modal.remove(); return; }
         go.disabled = false; s1.className = "step on"; s2.className = "step"; touch.style.display = "none"; err.textContent = explain(r);
@@ -966,7 +978,7 @@
     var go = h("button", { class: "btn primary", on: { click: submit } }, icon("fp"), t("go"));
     modal = h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
       h("div", { class: "card dialog" }, h("h3", { class: "dt", text: auditor ? t("authAuditor") : t("authTitle") }), h("div", { class: "muted", text: t("authLede") }),
-        h("div", { class: "what" }, what || ""), h("label", { class: "small muted", text: t("pinLabel") + (auditor ? " (auditor)" : "") }), pin, h("div", { class: "steps" }, s1, s2), touch, err,
+        h("div", { class: "what" }, what || ""), h("label", { class: "small muted", text: t("pinLabel") + (auditor ? " (auditor)" : "") }), pin, code ? h("label", { class: "small muted", text: "Code from your phone's authenticator" }) : null, code, h("div", { class: "steps" }, s1, s2), touch, err,
         h("div", { class: "actions" }, h("button", { class: "btn", on: { click: function () { modal.remove(); } } }, t("cancel")), go)));
     pin.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); if (e.key === "Escape") modal.remove(); });
     document.body.appendChild(modal); pin.focus();

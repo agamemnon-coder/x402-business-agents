@@ -20,7 +20,16 @@
 # With -LinkPeerN2 <N2's key_sha256> (64 hex, printed by the ThinkPad's notary-n2 --init), the notary is also the hub
 # of the notary link (notary/src/dialout.ts): it accepts N2's outbound connection on TCP -LinkPort (default 7443; TLS 1.3,
 # X25519MLKEM768 only, N2 proven by that pinned key) and serves N2's routes at https://<Domain>/peer/n2/. The firewall
-# then also opens that port. N2's pin of this hub: node dist\cli.js dialout-key (printed at the end).
+# then also opens that port. N2's pins of this hub, printed at the end: its key_sha256 (node dist\cli.js dialout-key)
+# and its link TLS certificate (node dist\cli.js hub-cert), which is also written to <DataRoot>\link\hub_cert.b64 to
+# copy to the ThinkPad (notary-n2 --configure-link <IP> <port> <key_sha256> @hub_cert.b64).
+#
+# The laptop's attestation on the link (docs/security/purser-os-hardening.md, 7; notary/src/linkAttestConfig.ts): with
+# -LinkDevicePolicy <file> (N2's purser.device-attestation-policy/v1, pinned at its enrolment), -AttestVerifier <file>
+# (src/attest/linkAttestation.ts bundled with esbuild) and -Company <company id>, the hub relays nothing to N2 until N2's
+# TPM quote passes, again every few minutes. The files are copied into <DataRoot>\link (ACL'd like the data folder);
+# the company's revocations file starts as "[]" and lost-laptop notices go in <DataRoot>\link\lost. Without them the
+# link is not attested, and the installer says so.
 
 [CmdletBinding()]
 param(
@@ -29,7 +38,10 @@ param(
   [string]$InstallDir = "C:\Program Files\PurserNotary",
   [string]$DataRoot = "C:\ProgramData\PurserNotary",
   [ValidatePattern('^([0-9a-f]{64})?$')][string]$LinkPeerN2 = "",
-  [ValidateRange(1, 65535)][int]$LinkPort = 7443
+  [ValidateRange(1, 65535)][int]$LinkPort = 7443,
+  [string]$LinkDevicePolicy = "",
+  [string]$AttestVerifier = "",
+  [ValidatePattern('^([A-Za-z0-9_-]{1,80})?$')][string]$Company = ""
 )
 
 Set-StrictMode -Version Latest
@@ -155,8 +167,32 @@ try {
 
 # 3. The services (WinSW 2: one executable per service, its XML beside it; logs rolled by size, 10 files of 10 MB).
 $linkEnv = ""
+$LinkDir = Join-Path $DataRoot "link"
+$attested = $false
 if ($LinkPeerN2) {
   $linkEnv = "<env name=""NOTARY_DIALOUT_LISTEN"" value=""0.0.0.0:$LinkPort"" />`r`n  <env name=""NOTARY_DIALOUT_PEERS"" value=""n2=$LinkPeerN2"" />"
+  $given = @($LinkDevicePolicy, $AttestVerifier, $Company) | Where-Object { $_ -ne "" }
+  if ($given.Count -gt 0 -and $given.Count -lt 3) { throw "-LinkDevicePolicy, -AttestVerifier and -Company go together (the link's attestation needs all three)" }
+  if ($given.Count -eq 3) {
+    foreach ($f in @($LinkDevicePolicy, $AttestVerifier)) { if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "$f is not a file" } }
+    $policy = Get-Content -Raw -LiteralPath $LinkDevicePolicy | ConvertFrom-Json
+    if ($policy.schema -ne "purser.device-attestation-policy/v1") { throw "$LinkDevicePolicy is not a purser.device-attestation-policy/v1" }
+    New-Item -ItemType Directory -Force -Path $LinkDir, (Join-Path $LinkDir "lost") | Out-Null
+    # The hub reads { <peer>: <policy> }: this one policy, for the peer n2.
+    Write-Utf8 (Join-Path $LinkDir "device-policies.json") ((@{ n2 = $policy } | ConvertTo-Json -Depth 20 -Compress))
+    Copy-Item -LiteralPath $AttestVerifier -Destination (Join-Path $LinkDir "link-attestation.mjs") -Force
+    $revocations = Join-Path $LinkDir "revocations.json"
+    if (-not (Test-Path -LiteralPath $revocations)) { Write-Utf8 $revocations "[]" }
+    $linkEnv += "`r`n  <env name=""NOTARY_DIALOUT_DEVICE_PEERS"" value=""n2"" />"
+    $linkEnv += "`r`n  <env name=""NOTARY_DIALOUT_DEVICE_POLICIES"" value=""$(Join-Path $LinkDir 'device-policies.json')"" />"
+    $linkEnv += "`r`n  <env name=""NOTARY_ATTEST_VERIFIER"" value=""$(Join-Path $LinkDir 'link-attestation.mjs')"" />"
+    $linkEnv += "`r`n  <env name=""NOTARY_COMPANY"" value=""$Company"" />"
+    $linkEnv += "`r`n  <env name=""NOTARY_REVOCATIONS_FILE"" value=""$revocations"" />"
+    $linkEnv += "`r`n  <env name=""NOTARY_LOST_NOTICES_DIR"" value=""$(Join-Path $LinkDir 'lost')"" />"
+    $attested = $true
+  } else {
+    Write-Warning "N2's link is NOT attested: give -LinkDevicePolicy, -AttestVerifier and -Company once N2's TPM is enrolled (purser-os-hardening.md, 7)."
+  }
 }
 $notaryXml = @"
 <service>
@@ -211,6 +247,7 @@ Set-PrivateAcl $DataDir $NotaryAccount "M"
 Set-PrivateAcl $NotaryLogs $NotaryAccount "M"
 Set-PrivateAcl $CaddyData $CaddyAccount "M"
 Set-PrivateAcl $CaddyLogs $CaddyAccount "M"
+if ($attested) { Set-PrivateAcl $LinkDir $NotaryAccount "M" }
 
 # 5. Windows Defender Firewall: inbound blocked by default; TCP 443 open; Remote Desktop from -AdminIp only.
 Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow
@@ -244,5 +281,13 @@ $env:NOTARY_DATA_DIR = $DataDir
 if ($LinkPeerN2) {
   Write-Host "Notary link hub on TCP $LinkPort for N2 ($($LinkPeerN2.Substring(0, 16))...). N2 pins this hub's key_sha256:"
   & $Node (Join-Path $AppDir "dist\cli.js") dialout-key
+  # The hub's TLS certificate (public), which N2 pins: printed and written to a file to carry to the ThinkPad.
+  New-Item -ItemType Directory -Force -Path $LinkDir | Out-Null
+  $hubCertFile = Join-Path $LinkDir "hub_cert.b64"
+  Write-Host "N2 pins this hub's TLS certificate (hub_cert; also in $hubCertFile):"
+  & $Node (Join-Path $AppDir "dist\cli.js") hub-cert --out $hubCertFile
+  if ($LASTEXITCODE -ne 0) { throw "could not read the hub's TLS certificate" }
+  Write-Host "On the ThinkPad: run0 notary-n2 --configure-link <this VPS's IP> $LinkPort <key_sha256 above> @<copy of hub_cert.b64>"
+  if ($attested) { Write-Host "The link is attested: N2's quotes are checked against $LinkDevicePolicy on every link." }
 }
 Write-Host "Next: back the key files up (docs/security/approval-notary.md, key backup), then enrol the company on this console."

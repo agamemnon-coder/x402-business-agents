@@ -12,7 +12,13 @@
 #   notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>
 #                                     (root) where N2 dials: /etc/purser/notary-link.conf and the unit's IP allow-list;
 #                                     <hub cert> is the hub's TLS certificate, base64 DER (N1's notary.link_tls_cert
-#                                     hub_cert), pinned: N2 never connects with certificate validation off
+#                                     hub_cert, or @<file> holding it: N1's installer writes hub_cert.b64), pinned:
+#                                     N2 never connects with certificate validation off
+#   notary-n2 --configure-features [--purser-link <keys.json>] [--link-required] [--bank-key]
+#                                     (root) N1's optional features for N2 too (notary/src/n2.ts n2Features):
+#                                     Purser's public link keys (the post-quantum /v1/link), the plaintext routes off,
+#                                     a bank-key share; written to /etc/purser/notary-n2.env, which the unit reads.
+#                                     Attestation needs no setting: the unit always points N2 at purser-attest-quote
 #   notary-n2 --firewall              (root; purser-notary-link-firewall.service) let N2's user reach the hub, only it
 #   notary-n2 --console <cli args>    (root) the notary's console (enrol <bundle.json> | show <company> | keys), with
 #                                     the sealed keys, as user purser-notary; restart purser-notary-n2 after an enrol
@@ -36,6 +42,8 @@ STATE="${PURSER_N2_STATE:-/var/lib/purser/notary}"
 SEALED="${PURSER_N2_SEALED:-/var/lib/purser/notary-n2-sealed.json}"
 TMPFS="${PURSER_TMPFS:-/run}"
 CONF="$ETC/notary-link.conf"
+FEATURES="$ETC/notary-n2.env"
+PURSER_PIN="$ETC/notary-n2-purser-link.json"
 ED_CRED="$CREDSTORE/purser-notary-n2-ed25519.pem.cred"
 ML_CRED="$CREDSTORE/purser-notary-n2-ml-dsa-65.seed.cred"
 
@@ -123,6 +131,10 @@ case "${1:-}" in
     ;;
 --configure-link)
     addr="${2:-}" port="${3:-}" key="${4:-}" cert="${5:-}"
+    if [ "${cert:0:1}" = "@" ]; then # the hub's certificate from a file: base64 DER (hub_cert.b64) or its PEM
+        if [ ! -f "${cert:1}" ] || [ "$(stat -c %s "${cert:1}")" -gt 16384 ]; then die "${cert:1} is not a readable certificate file"; fi
+        cert="$(sed -e '/-----\(BEGIN\|END\) CERTIFICATE-----/d' "${cert:1}" | tr -d ' \t\r\n')"
+    fi
     [[ "$addr" =~ ^($IPV4|$IPV6)$ ]] || die "the hub's address must be an IPv4 or IPv6 literal (the firewall allows that address only; no DNS outside a tunnel)"
     valid_port "$port" || die "the port must be 1-65535"
     [[ "$key" =~ ^$HEX64$ ]] || die "the hub's key_sha256 is 64 lowercase hex (N1 prints it: event notary.public_keys)"
@@ -138,6 +150,34 @@ case "${1:-}" in
         systemctl --no-block restart purser-notary-link-firewall.service purser-notary-n2.service
     fi
     echo "N2 dials $addr:$port and accepts only the hub key ${key:0:16}… (its key_id)."
+    ;;
+--configure-features)
+    shift
+    pin="" required=0 bank=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --purser-link) pin="${2:-}"; [ -f "$pin" ] || die "--purser-link needs Purser's link keys file (JSON: ed25519, ml_dsa_65, key_id)"; shift 2 ;;
+            --link-required) required=1; shift ;;
+            --bank-key) bank=1; shift ;;
+            *) die "unknown option $1 (--purser-link <file> | --link-required | --bank-key)" ;;
+        esac
+    done
+    if [ "$required" = 1 ] && [ -z "$pin" ] && [ ! -f "$PURSER_PIN" ]; then die "--link-required needs Purser's link keys (--purser-link): otherwise N2 could answer nothing"; fi
+    install -d -m 0755 "$ETC"
+    if [ -n "$pin" ]; then
+        # Checked by the notary's own parser (key sizes, and the key id is the keys'), then kept as root's public file.
+        "$NODE" "$LIB/notary-n2.mjs" check-pin "$pin" >/dev/null || die "$pin is not Purser's link keys"
+        install -m 0644 "$pin" "$PURSER_PIN.part" && mv "$PURSER_PIN.part" "$PURSER_PIN"
+    fi
+    {
+        echo "# N2's optional features (notary-n2 --configure-features). Read by systemd as data; nothing secret."
+        if [ -f "$PURSER_PIN" ]; then echo "NOTARY_LINK_PURSER_KEYS_FILE=$PURSER_PIN"; fi
+        if [ "$required" = 1 ]; then echo "NOTARY_LINK_REQUIRED=1"; fi
+        echo "NOTARY_BANK_KEY=$bank"
+    } >"$FEATURES.part"
+    chmod 0644 "$FEATURES.part" && mv "$FEATURES.part" "$FEATURES"
+    if [ -z "${PURSER_N2_DROPIN_DIR:-}" ]; then systemctl --no-block restart purser-notary-n2.service; fi
+    echo "N2's features: post-quantum link $([ -f "$PURSER_PIN" ] && echo on || echo off)$([ "$required" = 1 ] && echo ', required'), bank-key share $([ "$bank" = 1 ] && echo on || echo off). Its keys are printed in its journal at start (notary.link_key, notary.bank_key)."
     ;;
 --firewall)
     addr="$(conf_get HUB_ADDRESS "($IPV4|$IPV6)")"
@@ -160,7 +200,7 @@ case "${1:-}" in
     exec "$NODE" --jitless "$LIB/notary-n2.mjs" run
     ;;
 *)
-    echo "usage: notary-n2 --init | --public | --configure-link <hub IP> <port> <hub key_sha256> <hub cert> | --firewall | --console <args> | --run" >&2
+    echo "usage: notary-n2 --init | --public | --configure-link <hub IP> <port> <hub key_sha256> <hub cert|@file> | --configure-features [...] | --firewall | --console <args> | --run" >&2
     exit 2
     ;;
 esac

@@ -27,3 +27,5 @@ enable purser-hardening-apply.service
 enable purser-auto-reboot.timer
 enable purser-appnet-sync.timer
 enable purser-lost-check.path
+enable purser-attest-quote.socket
+enable purser-seal-check.service

@@ -42,6 +42,28 @@ export const proxiedHttp: Http = (req) => new Promise((resolve, reject) => {
   }, reject);
 });
 
+/** One anonymous GET over HTTPS through a CONNECT proxy (purser-uptime: its own, 127.0.0.1:8453), the certificate
+ *  checked against the system's trust store for that exact host; only the status and the time are kept, never the
+ *  body (read up to 256 KiB, then dropped). */
+export function proxiedGet(proxy: { host: string; port: number }, host: string, path: string, timeoutMs: number): Promise<{ status: number; ms: number }> {
+  const t0 = performance.now();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+    tunnel(proxy, host, 443).then((raw) => {
+      const sock = tlsConnect({ socket: raw, servername: host, minVersion: "TLSv1.2" });
+      const r = httpsRequest({ host, port: 443, path, method: "GET", headers: { "user-agent": "purser-uptime/1 (owner's monitor)", accept: "*/*" }, createConnection: () => sock, timeout: timeoutMs }, (res) => {
+        let n = 0;
+        res.on("data", (c: Buffer) => { n += c.length; if (n > 256 * 1024) res.destroy(); });
+        const done = () => { clearTimeout(timer); resolve({ status: res.statusCode ?? 0, ms: performance.now() - t0 }); };
+        res.on("end", done); res.on("close", done);
+      });
+      r.on("timeout", () => r.destroy(new Error("timeout")));
+      r.on("error", (e) => { clearTimeout(timer); reject(e); });
+      r.end();
+    }, (e: unknown) => { clearTimeout(timer); reject(e); });
+  });
+}
+
 /** A credential systemd passed this service (ImportCredential= / LoadCredentialEncrypted=), or null. Never logged. */
 export function credential(name: string): string | null {
   const dir = process.env.CREDENTIALS_DIRECTORY;

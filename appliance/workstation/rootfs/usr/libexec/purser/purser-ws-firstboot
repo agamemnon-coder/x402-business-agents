@@ -1,11 +1,12 @@
 #!/bin/bash
-# purser-ws-firstboot: what can only be done on this machine, once. USBGuard's policy from the devices attached now
-# (the keyboard, the security keys you plugged in), new ones blocked; Flathub with its verified subset only; the
-# egress rules for the desktop user; the audit signing key, made here and sealed to the TPM for purser-gated.
+# purser-ws-firstboot: what can only be done on this machine, once. USBGuard on, with the image's base policy (the
+# security keys and the laptop's internal devices; anything else is enrolled with purser-usb-enrol, one device at a
+# time: devices present at first boot are no longer allowed wholesale); Flathub with its verified subset only; the
+# egress rules for the desktop user; the audit signing key, made here and sealed to the TPM for purser-gated; the file
+# integrity baseline (AIDE).
 set -euo pipefail
 install -d -m 0755 /var/lib/purser
-if [ ! -s /etc/usbguard/rules.conf ]; then usbguard generate-policy > /etc/usbguard/rules.conf; chmod 0600 /etc/usbguard/rules.conf; fi
-sed -i 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/; s/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' /etc/usbguard/usbguard-daemon.conf
+[ -e /etc/usbguard/rules.conf ] || install -m 0600 /dev/null /etc/usbguard/rules.conf
 systemctl enable --now usbguard.service
 flatpak remote-delete --system --force flathub 2>/dev/null || true
 flatpak remote-add --system --if-not-exists --subset=verified flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -15,4 +16,5 @@ if [ ! -e /etc/credstore.encrypted/purser-audit-key.cred ]; then
   install -d -m 0700 /etc/credstore.encrypted
   node /usr/lib/purser/workstation/purser-gated.mjs --new-audit-key | systemd-creds encrypt --with-key=host+tpm2 --name=purser-audit-key - /etc/credstore.encrypted/purser-audit-key.cred
 fi
+[ -e /var/lib/purser/integrity/aide.db.gz ] || node /usr/lib/purser/workstation/purser-integrity.mjs init || echo "purser-integrity: no baseline yet (run0 purser-integrity init)" >&2
 touch /var/lib/purser/firstboot.done

@@ -16,6 +16,7 @@ export const GLYPHS: Record<string, string[]> = {
   Welcome: ["M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"],
   Migrate: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M15 17h6", "M18 14l3 3-3 3"],
   Audit: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M9 15l2 2 4-4"],
+  Status: ["M3 12h4l3-8 4 16 3-8h4"],
 };
 const TINT: Record<string, string> = { SecurityCenter: PALETTE.ok, Approvals: PALETTE.warn, Cloud: PALETTE.info, Ask: "#a8c6ff", Agents: PALETTE.violet, Releases: PALETTE.warn, Knowledge: "#a8c6ff", Socials: PALETTE.info, Settings: PALETTE.muted, Welcome: PALETTE.ok, Migrate: PALETTE.info, Audit: PALETTE.ok };
 

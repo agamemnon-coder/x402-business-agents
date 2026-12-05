@@ -20,6 +20,9 @@ set -euo pipefail
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\npurser-firstboot: STOPPED: %s\n' "$*" >&2; printf 'Nothing more was changed. Fix it, then: systemctl start purser-firstboot\n' >&2; exit 1; }
 ask_yes() { local a; read -r -p "$1 [type yes] " a; [ "$a" = yes ]; }
+# slot_present, enrol_recovery_once: run again, this never enrols a second recovery key or FIDO2 key.
+# shellcheck source=purser-firstboot-slots
+. "${PURSER_FIRSTBOOT_SLOTS:-/usr/libexec/purser/purser-firstboot-slots}"
 
 # The state partition's LUKS2 device, and the disk it is on.
 root_dev="$(cryptsetup status "$(findmnt -no SOURCE /)" 2>/dev/null | awk '/device:/{print $2}')"
@@ -54,15 +57,13 @@ systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --wipe-slot=tpm2 \
     --tpm2-device=auto --tpm2-with-pin=yes \
     --tpm2-public-key=/usr/lib/purser/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 "${pcrs[@]}" ||
     die "could not enrol TPM2+PIN"
-if ask_yes "Enrol a FIDO2 security key (YubiKey) as a second way to unlock?"; then
+if slot_present "$root_dev" fido2; then
+    echo "A FIDO2 key is already enrolled to unlock the disk; not asked again."
+elif ask_yes "Enrol a FIDO2 security key (YubiKey) as a second way to unlock?"; then
     systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --fido2-device=auto \
         --fido2-with-client-pin=yes --fido2-with-user-presence=yes || die "could not enrol the FIDO2 key"
 fi
-echo "A recovery key follows. It is shown ONCE. Write it down for the key ceremony (split it 2 of 3 with"
-echo "npm run key-split on the offline machine, appliance/KEYS.md part 5); never photograph it, never type it here again."
-ask_yes "Ready to see the recovery key?" || die "the recovery key was not enrolled"
-systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --recovery-key || die "could not enrol a recovery key"
-ask_yes "Have you written it down?" || die "write the recovery key down before going on"
+enrol_recovery_once "$root_dev"
 
 say "3. People"
 id approver >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin --comment "Purser approver" approver
@@ -83,8 +84,21 @@ done
 [ -n "${pin1:-}" ] || die "no settings PIN was set"
 printf '%s\n%s\n' "$pin1" "$pin2" | /usr/libexec/purser/purser-settingsd --set-pin || die "could not store the settings PIN"
 unset pin1 pin2
-echo "Plug in the operator's FIDO2 security key (YubiKey, Solo 2 or a Purser Key) and touch it when it blinks."
-/usr/libexec/purser/purser-settingsd --enrol-key || die "could not enrol the operator's security key for Settings"
+if [ -s /etc/purser/settings/operator-key.json ]; then
+    echo "The operator's security key is already enrolled for Settings."
+elif [ -s /etc/credstore.encrypted/purser-settings-totp.cred ]; then
+    echo "PROVISIONAL: no security key yet; Settings takes the PIN and the phone's code until one is enrolled."
+elif ask_yes "Is the operator's FIDO2 security key (Solo 2, YubiKey or a Purser Key) plugged in now?"; then
+    echo "Touch it when it blinks."
+    /usr/libexec/purser/purser-settingsd --enrol-key || die "could not enrol the operator's security key for Settings"
+else
+    # No key yet (it is on its way): a PROVISIONAL second factor that fails closed. Loosening needs the PIN and a code
+    # from the phone's authenticator; what needs the key itself (factory reset, firmware, a duress PIN) stays refused;
+    # approving a payment always needs the CFO's passkey. When the key comes: run0 purser-settingsd --enrol-key at this
+    # console (the PIN and a code), which switches the TOTP fallback off for good (appliance/INSTALL.md, D3a).
+    echo "PROVISIONAL second factor: scan the QR code with the iPhone's authenticator, then type the code it shows."
+    /usr/libexec/purser/purser-settingsd --enrol-totp || die "could not set the provisional second factor"
+fi
 
 say "4. Keys made on this machine"
 if [ -e /usr/lib/purser/PLACEHOLDER ]; then

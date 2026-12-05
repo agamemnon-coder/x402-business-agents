@@ -2,6 +2,8 @@
 Description=Purser Vault API (desktop side)
 [Socket]
 ListenStream=/run/purser-vault/api.sock
+FileDescriptorName=api
+Service=purser-vault-broker.service
 SocketUser=purser-vault
 SocketGroup=purser-desktop
 SocketMode=0660

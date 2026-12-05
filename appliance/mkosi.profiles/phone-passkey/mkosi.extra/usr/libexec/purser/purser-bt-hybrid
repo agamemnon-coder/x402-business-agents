@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The FIDO hybrid (caBLE) window for the approver's iPhone passkey (profile phone-passkey; run by purser-settingsd's
+# action bluetooth.hybrid, as root). The policy: /usr/lib/purser/bluetooth/hybrid-policy.json.
+#
+#   purser-bt-hybrid open [seconds]   load the modules, unblock the radio, start bluetoothd (LE only, not pairable,
+#                                     not discoverable) and schedule the close; at most 120 s, whatever is asked
+#   purser-bt-hybrid close            stop bluetoothd, block the radio, unload the modules (always safe to run)
+#   purser-bt-hybrid status           open or closed
+set -euo pipefail
+RUN="${PURSER_RUN:-/run/purser}"
+FLAG="$RUN/bt-hybrid.open"
+MAX=120
+
+close() {
+    rm -f "$FLAG"
+    systemctl stop bluetooth.service 2>/dev/null || true
+    rfkill block bluetooth 2>/dev/null || true
+    modprobe -r btusb bluetooth 2>/dev/null || true
+    echo closed
+}
+
+case "${1:-}" in
+open)
+    secs="${2:-$MAX}"
+    [[ "$secs" =~ ^[0-9]{1,3}$ ]] || { echo "seconds: a number" >&2; exit 2; }
+    if [ "$secs" -gt "$MAX" ] || [ "$secs" -lt 10 ]; then secs=$MAX; fi
+    install -d -m 0755 "$RUN"
+    date -u +%s >"$FLAG"
+    # Close first if anything fails half-way: never a radio left on.
+    trap 'close >/dev/null' ERR
+    modprobe --ignore-install btusb
+    rfkill unblock bluetooth
+    systemctl start bluetooth.service
+    systemd-run --unit=purser-bt-hybrid-close --on-active="${secs}s" --timer-property=AccuracySec=1s \
+        --collect /usr/libexec/purser/purser-bt-hybrid close >/dev/null 2>&1 ||
+        systemctl start --no-block purser-bt-hybrid-close.timer 2>/dev/null || true
+    trap - ERR
+    echo "open for ${secs}s"
+    ;;
+close) close ;;
+status) if [ -e "$FLAG" ]; then echo open; else echo closed; fi ;;
+*) echo "usage: purser-bt-hybrid open [seconds] | close | status" >&2; exit 2 ;;
+esac
