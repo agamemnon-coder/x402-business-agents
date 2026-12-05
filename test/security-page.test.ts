@@ -191,7 +191,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     const product = [...read(".github/workflows/osv-scanner.yml").split("--output=osv-product.sarif")[1]!.split("--output=osv-tooling.sarif")[0]!.matchAll(/--lockfile=(\S+)/g)].map((m) => m[1]);
     expect([...PRODUCT_LOCKFILES].sort()).toEqual(product.sort());
     const text = (s: St) => `${s.impact_statement ?? ""} ${s.action_statement ?? ""}`;
-    const research = open.filter((s) => /\b(?:mpctls|verified|hardware)\/[\w./-]*Cargo\.lock/.test(text(s)) && !PRODUCT_LOCKFILES.some((l) => new RegExp(`(?:^|[\\s(])${l.replace(/[./]/g, "\\$&")}`).test(text(s))));
+    const research = open.filter((s) => /\b(?:mpctls|verified|hardware)\/[\w./-]*Cargo\.lock/.test(text(s)) && !PRODUCT_LOCKFILES.some((l) => new RegExp(`(?:^|[\\s(])${l.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`).test(text(s))));
     expect(research.map((s) => s.vulnerability.name)).toContain("RUSTSEC-2026-0387");
     expect(research.filter((s) => s.status === "affected").map((s) => s.vulnerability.name).sort()).toEqual(["RUSTSEC-2026-0220", "RUSTSEC-2026-0387"]);
     const buildOnly = open.filter((s) => !research.includes(s) && s.justification === "vulnerable_code_not_present").map((s) => s.vulnerability.name);
