@@ -10,18 +10,45 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
 
-[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
+[Purser Security](#purser-security) · [Report](#reporting-a-vulnerability) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit (animated)" width="100%"></picture>
+## Purser Security
+
+<!-- Purser Security: the wide shield, the figures, the globe, the architecture, the six cards (scripts/page-heroes/security.ts) -->
+
+<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-wide-dark.svg"><img src="docs/assets/pages/security-shield-wide-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
+
+**Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 49 assets · 55 of 55 attacks on the payment path stopped (test money only)
+
+**Purser Security** is how Purser guards a payment and its record, and the department that keeps checking it
+([security/](security/README.md)): every defence layer is enforced by code that does not trust the layer before it, and
+has a test that shows it refusing ([the layers](security/layers.md)). Nothing here is quantum-proof.
+
+<img src="docs/assets/security/trust-globe-3200x1800.png" alt="The Purser Security trust network as of 4 December 2026: Purser Cloud and Sigstore Rekor live; notaries N1 (France) and N2 (Netherlands) and OpenTimestamps integrated, not live; partner notaries planned" width="100%">
+
+<sub>**Live:** Purser Cloud, Sigstore Rekor · **Integrated, not live:** N1 · France, N2 · Netherlands, OpenTimestamps · **Planned:** Partner notary · statuses as of 4 December 2026; the partner notaries' places are illustrative; test money only</sub>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/security/trust-architecture-dark.svg"><img src="docs/assets/security/trust-architecture-light.svg" alt="The trust architecture as of 4 December 2026: seven layers from the AI proposal to the bank, each part's status and cryptographic family (animated)" width="100%"></picture>
+
+<table>
+<tr><td><a href="docs/security/pq-passkey.md"><img src="docs/assets/security/cards/purser-security-01-passkeys.png" alt="01 Passkeys: The CFO signs the exact terms. ES256 passkey: live; ML-DSA passkeys verified: integrated, not live; Chip + ML-DSA-65 on a TPM: integrated, not live" width="260"></a></td><td><a href="docs/security/post-quantum.md#families-beyond-ml-kem-ml-dsa-and-slh-dsa"><img src="docs/assets/security/cards/purser-security-02-families.png" alt="02 Post-quantum families: No single assumption to break. ML-KEM-768: live; ML-DSA-65: integrated, not live; SLH-DSA: integrated, not live; HQC · McEliece: planned" width="260"></a></td><td><a href="docs/security/approval-notary.md"><img src="docs/assets/security/cards/purser-security-03-notaries.png" alt="03 Notary network: No single machine approves. N1 · N2 quorum: integrated, not live; N3 offline recovery: integrated, not live; Confidential VM: planned" width="260"></a></td></tr>
+<tr><td><a href="docs/transparency/README.md"><img src="docs/assets/security/cards/purser-security-04-transparency.png" alt="04 Transparency: History no one can quietly rewrite. Rekor entry 4128274903: live; Checkpoint-head witnesses: integrated, not live; Approver-key log: integrated, not live" width="260"></a></td><td><a href="docs/security/agent-separation.md"><img src="docs/assets/security/cards/purser-security-05-ai.png" alt="05 AI defence: Agents propose. Code checks each one. Parsed with zod: live; TLA+ model, 0 errors: live; Hybrid agent identities: integrated, not live" width="260"></a></td><td><a href="docs/security/appliance.md"><img src="docs/assets/security/cards/purser-security-06-appliance.png" alt="06 The appliance: A notary you can hold. N2 notary: integrated, not live; TPM-sealed ML-DSA-65: integrated, not live" width="260"></a></td></tr>
+</table>
+
+The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.pdf) · [all the visuals](docs/assets/security/README.md) · [/security](https://kit11.max-31b.workers.dev/security) · [every measure, with its record](docs/security/README.md) · [post-quantum: what holds now, and what does not](docs/security/post-quantum.md)
+
+<!-- /Purser Security -->
+
+## Reporting a vulnerability
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: reported through GitHub's private form, acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit by name (animated)" width="100%"></picture>
 
 > [!CAUTION]
 > **Never report a vulnerability in a public issue, pull request or discussion.** Use GitHub's private form below.
 > Test money only (the Airwallex sandbox, Alta (formerly Metal) testnet): do not test against the hosted relay with real
 > credentials, and do not test partners' systems.
-
-## Reporting a vulnerability
 
 | Channel | How |
 |---|---|

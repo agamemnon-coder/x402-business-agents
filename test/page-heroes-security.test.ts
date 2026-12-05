@@ -8,7 +8,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { svgRules } from "../scripts/page-kit.js";
-import { ALT, BRAND, PLACES, README_SECURITY_END, README_SECURITY_START, SITE, SLUG, alt, classicalLine, picture, place, readmeSecurityBlock, securitySvgs } from "../scripts/page-heroes/security.js";
+import { ALT, BRAND, CARD_DOCS, PLACES, README_SECURITY_END, README_SECURITY_START, SECURITY_MD_END, SECURITY_MD_START, SITE, SLUG, WIDE_SLUG, alt, classicalLine, globeLegend, picture, place, placeSecurityMd, readmeSecurityBlock, securityMdBlock, securitySvgs } from "../scripts/page-heroes/security.js";
+import { cardsData } from "../src/redesign/securityVisuals.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
@@ -22,7 +23,8 @@ const paths = (svg: string) => [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) =
 describe("the Purser Security files", () => {
   it("are what the script draws", () => {
     const files = securitySvgs();
-    expect(Object.keys(files).sort()).toEqual([...Object.keys(BRAND), `docs/assets/pages/${SLUG}-dark.svg`, `docs/assets/pages/${SLUG}-light.svg`].sort());
+    // 5 Dec 2026: and the wide variant SECURITY.md shows (WIDE_SLUG), the same picture 1000 wide.
+    expect(Object.keys(files).sort()).toEqual([...Object.keys(BRAND), ...[SLUG, WIDE_SLUG].flatMap((s) => [`docs/assets/pages/${s}-dark.svg`, `docs/assets/pages/${s}-light.svg`])].sort());
     for (const [f, svg] of Object.entries(files)) expect({ f, same: there(f) && read(f) === svg }).toEqual({ f, same: true });
   });
 
@@ -104,8 +106,8 @@ describe("what the picture says: the records' words, and a refusal when they cha
       ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`],
       ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
-    for (const t of ["dark", "light"]) {
-      const svg = read(`docs/assets/pages/${SLUG}-${t}.svg`);
+    for (const t of ["dark", "light"]) for (const slug of [SLUG, WIDE_SLUG]) {
+      const svg = read(`docs/assets/pages/${slug}-${t}.svg`);
       for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
       expect(svg).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
@@ -193,6 +195,40 @@ describe("where the picture is shown", () => {
     const a = stripFigures().attacks;
     expect(text).toContain(`${a.stopped} of ${a.run} attacks on the payment path stopped`);
     expect(a.moved).toBe(0);
+  });
+
+  // 5 Dec 2026 (owner, on PR #574: "Purser Security is about security, not how to report a bug. The globe and the
+  // connect stuff is cool"): SECURITY.md opens with Purser Security itself, every part of it from a committed file.
+  it("SECURITY.md's Purser Security section: the wide shield, the README's figures, the globe and its statuses, the architecture, the six cards", () => {
+    const md = read("SECURITY.md"), lines = md.split("\n"), block = securityMdBlock(), text = block.join("\n");
+    // It is what the script writes, right under its heading, before the report flow; writing it again changes nothing.
+    expect(placeSecurityMd(md)).toBe(md);
+    expect(lines.slice(lines.indexOf("## Purser Security") + 1, lines.indexOf("## Purser Security") + 3)).toEqual(["", SECURITY_MD_START]);
+    expect(lines.indexOf(SECURITY_MD_END)).toBeLessThan(lines.indexOf("## Reporting a vulnerability"));
+    // In this order: the shield (linked to /security), the figures line, the globe, the architecture, the cards.
+    const at = (s: string) => text.indexOf(s);
+    const order = [`<a href="${SITE}"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/${WIDE_SLUG}-dark.svg">`, "**Purser Security · new in", "trust-globe-3200x1800.png", "trust-architecture-light.svg", "<table>", "purser-security-cards.pdf"];
+    for (const s of order) expect({ s, there: at(s) >= 0 }).toEqual({ s, there: true });
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    // The figures line is the README's own, which the test above holds to its records.
+    expect(block).toContain(readmeSecurityBlock(read("README.md"))[6]);
+    // The globe's legend is status.json's network, each node under its status.
+    expect(text).toContain(globeLegend());
+    const net = (JSON.parse(read("docs/assets/security/status.json")) as { network: { label: string; status: string }[] }).network;
+    expect(globeLegend()).toContain("**Live:** Purser Cloud, Sigstore Rekor");
+    for (const n of net) expect({ n: n.label, shown: globeLegend().includes(n.label) }).toEqual({ n: n.label, shown: true });
+    // Six cards, each the deck's file, linking a doc that exists, its alt the card's own title and statuses.
+    const d = cardsData(), cells = [...text.matchAll(/<td><a href="([^"]+)"><img src="([^"]+)" alt="([^"]+)" width="260"><\/a><\/td>/g)];
+    expect(cells.map((m) => m[2])).toEqual(d.cards.map((k) => `docs/assets/security/cards/purser-security-0${k.n}-${k.id}.png`));
+    for (const [i, m] of cells.entries()) {
+      const k = d.cards[i]!;
+      expect(m[1]).toBe(CARD_DOCS[k.id]);
+      expect({ doc: m[1], there: there(m[1]!.split("#")[0]!), img: there(m[2]!) }).toEqual({ doc: m[1], there: true, img: true });
+      expect(m[3]).toContain(k.title);
+      for (const p of k.pills) expect(m[3]).toContain(`${p.text}: ${d.status[p.status]!.label.toLowerCase()}`);
+    }
+    expect(text).toContain("test money only");
+    expect(text).toContain("Nothing here is quantum-proof.");
   });
 
   it("the brand README names each file and shows it", () => {
