@@ -15,6 +15,9 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 /** A passkey's fingerprint (src/approve/passkey.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
  *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
 const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
+/** A UUID (a payout's request id, src/payouts/requestId.ts): 8-4-4-4-12 hex digits. One that begins with a country's code
+ *  and two digits can pass the mod-97 check by chance (5 Dec, CI on #576); an id in that shape is never an account. */
+const UUID = /(?<![\p{L}\p{N}])[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?![\p{L}\p{N}])/gu;
 
 /**
  * Every IBAN in the text, by where it starts and ends (separators inside it included). It is read on a compacted copy:
@@ -25,9 +28,11 @@ const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
  */
 function ibanSpans(s: string, strict: boolean): { start: number; end: number; flat: string }[] {
   const out: { start: number; end: number; flat: string }[] = [];
+  const ids = [...s.matchAll(UUID)].map((u) => [u.index, u.index + u[0].length] as const);
   for (const m of s.matchAll(IBAN_START)) {
     const start = m.index;
     if (out.length && start < out[out.length - 1]!.end) continue;
+    if (ids.some(([a, b]) => start >= a && start < b)) continue;
     const len = IBAN_LENGTHS[m[0].toUpperCase()];
     if (!len) continue;
     let flat = "", i = start, end = start;
