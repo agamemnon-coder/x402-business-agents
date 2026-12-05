@@ -2,7 +2,7 @@
 // to 127.0.0.1 only; its HTTPS leaves through purser-uptime-egress): probes every minute, keeps the history, publishes
 // the status (src/uptime.ts). The status file is world-readable on purpose: purser-desk (the desktop user) reads it;
 // it holds no secret.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { askSocket, proxiedGet, readJson, writeAtomic } from "../src/io.js";
 import { EGRESS, HISTORY_FILE, INTERVAL_MS, N2_LINK_FILE, probeOnce, prune, readHistory, status, STATUS_FILE, VAULT_STATUS_SOCKET, WITNESS_ENV, WITNESS_URL, type Round } from "../src/uptime.js";
@@ -10,6 +10,7 @@ import { EGRESS, HISTORY_FILE, INTERVAL_MS, N2_LINK_FILE, probeOnce, prune, read
 const log = (e: Record<string, unknown>) => process.stdout.write(`PURSER_UPTIME_EVENT=${JSON.stringify(e)}\n`);
 let rounds: Round[] = (() => { try { return readHistory(readFileSync(HISTORY_FILE, "utf8")).rounds; } catch { return []; } })();
 let prevDown = new Set<string>();
+let sinceRewrite = 0;
 
 const witnessGet = () => new Promise<{ status: number; ms: number; ok: boolean } | null>((resolve) => {
   const t0 = performance.now();
@@ -28,8 +29,11 @@ async function round(): Promise<void> {
     witness: async () => ({ configured: existsSync(WITNESS_ENV), answer: existsSync(WITNESS_ENV) ? await witnessGet() : null }),
     now: () => Date.now(),
   });
+  // Append each round; rewrite the file (dropping what is older than 7 days) about once an hour, not every minute.
+  const before = rounds.length;
   rounds = prune([...rounds, r], Date.now());
-  writeFileSync(HISTORY_FILE, rounds.map((x) => JSON.stringify(x)).join("\n") + "\n", { mode: 0o600 });
+  if (++sinceRewrite >= 60 || rounds.length !== before + 1) { writeFileSync(HISTORY_FILE, rounds.map((x) => JSON.stringify(x)).join("\n") + "\n", { mode: 0o600 }); sinceRewrite = 0; }
+  else appendFileSync(HISTORY_FILE, `${JSON.stringify(r)}\n`, { mode: 0o600 });
   const s = status(rounds, Date.now());
   writeAtomic(STATUS_FILE, JSON.stringify(s), 0o644);
   const down = new Set(s.down);
