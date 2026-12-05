@@ -58,6 +58,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 - [zero-trust.md](zero-trust.md): the attacks run layer by layer, and how many layers must fail before money moves.
 - [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
 - [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
+- [security/asvs-l3.md](security/asvs-l3.md): the requirements ASVS adds at Level 3, against the code, and what ASVS 5.0 changes.
 - [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
 - [security/post-quantum.md](security/post-quantum.md): what is post-quantum today, on which channel, measured, and what is still classical; nothing here is quantum-proof.
 

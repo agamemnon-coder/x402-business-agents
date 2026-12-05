@@ -6,6 +6,7 @@
 //  - The veto: while a new or recovered key cools off, another owner (or an approver whose own key is past its
 //    cooling-off) stops it with a fresh passkey assertion, never its own person; every owner and the webhook are told.
 //  - A recovery request (open, or approved and not yet redeemed) is cancelled the same way.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { continuityOf, vetoRefusal, type VetoCaller } from "../cloud/src/continuity.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -298,7 +299,7 @@ describe("the recovery routes refuse", () => {
     const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
     const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
     const a = pk.assert("0x00", { challenge: signInChallengeFor(e.token), origin: ORIGIN, rpId: RP });
-    return c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
+    return c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
       assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   }
 

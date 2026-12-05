@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import type { PayoutSource } from "../../cloud/src/engine/livePayout.js";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -156,7 +157,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
       const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
       const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: RP });
-      const en = await req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
+      const en = await req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
         assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
       if (en.status !== 201) throw new Error(`owner enrolment: ${JSON.stringify(en.json)}`);
       const ch = await req("POST", "/v1/auth/challenge", { body: { tenant: slug } });
@@ -198,7 +199,7 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-  const en = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
+  const en = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
   if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
   const session = await signIn(c, slug, { pk, credential_id });
   return { id, session, passkey: { pk, credential_id } };

@@ -143,3 +143,29 @@ describe("every verifier asks the switch", () => {
     expect({ reason: after.reason, names: namesSwitch(after.reason, p.scheme) }).toMatchObject({ names: true });
   }, SLOW);
 });
+
+describe("ASVS V6.2.4: sessions and the terms hash are on the switch too", () => {
+  it("terms-hash: taken out, no terms are hashed (nothing can be approved or paid), named by the switch", async () => {
+    const { termsHash } = await import("../src/lib/terms.js");
+    const terms = { schema: "kit11.approval-terms/v1", kind: "payout", proposal_id: "P-1", expires_at: "2026-12-06T00:00:00Z", amount: "123.45", currency: "EUR" } as Parameters<typeof termsHash>[0];
+    const before = termsHash(terms);
+    try {
+      setCryptoOverride({ disable: "terms-hash:sha256" });
+      expect(() => termsHash(terms)).toThrow(/terms-hash:sha256 is disabled by the crypto-agility switch/);
+    } finally { setCryptoOverride(null); }
+    expect(termsHash(terms)).toBe(before);
+  });
+
+  it("session-mac: a valid session of a format taken out is refused (401); listed again, it works", async () => {
+    const { testCloud } = await import("./support/cloud.js");
+    const c = testCloud();
+    try {
+      const t = await c.tenant("acme");
+      expect((await c.req("GET", "/v1/users", { key: t.session })).status).toBe(200);
+      setCryptoOverride({ disable: "session-mac:pcs/hmac-sha256" });
+      expect((await c.req("GET", "/v1/users", { key: t.session })).status).toBe(401);
+      setCryptoOverride(null);
+      expect((await c.req("GET", "/v1/users", { key: t.session })).status).toBe(200);
+    } finally { setCryptoOverride(null); c.close(); }
+  });
+});

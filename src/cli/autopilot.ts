@@ -8,6 +8,8 @@
 // ledger and files the vault (KIT11_VAULT=off: no vault). --once drains and exits; otherwise it runs every --interval
 // seconds (default 30) until Ctrl-C. One autopilot per ledger. Test money only: the Airwallex sandbox.
 
+// First: secrets from the store, none in a .env in the clear, the ledger on an encrypted volume (src/ops/startGate.ts).
+import "../ops/runnerStart.js";
 import { join } from "node:path";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { payablesSink } from "../ap/books.js";

@@ -1906,7 +1906,10 @@ receipts (TLSNotary, TLS 1.2 ECDHE P-256 and an ECDSA P-256 notary: **classical*
 `artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and unavailable; `falcon-512-round3` pre-standard and off;
 `mayo-1-r3`, `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3` and `faest-128s-r3` known, implemented, experimental and off, as
 are their four anchor-seal suites and the Classic McEliece archive suite:
-[the experimental families](#the-experimental-families-every-remaining-family-as-an-extra-leg)).
+[the experimental families](#the-experimental-families-every-remaining-family-as-an-extra-leg)); and, since
+5 December 2026 (ASVS V6.2.4), `session-mac` (Purser Cloud's session and access tokens, HMAC-SHA256, named by their
+`pcs.` and `pca.` prefixes: off, every such token is refused before it is checked) and `terms-hash` (`sha256`, the
+`terms_sha256` every approval signs: off, no terms are hashed, so nothing is proposed, approved or paid).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
 crypto-agility switch`): the notary link, passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,

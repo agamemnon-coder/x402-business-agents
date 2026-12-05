@@ -142,6 +142,13 @@
       ],
       "pq-channel-auth": [
         "purser.pq-channel/ed25519+ml-dsa-65/v1"
+      ],
+      "session-mac": [
+        "pcs/hmac-sha256",
+        "pca/hmac-sha256"
+      ],
+      "terms-hash": [
+        "sha256"
       ]
     },
     "allowed": {
@@ -208,6 +215,13 @@
       ],
       "pq-channel-auth": [
         "purser.pq-channel/ed25519+ml-dsa-65/v1"
+      ],
+      "session-mac": [
+        "pcs/hmac-sha256",
+        "pca/hmac-sha256"
+      ],
+      "terms-hash": [
+        "sha256"
       ]
     },
     "notary_link": "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"

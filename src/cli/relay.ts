@@ -7,6 +7,8 @@
 //   --local    no Cloudflare: serves the same relay on http://localhost:4400 (KIT11_RELAY_PORT) for a laptop
 //   --once     one sync (and the executions it starts), then exit
 
+// First: secrets from the store, none in a .env in the clear, the ledger on an encrypted volume (src/ops/startGate.ts).
+import "../ops/runnerStart.js";
 import { envWithoutOrigin, MONEY_EVENTS } from "../provenance/origin.js";
 import { displayKey, displayKeyFingerprint } from "../relay/sign.js";
 import { reconcile } from "../finance/reconcile.js";
