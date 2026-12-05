@@ -41,7 +41,8 @@ export function checkName(db: string | undefined): string {
 }
 
 /** A restore point: a bookmark, or a past time inside the window. */
-export function checkPoint(p: { timestamp?: string; bookmark?: string }, now: Date, windowDays = DEFAULT_WINDOW_DAYS): { flag: string; value: string } {
+export function checkPoint(p: { timestamp?: string; bookmark?: string }, now: Date, windowDays: number = DEFAULT_WINDOW_DAYS): { flag: string; value: string } {
+  if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw new TimeTravelRefused("--window-days is a whole number of days from 1 to 30");
   if (!!p.timestamp === !!p.bookmark) throw new TimeTravelRefused("give exactly one of --timestamp <ISO time> or --bookmark <bookmark>");
   if (p.bookmark) {
     if (!BOOKMARK.test(p.bookmark)) throw new TimeTravelRefused("--bookmark is not a D1 bookmark");
@@ -74,7 +75,30 @@ export async function info(exec: Exec, db: string, timestamp?: string): Promise<
   return bookmarkOf(await must(exec, ["d1", "time-travel", "info", db, ...(timestamp ? ["--timestamp", timestamp] : []), "--json", ...configOf(db)]));
 }
 
-export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string }
+export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[] }
+
+/** Payouts must be paused before a production database moves back in time: both Airwallex action switches off. */
+export const PAYOUT_SWITCHES = ["awx_act", "awx_act_try"] as const;
+
+/** The switches as the database holds them (cloud/src/try/switches.ts: only "on" is on). A failed read refuses. */
+export async function payoutsPaused(exec: Exec, db: string): Promise<{ paused: boolean; on: string[] }> {
+  const out = await must(exec, ["d1", "execute", db, "--remote", "--json", "--command", `SELECT key, value FROM try_switches WHERE key IN (${PAYOUT_SWITCHES.map((k) => `'${k}'`).join(", ")})`, ...configOf(db)]);
+  let rows: { key: string; value: string }[];
+  try {
+    const parsed = z.array(z.object({ results: z.array(z.object({ key: z.string(), value: z.string() })) })).parse(JSON.parse(out));
+    rows = parsed.flatMap((p) => p.results);
+  } catch { throw new TimeTravelRefused("the payout switches could not be read: refused (fail closed)"); }
+  const on = rows.filter((r) => r.value === "on").map((r) => r.key);
+  return { paused: on.length === 0, on };
+}
+
+/** What the owner does after a restore: what the restored database has forgotten is put back, nothing re-sent. */
+export const AFTER_RESTORE = [
+  "Payouts: leave awx_act and awx_act_try off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
+  "Revocations: re-apply every revocation made after the restore point (API keys, sessions, passkeys, lost devices): the security log at the sink (LOG_SINK_URL) lists them (key.revoked, passkey.removed, access.change); revoke each again.",
+  "Spent nonces and one-time links: the sync channel's nonces (sync_channel_nonces) and used export links (export_links_used) went back in time; rotate each runner's sync key and let open export links expire (15 minutes) before switching payouts on.",
+  "Then check GET /v1/health, each company's chains (npm run backup:offsite -- d1 on a fresh export), and only then switch awx_act on again.",
+];
 
 /** Reads the undo bookmark, then restores. A production database needs --confirm with its name. */
 export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
@@ -82,9 +106,14 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   const now = o.now ?? new Date();
   const point = checkPoint(o, now, o.windowDays);
   if (PRODUCTION.has(db) && o.confirm !== db) throw new TimeTravelRefused(`${db} is a production database: restoring it overwrites it in place. Repeat its name with --confirm ${db} to go on`);
+  if (PRODUCTION.has(db)) {
+    // Money-path review, 5 Dec: never move a production database back while payouts can run on it.
+    const p = await payoutsPaused(exec, db);
+    if (!p.paused) throw new TimeTravelRefused(`payouts are on (${p.on.join(", ")}): switch them off in the platform's switches first, then restore`);
+  }
   const undo = await info(exec, db);
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
-  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString() };
+  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: AFTER_RESTORE };
 }
 
 export interface DrillRecord { database: string; at: string; bookmark_before: string; marker: string; marker_seen_after_write: boolean; marker_gone_after_restore: boolean; undo_bookmark: string; ms: number; pass: boolean }
@@ -118,8 +147,11 @@ async function main(argv: string[]): Promise<number> {
     if (cmd === "info") { console.log(await info(wranglerExec, checkName(opt("--database")), opt("--timestamp"))); return 0; }
     if (cmd === "restore") {
       const w = opt("--window-days");
+      if (w !== undefined && !/^\d+$/.test(w)) throw new TimeTravelRefused("--window-days is a whole number of days from 1 to 30");
       const r = await restore(wranglerExec, { database: opt("--database") ?? "", timestamp: opt("--timestamp"), bookmark: opt("--bookmark"), confirm: opt("--confirm"), windowDays: w ? Number(w) : undefined });
       console.log(JSON.stringify(r, null, 2));
+      console.log("NOW, before payouts run again:");
+      for (const [n, step] of r.after.entries()) console.log(`  ${n + 1}. ${step}`);
       console.log(`UNDO: npm run cloud:time-travel -- restore --database ${r.database} --bookmark ${r.undo_bookmark}${PRODUCTION.has(r.database) ? ` --confirm ${r.database}` : ""}`);
       return 0;
     }

@@ -228,6 +228,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_BACKUP_DEST` | The off-site backups' second location (src/ops/offsiteBackup.ts): an https base taking PUT and GET; a GitHub secret for offsite-backup.yml too | runner environment; GitHub secret | maintainer | with its token |
 | `PURSER_BACKUP_DEST_TOKEN` | Its bearer token | runner environment; GitHub secret | maintainer | 1 year; at once on suspicion |
 | `PURSER_BACKUP_RECIPIENT` | The recipient public key backups are sealed to (public; a secret only so no pull request can change it); its secret `.key` never leaves the owner's offline machine | GitHub secret; runner environment | maintainer | with the key pair, 2 years; at once on suspicion |
+| `PURSER_BACKUP_SIGNING_KEY` | The owner's backup-signing seed (32 bytes; Ed25519 + ML-DSA-65 derived from it, src/ops/offsiteBackup.ts): every backup's index is signed with it and a restore refuses one it did not sign; `npm run backup:offsite -- signing-keygen` makes it. | runner environment; GitHub secret for offsite-backup.yml | maintainer | 2 years; at once on suspicion |
+| `PURSER_BACKUP_SIGNING_KEY_FILE` | The same seed as a file (mode 0600, outside any repository), preferred to the variable on the runner | the runner's disk | maintainer | with the seed |
+| `PURSER_BACKUP_SIGNER_PUB` | The backup-signing key's public half, pinned where restores run (public; JSON) | the restoring machine's environment, or `--signer-pub <file>` | maintainer | with the signing key |
 
 ### Not read from the environment
 

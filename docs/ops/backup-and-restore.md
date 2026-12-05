@@ -119,7 +119,7 @@ afterwards. The second person signs a confidentiality undertaking (the
 
 | Date | Drill | RPO measured | RTO measured | Payout twice? | By | Notes |
 |---|---|---|---|---|---|---|
-| 5 December 2026 | Sealed off-site round trip, both stores, on test data, local (`npm run drill:backup`) | the backup | under a second ([backup-drill.md](../evidence/backup-drill.md), the procedure, not a large store) | not in scope (the payout drill: [restore-drill.md](../evidence/restore-drill.md)) | Claude, for the maintainer | 15 of 15 steps; D1 Time Travel not rehearsed on the account |
+| 5 December 2026 | Sealed off-site round trip, both stores, on test data, local (`npm run drill:backup`) | the backup | under a second ([backup-drill.md](../evidence/backup-drill.md), the procedure, not a large store) | not in scope (the payout drill: [restore-drill.md](../evidence/restore-drill.md)) | Claude, for the maintainer | 17 of 17 steps; D1 Time Travel not rehearsed on the account |
 
 ## See also
 

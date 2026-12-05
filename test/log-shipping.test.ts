@@ -3,6 +3,7 @@
 // keeps the cursor where it was, so the batch goes again; a 2xx moves it. The body is gzip NDJSON, Logpush-style, with no
 // secret and the address cut to its network; the token travels only in the Authorization header.
 import Database from "better-sqlite3";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
@@ -102,5 +103,32 @@ describe("shipped", () => {
     expect(lines.map((l) => [l.Source, l.Kind, l.Tenant])).toEqual([["purser-cloud", "rate.limited", "t1"], ["purser-cloud", "webhook.signature_failure", "t2"]]);
     expect(JSON.stringify(lines)).not.toMatch(/198\.51\.100\.7|2001:db8::1\b(?!\/)/);
     sql.close();
+  });
+});
+
+// The platform-log exception to tenant scope (docs/assurance.md, "Tenant scope"): shipSecurityLog reads every company's
+// security_log, so no HTTP route may reach it: only the scheduled handler calls it (money-path review, 5 Dec).
+describe("no HTTP route reaches the cross-company read", () => {
+  it("only cloud/src/worker.ts imports it, and only its scheduled handler calls it", () => {
+    const dir = new URL("../cloud/src/", import.meta.url);
+    const importers: string[] = [];
+    const walk = (u: URL, rel: string) => {
+      for (const n of readdirSync(u)) {
+        const p = new URL(n, u);
+        if (statSync(p).isDirectory()) walk(new URL(`${n}/`, u), `${rel}${n}/`);
+        else if (n.endsWith(".ts") && /logShip\.js|shipSecurityLog/.test(readFileSync(p, "utf8")) && `${rel}${n}` !== "logShip.ts") importers.push(`${rel}${n}`);
+      }
+    };
+    walk(dir, "");
+    expect(importers).toEqual(["worker.ts"]);
+    const w = readFileSync(new URL("worker.ts", dir), "utf8");
+    const scheduled = w.indexOf("async scheduled(");
+    const calls = [...w.matchAll(/shipSecurityLog\(/g)].map((m) => m.index!);
+    expect(calls).toHaveLength(1);
+    expect(scheduled).toBeGreaterThan(-1);
+    expect(calls[0]!).toBeGreaterThan(scheduled);
+    // The fetch handler (and the route table it serves) comes before scheduled and never names it.
+    expect(w.slice(0, scheduled)).not.toContain("shipSecurityLog(");
+    expect(readFileSync(new URL("app.ts", dir), "utf8")).not.toMatch(/logShip|shipSecurityLog/);
   });
 });

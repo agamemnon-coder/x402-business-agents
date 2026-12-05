@@ -20,11 +20,12 @@
 
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { verifyChains } from "../../cloud/src/restore.js";
 import { verifyErasables } from "../audit/erasable.js";
+import { hybridVerifies, keySha256, signerFromSeed, type PublicKeys } from "../crypto/pqChannelAuth.js";
 import { verifyAuditChain } from "../audit/log.js";
 import { openWithRecipient, sealToRecipient, type Purpose, type RecipientPublic, type RecipientSecret } from "../crypto/pqenc/envelope.js";
 import type { DB } from "../db/open.js";
@@ -53,6 +54,8 @@ export type Manifest = z.infer<typeof Manifest>;
 export const Index = z.strictObject({
   format: z.literal(BACKUP_FORMAT), name: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,120}$/), kind: z.enum(["runner-ledger", "d1"]),
   created_at: z.string().datetime(), data_sha256: hex64, data_bytes: z.number().int().min(0), manifest_sha256: hex64, recipient_kid: hex64,
+  /** The owner's backup-signing key over everything above (Ed25519 + ML-DSA-65, ./offsiteBackup.ts signIndex). */
+  signature: z.strictObject({ signer: hex64, ed25519: z.string().regex(/^[A-Za-z0-9_-]+$/).max(200), ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]+$/).max(8000) }),
 });
 export type Index = z.infer<typeof Index>;
 
@@ -110,15 +113,87 @@ export async function d1Facts(db: Database.Database): Promise<Facts> {
   return { tables, chains };
 }
 
-/** Statements an export never holds and a scratch load never runs: they reach outside the database. */
-const OUTSIDE = /^\s*(ATTACH|DETACH|VACUUM\s+INTO|PRAGMA\s+(?!defer_foreign_keys|foreign_keys))/im;
+/**
+ * The SQL split into statements, honouring quotes ('…', "…", `…`, […]) and comments (-- and /* *\/), with a trigger's
+ * BEGIN … END kept whole; each statement's comments are dropped. Unterminated quotes or comments are refused.
+ */
+export function splitSql(sql: string): string[] {
+  const out: string[] = [];
+  let cur = "", i = 0, depth = 0;
+  const word = (w: string) => sql.slice(i, i + w.length).toUpperCase() === w && !/\w/.test(sql[i - 1] ?? " ") && !/\w/.test(sql[i + w.length] ?? " ");
+  while (i < sql.length) {
+    const c = sql[i]!;
+    if (c === "-" && sql[i + 1] === "-") { const e = sql.indexOf("\n", i); i = e < 0 ? sql.length : e + 1; cur += " "; continue; }
+    if (c === "/" && sql[i + 1] === "*") { const e = sql.indexOf("*/", i + 2); if (e < 0) throw new BackupRefused("the SQL holds an unterminated comment"); i = e + 2; cur += " "; continue; }
+    if (c === "'" || c === '"' || c === "`" || c === "[") {
+      const close = c === "[" ? "]" : c;
+      let j = i + 1;
+      for (;;) {
+        const e = sql.indexOf(close, j);
+        if (e < 0) throw new BackupRefused("the SQL holds an unterminated quote");
+        if (close !== "]" && sql[e + 1] === close) { j = e + 2; continue; }
+        j = e + 1; break;
+      }
+      cur += sql.slice(i, j); i = j; continue;
+    }
+    if (word("BEGIN") && /^\s*CREATE\s+(TEMP\w*\s+)?TRIGGER\b/i.test(cur)) depth++;
+    if (word("END") && depth > 0) depth--;
+    if (c === ";" && depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; i++; continue; }
+    cur += c; i++;
+  }
+  if (depth > 0) throw new BackupRefused("the SQL holds a trigger without its END");
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
 
-/** D1's SQL export (wrangler d1 export) loaded into a database: in memory, or a scratch file. */
+const IDENT = String.raw`(?:"(?:[^"]|"")+"|\[[^\]]+\]|\`[^\`]+\`|[A-Za-z_][A-Za-z0-9_]*)`;
+/** The only statements a D1 export holds and a scratch load runs: schema and rows of unqualified (main) tables. */
+const ALLOWED: readonly RegExp[] = [
+  /^PRAGMA\s+defer_foreign_keys\s*=\s*(TRUE|FALSE|ON|OFF|0|1)$/i,
+  new RegExp(String.raw`^CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s*\(`, "i"),
+  new RegExp(String.raw`^CREATE\s+(UNIQUE\s+)?INDEX\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s+ON\s+${IDENT}\s*\(`, "i"),
+  new RegExp(String.raw`^CREATE\s+TRIGGER\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)\b[\s\S]*\bON\s+${IDENT}\s+[\s\S]*\bBEGIN\b[\s\S]*\bEND$`, "i"),
+  new RegExp(String.raw`^INSERT\s+INTO\s+${IDENT}\s*(\([^()]*\)\s*)?VALUES\s*\(`, "i"),
+];
+/** Words no allowed statement needs, anywhere outside a quoted value: each reaches outside the database or the rows. */
+const OUTSIDE_WORDS = /\b(ATTACH|DETACH|VACUUM|PRAGMA|load_extension|readfile|writefile|fts3_tokenizer)\b/i;
+const unquoted = (stmt: string) => stmt.replace(/'(?:[^']|'')*'/g, "''");
+
+/** Each statement checked against the allowlist before any runs. Refused: anything else, wherever it is. */
+export function checkSql(sql: string): string[] {
+  const stmts = splitSql(sql);
+  for (const [n, st] of stmts.entries()) {
+    const bare = unquoted(st);
+    if (!ALLOWED.some((r) => r.test(st))) throw new BackupRefused(`statement ${n + 1} is not one a D1 export holds (CREATE TABLE, INDEX or TRIGGER, INSERT INTO a main table): refused`);
+    if (OUTSIDE_WORDS.test(n === 0 && /^PRAGMA\s+defer_foreign_keys/i.test(st) ? "" : bare)) throw new BackupRefused(`statement ${n + 1} names ATTACH, VACUUM, a PRAGMA or a file function: refused`);
+    if (/^CREATE\s+TRIGGER/i.test(st) && new RegExp(String.raw`${IDENT}\s*\.\s*${IDENT}`).test(bare.replace(/\b(NEW|OLD)\s*\.\s*\w+/gi, ""))) throw new BackupRefused(`statement ${n + 1}: a trigger naming another schema's table: refused`);
+  }
+  return stmts;
+}
+
+/** D1's SQL export loaded into a database (in memory, or a scratch file), statement by statement, each allowed first. */
 export function loadSql(sql: string, path = ":memory:"): Database.Database {
-  if (OUTSIDE.test(sql)) throw new BackupRefused("the SQL holds a statement that reaches outside the database (ATTACH, VACUUM INTO or a PRAGMA): refused");
+  const stmts = checkSql(sql);
   const db = new Database(path);
-  try { db.exec(sql); } catch (e) { db.close(); throw new BackupRefused(`the SQL does not load: ${(e as Error).message}`); }
+  try { for (const st of stmts) db.exec(st); } catch (e) { db.close(); throw new BackupRefused(`the SQL does not load: ${(e as Error).message}`); }
   return db;
+}
+
+// ── The owner's backup-signing key (Ed25519 + ML-DSA-65, the hybrid signer of src/crypto/pqChannelAuth.ts) ──
+
+export const SIGN_CONTEXT = "purser/offsite-backup/v1";
+export interface BackupSigner extends PublicKeys { sign(message: Uint8Array, context: string): { ed25519: string; ml_dsa_65: string } }
+const indexMessage = (i: Omit<Index, "signature">) => new TextEncoder().encode(JSON.stringify({ format: i.format, name: i.name, kind: i.kind, created_at: i.created_at, data_sha256: i.data_sha256, data_bytes: i.data_bytes, manifest_sha256: i.manifest_sha256, recipient_kid: i.recipient_kid }));
+/** The owner's signer from its 32-byte seed. */
+export const backupSigner = (seed: Uint8Array): BackupSigner => signerFromSeed(seed);
+/** The pinned public key: JSON {"ed25519": …, "ml_dsa_65": …} (base64url), from PURSER_BACKUP_SIGNER_PUB or a file. */
+export function parseSignerPub(text: string): PublicKeys {
+  try { return z.strictObject({ ed25519: z.string().regex(/^[A-Za-z0-9_-]{43}$/), ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]{2000,2800}$/) }).parse(JSON.parse(text)); } catch { throw new BackupRefused("the pinned backup-signing public key is not {ed25519, ml_dsa_65} in base64url"); }
+}
+function verifyIndex(index: Index, pinned: PublicKeys): void {
+  const { signature, ...rest } = index;
+  if (signature.signer !== keySha256(pinned)) throw new BackupRefused("signed by another key than the pinned backup-signing key: refused");
+  if (!hybridVerifies(signature, indexMessage(rest), pinned, SIGN_CONTEXT)) throw new BackupRefused("the backup's signature does not verify: refused");
 }
 
 /** A database as SQL text in the shape of `wrangler d1 export` (schema, then the rows as INSERTs), for the drill's test data. */
@@ -137,7 +212,7 @@ export function sqlDump(db: Database.Database): string {
 export interface SealedBackup { name: string; index: Index; data: Uint8Array; manifest: Uint8Array }
 
 /** Checks the database, then seals it and its facts to the recipient. Refuses a database that does not check. */
-export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, now = new Date()): Promise<{ backup: SealedBackup; manifest: Manifest }> {
+export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date()): Promise<{ backup: SealedBackup; manifest: Manifest }> {
   let db: Database.Database;
   if (kind === "runner-ledger") db = openImage(plaintext);
   else db = loadSql(new TextDecoder().decode(plaintext));
@@ -149,14 +224,17 @@ export async function makeBackup(kind: BackupKind, source: string, plaintext: Ui
   const data = sealToRecipient({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient);
   const sealedManifest = sealToRecipient({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient);
   const name = `${kind}-${source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db"}-${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
-  const index: Index = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid };
+  const unsigned = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid } as const;
+  const index: Index = { ...unsigned, signature: { signer: keySha256(signer), ...signer.sign(indexMessage(unsigned), SIGN_CONTEXT) } };
   return { backup: { name, index, data, manifest: sealedManifest }, manifest };
 }
 
 /** Opens a backup's three files: each hash the index's, each envelope this backup's, the plaintext the manifest's. */
-export function openBackup(files: { index: Uint8Array; data: Uint8Array; manifest: Uint8Array }, secret: RecipientSecret, expect: { kind: BackupKind; source: string }): { plaintext: Uint8Array; manifest: Manifest; index: Index } {
+export function openBackup(files: { index: Uint8Array; data: Uint8Array; manifest: Uint8Array }, secret: RecipientSecret, expect: { kind: BackupKind; source: string; signer: PublicKeys }): { plaintext: Uint8Array; manifest: Manifest; index: Index } {
   let index: Index;
-  try { index = Index.parse(JSON.parse(new TextDecoder().decode(files.index))); } catch { throw new BackupRefused("the index is not a backup index"); }
+  try { index = Index.parse(JSON.parse(new TextDecoder().decode(files.index))); } catch { throw new BackupRefused("the index is not a signed backup index: refused"); }
+  // The owner's signature first: a backup anyone could make (the recipient key is public) is never opened.
+  verifyIndex(index, expect.signer);
   if (index.kind !== expect.kind) throw new BackupRefused(`the index is of a ${index.kind} backup, not ${expect.kind}`);
   if (sha256(files.data) !== index.data_sha256) throw new BackupRefused("the sealed database's SHA-256 is not the index's: changed or another backup's");
   if (sha256(files.manifest) !== index.manifest_sha256) throw new BackupRefused("the sealed manifest's SHA-256 is not the index's: changed or another backup's");
@@ -254,13 +332,21 @@ export async function fetchBackup(dest: Destination, name: string): Promise<{ in
 /** A restore into a scratch database, checked against the manifest. Returns the facts found. */
 export async function restoreInto(kind: BackupKind, plaintext: Uint8Array, manifest: Manifest, scratchPath: string): Promise<Facts> {
   if (existsSync(scratchPath)) throw new BackupRefused(`${scratchPath} exists: a restore never writes over a database`);
-  let db: Database.Database;
-  if (kind === "runner-ledger") { writeFileSync(scratchPath, plaintext, { flag: "wx", mode: 0o600 }); db = new Database(scratchPath); }
-  else db = loadSql(new TextDecoder().decode(plaintext), scratchPath);
+  // A refused restore leaves nothing behind: the scratch file and its -wal and -shm are deleted.
+  const scrap = () => { for (const f of [scratchPath, `${scratchPath}-wal`, `${scratchPath}-shm`, `${scratchPath}-journal`]) rmSync(f, { force: true }); };
+  if (kind === "d1") { try { checkSql(new TextDecoder().decode(plaintext)); } catch (e) { scrap(); throw e; } }
+  let db: Database.Database | undefined;
   try {
+    if (kind === "runner-ledger") { writeFileSync(scratchPath, plaintext, { flag: "wx", mode: 0o600 }); db = new Database(scratchPath); }
+    else db = loadSql(new TextDecoder().decode(plaintext), scratchPath);
     const facts = kind === "runner-ledger" ? ledgerFacts(db) : await d1Facts(db);
     const diff = compareFacts(manifest, facts);
     if (diff) throw new BackupRefused(`the restored database is not the backup's: ${diff}`);
+    db.close(); db = undefined;
     return facts;
-  } finally { db.close(); }
+  } catch (e) {
+    try { db?.close(); } catch { /* closed */ }
+    scrap();
+    throw e;
+  }
 }

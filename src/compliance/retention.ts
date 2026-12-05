@@ -15,6 +15,7 @@ import type { Json } from "@metalntwx/metal-pay/mandates";
 import { eraseAuditText } from "../audit/erasable.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { TAP_MAX_WINDOW_S } from "../visa/tap.js";
 
 /** Kept until 31 December of the `years`-th year after the record, or for `days` days. */
 export type Period = { years_to_year_end: number } | { days: number };
@@ -50,7 +51,7 @@ export const RETENTION: readonly RetentionRule[] = [
   { table: "airwallex_events", at: "received_at", level: "Restricted", kind: "Airwallex webhooks, after their signature verified", keep: BOOKS, basis: EVIDENCE_BASIS, action: "keep" },
   { table: "payee_changes", at: "created_at", level: "Restricted", kind: "Changes of a supplier's bank details and their checks", keep: BOOKS, basis: BOOKS_BASIS, action: "keep" },
   { table: "agent_messages", at: "created_at", level: "Restricted", kind: "Messages between the agents (may quote invoice data)", keep: { days: 365 }, basis: "proposed default: not bookkeeping; a year to investigate an incident", action: "delete" },
-  { table: "balance_snapshots", at: "taken_at", level: "Restricted", kind: "The runner's balance snapshots", keep: { days: 365 }, basis: "proposed default: operational; the books keep the balances", action: "delete" },
+  { table: "balance_snapshots", at: "taken_at", level: "Restricted", kind: "The runner's balance snapshots", keep: { days: 365 }, basis: "proposed default: operational; kept whole (money-path review, 5 Dec): the books' opening balances read the first snapshot (src/accounting/books.ts openingLines)", action: "keep" },
   { table: "passkey_pending", at: "created_at", level: "Restricted", kind: "Passkeys waiting for their fingerprint to be confirmed", keep: { days: 1 }, basis: "short-lived: an enrolment window lasts minutes", action: "delete" },
   { table: "tap_nonces", at: "seen_at", level: "Internal", kind: "Nonces of signed agent requests (replay protection)", keep: { days: 1 }, basis: "short-lived: a nonce is checked within minutes", action: "delete" },
   { table: "audit_blobs", at: "created_at", level: "Secret", kind: "Free text sealed beside the audit chain (an agent's words, a person's message); the chain keeps its hash", keep: { days: 365 }, basis: "proposed default (5 Dec): as the agents' messages; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6); crypto-shredded, the chain still verifies", action: "shred" },
@@ -108,8 +109,10 @@ export interface RetentionApplied { seq: number; deleted: Record<string, number>
  * nothing is past its period. Deletions run in one transaction; the shredding reuses eraseAuditText per blob (its own
  * audit row each); one `retention.applied` row records the counts and the cutoffs. The books (`keep`) are never touched.
  */
-export function retentionApply(db: DB, now: Date, why: { by: string; reason: string }, rules: readonly RetentionRule[] = RETENTION): RetentionApplied {
+export function retentionApply(db: DB, now: Date, why: { by: string; reason: string }, rules: readonly RetentionRule[] = RETENTION, clock: () => number = () => Date.now()): RetentionApplied {
   if (!why.by.trim() || !why.reason.trim()) throw new RetentionRefused("retention is applied by a named person, for a stated reason");
+  // Money-path review, 5 Dec: a time later than the real clock would delete what is not yet past its period.
+  if (!Number.isFinite(now.getTime()) || now.getTime() > clock() + CLOCK_LEEWAY_MS) throw new RetentionRefused("the time given is later than the clock: retention is applied as of now, never ahead of it");
   const chain = verifyAuditChain(db);
   if (!chain.ok) throw new RetentionRefused(`the audit chain breaks at row ${chain.seq}: nothing is deleted from a ledger that does not verify`);
   const found = retentionCheck(db, now, rules);
@@ -121,7 +124,7 @@ export function retentionApply(db: DB, now: Date, why: { by: string; reason: str
     for (const r of rules.filter((x) => x.action === "delete")) {
       const f = found.find((x) => x.table === r.table);
       if (!f?.present || !f.past) continue;
-      const c = cutoff(r.keep, now).getTime();
+      const c = deleteCutoff(r, now);
       const ids = (db.prepare(`SELECT rowid AS id, ${ident(r.at)} AS at FROM ${ident(r.table)}`).all() as { id: number; at: unknown }[]).filter((x) => { const t = instantOf(x.at); return Number.isFinite(t) && t < c; });
       for (const x of ids) db.prepare(`DELETE FROM ${ident(r.table)} WHERE rowid = ?`).run(x.id);
       deleted[r.table] = ids.length;
@@ -141,3 +144,16 @@ export function retentionApply(db: DB, now: Date, why: { by: string; reason: str
 }
 
 export class RetentionRefused extends Error {}
+
+/** How far ahead of the machine's clock `now` may be (a run started a moment ago). */
+export const CLOCK_LEEWAY_MS = 60_000;
+/** The most clock skew a TAP signature may carry (src/visa/tap.ts allows 5 s by default; a caller may set more, never assumed above this). */
+export const TAP_MAX_SKEW_S = 300;
+/** A nonce is kept at least as long as a signature carrying it can be valid: its window plus the skew either way. */
+export const TAP_NONCE_MIN_KEEP_S = TAP_MAX_WINDOW_S + 2 * TAP_MAX_SKEW_S;
+
+/** The instant before which a deletable row goes: the rule's cutoff, never sooner than a nonce can still be replayed. */
+function deleteCutoff(r: RetentionRule, now: Date): number {
+  const c = cutoff(r.keep, now).getTime();
+  return r.table === "tap_nonces" ? Math.min(c, now.getTime() - TAP_NONCE_MIN_KEEP_S * 1000) : c;
+}

@@ -8,7 +8,8 @@
 # Owner's secrets: CLOUDFLARE_API_TOKEN (D1 access on the account), CLOUDFLARE_ACCOUNT_ID, PURSER_BACKUP_RECIPIENT (the
 # recipient .pub file's text: public, but set as a secret so no one changes where backups are sealed to by a pull
 # request), PURSER_BACKUP_DEST (an https base URL that takes PUT and GET) and PURSER_BACKUP_DEST_TOKEN (its bearer token,
-# optional). The destination's host is the repository variable PURSER_BACKUP_EGRESS ("host:443"), not a secret. With any
+# optional) and PURSER_BACKUP_SIGNING_KEY (the owner's backup-signing seed: a restore refuses a backup it did not sign).
+# The destination's host is the repository variable PURSER_BACKUP_EGRESS ("host:443"), not a secret. With any
 # required secret unset the run fails and says which: a backup that did not happen is never green.
 name: offsite-backup
 on:
@@ -55,9 +56,10 @@ jobs:
           PURSER_BACKUP_RECIPIENT: ${{ secrets.PURSER_BACKUP_RECIPIENT }}
           PURSER_BACKUP_DEST: ${{ secrets.PURSER_BACKUP_DEST }}
           PURSER_BACKUP_DEST_TOKEN: ${{ secrets.PURSER_BACKUP_DEST_TOKEN }}
+          PURSER_BACKUP_SIGNING_KEY: ${{ secrets.PURSER_BACKUP_SIGNING_KEY }}
         run: |
           missing=""
-          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PURSER_BACKUP_RECIPIENT PURSER_BACKUP_DEST; do
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PURSER_BACKUP_RECIPIENT PURSER_BACKUP_DEST PURSER_BACKUP_SIGNING_KEY; do
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then echo "::error title=offsite backup not set up::unset secrets:$missing"; exit 1; fi

@@ -59,7 +59,7 @@ The table is [`src/compliance/retention.ts`](../../src/compliance/retention.ts) 
 | `airwallex_events` (by `received_at`) | Airwallex webhooks, after their signature verified | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
 | `payee_changes` (by `created_at`) | Changes of a supplier's bank details and their checks | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
 | `agent_messages` (by `created_at`) | Messages between the agents (may quote invoice data) | Restricted | 1 year | deleted (`--apply`) | proposed default: not bookkeeping; a year to investigate an incident |
-| `balance_snapshots` (by `taken_at`) | The runner's balance snapshots | Restricted | 1 year | deleted (`--apply`) | proposed default: operational; the books keep the balances |
+| `balance_snapshots` (by `taken_at`) | The runner's balance snapshots | Restricted | 1 year | kept whole: archived by procedure | proposed default: operational; kept whole (money-path review, 5 Dec): the books' opening balances read the first snapshot (src/accounting/books.ts openingLines) |
 | `passkey_pending` (by `created_at`) | Passkeys waiting for their fingerprint to be confirmed | Restricted | 1 day | deleted (`--apply`) | short-lived: an enrolment window lasts minutes |
 | `tap_nonces` (by `seen_at`) | Nonces of signed agent requests (replay protection) | Internal | 1 day | deleted (`--apply`) | short-lived: a nonce is checked within minutes |
 | `audit_blobs` (by `created_at`) | Free text sealed beside the audit chain (an agent's words, a person's message); the chain keeps its hash | Secret | 1 year | crypto-shredded (`--apply`) | proposed default (5 Dec): as the agents' messages; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6); crypto-shredded, the chain still verifies |
@@ -87,7 +87,7 @@ It carries out the table's **Then** column for the rows past their period, in co
 transaction); free text sealed beside the audit chain is crypto-shredded one blob at a time through the erasable-blob
 design ([`eraseAuditText`](../../src/audit/erasable.ts)): key and blob destroyed, each erasure an audit row naming only
 hashes, the chain untouched and still verifying; the books and the evidence are not touched. One `retention.applied`
-audit row records who, why, the counts and the cutoffs. It refuses a ledger whose audit chain does not verify (nothing
+audit row records who, why, the counts and the cutoffs. It runs as of the clock (`--now` is refused with `--apply`, and a time later than the clock), keeps a TAP nonce at least its window plus the skew, and keeps the balance snapshots the books open from. It refuses a ledger whose audit chain does not verify (nothing
 is deleted from evidence that may have been changed), a run without a person and a reason, and a run with nothing past
 its period. `test/retention-apply.test.ts` holds each of these.
 

@@ -19,15 +19,27 @@ import { pathToFileURL } from "node:url";
 import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { DEFAULT_LEDGER } from "../db/open.js";
-import { BackupRefused, destinationFrom, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type BackupKind, type Fetch } from "../ops/offsiteBackup.js";
-import { parseArgs, readInput, readSecretFile, Refusal, UsageError } from "./sealedFiles.js";
+import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type BackupKind, type Fetch } from "../ops/offsiteBackup.js";
+import { randomBytes } from "node:crypto";
+import { parseArgs, readInput, readSecretFile, Refusal, refuseInsideGit, UsageError, writeNew } from "./sealedFiles.js";
 
 const USAGE = `npm run backup:offsite -- ledger --to <recipient.pub> [--db <ledger>] [--dest dir:<path>|https://…]
 npm run backup:offsite -- d1 --to <recipient.pub> --sql <export.sql> --database <name> [--dest …]
-npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <recipient.key> --scratch <new db file> [--database <name>] [--dest …]`;
+npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <recipient.key> --scratch <new db file> [--signer-pub <file>] [--database <name>] [--dest …]
+npm run backup:offsite -- signing-keygen --out <dir outside the repository>`;
 
 type Env = Record<string, string | undefined>;
 type Print = (l: string) => void;
+
+/** The owner's backup-signing key: a 32-byte seed (hex or base64url) in PURSER_BACKUP_SIGNING_KEY_FILE (mode 0600) or PURSER_BACKUP_SIGNING_KEY. */
+function signer(env: Env) {
+  const file = env.PURSER_BACKUP_SIGNING_KEY_FILE?.trim();
+  const raw = (file ? readSecretFile(file, "PURSER_BACKUP_SIGNING_KEY_FILE") : env.PURSER_BACKUP_SIGNING_KEY ?? "").trim();
+  if (!raw) throw new UsageError("no backup-signing key: PURSER_BACKUP_SIGNING_KEY_FILE (npm run backup:offsite -- signing-keygen) or PURSER_BACKUP_SIGNING_KEY");
+  const seed = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64url");
+  if (seed.length !== 32) throw new UsageError("the backup-signing key is not a 32-byte seed");
+  return backupSigner(new Uint8Array(seed));
+}
 
 function recipient(flags: Map<string, string>, env: Env) {
   const to = flags.get("--to");
@@ -61,14 +73,27 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
         if (!sql || !database) throw new UsageError("d1 needs --sql <export.sql> and --database <name>");
         source = database; plaintext = readInput(sql, "--sql");
       }
-      const { backup, manifest } = await makeBackup(kind, source, plaintext, to);
+      const { backup, manifest } = await makeBackup(kind, source, plaintext, to, signer(env));
       await pushBackup(dest, backup);
       const chains = kind === "runner-ledger" ? "the audit chain verified" : `${Object.keys(manifest.chains).length} companies' chains verified`;
       out(`${backup.name}  ${plaintext.length} bytes, ${Object.keys(manifest.tables).length} tables, ${chains}; sealed to key ${to.kid.slice(0, 16)}… (X-Wing) and read back from ${dest.describe}`);
       return 0;
     }
+    if (cmd === "signing-keygen") {
+      const { flags, positional } = parseArgs(rest, ["--out"]);
+      const dir = flags.get("--out");
+      if (positional.length || !dir) throw new UsageError("signing-keygen needs --out <dir outside the repository>");
+      refuseInsideGit(dir, "--out");
+      const seed = new Uint8Array(randomBytes(32));
+      const s = backupSigner(seed);
+      writeNew(`${dir}/backup-signing.key`, `${Buffer.from(seed).toString("hex")}\n`, true);
+      writeNew(`${dir}/backup-signing.pub.json`, `${JSON.stringify({ ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 })}\n`, false);
+      out(`${dir}/backup-signing.key  SECRET (mode 0600): signs every backup (PURSER_BACKUP_SIGNING_KEY_FILE)`);
+      out(`${dir}/backup-signing.pub.json  pin it where restores run (PURSER_BACKUP_SIGNER_PUB, or --signer-pub)`);
+      return 0;
+    }
     if (cmd === "restore") {
-      const { flags, positional } = parseArgs(rest, ["--kind", "--name", "--key", "--scratch", "--database", "--dest"]);
+      const { flags, positional } = parseArgs(rest, ["--kind", "--name", "--key", "--scratch", "--database", "--dest", "--signer-pub"]);
       if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
       const k = flags.get("--kind"), name = flags.get("--name"), key = flags.get("--key"), scratch = flags.get("--scratch");
       if ((k !== "ledger" && k !== "d1") || !name || !key || !scratch) throw new UsageError("restore needs --kind ledger|d1, --name, --key and --scratch");
@@ -77,7 +102,9 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
       if (!source) throw new UsageError("a d1 restore needs --database <name>");
       const dest = destinationFrom(flags.get("--dest"), env, fetchFn);
       const files = await fetchBackup(dest, name);
-      const { plaintext, manifest } = openBackup(files, parseSecretKeyFile(readSecretFile(key, "--key")), { kind, source });
+      const pub = flags.get("--signer-pub") ? new TextDecoder().decode(readInput(flags.get("--signer-pub")!, "--signer-pub")) : env.PURSER_BACKUP_SIGNER_PUB;
+      if (!pub?.trim()) throw new UsageError("no pinned backup-signing public key: --signer-pub <file> or PURSER_BACKUP_SIGNER_PUB");
+      const { plaintext, manifest } = openBackup(files, parseSecretKeyFile(readSecretFile(key, "--key")), { kind, source, signer: parseSignerPub(pub) });
       const facts = await restoreInto(kind, plaintext, manifest, scratch);
       out(`${scratch}  restored ${name} (made ${manifest.created_at}): ${Object.values(facts.tables).reduce((a, b) => a + b, 0)} rows in ${Object.keys(facts.tables).length} tables and every hash chain as the manifest says`);
       return 0;

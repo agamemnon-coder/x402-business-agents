@@ -23,6 +23,8 @@ if (Number.isNaN(now.getTime())) fail("--now: not a time", 2);
 const ledger = process.env.KIT11_DB ?? DEFAULT_LEDGER;
 if (!existsSync(ledger)) fail(`no ledger at ${ledger} (KIT11_DB)`, 2);
 if (args.includes("--apply")) {
+  // Money-path review, 5 Dec: --apply runs as of the clock, never a time given (a later one would delete early).
+  if (i >= 0) fail("--apply runs as of now: --now is for --check only", 2);
   const by = opt("--by"), reason = opt("--reason");
   if (!by || !reason) fail("--apply needs --by <who> and --reason <why>", 2);
   const w = openDb(ledger);

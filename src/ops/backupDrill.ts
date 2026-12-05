@@ -12,6 +12,7 @@
 // D1 Time Travel itself needs the Cloudflare account: cloud/scripts/d1TimeTravel.ts rehearses it there (`drill`).
 
 import Database from "better-sqlite3";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -21,7 +22,7 @@ import { eraseAuditText } from "../audit/erasable.js";
 import { audit } from "../audit/log.js";
 import { generateRecipient } from "../crypto/pqenc/keys.js";
 import { openDb } from "../db/open.js";
-import { BackupRefused, destinationFrom, dirDestination, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, sqlDump, type Manifest } from "./offsiteBackup.js";
+import { backupSigner, BackupRefused, destinationFrom, dirDestination, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, sqlDump, type Manifest } from "./offsiteBackup.js";
 import { restartCheck } from "./restartCheck.js";
 
 export interface DrillStep { id: string; what: string; pass: boolean; detail: string }
@@ -77,6 +78,8 @@ export async function runBackupDrill(log: (l: string) => void = () => {}): Promi
   try {
     const owner = generateRecipient();
     const other = generateRecipient();
+    // The owner's backup-signing key (Ed25519 + ML-DSA-65), made in memory; restores pin its public half.
+    const signer = backupSigner(new Uint8Array(randomBytes(32)));
     const offsite = dirDestination(join(dir, "second-location"));
     step("keys", "the owner's X-Wing key pair, made in memory (the secret never written)", owner.suite.includes("x-wing"), `suite ${owner.suite}, key id ${owner.kid.slice(0, 16)}…`);
 
@@ -84,7 +87,7 @@ export async function runBackupDrill(log: (l: string) => void = () => {}): Promi
     const ledgerPath = join(dir, "runner", "ledger.sqlite");
     testLedger(ledgerPath);
     const snap = (() => { const d = new Database(ledgerPath, { readonly: true }); try { return new Uint8Array(d.serialize()); } finally { d.close(); } })();
-    const { backup: lb, manifest: lm } = await time("ledger_seal_ms", () => makeBackup("runner-ledger", "runner", snap, owner, NOW));
+    const { backup: lb, manifest: lm } = await time("ledger_seal_ms", () => makeBackup("runner-ledger", "runner", snap, owner, signer, NOW));
     await time("ledger_push_ms", () => pushBackup(offsite, lb));
     const lc = lm.chains as Extract<Manifest["chains"], { audit_log: unknown }>;
     step("ledger.pushed", "the ledger sealed to the owner's key and pushed to the second location, read back byte for byte", true, `${lb.name}: ${snap.length} bytes, ${Object.keys(lm.tables).length} tables, ${lc.audit_log.rows} audit rows, ${lc.erasables.intact} sealed text intact and ${lc.erasables.erased} erased`);
@@ -97,7 +100,7 @@ export async function runBackupDrill(log: (l: string) => void = () => {}): Promi
     mkdirSync(join(dir, "restored"), { recursive: true });
     const lf = await time("ledger_restore_ms", async () => {
       const files = await fetchBackup(offsite, lb.name);
-      const { plaintext, manifest } = openBackup(files, owner, { kind: "runner-ledger", source: "runner" });
+      const { plaintext, manifest } = openBackup(files, owner, { kind: "runner-ledger", source: "runner", signer });
       return restoreInto("runner-ledger", plaintext, manifest, scratch);
     });
     const lfc = lf.chains as typeof lc;
@@ -111,12 +114,12 @@ export async function runBackupDrill(log: (l: string) => void = () => {}): Promi
     const d1 = await testD1();
     const sql = sqlDump(d1);
     d1.close();
-    const { backup: db1, manifest: dm } = await time("d1_seal_ms", () => makeBackup("d1", "purser-drill", new TextEncoder().encode(sql), owner, NOW));
+    const { backup: db1, manifest: dm } = await time("d1_seal_ms", () => makeBackup("d1", "purser-drill", new TextEncoder().encode(sql), owner, signer, NOW));
     await time("d1_push_ms", () => pushBackup(offsite, db1));
     step("d1.pushed", "a test D1 database (the cloud's schema, two companies) exported as SQL, sealed and pushed", Object.keys(dm.chains).length === 2, `${db1.name}: ${sql.length} bytes of SQL, ${Object.keys(dm.tables).length} tables, companies ${Object.keys(dm.chains).join(", ")}`);
     const dscratch = join(dir, "restored", "d1.sqlite");
     const df = await time("d1_restore_ms", async () => {
-      const { plaintext, manifest } = openBackup(await fetchBackup(offsite, db1.name), owner, { kind: "d1", source: "purser-drill" });
+      const { plaintext, manifest } = openBackup(await fetchBackup(offsite, db1.name), owner, { kind: "d1", source: "purser-drill", signer });
       return restoreInto("d1", plaintext, manifest, dscratch);
     });
     step("d1.restored", "restored into a scratch database: each company's audit and ledger chains verify, every table's rows as the manifest says", JSON.stringify(df.chains) === JSON.stringify(dm.chains), Object.entries(df.chains as Record<string, { audit_rows: number; ledger_entries: number }>).map(([t, c]) => `${t}: ${c.audit_rows} audit rows, ${c.ledger_entries} ledger entries`).join("; "));
@@ -124,22 +127,28 @@ export async function runBackupDrill(log: (l: string) => void = () => {}): Promi
     // ── Refusals ──
     const files = await fetchBackup(offsite, lb.name);
     const flipped = new Uint8Array(files.data); flipped[flipped.length - 5]! ^= 1;
-    let r = await refused(() => openBackup({ ...files, data: flipped }, owner, { kind: "runner-ledger", source: "runner" }));
+    let r = await refused(() => openBackup({ ...files, data: flipped }, owner, { kind: "runner-ledger", source: "runner", signer }));
     step("refuse.changed_byte", "one byte changed in the sealed ledger: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
     const dfiles = await fetchBackup(offsite, db1.name);
-    r = await refused(() => openBackup({ ...files, manifest: dfiles.manifest }, owner, { kind: "runner-ledger", source: "runner" }));
+    r = await refused(() => openBackup({ ...files, manifest: dfiles.manifest }, owner, { kind: "runner-ledger", source: "runner", signer }));
     step("refuse.other_manifest", "another backup's manifest beside the ledger: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
-    r = await refused(() => openBackup(files, { ...other }, { kind: "runner-ledger", source: "runner" }));
+    r = await refused(() => openBackup(files, { ...other }, { kind: "runner-ledger", source: "runner", signer }));
     step("refuse.other_key", "a secret key the backup was not sealed to: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
     const broken = sql.replace(/"drill\.row",NULL,'\{"n":3\}'/, `"drill.row",NULL,'{"n":33}'`).replace(`'{"n":3}'`, `'{"n":33}'`);
-    r = await refused(() => makeBackup("d1", "purser-drill", new TextEncoder().encode(broken), owner, NOW));
+    r = await refused(() => makeBackup("d1", "purser-drill", new TextEncoder().encode(broken), owner, signer, NOW));
     step("refuse.broken_chain", "a D1 export whose audit row was changed: not backed up as if whole", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
+    const forger = backupSigner(new Uint8Array(randomBytes(32)));
+    const { backup: forged } = await makeBackup("runner-ledger", "runner", snap, owner, forger, NOW);
+    r = await refused(() => openBackup({ index: new TextEncoder().encode(JSON.stringify(forged.index)), data: forged.data, manifest: forged.manifest }, owner, { kind: "runner-ledger", source: "runner", signer }));
+    step("refuse.forged", "a self-consistent backup sealed to the owner's public key but signed by another key: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
+    r = await refused(() => makeBackup("d1", "purser-drill", new TextEncoder().encode(`${sql}INSERT INTO tenants VALUES('x','x','x','nl','2026-12-05',NULL,NULL);ATTACH DATABASE '/tmp/x.sqlite' AS live;`), owner, signer, NOW));
+    step("refuse.attach", "SQL with an ATTACH on the same line as an INSERT: refused before anything runs", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
     r = await refused(() => destinationFrom(undefined, {}, async () => new Response()));
     step("refuse.no_second_location", "no second location set: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
     r = await refused(() => dirDestination(resolve(import.meta.dirname, "../../docs")));
     step("refuse.inside_repository", "a destination inside the repository: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
     writeFileSync(join(dir, "restored", "taken.sqlite"), "x");
-    r = await refused(async () => { const { plaintext, manifest } = openBackup(files, owner, { kind: "runner-ledger", source: "runner" }); await restoreInto("runner-ledger", plaintext, manifest, join(dir, "restored", "taken.sqlite")); });
+    r = await refused(async () => { const { plaintext, manifest } = openBackup(files, owner, { kind: "runner-ledger", source: "runner", signer }); await restoreInto("runner-ledger", plaintext, manifest, join(dir, "restored", "taken.sqlite")); });
     step("refuse.overwrite", "a restore onto a database file that exists: refused", !!r && !r.startsWith("not a refusal"), r ?? "accepted");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -163,6 +172,9 @@ export function drillRecord(res: DrillResult, meta: { date: string; commit: stri
   return { format: "purser-backup-drill/v1", ...meta, pass: res.steps.every((s) => s.pass), ...res, simulated: SIMULATED, not_in_this_drill: NOT_IN_THIS_DRILL };
 }
 
+/** A Markdown table cell: backslashes first, then pipes, then line breaks (CodeQL js/incomplete-sanitization). */
+export const cell = (t: string): string => t.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+
 export function renderDrill(r: DrillRecord): string {
   return `# Off-site backup and restore drill: ${r.date}
 
@@ -174,7 +186,7 @@ export function renderDrill(r: DrillRecord): string {
 
 | Step | What | Result | Detail |
 |---|---|---|---|
-${r.steps.map((s) => `| \`${s.id}\` | ${s.what} | ${s.pass ? "pass" : "FAIL"} | ${s.detail.replace(/\|/g, "\\|")} |`).join("\n")}
+${r.steps.map((s) => `| \`${s.id}\` | ${cell(s.what)} | ${s.pass ? "pass" : "FAIL"} | ${cell(s.detail)} |`).join("\n")}
 
 ## Measured
 

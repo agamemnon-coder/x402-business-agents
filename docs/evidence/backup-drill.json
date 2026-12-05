@@ -1,7 +1,7 @@
 {
   "format": "purser-backup-drill/v1",
   "date": "2026-12-05",
-  "commit": "67c715f951106fb3ff18b53c3a1c3a78116bdd55",
+  "commit": "c7ee10f409e227101e4ac26efdb759193234fc69",
   "node": "v22.23.5",
   "platform": "linux x64",
   "pass": true,
@@ -10,7 +10,7 @@
       "id": "keys",
       "what": "the owner's X-Wing key pair, made in memory (the secret never written)",
       "pass": true,
-      "detail": "suite purser.pqenc/x-wing-aes256gcm/v1, key id af6471c681be0e79…"
+      "detail": "suite purser.pqenc/x-wing-aes256gcm/v1, key id cb160fa7afb2dd4a…"
     },
     {
       "id": "ledger.pushed",
@@ -22,7 +22,7 @@
       "id": "ledger.index_plain_only",
       "what": "the destination can read the index only: no row count, chain head or table name",
       "pass": true,
-      "detail": "index fields: format, name, kind, created_at, data_sha256, data_bytes, manifest_sha256, recipient_kid"
+      "detail": "index fields: format, name, kind, created_at, data_sha256, data_bytes, manifest_sha256, recipient_kid, signature"
     },
     {
       "id": "ledger.disaster",
@@ -34,7 +34,7 @@
       "id": "ledger.restored",
       "what": "fetched, opened with the owner's secret key, restored into a scratch database: every table's rows and the audit chain as the manifest says",
       "pass": true,
-      "detail": "19 rows in 88 tables; chain of 15 rows, head 2f74ab6785141239…"
+      "detail": "19 rows in 88 tables; chain of 15 rows, head 90fed40231ca76e7…"
     },
     {
       "id": "ledger.restart_check",
@@ -79,6 +79,18 @@
       "detail": "company t-drill-a: audit chain: number 3's hash does not match its content"
     },
     {
+      "id": "refuse.forged",
+      "what": "a self-consistent backup sealed to the owner's public key but signed by another key: refused",
+      "pass": true,
+      "detail": "signed by another key than the pinned backup-signing key: refused"
+    },
+    {
+      "id": "refuse.attach",
+      "what": "SQL with an ATTACH on the same line as an INSERT: refused before anything runs",
+      "pass": true,
+      "detail": "statement 96 is not one a D1 export holds (CREATE TABLE, INDEX or TRIGGER, INSERT INTO a main table): refused"
+    },
+    {
       "id": "refuse.no_second_location",
       "what": "no second location set: refused",
       "pass": true,
@@ -98,12 +110,12 @@
     }
   ],
   "timings": {
-    "ledger_seal_ms": 26.54,
-    "ledger_push_ms": 3.84,
-    "ledger_restore_ms": 28.59,
-    "d1_seal_ms": 21.28,
-    "d1_push_ms": 0.48,
-    "d1_restore_ms": 4730.54
+    "ledger_seal_ms": 96.42,
+    "ledger_push_ms": 2.76,
+    "ledger_restore_ms": 39.38,
+    "d1_seal_ms": 66.99,
+    "d1_push_ms": 0.62,
+    "d1_restore_ms": 224.36
   },
   "simulated": [
     "The second location is a directory standing for it; the same code pushes to an https destination (PURSER_BACKUP_DEST), whose PUT and GET are tested against a stand-in (test/offsite-backup.test.ts).",

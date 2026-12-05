@@ -4,7 +4,7 @@
 // whose chain breaks, a restore over a file, a production D1 restored without its name repeated. Then the round trips.
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -13,13 +13,15 @@ import { audit } from "../src/audit/log.js";
 import { run as cli } from "../src/cli/offsiteBackup.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
 import { openDb } from "../src/db/open.js";
-import { BackupRefused, compareFacts, destinationFrom, dirDestination, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, checkSql, compareFacts, destinationFrom, dirDestination, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
 import { restartCheck } from "../src/ops/restartCheck.js";
 
 const dir = mkdtempSync(join(tmpdir(), "offsite-backup-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const owner = generateRecipient();
 const other = generateRecipient();
+const signer = backupSigner(new Uint8Array(32).fill(7));
+const SIGN_ENV = { PURSER_BACKUP_SIGNING_KEY: "07".repeat(32), PURSER_BACKUP_SIGNER_PUB: JSON.stringify({ ed25519: signer.ed25519, ml_dsa_65: signer.ml_dsa_65 }) };
 const NOW = new Date("2026-12-05T09:00:00Z");
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -47,39 +49,39 @@ describe("refused", () => {
     db.prepare("UPDATE audit_log SET payload_json = ? WHERE seq = 1").run(JSON.stringify({ n: "9" }));
     const bytes = new Uint8Array(db.serialize());
     db.close();
-    await expect(makeBackup("runner-ledger", "runner", bytes, owner, NOW)).rejects.toThrow(/audit chain breaks at row 1/);
+    await expect(makeBackup("runner-ledger", "runner", bytes, owner, signer, NOW)).rejects.toThrow(/audit chain breaks at row 1/);
   });
 
   it("SQL that reaches outside the database, or is not a Purser Cloud database", async () => {
     expect(() => loadSql("ATTACH DATABASE '/tmp/x' AS x;")).toThrow(BackupRefused);
     expect(() => loadSql("CREATE TABLE t (a);\nVACUUM INTO '/tmp/y';")).toThrow(BackupRefused);
-    await expect(makeBackup("d1", "purser-drill", new TextEncoder().encode("CREATE TABLE t (a);"), owner, NOW)).rejects.toThrow(/not a Purser Cloud database/);
+    await expect(makeBackup("d1", "purser-drill", new TextEncoder().encode("CREATE TABLE t (a);"), owner, signer, NOW)).rejects.toThrow(/not a Purser Cloud database/);
   });
 
   it("a backup that does not open as itself: a changed byte (even re-indexed), another key, kind or source", async () => {
-    const { backup: b } = await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, NOW);
+    const { backup: b } = await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, signer, NOW);
     const index = new TextEncoder().encode(JSON.stringify(b.index));
     const files = { index, data: b.data, manifest: b.manifest };
     const flipped = new Uint8Array(b.data); flipped[flipped.length - 3]! ^= 1;
-    expect(() => openBackup({ ...files, data: flipped }, owner, { kind: "runner-ledger", source: "runner" })).toThrow(/SHA-256 is not the index's/);
+    expect(() => openBackup({ ...files, data: flipped }, owner, { kind: "runner-ledger", source: "runner", signer })).toThrow(/SHA-256 is not the index's/);
     // The index rewritten to match the changed bytes: the envelope's own authentication refuses it.
     const reindexed = new TextEncoder().encode(JSON.stringify({ ...b.index, data_sha256: sha(flipped) }));
-    expect(() => openBackup({ index: reindexed, data: flipped, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner" })).toThrow(/does not open as this backup/);
-    expect(() => openBackup(files, other, { kind: "runner-ledger", source: "runner" })).toThrow(/another key/);
-    expect(() => openBackup(files, owner, { kind: "d1", source: "runner" })).toThrow(/runner-ledger backup, not d1/);
+    expect(() => openBackup({ index: reindexed, data: flipped, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner", signer })).toThrow(/signature does not verify/);
+    expect(() => openBackup(files, other, { kind: "runner-ledger", source: "runner", signer })).toThrow(/another key/);
+    expect(() => openBackup(files, owner, { kind: "d1", source: "runner", signer })).toThrow(/runner-ledger backup, not d1/);
     // The kid of the other key in the index: then the envelope itself refuses.
     const otherKid = new TextEncoder().encode(JSON.stringify({ ...b.index, recipient_kid: other.kid }));
-    expect(() => openBackup({ ...files, index: otherKid }, other, { kind: "runner-ledger", source: "runner" })).toThrow(/does not open as this backup/);
+    expect(() => openBackup({ ...files, index: otherKid }, other, { kind: "runner-ledger", source: "runner", signer })).toThrow(/signature does not verify/);
   });
 
   it("restored rows or chains that are not the manifest's, and a restore over a file that exists", async () => {
-    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(3), owner, NOW);
+    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(3), owner, signer, NOW);
     const facts = { tables: { ...manifest.tables, audit_log: 2 }, chains: manifest.chains };
     expect(compareFacts(manifest, facts)).toMatch(/table audit_log: 2 rows restored, the manifest says 3/);
     expect(compareFacts(manifest, { ...manifest, tables: { ...manifest.tables, extra: 0 } })).toMatch(/not in the manifest/);
     const taken = join(dir, "taken.sqlite");
     writeFileSync(taken, "x");
-    const { plaintext } = openBackup({ index: new TextEncoder().encode(JSON.stringify(b.index)), data: b.data, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner" });
+    const { plaintext } = openBackup({ index: new TextEncoder().encode(JSON.stringify(b.index)), data: b.data, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner", signer });
     await expect(restoreInto("runner-ledger", plaintext, manifest, taken)).rejects.toThrow(/never writes over/);
   });
 
@@ -89,8 +91,50 @@ describe("refused", () => {
       if (init.method === "PUT") { store.set(url, new Uint8Array(await (init.body as Blob).arrayBuffer())); return new Response(null, { status: 201 }); }
       return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
     });
-    const { backup: b } = await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, NOW);
+    const { backup: b } = await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, signer, NOW);
     await expect(pushBackup(lying, b)).rejects.toThrow(/read back .* is not what was sent/);
+  });
+});
+
+describe("refused: SQL that reaches outside, an unsigned or forged backup (money-path review, 5 Dec)", () => {
+  const BASE = "CREATE TABLE t (a TEXT);\nINSERT INTO t VALUES('x');";
+  it("an ATTACH on the same line as an INSERT, after a comment, in a block comment's shadow, or any other statement", () => {
+    for (const sql of [
+      `${BASE} INSERT INTO t VALUES('y');ATTACH DATABASE '/srv/purser/ledger.sqlite' AS live; DELETE FROM live.supplier_payouts;`,
+      `${BASE}\n-- a comment\nATTACH DATABASE '/tmp/x' AS live;`,
+      `${BASE}\n/* a comment */ ATTACH DATABASE '/tmp/x' AS live;`,
+      `${BASE} -- trailing\n;attach database '/tmp/x' as live;`,
+      `${BASE}\nDELETE FROM t;`,
+      `${BASE}\nINSERT INTO main.t VALUES('z');`,
+      `${BASE}\nINSERT INTO t SELECT readfile('/etc/passwd');`,
+      `${BASE}\nVACUUM INTO '/tmp/copy.sqlite';`,
+      `${BASE}\nPRAGMA writable_schema = ON;`,
+      `${BASE}\nCREATE TRIGGER x AFTER INSERT ON t BEGIN DELETE FROM live.t; END;`,
+      `${BASE}\nCREATE VIEW v AS SELECT 1;`,
+    ]) expect(() => checkSql(sql), sql).toThrow(BackupRefused);
+    // The quote, not the statement: words inside a value are data.
+    expect(checkSql(`${BASE}\nINSERT INTO t VALUES('ATTACH DATABASE x; -- not a statement');`)).toHaveLength(3);
+    expect(() => loadSql(`${BASE} INSERT INTO t VALUES('y');ATTACH DATABASE '${join(dir, "victim.sqlite")}' AS live;`)).toThrow(BackupRefused);
+    expect(existsSync(join(dir, "victim.sqlite"))).toBe(false);
+  });
+
+  it("a forged backup, self-consistent and sealed to the owner's public key but unsigned or signed by another key; the scratch file deleted on any refusal", async () => {
+    const forger = backupSigner(new Uint8Array(32).fill(9));
+    const { backup: f } = await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, forger, NOW);
+    const files = { index: new TextEncoder().encode(JSON.stringify(f.index)), data: f.data, manifest: f.manifest };
+    expect(() => openBackup(files, owner, { kind: "runner-ledger", source: "runner", signer })).toThrow(/another key than the pinned/);
+    const { signature: _drop, ...unsigned } = f.index;
+    expect(() => openBackup({ ...files, index: new TextEncoder().encode(JSON.stringify(unsigned)) }, owner, { kind: "runner-ledger", source: "runner", signer })).toThrow(/not a signed backup index/);
+    const stolenSig = { ...f.index, signature: { ...f.index.signature, signer: (await makeBackup("runner-ledger", "runner", ledgerBytes(), owner, signer, NOW)).backup.index.signature.signer } };
+    expect(() => openBackup({ ...files, index: new TextEncoder().encode(JSON.stringify(stolenSig)) }, owner, { kind: "runner-ledger", source: "runner", signer })).toThrow(/signature does not verify/);
+    // A restore whose rows are not the manifest's leaves no scratch file behind.
+    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(3), owner, signer, NOW);
+    const { plaintext } = openBackup({ index: new TextEncoder().encode(JSON.stringify(b.index)), data: b.data, manifest: b.manifest }, owner, { kind: "runner-ledger", source: "runner", signer });
+    const scratch = join(dir, "refused.sqlite");
+    await expect(restoreInto("runner-ledger", plaintext, { ...manifest, tables: { ...manifest.tables, audit_log: 99 } }, scratch)).rejects.toThrow(/not the backup's/);
+    expect(existsSync(scratch)).toBe(false);
+    await expect(restoreInto("d1", new TextEncoder().encode("CREATE TABLE t (a);ATTACH DATABASE 'x' AS y;"), manifest, join(dir, "refused-d1.sqlite"))).rejects.toThrow(BackupRefused);
+    expect(existsSync(join(dir, "refused-d1.sqlite"))).toBe(false);
   });
 });
 
@@ -105,11 +149,11 @@ describe("round trips", () => {
       const b = store.get(url);
       return b ? new Response(new Uint8Array(b), { status: 200 }) : new Response("no", { status: 404 });
     });
-    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(5), owner, NOW);
+    const { backup: b, manifest } = await makeBackup("runner-ledger", "runner", ledgerBytes(5), owner, signer, NOW);
     await pushBackup(dest, b);
     expect([...store.keys()].every((k) => k.startsWith("https://backups.example.test/purser/runner-ledger-runner-"))).toBe(true);
     expect(seen.filter((s) => s.method === "PUT").every((s) => s.auth === "Bearer tk_dest" && s.inm === "*")).toBe(true);
-    const { plaintext } = openBackup(await fetchBackup(dest, b.name), owner, { kind: "runner-ledger", source: "runner" });
+    const { plaintext } = openBackup(await fetchBackup(dest, b.name), owner, { kind: "runner-ledger", source: "runner", signer });
     const facts = await restoreInto("runner-ledger", plaintext, manifest, join(dir, "restored-ledger.sqlite"));
     expect(facts.tables.audit_log).toBe(5);
     // The index, which the destination can read, names no table or count.
@@ -126,12 +170,12 @@ describe("round trips", () => {
     const ledger = join(dir, "cli-ledger.sqlite");
     const db = openDb(ledger); audit(db, "system", "reconcile.done", null, { n: "1" }, NOW); db.close();
     expect(await cli([], out.push.bind(out), err.push.bind(err), {})).toBe(2);
-    expect(await cli(["ledger", "--to", join(keys, "owner.pub"), "--db", ledger], out.push.bind(out), err.push.bind(err), {})).toBe(1);
+    expect(await cli(["ledger", "--to", join(keys, "owner.pub"), "--db", ledger], out.push.bind(out), err.push.bind(err), SIGN_ENV)).toBe(1);
     expect(err.at(-1)).toContain("no second location");
     const dest = `dir:${join(dir, "offsite")}`;
-    expect(await cli(["ledger", "--to", join(keys, "owner.pub"), "--db", ledger, "--dest", dest], out.push.bind(out), err.push.bind(err), {})).toBe(0);
+    expect(await cli(["ledger", "--to", join(keys, "owner.pub"), "--db", ledger, "--dest", dest], out.push.bind(out), err.push.bind(err), SIGN_ENV)).toBe(0);
     const name = out.at(-1)!.split(/\s+/)[0]!;
-    expect(await cli(["restore", "--kind", "ledger", "--name", name, "--key", join(keys, "owner.key"), "--scratch", join(dir, "cli-restored.sqlite"), "--dest", dest], out.push.bind(out), err.push.bind(err), {})).toBe(0);
+    expect(await cli(["restore", "--kind", "ledger", "--name", name, "--key", join(keys, "owner.key"), "--scratch", join(dir, "cli-restored.sqlite"), "--dest", dest], out.push.bind(out), err.push.bind(err), SIGN_ENV)).toBe(0);
     expect(out.at(-1)).toContain("every hash chain as the manifest says");
   });
 
@@ -164,7 +208,8 @@ describe("the restart plan's checks (B2)", () => {
 
 describe("D1 point-in-time restore (Time Travel)", () => {
   const BM = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
-  const fakeExec = (log: string[][]): Exec => async (args) => { log.push([...args]); return { code: 0, stdout: args[2] === "info" ? JSON.stringify({ bookmark: BM }) : args.includes("SELECT") || args.some((a) => a.startsWith("SELECT")) ? '[{"results":[{"n":1}]}]' : "{}", stderr: "" }; };
+  const switches = (awx_act: string, awx_act_try = "off") => JSON.stringify([{ results: [{ key: "awx_act", value: awx_act }, { key: "awx_act_try", value: awx_act_try }] }]);
+  const fakeExec = (log: string[][], sw = switches("off")): Exec => async (args) => { log.push([...args]); return { code: 0, stdout: args[2] === "info" ? JSON.stringify({ bookmark: BM }) : args.some((a) => a.includes("try_switches")) ? sw : args.some((a) => a.startsWith("SELECT")) ? '[{"results":[{"n":1}]}]' : "{}", stderr: "" }; };
 
   it("refuses a time in the future, outside the window, both or neither of a time and a bookmark, a malformed bookmark", () => {
     expect(() => checkPoint({ timestamp: "2026-12-06T00:00:00Z" }, NOW)).toThrow(/future/);
@@ -173,6 +218,8 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(() => checkPoint({}, NOW)).toThrow(/exactly one/);
     expect(() => checkPoint({ timestamp: "2026-12-05T08:00:00Z", bookmark: BM }, NOW)).toThrow(/exactly one/);
     expect(() => checkPoint({ bookmark: "x; rm -rf" }, NOW)).toThrow(/not a D1 bookmark/);
+    expect(() => checkPoint({ timestamp: "2026-12-05T08:30:00Z" }, NOW, Number("seven"))).toThrow(/whole number/);
+    expect(() => checkPoint({ timestamp: "2026-12-05T08:30:00Z" }, NOW, 365)).toThrow(/whole number/);
     expect(checkPoint({ timestamp: "2026-12-05T08:30:00Z" }, NOW)).toEqual({ flag: "--timestamp", value: "2026-12-05T08:30:00.000Z" });
   });
 
@@ -184,6 +231,12 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     }
     expect(log).toEqual([]);
     await expect(drill(fakeExec(log), "purser-cloud")).rejects.toThrow(/scratch database only/);
+    // Payouts on, or switches that cannot be read: refused before any Time Travel call (money-path review, 5 Dec).
+    for (const sw of [switches("on"), switches("off", "on"), "not json"]) {
+      const l: string[][] = [];
+      await expect(restore(fakeExec(l, sw), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW })).rejects.toThrow(/payouts are on|could not be read/);
+      expect(l.filter((a) => a[1] === "time-travel")).toEqual([]);
+    }
     await expect(restore(fakeExec(log), { database: "Bad Name", bookmark: BM, now: NOW })).rejects.toThrow(/--database/);
     expect(log).toEqual([]);
   });
@@ -192,8 +245,9 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     const log: string[][] = [];
     const r = await restore(fakeExec(log), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW });
     expect(r.undo_bookmark).toBe(BM);
-    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 time-travel info", "d1 time-travel restore"]);
-    expect(log[1]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
+    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 time-travel restore"]);
+    expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
+    expect(log[2]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     let n = 0;
     const exec: Exec = async (args) => {
       if (args[2] === "info") return { code: 0, stdout: JSON.stringify({ bookmark: BM }), stderr: "" };
