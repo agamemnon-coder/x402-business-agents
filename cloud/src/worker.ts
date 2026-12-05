@@ -37,6 +37,10 @@ import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
+import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+
+// ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
+instrumentFetch((event, f) => logEvent("warn", event, f));
 
 export interface Bindings {
   DB: D1Like;

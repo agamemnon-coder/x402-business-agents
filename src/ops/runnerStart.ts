@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { nodeGateDeps } from "./gateDeps.js";
 import { DEFAULT_LEDGER_PATH } from "./ledgerPath.js";
 import { runnerStartGate } from "./startGate.js";
+import { instrumentFetch } from "../lib/tlsFailures.js";
 
 const root = resolve(import.meta.dirname, "../..");
 const gate = runnerStartGate(process.env, nodeGateDeps(), { root, ledger: process.env.KIT11_DB ?? DEFAULT_LEDGER_PATH });
@@ -14,3 +15,6 @@ if (gate.refusals.length) {
   for (const r of gate.refusals) console.error(`refused: ${r}`);
   process.exit(2);
 }
+
+// ASVS V9.2.5: every outbound call of the runner that fails its TLS connection is logged (host and reason only).
+instrumentFetch((event, f) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event, ...f })));
