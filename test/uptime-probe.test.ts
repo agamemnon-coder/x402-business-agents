@@ -59,13 +59,14 @@ describe("refused or failed, visibly", () => {
     expect(s.posts).toEqual([]);
   });
 
-  it("the Worker's monitor is down when it cannot alert, has not run for 15 minutes, or answers anything else", async () => {
+  it("the Worker's monitor is down when it cannot alert, its security log does not ship, it has not run for 15 minutes, or it answers anything else", async () => {
     const t = monitorTarget(() => T0);
     const body = (o: unknown) => JSON.stringify(o);
     expect(t.pass(200, "application/json", MONITOR_OK.body)).toBe(true);
     expect(t.pass(200, "application/json", body({ last_run_at: new Date(T0 - 120_000).toISOString(), alerting: { ok: false, problems: ["no alert channel is set"] } }))).toBe(false);
     expect(t.pass(200, "application/json", body({ last_run_at: new Date(T0 - 16 * 60_000).toISOString(), alerting: { ok: true, problems: [] } }))).toBe(false);
     expect(t.pass(200, "application/json", body({ last_run_at: null, alerting: { ok: true, problems: [] } }))).toBe(false);
+    expect(t.pass(200, "application/json", body({ last_run_at: new Date(T0 - 120_000).toISOString(), alerting: { ok: true, problems: [] }, log_shipping: { ok: false, problem: "no log sink is set" } }))).toBe(false);
     expect(t.pass(404, "text/plain", "not found")).toBe(false);
     expect(t.pass(200, "text/html", "<html>")).toBe(false);
   });
@@ -143,5 +144,39 @@ describe("the workflow", () => {
     expect(withSecrets).toHaveLength(1);
     expect(withSecrets[0]!.run).toContain("scripts/uptime-probe.ts --github");
     expect(text).not.toMatch(/https:\/\/(ntfy|hooks)\.[^\s]*\//);
+  });
+});
+
+// The nightly DAST job's result into the same alerting (scripts/ops-alert.ts, dast-zap-nightly.yml's report job).
+describe("the nightly DAST into the alerting", () => {
+  it("failing: one issue and one notice; still failing: only a rewrite; passing: closed and told once; no channel: the run fails", async () => {
+    const { opsAlert } = await import("../scripts/ops-alert.js");
+    const { issues, gh } = fakeGitHub();
+    const posts: string[] = [];
+    const fetchFn = async (url: string) => { posts.push(url); return new Response("{}", { status: 200 }); };
+    const base = { label: "dast-nightly", what: "Nightly DAST (ZAP baseline)", body: "kit11: failing", at: "2026-12-05T03:30:00.000Z", runUrl: null };
+    const logs: string[] = [];
+    expect((await opsAlert({ ...base, failing: false }, gh, {}, fetchFn, (l) => logs.push(l))).code).toBe(1);
+    expect(logs.join("")).toContain("alerting not set");
+    expect((await opsAlert({ ...base, failing: true }, gh, CHANNELS, fetchFn, () => {})).action).toEqual({ kind: "open" });
+    expect(posts).toHaveLength(2);
+    expect((await opsAlert({ ...base, failing: true }, gh, CHANNELS, fetchFn, () => {})).action).toEqual({ kind: "update", number: 1 });
+    expect(posts).toHaveLength(2);
+    const r = await opsAlert({ ...base, failing: false }, gh, CHANNELS, fetchFn, () => {});
+    expect(r).toMatchObject({ action: { kind: "close", number: 1 }, code: 0 });
+    expect(posts).toHaveLength(4);
+    expect(issues[0]!.open).toBe(false);
+  });
+
+  it("scans both hosts, and its report job (issues: write only, egress blocked) runs after it whatever its result", () => {
+    const wf = parseYaml(readFileSync(new URL("../.github/workflows/dast-zap-nightly.yml", import.meta.url), "utf8")) as { jobs: { baseline: { strategy: { matrix: { include: { url: string }[] } } }; report: { needs: string[]; if: string; permissions: Record<string, string>; steps: { uses?: string; run?: string; with?: Record<string, string> }[] } } };
+    expect(wf.jobs.baseline.strategy.matrix.include.map((m) => m.url).sort()).toEqual(["https://kit11.max-31b.workers.dev", "https://purser-try.max-31b.workers.dev"]);
+    const r = wf.jobs.report;
+    expect(r.needs).toEqual(["baseline"]);
+    expect(r.if).toBe("${{ always() }}");
+    expect(r.permissions).toEqual({ contents: "read", issues: "write" });
+    expect(r.steps[0]!.uses).toMatch(/^step-security\/harden-runner@[0-9a-f]{40}$/);
+    expect(r.steps[0]!.with!["egress-policy"]).toBe("block");
+    expect(r.steps.at(-1)!.run).toContain("scripts/ops-alert.ts --label dast-nightly");
   });
 });

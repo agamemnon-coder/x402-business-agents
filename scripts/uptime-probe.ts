@@ -27,19 +27,19 @@ export const RETRY_AFTER_MS = 30_000;
 /** The Worker's monitor counts as running when its last round is at most this old (it runs every 5 minutes). */
 export const MONITOR_FRESH_MS = 15 * 60_000;
 
-const MonitorStatus = z.object({ last_run_at: z.string().nullable(), alerting: z.object({ ok: z.boolean(), problems: z.array(z.string()) }) }).passthrough();
+const MonitorStatus = z.object({ last_run_at: z.string().nullable(), alerting: z.object({ ok: z.boolean(), problems: z.array(z.string()) }), log_shipping: z.object({ ok: z.boolean() }).passthrough().optional() }).passthrough();
 
-/** The Worker's monitor as a target: it answers, it ran in the last 15 minutes, and it can alert. */
+/** The Worker's monitor as a target: it answers, it ran in the last 15 minutes, it can alert, and its security log ships. */
 export function monitorTarget(nowMs: () => number): UptimeTarget {
   return {
     key: "kit11_monitor", host: "kit11", label: "kit11 uptime monitor (/status/uptime.json)", method: "GET", url: `${STATUS_SITE}/status/uptime.json`, p95_ms: 5_000,
-    expect: "200, the monitor's JSON: a round within 15 minutes and alerting.ok true",
+    expect: "200, the monitor's JSON: a round within 15 minutes, alerting.ok true and the security log shipping (log_shipping.ok not false)",
     pass: (status, _type, body) => {
       if (status !== 200) return false;
       let j: unknown;
       try { j = JSON.parse(body); } catch { return false; }
       const m = MonitorStatus.safeParse(j);
-      if (!m.success || !m.data.alerting.ok || !m.data.last_run_at) return false;
+      if (!m.success || !m.data.alerting.ok || !m.data.last_run_at || m.data.log_shipping?.ok === false) return false;
       const at = Date.parse(m.data.last_run_at);
       return Number.isFinite(at) && nowMs() - at <= MONITOR_FRESH_MS;
     },
@@ -75,7 +75,7 @@ export interface GitHub {
 }
 
 /** GitHub's REST API with the workflow's token (issues: write only). */
-export function restGitHub(repo: string, token: string, fetchFn: FetchLike = (u, i) => fetch(u, i)): GitHub {
+export function restGitHub(repo: string, token: string, fetchFn: FetchLike = (u, i) => fetch(u, i), label = LABEL, labelWords = "An address is down (uptime-probe.yml)"): GitHub {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("GITHUB_REPOSITORY is not owner/name");
   const api = async (method: string, path: string, body?: unknown): Promise<unknown> => {
     const res = await fetchFn(`https://api.github.com/repos/${repo}${path}`, { method, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "purser-uptime-probe", ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -84,12 +84,12 @@ export function restGitHub(repo: string, token: string, fetchFn: FetchLike = (u,
   };
   return {
     openIssue: async () => {
-      const list = z.array(z.object({ number: z.number().int(), pull_request: z.unknown().optional() })).parse(await api("GET", `/issues?labels=${LABEL}&state=open&per_page=5`));
+      const list = z.array(z.object({ number: z.number().int(), pull_request: z.unknown().optional() })).parse(await api("GET", `/issues?labels=${encodeURIComponent(label)}&state=open&per_page=5`));
       return list.find((i) => i.pull_request === undefined)?.number ?? null;
     },
     create: async (title, body) => {
-      try { await api("POST", "/labels", { name: LABEL, color: "b60205", description: "An address is down (uptime-probe.yml)" }); } catch { /* exists */ }
-      return z.object({ number: z.number().int() }).parse(await api("POST", "/issues", { title, body, labels: [LABEL] })).number;
+      try { await api("POST", "/labels", { name: label, color: "b60205", description: labelWords }); } catch { /* exists */ }
+      return z.object({ number: z.number().int() }).parse(await api("POST", "/issues", { title, body, labels: [label] })).number;
     },
     edit: async (n, body) => { await api("PATCH", `/issues/${n}`, { body }); },
     closeWith: async (n, comment) => { await api("POST", `/issues/${n}/comments`, { body: comment }); await api("PATCH", `/issues/${n}`, { state: "closed", state_reason: "completed" }); },

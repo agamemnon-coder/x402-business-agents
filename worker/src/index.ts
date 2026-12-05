@@ -28,6 +28,8 @@ import { awxBooksResponse, booksCache, isAwxBooksPath } from "./awxBooks.js";
 import type { AwxBadgeCache } from "../../src/finance/awxBadge.js";
 import { StatusDesk } from "./statusDesk.js";
 import { UptimeDesk } from "./uptimeDesk.js";
+import { LogShipDesk } from "./logShipDesk.js";
+import type { ShipState } from "../../src/ops/logShip.js";
 import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
@@ -68,6 +70,10 @@ export interface Env extends GatewayEnv {
   UPTIME_NTFY_URL?: string;
   UPTIME_NTFY_TOKEN?: string;
   UPTIME_SLACK_WEBHOOK_URL?: string;
+  /** The security log's sink (src/ops/logShip.ts; worker/src/logShipDesk.ts): a Logpush-compatible HTTPS endpoint and its
+   *  bearer token, secrets the owner sets. Unset: nothing is shipped, and /status/uptime.json says log_shipping is off. */
+  LOG_SINK_URL?: string;
+  LOG_SINK_TOKEN?: string;
   /** "on" declares a live run (a plain var, off by default): /health then keeps the alarm however long the runner is silent. */
   LIVE_RUN?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
@@ -154,6 +160,7 @@ export class RelayObject extends DurableObject<Env> {
   private awxPayout?: AwxPayoutDesk;
   private status?: StatusDesk;
   private uptime?: UptimeDesk;
+  private logShip?: LogShipDesk;
   private pilot?: PilotDesk;
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
@@ -187,6 +194,14 @@ export class RelayObject extends DurableObject<Env> {
   /** One round of the uptime monitor, by RPC from the five-minute cron only (no HTTP path reaches it). */
   async uptimeRun(): Promise<{ probes: number; failed: number; notices: number; alerting_ok: boolean }> {
     return this.uptimeDesk().run();
+  }
+  /** The "relay" instance's security log (sec_log) to the owner's sink, by RPC from the five-minute cron only. */
+  async securityShip(): Promise<ShipState> {
+    return (this.logShip ??= new LogShipDesk(this.ctx.storage.sql, { env: this.env as unknown as Record<string, unknown>, fetch: (u, i) => fetch(u, i) })).run();
+  }
+  /** The last shipping outcome, for /status/uptime.json (never the sink's URL or token). */
+  async securityShipState(): Promise<ShipState | null> {
+    return (this.logShip ??= new LogShipDesk(this.ctx.storage.sql, { env: this.env as unknown as Record<string, unknown>, fetch: (u, i) => fetch(u, i) })).state();
   }
   /** What /status/uptime.json shows: read only (channel kinds, never their URLs or tokens). */
   async uptimeStatus(): Promise<UptimeStatus> {
@@ -358,7 +373,7 @@ export default {
   /** Hourly (wrangler.jsonc triggers.crons): the synthetic checks behind /status (src/ops/syntheticChecks.ts). Every
    *  five minutes (UPTIME_CRON): the uptime monitor alone (./uptimeDesk.ts, src/ops/uptime.ts). */
   async scheduled(controller, env, ctx): Promise<void> {
-    if (controller.cron === UPTIME_CRON) { ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeRun().then(() => undefined)); return; }
+    if (controller.cron === UPTIME_CRON) { ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeRun().then(() => undefined)); ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("relay")).securityShip().then(() => undefined)); return; }
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("status")).statusRun().then(() => undefined));
     // Pilot requests are kept 12 months (src/business/pilotRequest.ts): the hourly job deletes the older ones.
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
@@ -419,7 +434,10 @@ async function uptimeResponse(req: Request, env: Env): Promise<Response | null> 
   if ((req.method !== "GET" && req.method !== "HEAD") || new URL(req.url).pathname !== UPTIME_PATH) return null;
   const headers = { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
   try {
-    return Response.json(await env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeStatus(), { headers });
+    const [status, ship] = await Promise.all([env.RELAY.get(env.RELAY.idFromName("uptime")).uptimeStatus(), env.RELAY.get(env.RELAY.idFromName("relay")).securityShipState().catch(() => null)]);
+    // The security log's shipping (./logShipDesk.ts): ok, why not, the backlog. Never the sink's URL or token.
+    const log_shipping = ship ? { ok: ship.ok, problem: ship.problem, last_ok_at: ship.last_ok_at, backlog: ship.backlog, shipped_total: ship.shipped_total } : { ok: false, problem: "not run yet", last_ok_at: null, backlog: null, shipped_total: 0 };
+    return Response.json({ ...status, log_shipping }, { headers });
   } catch {
     return Response.json({ error: "the uptime monitor could not be read just now" }, { status: 503, headers });
   }
