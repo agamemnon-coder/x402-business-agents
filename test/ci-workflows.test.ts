@@ -57,7 +57,7 @@ describe("one Node version", () => {
 
 describe("one run per pull request at a time", () => {
   it("ci, tap-interop, windows, threat-model and dco cancel a pull request's older run, and never a push to main", () => {
-    for (const f of ["ci.yml", "tap-interop.yml", "windows.yml", "threat-model.yml", "dco.yml"]) {
+    for (const f of ["ci.yml", "tap-interop.yml", "windows.yml", "threat-model.yml", "dco.yml", "change-ticket.yml"]) {
       const text = read(`${WF}/${f}`);
       const m = /^concurrency:\n {2}group: (\$\{\{ [^\n]+ \}\})\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/m.exec(text);
       expect(m, f).not.toBeNull();
