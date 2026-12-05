@@ -160,7 +160,7 @@ export async function runProbe(deps: RunDeps): Promise<{ record: ProbeRecord; co
     let notice: Notice | null = null;
     if (action.kind === "open") {
       const n = await deps.github.create(`Down: ${labels.join(", ")} (${record.at.slice(0, 16)}Z)`, issueBody(record, targets, runUrl));
-      notice = { id: `github-probe:issue-${n}:alert`, key: "github-probe", kind: "alert", at: record.at, subject: `Purser DOWN (seen from GitHub Actions): ${labels.join(", ")}`, text: `${labels.join(", ")} failed twice, 30 s apart, at ${record.at}.\nIssue #${n}${runUrl ? `; run ${runUrl}` : ""}. Runbook: docs/runbook.md#uptime-and-slo-alerts` };
+      notice = { id: `github-probe:issue-${n}:alert`, key: "github-probe", kind: "alert", at: record.at, subject: `Purser DOWN (seen from GitHub Actions): ${labels.join(", ")}`, text: `${labels.join(", ")} failed twice, 30 s apart, at ${record.at}.\nIssue #${n}${runUrl ? `; run ${runUrl}` : ""}. Runbook: docs/runbook.md#uptime-and-slo-alerts-added-5-december` };
     } else if (action.kind === "update") {
       await deps.github.edit(action.number, issueBody(record, targets, runUrl));
     } else if (action.kind === "close") {

@@ -158,7 +158,7 @@ export function transitions(prev: readonly AlertState[], conds: readonly Conditi
     if (c.firing && !p?.firing) {
       const incident = (p?.incident ?? 0) + 1;
       next.set(c.key, { key: c.key, firing: true, since: at, summary: c.summary, incident });
-      notices.push({ id: `${c.key}#${incident}:alert`, key: c.key, kind: "alert", at, subject: `Purser ${KIND_WORDS[c.kind]}: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nSeen by ${from} at ${at}. Runbook: docs/runbook.md#uptime-and-slo-alerts. Status: ${STATUS_SITE}/status/uptime.json` });
+      notices.push({ id: `${c.key}#${incident}:alert`, key: c.key, kind: "alert", at, subject: `Purser ${KIND_WORDS[c.kind]}: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nSeen by ${from} at ${at}. Runbook: docs/runbook.md#uptime-and-slo-alerts-added-5-december. Status: ${STATUS_SITE}/status/uptime.json` });
     } else if (!c.firing && !c.insufficient && p?.firing) {
       next.set(c.key, { ...p, firing: false, since: at, summary: c.summary });
       notices.push({ id: `${c.key}#${p.incident}:recovery`, key: c.key, kind: "recovery", at, subject: `Purser RECOVERED: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nFiring since ${p.since}; recovered at ${at}, seen by ${from}.` });

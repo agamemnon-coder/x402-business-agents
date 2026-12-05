@@ -232,7 +232,7 @@ What only the owner can do for the programme of 4 December ([disclosure-policy.m
 ## Monitoring, alerting, backups and log shipping (5 December)
 
 Built and tested; each needs a secret only the owner sets, and each fails visibly until it is set
-([runbook.md](../runbook.md#uptime-and-slo-alerts)). Never commit a value: every one below is a secret.
+([runbook.md](../runbook.md#uptime-and-slo-alerts-added-5-december)). Never commit a value: every one below is a secret.
 
 1. **Alert channels**, at least one, on the kit11 Worker (from `worker/`: `npx wrangler secret put <NAME>`) and as
    GitHub repository secrets of the same names: `UPTIME_EMAIL_WEBHOOK_URL` (an e-mail service's send webhook, https)
