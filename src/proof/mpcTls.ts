@@ -22,7 +22,7 @@ import { cryptoRefusal, MPC_TLS_PROTOTYPE_ENV } from "../config/cryptoAgility.js
 export const MPC_TLS_SCHEME = "purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0";
 export const MPC_TLS_WASM_URL = new URL("../../mpctls/wasm/purser_mpctls_verify.wasm", import.meta.url);
 /** SHA-256 of the committed WebAssembly verifier (npm run mpc-tls:wasm prints it); any other file is refused. */
-export const MPC_TLS_WASM_SHA256 = "dfe35cfe0bfe5dc5e1355045fee72cb7357e10c1fca7becfb3c06af176748ee4";
+export const MPC_TLS_WASM_SHA256 = "65c09961a2ab0aa2c4fafe0edf0e6c72ffcf7c418d87c06d5fb0391ce2ff5cb4";
 
 export type GateEnv = Readonly<Record<string, string | undefined>>;
 

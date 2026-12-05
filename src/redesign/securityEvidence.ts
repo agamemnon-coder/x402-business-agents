@@ -128,16 +128,31 @@ const leftWords = (left: string[]): string => left.length === 0 ? "" : left.leng
 
 export const VEX_REC = "docs/security/vex/purser.openvex.json";
 /**
+ * The product's lockfiles: what OSV-Scanner's product scan reads, where any finding fails the job
+ * (.github/workflows/osv-scanner.yml; test/security-page.test.ts holds this list to the workflow's).
+ */
+export const PRODUCT_LOCKFILES = ["package-lock.json", "worker/package-lock.json", "notary/package-lock.json", "node-linux/pq-key-host/Cargo.lock", "pq-authenticator/package-lock.json", "stark/Cargo.lock", "wasm/libcrux-ml-dsa/Cargo.lock"] as const;
+type VexStatement = { status: string; justification?: string; impact_statement?: string; action_statement?: string; status_notes?: string };
+const LOCKFILE = /[\w./-]*(?:package-lock\.json|Cargo\.lock|requirements[\w.-]*\.txt)/g;
+/** The Rust research builds off the payment path: the MPC-TLS and zk prototypes and the Purser Key firmware. */
+const RESEARCH = /^(?:mpctls|verified|hardware)\//;
+/**
  * The OpenVEX statements: how many are open, and whether each says the component is not in the product (CI tooling and
  * test fixtures) or, since 4 December, that the code is not in what is built (an informational notice on a compile-time
- * macro under a product lockfile, ignored by that lockfile's osv-scanner.toml). Any other statement: notInProduct false.
+ * macro under a product lockfile, ignored by that lockfile's osv-scanner.toml), or, since 5 December, is about the Rust
+ * research builds only: it names their lockfiles and no lockfile of the product's, whatever its status (some are still
+ * affected there; the page says how many). Any other statement: notInProduct false.
  */
-export function vex(r: { statements: { status: string; justification?: string }[] } = json(VEX_REC)): { statements: number; notInProduct: boolean; buildOnly: number } {
+export function vex(r: { statements: VexStatement[] } = json(VEX_REC)): { statements: number; notInProduct: boolean; buildOnly: number; research: number; researchAffected: number } {
   // A statement marked fixed is history (OpenVEX never deletes one); the open ones are those still not fixed.
   const open = r.statements.filter((s) => s.status !== "fixed");
-  const is = (j: string) => (s: { status: string; justification?: string }) => s.status === "not_affected" && s.justification === j;
-  const buildOnly = open.filter(is("vulnerable_code_not_present")).length;
-  return { statements: open.length, notInProduct: open.every((s) => is("component_not_present")(s) || is("vulnerable_code_not_present")(s)), buildOnly };
+  const is = (j: string) => (s: VexStatement) => s.status === "not_affected" && s.justification === j;
+  const locks = (s: VexStatement) => [...[s.impact_statement, s.action_statement, s.status_notes].join(" ").matchAll(LOCKFILE)].map((m) => m[0]);
+  const inResearch = (s: VexStatement) => { const l = locks(s); return l.some((f) => RESEARCH.test(f)) && !l.some((f) => (PRODUCT_LOCKFILES as readonly string[]).includes(f)); };
+  const research = open.filter(inResearch);
+  const rest = open.filter((s) => !inResearch(s));
+  const buildOnly = rest.filter(is("vulnerable_code_not_present")).length;
+  return { statements: open.length, notInProduct: rest.every((s) => is("component_not_present")(s) || is("vulnerable_code_not_present")(s)), buildOnly, research: research.length, researchAffected: research.filter((s) => s.status === "affected").length };
 }
 
 const WORKFLOWS = ".github/workflows";
@@ -220,9 +235,9 @@ export function zeroTrustTotals(r: { attacks_run: number; attacks_stopped: numbe
 /** The section's groups and items, in the page's order. */
 export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGroup[] {
   const zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
-  if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected" (component or code not present); the page would need to say which`);
+  if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected" (component or code not present); the page would need to say which (only statements about the Rust research builds may be otherwise)`);
   if (!mp.notCertified) throw new Error(`${MAPPING_REC} no longer says it is a map, not a certification`);
-  if (co.inPlace + co.nothing !== co.parts) throw new Error(`${GOVERNANCE_REC}: a part of the continuity plan is not in place; the page would need to say which`);
+  if (co.inPlace + co.nothing !== co.parts) throw new Error(`${GOVERNANCE_REC}: a part of the continuity plan is not in place; the page would need to say which (only statements about the Rust research builds may be otherwise)`);
   return [
     { id: "ev-attack", title: "Attacked and checked on purpose", items: [
       // 21 Nov (the owner: "a lot of old things on the new page"): the zero-trust harness and the hostile model, the
@@ -237,7 +252,7 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
       { id: "e-mutation", fig: mutationFig(mu), label: `planted bugs that can change what the code does, caught (mutation testing, ${mu.groups} module groups)`, note: `${thousands(mu.byRun)} by the run, ${thousands(mu.byHand)} more by a named test; Stryker's score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${thousands(mu.equivalent + mu.unreachable)} left out, each with its reason: no test can catch them (equivalent or unreachable). The proof verifier: ${mu.killed} of ${mu.total}, ${mu.score}% after its new tests, ${mu.before}% before.${leftWords(mu.left)}${mu.partial ? " A partial run: not every module group is measured yet." : ""} Offline.`, tag: "test", rec: "docs/evidence/mutation-testing.md" },
     ] },
     { id: "ev-supply", title: "Supply chain", items: [
-      { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; ${vx.buildOnly ? `its ${vx.statements} findings: ${vx.statements - vx.buildOnly} in CI tooling and test fixtures, ${vx.buildOnly} a build-time macro's notice; none in what runs` : `its ${vx.statements} findings are in CI tooling and test fixtures, none in the product`}, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },
+      { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; ${vx.buildOnly || vx.research ? `its ${vx.statements} findings: ${vx.statements - vx.buildOnly - vx.research} in CI tooling and test fixtures, ${vx.research ? `${vx.research} in the Rust research builds off the payment path (${vx.researchAffected ? `${vx.researchAffected} still affected there` : "none affected"}), ` : ""}${vx.buildOnly} a build-time macro's notice; none in the product` : `its ${vx.statements} findings are in CI tooling and test fixtures, none in the product`}, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },
       { id: "e-pinned", fig: countOf(sc.pinned, sc.actions), label: "Actions pinned to a full commit SHA", note: `${sc.slsaByTag ? `The ${sc.actions - sc.pinned === 1 ? "other is" : "others are"} the SLSA generator, by its release tag as its README requires. ` : ""}Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs${sc.auditOnly ? ", auditing egress (it blocks nothing yet)" : ""}; a CycloneDX bill of materials, ${sc.components} components; ${sc.release} the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it.`, tag: "ci", rec: RELEASE_REC(sc.release), also: [repoHref("docs/security/README.md", "#verify-a-release"), "Verify a release"] },
     ] },
     { id: "ev-written", title: "Governance, written down", items: [

@@ -11,12 +11,14 @@
 # 30 Nov 2026 (Dependabot #515): uvicorn 0.24.0 -> 0.54.0 and sqlalchemy 2.0.23 -> 2.1.9 (greenlet no longer pulled in),
 # a second departure from the reference's pins; all 22 interop cases hold against the unchanged reference code at the
 # pinned commit (run locally that day with Python 3.12 and this hashed file).
+# 5 Dec 2026 (Dependabot #562, taken in the Scorecard pull request): uvicorn 0.54.0 -> 0.55.0, its two hashes as Dependabot
+# wrote them; the interop job passed on #562's head (not re-run locally).
 # Compiled to tap-ref-requirements.txt with hashes, wheels only, nothing newer than 2026-11-19:
 #   uv pip compile test/interop/tap-ref-requirements.in --generate-hashes --python-version 3.12 --only-binary :all: --exclude-newer 2026-11-19 -o test/interop/tap-ref-requirements.txt
 fastapi>=0.116.1
 starlette>=1.3.1
 anyio>=4.4.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 sqlalchemy==2.1.9
 pydantic>=2.9.0
 python-dotenv
