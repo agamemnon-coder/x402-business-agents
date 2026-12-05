@@ -73,6 +73,7 @@ RUN set -eux; \
     chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
     if [ "$PROFILE" = full ]; then \
+      [ -e /etc/pam.d/gdm-password ] || cp /usr/lib/pam.d/gdm-password /etc/pam.d/gdm-password; \
       grep -Eq '^auth[[:space:]]+substack[[:space:]]+password-auth' /etc/pam.d/gdm-password || { echo "gdm-password changed shape: the unlock key cannot be added" >&2; exit 1; }; \
       sed -i -E '0,/^auth[[:space:]]+substack[[:space:]]+password-auth/s||&\nauth        required      pam_u2f.so authfile=/etc/security/purser-u2f-keys origin=pam://purser-workstation appid=pam://purser-workstation cue nouserok|' /etc/pam.d/gdm-password; \
       grep -q 'pam_u2f.so authfile=/etc/security/purser-u2f-keys' /etc/pam.d/gdm-password; \
