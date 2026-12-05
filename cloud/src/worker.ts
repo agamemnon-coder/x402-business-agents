@@ -86,6 +86,8 @@ export interface Bindings {
   STATS?: string;
   /** "on": the hands-on demo's routes (/v1/try, cloud/src/try/); at run time its switches decide, and a missing one is off. */
   HANDS_ON?: string;
+  /** "production": a deployment with no samples (ASVS V14.2.2; cloud/src/app.ts CloudEnv.production). */
+  DEPLOYMENT?: string;
   /** "on": the engine may call Claude (with its key, under the demo's caps). */
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
@@ -242,7 +244,7 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { production: true } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.

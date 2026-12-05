@@ -24,7 +24,9 @@
   "vars": {
     // The cloud's own address: passkeys are bound to it.
     "RP_ID": "cloud.example.invalid",
-    "ORIGIN": "https://cloud.example.invalid"
+    "ORIGIN": "https://cloud.example.invalid",
+    // ASVS V14.2.2: the product carries no samples: no demo company, guest sign-in or demo key, no test companies.
+    "DEPLOYMENT": "production"
     // MAIL_DOMAIN: set once a domain's Email Routing sends <slug>@<domain> to this Worker.
     // ENGINE_MODE: "test_money" turns the /v1/engine routes on (the engine pays on a stand-in bank). Unset: they answer 404.
   },
