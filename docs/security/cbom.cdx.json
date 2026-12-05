@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:8ca6b516-fe1f-5d7e-9eda-ca5d19cc4be1",
+  "serialNumber": "urn:uuid:15a65fb8-a8a2-557b-9530-7bcf915387f4",
   "version": 1,
   "metadata": {
     "component": {
@@ -1597,6 +1597,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "src/ops/offsiteBackup.ts"
           },
           {
             "location": "src/policy/agentIdentity.ts"
@@ -3485,6 +3488,9 @@
             "location": "src/cli/ledgerBackup.ts"
           },
           {
+            "location": "src/cli/offsiteBackup.ts"
+          },
+          {
             "location": "src/cli/receivables.ts"
           },
           {
@@ -3606,6 +3612,9 @@
           },
           {
             "location": "src/openBanking/standIn.ts"
+          },
+          {
+            "location": "src/ops/backupDrill.ts"
           },
           {
             "location": "src/ops/runnerLock.ts"
