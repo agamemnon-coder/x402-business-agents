@@ -11,9 +11,17 @@
 //   npm     each package's visibility and who can publish it (public registry endpoints), and how its latest version
 //           was published: trusted publishing from CI (OIDC, with provenance) or a person's token. Whether the account
 //           requires 2FA to publish, and of which kind, is not readable without the account's own token: manual.
-//   the rest (Cloudflare, the email provider, Airwallex, Anthropic, the registrar, the VPS provider): no API that tells
-//           a third party; Cloudflare's GET /user shows two_factor_authentication_enabled to the account's own API
-//           token, which this check does not ask for. Manual, from the checklist.
+//   With the account's own read-only token (5 December 2026: every account where an API allows it, for passkey-only
+//   sign-in; ASVS V2.2.4 at Level 3 for the people who can change Purser):
+//   cloudflare  CLOUDFLARE_API_TOKEN (User Details, Account Settings and Account Members: Read): the user's own 2FA
+//           (GET /user), each account's "enforce 2FA" setting (GET /accounts), and every member's 2FA (GET
+//           /accounts/{id}/members). The kind of factor is not in Cloudflare's API: manual.
+//   npm     NPM_TOKEN (a read-only token): the account's 2FA mode (GET /-/npm/v1/user, tfa.mode): "auth-and-writes" is
+//           ok, "auth-only" or none needs attention. The kind (security key or app) is not in the API: manual.
+//   microsoft  MS_GRAPH_TOKEN (UserAuthenticationMethod.Read, for an Entra ID mailbox): the sign-in methods of the
+//           owner's account (GET /me/authentication/methods). The one API that names the kind: passkey-only is at least
+//           two FIDO2 passkeys (or Windows Hello for Business) and no phone, e-mail, app-code or temporary-access method.
+//   the rest (Airwallex, Anthropic, the registrar, the VPS provider, a personal mailbox): no API that tells; manual.
 
 export type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>;
 export type Verdict = "ok" | "attention" | "not_possible" | "error";
@@ -22,7 +30,7 @@ export interface CheckResult { account: string; check: string; verdict: Verdict;
 export const DEFAULT_REPO = "agamemnon-coder/x402-business-agents";
 export const DEFAULT_PACKAGES = ["purser-client", "n8n-nodes-purser"];
 export const NPM_PUBLISHER = "purseragent";
-const MANUAL = ["Cloudflare", "the email provider", "Airwallex", "Anthropic", "the domain registrar", "the VPS provider"];
+const MANUAL = ["Airwallex", "Anthropic", "the domain registrar", "the VPS provider"];
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
@@ -84,17 +92,69 @@ export async function npmChecks(fetch: Fetch, packages: string[], publisher = NP
   return out;
 }
 
+export async function cloudflareChecks(fetch: Fetch, token?: string): Promise<CheckResult[]> {
+  if (!token) return [{ account: "Cloudflare", check: "2fa", verdict: "not_possible", detail: "run with CLOUDFLARE_API_TOKEN (read-only: User Details, Account Settings, Account Members) to read the user's and every member's 2FA" }];
+  const h = { authorization: `Bearer ${token}` };
+  const out: CheckResult[] = [];
+  const u = await get(fetch, "https://api.cloudflare.com/client/v4/user", h);
+  const me = obj(u.body.result);
+  out.push(typeof me.two_factor_authentication_enabled === "boolean"
+    ? { account: "Cloudflare", check: "2fa", verdict: me.two_factor_authentication_enabled ? "ok" : "attention", detail: me.two_factor_authentication_enabled ? "the token's user has 2FA on" : "the token's user has no 2FA" }
+    : { account: "Cloudflare", check: "2fa", verdict: "error", detail: `GET /user answered ${u.status} without two_factor_authentication_enabled` });
+  const a = await get(fetch, "https://api.cloudflare.com/client/v4/accounts", h);
+  const accounts = Array.isArray(a.body.result) ? (a.body.result as unknown[]).map(obj) : [];
+  if (a.status !== 200) out.push({ account: "Cloudflare", check: "accounts", verdict: "error", detail: `GET /accounts answered ${a.status}` });
+  for (const acc of accounts) {
+    const name = String(acc.name ?? acc.id ?? "an account").slice(0, 60);
+    const enforced = obj(acc.settings).enforce_twofactor;
+    out.push({ account: "Cloudflare", check: `${name}: 2FA enforced`, verdict: enforced === true ? "ok" : "attention", detail: enforced === true ? "every member must use 2FA" : "the account does not enforce 2FA on its members (Manage Account, Members, Enforce two-factor)" });
+    const m = await get(fetch, `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(String(acc.id ?? ""))}/members?per_page=50`, h);
+    const members = Array.isArray(m.body.result) ? (m.body.result as unknown[]).map(obj) : [];
+    const without = members.filter((x) => obj(x.user).two_factor_authentication_enabled !== true).map((x) => String(obj(x.user).email ?? "a member"));
+    out.push(m.status !== 200 ? { account: "Cloudflare", check: `${name}: members' 2FA`, verdict: "error", detail: `answered ${m.status}` }
+      : { account: "Cloudflare", check: `${name}: members' 2FA`, verdict: without.length ? "attention" : "ok", detail: without.length ? `${without.length} of ${members.length} member(s) without 2FA` : `all ${members.length} member(s) have 2FA` });
+  }
+  out.push({ account: "Cloudflare", check: "2fa_kind", verdict: "not_possible", detail: "whether it is a security key (not an app code) is not in Cloudflare's API: manual" });
+  return out;
+}
+
+export async function npmAccountChecks(fetch: Fetch, token?: string): Promise<CheckResult[]> {
+  if (!token) return [];
+  const r = await get(fetch, "https://registry.npmjs.org/-/npm/v1/user", { authorization: `Bearer ${token}` });
+  const mode = obj(r.body.tfa).mode;
+  return [r.status !== 200 ? { account: "npm", check: "2fa mode", verdict: "error", detail: `GET /-/npm/v1/user answered ${r.status}` }
+    : { account: "npm", check: "2fa mode", verdict: mode === "auth-and-writes" ? "ok" : "attention", detail: mode === "auth-and-writes" ? `${String(r.body.name ?? "the account")}: 2FA for sign-in and for every write` : `${String(r.body.name ?? "the account")}: 2FA mode ${typeof mode === "string" ? mode : "off"}; set "Authorization and writes"` }];
+}
+
+/** Microsoft Graph's method types that are a passkey (phishing-proof), and those that are not. */
+const PASSKEY_METHODS = new Set(["#microsoft.graph.fido2AuthenticationMethod", "#microsoft.graph.windowsHelloForBusinessAuthenticationMethod"]);
+const WEAK_METHODS = new Set(["#microsoft.graph.phoneAuthenticationMethod", "#microsoft.graph.emailAuthenticationMethod", "#microsoft.graph.softwareOathAuthenticationMethod", "#microsoft.graph.temporaryAccessPassAuthenticationMethod", "#microsoft.graph.microsoftAuthenticatorAuthenticationMethod"]);
+
+export async function microsoftChecks(fetch: Fetch, token?: string): Promise<CheckResult[]> {
+  if (!token) return [{ account: "the email provider", check: "passkey-only sign-in", verdict: "not_possible", detail: "for an Entra ID (Microsoft 365) mailbox, run with MS_GRAPH_TOKEN (UserAuthenticationMethod.Read); a personal mailbox has no such API: manual" }];
+  const r = await get(fetch, "https://graph.microsoft.com/v1.0/me/authentication/methods", { authorization: `Bearer ${token}` });
+  if (r.status !== 200 || !Array.isArray(r.body.value)) return [{ account: "the email provider", check: "passkey-only sign-in", verdict: "error", detail: `GET /me/authentication/methods answered ${r.status}` }];
+  const types = (r.body.value as unknown[]).map((m) => String(obj(m)["@odata.type"] ?? ""));
+  const passkeys = types.filter((t) => PASSKEY_METHODS.has(t)).length;
+  const weak = [...new Set(types.filter((t) => WEAK_METHODS.has(t)).map((t) => t.replace("#microsoft.graph.", "").replace("AuthenticationMethod", "")))];
+  const ok = passkeys >= 2 && weak.length === 0;
+  return [{ account: "the email provider", check: "passkey-only sign-in", verdict: ok ? "ok" : "attention", detail: ok ? `${passkeys} passkeys, no weaker method` : `${passkeys} passkey(s)${passkeys < 2 ? " (keep two, apart)" : ""}${weak.length ? `; remove the weaker method(s): ${weak.join(", ")}` : ""}` }];
+}
+
 export function manualChecks(): CheckResult[] {
   return MANUAL.map((a) => ({ account: a, check: "phishing-resistant sign-in", verdict: "not_possible" as const, detail: "no API tells a third party; check by hand against docs/security/owner-accounts.md" }));
 }
 
-export async function ownerAccountChecks(fetch: Fetch, o: { repo?: string; packages?: string[]; githubToken?: string } = {}): Promise<CheckResult[]> {
+export async function ownerAccountChecks(fetch: Fetch, o: { repo?: string; packages?: string[]; githubToken?: string; cloudflareToken?: string; npmToken?: string; graphToken?: string } = {}): Promise<CheckResult[]> {
   const safe = async (account: string, f: () => Promise<CheckResult[]>): Promise<CheckResult[]> => {
     try { return await f(); } catch (e) { return [{ account, check: "reachable", verdict: "error", detail: (e as Error).message.slice(0, 200) }]; }
   };
   return [
     ...(await safe("GitHub", () => githubChecks(fetch, o.repo ?? DEFAULT_REPO, o.githubToken))),
     ...(await safe("npm", () => npmChecks(fetch, o.packages ?? DEFAULT_PACKAGES))),
+    ...(await safe("npm", () => npmAccountChecks(fetch, o.npmToken))),
+    ...(await safe("Cloudflare", () => cloudflareChecks(fetch, o.cloudflareToken))),
+    ...(await safe("the email provider", () => microsoftChecks(fetch, o.graphToken))),
     ...manualChecks(),
   ];
 }
