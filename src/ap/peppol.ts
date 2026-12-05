@@ -24,6 +24,7 @@
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
+import { validateUbl } from "./xsd.js";
 
 export const UBL_NS = {
   invoice: "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
@@ -177,6 +178,9 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
   const isInvoice = root.ns === UBL_NS.invoice && root.local === "Invoice";
   const isCredit = root.ns === UBL_NS.creditNote && root.local === "CreditNote";
   if (!isInvoice && !isCredit) throw new PeppolRefused(`not a UBL 2.1 invoice or credit note: the root is {${root.ns.slice(0, 80)}}${root.local.slice(0, 40)}`, "not_ubl");
+  // ASVS V13.3.1: valid against UBL 2.1's official XSD (src/ap/xsd.ts) before any field is read.
+  const xsd = validateUbl(root);
+  if (xsd) throw new PeppolRefused(`not valid against the UBL 2.1 schema (XSD) at line ${xsd.line}, ${xsd.path.slice(0, 160)}: ${xsd.message}`, "xsd");
 
   const v: PeppolViolation[] = [];
   const broke = (rule: string, message: string) => v.push({ rule, message });

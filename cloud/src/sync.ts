@@ -4,6 +4,7 @@
 // replaces the current one and the earlier one is kept; so are the rows of the transactions register. A document is stored under the SHA-256 of its own bytes.
 // All rows of a push are written in one transaction.
 
+import { kindOfDocument, scanUntrusted } from "../../src/lib/fileScan.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
@@ -209,6 +210,9 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     const bytes = fromB64(d.base64);
     if (bytes.length > MAX_DOCUMENT_BYTES) throw new SyncRefused(422, `document ${d.sha256} is larger than 16 MB`);
     if ((await sha256Hex(bytes)) !== d.sha256) throw new SyncRefused(422, `document ${d.filename}: its bytes do not hash to ${d.sha256}`);
+    // ASVS V12.4.2: scanned for malicious content before it is stored (src/lib/fileScan.ts), as the runner scanned it.
+    const scan = await scanUntrusted(bytes, kindOfDocument(d.mime, bytes));
+    if (!scan.ok) throw new SyncRefused(422, `document ${d.filename.slice(0, 80)} was refused by the malware scan: ${scan.finding}`);
     docs.add(d.sha256);
     if (await db.one("documents", { sha256: d.sha256 })) { res.documents!.unchanged += 1; continue; }
     const key = docBlobKey(db.tenantId, d.sha256);

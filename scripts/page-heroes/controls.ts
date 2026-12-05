@@ -21,8 +21,8 @@ export const FACTS = {
     areas: [["CC6", "access", 17], ["CC7", "audit trail", 7], ["CC8", "change", 4], ["A1", "recovery", 4], ["", "incidents", 4], ["", "secrets", 3], ["", "retention", 3]] as [string, string, number][],
   },
   asvs: {
-    chapters: [["V1", 32, 4], ["V2", 15, 3], ["V3", 17, 0], ["V4", 8, 1], ["V5", 27, 0], ["V6", 7, 5], ["V7", 12, 0], ["V8", 13, 2], ["V9", 4, 3], ["V10", 4, 0], ["V11", 7, 1], ["V12", 14, 1], ["V13", 9, 1], ["V14", 21, 1]] as [string, number, number][],
-    pass: 190, fail: 22, na: 47, total: 259,
+    chapters: [["V1", 35, 1], ["V2", 16, 2], ["V3", 17, 0], ["V4", 8, 1], ["V5", 27, 0], ["V6", 11, 1], ["V7", 12, 0], ["V8", 14, 1], ["V9", 5, 2], ["V10", 4, 0], ["V11", 8, 0], ["V12", 15, 0], ["V13", 9, 1], ["V14", 22, 0]] as [string, number, number][],
+    pass: 203, fail: 9, na: 47, total: 259,
   },
   gold: {
     project: 16923, criteria: 23, met: 20, unmet: 3, na: 0, silverSince: "19 Nov 2026",
@@ -238,7 +238,7 @@ ${checks}
 export const PAGES = [
   { page: "docs/security.md", slug: "security-trust", draw: securitySvg, after: "</div>", alt: "Trust boundaries: three untrusted zones (outside documents, the models, the relay) feed the runner, the only trusted zone, which holds the keys and checks everything in code; the CFO's phone signs the exact terms, the rails keep their own limits (animated)" },
   { page: "docs/controls.md", slug: "controls", draw: controlsSvg, after: "</div>", alt: "42 controls, four questions each: implemented 41, tested 40, deployed as a record shows 18, independently verified 0; and the controls by area. Not a SOC 2 report (animated)" },
-  { page: "docs/security/asvs-l2.md", slug: "asvs-l2", draw: asvsSvg, after: "</div>", alt: "OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 190 pass and 22 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" },
+  { page: "docs/security/asvs-l2.md", slug: "asvs-l2", draw: asvsSvg, after: "</div>", alt: "OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 203 pass and 9 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" },
   { page: "docs/security/openssf-gold.md", slug: "openssf-gold", draw: goldSvg, after: "</div>", alt: "OpenSSF Best Practices: passing and silver met, gold not yet; 20 of the 23 gold criteria Met, 3 Unmet (bus_factor, contributors_unassociated, two_person_review), each needing a second person (animated)" },
   { page: "docs/security/release-verification.md", slug: "release-verification", draw: releaseSvg, after: "</div>", alt: "From a tag to a release you can check: release.yml's jobs gate, release, slsa-provenance and publish; then release-verify.yml, nightly and after each release, runs slsa-verifier (PASSED) and rebuilds the tarball from the tag (REPRODUCED) (animated)" },
 ] as const;

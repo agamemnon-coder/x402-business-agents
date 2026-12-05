@@ -50,8 +50,16 @@ tell:
 |---|---|---|---|
 | GitHub | the owner's kind; for an organisation, whether it requires 2FA; for a personal account, its own 2FA on or off | `GET /repos/{repo}` (public); `GET /orgs/{org}` `two_factor_requirement_enabled` (an org owner's token only); `GET /user` `two_factor_authentication` (that user's own token, `GITHUB_TOKEN`, sent to api.github.com only and never printed) | whether the 2FA is a passkey or security key rather than an app or SMS: no API says |
 | npm | each package's visibility, who may publish it, and whether its latest version came from trusted publishing with provenance | public registry: `/-/package/{p}/visibility` (as `npm access get status`), `/-/package/{p}/collaborators`, the packument's `_npmUser` and `dist.attestations` | whether the account requires 2FA, of which kind, and the package's `mfa` setting: not readable without the account's own token |
-| Cloudflare | its own 2FA flag, with the account's own API token (`GET /user`) | not run by the script: it asks for no Cloudflare token | the kind of factor |
-| Email, Airwallex, Anthropic, registrar, VPS | none | | everything: checked by hand against the table above |
+| Cloudflare | the user's own 2FA, each account's "enforce 2FA" setting, and every member's 2FA | with `CLOUDFLARE_API_TOKEN` (read only: User Details, Account Settings, Account Members): `GET /user`, `GET /accounts` (`settings.enforce_twofactor`), `GET /accounts/{id}/members` | the kind of factor (security key or app code) |
+| npm (the account) | whether 2FA guards sign-in **and every write** | with `NPM_TOKEN` (a read-only token): `GET /-/npm/v1/user` (`tfa.mode` must be `auth-and-writes`) | the kind of factor |
+| Email (an Entra ID / Microsoft 365 mailbox) | **passkey-only sign-in, by the kind of each method**: at least two FIDO2 passkeys (or Windows Hello for Business) and no phone, e-mail, app-code, Authenticator push or temporary access pass | with `MS_GRAPH_TOKEN` (`UserAuthenticationMethod.Read`): `GET /me/authentication/methods` | a personal mailbox (Outlook.com, Gmail): no such API |
+| Airwallex, Anthropic, registrar, VPS | none | | everything: checked by hand against the table above |
+
+Since 5 December 2026 the checker reads every account where an API allows it (each token read only, sent to its own
+API only, never printed): `CLOUDFLARE_API_TOKEN=... NPM_TOKEN=... MS_GRAPH_TOKEN=... GITHUB_TOKEN=... npx tsx
+scripts/owner-account-check.ts`. Only Microsoft Graph names the kind of each sign-in method, so only there can the
+checker say "passkey-only"; elsewhere it says whether a second factor is required, and the kind stays a check by hand.
+Making the tokens and running it is the owner's (an agent holds none of them).
 
 **Run on 4 December 2026** (public checks, no token):
 

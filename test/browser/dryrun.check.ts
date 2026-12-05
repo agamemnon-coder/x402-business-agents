@@ -53,7 +53,7 @@ const ownersGuard = process.env.KIT11_PASSKEY_OWNERS === "on" ? {
   OWNERS_GO: "yes", OWNERS_CALL_LOG: process.env.OWNERS_CALL_LOG ?? join(out, "owners-calls.jsonl"),
   OWNERS_CALL_BUDGET: process.env.OWNERS_CALL_BUDGET ?? String(planTotals(ownersPlan({ funding: process.env.OWNERS_DONOR_KEY ? "donor" : process.env.KIT11_RECYCLE === "on" ? "recycle" : "faucet", polls: RECEIPT_POLLS })).lines.max),
 } : {};
-const env = { ...process.env, ...ownersGuard, KIT11_APPROVER: "test-cfo", KIT11_RELAY_PORT: String(PORT), KIT11_LOCAL_RELAY_TOKEN: randomBytes(32).toString("hex") };
+const env = { ...process.env, ...ownersGuard, KIT11_APPROVER: "test-cfo", PURSER_LEDGER_AT_REST: "unencrypted-ok", KIT11_RELAY_PORT: String(PORT), KIT11_LOCAL_RELAY_TOKEN: randomBytes(32).toString("hex") };
 const repo = resolve(import.meta.dirname, "../..");
 
 const log = createWriteStream(join(out, "dryrun.log"));

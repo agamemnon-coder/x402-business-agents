@@ -55,6 +55,12 @@ export class OidcRefused extends Error {
 
 const STATE_TTL_MS = 10 * 60_000;
 const SKEW_MS = 60_000;
+/**
+ * ASVS V3.6.1 (Level 3): the longest a provider's sign-in may be old, asked of it (max_age, OpenID Connect Core 1.0
+ * section 3.1.2.1) and checked in the ID token's auth_time, which a provider must return when max_age is asked. A person
+ * who signed in to Google, Microsoft or Apple longer ago than this is asked by the provider to sign in again.
+ */
+export const MAX_AUTH_AGE_S = 600;
 const MS_CONSUMERS = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -134,6 +140,7 @@ async function begin(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName;
   const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), scope: idp.scope, state, nonce });
   if (verifier) { q.set("code_challenge", toB64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))); q.set("code_challenge_method", "S256"); }
   if (idp.formPost) q.set("response_mode", "form_post");
+  q.set("max_age", String(MAX_AUTH_AGE_S));
   if (a.provider === "google" || a.provider === "microsoft") q.set("prompt", "select_account");
   return { url: `${idp.authorize}?${q.toString()}`, browser_secret: browser, expires_at: new Date(a.now.getTime() + STATE_TTL_MS).toISOString() };
 }
@@ -185,6 +192,9 @@ export async function verifyIdToken(f: typeof fetch, provider: IdpName, client: 
   if (typeof claims.iat !== "number" || claims.iat * 1000 - SKEW_MS > t) throw new OidcRefused(401, "the ID token is issued in the future");
   if (typeof claims.nonce !== "string" || claims.nonce !== nonce) throw new OidcRefused(401, "the ID token's nonce is not this sign-in's");
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) throw new OidcRefused(401, "the ID token names no subject");
+  // ASVS V3.6.1: the provider's last authentication, which it must report when max_age was asked, no older than that.
+  if (typeof claims.auth_time !== "number") throw new OidcRefused(401, "the ID token does not say when the person last signed in (auth_time)");
+  if (claims.auth_time * 1000 - SKEW_MS > t || (t - claims.auth_time * 1000) > MAX_AUTH_AGE_S * 1000 + SKEW_MS) throw new OidcRefused(401, `the person last signed in to the provider more than ${MAX_AUTH_AGE_S / 60} minutes ago; sign in again`);
   return claims;
 }
 

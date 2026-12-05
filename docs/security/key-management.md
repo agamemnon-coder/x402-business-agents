@@ -46,7 +46,7 @@ stateDiagram-v2
 ## Storage and distribution
 
 - **Workers**: Worker secrets only (`npx wrangler secret put NAME -c <config>`), encrypted at rest by Cloudflare and write-only. Never in a `wrangler*.jsonc`, a `vars` entry, the repository, a log line or a chat (`cloud/wrangler.jsonc` header).
-- **Runner**: the owner's environment or a `.env` file outside git (`.gitignore`), read once at start; key files under `KIT11_KEYS_DIR`, mode 0600. A deployment with real money moves them to the OS keychain or a secret manager (ASVS V1.6.2, V6.4.1: open).
+- **Runner** (since 5 December 2026, ASVS V1.6.2, V6.4.1): a secret store. At start (`npm run up`, `relay`, `autopilot`) the runner fills each secret its environment lacks from the store `PURSER_SECRET_STORE` names: the OS keychain by default (macOS Keychain, or the Linux Secret Service; `npm run secrets -- set <NAME>` stores one from stdin, `npm run secrets -- import .env` moves a file's), a secret manager's CLI (`command`, `PURSER_SECRET_COMMAND`), systemd credentials (`systemd`), or the environment a secret manager's runner or CI fills (`env`). A `.env` beside the runner that holds a secret's value is refused: the runner does not start and names what to move (`src/ops/startGate.ts`, `test/runner-start-gate.test.ts`). Key files stay under `KIT11_KEYS_DIR`, mode 0600.
 - **In the database**: API keys, admin keys and enrolment secrets as SHA-256 only; partner OAuth tokens sealed with AES-256-GCM under `OAUTH_TOKEN_KEY`, bound to their company, provider and field (`cloud/src/sealed.ts`); since 30 November the webhook signing secret, alert targets and chat hooks' URLs too, under the same key, bound to their table, column, company and row (`cloud/src/sealedFields.ts`). Since the security review of 30 November each value is sealed as `v2.<key id>.<iv>.<ciphertext>` under a subkey per purpose (HKDF-SHA256 over `OAUTH_TOKEN_KEY`, info `purpose:oauth` or `purpose:fields`): tokens and fields never share an AES key, and the key id (derived, 8 characters) names which secret sealed a value without telling anything of it. Values sealed before (`v1.…`, the raw key) are still read, and sealed again by the daily job.
 - A secret is handed over only through the tool that stores it (the wrangler prompt, the console's one-time display), never by e-mail or chat. gitleaks runs in CI (`.github/workflows/ci.yml`).
 
@@ -165,7 +165,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `VAPID_PRIVATE_KEY` | Signs web push messages (P-256) | Worker secret | maintainer | 2 years (rotating re-subscribes every device) |
 | `VAPID_PUBLIC_KEY` | Public: the VAPID pair's public half | Worker secret | maintainer | with its private key |
 
-### The runner and scripts (the owner's computer: environment, `.env`, key files)
+### The runner and scripts (the owner's computer: the keychain or a secret manager, key files)
 
 | Name | Purpose | Where it lives | Owner | Crypto-period |
 |---|---|---|---|---|
@@ -176,6 +176,12 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_ADMIN_TOKEN` | A platform admin key for the load script against purser-try | owner's environment, per run | its holder | 30 days |
 | `PURSER_PLATFORM_PUBLIC_KEY` | Public: checks Purser Cloud's Ed25519 account bindings | runner environment | maintainer | with the platform binding key |
 | `PURSER_LEDGER_KEY_FILE` | Names the file holding the owner's 256-bit key that seals and opens the runner's ledger backups (`npm run ledger-backup`, [pq-encryption.md](pq-encryption.md)); 32 random bytes from `npm run ledger-backup -- keygen`, mode 0600, outside any repository; on a server a systemd credential sealed to the TPM (`systemd-creds encrypt --with-key=tpm2`) | a file on the runner's machine, or `$CREDENTIALS_DIRECTORY` | company owner | 1 year, or at once on suspicion: new backups under the new key; keep the old key (offline) as long as backups sealed with it are kept |
+| `NPM_TOKEN` | Optional, read-only: lets `scripts/owner-account-check.ts` read the npm account's 2FA mode; sent only to registry.npmjs.org, never printed | owner's environment, for one run | maintainer | a read-only token of 7 days at most, deleted after the run |
+| `MS_GRAPH_TOKEN` | Optional (`UserAuthenticationMethod.Read`): lets `scripts/owner-account-check.ts` read the sign-in methods of an Entra ID mailbox; sent only to graph.microsoft.com, never printed | owner's environment, for one run | maintainer | the token's own lifetime (about an hour) |
+| `PURSER_SECRET_STORE` | Not a secret: which secret store the runner reads its secrets from at start (`keychain`, the default; `command`; `systemd`; `env`), `src/ops/startGate.ts` | runner environment | maintainer | not applicable |
+| `PURSER_SECRET_COMMAND` | Not a secret: the secret manager's command (a JSON argv with `{name}`) when the store is `command`, run without a shell | runner environment | maintainer | not applicable |
+| `CREDENTIALS_DIRECTORY` | Not a secret: set by systemd for a service, the folder of its decrypted credentials, read when the store is `systemd` | systemd | the machine's administrator | per service start |
+| `PURSER_BACKUP_VERIFY_KEY_FILE` | Path of the recipient secret key file that opens the scheduled ledger backups when they are sealed to a recipient (`PURSER_BACKUP_TO`), so `npm run up` can test each backup by opening it (`src/ops/scheduledBackup.ts`); unset with a local key, which opens them itself. Keep it on the runner only when the owner accepts that the runner can open its backups | a file on the runner's machine, mode 0600 | company owner | as the recipient key |
 | `PURSER_LEDGER_KEY` | The same key given inline (64 hex or 43 base64url characters), when no file can be used; less good, as an environment is seen further than a file | runner environment | company owner | as `PURSER_LEDGER_KEY_FILE` |
 | `KIT11_RELAY_TOKEN` | The relay bearer as set by hand (else derived) | runner environment | maintainer | with `RELAY_TOKEN` |
 | `KIT11_LOCAL_RELAY_TOKEN` | The bearer of a relay run on this computer | runner environment | maintainer | per run |

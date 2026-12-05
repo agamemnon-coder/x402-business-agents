@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by an adviser | Data protection officer | People consulted |
 |---|---|---|---|---|---|---|
-| The maintainer; in a deployment, the company (controller) adopts what concerns its data | 0.1 (draft) | 30 November 2026 | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
+| The maintainer; in a deployment, the company (controller) adopts what concerns its data | 0.2 (draft) | 30 November 2026; the data from the code and the measures of 5 December added the same week | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
 
 > [!IMPORTANT]
 > **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held.
@@ -86,6 +86,26 @@ flowchart LR
 | **The public chain** | Agent payments on Alta's public testnet: addresses, amounts and hashes, copied to every node, never erasable |
 | **People** | The companies' staff; suppliers and customers who are sole traders, and their contacts; people named as alert targets; for Purser's own activities, visitors and people who write to Purser |
 
+## The data, from the code
+
+Each category as the code stores it, with the table or store that holds it (every table is classified in
+[data-classification.md](../security/data-classification.md), held to the code by `test/data-classification.test.ts`),
+why it is there and how it is protected. Read from `main` at v1.8.1 and the ASVS changes of 5 December 2026.
+
+| Category (people) | Where in the code | Purpose | Protection | Kept |
+|---|---|---|---|---|
+| Staff identity: name, e-mail, role (staff) | D1 `users` (`cloud/src/tenant.ts` scopes it) | Who may sign in, approve and be told | Restricted; tenant-scoped; erased on request (`cloud/src/privacy.ts` `eraseUser`) | While the person is a member |
+| Sign-in: passkey public key and counter, sessions, linked Google/Microsoft/Apple identities (staff) | D1 `credentials`, `sessions`, `oidc_identities` (`cloud/src/auth.ts`, `cloud/src/sessions.ts`, `cloud/src/oidc.ts`) | Authentication | No biometric or private key ever reaches Purser; sessions end on passkey removal; OIDC reads only and asks a fresh provider sign-in (`max_age`) | Until removed or expired |
+| The person's acceptance of the privacy notice, its version and time (staff) | D1 `security_events`, kind `privacy.accepted` (`cloud/src/app.ts`, since 5 Dec) | Proof of opt-in consent before use (ASVS V8.3.3) | Tenant-scoped, read by the company's owners | With the company's security log |
+| Security events: actor, network address, route (staff, visitors) | D1 `security_events`, `security_log` (`cloud/src/securityLog.ts`, `securityAudit.ts`) | Detecting attacks and misuse | Append-only; the person whose own passkey changed is told (since 5 Dec) | The security log's retention ([retention.md](../privacy/retention.md)) |
+| Books: suppliers, customers (sole traders among them), bank details, invoices, payments | D1 `vendors`, `invoices`, `payments`, `transactions`, ledger tables (`cloud/src/sync.ts`) | Bookkeeping and payment approval | Tenant-scoped; encrypted at rest by Cloudflare (recorded, [at-rest-platform-2026-12-05.json](../evidence/at-rest-platform-2026-12-05.json)); on the runner only on an encrypted volume (`src/ops/startGate.ts`) | Seven years while the company uses Purser; 30 days after it leaves |
+| Documents and e-mails (supplier staff named in them) | R2 under `t/<tenant>/` (`cloud/src/sync.ts`, `cloud/src/mail.ts`) | The source of each booking | Scanned for malicious content before storage (`src/lib/fileScan.ts`, since 5 Dec); served as downloads only | As the books |
+| Alert targets: phone numbers, e-mail addresses, chat hooks (staff, named recipients) | D1 `alert_targets`, `chat_hooks`, `webhooks` | Telling people a payment waits | Sealed at rest, bound to their row (`cloud/src/sealedFields.ts`) | Until removed |
+| Request logs (visitors, staff) | Workers Logs | Operating the service | The route's pattern only, never a URL or a body (`cloud/src/app.ts`); no invocation logs | Cloudflare's Workers Logs period (action plan) |
+
+In a production deployment (`DEPLOYMENT=production`) none of the demo's made-up people or companies exist
+(`cloud/src/app.ts` `SAMPLE_ROUTES`, ASVS V14.2.2).
+
 ## Necessity and proportionality
 
 | Question | Answer |
@@ -105,13 +125,13 @@ companies.
 
 | # | Risk to people | Likelihood | Severity | Measures in place | Residual |
 |---|---|---|---|---|---|
-| 1 | **One company sees another's data** (a query without its tenant scope) | Low | High | Every table carries `tenant_id`; `TenantDb` scopes every read and write; offboarding and purge tests hold another company's rows and objects byte for byte | Low |
+| 1 | **One company sees another's data** (a query without its tenant scope) | Low | High | Cloudflare's rate limit per address before any read (since 5 Dec); Every table carries `tenant_id`; `TenantDb` scopes every read and write; offboarding and purge tests hold another company's rows and objects byte for byte | Low |
 | 2 | **An approval forged or replayed** (a person "approves" what they did not see) | Low | High | Passkey signature over the hash of the exact terms; counters; step-up for sensitive changes; no biometric leaves the device | Low |
 | 3 | **An alert reaches the wrong person or leaks a payment's details** (a mistyped number, a shared channel) | Medium | Medium | Only owners set targets, after a passkey check; targets sealed at rest and masked in the API; the message holds amount, payee and link, nothing that approves; a removed target is told | Medium |
 | 4 | **Personal data in the United States without a safeguard** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; Claude is off for a company unless switched on | **High until a Chapter V mechanism is recorded** ([templates/tia.md](templates/tia.md)) |
 | 5 | **A person's data on the public chain for good** | Low | High | The [invariant below](#the-public-chain): addresses of companies and agents only; never a name or contact | Low for addresses Purser creates; medium for a counterparty's own |
 | 6 | **Books kept longer than needed** after a company leaves | Low (since 30 Nov) | Medium | 30-day grace period, then deletion; the archive only on the company's recorded instruction | Low |
-| 7 | **The platform account is compromised** (the Cloudflare account, the admin token) | Low | High | Sealed secrets need the Worker's key too; the admin token kept only as its SHA-256; owner recovery needs two platform admins; break-glass in [backup-and-restore.md](../ops/backup-and-restore.md#break-glass) | Medium: one administrator today |
+| 7 | **The platform account is compromised** (the Cloudflare account, the admin token) | Low | High | Owner accounts on passkeys only, checked where an API allows it ([owner-accounts.md](../security/owner-accounts.md)); the security configuration's integrity manifest ([config-integrity.json](../security/config-integrity.json)); Sealed secrets need the Worker's key too; the admin token kept only as its SHA-256; owner recovery needs two platform admins; break-glass in [backup-and-restore.md](../ops/backup-and-restore.md#break-glass) | Medium: one administrator today |
 | 8 | **A person relies on wrong AI output** (Ask Purser, an invoice review) | Medium | Low | Advisory only; a person approves every payment above the limit; AI text marked as AI-generated ([ai-act-classification.md](ai-act-classification.md#transparency-art-50)); no decision about a person by a model | Low |
 | 9 | **A breach is not told in time** (one person, no deputy) | Medium | Medium | Each affected company told within 48 hours ([incident-response.md](incident-response.md#personal-data-breaches)); the [breach register](breach-register.md) | Medium until a deputy exists |
 | 10 | **Staff feel monitored** (approval records, sign-in logs) | Low | Low | Records only what approval and security need; the company's own people see them; no behavioural analysis | Low |

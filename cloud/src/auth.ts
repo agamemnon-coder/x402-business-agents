@@ -4,6 +4,7 @@
 
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
+import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
@@ -308,6 +309,15 @@ async function fromAccessToken(sql: Sql, secret: string, token: string, now: Dat
   return c;
 }
 
+/**
+ * The token's format names its MAC (ASVS V6.2.4): a session (pcs.) or access token (pca.) whose format is taken out of
+ * the crypto-agility switch (src/config/cryptoAgility.ts, session-mac) is refused before it is checked. Null: allowed.
+ */
+export function sessionFormatRefusal(token: string): string | null {
+  if (!token.startsWith("pcs.") && !token.startsWith("pca.")) return null;
+  return cryptoRefusal("session-mac", `${token.slice(0, 3)}/hmac-sha256`);
+}
+
 /** Ends every session of one person (sign-out; erasure and closing a company end them too, see privacy.ts). */
 export async function endSessions(sql: Sql, tenantId: string, userId: string): Promise<void> {
   await sql.run("UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", [tenantId, userId]);
@@ -318,6 +328,8 @@ export async function callerOf(sql: Sql, sessionSecret: string, authorization: s
   const token = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
   if (!token) throw new AuthError(401, "sign in, or send an API key as Authorization: Bearer");
   if (token.startsWith("pck_")) return fromApiKey(sql, token, now);
+  const no = sessionFormatRefusal(token);
+  if (no) throw new AuthError(401, `${no}; sign in again`);
   if (token.startsWith("pcs.")) return fromSession(sql, sessionSecret, token, now);
   if (token.startsWith("pca.")) return fromAccessToken(sql, sessionSecret, token, now);
   // The demo company's public connector token: read only, demo data, the same for everyone (docs/connect-claude.md).

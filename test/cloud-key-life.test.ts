@@ -2,6 +2,7 @@
 // key's endorsement, a second owner's co-signature or a two-admin recovery; it then cools off before it approves (72
 // hours here, never under 24 in the deployed Worker, 0 for a /try test company, labelled). Every new key and every
 // refusal is told to the owners (security events and the alert webhook) and the refusals are in the security log.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { coolingOffMs } from "../cloud/src/engine/routes.js";
 import { readSecurityLog } from "../cloud/src/securityLog.js";
@@ -153,7 +154,7 @@ describe("a second approval key", () => {
       const pk = softPasskey();
       const credential_id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
       const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-      expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } })).status).toBe(201);
+      expect((await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } })).status).toBe(201);
       const session = await signIn(c, "acme", { pk, credential_id });
       const phone = new FakeAuthenticator();
       const ok = await enrol(c, session, phone);

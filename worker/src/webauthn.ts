@@ -1,7 +1,16 @@
-// D20: a passkey sign-in, verified in the Worker itself (WebCrypto only, no library): the WebAuthn assertion's
-// clientDataJSON (type, challenge, origin), its authenticator data (RP id hash, user present, user verified, the
-// signature counter) and its ES256 signature over authenticatorData ‖ SHA-256(clientDataJSON), against the public key
-// of a credential the runner enrolled. Every failure says which check, and nothing throws to the caller.
+// D20: a passkey sign-in, verified in the Worker itself: the WebAuthn assertion's clientDataJSON (type, challenge,
+// origin), its authenticator data (RP id hash, user present, user verified, the signature counter) and its ES256
+// signature over authenticatorData ‖ SHA-256(clientDataJSON), against the public key of a credential the runner
+// enrolled. Every failure says which check, and nothing throws to the caller.
+//
+// Twice, both must accept (ASVS V1.2.3, a single vetted authentication mechanism, 5 Dec 2026): Purser's own checks
+// below, and then the same assertion through @simplewebauthn/server's verifyAuthenticationResponse, the maintained
+// library the runner already verifies approvals with (src/passkey/webauthn.ts), with user verification required. The
+// library is the vetted verifier; Purser's checks stay as a second, stricter gate (cross-origin refused outright, a
+// device-bound company's synced passkey refused). Either one refusing refuses: verifying twice can only refuse more.
+// The library is loaded on the first assertion, not when the Worker starts (test/cloud-engine-bundle.test.ts: nothing
+// heavy on the Worker's start path).
+const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 
 export interface PublicKeyXY { x: string; y: string }
 export interface AssertionB64 { authenticatorData: string; clientDataJSON: string; signature: string }
@@ -64,8 +73,35 @@ export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Ex
     // A counter that is used must move forward (a cloned or replayed authenticator); 0 and 0 means the authenticator
     // keeps no counter (iCloud passkeys), and the one-time challenge stops a replay.
     if ((counter !== 0 || exp.lastCounter !== 0) && counter <= exp.lastCounter) return { ok: false, why: "counter" };
+    if (!(await vettedAccepts(a, key, exp, counter))) return { ok: false, why: "vetted verifier" };
     return { ok: true, counter };
   } catch {
     return { ok: false, why: "malformed" };
+  }
+}
+
+/** The P-256 public key as the COSE_Key the library reads (RFC 9053: kty EC2, alg ES256, crv P-256, x, y). */
+export async function coseOfXY(key: PublicKeyXY): Promise<Uint8Array<ArrayBuffer>> {
+  const [, { isoCBOR }] = await library();
+  return new Uint8Array(isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, fromB64u(key.x)], [-3, fromB64u(key.y)]])));
+}
+
+/**
+ * The same assertion through @simplewebauthn/server (ASVS V1.2.3): user verification required, the expected
+ * challenge, origin and RP id, and the stored counter. True only when the library accepts it and reads the same
+ * counter Purser read; any error is a refusal.
+ */
+async function vettedAccepts(a: AssertionB64, key: PublicKeyXY, exp: Expected, counter: number): Promise<boolean> {
+  try {
+    const [{ verifyAuthenticationResponse }] = await library();
+    const id = "cHVyc2Vy"; // The library compares id with rawId only; the credential was chosen by the caller.
+    const v = await verifyAuthenticationResponse({
+      response: { id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, signature: a.signature } },
+      expectedChallenge: exp.challenge, expectedOrigin: exp.origin, expectedRPID: exp.rpId, requireUserVerification: true,
+      credential: { id, publicKey: await coseOfXY(key), counter: exp.lastCounter },
+    });
+    return v.verified && v.authenticationInfo.newCounter === counter;
+  } catch {
+    return false;
   }
 }

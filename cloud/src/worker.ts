@@ -37,6 +37,10 @@ import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
+import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+
+// ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
+instrumentFetch((event, f) => logEvent("warn", event, f));
 
 import { shipSecurityLog } from "./logShip.js";
 
@@ -56,6 +60,11 @@ export interface Bindings {
   MAIL_DOMAIN?: string;
   /** The security log's alarm thresholds (a var), e.g. "auth_failures=20,rate_limited=100,window=300"; unset: the defaults. */
   SECURITY_ALARMS?: string;
+  /**
+   * Cloudflare's rate limiting binding (ASVS V11.1.4; wrangler "ratelimits"): counted by Cloudflare per address before
+   * the Worker reads anything, across isolates. Absent (tests, an old config): the Worker's own limits in D1 only.
+   */
+  EDGE_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** The deployed version, shown by /v1/health (a var set at deploy, e.g. the commit). */
   VERSION?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
@@ -83,6 +92,8 @@ export interface Bindings {
   STATS?: string;
   /** "on": the hands-on demo's routes (/v1/try, cloud/src/try/); at run time its switches decide, and a missing one is off. */
   HANDS_ON?: string;
+  /** "production": a deployment with no samples (ASVS V14.2.2; cloud/src/app.ts CloudEnv.production). */
+  DEPLOYMENT?: string;
   /** "on": the engine may call Claude (with its key, under the demo's caps). */
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
@@ -243,7 +254,7 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.

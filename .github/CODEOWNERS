@@ -114,6 +114,8 @@
 /cloud/migrations/ @agamemnon-coder
 /src/db/ @agamemnon-coder
 
+/docs/security/code-scan.json @agamemnon-coder
+/docs/security/config-integrity.json @agamemnon-coder
 # END security-sensitive
 
 # Security documentation and licensing: reviewed by the code owner; a pull request that changes only these may answer

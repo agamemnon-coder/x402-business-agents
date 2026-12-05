@@ -25,7 +25,7 @@ async function sign(claims: Record<string, unknown>, kid = "k1"): Promise<string
   const h = b64u(JSON.stringify({ alg: "RS256", kid, typ: "JWT" })), b = b64u(JSON.stringify(claims));
   return `${h}.${b}.${b64u(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key.privateKey, enc.encode(`${h}.${b}`))))}`;
 }
-const good = (extra: Record<string, unknown> = {}) => ({ iss: "https://accounts.google.com", aud: GOOGLE.clientId, sub: "g-1", nonce: "n", iat: NOW_S, exp: NOW_S + 3600, ...extra });
+const good = (extra: Record<string, unknown> = {}) => ({ iss: "https://accounts.google.com", aud: GOOGLE.clientId, sub: "g-1", nonce: "n", iat: NOW_S, exp: NOW_S + 3600, auth_time: NOW_S, ...extra }); // auth_time: max_age is asked (ASVS V3.6.1)
 /** A JWKS endpoint answering `answer` and counting its calls. */
 function jwks(answer: () => Response | Promise<Response>) {
   const calls: string[] = [];
@@ -92,7 +92,7 @@ describe("the provider's signing keys", () => {
   it("keeps the keys an hour, and asks again for an unknown key id at most once a minute", async () => {
     const { f, calls } = jwks(listing());
     await verifyIdToken(f, "google", GOOGLE, await sign(good()), "n", NOW);
-    await verifyIdToken(f, "google", GOOGLE, await sign(good()), "n", new Date(NOW.getTime() + 30 * 60_000));
+    await verifyIdToken(f, "google", GOOGLE, await sign(good({ auth_time: NOW_S + 30 * 60 })), "n", new Date(NOW.getTime() + 30 * 60_000));
     expect(calls).toHaveLength(1);
     // A key id it does not hold, within the minute: not fetched again.
     await refusal(verifyIdToken(f, "google", GOOGLE, await sign(good(), "rotated"), "n", new Date(NOW.getTime() + 30_000)));

@@ -34,6 +34,10 @@ import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
 import { PilotDesk, isPilotPath } from "./pilotDesk.js";
+import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+
+// ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
+instrumentFetch((event, f) => console.warn(JSON.stringify({ level: "warn", event, ...f })));
 
 export interface Env extends GatewayEnv {
   RELAY: DurableObjectNamespace<RelayObject>;
