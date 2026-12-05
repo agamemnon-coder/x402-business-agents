@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 187,
-  "process": 139,
-  "file-write": 453,
+  "network": 193,
+  "process": 141,
+  "file-write": 463,
   "dynamic-code": 15,
-  "time-literal": 51,
+  "time-literal": 52,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -205,6 +205,10 @@
   "src/cli/awxSwitchOn.ts": {
    "file-write": 2
   },
+  "src/cli/backupDrill.ts": {
+   "process": 2,
+   "file-write": 2
+  },
   "src/cli/bankFile.ts": {
    "file-write": 1
   },
@@ -367,6 +371,9 @@
   "src/cli/notaryConformance.ts": {
    "network": 2,
    "file-write": 5
+  },
+  "src/cli/offsiteBackup.ts": {
+   "network": 1
   },
   "src/cli/partnerRails.ts": {
    "network": 1,
@@ -780,8 +787,18 @@
   "src/notary/client.ts": {
    "network": 1
   },
+  "src/ops/backupDrill.ts": {
+   "file-write": 5,
+   "time-literal": 1
+  },
   "src/ops/gateDeps.ts": {
    "process": 2
+  },
+  "src/ops/logShip.ts": {
+   "network": 1
+  },
+  "src/ops/offsiteBackup.ts": {
+   "file-write": 3
   },
   "src/ops/ownerAccounts.ts": {
    "network": 1
@@ -1022,7 +1039,7 @@
    "network": 2
   },
   "cloud/src/worker.ts": {
-   "network": 10
+   "network": 11
   },
   "worker/src/altaTx.ts": {
    "network": 1
@@ -1046,7 +1063,7 @@
    "network": 1
   },
   "worker/src/index.ts": {
-   "network": 23
+   "network": 26
   },
   "worker/src/metalInspector.ts": {
    "network": 1

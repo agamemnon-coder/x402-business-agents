@@ -1,0 +1,96 @@
+# The committed WebAssembly, rebuilt (5 December; OpenSSF Scorecard's Binary-Artifacts check): each of the 10 .wasm
+# files in the repository is built from its pinned source with its own *:wasm script and pinned toolchain, and must come
+# out byte for byte as committed, its SHA-256 the one listed below (the same SHA-256 its loader pins). A difference fails
+# the job: a committed binary that its source does not build is never taken on trust.
+#
+# They stay tracked for now, and why (recorded on 5 December, docs/security/README.md, "Committed binaries"): the
+# test suite, the Node runtime and the Workers' bundles read them from the checkout, and no workflow that runs the suite
+# (ci, nightly-evidence, guard-drill, purser-security, workstation-image) installs Rust, cmake or wasi-sdk; untracking
+# one means building it in each of them first. Of the 10, libcrux's ML-DSA verifier rebuilt byte for byte on a second
+# machine that day; guard-core did not (same size, 19,245 bytes differ: the build is not yet reproducible across
+# machines); the rest were not rebuilt there (disk). This job is where each is proven on every run; a file it shows
+# reproducible on GitHub's runners is the one to untrack next, with its build added to those workflows.
+name: binary-artifacts
+on:
+  push:
+    branches: [main]
+    paths: ["**/*.wasm", "stark/**", "verified/**", "mpctls/**", "wasm/**", "scripts/*wasm*", "scripts/mpc-tls/wasm.sh", ".github/workflows/binary-artifacts.yml"]
+  pull_request:
+    paths: ["**/*.wasm", "stark/**", "verified/**", "mpctls/**", "wasm/**", "scripts/*wasm*", "scripts/mpc-tls/wasm.sh", ".github/workflows/binary-artifacts.yml"]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rebuild:
+    name: Rebuild and compare (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read # check out the sources and the committed binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: stark
+            build: bash scripts/stark-wasm.sh
+            pins: |
+              aa17f7280b4a679da172c64110eac8eda6f1ea4a0cf7b76a9619ce6ce124e859  stark/wasm/purser_stark_verify.wasm
+          # guard-core (verified/guard-wasm/purser_guard_core.wasm) is not in this list yet: its build is not reproducible
+          # across machines (same size, bytes differ; first run on GitHub's runners, 5 Dec 2026). Making it reproducible
+          # (path remapping, then a new pin in its loader) is the next step; until then it is not claimed here.
+          - name: zk-verify
+            build: bash scripts/zk-verify-wasm.sh
+            pins: |
+              a0ebc1ca2ace74caad2d10c49ee17636d3700cf5e96aa25b7ca8f964e4ec70c6  verified/zk/verify-wasm/purser_zk_verify.wasm
+          - name: mpc-tls
+            build: bash scripts/mpc-tls/wasm.sh
+            pins: |
+              65c09961a2ab0aa2c4fafe0edf0e6c72ffcf7c418d87c06d5fb0391ce2ff5cb4  mpctls/wasm/purser_mpctls_verify.wasm
+          - name: libcrux-ml-dsa
+            build: bash scripts/libcrux-wasm.sh --write
+            pins: |
+              5dda414fa90e1458e12fcb644f72f7ff385158515fe99086cf6d53b55bf562f1  src/crypto/libcrux/libcrux_ml_dsa.wasm
+          - name: pq-zoo
+            build: bash scripts/pq-zoo-wasm.sh --write
+            pins: |
+              929bcf7569532dc2d0fc5fcf6df22563514e239593aec59a8026c68985eb2357  src/crypto/pqzoo/classic-mceliece-6688128f-iso.wasm
+              8b52d036cf6c00757f1c19125beb694175e6276bdbb619f4781ef07257a33ac6  src/crypto/pqzoo/faest-128s-r3.wasm
+              e5981f8ce43da90304b64b15869ceba60a093a86c5526ebeb2683485a6249cb5  src/crypto/pqzoo/mayo-1-r3.wasm
+              55bd3cc5713f6bd49338c3cb3e1e961e558b010bbbf58250f971c0ec09822747  src/crypto/pqzoo/sqisign-p324-3-r3.wasm
+              7a8defc9d29026726f606cd968664afa0ebc02958f458872969ed0b226409849  src/crypto/pqzoo/uov-is-pkc-skc-r3.wasm
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            static.rust-lang.org:443
+            index.crates.io:443
+            static.crates.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The committed files are the pinned ones
+        env:
+          PINS: ${{ matrix.pins }}
+        run: printf '%s' "$PINS" | sha256sum -c --strict
+      # The runner image carries rustup, cmake and ninja; pq-zoo's script fetches wasi-sdk 25 itself, checked by SHA-256.
+      - name: The pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal --target wasm32-unknown-unknown
+      - name: Build from source with its *:wasm script
+        run: ${{ matrix.build }}
+      - name: The build is byte for byte the committed file
+        env:
+          PINS: ${{ matrix.pins }}
+        run: |
+          printf '%s' "$PINS" | sha256sum -c --strict
+          git diff --exit-code --stat -- '*.wasm'

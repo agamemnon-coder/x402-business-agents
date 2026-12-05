@@ -68,5 +68,11 @@ The table above argues the money invariants one by one. The other parts of the c
   validation, hardening, cryptography, and the assumptions the case rests on).
 - **The layers tested against each other:** [zero-trust.md](zero-trust.md), generated from a run of the attacks on the
   real code.
+- **Tenant scope, and its one recorded exception (5 December):** every Purser Cloud query carries the tenant id, but
+  for the platform's own security log shipping ([cloud/src/logShip.ts](../cloud/src/logShip.ts)): it reads
+  `security_log` for all companies, in order, and sends it to the one sink the platform's owner set (`LOG_SINK_URL`), as
+  Workers Logs already holds every company's requests. It runs from the scheduled handler only; no HTTP route reaches it
+  and no company can read what it sends ([log-shipping.test.ts](../test/log-shipping.test.ts)). The rows carry ids,
+  networks cut to /24 or /48 and short plain details only, never a secret ([src/lib/securityEvents.ts](../src/lib/securityEvents.ts)).
 - **What has not been argued or tested:** no outside audit or penetration test; the accepted risks in
   [security.md](security.md#accepted-risks-and-what-is-out-of-scope).
