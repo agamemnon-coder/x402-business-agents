@@ -48,6 +48,8 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "vars.ENGINE_MODE": [undefined, "test_money"],
       // Capabilities only: lane C's switches decide at run time, and a missing switch is off.
       "vars.HANDS_ON": [undefined, "on"],
+      // 5 Dec 2026 (ASVS V14.2.2): production refuses the demo and test companies; the test-money deployment does not.
+      "vars.DEPLOYMENT": ["production", undefined],
       "vars.ENGINE_CLAUDE": [undefined, "on"],
       // Hourly, for the sweep of the visitors' companies; the cloud's own daily job is safe to run every hour.
       "triggers.crons.0": [base.get("triggers.crons.0"), "17 * * * *"],

@@ -78,7 +78,7 @@ describe("owner recovery", () => {
       expect(rec.at(-1)).toBe("recovery.completed");
       // The new passkey and the recovery's end happen at the same instant, the last: listed by time, then by random id.
       const items = ev.json.items as { kind: string; at: string }[];
-      expect(items.filter((x) => x.at === items.at(-1)!.at).map((x) => x.kind).sort()).toEqual(["passkey.enrolled", "recovery.completed"]);
+      expect(items.filter((x) => x.at === items.at(-1)!.at).map((x) => x.kind).sort()).toEqual(["passkey.enrolled", "privacy.accepted", "recovery.completed"]); // 5 Dec 2026: the enrolment records the privacy notice it accepted (ASVS V8.3.3)
       expect(sent.filter((x) => x.startsWith("security.recovery"))).toEqual(["security.recovery_requested", "security.recovery_issued", "security.recovery_completed"]);
       expect(sent).toContain("security.passkey.enrolled");
     } finally { c.close(); }
