@@ -12,7 +12,7 @@ import { STEP_UP_HEADER, STEP_UP_OFF_CHOSEN, stepUpOn } from "../cloud/src/stepU
 import { PENDING_CHANGE_TTL_MS } from "../cloud/src/pendingChanges.js";
 import { inRanges, parseRange } from "../cloud/src/keyNetwork.js";
 import { tellEveryOwner } from "../cloud/src/ownerNotice.js";
-import { addPerson, confirmChange, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, confirmChange, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, t: TestTenant;
 beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
@@ -95,16 +95,63 @@ describe("A4f: an admin API key only proposes", () => {
     expect(people).not.toContain("Late");
   });
 
-  it("never lets a key confirm, and never lets a session confirm without a fresh passkey assertion", async () => {
+  it("never lets a key confirm; one passkey assertion confirms one change only, and only the owner's own passkey", async () => {
     const p = await c.req("POST", "/v1/keys", { key: t.key, body: { name: "x", scopes: ["read"] } });
-    const id = (p.json.change as { id: string }).id;
-    expect((await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.key })).status).toBe(403);
-    // A session fresh from sign-in is not enough: a stolen session is itself a fresh sign-in.
-    expect((await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session })).json.code).toBe("step_up_required");
+    const q = await c.req("POST", "/v1/keys", { key: t.key, body: { name: "y", scopes: ["read"] } });
+    const id = (p.json.change as { id: string }).id, other = (q.json.change as { id: string }).id;
+    expect((await c.req("POST", `/v1/changes/${id}/challenge`, { key: t.key })).status).toBe(403);
+    expect((await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.key, body: {} })).status).toBe(403);
+    // A session without an assertion: refused.
+    expect((await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, body: {} })).status).toBe(400);
+    // An assertion over another change's challenge: refused, and neither change runs.
+    const chOther = await c.req("POST", `/v1/changes/${other}/challenge`, { key: t.session });
+    const cross = await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, body: { challenge_id: chOther.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: signInAssertion(t.ownerPasskey, chOther.json.challenge as string) } });
+    expect(cross.status).toBe(409);
+    expect(cross.json.code).toBe("change_challenge_mismatch");
+    // Another person's passkey over the right challenge: refused.
     const cfo = await addPerson(c, "acme", t.session, "cfo");
-    const asCfo = await c.req("POST", `/v1/changes/${id}/confirm`, { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey) });
-    expect(asCfo.status).toBe(403);
-    expect((await c.req("GET", "/v1/changes", { key: t.session })).json.items).toEqual(expect.arrayContaining([expect.objectContaining({ id, status: "pending" })]));
+    const ch = await c.req("POST", `/v1/changes/${id}/challenge`, { key: t.session });
+    const notOwn = await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, body: { challenge_id: ch.json.challenge_id, credential_id: cfo.passkey.credential_id, assertion: signInAssertion(cfo.passkey, ch.json.challenge as string) } });
+    expect(notOwn.status).toBe(403);
+    expect(await confirmChange(c, { session: cfo.session, ownerPasskey: cfo.passkey }, p).then((r) => r.status)).toBe(403);
+    const items = (await c.req("GET", "/v1/changes", { key: t.session })).json.items as { id: string; status: string }[];
+    expect(items.filter((x) => x.status === "pending").map((x) => x.id).sort()).toEqual([id, other].sort());
+  });
+
+  it("refuses a change written or altered in D1 without the Worker's key (change_tampered), and one whose key expired", async () => {
+    const p = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Fleur", role: "cfo" } });
+    const id = (p.json.change as { id: string }).id;
+    await c.env.sql.run("UPDATE pending_changes SET body = ? WHERE tenant_id = ? AND id = ?", [JSON.stringify({ display_name: "Mallory", role: "owner" }), t.id, id]);
+    const r = await confirmChange(c, t, p);
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe("change_tampered");
+    // The proposing key expires: what it proposed is void.
+    const k = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "short", scopes: ["read", "admin"], expires_in_days: 1 } });
+    const q = await c.req("POST", "/v1/users", { key: k.json.api_key as string, body: { display_name: "Late", role: "viewer" } });
+    expect(q.status).toBe(202);
+    await c.env.sql.run("UPDATE api_keys SET expires_at = ? WHERE id = ?", [new Date(c.clock.now.getTime() - 1000).toISOString(), k.json.id as string]);
+    const late = await confirmChange(c, t, q);
+    expect(late.status).toBe(409);
+    expect(late.json.code).toBe("proposer_key_revoked");
+    const people = ((await c.req("GET", "/v1/users", { key: t.session })).json.items as { display_name: string }[]).map((u) => u.display_name);
+    expect(people).not.toContain("Mallory");
+    expect(people).not.toContain("Late");
+  });
+
+  it("a key's proposed key keeps the key's bounds: no more scope, no later expiry, its child (revoked with it)", async () => {
+    const k = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "erp", scopes: ["read", "admin"], expires_in_days: 2 } });
+    const ek = k.json.api_key as string;
+    const wider = await c.req("POST", "/v1/keys", { key: ek, body: { name: "wider", scopes: ["read", "sync", "admin"] } });
+    expect(wider.status).toBe(403);
+    const p = await c.req("POST", "/v1/keys", { key: ek, body: { name: "child", scopes: ["read"], expires_in_days: 365 } });
+    expect(p.status).toBe(202);
+    const made = await confirmChange(c, t, p);
+    expect(made.status).toBe(201);
+    expect(made.json.expires_at).toBe(k.json.expires_at);
+    const row = await c.env.sql.first<{ parent_key: string | null }>("SELECT parent_key FROM api_keys WHERE id = ?", [made.json.id as string]);
+    expect(row!.parent_key).toBe(k.json.id);
+    expect((await c.req("DELETE", `/v1/keys/${k.json.id as string}`, { key: t.session, headers: await up() })).json.also_revoked).toContain(made.json.id);
+    expect((await c.req("GET", "/v1/invoices", { key: made.json.api_key as string })).status).toBe(401);
   });
 
   it("a key cannot propose a role, an enrolment or an erasure that runs on its own; a bad body is refused at once", async () => {
@@ -124,7 +171,11 @@ describe("A4f: an admin API key only proposes", () => {
     const p = await c.req("POST", "/v1/keys", { key: t.key, body: { name: "x", scopes: ["read"] } });
     const id = (p.json.change as { id: string }).id;
     expect(((await c.req("GET", "/v1/changes", { key: B.session })).json.items as unknown[]).length).toBe(0);
-    const r = await c.req("POST", `/v1/changes/${id}/confirm`, { key: B.session, headers: await stepUpHeaders(c, B.session, B.ownerPasskey) });
+    expect((await c.req("POST", `/v1/changes/${id}/challenge`, { key: B.session })).status).toBe(404);
+    // Even with a challenge of its own company's, signed with its own owner's passkey: no such change there.
+    const own = await c.req("POST", "/v1/keys", { key: B.key, body: { name: "b", scopes: ["read"] } });
+    const ch = await c.req("POST", `/v1/changes/${(own.json.change as { id: string }).id}/challenge`, { key: B.session });
+    const r = await c.req("POST", `/v1/changes/${id}/confirm`, { key: B.session, body: { challenge_id: ch.json.challenge_id, credential_id: B.ownerPasskey.credential_id, assertion: signInAssertion(B.ownerPasskey, ch.json.challenge as string) } });
     expect(r.status).toBe(404);
     expect((await c.req("POST", `/v1/changes/${id}/reject`, { key: B.key })).status).toBe(404);
   });

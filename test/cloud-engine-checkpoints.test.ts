@@ -128,6 +128,21 @@ describe("without PURSER_CLOUD_CHECKPOINT_KEY: the hosted engine fails closed, a
   });
 });
 
+describe("without PURSER_CLOUD_CHECKPOINT_KEY an approved payment is refused end to end (L1, 5 Dec)", () => {
+  it("a payment filed while the key was set, approved after it was unset: refused, and the bank is never called", async () => {
+    const db = cloud();
+    const o = object();
+    const at = await toProposal(await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }));
+    // Every payout row (SUBMITTING is written before the bank is called): none may appear.
+    const transfers = () => (o.raw.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
+    const before = transfers();
+    const api = await open(o, db, A);
+    expect(await said(pay(api, at))).toMatch(/PURSER_CLOUD_CHECKPOINT_KEY is not set/);
+    expect(transfers()).toBe(before);
+    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "broken" });
+  });
+});
+
 describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed with its own derived key", () => {
   it("signs a checkpoint after every money row with the company's key, keeps the latest in D1, and never shows the secret", async () => {
     const logged: string[] = [];

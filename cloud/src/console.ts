@@ -1500,6 +1500,8 @@ async function securityCard(){
     try{const o=await api('/v1/security/settings',{method:'POST',body:{step_up:want}});box.checked=!!o.step_up;msg.replaceChildren(note(t(o.step_up?'cs.sec.step_up_on':'cs.sec.step_up_off'),'ok'))}
     catch(e){box.checked=!want;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{box.disabled=false}};
   const kids=[el('h2','',t('cs.sec.title')),lab,el('p','sub',t('cs.sec.step_up_sub')),msg];
+  // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
+  if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the
   // passkey (the route asks a fresh assertion, and api() asks for it) or refuses it.
   const changes=await api('/v1/changes').catch(()=>({items:[]}));
@@ -1509,7 +1511,13 @@ async function securityCard(){
     const draw=()=>{box2.replaceChildren(el('h3','',t('cs.chg.title')),el('p','sub',t('cs.chg.sub')),...waiting.map(ch=>{
       const ok=btn(t('cs.chg.confirm'),'','shield-check'),no=btn(t('cs.chg.reject'),'');
       const line=el('div','row2',[el('span','',[el('b','',ch.route),' · '+t('cs.chg.by')+' '+ch.proposed_by+' · '+JSON.stringify(ch.body||{}).slice(0,160)]),ok,no]);
-      const act=async(path)=>{ok.disabled=no.disabled=true;try{await api('/v1/changes/'+encodeURIComponent(ch.id)+'/'+path,{method:'POST'});waiting.splice(waiting.indexOf(ch),1);draw()}catch(e){ok.disabled=no.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
+      const base='/v1/changes/'+encodeURIComponent(ch.id)+'/';
+      // Confirming signs this change's own challenge with the passkey: one assertion confirms one change.
+      const confirm=async()=>{const c2=await api(base+'challenge',{method:'POST',stepped:true});
+        let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(c2.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
+        catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
+        await api(base+'confirm',{method:'POST',stepped:true,body:{challenge_id:c2.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}})};
+      const act=async(path)=>{ok.disabled=no.disabled=true;try{if(path==='confirm')await confirm();else await api(base+path,{method:'POST'});waiting.splice(waiting.indexOf(ch),1);draw()}catch(e){ok.disabled=no.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
       ok.onclick=()=>act('confirm');no.onclick=()=>act('reject');return line}))};
     draw();kids.push(box2);
   }

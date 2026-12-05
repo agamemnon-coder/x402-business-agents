@@ -39,10 +39,12 @@
 //               n, the checkpoint's id and key, the time), Ed25519 + ML-DSA-65, by the company's checkpoint key or, when
 //               the owner chose one, by Purser's anchor key in a KMS (B4: PURSER_SIGNER, src/crypto/signer/fromConfig.ts).
 //               An anchor in D1 whose signature is missing or does not verify is refused at the engine's start (fail
-//               closed): a writer of D1 alone can no longer move the anchor. The signed statement is published with
+//               closed): a writer of D1 alone cannot move the anchor to another checkpoint. It can still set n 0 or
+//               delete the row: the chain then starts afresh (owner_reset, anchor_missing), which is never silent (a
+//               critical security event, every owner told) but is not refused. The signed statement is published with
 //               each anchor to the company's evidence sink and signed webhook (audit.anchor).
 import { createPrivateKey, createPublicKey, hkdfSync, randomUUID, sign as edSign, verify as edVerify } from "node:crypto";
-import { checkpointId, INTENT_SCHEMA, keyIdOf, parseCheckpoint, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
+import { checkpointId, INTENT_SCHEMA, keyIdOf, parseCheckpoint, signatureValid, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { loadPq, pqSign, pqVerify } from "../../../src/audit/pq.js";
 import { hybridPublicKeys, hybridSignerConfig, openHybridSigner, signHybrid, type HybridSigner, type SignerAccess } from "../../../src/crypto/signer/fromConfig.js";
@@ -288,9 +290,30 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   // very n and checkpoint, verifying under a trusted key: else whoever wrote D1 moved it, and the ledger fails closed.
   if (kept && kept.n > 0) {
     await sql.exec(ANCHOR_SIGS_TABLE);
-    const row = await sql.first<{ n: number; checkpoint_id: string; statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }>(
+    let row = await sql.first<{ n: number; checkpoint_id: string; statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }>(
       "SELECT n, checkpoint_id, statement, public_key, pq_public_key, sig, pq_sig FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]);
     let fine: boolean;
+    // An anchor kept before anchors were signed (5 Dec): no statement yet. Signed once, here, only when it names a
+    // checkpoint the stored chain holds, whose signature verifies under this deployment's checkpoint key (or the previous
+    // one during a rotation); then it is as if it had been signed when it was written. Anything else fails closed.
+    if (!row) {
+      const edKeys = [signer.publicKey, ...(previous ? [previous.publicKey] : [])];
+      const held = splitCheckpointFile(store.read()).map(parseCheckpoint).find((x): x is Checkpoint =>
+        typeof x === "object" && x.v !== INTENT_SCHEMA && x.n === kept.n && checkpointId(x as Checkpoint) === kept.checkpoint_id);
+      if (held && edKeys.includes(held.public_key) && signatureValid(held)) {
+        const iso = now().toISOString();
+        const statement = anchorStatement({ tenantId, n: kept.n, checkpointId: kept.checkpoint_id, keyId: held.key_id, at: iso });
+        try {
+          const signed = await anchorSigner.sign(statement);
+          await sql.run(`INSERT INTO engine_checkpoint_anchor_sigs (tenant_id, n, checkpoint_id, statement, signer, public_key, pq_public_key, sig, pq_sig, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tenant_id) DO NOTHING`, [tenantId, kept.n, kept.checkpoint_id, statement, anchorSigner.signer, anchorSigner.publicKey, anchorSigner.pqPublicKey, signed.sig, signed.pq_sig, iso]);
+          logEvent("info", "engine_checkpoint_anchor_signed_once", { tenant: tenantId, n: kept.n });
+        } catch (e) {
+          logEvent("error", "engine_checkpoint_anchor_not_signed", { tenant: tenantId, n: kept.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        }
+        row = await sql.first<typeof row & object>("SELECT n, checkpoint_id, statement, public_key, pq_public_key, sig, pq_sig FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]);
+      }
+    }
     try {
       const st = row ? JSON.parse(row.statement) as { v?: unknown; tenant?: unknown; n?: unknown; checkpoint_id?: unknown } : null;
       fine = !!row && !!st && st.v === ANCHOR_SCHEMA && st.tenant === tenantId && st.n === kept.n && st.checkpoint_id === kept.checkpoint_id && row.n === kept.n && row.checkpoint_id === kept.checkpoint_id && anchorSignatureValid(row, trustedAnchors);
@@ -307,6 +330,8 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   const storedBefore = splitCheckpointFile(store.read()).length;
   const reset: CheckpointReset | null = kept && kept.n === 0 ? "owner_reset" : !kept ? (storedBefore ? "anchor_missing" : "first_use") : null;
   if (reset) await recordReset(sql, tenantId, { reason: reset, stored: storedBefore, keyId: signer.keyId }, now(), notice);
+  // A start afresh drops the old anchor's signed statement too: the next anchor (n from 1 again) writes its own.
+  if (reset) { await sql.exec(ANCHOR_SIGS_TABLE); await sql.run("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]); }
   if (kept && kept.n === 0) {
     // The owner's fresh start (a lost secret): the stored checkpoints go, and the first is signed over the ledger below.
     db.prepare("DELETE FROM engine_audit_checkpoints").run();
@@ -378,7 +403,9 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
           params: [tenantId, at.n, checkpointId(at), at.key_id, iso] },
           { sql: `INSERT INTO engine_checkpoint_anchor_sigs (tenant_id, n, checkpoint_id, statement, signer, public_key, pq_public_key, sig, pq_sig, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(tenant_id) DO UPDATE SET n = excluded.n, checkpoint_id = excluded.checkpoint_id, statement = excluded.statement, signer = excluded.signer, public_key = excluded.public_key,
-            pq_public_key = excluded.pq_public_key, sig = excluded.sig, pq_sig = excluded.pq_sig, at = excluded.at WHERE excluded.n > engine_checkpoint_anchor_sigs.n`,
+            pq_public_key = excluded.pq_public_key, sig = excluded.sig, pq_sig = excluded.pq_sig, at = excluded.at
+          WHERE (SELECT n FROM engine_checkpoint_anchors WHERE tenant_id = excluded.tenant_id) = excluded.n
+            AND (SELECT checkpoint_id FROM engine_checkpoint_anchors WHERE tenant_id = excluded.tenant_id) = excluded.checkpoint_id`,
           params: [tenantId, at.n, checkpointId(at), statement, anchorSigner.signer, anchorSigner.publicKey, anchorSigner.pqPublicKey, signed.sig, signed.pq_sig, iso] },
         ]);
         anchoredN = Math.max(anchoredN, at.n);

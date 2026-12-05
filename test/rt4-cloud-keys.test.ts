@@ -12,10 +12,13 @@ describe("red team 4, cloud keys", () => {
       const t = await c.tenant("acme");
       const short = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "erp, 1 day, admin only", scopes: ["admin"], expires_in_days: 1 } });
       const sk = short.json.api_key as string;
-      // Since 5 Dec (A4f): whatever it asks, a key gets a proposal, never a key; an owner's passkey decides.
+      // Since 5 Dec (A4f): a key gets a proposal, never a key, and never one wider than itself; an owner's passkey decides.
       const wider = await c.req("POST", "/v1/keys", { key: sk, body: { name: "wider", scopes: ["read", "sync", "admin"], expires_in_days: 365 } });
-      expect(wider.status).toBe(202);
+      expect(wider.status).toBe(403);
       expect(JSON.stringify(wider.json)).not.toMatch(/pck_/);
+      const same = await c.req("POST", "/v1/keys", { key: sk, body: { name: "same", scopes: ["admin"], expires_in_days: 365 } });
+      expect(same.status).toBe(202);
+      expect(JSON.stringify(same.json)).not.toMatch(/pck_/);
       // A chain made before then (rows as the old route wrote them) still dies with its maker.
       const ck = await legacyChildKey(c, sk, ["admin"]);
       const gk = await legacyChildKey(c, ck, ["admin"]);

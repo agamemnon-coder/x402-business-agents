@@ -69,8 +69,6 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
   // The per-company IP allowlist for the company's API keys (./keyNetwork.ts, A8).
   "POST /v1/security/ip-allowlist",
-  // A change an API key proposed, confirmed or refused by a signed-in owner (./pendingChanges.ts, A4f).
-  "POST /v1/changes/{id}/confirm",
 ]);
 /**
  * A policy, limit, payee, role or key change (A4f, 5 Dec 2026): a fresh passkey check always, whatever the company's
@@ -82,12 +80,12 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
-  "POST /v1/security/ip-allowlist", "POST /v1/changes/{id}/confirm",
+  "POST /v1/security/ip-allowlist",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
 ]);
 /**
  * What an API key may only PROPOSE (A4f): the change waits for a signed-in owner's fresh passkey assertion
- * (POST /v1/changes/{id}/confirm, ./pendingChanges.ts). A starter key (first-owner) and an owner recovery key keep their
+ * (POST /v1/changes/{id}/challenge, then .../confirm with an assertion over it: ./pendingChanges.ts). A starter key (first-owner) and an owner recovery key keep their
  * one enrolment: there is no owner passkey yet, or none left, to confirm it (both are held to that one call in the router).
  * Pinning a runner's post-quantum key to a sync key (POST /v1/keys/{id}/pq-channel) stays a key's: it is done once per
  * key, refused when one is pinned, and only ever adds a proof that key must then carry (a tightening).
@@ -111,10 +109,11 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/posture-keys",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
   "POST /v1/security/device-attest-keys",
-  // The IP allowlist for keys, and confirming what a key proposed (A4f, A8): an owner's, with a fresh assertion.
-  "POST /v1/security/ip-allowlist", "POST /v1/changes/{id}/confirm"]);
+  // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
+  // assertion over that change's challenge: ./pendingChanges.ts.)
+  "POST /v1/security/ip-allowlist"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/changes/{id}/confirm"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist"]);
 /**
  * Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, who
  * hears about payments, and every policy, limit, payee, role or key change (CONTROL_ROUTES, A4f).

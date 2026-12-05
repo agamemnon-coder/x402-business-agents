@@ -132,7 +132,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | DeviceAttestPurpose; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -141,12 +141,15 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;
-  if (a.caller.kind === "key") {
-    const more = a.scopes.filter((s) => !hasScope(a.caller.scopes, s));
+  // A key proposed this key and an owner confirmed it (./pendingChanges.ts, A4f): it is still the proposing key's child,
+  // bounded by its scope and expiry and revoked with it, as a key a key made always was.
+  const maker = a.caller.kind === "key" ? { keyId: a.caller.principal, scopes: a.caller.scopes } : a.onBehalfOf ?? null;
+  if (maker) {
+    const more = a.scopes.filter((s) => !hasScope(maker.scopes, s));
     if (more.length) throw new AuthError(403, `a key cannot make a key with more scope than its own (${more.join(", ")})`);
-    const p = await db.one<{ expires_at: string | null }>("api_keys", { id: a.caller.principal });
+    const p = await db.one<{ expires_at: string | null }>("api_keys", { id: maker.keyId });
     if (p?.expires_at && p.expires_at < expires_at) expires_at = p.expires_at;
-    parent = a.caller.principal;
+    parent = maker.keyId;
   }
   const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
   const secret = randomToken(32);

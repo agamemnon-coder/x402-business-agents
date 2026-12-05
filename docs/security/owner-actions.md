@@ -188,6 +188,15 @@ checkpoints start afresh by hand, so rotate it only as [key-management.md](key-m
 (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS`), never by setting a new value alone. After the next request to a company's
 engine, check that `GET /v1/engine` shows `audit_checkpoints.state: "ok"`.
 
+## Four eyes is on by default: add a second approver (5 December, controls A2)
+
+Since this change every real company in Purser Cloud starts, or at its engine's next start gets, four eyes above EUR
+10,000.00: such a payment needs the passkeys of two different people (one account, or one name, is one person). **A
+company with a single approver cannot pay above EUR 10,000.00 until it adds a second one** (an owner adds a person with
+the CFO role, or a second approver, who enrols their own approval passkey), or the CFO raises or clears the threshold
+(`approval.four_eyes_eur`) with Face ID, which is a loosening and is recorded. The console says so in Settings,
+Security. Tell each such company before deploying.
+
 ## Purser's anchor key in AWS KMS, optional (5 December, controls B4)
 
 The software key stays the default: each company's checkpoint key (from `PURSER_CLOUD_CHECKPOINT_KEY`) signs its

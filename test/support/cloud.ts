@@ -11,6 +11,7 @@ import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
 import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
+import { randomToken, sha256Hex } from "../../cloud/src/crypto.js";
 import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
@@ -246,13 +247,15 @@ export async function issueRecovery(c: TestCloud, tenantId: string, owner: strin
 }
 
 /**
- * Confirms a change an API key proposed (cloud/src/pendingChanges.ts, A4f): the owner's session, after a fresh passkey
- * assertion. Answers the route's own answer as the owner gets it.
+ * Confirms a change an API key proposed (cloud/src/pendingChanges.ts, A4f): the owner's session asks the change's own
+ * challenge and signs it with the owner's passkey. Answers the route's own answer as the owner gets it.
  */
 export async function confirmChange(c: TestCloud, t: Pick<TestTenant, "session" | "ownerPasskey">, proposal: { status: number; json: Record<string, unknown> }): Promise<{ status: number; json: Record<string, unknown> & { error?: string } }> {
   if (proposal.status !== 202) throw new Error(`not a proposal: ${proposal.status} ${JSON.stringify(proposal.json)}`);
   const id = (proposal.json.change as { id: string }).id;
-  const r = await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) });
+  const ch = await c.req("POST", `/v1/changes/${id}/challenge`, { key: t.session });
+  if (ch.status !== 200) return { status: ch.status, json: ch.json };
+  const r = await c.req("POST", `/v1/changes/${id}/confirm`, { key: t.session, body: { challenge_id: ch.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: signInAssertion(t.ownerPasskey, ch.json.challenge as string) } });
   return { status: r.status, json: r.json };
 }
 
@@ -264,9 +267,11 @@ export async function confirmChange(c: TestCloud, t: Pick<TestTenant, "session" 
 export async function legacyChildKey(c: TestCloud, parentKey: string, scopes: string[]): Promise<string> {
   const parentId = /^pck_(k[A-Za-z0-9]{12})_/.exec(parentKey)![1]!;
   const p = (await c.env.sql.first<{ tenant_id: string; created_by_user: string | null; expires_at: string }>("SELECT tenant_id, created_by_user, expires_at FROM api_keys WHERE id = ?", [parentId]))!;
-  const id = `k${createHash("sha256").update(parentKey + scopes.join(" ") + Math.random()).digest("hex").replace(/[^A-Za-z0-9]/g, "").slice(0, 12)}`;
-  const secret = createHash("sha256").update(id).digest("base64url").slice(0, 43);
+  // Random, as production makes a key (cloud/src/crypto.ts randomToken), and stored as production stores it: the
+  // SHA-256 of the random token (cloud/src/crypto.ts sha256Hex), never the token itself.
+  const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
+  const randomTokenPart = randomToken(32);
   await c.env.sql.run("INSERT INTO api_keys (id, tenant_id, name, scopes, secret_sha256, created_by, created_by_user, parent_key, purpose, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
-    [id, p.tenant_id, "legacy child", scopes.join(" "), createHash("sha256").update(secret).digest("hex"), parentId, p.created_by_user, parentId, c.clock.now.toISOString(), p.expires_at]);
-  return `pck_${id}_${secret}`;
+    [id, p.tenant_id, "legacy child", scopes.join(" "), await sha256Hex(randomTokenPart), parentId, p.created_by_user, parentId, c.clock.now.toISOString(), p.expires_at]);
+  return `pck_${id}_${randomTokenPart}`;
 }

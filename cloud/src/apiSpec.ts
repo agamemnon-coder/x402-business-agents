@@ -120,6 +120,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/security/ip-allowlist": "getKeyIpAllowlist",
   "POST /v1/security/ip-allowlist": "setKeyIpAllowlist",
   "GET /v1/changes": "listProposedChanges",
+  "POST /v1/changes/{id}/challenge": "proposedChangeChallenge",
   "POST /v1/changes/{id}/confirm": "confirmProposedChange",
   "POST /v1/changes/{id}/reject": "rejectProposedChange",
   "POST /v1/security/settings": "setSecuritySettings",

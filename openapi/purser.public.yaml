@@ -3333,12 +3333,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-  "/v1/changes/{id}/confirm":
+  "/v1/changes/{id}/challenge":
     post:
-      operationId: confirmProposedChange
+      operationId: proposedChangeChallenge
       tags:
         - Company
-      summary: "Confirm a change an API key proposed: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; never a key). It runs once, as the owner who confirms it, with the body that was proposed; the route's own answer is returned (a new key's secret, an invite link: to this owner, never to the key that asked). 409 for one already confirmed, refused or expired."
+      summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge."
       parameters:
         - name: id
           in: path
@@ -3349,7 +3349,35 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/changes/{id}/confirm":
+    post:
+      operationId: confirmProposedChange
+      tags:
+        - Company
+      summary: "Confirm a change an API key proposed: a signed-in owner (never a key), with { challenge_id, credential_id, assertion }: their own passkey's assertion over this change's own challenge (POST /v1/changes/{id}/challenge), so one assertion confirms one change. It runs once, as the owner who confirms it, with the body that was proposed; the route's own answer is returned (a new key's secret, an invite link: to this owner, never to the key that asked). 409 for one already confirmed, refused, expired, tampered, or signed for another change."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
       responses:
         "200":
           description: OK

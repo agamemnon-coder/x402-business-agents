@@ -25,9 +25,10 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
   a signed-in person's passkey over the exact terms. A key row that says `approve` is read without it.
 - **Since 5 December 2026 (controls A4f) an API key only proposes** a key, a person (with their role), a passkey
   invite or an erasure: the call answers `202` with a change that waits a day at most, every owner is told, and nothing
-  changes until a signed-in owner confirms it with a fresh passkey assertion (`POST /v1/changes/{id}/confirm`; never a
-  key). It then runs once, as that owner, with the body the key proposed; a new key's secret or an invite link goes to
-  that owner, never to the key. Revoking the key voids what it proposed. A key keeps the tighten-only paths: revoking a
+  changes until a signed-in owner confirms it with a passkey assertion over that change's own challenge
+  (`POST /v1/changes/{id}/challenge`, then `.../confirm`; never a key): one assertion confirms one change. It then runs
+  once, as that owner, with the body the key proposed; a new key's secret or an invite link goes to that owner, never
+  to the key, and a key made so stays the proposing key's child (no more scope, no later expiry, revoked with it). Revoking the key voids what it proposed. A key keeps the tighten-only paths: revoking a
   key, filing the CFO's rules (a policy change the CFO signs) and pinning a runner's sync key once. The starter key and
   an owner recovery key keep their one enrolment (there is no owner passkey yet, or none left, to confirm it).
 
@@ -85,7 +86,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | admin |
 | See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
-| Confirm a change an API key proposed (a signed-in owner, fresh passkey assertion) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
+| Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
 | Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | admin |
 
 Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
