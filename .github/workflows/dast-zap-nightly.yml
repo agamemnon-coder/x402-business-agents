@@ -7,6 +7,11 @@
 # the reason, in .zap/rules.tsv (from the first scan, docs/evidence/dast-zap-2026-11-19.md), and fail_action makes any
 # other alert, of any risk, fail the run. ZAP's image is pinned by digest (the same as dast-zap.yml). The action files
 # no issue (allow_issue_writing false; it gets no write permission) and keeps ZAP's reports as an artifact.
+#
+# 5 Dec: its result goes into the owner's alerting (scripts/ops-alert.ts, the same channels and issue logic as the uptime
+# probe): the report job, the only one with a write permission and only on issues, keeps one open issue labelled
+# dast-nightly while a site fails, tells the owner's channels once when it starts failing and once when it passes
+# again, and fails while no alert channel is set. It reads the scans' results only; ZAP's own job is unchanged.
 name: dast-zap-nightly
 on:
   schedule:
@@ -49,3 +54,50 @@ jobs:
           fail_action: true
           allow_issue_writing: false
           artifact_name: zap-nightly-${{ matrix.site }}
+
+  report:
+    name: Into the alerting (dast-nightly issue, the owner's channels)
+    needs: [baseline]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out scripts/ops-alert.ts
+      issues: write # open, rewrite or close the dast-nightly issue
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            ntfy.sh:443
+            hooks.slack.com:443
+            ${{ vars.UPTIME_ALERT_EGRESS }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Open, rewrite or close the issue; tell the owner's channels on a change
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.baseline.result }}
+          UPTIME_EMAIL_WEBHOOK_URL: ${{ secrets.UPTIME_EMAIL_WEBHOOK_URL }}
+          UPTIME_EMAIL_WEBHOOK_TOKEN: ${{ secrets.UPTIME_EMAIL_WEBHOOK_TOKEN }}
+          UPTIME_NTFY_URL: ${{ secrets.UPTIME_NTFY_URL }}
+          UPTIME_NTFY_TOKEN: ${{ secrets.UPTIME_NTFY_TOKEN }}
+          UPTIME_SLACK_WEBHOOK_URL: ${{ secrets.UPTIME_SLACK_WEBHOOK_URL }}
+        run: |
+          state=passing
+          [ "$RESULT" = "success" ] || state=failing
+          printf 'The nightly ZAP baseline (dast-zap-nightly.yml) against kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev: %s (its scan job: %s). The findings are in the run'"'"'s artifacts zap-nightly-kit11 and zap-nightly-purser-try; the accepted ones are listed in .zap/rules.tsv.\n' "$state" "$RESULT" > "$RUNNER_TEMP/dast.md"
+          npx tsx scripts/ops-alert.ts --label dast-nightly --what "Nightly DAST (ZAP baseline)" --state "$state" --body-file "$RUNNER_TEMP/dast.md"

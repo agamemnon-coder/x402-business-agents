@@ -219,10 +219,12 @@ describe("/status and /status.json on the site", () => {
 
   it("the kit11 Worker runs the checks hourly from its cron, over the public internet, and serves both paths read-only", () => {
     const conf = readFileSync(new URL("../worker/wrangler.jsonc", import.meta.url), "utf8");
-    expect(conf).toMatch(/"triggers": \{ "crons": \["41 \* \* \* \*"\] \}/);
+    // 5 Dec: a second cron, every five minutes, runs the uptime monitor alone (test/uptime-monitor.test.ts).
+    expect(conf).toMatch(/"triggers": \{ "crons": \["41 \* \* \* \*", "\*\/5 \* \* \* \*"\] \}/);
     expect(conf).toContain('"compatibility_flags": ["global_fetch_strictly_public"]');
     const index = readFileSync(new URL("../worker/src/index.ts", import.meta.url), "utf8");
-    expect(index).toMatch(/async scheduled\([^)]*\)[^{]*\{\s*ctx\.waitUntil\(env\.RELAY\.get\(env\.RELAY\.idFromName\("status"\)\)\.statusRun\(\)/);
+    // Every cron but the uptime monitor's runs the hourly checks first; the uptime cron returns before them.
+    expect(index).toMatch(/async scheduled\([^)]*\)[^{]*\{\s*if \(controller\.cron === UPTIME_CRON\) \{ ctx\.waitUntil\(env\.RELAY\.get\(env\.RELAY\.idFromName\("uptime"\)\)\.uptimeRun\(\)\.then\(\(\) => undefined\)\); ctx\.waitUntil\(env\.RELAY\.get\(env\.RELAY\.idFromName\("relay"\)\)\.securityShip\(\)\.then\(\(\) => undefined\)\); return; \}\s*ctx\.waitUntil\(env\.RELAY\.get\(env\.RELAY\.idFromName\("status"\)\)\.statusRun\(\)/);
     // The round runs by RPC only: no HTTP path names it.
     expect(index).not.toMatch(/path === "\/status\/run"|statusRun\(\)\s*\)\s*;?\s*\/\/ http/i);
     expect(index).toContain('if (path !== "/status" && path !== "/status.json") return null;');

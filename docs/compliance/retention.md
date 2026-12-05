@@ -44,24 +44,25 @@ The table is [`src/compliance/retention.ts`](../../src/compliance/retention.ts) 
 [data-classification.md](../security/data-classification.md).
 
 <!-- retention:start -->
-| Table | What it holds | Level | Kept for | Basis |
-|---|---|---|---|---|
-| `audit_log` (by `ts`) | The hash-chained audit log: every decision, refusal and approval | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `ledger_entries` (by `created_at`) | The double-entry ledger | Restricted | 7 years, to 31 December | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
-| `proposals` (by `created_at`) | Proposals with their exact terms | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `approvals` (by `created_at`) | Approvals: who, how, which terms hash | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `passkey_assertions` (by `verified_at`) | The stored passkey signatures behind approvals | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `cosignatures` (by `created_at`) | First signatures of two-person approvals | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `policy_versions` (by `created_at`) | Every version of the CFO policy, hashed | Internal | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `ap_invoices` (by `received_at`) | Supplier invoices as read | Restricted | 7 years, to 31 December | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
-| `ap_documents` (by `received_at`) | The invoice documents as received | Restricted | 7 years, to 31 December | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
-| `card_transactions` (by `recorded_at`) | The agents' card transactions | Restricted | 7 years, to 31 December | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
-| `airwallex_events` (by `received_at`) | Airwallex webhooks, after their signature verified | Restricted | 7 years, to 31 December | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
-| `payee_changes` (by `created_at`) | Changes of a supplier's bank details and their checks | Restricted | 7 years, to 31 December | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
-| `agent_messages` (by `created_at`) | Messages between the agents (may quote invoice data) | Restricted | 1 year | proposed default: not bookkeeping; a year to investigate an incident |
-| `balance_snapshots` (by `taken_at`) | The runner's balance snapshots | Restricted | 1 year | proposed default: operational; the books keep the balances |
-| `passkey_pending` (by `created_at`) | Passkeys waiting for their fingerprint to be confirmed | Restricted | 1 day | short-lived: an enrolment window lasts minutes |
-| `tap_nonces` (by `seen_at`) | Nonces of signed agent requests (replay protection) | Internal | 1 day | short-lived: a nonce is checked within minutes |
+| Table | What it holds | Level | Kept for | Then | Basis |
+|---|---|---|---|---|---|
+| `audit_log` (by `ts`) | The hash-chained audit log: every decision, refusal and approval | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `ledger_entries` (by `created_at`) | The double-entry ledger | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `proposals` (by `created_at`) | Proposals with their exact terms | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `approvals` (by `created_at`) | Approvals: who, how, which terms hash | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `passkey_assertions` (by `verified_at`) | The stored passkey signatures behind approvals | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `cosignatures` (by `created_at`) | First signatures of two-person approvals | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `policy_versions` (by `created_at`) | Every version of the CFO policy, hashed | Internal | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `ap_invoices` (by `received_at`) | Supplier invoices as read | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `ap_documents` (by `received_at`) | The invoice documents as received | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `card_transactions` (by `recorded_at`) | The agents' card transactions | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `airwallex_events` (by `received_at`) | Airwallex webhooks, after their signature verified | Restricted | 7 years, to 31 December | kept whole: archived by procedure | evidence for a payment's decision, kept with the books; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6) |
+| `payee_changes` (by `created_at`) | Changes of a supplier's bank details and their checks | Restricted | 7 years, to 31 December | kept whole: archived by procedure | bookkeeping: Article 2:10 BW, Article 52 AWR (docs/privacy/retention.md) |
+| `agent_messages` (by `created_at`) | Messages between the agents (may quote invoice data) | Restricted | 1 year | deleted (`--apply`) | proposed default: not bookkeeping; a year to investigate an incident |
+| `balance_snapshots` (by `taken_at`) | The runner's balance snapshots | Restricted | 1 year | kept whole: archived by procedure | proposed default: operational; kept whole (money-path review, 5 Dec): the books' opening balances read the first snapshot (src/accounting/books.ts openingLines) |
+| `passkey_pending` (by `created_at`) | Passkeys waiting for their fingerprint to be confirmed | Restricted | 1 day | deleted (`--apply`) | short-lived: an enrolment window lasts minutes |
+| `tap_nonces` (by `seen_at`) | Nonces of signed agent requests (replay protection) | Internal | 1 day | deleted (`--apply`) | short-lived: a nonce is checked within minutes |
+| `audit_blobs` (by `created_at`) | Free text sealed beside the audit chain (an agent's words, a person's message); the chain keeps its hash | Secret | 1 year | crypto-shredded (`--apply`) | proposed default (5 Dec): as the agents' messages; longer than the 6 months of EU AI Act Arts. 19(1) and 26(6); crypto-shredded, the chain still verifies |
 <!-- retention:end -->
 
 ## Check it
@@ -72,7 +73,23 @@ npm run retention -- --check --now 2034-01-01T00:00:00Z   # as it will stand on 
 ```
 
 It opens the ledger (`KIT11_DB`) read-only, prints each kind of record with its rows and how many are past their
-period (and the oldest), and exits 1 when any are, so a scheduled job can alert. **It never deletes anything.**
+period (and the oldest), and exits 1 when any are, so a scheduled job can alert. **The check never deletes anything.**
+
+## Apply it (5 December, control D3)
+
+```sh
+npm run backup:offsite -- ledger --to <owner.pub>      # first: a sealed copy at the second location
+npm run retention -- --apply --by "<who>" --reason "<why>"
+```
+
+It carries out the table's **Then** column for the rows past their period, in code
+([`retentionApply`](../../src/compliance/retention.ts)): operational rows that no chain covers are deleted (one
+transaction); free text sealed beside the audit chain is crypto-shredded one blob at a time through the erasable-blob
+design ([`eraseAuditText`](../../src/audit/erasable.ts)): key and blob destroyed, each erasure an audit row naming only
+hashes, the chain untouched and still verifying; the books and the evidence are not touched. One `retention.applied`
+audit row records who, why, the counts and the cutoffs. It runs as of the clock (`--now` is refused with `--apply`, and a time later than the clock), keeps a TAP nonce at least its window plus the skew, and keeps the balance snapshots the books open from. It refuses a ledger whose audit chain does not verify (nothing
+is deleted from evidence that may have been changed), a run without a person and a reason, and a run with nothing past
+its period. `test/retention-apply.test.ts` holds each of these.
 
 ## How records leave
 

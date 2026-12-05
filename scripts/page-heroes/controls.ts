@@ -17,7 +17,7 @@ import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, pagePicture, 
 export const FACTS = {
   security: { zones: 6, attacks: 40 },
   controls: {
-    controls: 42, implemented: 41, tested: 39, deployed: 18, verified: 0,
+    controls: 42, implemented: 41, tested: 40, deployed: 18, verified: 0,
     areas: [["CC6", "access", 17], ["CC7", "audit trail", 7], ["CC8", "change", 4], ["A1", "recovery", 4], ["", "incidents", 4], ["", "secrets", 3], ["", "retention", 3]] as [string, string, number][],
   },
   asvs: {
@@ -237,7 +237,7 @@ ${checks}
 /** Each page, its picture's slug, the line the picture follows (two lines on) and its alt text. */
 export const PAGES = [
   { page: "docs/security.md", slug: "security-trust", draw: securitySvg, after: "</div>", alt: "Trust boundaries: three untrusted zones (outside documents, the models, the relay) feed the runner, the only trusted zone, which holds the keys and checks everything in code; the CFO's phone signs the exact terms, the rails keep their own limits (animated)" },
-  { page: "docs/controls.md", slug: "controls", draw: controlsSvg, after: "</div>", alt: "42 controls, four questions each: implemented 41, tested 39, deployed as a record shows 18, independently verified 0; and the controls by area. Not a SOC 2 report (animated)" },
+  { page: "docs/controls.md", slug: "controls", draw: controlsSvg, after: "</div>", alt: "42 controls, four questions each: implemented 41, tested 40, deployed as a record shows 18, independently verified 0; and the controls by area. Not a SOC 2 report (animated)" },
   { page: "docs/security/asvs-l2.md", slug: "asvs-l2", draw: asvsSvg, after: "</div>", alt: "OWASP ASVS 4.0.3 Level 2 per chapter, V1 to V14: 203 pass and 9 fail of the 212 that apply, 47 not applicable; a self-assessment (animated)" },
   { page: "docs/security/openssf-gold.md", slug: "openssf-gold", draw: goldSvg, after: "</div>", alt: "OpenSSF Best Practices: passing and silver met, gold not yet; 20 of the 23 gold criteria Met, 3 Unmet (bus_factor, contributors_unassociated, two_person_review), each needing a second person (animated)" },
   { page: "docs/security/release-verification.md", slug: "release-verification", draw: releaseSvg, after: "</div>", alt: "From a tag to a release you can check: release.yml's jobs gate, release, slsa-provenance and publish; then release-verify.yml, nightly and after each release, runs slsa-verifier (PASSED) and rebuilds the tarball from the tag (REPRODUCED) (animated)" },

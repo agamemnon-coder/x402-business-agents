@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:854f493a-3c67-5e60-8674-4601ba739d09",
+  "serialNumber": "urn:uuid:4b5cfc35-7e1a-5b75-b480-d9d1c1e66580",
   "version": 1,
   "metadata": {
     "component": {
@@ -361,6 +361,9 @@
           },
           {
             "location": "src/openBanking/pis.ts"
+          },
+          {
+            "location": "src/ops/offsiteBackup.ts"
           },
           {
             "location": "src/passkey/appAttest.ts"
@@ -1600,6 +1603,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "src/ops/offsiteBackup.ts"
           },
           {
             "location": "src/policy/agentIdentity.ts"
@@ -3491,6 +3497,9 @@
             "location": "src/cli/ledgerBackup.ts"
           },
           {
+            "location": "src/cli/offsiteBackup.ts"
+          },
+          {
             "location": "src/cli/receivables.ts"
           },
           {
@@ -3612,6 +3621,9 @@
           },
           {
             "location": "src/openBanking/standIn.ts"
+          },
+          {
+            "location": "src/ops/backupDrill.ts"
           },
           {
             "location": "src/ops/runnerLock.ts"

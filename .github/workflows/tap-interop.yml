@@ -57,10 +57,15 @@ jobs:
       # Raised since, inside the ranges the proxy's package.json allows (express ~1.20.5, axios and http-proxy ^1):
       # body-parser 1.20.8 -> 1.20.9 (GHSA-27r3-jxmh-p828) and follow-redirects 1.16.1 -> 1.16.3 (GHSA-mrwp-f3q8-3g9p).
       # axios stays at 1.12.2, the exact version the proxy pins (its advisories: docs/security/vex/).
-      - name: Install the proxy's dependencies (its package.json as is, our lockfile, no dev dependencies, no install scripts)
+      # 5 Dec: minimatch 10.2.6 -> 11.0.9 (CVE-2026-140006, GHSA-c859-jr93-m5j4: escape(); no 10.x is fixed). Only nodemon,
+      # a dev dependency never installed here (--omit=dev), uses it, and its range (^10.2.1) does not reach 11, so the
+      # lockfile was resolved with an override (npm install --package-lock-only); npm ci needs the same override in the
+      # package.json beside it, set below with npm pkg. The proxy's code and its runtime packages are unchanged.
+      - name: Install the proxy's dependencies (its package.json plus the dev-only minimatch override, our lockfile, no dev dependencies, no install scripts)
         run: |
           cp test/interop/tap-ref-cdn-proxy.package-lock.json "$TAP_REF_DIR/cdn-proxy/package-lock.json"
           cd "$TAP_REF_DIR/cdn-proxy"
+          npm pkg set overrides.minimatch=11.0.9
           npm ci --omit=dev --no-audit --no-fund --ignore-scripts
       - name: Install what the registry and the reference signer import (hashed, wheels only)
         # Not the reference's requirements files (unpinned, sdists allowed, a UI stack the test does not run): only the

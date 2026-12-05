@@ -120,6 +120,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `SESSION_SECRET` | HMAC-SHA256 key for session tokens, step-up proofs, connector access tokens and export links | Worker secret | maintainer | 1 year; at once on suspicion (ends every session) |
 | `ADMIN_KEYS` | The platform admin keys' ids, scopes, expiries and SHA-256 hashes (never a key) | Worker secret | maintainer; each key its holder | each key 90 days at most |
 | `ADMIN_TOKEN_SHA256` | The legacy shared admin token's hash, to be deleted once `ADMIN_KEYS` is set | Worker secret | maintainer | retire now (owner action) |
+| `LOG_SINK_URL` | Both Workers' security log sink (src/ops/logShip.ts, cloud/src/logShip.ts, worker/src/logShipDesk.ts): a Logpush-compatible https endpoint | Worker secret, on purser-cloud, purser-try and kit11 | maintainer | with its token |
+| `LOG_SINK_TOKEN` | The sink's bearer token: only in the Authorization header, never logged | Worker secret, on each of the three Workers | maintainer | 1 year; at once on suspicion |
 | `OAUTH_TOKEN_KEY` | AES-256-GCM key sealing partner OAuth tokens and, since 30 November, the webhook signing secret, alert targets and chat hooks (without it none of those is stored); each purpose under its own HKDF subkey, each value naming its key id | Worker secret | maintainer | 1 year, by `OAUTH_TOKEN_KEY_PREVIOUS` and re-sealing (Rotation) |
 | `OAUTH_TOKEN_KEY_PREVIOUS` | The sealing key before a rotation, set only during one: it opens what it sealed and seals nothing; the daily job seals everything again under `OAUTH_TOKEN_KEY` | Worker secret | maintainer | removed once the daily job logs `left` 0 |
 | `AIRWALLEX_OAUTH_CLIENT_SECRET` | Airwallex OAuth client secret (Connect Airwallex) | Worker secret | maintainer | 1 year, or as Airwallex requires |
@@ -150,6 +152,11 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | Name | Purpose | Where it lives | Owner | Crypto-period |
 |---|---|---|---|---|
 | `RELAY_TOKEN` | The bearer the runner reaches the relay with (derived from the Cloudflare token unless set) | Worker secret; runner environment | maintainer | with `CLOUDFLARE_API_TOKEN`, 1 year |
+| `UPTIME_EMAIL_WEBHOOK_URL` | The uptime alerts' e-mail sending webhook (src/ops/uptime.ts); a webhook URL is its own credential; the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
+| `UPTIME_EMAIL_WEBHOOK_TOKEN` | Its bearer token; the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
+| `UPTIME_NTFY_URL` | The uptime alerts' ntfy topic URL (the topic name is the credential on a public server); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
+| `UPTIME_NTFY_TOKEN` | Its bearer token (ntfy access token); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
+| `UPTIME_SLACK_WEBHOOK_URL` | The uptime alerts' Slack-compatible incoming webhook (its URL is the credential); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |
@@ -232,6 +239,12 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_BANK_KEY_IDENTITY_PQ` | The ML-DSA-65 half of the runner's executor identity (a 32-byte seed in hex, mode 0600, made with the Ed25519 key by `npm run bank-key -- executor-key`): a release request is signed with both keys when the manifest pins one (src/bankkey/release.ts, docs/security/bank-key-quorum.md) | runner environment (the owner's machine) | maintainer | 1 year, with a new manifest; at once on suspicion |
 | `PURSER_BANK_KEY_PIN` | The SHA-256 of the bank-key manifest the runner accepts, held outside the ledger so a ledger writer cannot swap the manifest (src/bankkey/vault.ts); public, a pin | runner environment | maintainer | with the manifest |
 | `PQ_ZOO_SECRET` | The seed of an experimental family's release leg (the secret file's one line) for `npm run pq-zoo-sign` (scripts/pq-zoo-sign.ts); off by default, never on the payment path | the owner's offline machine | maintainer | at once on suspicion, with a new pinned public key |
+| `PURSER_BACKUP_DEST` | The off-site backups' second location (src/ops/offsiteBackup.ts): an https base taking PUT and GET; a GitHub secret for offsite-backup.yml too | runner environment; GitHub secret | maintainer | with its token |
+| `PURSER_BACKUP_DEST_TOKEN` | Its bearer token | runner environment; GitHub secret | maintainer | 1 year; at once on suspicion |
+| `PURSER_BACKUP_RECIPIENT` | The recipient public key backups are sealed to (public; a secret only so no pull request can change it); its secret `.key` never leaves the owner's offline machine | GitHub secret; runner environment | maintainer | with the key pair, 2 years; at once on suspicion |
+| `PURSER_BACKUP_SIGNING_KEY` | The owner's backup-signing seed (32 bytes; Ed25519 + ML-DSA-65 derived from it, src/ops/offsiteBackup.ts): every backup's index is signed with it and a restore refuses one it did not sign; `npm run backup:offsite -- signing-keygen` makes it. | runner environment; GitHub secret for offsite-backup.yml | maintainer | 2 years; at once on suspicion |
+| `PURSER_BACKUP_SIGNING_KEY_FILE` | The same seed as a file (mode 0600, outside any repository), preferred to the variable on the runner | the runner's disk | maintainer | with the seed |
+| `PURSER_BACKUP_SIGNER_PUB` | The backup-signing key's public half, pinned where restores run (public; JSON) | the restoring machine's environment, or `--signer-pub <file>` | maintainer | with the signing key |
 
 ### Not read from the environment
 

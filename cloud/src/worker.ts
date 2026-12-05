@@ -43,6 +43,8 @@ import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
 instrumentFetch((event, f) => logEvent("warn", event, f));
 
+import { shipSecurityLog } from "./logShip.js";
+
 export interface Bindings {
   DB: D1Like;
   /** The documents' R2 bucket. Absent (a deployment without R2, cloud/wrangler.try.jsonc): they are kept in D1 (./blobsSql.ts). */
@@ -97,6 +99,10 @@ export interface Bindings {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /** The security log's sink (../../src/ops/logShip.ts): a Logpush-compatible HTTPS endpoint and its bearer token,
+   *  secrets the owner sets with wrangler secret put. Unset: nothing is shipped and every run logs log_shipping.off. */
+  LOG_SINK_URL?: string;
+  LOG_SINK_TOKEN?: string;
   /** Sentinel Guard's triage model (cloud/src/guard.ts): one of the evaluated models; unset, the pinned default. */
   GUARD_MODEL?: string;
   /** "off" keeps Sentinel Guard on its detectors alone even with a key; any other value lets it triage when the key is set. */
@@ -315,7 +321,12 @@ export default {
         logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
       } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); return; }
+    // The security log to the owner's sink (./logShip.ts), on every cron: the five-minute one where there is one.
+    const ship = async () => {
+      try { await shipSecurityLog(env.sql, { LOG_SINK_URL: b.LOG_SINK_URL, LOG_SINK_TOKEN: b.LOG_SINK_TOKEN }, env.outbound ?? ((u, i) => fetch(u, i)), new Date()); } catch (e) { logEvent("error", "log_shipping_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await ship(); return; }
+    await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
     if (env.tryIt) {

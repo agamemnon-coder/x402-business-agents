@@ -1,0 +1,147 @@
+{
+  "format": "purser-uptime-record/v1",
+  "kind": "independent-probe",
+  "from": "a Claude Code cloud session (a Linux container; outbound through its HTTPS proxy), by hand, not the scheduled workflow",
+  "at": "2026-12-05T09:43:34.519Z",
+  "commit": "3db598ce4abf548047d6f0031d2ac4cca7d1a83b",
+  "targets": [
+    {
+      "key": "kit11_home",
+      "label": "kit11 /",
+      "url": "https://kit11.max-31b.workers.dev/",
+      "expect": "200, an HTML page"
+    },
+    {
+      "key": "kit11_security",
+      "label": "kit11 /security",
+      "url": "https://kit11.max-31b.workers.dev/security",
+      "expect": "200, an HTML page"
+    },
+    {
+      "key": "kit11_health",
+      "label": "kit11 /health",
+      "url": "https://kit11.max-31b.workers.dev/health",
+      "expect": "200 or 503 (the runner's alarm), /health's JSON: a status and a list of alerts"
+    },
+    {
+      "key": "kit11_health_live",
+      "label": "kit11 API health (/health/live)",
+      "url": "https://kit11.max-31b.workers.dev/health/live",
+      "expect": "200, or 503 while the runner is off or alarmed, with JSON naming its status and alerts"
+    },
+    {
+      "key": "try_home",
+      "label": "purser-try /",
+      "url": "https://purser-try.max-31b.workers.dev/",
+      "expect": "200, an HTML page"
+    },
+    {
+      "key": "try_security",
+      "label": "purser-try /.well-known/security.txt",
+      "url": "https://purser-try.max-31b.workers.dev/.well-known/security.txt",
+      "expect": "200, text/plain with a Contact: line"
+    },
+    {
+      "key": "try_health",
+      "label": "purser-try API health (/v1/health)",
+      "url": "https://purser-try.max-31b.workers.dev/v1/health",
+      "expect": "200, JSON whose ok is true (its database and document store answer)"
+    },
+    {
+      "key": "kit11_monitor",
+      "label": "kit11 uptime monitor (/status/uptime.json)",
+      "url": "https://kit11.max-31b.workers.dev/status/uptime.json",
+      "expect": "200, the monitor's JSON: a round within 15 minutes and alerting.ok true"
+    }
+  ],
+  "rows": [
+    {
+      "at": "2026-12-05T09:42:59.914Z",
+      "target": "kit11_home",
+      "status": 200,
+      "ms": 503,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:00.417Z",
+      "target": "kit11_security",
+      "status": 200,
+      "ms": 31,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:00.448Z",
+      "target": "kit11_health",
+      "status": 200,
+      "ms": 83,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:00.531Z",
+      "target": "kit11_health_live",
+      "status": 503,
+      "ms": 52,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:00.583Z",
+      "target": "try_home",
+      "status": 200,
+      "ms": 1205,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:01.788Z",
+      "target": "try_security",
+      "status": 200,
+      "ms": 188,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:01.976Z",
+      "target": "try_health",
+      "status": 200,
+      "ms": 2369,
+      "ok": true,
+      "error": null
+    },
+    {
+      "at": "2026-12-05T09:43:04.345Z",
+      "target": "kit11_monitor",
+      "status": 404,
+      "ms": 40,
+      "ok": false,
+      "error": "unexpected answer (expected 200, the monitor's JSON: a round within 15 minutes and alerting.ok true)"
+    }
+  ],
+  "retried": [
+    {
+      "at": "2026-12-05T09:43:34.386Z",
+      "target": "kit11_monitor",
+      "status": 404,
+      "ms": 133,
+      "ok": false,
+      "error": "unexpected answer (expected 200, the monitor's JSON: a round within 15 minutes and alerting.ok true)"
+    }
+  ],
+  "down": [
+    "kit11_monitor"
+  ],
+  "alerting": {
+    "ok": false,
+    "channels": [],
+    "problems": [
+      "no alert channel is set: set at least one of UPTIME_EMAIL_WEBHOOK_URL, UPTIME_NTFY_URL, UPTIME_SLACK_WEBHOOK_URL"
+    ]
+  },
+  "issue": {
+    "kind": "none"
+  },
+  "deliveries": []
+}
