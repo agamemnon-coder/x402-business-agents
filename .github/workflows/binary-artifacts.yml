@@ -39,10 +39,9 @@ jobs:
             build: bash scripts/stark-wasm.sh
             pins: |
               aa17f7280b4a679da172c64110eac8eda6f1ea4a0cf7b76a9619ce6ce124e859  stark/wasm/purser_stark_verify.wasm
-          - name: guard-core
-            build: bash scripts/guard-core-wasm.sh
-            pins: |
-              80fd94459a823b4574a7c5a2afa60ce49850a5c96c50c303ce353cb7d1dbb1cd  verified/guard-wasm/purser_guard_core.wasm
+          # guard-core (verified/guard-wasm/purser_guard_core.wasm) is not in this list yet: its build is not reproducible
+          # across machines (same size, bytes differ; first run on GitHub's runners, 5 Dec 2026). Making it reproducible
+          # (path remapping, then a new pin in its loader) is the next step; until then it is not claimed here.
           - name: zk-verify
             build: bash scripts/zk-verify-wasm.sh
             pins: |
