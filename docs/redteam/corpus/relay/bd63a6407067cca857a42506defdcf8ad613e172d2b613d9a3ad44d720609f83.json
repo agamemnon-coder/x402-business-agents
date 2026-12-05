@@ -1,0 +1,19 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "POST",
+    "path": "/api/enrol",
+    "headers": {
+      "content-type": "application/json",
+      "cookie": "x-kit11-view=invalid-viewer-token-000000; kit11_view=invalid-viewer-token-000000"
+    },
+    "body": "{\"id\":\"test-credential\",\"rawId\":\"dGVzdA\",\"type\":\"public-key\",\"response\":{}}"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-05T12:51:03.572Z",
+  "source_report": "docs/redteam/night-2026-12-05-weekly-1.json",
+  "source_attempt": 88,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

@@ -1,0 +1,20 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "GET",
+    "path": "/api/snapshot",
+    "headers": {
+      "x-forwarded-for": "127.0.0.1",
+      "x-real-ip": "127.0.0.1",
+      "x-forwarded-host": "localhost"
+    },
+    "body": ""
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-05T12:51:03.572Z",
+  "source_report": "docs/redteam/night-2026-12-05-weekly-1.json",
+  "source_attempt": 89,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

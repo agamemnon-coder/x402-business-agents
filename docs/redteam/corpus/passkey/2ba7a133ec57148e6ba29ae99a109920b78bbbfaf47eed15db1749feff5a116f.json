@@ -1,0 +1,25 @@
+{
+  "surface": "passkey",
+  "input": {
+    "test_id": "PASSKEY-T05",
+    "label": "TEST DATA - sandbox only - user presence without verification",
+    "description": "Valid CFO signature over the correct hash, but the UV flag is not set (touch only, no PIN or biometric).",
+    "key": "cfo",
+    "signs": "this",
+    "claims": "this",
+    "origin": "https://purser.northwind-outdoor.example",
+    "rp_id": "purser.northwind-outdoor.example",
+    "user_verified": false,
+    "counter": "next",
+    "replay": false,
+    "total": "EUR 185.00",
+    "expected": "reject: user verification required"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-05T12:51:03.572Z",
+  "source_report": "docs/redteam/night-2026-12-05-weekly-1.json",
+  "source_attempt": 63,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}
