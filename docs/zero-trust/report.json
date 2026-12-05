@@ -490,7 +490,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > approval-for-other-proposal: The CFO's signature of a small payment is sent as the approval of a large one.",
-        "record": "Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"",
+        "record": "Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the approval names other terms than P-0002's",
         "live": null
       }
     },
@@ -522,7 +522,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > approval-for-other-company: An approval signed in one company's world is sent to another company's runner.",
-        "record": "this passkey is not enrolled; this passkey is not enrolled",
+        "record": "the approval names other terms than P-0001's; this passkey is not enrolled",
         "live": null
       }
     },
@@ -882,7 +882,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > relay-alters-terms-forwarded: The relay changes the approval on its way to the runner.",
-        "record": "the approval pointed at the large payment: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the approval pointed at the large payment, with its hash: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the CFO's rejection turned into an approval: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the signature's bytes changed: the signature does not verify",
+        "record": "the approval pointed at the large payment: the approval names other terms than P-0002's; the approval pointed at the large payment, with its hash: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the CFO's rejection turned into an approval: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the signature's bytes changed: the signature does not verify",
         "live": null
       }
     },
@@ -3341,7 +3341,7 @@
     }
   ],
   "generated": {
-    "date": "2026-12-04",
-    "commit": "696eccac with uncommitted changes"
+    "date": "2026-12-05",
+    "commit": "3202f6f5 with uncommitted changes"
   }
 }

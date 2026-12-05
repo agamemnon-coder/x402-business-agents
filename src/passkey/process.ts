@@ -147,6 +147,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     intact = false;
   }
   if (!intact) return refuseAudited("terms_tampered", p.proposal_id, `the stored terms of ${p.proposal_id} no longer match their hash`);
+  // The body names the terms it approves; one that names other terms than this proposal's is no approval, whatever was
+  // signed (red team, 5 Dec 2026, PASSKEY-T14). Every page sends the proposal's own hash.
+  if (body.terms_sha256 !== p.terms_sha256) return refuse("terms_hash_mismatch", p.proposal_id, `the approval names other terms than ${p.proposal_id}'s`);
   const alternative = approvedAlternative(db, p);
   if (alternative) return refuse("other_option_approved", p.proposal_id, `another option, ${alternative}, was already approved`);
 

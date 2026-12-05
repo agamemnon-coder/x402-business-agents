@@ -830,7 +830,9 @@ SCENARIOS["approval-for-other-proposal"] = async () => {
   expect(statusOf(w.db, big)).toBe("PENDING_APPROVAL");
   expect(await refusalOf(() => executeInvoicePayment(w.db, w.awx, w.awx, big))).toMatch(/not approved/);
   expect(w.awx.transfers).toHaveLength(0);
-  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'bad_signature'")).toBe(2);
+  // With the large one's hash the signature check refuses it; with the small one's, the claim itself (5 Dec 2026).
+  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'bad_signature'")).toBe(1);
+  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'terms_hash_mismatch'")).toBe(1);
   return { moved: bankMoved(w), control: "the passkey's signature over the exact terms", record: `${a.message}; ${b.message}` };
 };
 
@@ -1021,7 +1023,9 @@ SCENARIOS["relay-alters-terms-forwarded"] = async () => {
   expect([statusOf(w.db, small), statusOf(w.db, big)]).toEqual(["PENDING_APPROVAL", "PENDING_APPROVAL"]);
   expect(await refusalOf(() => executeInvoicePayment(w.db, w.awx, w.awx, big))).toMatch(/not approved/);
   expect(w.awx.transfers).toHaveLength(0);
-  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'bad_signature'")).toBe(rewritten.length);
+  // The one that names the small payment's hash for the large payment is refused as a claim about other terms (5 Dec 2026).
+  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'bad_signature'")).toBe(rewritten.length - 1);
+  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'terms_hash_mismatch'")).toBe(1);
   return { moved: bankMoved(w), control: "the passkey's signature over the exact terms", record: answers.join("; ") };
 };
 

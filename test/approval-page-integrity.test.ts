@@ -161,7 +161,9 @@ describe("a signature over terms displayed differently is refused: the verifier 
     for (const claimed of [shown, real]) {
       const out = await processAssertion(db, item("assertion", { proposal_id: "P-0001", terms_sha256: claimed, credential: overShown() }, "P-0001"), NOW);
       expect(out.status).toBe("refused");
-      expect(out.message).toMatch(/challenge/i);
+      // The page's own hash is refused as a claim about other terms (5 Dec 2026); the real hash over what it displayed
+      // reaches the signature check and fails there.
+      expect(out.message).toMatch(claimed === shown ? /names other terms/ : /challenge/i);
     }
     expect((db.prepare("SELECT status FROM proposals WHERE proposal_id = 'P-0001'").get() as { status: string }).status).toBe("PENDING_APPROVAL");
     // The genuine signature over the runner's own terms is the only one that approves.
