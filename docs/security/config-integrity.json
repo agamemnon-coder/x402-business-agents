@@ -49,7 +49,7 @@
   "src/config/cryptoAgility.ts": "090e2b7c91616e7bed51c4134fc6523b70f658f31f58dca3ae5c4624f7ecbde5",
   "src/config/agents.ts": "bfabbff2c2f6a10d0df73b111f6e02c731715a06d336a69031c338fa07bbba4b",
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
-  "scripts/pr-change-ticket.ts": "3d34e2010ba6196c291397d580fc988f65f60d13b257c1d93fe0bd257aeeb114",
+  "scripts/pr-change-ticket.ts": "3a1d51c9f739128d5d7262c6c97236d50a78f9b130c480de20044daca283dd32",
   "scripts/deploy.ts": "6fa65a093747aa547c046192c48adb9af676806a2115577a3d006de437736abe",
   "docs/security/code-scan.json": "ba94b4147bb328e7e3abca2304fd869c84b3c22dba2f8e8fa737bdedb40769d9"
  }
