@@ -669,3 +669,5 @@ a088ef50d97a8b0498952c1740efd44acdf269fc:hardware/purser-key/firmware/stack-prob
 e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-api-key:105
 # appliance/hardening/pins.env in 13586f5: PASSKEYD_COMMIT is the public upstream git commit the build pins, not a key.
 13586f51be5fadfce902afb5d6c53e1ff5621266:appliance/hardening/pins.env:generic-api-key:10
+# src/ops/startGate.ts in 9843693a lists the runner's secret NAMES (RUNNER_SECRETS), no value: the generic-api-key rule matches "AIRWALLEX_API_KEY", "…".
+9843693a0f3bc5097abcaa589afa79c08b914016:src/ops/startGate.ts:generic-api-key:27
