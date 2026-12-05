@@ -1,0 +1,1067 @@
+{
+ "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
+ "totals": {
+  "network": 187,
+  "process": 139,
+  "file-write": 453,
+  "dynamic-code": 15,
+  "time-literal": 50,
+  "opaque-blob": 0,
+  "credential": 8
+ },
+ "files": {
+  "src/accounting/t0.ts": {
+   "network": 1
+  },
+  "src/accounting/t0Records.ts": {
+   "network": 2
+  },
+  "src/agents/sourcing.ts": {
+   "network": 2
+  },
+  "src/airi/cli.ts": {
+   "process": 2
+  },
+  "src/airi/deps.ts": {
+   "file-write": 5
+  },
+  "src/airi/hostedCheckout.ts": {
+   "network": 1
+  },
+  "src/airi/purchase.ts": {
+   "file-write": 4
+  },
+  "src/airi/standIn.ts": {
+   "file-write": 1
+  },
+  "src/airi/vic3.ts": {
+   "file-write": 10
+  },
+  "src/airwallex/bills.ts": {
+   "time-literal": 1
+  },
+  "src/airwallex/callBudget.ts": {
+   "file-write": 1
+  },
+  "src/airwallex/client.ts": {
+   "network": 3
+  },
+  "src/anchor/anchor.ts": {
+   "file-write": 2
+  },
+  "src/ap/books.ts": {
+   "file-write": 1
+  },
+  "src/ap/checkerAgent.ts": {
+   "dynamic-code": 1
+  },
+  "src/ap/inbox.ts": {
+   "file-write": 2
+  },
+  "src/ap/payerAgent.ts": {
+   "dynamic-code": 1
+  },
+  "src/ap/pdfText.ts": {
+   "process": 2
+  },
+  "src/ap/scan.ts": {
+   "time-literal": 1
+  },
+  "src/approve/client.ts": {
+   "network": 3
+  },
+  "src/apworld/render.ts": {
+   "time-literal": 1
+  },
+  "src/autonomy/sourcingProfile.ts": {
+   "network": 1
+  },
+  "src/autonomy/teamProfiles.ts": {
+   "process": 2
+  },
+  "src/chaos/money.ts": {
+   "credential": 1
+  },
+  "src/claude/budget.ts": {
+   "file-write": 1
+  },
+  "src/cli/agentEvals.ts": {
+   "file-write": 2
+  },
+  "src/cli/aiDefense.ts": {
+   "file-write": 1
+  },
+  "src/cli/airiVic1.ts": {
+   "file-write": 5
+  },
+  "src/cli/airiVic2.ts": {
+   "file-write": 5
+  },
+  "src/cli/airiVic3.ts": {
+   "file-write": 8
+  },
+  "src/cli/airwallexBills.ts": {
+   "file-write": 3
+  },
+  "src/cli/airwallexCardDrill.ts": {
+   "network": 1,
+   "process": 3,
+   "file-write": 3
+  },
+  "src/cli/airwallexCoverage.ts": {
+   "process": 2,
+   "file-write": 2
+  },
+  "src/cli/airwallexCoverageLive.ts": {
+   "network": 1,
+   "file-write": 2,
+   "credential": 1
+  },
+  "src/cli/airwallexDeep.ts": {
+   "network": 1,
+   "file-write": 3,
+   "credential": 1
+  },
+  "src/cli/airwallexGovernanceLive.ts": {
+   "network": 1,
+   "process": 2,
+   "file-write": 3
+  },
+  "src/cli/airwallexLostAnswer.ts": {
+   "network": 1,
+   "file-write": 2
+  },
+  "src/cli/airwallexReplay.ts": {
+   "network": 1,
+   "file-write": 2
+  },
+  "src/cli/airwallexSoak.ts": {
+   "network": 1,
+   "file-write": 5
+  },
+  "src/cli/airwallexStopDrill.ts": {
+   "network": 1,
+   "process": 2,
+   "file-write": 3
+  },
+  "src/cli/altaRefusals.ts": {
+   "file-write": 3
+  },
+  "src/cli/altaSeries.ts": {
+   "file-write": 1
+  },
+  "src/cli/anchorSeal.ts": {
+   "file-write": 1
+  },
+  "src/cli/ap2.ts": {
+   "file-write": 2
+  },
+  "src/cli/apAgentEvals.ts": {
+   "file-write": 3
+  },
+  "src/cli/apEvalsRerunMd.ts": {
+   "file-write": 1
+  },
+  "src/cli/apHostile.ts": {
+   "file-write": 2
+  },
+  "src/cli/approvalMerkle.ts": {
+   "file-write": 2
+  },
+  "src/cli/approvalPageRecord.ts": {
+   "file-write": 1
+  },
+  "src/cli/auditCheckpointDrill.ts": {
+   "process": 2,
+   "file-write": 2
+  },
+  "src/cli/auditExport.ts": {
+   "file-write": 2
+  },
+  "src/cli/auditPack.ts": {
+   "file-write": 1
+  },
+  "src/cli/auditReport.ts": {
+   "file-write": 1
+  },
+  "src/cli/autonomyRecord.ts": {
+   "file-write": 4
+  },
+  "src/cli/autonomyRedteam.ts": {
+   "file-write": 2
+  },
+  "src/cli/autonomyVariation.ts": {
+   "file-write": 2
+  },
+  "src/cli/awx1.ts": {
+   "file-write": 4
+  },
+  "src/cli/awxDepth.ts": {
+   "file-write": 1
+  },
+  "src/cli/awxReadback.ts": {
+   "file-write": 1
+  },
+  "src/cli/awxSwitchOn.ts": {
+   "file-write": 2
+  },
+  "src/cli/bankFile.ts": {
+   "file-write": 1
+  },
+  "src/cli/blindHoldouts.ts": {
+   "file-write": 2
+  },
+  "src/cli/capture.ts": {
+   "network": 2,
+   "file-write": 1
+  },
+  "src/cli/cards.ts": {
+   "process": 2,
+   "file-write": 1
+  },
+  "src/cli/chainSoak.ts": {
+   "process": 2,
+   "file-write": 3
+  },
+  "src/cli/chaosMoney.ts": {
+   "file-write": 2
+  },
+  "src/cli/clearingLoad.ts": {
+   "network": 1,
+   "file-write": 1
+  },
+  "src/cli/coderEvals.ts": {
+   "process": 2,
+   "file-write": 4
+  },
+  "src/cli/complianceControls.ts": {
+   "file-write": 4
+  },
+  "src/cli/complianceMap.ts": {
+   "file-write": 1
+  },
+  "src/cli/compliancePolicy.ts": {
+   "file-write": 1
+  },
+  "src/cli/cryptoSteward.ts": {
+   "file-write": 1
+  },
+  "src/cli/cut.ts": {
+   "process": 3,
+   "file-write": 11
+  },
+  "src/cli/dataQa.ts": {
+   "file-write": 1
+  },
+  "src/cli/datev.ts": {
+   "file-write": 1
+  },
+  "src/cli/decisionCount.ts": {
+   "file-write": 1
+  },
+  "src/cli/demo-record.ts": {
+   "file-write": 4
+  },
+  "src/cli/demo.ts": {
+   "process": 2
+  },
+  "src/cli/demoTower.ts": {
+   "file-write": 1
+  },
+  "src/cli/dispute.ts": {
+   "file-write": 1
+  },
+  "src/cli/domainCheck.ts": {
+   "file-write": 1
+  },
+  "src/cli/dossier.ts": {
+   "file-write": 2
+  },
+  "src/cli/e2eLive.ts": {
+   "file-write": 1
+  },
+  "src/cli/eidasExport.ts": {
+   "file-write": 1
+  },
+  "src/cli/ers.ts": {
+   "file-write": 3
+  },
+  "src/cli/evals.ts": {
+   "file-write": 1
+  },
+  "src/cli/fheDemo.ts": {
+   "file-write": 1
+  },
+  "src/cli/filmUth.ts": {
+   "process": 6,
+   "file-write": 4
+  },
+  "src/cli/fourEyes.ts": {
+   "file-write": 1
+  },
+  "src/cli/frost.ts": {
+   "file-write": 5
+  },
+  "src/cli/fuzz.ts": {
+   "file-write": 2
+  },
+  "src/cli/gameday.ts": {
+   "file-write": 1
+  },
+  "src/cli/gl.ts": {
+   "file-write": 1
+  },
+  "src/cli/health.ts": {
+   "network": 1
+  },
+  "src/cli/heldout.ts": {
+   "file-write": 4
+  },
+  "src/cli/holdouts.ts": {
+   "file-write": 2
+  },
+  "src/cli/identityKeys.ts": {
+   "file-write": 2
+  },
+  "src/cli/iso20022.ts": {
+   "file-write": 1
+  },
+  "src/cli/judge.ts": {
+   "network": 3,
+   "process": 2
+  },
+  "src/cli/judgeTry.ts": {
+   "network": 2
+  },
+  "src/cli/keySplit.ts": {
+   "file-write": 2
+  },
+  "src/cli/lab.ts": {
+   "file-write": 1
+  },
+  "src/cli/lateFailure.ts": {
+   "file-write": 3
+  },
+  "src/cli/ledgerEvals.ts": {
+   "process": 2,
+   "file-write": 2
+  },
+  "src/cli/linuxNodeAiReader.ts": {
+   "process": 2,
+   "file-write": 2
+  },
+  "src/cli/metalBalance.ts": {
+   "file-write": 1
+  },
+  "src/cli/modelBench.ts": {
+   "file-write": 2
+  },
+  "src/cli/moneyLoopLive.ts": {
+   "network": 1,
+   "process": 2,
+   "file-write": 3
+  },
+  "src/cli/monthPack.ts": {
+   "file-write": 1
+  },
+  "src/cli/notaryConformance.ts": {
+   "network": 2,
+   "file-write": 5
+  },
+  "src/cli/partnerRails.ts": {
+   "network": 1,
+   "process": 3,
+   "file-write": 3
+  },
+  "src/cli/passkeyOwners.ts": {
+   "file-write": 4
+  },
+  "src/cli/payables.ts": {
+   "file-write": 1
+  },
+  "src/cli/precedentEval.ts": {
+   "file-write": 1
+  },
+  "src/cli/principals.ts": {
+   "file-write": 1
+  },
+  "src/cli/proofIndex.ts": {
+   "file-write": 1
+  },
+  "src/cli/purserSecurity.ts": {
+   "file-write": 3
+  },
+  "src/cli/readmeDraft.ts": {
+   "process": 3,
+   "file-write": 2
+  },
+  "src/cli/receive-policy-spike.ts": {
+   "file-write": 1
+  },
+  "src/cli/recordTry10.ts": {
+   "process": 3,
+   "file-write": 6
+  },
+  "src/cli/recordTryAgents.ts": {
+   "network": 1,
+   "file-write": 1
+  },
+  "src/cli/recordTrySign.ts": {
+   "process": 2,
+   "file-write": 4
+  },
+  "src/cli/recordUth.ts": {
+   "process": 2,
+   "file-write": 6
+  },
+  "src/cli/recordUthCloud.ts": {
+   "process": 2,
+   "file-write": 4
+  },
+  "src/cli/recordUthVerify.ts": {
+   "process": 2,
+   "file-write": 6
+  },
+  "src/cli/recoveryDrill.ts": {
+   "file-write": 1
+  },
+  "src/cli/redteam.ts": {
+   "file-write": 2
+  },
+  "src/cli/redteamApi.ts": {
+   "file-write": 2
+  },
+  "src/cli/redteamNight.ts": {
+   "file-write": 1
+  },
+  "src/cli/redteamPromote.ts": {
+   "file-write": 3
+  },
+  "src/cli/relay-deploy.ts": {
+   "network": 1,
+   "process": 2,
+   "file-write": 1
+  },
+  "src/cli/relay-pages.ts": {
+   "file-write": 1
+  },
+  "src/cli/relay.ts": {
+   "network": 1,
+   "process": 3
+  },
+  "src/cli/reliability.ts": {
+   "network": 2,
+   "process": 10,
+   "file-write": 8
+  },
+  "src/cli/restoreDrill.ts": {
+   "process": 2,
+   "file-write": 2
+  },
+  "src/cli/runs-readme.ts": {
+   "file-write": 1
+  },
+  "src/cli/scorecard.ts": {
+   "file-write": 3,
+   "dynamic-code": 1
+  },
+  "src/cli/sealedFiles.ts": {
+   "file-write": 1
+  },
+  "src/cli/secrets.ts": {
+   "file-write": 1
+  },
+  "src/cli/sentinel.ts": {
+   "process": 2,
+   "file-write": 1
+  },
+  "src/cli/shadow.ts": {
+   "file-write": 3
+  },
+  "src/cli/siteShots.ts": {
+   "process": 2,
+   "file-write": 4
+  },
+  "src/cli/smokeSandbox.ts": {
+   "process": 3
+  },
+  "src/cli/socialPreview.ts": {
+   "file-write": 1
+  },
+  "src/cli/submission.ts": {
+   "process": 2,
+   "file-write": 1
+  },
+  "src/cli/tamperMatrix.ts": {
+   "process": 3,
+   "file-write": 6
+  },
+  "src/cli/traceRecord.ts": {
+   "file-write": 4
+  },
+  "src/cli/transparency.ts": {
+   "file-write": 3
+  },
+  "src/cli/up.ts": {
+   "process": 3
+  },
+  "src/cli/variation.ts": {
+   "file-write": 1
+  },
+  "src/cli/variationLive.ts": {
+   "file-write": 4
+  },
+  "src/cli/vaultTree.ts": {
+   "file-write": 1
+  },
+  "src/cli/verifyAll.ts": {
+   "network": 1,
+   "process": 3,
+   "file-write": 2
+  },
+  "src/cli/verifyAudit.ts": {
+   "file-write": 2
+  },
+  "src/cli/vicReadback.ts": {
+   "file-write": 2
+  },
+  "src/cli/video.ts": {
+   "network": 1,
+   "process": 4,
+   "file-write": 12
+  },
+  "src/cli/visa.ts": {
+   "network": 2,
+   "file-write": 2
+  },
+  "src/cli/visaTapLive.ts": {
+   "process": 2,
+   "file-write": 1
+  },
+  "src/cli/visuals.ts": {
+   "file-write": 4
+  },
+  "src/cli/voice10.ts": {
+   "process": 4,
+   "file-write": 2
+  },
+  "src/cli/voiceTakes.ts": {
+   "process": 7,
+   "file-write": 1
+  },
+  "src/cli/world.ts": {
+   "process": 2
+  },
+  "src/cli/zeroTrust.ts": {
+   "process": 3,
+   "file-write": 4
+  },
+  "src/cloudsync/client.ts": {
+   "network": 1
+  },
+  "src/codeTransparency/build.ts": {
+   "file-write": 1
+  },
+  "src/codeTransparency/live.ts": {
+   "network": 1
+  },
+  "src/codeTransparency/sign.ts": {
+   "file-write": 2
+  },
+  "src/compliance/compile.ts": {
+   "file-write": 1
+  },
+  "src/compliance/evidence.ts": {
+   "file-write": 1
+  },
+  "src/crypto/kek/awsKmsKek.ts": {
+   "network": 1
+  },
+  "src/crypto/kek/gcpKmsKek.ts": {
+   "network": 1
+  },
+  "src/crypto/lms/state.ts": {
+   "file-write": 3
+  },
+  "src/crypto/pqCa.ts": {
+   "network": 1,
+   "time-literal": 3
+  },
+  "src/crypto/signer/awsKms.ts": {
+   "network": 1
+  },
+  "src/crypto/signer/gcpKms.ts": {
+   "network": 2
+  },
+  "src/data/stock.ts": {
+   "time-literal": 1
+  },
+  "src/demo/oldNames.ts": {
+   "file-write": 1
+  },
+  "src/e2e/budget.ts": {
+   "file-write": 1
+  },
+  "src/e2e/checkpointDrill.ts": {
+   "process": 3,
+   "file-write": 7
+  },
+  "src/e2e/documents.ts": {
+   "time-literal": 1
+  },
+  "src/e2e/drillHttp.ts": {
+   "file-write": 2
+  },
+  "src/e2e/finish.ts": {
+   "file-write": 2
+  },
+  "src/e2e/platformRun.ts": {
+   "file-write": 2
+  },
+  "src/e2e/restoreDrill.ts": {
+   "file-write": 6
+  },
+  "src/erp/auth.ts": {
+   "file-write": 4
+  },
+  "src/erp/callBudget.ts": {
+   "file-write": 1
+  },
+  "src/erp/cli.ts": {
+   "file-write": 1
+  },
+  "src/erp/connector.ts": {
+   "network": 1
+  },
+  "src/evals/adversarialRound.ts": {
+   "file-write": 2
+  },
+  "src/evals/adversarialV15Cases.ts": {
+   "file-write": 8
+  },
+  "src/evals/adversarialVersions.ts": {
+   "file-write": 2
+  },
+  "src/evals/agentFacts.ts": {
+   "network": 2,
+   "time-literal": 25
+  },
+  "src/evals/apAgentCases.ts": {
+   "dynamic-code": 1
+  },
+  "src/evals/apAgentEvals.ts": {
+   "dynamic-code": 1
+  },
+  "src/evals/apHostile.ts": {
+   "dynamic-code": 1,
+   "time-literal": 1
+  },
+  "src/evals/chainSoak.ts": {
+   "file-write": 2
+  },
+  "src/evals/commit.ts": {
+   "process": 2
+  },
+  "src/evals/heldout/render.ts": {
+   "time-literal": 1
+  },
+  "src/evals/holdouts.ts": {
+   "file-write": 1
+  },
+  "src/evals/manifest.ts": {
+   "file-write": 3,
+   "time-literal": 1
+  },
+  "src/evals/scorecard.ts": {
+   "time-literal": 1
+  },
+  "src/evals/variationRunner.ts": {
+   "file-write": 2
+  },
+  "src/executors/index.ts": {
+   "network": 1
+  },
+  "src/film/capture.ts": {
+   "process": 2,
+   "file-write": 1
+  },
+  "src/film/claims.ts": {
+   "dynamic-code": 1
+  },
+  "src/fraudmodel/file.ts": {
+   "file-write": 1
+  },
+  "src/fuzz/properties.ts": {
+   "dynamic-code": 3,
+   "time-literal": 5,
+   "credential": 1
+  },
+  "src/fuzz/untrustedParsers.ts": {
+   "time-literal": 1
+  },
+  "src/guard/records.ts": {
+   "file-write": 1
+  },
+  "src/hub/client.ts": {
+   "network": 2
+  },
+  "src/icc/callBudget.ts": {
+   "file-write": 1
+  },
+  "src/icc/client.ts": {
+   "network": 2
+  },
+  "src/icc/pqTransport.ts": {
+   "network": 3
+  },
+  "src/icc/record.ts": {
+   "file-write": 2
+  },
+  "src/integrations/approvalChat.ts": {
+   "network": 1
+  },
+  "src/integrations/approvalNotify.ts": {
+   "network": 1
+  },
+  "src/keylog/head.ts": {
+   "process": 1
+  },
+  "src/lib/cloudTokens.ts": {
+   "network": 2
+  },
+  "src/lib/codeCommit.ts": {
+   "process": 2
+  },
+  "src/lib/pqTls.ts": {
+   "network": 1
+  },
+  "src/lib/siteIndex.ts": {
+   "network": 1
+  },
+  "src/lib/zip.ts": {
+   "time-literal": 1
+  },
+  "src/linuxNode/aiReader.ts": {
+   "network": 1
+  },
+  "src/metal/agentCli.ts": {
+   "process": 3
+  },
+  "src/metal/clearing.ts": {
+   "file-write": 1
+  },
+  "src/metal/keyFiles.ts": {
+   "file-write": 1
+  },
+  "src/metal/network.ts": {
+   "network": 1
+  },
+  "src/metal/offer.ts": {
+   "network": 1
+  },
+  "src/metal/ownersBudget.ts": {
+   "file-write": 4
+  },
+  "src/metal/ownersFlow.ts": {
+   "file-write": 1
+  },
+  "src/metal/ownersRecord.ts": {
+   "file-write": 2
+  },
+  "src/metal/pay.ts": {
+   "network": 1
+  },
+  "src/metal/testFunds.ts": {
+   "file-write": 2
+  },
+  "src/metal/verifierCompile.ts": {
+   "file-write": 1
+  },
+  "src/notary/client.ts": {
+   "network": 1
+  },
+  "src/ops/gateDeps.ts": {
+   "process": 2
+  },
+  "src/ops/ownerAccounts.ts": {
+   "network": 1
+  },
+  "src/ops/processes.ts": {
+   "process": 3
+  },
+  "src/ops/reliability.ts": {
+   "file-write": 1
+  },
+  "src/ops/runnerLock.ts": {
+   "process": 2
+  },
+  "src/ops/scheduledBackup.ts": {
+   "file-write": 1
+  },
+  "src/passkey/sealKeyFile.ts": {
+   "file-write": 1
+  },
+  "src/policy/rego.ts": {
+   "file-write": 3
+  },
+  "src/proof/awxCoverage.ts": {
+   "network": 2
+  },
+  "src/proof/awxCoverageLive.ts": {
+   "credential": 1
+  },
+  "src/proof/awxDeepLive.ts": {
+   "network": 1
+  },
+  "src/proof/bundle.ts": {
+   "dynamic-code": 1
+  },
+  "src/pwa/sw.ts": {
+   "network": 2
+  },
+  "src/redesign/awxLive.ts": {
+   "network": 1
+  },
+  "src/redesign/business.ts": {
+   "network": 1
+  },
+  "src/redesign/cardCent.ts": {
+   "network": 1
+  },
+  "src/redesign/chainCheck.ts": {
+   "network": 1
+  },
+  "src/redesign/claudeEvidence.ts": {
+   "dynamic-code": 1
+  },
+  "src/redesign/evidenceMap.ts": {
+   "process": 2
+  },
+  "src/redesign/metalMandates.ts": {
+   "network": 1
+  },
+  "src/redesign/status.ts": {
+   "network": 1
+  },
+  "src/redesign/t0CloseTile.ts": {
+   "network": 1
+  },
+  "src/redteam/corpus.ts": {
+   "file-write": 1
+  },
+  "src/redteam/moreAttacks.ts": {
+   "network": 2,
+   "time-literal": 1
+  },
+  "src/redteam/night.ts": {
+   "network": 2,
+   "time-literal": 1
+  },
+  "src/redteam/t0.ts": {
+   "time-literal": 1
+  },
+  "src/redteam/world.ts": {
+   "time-literal": 1
+  },
+  "src/redteamApi/attacks.ts": {
+   "time-literal": 1
+  },
+  "src/redteamApi/net.ts": {
+   "network": 1
+  },
+  "src/relay/awxLiveOffline.ts": {
+   "network": 2
+  },
+  "src/relay/local.ts": {
+   "network": 8
+  },
+  "src/relay/runner.ts": {
+   "network": 1
+  },
+  "src/relay/sign.ts": {
+   "file-write": 1
+  },
+  "src/servers/dashboard.ts": {
+   "network": 2
+  },
+  "src/servers/payablesPage.ts": {
+   "network": 5
+  },
+  "src/servers/transactionsPage.ts": {
+   "network": 1
+  },
+  "src/smoke/sandbox.ts": {
+   "file-write": 3
+  },
+  "src/time/roughtimeTransport.ts": {
+   "network": 3
+  },
+  "src/tokenize/compile.ts": {
+   "file-write": 1
+  },
+  "src/tokenize/keys.ts": {
+   "file-write": 2
+  },
+  "src/tokenize/live.ts": {
+   "file-write": 1
+  },
+  "src/tokenize/runRecord.ts": {
+   "file-write": 2
+  },
+  "src/transparency/transparency.ts": {
+   "file-write": 3
+  },
+  "src/try/sign.ts": {
+   "network": 1
+  },
+  "src/ui/engineEvents.ts": {
+   "dynamic-code": 1
+  },
+  "src/ui/formerly.ts": {
+   "file-write": 1
+  },
+  "src/vault/pdf.ts": {
+   "time-literal": 1
+  },
+  "src/vault/sink.ts": {
+   "file-write": 4
+  },
+  "src/visa/tapRail.ts": {
+   "network": 1
+  },
+  "src/visa/tapServer.ts": {
+   "network": 1
+  },
+  "src/witness/keys.ts": {
+   "file-write": 1
+  },
+  "src/witness/publish.ts": {
+   "file-write": 6
+  },
+  "src/workplace/inbox.ts": {
+   "network": 1
+  },
+  "src/world/runtime.ts": {
+   "network": 1
+  },
+  "cloud/src/app.ts": {
+   "network": 1,
+   "file-write": 1
+  },
+  "cloud/src/approvalAnswer.ts": {
+   "network": 1
+  },
+  "cloud/src/ask/model.ts": {
+   "network": 1
+  },
+  "cloud/src/ask/page.ts": {
+   "network": 1
+  },
+  "cloud/src/auth.ts": {
+   "credential": 1
+  },
+  "cloud/src/books/xero.ts": {
+   "network": 1
+  },
+  "cloud/src/cardSignature.ts": {
+   "credential": 1
+  },
+  "cloud/src/console.ts": {
+   "network": 3
+  },
+  "cloud/src/edgeAssets.ts": {
+   "file-write": 1
+  },
+  "cloud/src/engine/checkpoints.ts": {
+   "credential": 1
+  },
+  "cloud/src/engine/hostWorker.ts": {
+   "network": 1
+  },
+  "cloud/src/node.ts": {
+   "file-write": 2
+  },
+  "cloud/src/oidc.ts": {
+   "network": 1,
+   "file-write": 1
+  },
+  "cloud/src/tlsProbe.ts": {
+   "network": 1
+  },
+  "cloud/src/try/adminPage.ts": {
+   "network": 1
+  },
+  "cloud/src/try/agentTrace.ts": {
+   "dynamic-code": 1
+  },
+  "cloud/src/try/negotiateKit.ts": {
+   "network": 2
+  },
+  "cloud/src/try/negotiatePage.ts": {
+   "network": 1
+  },
+  "cloud/src/try/stagePage.ts": {
+   "network": 2
+  },
+  "cloud/src/try/turnstile.ts": {
+   "network": 1
+  },
+  "cloud/src/try/visuals.ts": {
+   "network": 1
+  },
+  "cloud/src/tryCopy.ts": {
+   "process": 1
+  },
+  "cloud/src/tryEvents.ts": {
+   "dynamic-code": 1
+  },
+  "cloud/src/tryPage.ts": {
+   "network": 2
+  },
+  "cloud/src/worker.ts": {
+   "network": 10
+  },
+  "worker/src/altaTx.ts": {
+   "network": 1
+  },
+  "worker/src/awxCards.ts": {
+   "network": 1
+  },
+  "worker/src/awxGateway.ts": {
+   "network": 1
+  },
+  "worker/src/awxPayout.ts": {
+   "network": 1
+  },
+  "worker/src/awxRead.ts": {
+   "network": 2
+  },
+  "worker/src/core.ts": {
+   "network": 1
+  },
+  "worker/src/fxQuote.ts": {
+   "network": 1
+  },
+  "worker/src/index.ts": {
+   "network": 23
+  },
+  "worker/src/metalInspector.ts": {
+   "network": 1
+  },
+  "worker/src/pilotDesk.ts": {
+   "network": 1
+  },
+  "worker/src/try.ts": {
+   "network": 1
+  },
+  "worker/src/tryEngine.ts": {
+   "network": 2
+  },
+  "worker/src/trySign.ts": {
+   "network": 1
+  },
+  "worker/src/x402.ts": {
+   "network": 1
+  }
+ }
+}
