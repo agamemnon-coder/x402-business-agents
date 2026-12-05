@@ -6,7 +6,7 @@
 
 **Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
 
-[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-5996f9?style=flat-square&labelColor=1f2937)](#the-objectives)&nbsp;[![Monitor: not set up](https://img.shields.io/badge/monitor-not_set_up-f43f5e?style=flat-square&labelColor=1f2937)](#the-external-monitor)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-5996f9?style=flat-square&labelColor=1f2937)](#the-objectives)&nbsp;[![Monitor: built, not deployed](https://img.shields.io/badge/monitor-built%2C_not_deployed-f59e0b?style=flat-square&labelColor=1f2937)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 
@@ -45,6 +45,17 @@ the first thing every AI client connected to Purser's MCP server does; `/try` is
 | More than 50% | Normal work |
 | 50% to 0% | Each failure is looked at within a working day; deploys only with a fix or a rollback ready |
 | Spent | No feature deploys until the budget recovers: only fixes, and the cause written up as an incident ([incident-response.md](../compliance/incident-response.md)) |
+
+## The monitor that runs (5 December)
+
+Built and tested, not deployed yet. The kit11 Worker probes both hosts every five minutes and the GitHub probe every
+15 minutes (`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
+`/v1/health`. It judges, per host, **objective 1** above (availability 99.5% over 30 days, its error budget, and the
+budget's burn over 6 hours above 6x), and per address a p95 latency over 24 hours of **2.5 s** for pages and **5 s**
+for APIs, set from what `/status.json` measured from the same Worker over 7 days (pages 0.3 to 1.6 s, APIs 3.0 s at
+p95). Objectives 2 and 3 above are not what it measures: `/status.json`'s hourly checks put MCP `initialize`'s 7-day p95
+at about 3.4 s and `/try`'s at about 1.5 s on 5 December, so objective 2 as written (800 ms) would be missed today. The
+external monitor below stays the owner's option for regions and minute-level checks.
 
 ## The external monitor
 

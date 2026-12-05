@@ -1,22 +1,45 @@
 // npm run retention -- --check [--now <ISO time>]
-// Reports, per record kind of src/compliance/retention.ts, the rows of the runner's ledger (KIT11_DB, opened read-only)
-// older than its retention period. It never deletes anything (docs/compliance/retention.md says how expired records
-// leave). Exit 0 when nothing is past its period, 1 when something is (so a scheduled check can alert), 2 on a usage
-// or configuration error.
+// npm run retention -- --apply --by <who> --reason <why> [--now <ISO time>]
+// --check reports, per record kind of src/compliance/retention.ts, the rows of the runner's ledger (KIT11_DB, opened
+// read-only) older than its retention period, and deletes nothing. Exit 0 when nothing is past its period, 1 when
+// something is (so a scheduled check can alert), 2 on a usage or configuration error.
+// --apply (5 Dec, control D3) carries out each rule's action on those rows (retentionApply): operational rows deleted,
+// sealed free text crypto-shredded, the books and the audit chain never touched; recorded as an audit row. Refused (exit
+// 1) on a ledger whose chain does not verify, or when nothing is past its period. Back the ledger up first
+// (npm run backup:offsite -- ledger).
 
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
-import { retentionCheck } from "../compliance/retention.js";
-import { DEFAULT_LEDGER, type DB } from "../db/open.js";
+import { retentionApply, retentionCheck, RetentionRefused } from "../compliance/retention.js";
+import { DEFAULT_LEDGER, openDb, type DB } from "../db/open.js";
 
 const args = process.argv.slice(2);
 const fail = (message: string, code: number): never => { console.error(message); process.exit(code); };
-if (!args.includes("--check")) fail("usage: npm run retention -- --check [--now <ISO time>] (reports only; deletes nothing)", 2);
+const opt = (n: string) => { const k = args.indexOf(n); return k >= 0 ? args[k + 1] : undefined; };
+if (args.includes("--check") === args.includes("--apply")) fail("usage: npm run retention -- --check [--now <ISO time>] (reports only), or --apply --by <who> --reason <why> [--now <ISO time>]", 2);
 const i = args.indexOf("--now");
 const now = i >= 0 ? new Date(args[i + 1] ?? "") : new Date();
 if (Number.isNaN(now.getTime())) fail("--now: not a time", 2);
 const ledger = process.env.KIT11_DB ?? DEFAULT_LEDGER;
 if (!existsSync(ledger)) fail(`no ledger at ${ledger} (KIT11_DB)`, 2);
+if (args.includes("--apply")) {
+  // Money-path review, 5 Dec: --apply runs as of the clock, never a time given (a later one would delete early).
+  if (i >= 0) fail("--apply runs as of now: --now is for --check only", 2);
+  const by = opt("--by"), reason = opt("--reason");
+  if (!by || !reason) fail("--apply needs --by <who> and --reason <why>", 2);
+  const w = openDb(ledger);
+  try {
+    const r = retentionApply(w, now, { by: by!, reason: reason! });
+    console.log(`retention applied at ${now.toISOString()} (audit row ${r.seq})`);
+    for (const [t, n] of Object.entries(r.deleted)) console.log(`  deleted   ${t.padEnd(20)} ${n} rows`);
+    if (r.shredded.length) console.log(`  shredded  audit_blobs          ${r.shredded.length} sealed texts (the chain keeps their hashes)`);
+    for (const [t, n] of Object.entries(r.kept_past)) console.log(`  kept      ${t.padEnd(20)} ${n} rows past the period: the books leave whole, by the archive procedure (docs/compliance/retention.md)`);
+    process.exit(0);
+  } catch (e) {
+    if (e instanceof RetentionRefused) fail(`refused: ${e.message}`, 1);
+    throw e;
+  } finally { w.close(); }
+}
 const db = new Database(ledger, { readonly: true, fileMustExist: true }) as unknown as DB;
 const found = retentionCheck(db, now);
 db.close();

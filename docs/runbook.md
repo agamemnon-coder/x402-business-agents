@@ -21,7 +21,8 @@ or **not yet exercised**. The risks each control covers, and the evidence, are i
 
 `/health/live` on the relay and `/health` on the local dashboard server answer 503 while any alarm stands, or (the
 relay's) when the runner has not synced for two minutes (`runner_down`). An uptime monitor pointed at `/health/live`
-pages a person; none is connected in this build. The relay's `/health` is what anyone sees: the same alarm while a live
+pages a person: since 5 December the uptime monitor does ("Uptime and SLO alerts", below), once the owner has set its
+alert channels. The relay's `/health` is what anyone sees: the same alarm while a live
 run is expected (the runner synced in the last 30 minutes, or the Worker variable `LIVE_RUN=on` declares a run);
 between live runs it answers 200 with "Recorded demo · the live runner runs during live runs" and the codes that stood
 at the runner's last sync (`src/ops/publicHealth.ts`).
@@ -387,9 +388,19 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 5. **Backups:**
    - The ledger is one SQLite file per world (`data/*.sqlite`, with its `-wal`). Copy both while the runner is
      stopped.
-   - Not automated in this build. Production would run Postgres with point-in-time recovery
-     ([architecture.md](architecture.md)).
-   - Rehearsed: `npm run drill:restore` ("Restore drill", below).
+   - Sealed off-site (5 December): `npm run backup:offsite -- ledger --to <owner.pub>` checks the ledger, seals it with
+     X-Wing to the owner's key and pushes it to the second location (`PURSER_BACKUP_DEST`), read back and compared;
+     run it from the runner's scheduler (a systemd timer or cron, nightly and before any retention run). Restore:
+     `npm run backup:offsite -- restore --kind ledger --name <backup> --key <owner.key> --scratch <new file>`, then
+     point `KIT11_DB` at the scratch file only after the restart check below
+     ([backup-and-restore.md](ops/backup-and-restore.md#off-site-sealed-backups)).
+   - Rehearsed: `npm run drill:restore` ("Restore drill", below) and `npm run drill:backup` (the sealed off-site round
+     trip, both stores, with its refusals: [evidence/backup-drill.md](evidence/backup-drill.md)).
+6. **The restart check** (B2, 5 December): before the runner starts on a restored or a restarted ledger,
+   `restartCheck` (`src/ops/restartCheck.ts`, run by the drill) must say ready: the audit chain whole, the sealed texts
+   intact or erased on record. It names the last step (tell the CFO), the money steps that were STARTED (the runner
+   resumes them by their keys, never by sending again) and the proposals that expired while it was down (propose them
+   again; never force).
 
 ## Purser Cloud (added 9 November)
 
@@ -662,11 +673,23 @@ The owner's one-time setup for the workflow:
 Two layers, different purposes.
 
 - **A whole-database mistake** (a bad migration, a wrong bulk update): D1 Time Travel, Cloudflare's point-in-time
-  restore of the whole database. **To verify before go-live:** this was not checked against Cloudflare's documentation
-  (no external calls in this session). Before relying on it, read Cloudflare's current D1 Time Travel page for the
-  retention window on the plan used and the exact `wrangler d1 time-travel` commands, and rehearse one restore into a
-  scratch database. A restore of the whole database moves every company back in time: tell every company, and have
-  each runner sync again afterwards (its ledger is ahead; the sync is idempotent).
+  restore of the whole database **in place**, scripted since 5 December (`cloud/scripts/d1TimeTravel.ts`):
+  1. `cd` to the repository root, with `CLOUDFLARE_API_TOKEN` set and `npm --prefix worker ci` done.
+  2. Find the point: `npm run cloud:time-travel -- info --database purser-cloud --timestamp <ISO time before the mistake>`.
+  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud`
+     (or `--bookmark <b>`). It refuses a time in the future or outside the window (30 days on Workers Paid; pass
+     `--window-days 7` on Free) and a production database without `--confirm` repeating its name, and prints the
+     bookmark that undoes it before it restores.
+  4. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
+     ahead; the sync is idempotent). Check `GET /v1/health`, then each company's chains (`npm run drill:backup` shows
+     the check; on a real database, `npm run backup:offsite -- d1` refuses a database whose chains break).
+  Rehearse it on a scratch database first: `npm run cloud:time-travel -- drill --database purser-drill --record <file>`
+  (it refuses purser-cloud and purser-try). **Not yet rehearsed on the account** ([backup-and-restore.md](ops/backup-and-restore.md)).
+- **Cloudflare itself lost** (the account, the database and its Time Travel): the nightly sealed export
+  (`offsite-backup.yml`, at the second location). Restore it into a scratch database on a machine that holds the owner's
+  key: `npm run backup:offsite -- restore --kind d1 --database purser-try --name <backup> --key <owner.key> --scratch <file>`
+  (both chains of every company and every table's rows checked), then load the SQL into a new D1 database
+  (`npx wrangler d1 execute <new> --remote --file <the opened SQL>`, from `worker/`'s wrangler).
 - **One company** (its rows are wrong or gone): its export.
   1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into R2 in parts behind 15-minute
      signed links; download the manifest and each part, and each document from `/v1/documents/{sha256}`. Check each
@@ -693,3 +716,69 @@ sandbox did, and the ledger adopts the transfer), that the ledger and Airwallex 
 [evidence/restore-drill.md](evidence/restore-drill.md); `test/restore-drill.test.ts` holds the record to the drill's
 output. After a real restore, before paying anything: `npm run verify-audit` (against the outside copy of the checkpoints
 too), `npm run reconcile`, and a person accepts the restored ledger ("The audit log does not match its checkpoint").
+
+## Uptime and SLO alerts (added 5 December)
+
+The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
+independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
+the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
+`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
+GitHub, the open issue labelled `uptime-down`.
+
+| Alert | Means | First steps |
+|---|---|---|
+| **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (roll it back, "Deploy"), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
+| **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes and rollbacks only until it recovers; write the cause up as an incident |
+| **SLO at risk (error budget burning)** | Over 6 hours failures ran above 6 times the budget's rate (it would be gone in 5 days) | As for DOWN; look at the hours in `/status/uptime.json` (`slo.conditions`) for a pattern (one address, one time of day) |
+| **SLO missed (latency): `<address>`** | The address's p95 over 24 hours is above its objective (2.5 s for pages, 5 s for APIs) | Workers Logs for the slow route; a slow dependency (D1, the engine, Airwallex's sandbox); the last deploy |
+| **The Worker's monitor down** (from GitHub: `kit11 uptime monitor`) | `/status/uptime.json` does not answer, has not run for 15 minutes, `alerting.ok` is false or `log_shipping.ok` is false | Not deployed with the cron, or a channel or the log sink unset or wrong: the JSON's `alerting.problems` and `log_shipping.problem` say which, by name. Set it with `wrangler secret put` from `worker/` |
+| **The probe run fails with "uptime alerting not set"** | No channel secret in GitHub, or one set wrongly | Set the `UPTIME_*` repository secrets; add the channel's host to the repository variable `UPTIME_ALERT_EGRESS` when it is not ntfy.sh or hooks.slack.com |
+
+A notice that no channel took is retried on the next rounds (six attempts, never past a day) and logged
+(`uptime.delivery_failed`, `uptime.notice_given_up`); while no channel is set nothing is dropped: the notices wait.
+
+## Security log shipping (added 5 December)
+
+Both Workers ship their security events (rate limits, refusals, failed signatures, tamper and integrity alarms) to the
+owner's sink: `LOG_SINK_URL` (a Logpush-compatible HTTPS endpoint) and `LOG_SINK_TOKEN`, Worker secrets
+(`src/ops/logShip.ts`). **`log_shipping.off`** (an error line every run, `log_shipping.ok: false` on kit11's
+`/status/uptime.json`): the sink is unset or wrong; nothing is lost, the rows wait in the Workers' own stores (a year in
+Purser Cloud, `security_log`). **`log_shipping.failed`**: the sink refused or did not answer; the same batch goes again
+next run. Check the sink's own status, then its token.
+
+## Nightly DAST findings (added 5 December)
+
+`dast-zap-nightly.yml` scans both hosts with ZAP's baseline (read-only) at 03:17 UTC; its report job keeps one open
+issue labelled `dast-nightly` while it fails and tells the alert channels once, and once when it passes again. Open the
+run's artifacts (`zap-nightly-kit11`, `zap-nightly-purser-try`): a new alert is either fixed (a header in
+`worker/src/core.ts` or `cloud/src/baseHeaders.ts`) or, with its reason, accepted in `.zap/rules.tsv` by a person. Never
+accept a High.
+
+## Off-site backup failed (added 5 December)
+
+`offsite-backup.yml` fails when a secret is unset (it names which), when `wrangler d1 export` fails (the token, the
+account), when the database does not check (**a broken hash chain is an integrity incident first**: "Integrity
+alarms"), or when the destination does not give back what was sent. A backup that did not happen is never green: fix
+and re-run it by hand (Actions, offsite-backup, Run workflow). The runner's own backup (`npm run backup:offsite --
+ledger`) fails the same ways, with exit 1.
+
+## A security incident: the playbook (added 5 December)
+
+For any incident the alarms above, the security log or a report raise (a key leaked, an account taken over, tampered
+records, a breach of a host):
+
+1. **Contain** (minutes). Money first: pull the emergency stop ("The emergency stop") when payments could be affected;
+   in Purser Cloud switch the agents' payouts off (`awx_act` off) and, for one company, "A company compromised".
+   Revoke what leaked ("A leaked key: the first hour"; "A leaked key, session or admin token").
+2. **Keep the evidence** before changing anything: the shipped security log at the sink (it outlives the Workers'
+   stores), `GET /v1/admin/security-log` (platform admin) and the relay's `/api/security`, Workers Logs, the audit chain's head
+   (`npm run verify-log`), a sealed backup (`npm run backup:offsite -- ledger`; the nightly D1 one). Note times in UTC.
+3. **Scope**: which companies, which keys, which payments. Every money event records who decided it (L2); the audit
+   chain and its checkpoints show what changed (`npm run verify-audit`). Reconcile with Airwallex (`npm run reconcile`).
+4. **Eradicate and recover**: rotate every key the attacker could have read; restore only from a backup whose chain
+   verifies (`npm run backup:offsite -- restore`, "Restore"); run the restart check; lift the stop by proposal and Face
+   ID only.
+5. **Tell**: the companies affected, within the times in [incident-response.md](compliance/incident-response.md)
+   (GDPR's 72 hours to the authority for a personal-data breach); test money only in this build, so no customer's money.
+6. **Learn**: an incident record, the cause, the control that missed it, a test of the refusal that now holds it.
+

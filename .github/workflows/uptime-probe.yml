@@ -1,0 +1,73 @@
+# The independent uptime probe (5 December; controls L4 and L5): every 15 minutes, from GitHub's runners, outside
+# Cloudflare, the uptime monitor's targets (src/ops/uptime.ts) and the kit11 Worker's own monitor (/status/uptime.json)
+# are asked once, a failed one again 30 s later (scripts/uptime-probe.ts). So an outage of Cloudflare as a whole, which
+# would also stop the Worker's five-minute cron, is still seen. Read-only GETs to our two public test sites; test money only.
+#
+# The state between runs is one open issue labelled uptime-down: opened on a new outage (the alert, also sent once to
+# the owner's channels), its body rewritten while it lasts (no notification), commented and closed on recovery (the
+# recovery notice, once). The channels are the owner's secrets (UPTIME_EMAIL_WEBHOOK_URL and _TOKEN, UPTIME_NTFY_URL and
+# _TOKEN, UPTIME_SLACK_WEBHOOK_URL), never in the repository. With none set the run still probes, records and keeps the
+# issue, then fails with the reason: closed and visible. Egress is blocked but for the hosts below; a channel on another
+# host (an e-mail service's API, a self-hosted ntfy) is added by the owner as the repository variable
+# UPTIME_ALERT_EGRESS ("api.example.com:443", space-separated), never a secret.
+name: uptime-probe
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the probe
+      issues: write # open, rewrite or close the uptime-down issue
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            kit11.max-31b.workers.dev:443
+            purser-try.max-31b.workers.dev:443
+            ntfy.sh:443
+            hooks.slack.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            ${{ vars.UPTIME_ALERT_EGRESS }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Probe, keep the issue, tell the owner's channels on a change
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UPTIME_PROBE_FROM: GitHub Actions (uptime-probe.yml, a GitHub-hosted runner)
+          UPTIME_EMAIL_WEBHOOK_URL: ${{ secrets.UPTIME_EMAIL_WEBHOOK_URL }}
+          UPTIME_EMAIL_WEBHOOK_TOKEN: ${{ secrets.UPTIME_EMAIL_WEBHOOK_TOKEN }}
+          UPTIME_NTFY_URL: ${{ secrets.UPTIME_NTFY_URL }}
+          UPTIME_NTFY_TOKEN: ${{ secrets.UPTIME_NTFY_TOKEN }}
+          UPTIME_SLACK_WEBHOOK_URL: ${{ secrets.UPTIME_SLACK_WEBHOOK_URL }}
+        run: npx tsx scripts/uptime-probe.ts --github --out "$RUNNER_TEMP/uptime/record.json" --md "$RUNNER_TEMP/uptime/record.md"
+      - name: Keep the record (purser-uptime-record/v1)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uptime-probe-${{ github.run_id }}
+          path: ${{ runner.temp }}/uptime/
+          if-no-files-found: ignore
+          retention-days: 30

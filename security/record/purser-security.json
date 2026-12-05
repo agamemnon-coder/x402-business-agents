@@ -574,6 +574,7 @@
         ".github/workflows/agents-nightly.yml",
         ".github/workflows/aidefense-weekly.yml",
         ".github/workflows/badges.yml",
+        ".github/workflows/binary-artifacts.yml",
         ".github/workflows/change-ticket.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/claude-security-audit.yml",
@@ -592,6 +593,7 @@
         ".github/workflows/mcp-publish.yml",
         ".github/workflows/nightly-evidence.yml",
         ".github/workflows/observatory.yml",
+        ".github/workflows/offsite-backup.yml",
         ".github/workflows/osv-scanner.yml",
         ".github/workflows/pq-tls.yml",
         ".github/workflows/publish.yml",
@@ -605,17 +607,18 @@
         ".github/workflows/security-insights.yml",
         ".github/workflows/tap-interop.yml",
         ".github/workflows/threat-model.yml",
+        ".github/workflows/uptime-probe.yml",
         ".github/workflows/windows.yml",
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 37,
-        "actions": 239,
-        "pinned_by_sha": 238,
-        "with_version_comment": 238,
-        "harden_runner_steps": 69,
-        "jobs": 70,
-        "jobs_blocking_egress": 31,
+        "workflows": 40,
+        "actions": 251,
+        "pinned_by_sha": 250,
+        "with_version_comment": 250,
+        "harden_runner_steps": 73,
+        "jobs": 74,
+        "jobs_blocking_egress": 35,
         "jobs_auditing_egress": 38
       },
       "note": null,
@@ -1160,7 +1163,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 66 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 67 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1341,7 +1344,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "38 of 69 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "38 of 73 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
