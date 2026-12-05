@@ -6,7 +6,8 @@
 //   file-write    writing, moving or deleting files (write*, append*, unlink*, rm*, rename*, chmod*)
 //   dynamic-code  code made at run time (eval, new Function, vm)
 //   time-literal  a fixed calendar date compared or built in code (a time bomb's shape: new Date("2026-..."),
-//                 Date.parse("2026-..."), Date.UTC(2026, ...), getFullYear() compared with a number)
+//                 Date.parse("2026-..."), Date.UTC(2026, ...), getFullYear() compared with a number, an ISO date string
+//                 compared with < or >)
 //   opaque-blob   a string literal of 400 or more base64 or hex characters (an embedded binary or obfuscated code)
 //   credential    a literal that looks like a hard-coded account or key (password=, secret=, apikey=, BEGIN PRIVATE KEY)
 // and holds each file's count per kind to the reviewed baseline docs/security/code-scan.json. A new place of any kind,
@@ -26,7 +27,7 @@ export const KINDS: Record<string, RegExp> = {
   "process": /from\s+["']node:child_process["']|\b(spawn|spawnSync|execFile|execFileSync|execSync|fork)\s*\(/g,
   "file-write": /\b(writeFileSync|writeFile|appendFileSync|appendFile|unlinkSync|unlink|rmSync|rm|renameSync|rename|chmodSync|chmod|createWriteStream|copyFileSync|mkdtempSync)\s*\(/g,
   "dynamic-code": /\beval\s*\(|\bnew\s+Function\s*\(|from\s+["']node:vm["']/g,
-  "time-literal": /new Date\(\s*["'`]\d{4}-|Date\.parse\(\s*["'`]\d{4}-|Date\.UTC\(\s*20\d\d|getU?T?C?FullYear\(\)\s*[<>=!]=?=?\s*\d{4}/g,
+  "time-literal": /new Date\(\s*["'`]\d{4}-|Date\.parse\(\s*["'`]\d{4}-|Date\.UTC\(\s*20\d\d|getU?T?C?FullYear\(\)\s*[<>=!]=?=?\s*\d{4}|[<>]=?\s*["'`]\d{4}-\d{2}-\d{2}|["'`]\d{4}-\d{2}-\d{2}[^"'`\n]{0,20}["'`]\s*[<>]=?(?!>)/g,
   "opaque-blob": /["'`][A-Za-z0-9+/=]{400,}["'`]|["'`][0-9a-fA-F]{400,}["'`]/g,
   "credential": /(password|passwd|secret|api[_-]?key)\s*[:=]\s*["'`][^"'`\s]{8,}["'`]|-----BEGIN [A-Z ]*PRIVATE KEY-----/gi,
 };

@@ -5,7 +5,7 @@
   "process": 139,
   "file-write": 453,
   "dynamic-code": 15,
-  "time-literal": 50,
+  "time-literal": 51,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -965,6 +965,9 @@
   },
   "cloud/src/cardSignature.ts": {
    "credential": 1
+  },
+  "cloud/src/claude/mcp.ts": {
+   "time-literal": 1
   },
   "cloud/src/console.ts": {
    "network": 3
