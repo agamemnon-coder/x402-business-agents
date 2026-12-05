@@ -60,8 +60,11 @@ export function tlsVerdicts(r: TlsScanRecord): Verdict[] {
   const weak = eps.flatMap((e) => Object.values(e.suites).flat().filter((s) => !strongSuite(s)).map((s) => `${e.host} ${s}`));
   // Revocation: OCSP stapled, or (a certificate without an OCSP address, as Let's Encrypt's since 2025) a CRL
   // distribution point in every certificate of the chain and SSL Labs' check that none is revoked (status 2).
-  const revocationOk = (e: EndpointScan) => e.chain.length > 0 && e.chain.every((c) => c.revocation_status === 2) &&
-    (e.ocsp_stapling || e.chain.every((c) => c.ocsp.length === 0 && c.crl.length > 0));
+  // A self-signed root is a trust anchor, which has no revocation information of its own: it is left out.
+  const revocationOk = (e: EndpointScan) => {
+    const issued = e.chain.filter((c) => c.subject !== c.issuer);
+    return issued.length > 0 && issued.every((c) => c.revocation_status === 2) && (e.ocsp_stapling || issued.every((c) => c.ocsp.length === 0 && c.crl.length > 0));
+  };
   const noRevocation = eps.filter((e) => !revocationOk(e));
   return [
     { id: "V9.1.2", pass: weak.length === 0, why: weak.length ? `suites without AEAD or forward secrecy offered: ${[...new Set(weak.map((w) => w.split(" ")[1]))].join(", ")}` : "every suite offered is AEAD with forward secrecy" },
