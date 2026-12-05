@@ -2,6 +2,7 @@
 // reads what they approve. The page shows what is stored and never computes an amount. The decision goes
 // through decide() (typed 8-hex prefix of the hash) and then the executor, which re-checks the hash itself.
 
+import { createHash } from "node:crypto";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { secureRandomHex } from "../crypto/random.js";
@@ -184,6 +185,13 @@ const COUNTDOWN_JS = `
 })();
 `;
 
+/**
+ * The page's CSP: its one stylesheet and its one script allowed by SHA-256, no 'unsafe-inline' (ASVS V14.4.3, the
+ * local approvals page's last 'unsafe-inline', docs/security.md). An injected <script> or style attribute does not run.
+ */
+const cspHash = (text: string): string => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
+export const APPROVALS_CSP = `default-src 'none'; style-src ${cspHash(CSS)}; script-src ${cspHash(COUNTDOWN_JS)}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
+
 function renderPage(db: DB, csrf: string, flash?: { kind: "ok" | "err"; text: string }): string {
   expireDue(db);
   const pending = db.prepare("SELECT * FROM proposals WHERE status = 'PENDING_APPROVAL' ORDER BY created_at, proposal_id").all() as Row[];
@@ -265,7 +273,7 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
       res.status(403).type("text/plain").send("forbidden origin");
       return;
     }
-    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader("Content-Security-Policy", APPROVALS_CSP);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cache-Control", "no-store");

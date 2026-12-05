@@ -6,6 +6,7 @@
 // passkey written straight into D1 can sign in, but approve nothing: the approval key lives in the company's engine,
 // a new one needs an active key's endorsement or a second owner, waits out its 72-hour cooling-off, and every owner is
 // told the moment it is added.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
@@ -80,6 +81,32 @@ describe("every credential change is a security event told to every owner (cloud
     } finally { w.c.close(); }
   });
 
+  it("ASVS V2.5.5: the person whose own passkey was added or removed is told too, not only the owners", async () => {
+    const w = await world();
+    try {
+      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      await w.c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", ["carla@acme.test", w.t.id, cfo.id]);
+      const second = await addPerson(w.c, "acme", w.t.session, "viewer", "Vera Viewer");
+      w.mails.length = 0;
+      expect((await w.c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
+      const toCarla = w.mails.filter((m) => m.to === "carla@acme.test");
+      expect(toCarla).toHaveLength(1);
+      expect(toCarla[0]!.subject).toBe(`[Purser] ${NOTICE_WORDS["passkey.removed"]}`);
+      expect(toCarla[0]!.text).toContain("on your own Purser Cloud sign-in");
+      expect(toCarla[0]!.text).not.toMatch(/https?:\/\/|pck_|pcs\.|token/i);
+      // Refused: nobody else is told about Carla's passkey, and an owner's own change is not mailed twice.
+      expect(w.mails.map((m) => m.to).sort()).toEqual([...EVERY_OWNER, "carla@acme.test"].sort());
+      w.mails.length = 0;
+      await w.c.env.sql.run("UPDATE users SET email = ?, erased_at = ? WHERE tenant_id = ? AND id = ?", ["vera@acme.test", new Date().toISOString(), w.t.id, second.id]);
+      expect((await w.c.req("DELETE", `/v1/users/${second.id}/passkeys/${second.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
+      expect(w.mails.map((m) => m.to)).not.toContain("vera@acme.test");
+      w.mails.length = 0;
+      const beaKeys = (await w.c.req("GET", `/v1/users/${w.b.id}/passkeys`, { key: w.t.session })).json.items as { credential_id: string }[];
+      expect((await w.c.req("DELETE", `/v1/users/${w.b.id}/passkeys/${beaKeys[0]!.credential_id}`, { key: w.t.session })).status).toBe(200);
+      expect(w.mails.filter((m) => m.to === "bea@acme.test")).toHaveLength(1);
+    } finally { w.c.close(); }
+  });
+
   it("an approval key added (the company's first too), replaced, and removed with its person", async () => {
     const w = await world();
     try {
@@ -132,7 +159,7 @@ describe("every credential change is a security event told to every owner (cloud
       const e = await w.c.req("POST", `/v1/users/${w.b.id}/enrolment`, { key: r.json.recovery_key as string });
       const pk = softPasskey();
       const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
-      const en = await w.c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
+      const en = await w.c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
         x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"), assertion: signInAssertion({ pk }, e.json.token as string) } });
       expect(en.status).toBe(201);
       expect(w.hooks.map((h) => h.type)).toContain("security.recovery_completed");

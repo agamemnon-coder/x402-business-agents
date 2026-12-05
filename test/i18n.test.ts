@@ -1,6 +1,7 @@
 // The product in Dutch (default) and English: one catalogue with every key in both languages, Dutch amounts and dates,
 // the register's English data in Dutch, the language a page reads (the person's own, else the company's), and no English
 // left in the words of a Dutch page.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -212,7 +213,7 @@ describe("the console's language", () => {
     const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
     const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: ten.session });
     const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: RP });
-    await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
+    await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
       assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
     const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
     const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: RP });

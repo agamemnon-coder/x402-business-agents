@@ -1,0 +1,101 @@
+{
+ "note": "Every binary file in the repository: what it is, where it is documented, its SHA-256 (ASVS V10.2.3: no undocumented binary blob). test/binary-blobs.test.ts holds the repository to it.",
+ "files": [
+  {
+   "path": "mpctls/wasm/purser_mpctls_verify.wasm",
+   "sha256": "65c09961a2ab0aa2c4fafe0edf0e6c72ffcf7c418d87c06d5fb0391ce2ff5cb4",
+   "what": "The MPC-TLS prototype's receipt verifier, built from mpctls/ (Rust)",
+   "documented_in": "docs/security/mpc-tls.md"
+  },
+  {
+   "path": "src/crypto/libcrux/libcrux_ml_dsa.wasm",
+   "sha256": "5dda414fa90e1458e12fcb644f72f7ff385158515fe99086cf6d53b55bf562f1",
+   "what": "libcrux ML-DSA, the formally verified implementation, compiled to WebAssembly",
+   "documented_in": "docs/security/libcrux-wasm.md"
+  },
+  {
+   "path": "src/crypto/pqzoo/classic-mceliece-6688128f-iso.wasm",
+   "sha256": "929bcf7569532dc2d0fc5fcf6df22563514e239593aec59a8026c68985eb2357",
+   "what": "Experimental post-quantum family (Classic McEliece), built from wasm/pq-zoo/zoo.c; its SHA-256 is checked before it is compiled (src/crypto/pqzoo/families.ts); off by default",
+   "documented_in": "docs/security/pq-families-research.md"
+  },
+  {
+   "path": "src/crypto/pqzoo/faest-128s-r3.wasm",
+   "sha256": "8b52d036cf6c00757f1c19125beb694175e6276bdbb619f4781ef07257a33ac6",
+   "what": "Experimental post-quantum family (FAEST), as above; off by default",
+   "documented_in": "docs/security/pq-families-research.md"
+  },
+  {
+   "path": "src/crypto/pqzoo/mayo-1-r3.wasm",
+   "sha256": "e5981f8ce43da90304b64b15869ceba60a093a86c5526ebeb2683485a6249cb5",
+   "what": "Experimental post-quantum family (MAYO), as above; off by default",
+   "documented_in": "docs/security/pq-families-research.md"
+  },
+  {
+   "path": "src/crypto/pqzoo/sqisign-p324-3-r3.wasm",
+   "sha256": "55bd3cc5713f6bd49338c3cb3e1e961e558b010bbbf58250f971c0ec09822747",
+   "what": "Experimental post-quantum family (SQIsign), as above; off by default",
+   "documented_in": "docs/security/pq-families-research.md"
+  },
+  {
+   "path": "src/crypto/pqzoo/uov-is-pkc-skc-r3.wasm",
+   "sha256": "7a8defc9d29026726f606cd968664afa0ebc02958f458872969ed0b226409849",
+   "what": "Experimental post-quantum family (UOV), as above; off by default",
+   "documented_in": "docs/security/pq-families-research.md"
+  },
+  {
+   "path": "stark/wasm/purser_stark_verify.wasm",
+   "sha256": "aa17f7280b4a679da172c64110eac8eda6f1ea4a0cf7b76a9619ce6ce124e859",
+   "what": "The STARK proof verifier (winterfell), built from stark/ (Rust, its Cargo.lock and toolchain pinned)",
+   "documented_in": "docs/security/stark-proofs.md"
+  },
+  {
+   "path": "test/fixtures/sev-snp/go-sev-guest-milan-report.bin",
+   "sha256": "377e6241d3b373ab1df80c0f96978594e7e21f4797dd6ea95e2957e1c1e26060",
+   "what": "A test fixture: an AMD SEV-SNP attestation report from go-sev-guest's test data",
+   "documented_in": "test/fixtures/sev-snp/README.md"
+  },
+  {
+   "path": "test/fixtures/sev-snp/virtee-milan-report.bin",
+   "sha256": "120d77b213c8868dd42f160ccb0114f05336ec715f6d51070f534b33c7e03f3b",
+   "what": "A test fixture: an AMD SEV-SNP attestation report from virtee's test data",
+   "documented_in": "test/fixtures/sev-snp/README.md"
+  },
+  {
+   "path": "test/fixtures/tpm2/attest.bin",
+   "sha256": "5cda3f1c441be3817d8df6611255098a7d5e07206f649b495c3bdfe04a7ca7d4",
+   "what": "A test fixture: a TPM 2.0 quote's attestation structure (test/attest-tpm2.test.ts)",
+   "documented_in": "docs/security/confidential-notary.md"
+  },
+  {
+   "path": "test/fixtures/tpm2/pcrs.bin",
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+   "what": "A test fixture: the PCR values of that quote",
+   "documented_in": "docs/security/confidential-notary.md"
+  },
+  {
+   "path": "test/fixtures/tpm2/sig.bin",
+   "sha256": "47111a547d56463bf3e094d6a15ef9ccdc4efd2ab17023398a945edb900af045",
+   "what": "A test fixture: that quote's signature",
+   "documented_in": "docs/security/confidential-notary.md"
+  },
+  {
+   "path": "verified/guard-wasm/purser_guard_core.wasm",
+   "sha256": "80fd94459a823b4574a7c5a2afa60ce49850a5c96c50c303ce353cb7d1dbb1cd",
+   "what": "The verified guard core, built from verified/",
+   "documented_in": "docs/security/verified-core.md"
+  },
+  {
+   "path": "verified/zk/fixtures/signed.receipt.bin",
+   "sha256": "f19ab60755a5d8e969f88186ee89ab291659f805440d44b341edbc704e21a686",
+   "what": "A test fixture: a signed zero-knowledge receipt the verifier's tests read",
+   "documented_in": "docs/security/zk-engine.md"
+  },
+  {
+   "path": "verified/zk/verify-wasm/purser_zk_verify.wasm",
+   "sha256": "a0ebc1ca2ace74caad2d10c49ee17636d3700cf5e96aa25b7ca8f964e4ec70c6",
+   "what": "The zero-knowledge receipt verifier, built from verified/zk/",
+   "documented_in": "docs/security/zk-engine.md"
+  }
+ ]
+}

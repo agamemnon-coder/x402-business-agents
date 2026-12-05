@@ -1,6 +1,7 @@
 // The console's open points (9 Nov): an owner invites a person with a one-time link and a QR code instead of passing a
 // raw code by hand; the invoice's PDF is drawn in the page with pdf.js (served as the cloud's own asset, never run as a
 // page); two companies asking for the same address at once get a 409, not a 500.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -44,7 +45,7 @@ async function enrolWith(o: { tenant: string; enrolment_id: string; token: strin
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
   const a = pk.assert("0x00", { challenge: signInChallengeFor(o.token), origin: ORIGIN, rpId: RP });
-  return c.req("POST", "/v1/auth/enrol", { body: { tenant: o.tenant, enrolment_id: o.enrolment_id, token: o.token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y,
+  return c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: o.tenant, enrolment_id: o.enrolment_id, token: o.token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
 }
 

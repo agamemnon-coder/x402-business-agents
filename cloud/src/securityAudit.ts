@@ -145,7 +145,10 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
  * alert webhook if set, and an e-mail to each owner with an address when the alert e-mail provider is set.
  */
 async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKind, actor: string | null, pattern: string, detail: Record<string, unknown> | undefined, now: Date): Promise<void> {
-  // person: whose passkey it was, so they are told too when they are not an owner (ASVS V2.5.5; ./ownerNotice.ts).
-  const ids = Object.fromEntries(["credential_id", "key_id", "enrolment_id", "person", "pending_change"].filter((k) => typeof detail?.[k] === "string").map((k) => [k, String(detail![k]).slice(0, 40)]));
-  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}` }, now);
+  // ids, and the change a key proposed (A4f); person: whose passkey it was, so they are told too when not an owner.
+  const ids = Object.fromEntries(["credential_id", "key_id", "enrolment_id", "pending_change"].filter((k) => typeof detail?.[k] === "string").map((k) => [k, String(detail![k]).slice(0, 40)]));
+  // The person whose passkey it was (ASVS V2.5.5): named by the route (detail.person), or, for a new passkey, whoever
+  // enrolled it.
+  const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
+  await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
 }

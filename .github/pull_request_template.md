@@ -2,6 +2,11 @@
 
 ## Why
 
+Closes #
+
+<!-- Required (ASVS V1.10.1; .github/workflows/change-ticket.yml checks it): the issue this change is for, as "Closes #12",
+"Fixes #12", "Refs #12" or "Part of #12". -->
+
 ## Threat model
 
 <!-- Required (ASVS V1.1.2; .github/workflows/threat-model.yml checks it). What could this change let someone do that they

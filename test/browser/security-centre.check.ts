@@ -72,6 +72,7 @@ await page.fill("#start-slug", "northwind");
 await page.fill("#start-key", starter);
 await page.click("text=Continue");
 await page.waitForSelector("#start-name");
+await page.check("#privacy-ok"); // 5 Dec 2026: the privacy notice first (ASVS V8.3.3)
 await page.click("text=Make my passkey");
 await page.waitForSelector("text=Make the key for my computer", { timeout: 20_000 });
 

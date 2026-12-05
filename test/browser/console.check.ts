@@ -129,6 +129,9 @@ async function firstRun(p: Page, origin: string, slug: string, key: string, snap
   await p.waitForTimeout(400);
   ok(await p.evaluate(() => { const li = document.querySelectorAll("ol.stepper li"); return li[0]?.className === "done" && !!li[0]?.querySelector("svg") && li[1]?.className === "now"; }), "the first run ticks the step that is done");
   await snap("02-eerste-keer-2-passkey");
+  // 5 Dec 2026 (ASVS V8.3.3): no passkey before the privacy notice is accepted; the button waits for the box.
+  ok(await p.isDisabled("text=Make my passkey"), "the first run offers no passkey before the privacy notice is accepted");
+  await p.check("#privacy-ok");
   await p.click("text=Make my passkey");
   await p.waitForSelector("text=Make the key for my computer", { timeout: 20_000 });
 }

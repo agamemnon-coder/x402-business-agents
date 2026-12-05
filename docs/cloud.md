@@ -644,9 +644,9 @@ How the owner turns it on, once the widget is on the page:
 
 What the code does not do yet, and must be in place before a company's real data goes in:
 
-1. **WAF and rate rules at Cloudflare** in front of the Worker (the code's own limits are per isolate and per address).
+1. **WAF rules at Cloudflare** in front of the Worker, on the custom domain. (Since 5 December Cloudflare's rate limiting binding counts every request per address before the Worker reads anything, `EDGE_LIMIT`; under it the per-route and per-key limits kept in D1.)
 2. **Monitoring and alerts** on 4xx/5xx rates, failed sign-ins and the scheduled job.
-3. **R2 lifecycle rules** for anything orphaned, and a check that R2 and D1 encryption at rest is on (it is by default).
+3. **R2 lifecycle rules** for anything orphaned. (D1, R2 and Durable Objects encryption at rest: Cloudflare's statements recorded on 5 December, `docs/evidence/at-rest-platform-2026-12-05.json`; always on, no setting.)
 4. **Sync keys bound to the runner** (Cloudflare mTLS or an IP allow-list) and short expiries for them.
 5. **An independent security review** of this code after these fixes, and a red-team run against a deployed staging copy.
 

@@ -38,7 +38,7 @@ class FakeIdp {
   issue(provider: string, authUrl: string, claims: Record<string, unknown>): string {
     const u = new URL(authUrl);
     const code = `code-${++this.n}`;
-    this.codes.set(code, { provider, challenge: u.searchParams.get("code_challenge"), claims: { nonce: u.searchParams.get("nonce"), ...claims } });
+    this.codes.set(code, { provider, challenge: u.searchParams.get("code_challenge"), claims: { nonce: u.searchParams.get("nonce"), ...(u.searchParams.get("max_age") ? { auth_time: NOW_S } : {}), ...claims } });
     return code;
   }
   /** The next ID token, changed by the test (a wrong nonce, issuer, ...). */
@@ -250,9 +250,18 @@ describe("signing in with a linked account", () => {
     expect(late.status).toBe(400);
   });
 
+  it("ASVS V3.6.1: asks every provider for a sign-in no older than MAX_AUTH_AGE_S (max_age)", async () => {
+    const { MAX_AUTH_AGE_S, startOidc } = await import("../cloud/src/oidc.js");
+    for (const provider of ["google", "microsoft", "apple"] as const) {
+      const r = await startOidc(c.env.sql, c.env.oidc, { provider, purpose: "sign-in", tenantId: "t", userId: null, origin: "https://cloud.example", now: new Date() });
+      expect(new URL(r.url).searchParams.get("max_age"), provider).toBe(String(MAX_AUTH_AGE_S));
+    }
+  });
+
   it("refuses an ID token with another nonce, issuer, audience or signature, alg none, or expired", async () => {
     await link(a, "google", "g-owner-1");
-    for (const bad of [{ nonce: "someone-else" }, { iss: "https://evil.example" }, { aud: "another-app" }, { exp: NOW_S - 3600 }, { iat: NOW_S + 3600 }]) {
+    // ASVS V3.6.1: no auth_time, or a provider sign-in older than MAX_AUTH_AGE_S, or one in the future, is refused too.
+    for (const bad of [{ nonce: "someone-else" }, { iss: "https://evil.example" }, { aud: "another-app" }, { exp: NOW_S - 3600 }, { iat: NOW_S + 3600 }, { auth_time: undefined }, { auth_time: NOW_S - 3600 }, { auth_time: NOW_S + 3600 }]) {
       const r = (await signIn("company-a", "google", "g-owner-1", { claims: bad })).res;
       expect(r.status, JSON.stringify(bad)).toBe(401);
     }
@@ -277,7 +286,7 @@ describe("signing in with a linked account", () => {
   });
 
   it("verifyIdToken refuses a Microsoft token from another directory when one directory is configured", async () => {
-    const t = await idp.sign({ ...claimsFor("microsoft", "x"), nonce: "n" });
+    const t = await idp.sign({ ...claimsFor("microsoft", "x"), nonce: "n", auth_time: NOW_S });
     await expect(verifyIdToken(idp.fetch, "microsoft", { clientId: "microsoft-client-id", tenant: "99999999-2222-3333-4444-555555555555" }, t, "n", new Date(NOW_S * 1000))).rejects.toThrow(/issuer/);
     await expect(verifyIdToken(idp.fetch, "microsoft", { clientId: "microsoft-client-id", tenant: MS_TENANT }, t, "n", new Date(NOW_S * 1000))).resolves.toMatchObject({ sub: "x" });
   });

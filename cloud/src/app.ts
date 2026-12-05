@@ -27,7 +27,7 @@ import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
-import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
@@ -102,6 +102,13 @@ const MCP_PUBLIC_PER_MINUTE = 60;
 export interface CloudEnv {
   sql: Sql;
   blobs: Blobs;
+  /**
+   * A deployment without samples (the var DEPLOYMENT=production, cloud/wrangler.jsonc; ASVS V14.2.2). The demo
+   * company, its guest sign-in and public read-only key, and the hands-on demo's test companies answer 404 there.
+   */
+  noSamples?: boolean;
+  /** Cloudflare's rate limiting binding EDGE_LIMIT (./worker.ts): every request counted per address first (ASVS V11.1.4). */
+  edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
   sessionSecret: string;
   /**
@@ -247,6 +254,16 @@ interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: stri
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 /** Every error has one shape: a sentence for a person and a stable code for a program. */
+/** The routes that exist for the demo's samples only (ASVS V14.2.2): 404 in a production deployment. */
+export const SAMPLE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/auth/guest"]);
+
+/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (one subscriber gets a /64). */
+export function edgeKey(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const full = ip.includes("::") ? (() => { const [a, b] = ip.split("::"); const l = a ? a.split(":") : [], r = b ? b.split(":") : []; return [...l, ...Array(8 - l.length - r.length).fill("0"), ...r]; })() : ip.split(":");
+  return `${full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 const CODES: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "unprocessable", 429: "rate_limited", 500: "internal", 502: "upstream" };
 // A 429 says when to come back (security scan, 14 Nov).
 export const err = (status: number, error: string) => {
@@ -508,7 +525,8 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
-  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}` }, c.now);
+  // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
 }
 
 /**
@@ -981,7 +999,10 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/enrol", summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, enrolment_id: z.string().max(80), token: z.string().min(40).max(80), credential_id: z.string().min(8).max(400),
       x: z.string().min(40).max(50), y: z.string().min(40).max(50),
-      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict(),
+      // ASVS V8.3.3: the person's own opt-in to the privacy notice, by its version (./privacy.ts PRIVACY_NOTICE).
+      privacy_notice: z.string().max(40).optional() }).strict());
+    if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the enrolment`);
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
     // No such company, or a closed one: the answer of an unknown enrolment (./auth.ts decoyEnrol), never "no company".
@@ -992,8 +1013,9 @@ export const ROUTES: Route[] = [
     c.audit.tenant = t.id;
     const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
-    // Whose passkey it is: told too when not an owner (ASVS V2.5.5, ./ownerNotice.ts).
-    c.audit.detail = { ...c.audit.detail, person: r.user_id };
+    // The person's acceptance of the privacy notice, kept with the company's security events (ASVS V8.3.3).
+    const td = new TenantDb(c.env.sql, t.id);
+    await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
     if (r.recovery) await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id }, event: false }, c.now);
     return json(201, r);
@@ -1426,11 +1448,11 @@ export const ROUTES: Route[] = [
   } },
   { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey.", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
-    // Whose passkey it was: told too when not an owner (ASVS V2.5.5, ./ownerNotice.ts).
-    c.audit.detail = { ...c.audit.detail, person: c.params[0]!, credential_id: c.params[1]!.slice(0, 12) };
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
     if (!cred) return notFound("passkey");
+    // Whose passkey it was: told too, not only the owners (ASVS V2.5.5, ./securityAudit.ts tellOwners).
+    c.audit.detail = { ...(c.audit.detail ?? {}), credential_id: c.params[1]!.slice(0, 12), person: c.params[0]! };
     const person = await t.one<{ role: Role }>("users", { id: c.params[0]! });
     const iso = c.now.toISOString();
     try {
@@ -1692,12 +1714,21 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       refused.headers.set("allow", methods.join(", "));
       return refused;
     }
+    // ASVS V14.2.2: a production deployment carries no samples; the guest sign-in to the demo company is not there.
+    if (env.noSamples && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
     // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
     // other proxy this header must not be trusted (docs/cloud.md).
     const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
+    // ASVS V11.1.4: Cloudflare's own rate limit per address (an IPv6 address by its /64), before any database read or
+    // any route's work; then the per-route limits below, kept in D1. A binding that errors is logged and the D1 limits
+    // still hold (a counter's failure must not take the API down).
+    if (env.edgeLimit) {
+      const under = await env.edgeLimit.limit({ key: `ip:${edgeKey(ip)}` }).then((o) => o.success, (e: unknown) => { logEvent("warn", "edge_limit_error", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, now); return true; });
+      if (!under) return err(429, "too many requests from this address; wait a minute");
+    }
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
       // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.
@@ -1742,6 +1773,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         }
         throw e;
       }
+      // ASVS V14.2.2: in production the demo company, its public key and any test company are no one's to call.
+      if (env.noSamples && (isDemoTenant(caller.tenantId) || caller.purpose === DEMO_API_PURPOSE || isTryTenant(caller.tenantId))) return err(404, "this deployment holds no demo or test company");
       audit.tenant = caller.tenantId;
       audit.actor = caller.principal;
       if (caller.kind === "key") audit.keyExpiresAt = caller.expiresAt ?? null;

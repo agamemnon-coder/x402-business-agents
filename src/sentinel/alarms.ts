@@ -125,6 +125,8 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.icc-mle/rsa-oaep-jwe/v1": ["crypto/algorithm/rsa-oaep"],
   },
   "pq-channel-auth": { "purser.pq-channel/ed25519+ml-dsa-65/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/protocol/tls-1.3-pq-mtls-own-channels"] },
+  "session-mac": { "pcs/hmac-sha256": ["crypto/algorithm/hmac-sha-256"], "pca/hmac-sha256": ["crypto/algorithm/hmac-sha-256"] },
+  "terms-hash": { sha256: ["crypto/algorithm/sha-256"] },
   "artifact-signature": {
     "hss-lms-sha256": ["crypto/algorithm/hss-lms-sha256"], "fn-dsa-512": ["crypto/algorithm/fn-dsa-512"], "falcon-512-round3": ["crypto/algorithm/falcon-512-round3"],
     "mayo-1-r3": ["crypto/algorithm/mayo-1-r3"],

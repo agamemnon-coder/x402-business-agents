@@ -2,6 +2,7 @@
 // is asking out of band, issues a one-time recovery key for one owner of one company: a day long, good only to start
 // that owner's passkey enrolment. The old passkeys go only once the new one is enrolled; every step is recorded and
 // sent to the company's webhook; a second recovery cannot be issued while one is open.
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud, stepUpHeaders } from "./support/cloud.js";
@@ -16,7 +17,7 @@ async function redeem(c: TestCloud, slug: string, e: { enrolment_id: string; tok
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
   const a = pk.assert("0x00", { challenge: signInChallengeFor(e.token), origin: ORIGIN, rpId: RP });
-  const r = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
+  const r = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   return { status: r.status, json: r.json, pk, credential_id };
 }
@@ -77,7 +78,7 @@ describe("owner recovery", () => {
       expect(rec.at(-1)).toBe("recovery.completed");
       // The new passkey and the recovery's end happen at the same instant, the last: listed by time, then by random id.
       const items = ev.json.items as { kind: string; at: string }[];
-      expect(items.filter((x) => x.at === items.at(-1)!.at).map((x) => x.kind).sort()).toEqual(["passkey.enrolled", "recovery.completed"]);
+      expect(items.filter((x) => x.at === items.at(-1)!.at).map((x) => x.kind).sort()).toEqual(["passkey.enrolled", "privacy.accepted", "recovery.completed"]); // 5 Dec 2026: the enrolment records the privacy notice it accepted (ASVS V8.3.3)
       expect(sent.filter((x) => x.startsWith("security.recovery"))).toEqual(["security.recovery_requested", "security.recovery_issued", "security.recovery_completed"]);
       expect(sent).toContain("security.passkey.enrolled");
     } finally { c.close(); }

@@ -50,6 +50,7 @@ import { SECURITY_CENTRE_CSS, SECURITY_CENTRE_JS } from "./securityCentreView.js
 import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
+import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { SESSION_JS } from "./sessionWarn.js";
@@ -637,6 +638,16 @@ function lostPasskey(){
     el('p','',[t('cs.lost.platform'),contact?' ':null,contact]),el('p','',t('cs.lost.second'))]);
 }
 
+// ASVS V8.3.3: the person's own opt-in to the privacy notice before their passkey is made; unticked by default, and
+// the button stays off until it is ticked. The version ticked is sent with the enrolment (cloud/src/privacy.ts).
+function consentBox(b){
+  const box=el('input','');box.type='checkbox';box.id='privacy-ok';
+  const a=el('a','',t('cs.privacy_notice'));a.href=CFG.privacyUrl;a.target='_blank';a.rel='noopener noreferrer';
+  const lb=el('label','consent',[box,' ',t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').']);lb.htmlFor='privacy-ok';
+  const was=b.disabled;b.disabled=true;box.onchange=()=>{b.disabled=!box.checked||was};
+  return lb;
+}
+
 // --- A passkey made and enrolled: two prompts, one to make it, one to prove it by signing the enrolment's secret ----
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
@@ -646,7 +657,7 @@ async function enrolPasskey(o){
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
   const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
-  await api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)}});
+  await api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed),privacy_notice:CFG.privacyNotice}});
 }
 
 // --- First run: a new company, with the owner key Purser handed over ------------------------------------------------
@@ -691,9 +702,9 @@ function startView(){
     const name=el('input','field');name.value=info.tenant.name||'';name.id='start-name';
     const b=btn(t('cs.make_passkey'),'primary big','scan-face');
     const ln=el('label','',t('cs.company_name'));ln.htmlFor='start-name';
-    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,b]);
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
     b.onclick=async()=>{b.disabled=true;try{
       if(name.value.trim()&&name.value.trim()!==info.tenant.name)await api('/v1/company',{method:'POST',token:key,body:{name:name.value.trim()}});
       status.replaceChildren(note(t('cs.follow_device')));
@@ -731,7 +742,8 @@ function enrolView(q){
   const status=el('div','');status.setAttribute('role','status');
   const b=btn(t('cs.make_passkey'),'primary big','scan-face');b.disabled=true;
   const who=el('p','',t('cs.checking_invite'));
-  const card=el('div','card auth enrol',[el('span','en-mk',ic('key-round')),el('h1','',t('cs.enrol_title')),el('p','tm-chip',[ic('flask'),t('cs.side.status')]),who,b,status]);
+  const consent=el('div','');
+  const card=el('div','card auth enrol',[el('span','en-mk',ic('key-round')),el('h1','',t('cs.enrol_title')),el('p','tm-chip',[ic('flask'),t('cs.side.status')]),who,consent,b,status]);
   view().replaceChildren(card);
   if(!e||!k){who.replaceChildren(note(t('cs.link_used'),'bad'));return}
   if(!hasPasskeys()){status.append(note(t('cs.no_passkeys_short'),'bad'))}
@@ -739,6 +751,7 @@ function enrolView(q){
   api('/v1/auth/invite',{method:'POST',token:'-',body:{enrolment_id:e,token:k}}).then((inv)=>{
     who.replaceChildren(t('cs.enrol_added'),el('b','',inv.company),' (',el('span','mono',inv.tenant),')',t('cs.enrol_as'),el('b','',inv.person),t('cs.enrol_no_password'));
     if(hasPasskeys())b.disabled=false;
+    consent.replaceChildren(consentBox(b));
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
       await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k});
       history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
@@ -2268,7 +2281,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
-<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL }))}">
+<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
 <style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}</style></head><body class="signed-out">
 ${BODY}

@@ -334,7 +334,26 @@ async function mpcTls(): Promise<{ ok: boolean; reason: string }> {
   return { ok: v.ok, reason: v.ok ? "" : v.reason };
 }
 
+/** ASVS V6.2.4: a genuine session token through cloud/src/auth.ts's format gate (callerOf asks it before any check). */
+const sessionMac = (prefix: "pcs" | "pca") => async (): Promise<ProbeResult> => {
+  const { sessionFormatRefusal, sessionToken } = await import("../../cloud/src/auth.js");
+  const token = prefix === "pcs" ? await sessionToken("probe-secret-not-a-real-one", { tenantId: "t_probe", userId: "u_probe", role: "owner", gen: 0 }, new Date()) : `pca.${"e30"}.sig`;
+  const no = sessionFormatRefusal(token);
+  return no ? { ok: false, reason: no } : { ok: true, reason: "accepted" };
+};
+/** ASVS V6.2.4: the terms hash every approval and payment rests on (src/lib/terms.ts termsHash). */
+const termsHashProbe = async (): Promise<ProbeResult> => {
+  const { termsHash } = await import("../../src/lib/terms.js");
+  try {
+    termsHash({ schema: "kit11.approval-terms/v1", kind: "payout", proposal_id: "P-probe", expires_at: "2026-12-06T00:00:00Z", amount: "1.00" });
+    return { ok: true, reason: "hashed" };
+  } catch (e) { return { ok: false, reason: (e as Error).message }; }
+};
+
 export const PROBES: Probe[] = [
+  { scheme: "session-mac:pcs/hmac-sha256", where: "cloud/src/auth.ts (a session token, before it is checked)", genuine: true, run: sessionMac("pcs") },
+  { scheme: "session-mac:pca/hmac-sha256", where: "cloud/src/auth.ts (an access token, before it is checked)", genuine: true, run: sessionMac("pca") },
+  { scheme: "terms-hash:sha256", where: "src/lib/terms.ts (termsHash: every proposal, approval and payment)", genuine: true, run: termsHashProbe },
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/webauthn.ts (approval)", genuine: true, needs: ["challenge-version:v1"], run: live(() => mlDsa(alg)) },

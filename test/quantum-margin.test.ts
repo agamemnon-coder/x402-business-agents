@@ -62,6 +62,8 @@ interface Allowed { file: string; rule: Rule; line: RegExp; reason: string }
  * recommends, and its security comes from never repeating under one key, not from being guessed.
  */
 const ALLOWED: Allowed[] = [
+  // Not a truncated MAC: the first three characters of a session token are its format name ("pcs"/"pca"), named in a refusal.
+  { file: "cloud/src/auth.ts", rule: "short-hmac", line: /cryptoRefusal\("session-mac", `\$\{token\.slice\(0, 3\)\}\/hmac-sha256`\)/, reason: "the token's three-letter format prefix in a crypto-agility refusal, not a MAC" },
   // SHA-1 fixed by a format we must produce, not chosen by us for security.
   { file: "cloud/src/walletPass.ts", rule: "sha1", line: /digest = async \(alg: "SHA-1" \| "SHA-256"/, reason: "Apple Wallet .pkpass manifest.json lists each file's SHA-1, as Apple's format fixes it; the pass is signed separately" },
   { file: "cloud/src/walletPass.ts", rule: "sha1", line: /digest\("SHA-1", data\)/, reason: "the same .pkpass manifest (Apple's format)" },

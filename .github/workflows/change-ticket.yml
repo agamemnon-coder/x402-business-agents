@@ -1,0 +1,55 @@
+# The change-ticket gate (ASVS 4.0.3 V1.10.1; scripts/pr-change-ticket.ts): every pull request's description names the
+# issue it is for ("Closes #12", "Refs #12", ...), and that number is an issue of this repository. Dependabot's pull
+# requests are exempt (the advisory or version they name is their ticket). The description is untrusted: it reaches the
+# script only through an environment variable, never through ${{ }} in a shell line, and the numbers the script prints
+# are digits only. The script is the base branch's, not the pull request's (it is checked out from the base). It blocks
+# a merge once it is one of the main ruleset's required checks (an owner action, docs/security/owner-actions.md).
+name: change-ticket
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  change-ticket:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Node version (the base's .nvmrc)
+        run: test -f .nvmrc || echo 22 > .nvmrc
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Issue named
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        # The pull request that adds the gate finds no script on its base yet; it says so and passes.
+        run: |
+          if [ ! -f scripts/pr-change-ticket.ts ]; then echo "::notice::The base has no scripts/pr-change-ticket.ts yet (the pull request that adds the gate); nothing to check."; exit 0; fi
+          echo '[' > "$RUNNER_TEMP/issues.json"
+          sep=''
+          for n in $(npx --yes tsx@4.23.15 scripts/pr-change-ticket.ts refs); do
+            case "$n" in (*[!0-9]*|'') continue;; esac
+            printf '%s' "$sep" >> "$RUNNER_TEMP/issues.json"
+            if gh api "repos/$REPO/issues/$n" > "$RUNNER_TEMP/one.json" 2>/dev/null; then cat "$RUNNER_TEMP/one.json" >> "$RUNNER_TEMP/issues.json"; else echo '{}' >> "$RUNNER_TEMP/issues.json"; fi
+            sep=','
+          done
+          echo ']' >> "$RUNNER_TEMP/issues.json"
+          ISSUES_JSON="$RUNNER_TEMP/issues.json" npx --yes tsx@4.23.15 scripts/pr-change-ticket.ts check

@@ -249,7 +249,8 @@ describe("V2.5.5: the person whose factor changed is told too", () => {
     const out = await tellEveryOwner({ sql: c.env.sql, alerts: { email: { send: async (m: { to: string; subject: string }) => { sent.push(m); return { ok: true }; } } } as never }, t.id,
       { kind: "passkey.removed", actor: t.owner, detail: { person: cfo.id, route: "DELETE /v1/users/{id}/passkeys/{credential}" }, hook: "security.passkey.removed" }, c.clock.now);
     expect(sent.map((m) => m.to).sort()).toEqual(["cfo@acme.example", "owner@acme.example"]);
-    expect(out.emails.map((e) => e.status)).toEqual(["sent", "sent"]);
+    expect(out.emails.map((e) => e.status)).toEqual(["sent"]);
+    expect(out.person_told).toBe("sent");
     // A notice that is not about that person's own factor is not sent to them.
     sent.length = 0;
     await tellEveryOwner({ sql: c.env.sql, alerts: { email: { send: async (m: { to: string; subject: string }) => { sent.push(m); return { ok: true }; } } } as never }, t.id,
