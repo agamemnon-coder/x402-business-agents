@@ -142,6 +142,34 @@ threshold, a second person; each change in the audit log and shown to every owne
   and retry without a double payment (P26-013).
 - No public claim beyond what a dated record shows (P26-003, P26-022).
 
+### Ask Purser: a strong upgrade (here)
+
+Today (`cloud/src/ask/`): a public chat and an in-app panel; questions screened in code first; answers from a keyword
+search over a generated knowledge pack; read-only tools over the demo company only; attachments checked and never
+stored; answer cards for invoices; any money action only opens the page where the CFO approves with a passkey.
+
+The upgrade, keeping every one of those limits:
+- **The company's own data, read-only:** in a signed-in company, Ask Purser reads that company's invoices, payments,
+  approvals, policy, books and Sentinel posture through tools scoped by the tenant id, each tool call in the audit log;
+  never another company's, never a secret, never an action.
+- **Better answers:** retrieval by meaning (embeddings) beside the keyword search, every claim cited to its record or
+  doc with a link, "I don't know" when nothing supports it, and a held-out eval set scored on each change (accuracy,
+  citations, refusals).
+- **A financial copilot that proposes, never acts:** explain why a payment was held, draft a payment proposal, a
+  policy change or a supplier check that goes into Purser's own workflow (the person approves with a passkey, four eyes
+  above the threshold), forecast cash, flag anomalies, answer audit questions from the hash-chained log.
+- **Security questions:** "what is off in my company and what does that leave open", Sentinel's findings explained,
+  each Purser Security setting with the risk of switching it off, and a guided path to switch it on (still a passkey
+  change).
+- **Safety, tested:** prompt-injection defences tested by the weekly red team against Ask Purser too (invoice text,
+  attachments, retrieved passages and tool output are data), output checked in code before it reaches the page (no
+  links outside the allow-list, no account numbers in full), per-company and per-person quotas, a kill switch, and an
+  OWASP LLM / agentic-AI assessment of it.
+- **Wider reach:** Dutch and English (more languages), voice input, the same assistant in Purser OS (on device, reading
+  the vault's status only) and through MCP for the customer's own Claude, read-only.
+- **Model:** the current Claude model, its version pinned and recorded in each answer's provenance; the model change
+  reviewed against the eval set before it goes live.
+
 ### Open issues
 
 #578 (nightly browser check: Chromium makes ML-DSA passkeys, an Alta owner must be P-256), #590 (no log sink).
