@@ -82,6 +82,66 @@ the passkey relying party moved, the domains in the wrangler configs, redirects 
 `purseragent.com` as the canonical host and sitemap, every link in the repository, the TLS scan again, CAA, then HSTS
 preload once everything runs there.
 
+### Production-ready: from test money to a first real company
+
+Read critically: today Purser moves test money only (the Airwallex sandbox, Alta testnet), and `purser-cloud` (the
+production Worker) has never been deployed. Everything below stands between that and a first company paying a real
+supplier. `docs/go-live.md` keeps the item-by-item status; this list is what still has to happen, by whom.
+
+**The company behind Purser (owner, external)**
+- A legal entity (a BV, registered with the KvK), its bank account, its VAT number, insurance (professional and cyber
+  liability).
+- Legal counsel on the regulatory question first: Purser instructs payments from the customer's own Airwallex account.
+  Whether that needs a licence (PSD2 payment initiation, DNB) or stays a software tool decides the whole setup.
+- Terms of service, privacy notice, data processing agreement and a sub-processor list, reviewed by a lawyer and signed
+  (drafted, not reviewed: `docs/go-live.md`).
+- The trademark "Purser" checked at EUIPO and BOIP (classes 9 and 36), and registered if free.
+
+**A test company, registered end to end (owner and here)**
+- A first pilot or test company registered in production Purser Cloud the way a customer would: sign-up, verification
+  of the company (KYB), the owner's passkey, a second approver with their own passkey, the CFO's limits, four eyes, its
+  own Airwallex connection, then one small real payment to a known supplier, reconciled and closed in the books.
+- A signed pilot agreement that names the permitted money flows and limits (P26-018), and the acceptance criteria
+  before any wider rollout (P26-021).
+
+**Purser Cloud production (here, then the owner deploys and sets secrets)**
+- `purser-cloud` deployed for the first time: its D1 database created (the wrangler id is still the placeholder
+  `SET-AFTER-wrangler-d1-create`), migrations applied, R2 and queues created, on `app.purseragent.com`.
+- Its secrets set: `PURSER_CLOUD_CHECKPOINT_KEY`, `PURSER_ENROLMENT_SEAL_KEY` (with a re-seal step built first),
+  `SESSION_SECRET`, `ADMIN_KEYS` (named admins, each with a passkey), the KMS signer, the log sink, the backup keys, the
+  alert channels.
+- Separation of environments: production, the public /try and development share no database, key or secret.
+- The production Airwallex account (owner, with Airwallex), its keys only in a KMS, never reachable by an agent, MCP or
+  the public demo (P26-009); production permission from Airwallex confirmed in writing (P26-016).
+- Mail on the domain: Email Routing, DKIM, SPF and DMARC changed from "no mail" to Purser's sender.
+- Operations from day one: the status page, on-call (the owner's ntfy at least), the daily reconciliation, the
+  emergency stop drilled, backups off site, a restore rehearsed on the production database.
+
+**Connections a company needs (here, partner access by the owner)**
+- Airwallex production (payouts, FX, accounts through the platform), Alta mainnet only once its finality evidence is
+  verified (BLS signatures), Peppol through an access point for e-invoices, camt.053 bank statements, the accounting
+  systems customers use (Exact Online, Twinfield, Xero, QuickBooks, AFAS), single sign-on (Microsoft Entra, Google),
+  webhooks and the evidence sink for the customer's own systems.
+
+**Purser Cloud upgraded with every Purser Security setting (here)**
+
+One Security settings area per company, each change that loosens needing a fresh passkey and, above the company's
+threshold, a second person; each change in the audit log and shown to every owner:
+- approvals: limits per agent, card and payee kind, four eyes and its threshold, the cooling-off window, device-bound
+  keys only, browser-confirmed (SPC) above an amount, the post-quantum leg (bind, rotate, require);
+- access: step-up, API keys that only propose, the IP allowlist, sessions and their length, named admins, SSO;
+- fraud: new-payee and changed-IBAN checks, Verification of Payee, the anomaly thresholds, out-of-band confirmation;
+- notaries and evidence: which notaries co-sign, the witness, key transparency, the evidence sink and webhook;
+- monitoring: alert channels, the log sink, the uptime and SLO view, Sentinel's scores for this company;
+- data: region, retention, export, erasure, backups and restore;
+- the company's security posture on one page: what is on, what is off, and what each off setting leaves open.
+
+**Proof before go-live (external)**
+- An external penetration test of the production configuration, with a retest (P26-015).
+- Two real people as approvers in a real run (P26-012), cross-tenant tests on the real deployment (P26-011), restore
+  and retry without a double payment (P26-013).
+- No public claim beyond what a dated record shows (P26-003, P26-022).
+
 ### Open issues
 
 #578 (nightly browser check: Chromium makes ML-DSA passkeys, an Alta owner must be P-256), #590 (no log sink).
