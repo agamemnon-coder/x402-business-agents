@@ -53,6 +53,30 @@ where CNSA 2.0 asks; a second KEM family beside lattices (HQC or Classic McEliec
 quorum; the PQ passkey in hardware (Solo 2) instead of an extension; PQ-signed releases; PQ TLS end to end on the
 custom domain.
 
+### December 2026: AI-found weaknesses, and what moves first
+
+Sources: the NSA's call of 2 December 2026 for an immediate transition to post-quantum cryptography; the joint
+statement of Anthropic and OpenAI of 5 December 2026 (weaknesses in widely deployed cryptography found while testing
+unreleased models, not affecting NIST's post-quantum standards, not an immediate threat, details withheld; both
+migrating their own systems by the first half of 2027); Anthropic's four lattice papers of 30 November 2026 with their
+Lean 4 formalization (`anthropics/formal-math`, `lattices/`; paper 1: a "galactic" quasi-polynomial quantum algorithm
+for search Module-LWE, impractical, no better classical attack, unstructured lattices untouched); Shafi Goldwasser in
+Fortune, 4 December 2026. Purser does not speculate on what the withheld findings affect.
+
+What moves first:
+- **A second family beside structured lattices.** ML-KEM and ML-DSA both rest on module lattices: SLH-DSA (hash-based)
+  for root and long-lived signatures, and FrodoKEM (unstructured LWE) or Classic McEliece / HQC (code-based) as a
+  second KEM, combined so that breaking one family is not enough.
+- **The post-quantum leg required by default**, not opt-in: an approval without its ML-DSA signature becomes the
+  recorded exception, since the classical side is where new weaknesses may be.
+- **A migration timeline like the NSA asks:** approvals, the audit chain and the notaries' keys fully hybrid before the
+  first quarter of 2027, everything else before the first half of 2027, each step dated in the CBOM.
+- **A crypto threat watch in Sentinel:** a record of advisories and publications (NSA, CISA, NIST, the Cryptography
+  Incident Review Group, research such as the papers above) mapped to the algorithms they touch; one that touches an
+  algorithm Purser uses turns that layer to attention until it is assessed.
+- **Formal verification as Anthropic did it:** their Lean 4 work is a research artifact (not maintained), not a
+  dependency; its method supports the item on proving the money path.
+
 ### Beyond post-quantum
 
 Signatures from three families (lattice, hash, code); a STARK/ZK proof per payment that the guard decided correctly;
