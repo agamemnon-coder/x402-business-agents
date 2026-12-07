@@ -77,6 +77,14 @@ What moves first:
 - **Formal verification as Anthropic did it:** their Lean 4 work is a research artifact (not maintained), not a
   dependency; its method supports the item on proving the money path.
 
+### Purser Security's two packages, published properly
+
+`packages/pq-webauthn` (verify ML-DSA passkeys per RFC 9964 beside ES256, with a hybrid policy that refuses a
+downgrade) and `packages/pq-scan` (a repository's cryptography as a CycloneDX 1.6 CBOM, a post-quantum readiness
+report against NIST IR 8547, SARIF for code scanning): each published to npm with provenance (npm `--provenance`
+from GitHub Actions), semantic versions, a changelog, API docs, examples, a security policy, its own tests and
+interop vectors in CI, and a page on purseragent.com. The first step if Purser Security is later run as its own line.
+
 ### Beyond post-quantum
 
 Signatures from three families (lattice, hash, code); a STARK/ZK proof per payment that the guard decided correctly;
