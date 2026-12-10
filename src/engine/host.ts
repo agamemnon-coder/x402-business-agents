@@ -91,7 +91,7 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, CallbackWaiting, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
@@ -985,8 +985,12 @@ export class EngineHost {
       const row = accountById(db, a.account);
       if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
       ensureCallbackTables(db);
-      const standing = db.prepare("SELECT task_id, status FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status IN ('OPEN', 'CONFIRMED') ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string; status: string } | undefined;
-      if (standing) return { ok: false as const, code: "conflict" as const, reason: `${standing.task_id} is already ${standing.status.toLowerCase()} for this account` };
+      // One open task per account; and none while a CONFIRMED one still stands. One that no longer verifies (its key
+      // revoked, its person erased) does not: the account needs a new call-back, so one may be opened.
+      const open = db.prepare("SELECT task_id FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status = 'OPEN' ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string } | undefined;
+      if (open) return { ok: false as const, code: "conflict" as const, reason: `${open.task_id} is already open for this account` };
+      const confirmed = standingConfirmation(db, row.vendor, row.account_sha256);
+      if ("task" in confirmed) return { ok: false as const, code: "conflict" as const, reason: `${confirmed.task.task_id} is already confirmed for this account` };
       try {
         const t = openCallbackTask(db, changeOfAccount(db, row), "human", this.now(), a.contact_id, a.by);
         return { ok: true as const, task: callbackTaskView(db, t.task_id)! };
@@ -1534,9 +1538,13 @@ export class EngineHost {
    * Try again: a payment that was approved but whose execution failed (the bank was away, say) is run once more, by
    * the executor's own path for that, the one a runner takes when it runs a FAILED proposal again: it starts again
    * from its last finished step, and a payout written before the failure is looked up at the bank by its request id
-   * and adopted, never sent blind a second time (src/executors/invoicePayment.ts, src/policy/saga.ts). Only a FAILED
-   * invoice payment, or an approved one the executor refused before it began (blocked), is run; anything else (paid, never approved, refused, not there) answers nothing_to_retry and
-   * nothing runs. Then, as after an approval, the payment is followed, booked, archived and fed.
+   * and adopted, never sent blind a second time (src/executors/invoicePayment.ts, src/policy/saga.ts). What is run: a
+   * FAILED invoice payment; an APPROVED invoice payment or supplier payment the executor refused before it began
+   * (blocked) or whose cancel window is over (due); a due batch. Never one still in its window, one held for its
+   * confirmation, a line of a signed batch or an approval held for its Pay step (as a restart's resume holds them), and
+   * never a supplier payment that is FAILED or EXECUTING (10 Dec, review of X-PLAN-062: its open payout is the hourly
+   * reconciliation's and a person's, src/payouts/reconcileOpen.ts). Anything else (paid, never approved, refused, not
+   * there) answers nothing_to_retry and nothing runs. Then, as after an approval, it is followed, booked, archived and fed.
    */
   retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }> {
     return this.act(async () => {
@@ -1556,10 +1564,21 @@ export class EngineHost {
       if (waiting) return { status: "nothing_to_retry", message: waiting, settled: null };
       const hold = p.status === "APPROVED" ? this.holdOf(proposalId) : null;
       if (hold) return { status: "nothing_to_retry", message: hold.state === "held" ? `${proposalId} is held: the confirmation of what was signed reached no alert target (${hold.reason ?? "not delivered"}), so it is not paid when its window ends; the CFO cancels it, or releases it signed in to Purser Cloud; nothing was paid` : `${proposalId} is held until the confirmation of what was signed is known to have reached an alert target; nothing was paid`, settled: null };
+      // 10 Dec (review of X-PLAN-062): an APPROVED one that is a line of a signed batch, or held for its Pay step, is never
+      // run alone here, as a restart's resume never begins it (resumeHold): the batch runs its lines, the one pay route its own.
+      if (p.status === "APPROVED" && (blocked || due)) {
+        const batch = signedBatchOf(this.deps.db, proposalId);
+        if (batch) return { status: "nothing_to_retry", message: `${proposalId} is a line of batch ${batch}: it runs with its batch; nothing was paid`, settled: null };
+        if (this.heldForPay(proposalId)) return { status: "nothing_to_retry", message: `${proposalId} is held for its Pay step: the one pay route runs it; nothing was paid`, settled: null };
+      }
       // 10 Dec (X-PLAN-062): a payment to a supplier added on its local route (supplier_payment) that the executor refused
       // before it began (held for its call-back, say) or whose window is over runs again too, once the cause is gone, with
-      // every check asked again; one whose run failed is not retried here (only an invoice payment's resume adopts).
-      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || (p.status === "APPROVED" && (blocked || due) && p.kind === "supplier_payment");
+      // every check asked again. Only while it is APPROVED, so nothing of it has begun: one FAILED or EXECUTING may have a
+      // payout row written (SUBMITTING) and an answer lost; the executor's submit would look it up by its request id and
+      // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
+      // (src/payouts/reconcileOpen.ts), never this route's.
+      const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
+      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun;
       if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;

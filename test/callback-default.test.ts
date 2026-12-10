@@ -151,6 +151,41 @@ describe("a real company's first payment to a new or changed account", () => {
   });
 });
 
+/** A person erased in Purser Cloud (src/engine/host.ts forgetPasskey): their key revoked and its label rewritten, so its seal no longer matches. */
+const erase = (db: DB, auth: FakeAuthenticator) => db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(auth.credentialId);
+
+describe("a recorded denial holds the account, fail closed (review of 5a5ae14d, item 4)", () => {
+  it("every denial counts, not only the first FAILED task: a later valid DENIED holds even when an earlier denial's key no longer verifies", async () => {
+    // The policy off, so only the denial can hold (it holds whatever the policy says).
+    const db = company("t_northwind1", { [CALLBACK_KEY]: "off" });
+    const { ben, changeId } = await changed(db);
+    addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract" }, "human", BEFORE);
+    const olga = testPasskey(db, "olga", at(21));
+    const max = testPasskey(db, "max", at(21));
+    const t1 = openCallbackTask(db, changeOfPayeeChange(db, changeId), "treasury", at(21));
+    recordCallbackOutcome(db, signed(db, t1.task_id, "DETAILS_DIFFER", olga, at(22)), "human", at(22));
+    const t2 = openCallbackTask(db, changeOfPayeeChange(db, changeId), "treasury", at(23));
+    recordCallbackOutcome(db, signed(db, t2.task_id, "DENIED_BY_SUPPLIER", max, at(23)), "human", at(23));
+    erase(db, olga);
+    const id = pay(db, ben);
+    expect(() => beginExecution(db, id, () => {}, RUN_AT)).toThrow(/call-back: .* answered (DETAILS_DIFFER|DENIED_BY_SUPPLIER) on its known contact/);
+    expect(status(db, id)).toBe("APPROVED");
+  });
+
+  it("a denial whose recorder was erased since (the key revoked, the seal broken) still holds", async () => {
+    const db = company("t_northwind1", { [CALLBACK_KEY]: "off" });
+    const { ben, changeId } = await changed(db);
+    addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract" }, "human", BEFORE);
+    const olga = testPasskey(db, "olga", at(21));
+    const t = openCallbackTask(db, changeOfPayeeChange(db, changeId), "treasury", at(21));
+    recordCallbackOutcome(db, signed(db, t.task_id, "DENIED_BY_SUPPLIER", olga, at(22)), "human", at(22));
+    erase(db, olga);
+    const id = pay(db, ben);
+    expect(() => beginExecution(db, id, () => {}, RUN_AT)).toThrow(`${id}: call-back: ${VENDOR} answered DENIED_BY_SUPPLIER on its known contact (${t.task_id})`);
+    expect(status(db, id)).toBe("APPROVED");
+  });
+});
+
 describe("turning a real company's default off", () => {
   it("is a loosening (the CFO's passkey), from the written default and from an unset value alike", () => {
     const db = company("t_northwind1");

@@ -345,33 +345,54 @@ function accountOf(db: DB, beneficiaryId: string | undefined): { vendor: string;
   } catch { return null; }
 }
 
+/** The account's call-back tasks, oldest first (none when the tables are not there). */
+function tasksOf(db: DB, vendor: string, accountSha256: string): CallbackTask[] {
+  try { return db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at, task_id").all(vendor, accountSha256) as CallbackTask[]; } catch { return []; }
+}
+
+/** The outcomes that close a task as a denial: the supplier said, on its own known contact, that the change is not its. */
+const DENIALS: ReadonlySet<string> = new Set(["DENIED_BY_SUPPLIER", "DETAILS_DIFFER"]);
+
+/**
+ * The account's recorded denial, or null. Every FAILED task with a denial counts, the first and any later one, and it
+ * counts whether or not its assertion still verifies (fail closed: a denial only ever holds, so a key revoked or a
+ * person erased since, whose seal no longer matches, never lifts it).
+ */
+export function recordedDenial(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
+  return tasksOf(db, vendor, accountSha256).find((x) => x.status === "FAILED" && !!x.outcome && DENIALS.has(x.outcome)) ?? null;
+}
+
+/**
+ * Whether a CONFIRMED call-back still stands for the account: its stored assertion unchanged, by a passkey enrolled and
+ * still active, over the statement recomputed now. `task`: the one that stands; else `problem`: why the first one
+ * recorded does not (null: none was recorded).
+ */
+export function standingConfirmation(db: DB, vendor: string, accountSha256: string): { task: CallbackTask } | { problem: string | null } {
+  let problem: string | null = null;
+  for (const x of tasksOf(db, vendor, accountSha256).filter((y) => y.status === "CONFIRMED")) {
+    let resp: AuthenticationResponseJSON;
+    try { resp = JSON.parse(x.assertion_json ?? "") as AuthenticationResponseJSON; } catch { problem ??= `${x.task_id}'s stored assertion cannot be read`; continue; }
+    if (assertionSha256(resp) !== x.assertion_sha256 || resp.id !== x.credential_id) { problem ??= `${x.task_id}'s stored assertion was changed`; continue; }
+    const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true);
+    if ("person" in v && v.outcome_sha256 === x.outcome_sha256) return { task: x };
+    problem ??= "problem" in v ? `${x.task_id}: ${v.problem}` : `${x.task_id}: the stored outcome hash is not its statement's`;
+  }
+  return { problem };
+}
+
 function lineRefusal(db: DB, kind: string, terms: Record<string, unknown>, on: boolean): string | null {
   if (!PAYMENT_KINDS.has(kind)) return null;
   const t = paymentOf(kind, terms);
   if (!t) return null;
   const acct = accountOf(db, t.beneficiary_id);
   if (!acct) return null;
-  let tasks: CallbackTask[];
-  try { tasks = db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at").all(acct.vendor, acct.account_sha256) as CallbackTask[]; } catch { tasks = []; }
-  // A supplier who said on its own known number that it changed nothing: held, whatever the policy.
-  const denied = tasks.find((x) => x.status === "FAILED" && x.outcome && x.outcome !== "CONTACT_UNREACHABLE" && x.assertion_json);
-  if (denied) {
-    let resp: AuthenticationResponseJSON | null;
-    try { resp = JSON.parse(denied.assertion_json!) as AuthenticationResponseJSON; } catch { resp = null; }
-    if (resp && "person" in assertionProblem(db, denied, denied.outcome!, denied.recorded_at!, resp, false)) {
-      return `${CALLBACK_REFUSED}: ${acct.vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${acct.account_last4}; nothing is paid to it`;
-    }
-  }
+  // A supplier who said on its own known number that it changed nothing: held, whatever the policy and whatever followed.
+  const denied = recordedDenial(db, acct.vendor, acct.account_sha256);
+  if (denied) return `${CALLBACK_REFUSED}: ${acct.vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${acct.account_last4}; nothing is paid to it`;
   if (!on) return null;
-  let problem: string | null = null;
-  for (const x of tasks.filter((y) => y.status === "CONFIRMED")) {
-    let resp: AuthenticationResponseJSON;
-    try { resp = JSON.parse(x.assertion_json ?? "") as AuthenticationResponseJSON; } catch { problem ??= `${x.task_id}'s stored assertion cannot be read`; continue; }
-    if (assertionSha256(resp) !== x.assertion_sha256 || resp.id !== x.credential_id) { problem ??= `${x.task_id}'s stored assertion was changed`; continue; }
-    const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true);
-    if ("person" in v && v.outcome_sha256 === x.outcome_sha256) return null;
-    problem ??= "problem" in v ? `${x.task_id}: ${v.problem}` : `${x.task_id}: the stored outcome hash is not its statement's`;
-  }
+  const standing = standingConfirmation(db, acct.vendor, acct.account_sha256);
+  if ("task" in standing) return null;
+  const problem = standing.problem;
   return `${CALLBACK_REFUSED}: ${acct.vendor}'s account …${acct.account_last4} is new or changed and ${problem ? `no recorded call-back verifies (${problem})` : "has no call-back confirmed on a known contact"}; a person calls the supplier on a contact from before the change and records it with their passkey; nothing is paid before then (an agent or a model cannot record it)`;
 }
 

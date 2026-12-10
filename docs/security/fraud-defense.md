@@ -15,7 +15,7 @@ The call-back is **on by default for a real company** and off for the public dem
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 13 |
+| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 9; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 19 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
@@ -58,7 +58,9 @@ to type.
   payee change or a new payee made (the accounts `payee_cooling` records) until a CONFIRMED outcome stands. It
   re-verifies the stored assertion over the statement it recomputes, with the passkey as enrolled and still active: an
   outcome changed in the database afterwards no longer counts. A recorded denial (`DENIED_BY_SUPPLIER`,
-  `DETAILS_DIFFER`) holds the account **whatever the policy says**.
+  `DETAILS_DIFFER`) holds the account **whatever the policy says**: every denial on the account counts, not only the
+  first, and it counts whether or not its assertion still verifies (fail closed: a key revoked or a person erased since
+  never lifts a denial; `recordedDenial`).
 - **Paired with the micro-verification.** The same call on the same known contact is where the payee reads back the
   one-cent code (`payee.micro_verify`); the cooling-off keeps its own terms. The call-back does not replace either.
 
@@ -94,14 +96,19 @@ tenant-scoped (the caller's own company's engine; no route takes a company from 
   SHA-256("purser/callback/v1" || outcome_sha256), with the person's own approval keys.
 - `POST /v1/engine/callbacks/{id}/outcome`: the outcome with the person's passkey; the engine checks that the key is
   the caller's own (by the Cloud's id for them) and past its cooling-off, that this ceremony (its client data and
-  authenticator data) was never taken before, then `recordCallbackOutcome` verifies it. Refusals are audited
+  authenticator data, so a re-encoded or high-S signature of the same ceremony is the same) was never taken before,
+  then `recordCallbackOutcome` verifies it. Refusals are audited
   (`callback.refused`) and told to every owner; a recording is told too. It approves nothing (`approves: false`).
 
 The console has a **Call-backs** page (`#/callbacks`, linked from Invoices): the waiting accounts, the call to make with
 the number from before the change, the fixed outcomes as a choice, and "Record with Face ID" (WebAuthn get over the
 statement's challenge, limited to the person's own keys); an owner adds contacts there too. A payment to a supplier on
 its local route that the guard held for its call-back runs again through `POST /v1/engine/proposals/{id}/retry` once
-the call-back is confirmed, every check asked again (before, only an invoice payment could be retried). Accounts that predate the cooling-off records are not covered:
+the call-back is confirmed, every check asked again (before, only an invoice payment could be retried). Only while it
+is APPROVED and blocked or due: never one in its window, held for its confirmation, a line of a signed batch, held for
+its Pay step, FAILED (a payout row may be SUBMITTING after an ambiguous answer) or EXECUTING; the bank is not asked. A
+CONFIRMED call-back that no longer verifies (its key revoked, its person erased) does not stand: the account is listed
+as waiting again and a new task may be opened (`standingConfirmation`). Accounts that predate the cooling-off records are not covered:
 there is no change on record to verify.
 
 **Tests, refusals first:** a contact printed in the same invoice (a phone in any spacing, an address in any case), one
@@ -117,9 +124,14 @@ payment in a /try company running as before, and a company's own "off" kept and 
 Cloud's defaults): a payment to a new supplier's account refused by the guard and nothing paid; a key, a viewer, the
 clerk without a passkey refused; another company seeing nothing and recording nothing; a contact added after the change
 refused; an unenrolled key, another person's key, an assertion over another outcome, an approval's challenge, a changed
-signature and another time refused and audited; a NO_ANSWER keeping the hold and its replay refused; a DENIED outcome
-holding the account even after a later CONFIRMED; then a CONFIRMED call-back with the person's own passkey letting the
-very payment run, once.
+signature and another time refused and audited; a key in its cooling-off given no statement and its outcome refused;
+another company's own task under the same id refusing this company's signed body; a NO_ANSWER keeping the hold and its
+replay refused, also with a high-S re-encoded signature; a DENIED outcome holding the account even after a later
+CONFIRMED; then a CONFIRMED call-back with the person's own passkey letting the very payment run, once. Retry: a
+supplier payment in its window, held for its confirmation, FAILED after an ambiguous answer (its row SUBMITTING),
+left EXECUTING, a batch line or held for its Pay step answers nothing_to_retry with no call to the bank; a confirmation
+whose recorder was erased lets the account be called again. In the library: a later denial and a denial whose recorder
+was erased since both hold.
 
 ## 2. Verification of Payee
 

@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
 import {
-  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, contactRefusal, ensureCallbackTables, textOfSource,
+  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, contactRefusal, ensureCallbackTables, recordedDenial, standingConfirmation, textOfSource,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
 } from "../policy/callbackVerify.js";
 
@@ -93,8 +93,9 @@ export function callbackQueue(db: DB): CallbackQueue {
     const change = changeOfAccount(db, row);
     masked.set(`${row.vendor}\u0000${row.account_sha256}`, change.account);
     const mine = tasks.filter((t) => t.vendor === row.vendor && t.account_sha256 === row.account_sha256);
-    if (mine.some((t) => t.status === "OPEN" || t.status === "CONFIRMED")) continue;
-    const denied = mine.find((t) => t.status === "FAILED" && t.outcome !== "CONTACT_UNREACHABLE");
+    // Waiting: no task open, and no CONFIRMED one that still stands (one whose key was revoked since does not).
+    if (mine.some((t) => t.status === "OPEN") || "task" in standingConfirmation(db, row.vendor, row.account_sha256)) continue;
+    const denied = recordedDenial(db, row.vendor, row.account_sha256);
     const candidates = all.filter((c) => c.vendor === row.vendor);
     const chosen = candidates.find((c) => contactRefusal(c, change) === null);
     const no = chosen ? null : candidates.length

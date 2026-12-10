@@ -18,6 +18,10 @@ import { consolePage } from "../cloud/src/console.js";
 import type { DB } from "../src/db/open.js";
 import { CALLBACK_OUTCOMES, CALLBACK_TAG, CONTACT_SOURCES, callbackChallenge } from "../src/policy/callbackVerify.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { ibanSha } from "../src/agents/invoice.js";
+import { addSupplierContact, openCallbackTask } from "../src/policy/callbackVerify.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -55,6 +59,8 @@ let s1 = "";
 let s2 = "";
 let paymentId = "";
 let taskId = "";
+/** B's owner's own approval key (B's company, its own engine). */
+const bKey = new FakeAuthenticator();
 
 /** Time moves on (the engine's clock and Date alike); the sessions (15 minutes) are signed in again. */
 async function later(min: number): Promise<void> {
@@ -83,7 +89,7 @@ const addContact = async (session: string, vendor: string, value = KNOWN_PHONE, 
  * at any amount), its payment approved, its cancel window over and its hold for the confirmation released. Answers the
  * payment's proposal id and what the release ran (the execution guard's answer).
  */
-async function newSupplierPayment(vendor: string, no: string, iban: string, bic: string, apId: string): Promise<{ id: string; settled: { error: string | null; transfer_status: string | null } }> {
+async function newSupplier(vendor: string, no: string, iban: string, bic: string, apId: string): Promise<void> {
   const up = await c.req("POST", "/v1/engine/documents", { key: s1, body: { filename: `${no}.pdf`, base64: Buffer.from(await pdfOf(invoice(vendor, no, iban, bic))).toString("base64") } });
   expect(up.json.invoice, JSON.stringify(up.json)).toMatchObject({ id: apId, status: "needs_vendor" });
   const sup = await c.req("POST", `/v1/engine/invoices/${apId}/supplier`, { key: s1, body: { how: "Called the finance desk on the number in our 2025 framework contract", street: "Havenweg 1", city: "Vlissingen", postcode: "4381 AA" } });
@@ -91,16 +97,64 @@ async function newSupplierPayment(vendor: string, no: string, iban: string, bic:
   const add = sup.json.proposal as { id: string; terms_sha256: string; challenge: string };
   expect((await c.req("POST", `/v1/engine/proposals/${add.id}/approve`, { key: s1, body: { terms_sha256: add.terms_sha256, credential: sign(phone, add.challenge) } })).json.status).toBe("cosigned");
   expect((await c.req("POST", `/v1/engine/proposals/${add.id}/approve`, { key: s2, body: { terms_sha256: add.terms_sha256, credential: sign(olgaKey, add.challenge) } })).json.status).toBe("approved");
+}
+
+/** The invoice's payment filed and approved with Olga's passkey: it waits in the 10-minute cancel window. */
+async function approvedPayment(apId: string): Promise<string> {
   const pay = await c.req("POST", `/v1/engine/invoices/${apId}/pay`, { key: s1 });
   expect(pay.status, JSON.stringify(pay.json)).toBe(200);
   const p = pay.json.proposal as { id: string; kind: string; terms_sha256: string; challenge: string };
   expect(p.kind).toBe("supplier_payment");
   const ok = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s2, body: { terms_sha256: p.terms_sha256, credential: sign(olgaKey, p.challenge) } });
   expect(ok.json).toMatchObject({ status: "approved", cooldown_until: expect.any(String) });
+  return p.id;
+}
+
+/** A new supplier's invoice through the routes, its payment approved, its cancel window over and its hold released. */
+async function newSupplierPayment(vendor: string, no: string, iban: string, bic: string, apId: string): Promise<{ id: string; settled: { error: string | null; transfer_status: string | null } }> {
+  await newSupplier(vendor, no, iban, bic, apId);
+  const id = await approvedPayment(apId);
   await later(11);
-  const rel = await c.req("POST", `/v1/engine/proposals/${p.id}/release`, { key: s1 });
+  const rel = await c.req("POST", `/v1/engine/proposals/${id}/release`, { key: s1 });
   expect(rel.status, JSON.stringify(rel.json)).toBe(200);
-  return { id: p.id, settled: rel.json.settled as { error: string | null; transfer_status: string | null } };
+  return { id, settled: rel.json.settled as { error: string | null; transfer_status: string | null } };
+}
+
+/** A call-back opened for the vendor's waiting account and recorded CONFIRMED with Olga's passkey. */
+async function confirmCallback(vendor: string): Promise<string> {
+  const w = (await queue()).waiting.find((x) => x.vendor === vendor)!;
+  const open = await c.req("POST", "/v1/engine/callbacks/open", { key: s1, body: { account: w.account_id } });
+  expect(open.status, JSON.stringify(open.json)).toBe(201);
+  const id = (open.json.task as { task_id: string }).task_id;
+  const st = await statement(s2, id, "CONFIRMED_ON_KNOWN_CONTACT");
+  expect((await record(s2, id, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: st.json.recorded_at, credential: sign(olgaKey, st.json.challenge as string) })).json).toMatchObject({ lifted: true });
+  return id;
+}
+
+/** Every call the payment makes at the stand-in bank, counted while `fn` runs (the bank is FakeAirwallex in this process). */
+const RAIL_CALLS = ["createPayoutTransfer", "createTransfer", "findTransferByRequestIdStrict", "findTransferByRequestId"] as const;
+async function bankCalls<T>(fn: () => Promise<T>): Promise<{ out: T; calls: number }> {
+  const proto = FakeAirwallex.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const real = RAIL_CALLS.map((m) => [m, proto[m]!] as const);
+  let calls = 0;
+  for (const [m, f] of real) proto[m] = function (this: unknown, ...a: unknown[]) { calls++; return f.apply(this, a); };
+  try { return { out: await fn(), calls }; } finally { for (const [m, f] of real) proto[m] = f; }
+}
+
+/** An ECDSA P-256 signature (DER) as its high-S twin: (r, n - s), as valid, with other bytes. */
+function highS(sigB64u: string): string {
+  const N = BigInt("0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551");
+  const der = Buffer.from(sigB64u, "base64url");
+  const rLen = der[3]!;
+  const r = der.subarray(4, 4 + rLen);
+  const sLen = der[5 + rLen]!;
+  const s = BigInt(`0x${der.subarray(6 + rLen, 6 + rLen + sLen).toString("hex")}`);
+  let hex = (N - s).toString(16);
+  if (hex.length % 2) hex = `0${hex}`;
+  let s2b = Buffer.from(hex, "hex");
+  if (s2b[0]! & 0x80) s2b = Buffer.concat([Buffer.from([0]), s2b]);
+  const body = Buffer.concat([Buffer.from([0x02, r.length]), r, Buffer.from([0x02, s2b.length]), s2b]);
+  return Buffer.concat([Buffer.from([0x30, body.length]), body]).toString("base64url");
 }
 
 const payments = async () => ((await c.req("GET", "/v1/payments", { key: s1 })).json.items as { status: string; invoice_no: string }[]);
@@ -126,6 +180,7 @@ beforeAll(async () => {
   reader = (await c.req("POST", "/v1/keys", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { name: "agent read", scopes: ["read"] } })).json.api_key as string;
   expect(await enrol(A.session, phone)).toBe(200);
   expect(await enrol(olga.session, olgaKey, phone)).toBe(200);
+  expect(await enrol(B.session, bKey)).toBe(200);
   // Olga's key, vouched for by the first, cools off 72 hours before it approves or records anything.
   await later(73 * 60);
 });
@@ -230,8 +285,42 @@ describe("a real company's payment to a new supplier's account, through Purser C
     expect((await c.req("POST", "/v1/engine/callbacks/open", { key: B.session, body: { account: "C-0001" } })).status).toBe(404);
     // A's own statement, signed by A's person, sent with B's session: B's engine has no such task.
     const own = await statement(s2, taskId, "CONFIRMED_ON_KNOWN_CONTACT");
-    const cross = await record(B.session, taskId, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: own.json.recorded_at, credential: sign(olgaKey, own.json.challenge as string) });
-    expect(cross.status).toBe(404);
+    const body = { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: own.json.recorded_at, credential: sign(olgaKey, own.json.challenge as string) };
+    expect((await record(B.session, taskId, body)).status).toBe(404);
+    // B has a call-back task of its own under the same id (laid down in B's own engine): A's signed body is still
+    // refused there, and so is B's own key over A's challenge (another task, supplier and account). Both stay OPEN.
+    const bdb = ledgers.get(B.id)!;
+    const t0 = new Date(c.clock.now.getTime() - 86_400_000);
+    addSupplierContact(bdb, { vendor: "Bravo Supply B.V.", kind: "phone", value: "+31 20 555 0177", source: "contract" }, "human", t0);
+    const bTask = openCallbackTask(bdb, { vendor: "Bravo Supply B.V.", accountSha256: ibanSha("NL39RABO0300065264"), accountLast4: "5264", changeRef: "N-0001", requestedAt: c.clock.now.toISOString(), source: null, arrivedWith: "" }, "treasury", c.clock.now);
+    expect(bTask.task_id).toBe(taskId);
+    const asA = await record(B.session, taskId, body);
+    expect(asA.status).toBe(403);
+    expect(asA.json).toMatchObject({ code: "refused", error: "the outcome was not signed with an approval passkey of yours in this company" });
+    const bOwn = await record(B.session, taskId, { ...body, credential: sign(bKey, own.json.challenge as string) });
+    expect(bOwn.status).toBe(403);
+    expect(bOwn.json.error).toMatch(/^call-back outcome refused/);
+    const bq = (await c.req("GET", "/v1/engine/callbacks", { key: B.session })).json as { tasks: { task_id: string; status: string; vendor: string }[] };
+    expect(bq.tasks).toEqual([expect.objectContaining({ task_id: taskId, status: "OPEN", vendor: "Bravo Supply B.V." })]);
+    expect(JSON.stringify(bq)).not.toContain("Zeeland");
+    expect((await queue()).tasks).toEqual([expect.objectContaining({ task_id: taskId, status: "OPEN", vendor: ZEELAND })]);
+    expect(await payments()).toEqual([]);
+  });
+
+  it("a key in its cooling-off records nothing: no statement to sign with it, and its outcome refused and audited; the task stays open", async () => {
+    // Otto, a third owner, his first approval key vouched for by the first owner's: it cools off 72 hours.
+    const otto = await addPerson(c, "northwind", s1, "owner", "Otto Third");
+    const ottoKey = new FakeAuthenticator();
+    expect(await enrol(otto.session, ottoKey, phone)).toBe(200);
+    const st = await statement(otto.session, taskId, "CONFIRMED_ON_KNOWN_CONTACT");
+    expect(st.status).toBe(403);
+    expect(st.json.error).toMatch(/you hold no approval passkey past its cooling-off/);
+    const own = await statement(s2, taskId, "CONFIRMED_ON_KNOWN_CONTACT");
+    const before = audits("callback.refused").length;
+    const r = await record(otto.session, taskId, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: own.json.recorded_at, credential: sign(ottoKey, own.json.challenge as string) });
+    expect(r.status).toBe(403);
+    expect(r.json).toMatchObject({ code: "refused", error: expect.stringMatching(/^this approval key is in its cooling-off until .*: it records no call-back before then$/) });
+    expect(audits("callback.refused").length).toBe(before + 1);
     expect((await queue()).tasks).toEqual([expect.objectContaining({ task_id: taskId, status: "OPEN" })]);
     expect(await payments()).toEqual([]);
   });
@@ -286,6 +375,13 @@ describe("a real company's payment to a new supplier's account, through Purser C
     const replay = await record(s2, taskId, body);
     expect(replay.status).toBe(403);
     expect(replay.json).toMatchObject({ code: "refused", error: "this assertion was already used: a call-back is never replayed" });
+    // The same ceremony with its signature re-encoded as the high-S twin (as valid, other bytes): still a replay.
+    const cred = body.credential as { response: { signature: string } };
+    const twin = { ...body, credential: { ...cred, response: { ...cred.response, signature: highS(cred.response.signature) } } };
+    expect(twin.credential.response.signature).not.toBe(cred.response.signature);
+    const again = await record(s2, taskId, twin);
+    expect(again.status).toBe(403);
+    expect(again.json).toMatchObject({ code: "refused", error: "this assertion was already used: a call-back is never replayed" });
     expect(audits("callback.no_answer")).toHaveLength(1);
     expect((await c.req("POST", `/v1/engine/proposals/${paymentId}/retry`, { key: s1 })).json).toMatchObject({ settled: { error: expect.stringMatching(/call-back/) } });
     expect(await payments()).toEqual([]);
@@ -333,6 +429,113 @@ describe("a real company's payment to a new supplier's account, through Purser C
     expect((await record(s2, id2, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: st2.json.recorded_at, credential: sign(olgaKey, st2.json.challenge as string) })).json).toMatchObject({ lifted: true });
     expect((await c.req("POST", `/v1/engine/proposals/${out.id}/retry`, { key: s1 })).json).toMatchObject({ settled: { error: expect.stringMatching(/answered DENIED_BY_SUPPLIER/) } });
     expect((await payments()).filter((p) => p.invoice_no.startsWith("KL-0915"))).toEqual([]);
+  });
+});
+
+// Review of 5a5ae14d (blockers 1 and 3): POST /v1/engine/proposals/{id}/retry now re-runs an approved supplier payment
+// the executor refused before it began, or whose window is over; nothing else of that kind. A payment whose run failed
+// after an ambiguous answer, one left EXECUTING by a crash, one still in its window or held for its confirmation, a line
+// of a signed batch and an approval held for its Pay step are never run by it, and the bank is not asked at all.
+describe("retry of a supplier payment never sends twice, and never runs what is not its to run", () => {
+  const DUINZAND = "Duinzand Handel B.V.";
+  const POLDER = "Polder Partners B.V.";
+  const KADE = "Kade Koffie B.V.";
+  let pa = "";
+  const retry = (id: string) => c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: s1 });
+
+  it("one still in its cancel window, and one held for its confirmation, answer nothing_to_retry and ask the bank nothing", async () => {
+    expect((await addContact(s1, DUINZAND, "+31 70 555 0123")).status).toBe(201);
+    await later(1);
+    await newSupplier(DUINZAND, "DH-0042", "NL39 RABO 0300 0652 64", "RABONL2U", "AP-0003");
+    await confirmCallback(DUINZAND);
+    pa = await approvedPayment("AP-0003");
+    const inWindow = await bankCalls(() => retry(pa));
+    expect(inWindow.out.status).toBe(409);
+    expect(inWindow.out.json.error).toMatch(/cancel window/);
+    expect(inWindow.calls).toBe(0);
+    await later(11);
+    const held = await bankCalls(() => retry(pa));
+    expect(held.out.status).toBe(409);
+    expect(held.out.json.error).toMatch(new RegExp(`^${pa} is held: the confirmation of what was signed reached no alert target`));
+    expect(held.calls).toBe(0);
+    expect((await payments()).filter((p) => p.invoice_no.startsWith("DH-0042"))).toEqual([]);
+  });
+
+  it("one whose run failed on an ambiguous answer (its payout row SUBMITTING) answers nothing_to_retry: no create, no lookup", async () => {
+    const proto = FakeAirwallex.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const real = proto.createPayoutTransfer!;
+    proto.createPayoutTransfer = async () => { throw new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")); };
+    try {
+      const rel = await c.req("POST", `/v1/engine/proposals/${pa}/release`, { key: s1 });
+      expect(rel.json, JSON.stringify(rel.json)).toMatchObject({ released: pa, settled: { error: expect.stringMatching(/no answer; outcome unknown/) } });
+    } finally { proto.createPayoutTransfer = real; }
+    const db = ledgers.get(A.id)!;
+    expect((db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(pa) as { status: string }).status).toBe("FAILED");
+    expect((db.prepare("SELECT status, transfer_id FROM transfers WHERE invoice_no LIKE 'DH-0042%'").get() as { status: string; transfer_id: string | null })).toEqual({ status: "SUBMITTING", transfer_id: null });
+    const again = await bankCalls(() => retry(pa));
+    expect(again.out.status).toBe(409);
+    expect(again.out.json.error).toBe(`${pa} is FAILED: there is nothing to try again; nothing was paid`);
+    expect(again.calls).toBe(0);
+    expect((db.prepare("SELECT status FROM transfers WHERE invoice_no LIKE 'DH-0042%'").get() as { status: string }).status).toBe("SUBMITTING");
+  });
+
+  it("one left EXECUTING by a crash answers nothing_to_retry and asks the bank nothing", async () => {
+    expect((await addContact(s1, POLDER, "+31 30 555 0188")).status).toBe(201);
+    await later(1);
+    await newSupplier(POLDER, "PP-0007", "NL02 ABNA 0123 4567 89", "ABNANL2A", "AP-0004");
+    await confirmCallback(POLDER);
+    const pb = await approvedPayment("AP-0004");
+    await later(11);
+    // The engine stopped right after the execution guard let it begin (a crash): the proposal stays EXECUTING.
+    ledgers.get(A.id)!.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ? AND status = 'APPROVED'").run(pb);
+    const r = await bankCalls(() => retry(pb));
+    expect(r.out.status).toBe(409);
+    expect(r.out.json.error).toBe(`${pb} is EXECUTING: there is nothing to try again; nothing was paid`);
+    expect(r.calls).toBe(0);
+  });
+
+  it("a blocked approval that is a line of a signed batch, or held for its Pay step, is not run alone (as a restart's resume holds them)", async () => {
+    // A fresh payment to a new supplier with no call-back yet: the guard refused it at its release, so it is blocked.
+    await later(1);
+    const out = await newSupplierPayment(KADE, "KK-0311", "NL36 INGB 0007 6543 21", "INGBNL2A", "AP-0005");
+    expect(out.settled.error).toMatch(/call-back: .* has no call-back confirmed on a known contact/);
+    const id = out.id;
+    const db = ledgers.get(A.id)!;
+    // Laid down in the ledger as a signed batch would (src/policy/cooldown.ts signedBatchOf), and as /try's approve marks one.
+    db.prepare("INSERT INTO batch_lines (batch_id, proposal_id, position, terms_sha256) VALUES (?, ?, 1, ?)").run(paymentId, id, "0".repeat(64));
+    const line = await bankCalls(() => retry(id));
+    expect(line.out.status).toBe(409);
+    expect(line.out.json.error).toBe(`${id} is a line of batch ${paymentId}: it runs with its batch; nothing was paid`);
+    expect(line.calls).toBe(0);
+    db.prepare("DELETE FROM batch_lines WHERE proposal_id = ?").run(id);
+    db.exec("CREATE TABLE IF NOT EXISTS engine_held_for_pay (proposal_id TEXT PRIMARY KEY, at TEXT NOT NULL)");
+    db.prepare("INSERT INTO engine_held_for_pay (proposal_id, at) VALUES (?, ?)").run(id, c.clock.now.toISOString());
+    const held = await bankCalls(() => retry(id));
+    expect(held.out.status).toBe(409);
+    expect(held.out.json.error).toBe(`${id} is held for its Pay step: the one pay route runs it; nothing was paid`);
+    expect(held.calls).toBe(0);
+    db.prepare("DELETE FROM engine_held_for_pay WHERE proposal_id = ?").run(id);
+    // Neither: it is run again, and the execution guard refuses it for its call-back before the bank is asked.
+    const run = await bankCalls(() => retry(id));
+    expect(run.out.json).toMatchObject({ status: "retried", settled: { error: expect.stringMatching(/call-back/) } });
+    expect(run.calls).toBe(0);
+  });
+});
+
+// Review of 5a5ae14d (item 5): a CONFIRMED call-back whose key was revoked since (its person erased) no longer stands; the
+// account is listed as waiting again and a new task can be opened, rather than stuck behind a confirmation that is void.
+describe("a confirmation that no longer verifies does not keep the account from a new call-back", () => {
+  it("after Olga is erased, Zeeland's account waits again and a new task opens", async () => {
+    const zeelandTask = (await queue()).done.find((d) => d.task_id === taskId);
+    expect(zeelandTask).toMatchObject({ status: "CONFIRMED" });
+    expect((await queue()).waiting.find((w) => w.vendor === ZEELAND)).toBeUndefined();
+    const erased = await c.req("POST", `/v1/users/${olga.id}/erase`, { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey) });
+    expect(erased.status, JSON.stringify(erased.json)).toBe(200);
+    const w = (await queue()).waiting.find((x) => x.vendor === ZEELAND);
+    expect(w).toMatchObject({ account_id: "C-0001", contact: expect.objectContaining({ contact_id: "K-0001" }), denied: null });
+    const open = await c.req("POST", "/v1/engine/callbacks/open", { key: s1, body: { account: "C-0001" } });
+    expect(open.status, JSON.stringify(open.json)).toBe(201);
+    expect(open.json.task).toMatchObject({ status: "OPEN", vendor: ZEELAND });
   });
 });
 
