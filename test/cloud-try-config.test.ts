@@ -48,6 +48,8 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "routes.0.pattern": ["app.purseragent.com", undefined],
       "routes.0.custom_domain": [true, undefined],
       "vars.ENGINE_CLAUDE": [undefined, "on"],
+      // X-PLAN-087 (10 Dec): its own rate-limit counters, never production's (test/deployment-share-nothing.test.ts).
+      "ratelimits.0.namespace_id": ["4403", "4405"],
       // Hourly, for the sweep of the visitors' companies; the cloud's own daily job is safe to run every hour.
       "triggers.crons.0": [base.get("triggers.crons.0"), "17 * * * *"],
       // Sentinel Guard's pass every five minutes (4 Dec, cloud/src/guard.ts GUARD_CRON) is the cloud's: the try deployment

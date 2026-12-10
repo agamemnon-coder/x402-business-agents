@@ -9751,9 +9751,9 @@
   {
    "id": "X-PLAN-087",
    "title": "Separation of production, public /try and development (no shared database, key, secret)",
-   "status": "partial",
-   "evidence": "cloud/wrangler.try.jsonc; cloud/wrangler.jsonc",
-   "gap": "Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing.",
+   "status": "done",
+   "evidence": "cloud/wrangler.try.jsonc; cloud/wrangler.jsonc; test/deployment-share-nothing.test.ts (own D1 database and rate-limit namespace and name and host and relying party; only kit11's keyless gateways shared); cloud/wrangler.try.jsonc EDGE_LIMIT 4405 (was production's 4403)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
