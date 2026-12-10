@@ -123,7 +123,7 @@ export interface EngineApi {
    * The alarm pause in the engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): armed by the Worker's guard on a
    * critical alarm, for at most an hour; lifted early only after an owner's undo with a fresh passkey assertion.
    */
-  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }): Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }>;
+  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }): Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string; not_standing?: true }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;

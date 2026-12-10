@@ -8,7 +8,8 @@ import { cloudPort, guardCron, undoGuard } from "../cloud/src/guard.js";
 import type { GuardFinding } from "../src/guard/types.js";
 import type { PasskeyProof } from "../src/guard/undo.js";
 import type { Sql } from "../cloud/src/store.js";
-import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { stepUpIssuedAt } from "../cloud/src/stepUp.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
 const mails: string[] = [];
@@ -131,5 +132,78 @@ describe("cloudPort.pausePayments", () => {
     expect(out).toBe("armed");
     expect(mails.length).toBe(before + 1);
     expect((await engineOf(B).status()).alarm_pause).toBeDefined();
+  });
+});
+
+describe("the Worker's clock never decides for the engine (re-review, 10 Dec)", () => {
+  const real = () => new Date();
+  async function pausedCompany(slug: string, seq: number): Promise<TestTenant> {
+    c.clock.now = real();
+    const T = await c.tenant(slug);
+    await critical(T, seq);
+    await guardCron({ sql: c.env.sql, engine: c.env.engine, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, c.clock.now);
+    expect((await engineOf(T).status()).alarm_pause).toBeDefined();
+    return T;
+  }
+  /** The owner undoes the pause with a step-up made on the Worker's (skewed) clock. */
+  async function undoAt(T: TestTenant, skewMs: number) {
+    c.clock.now = new Date(real().getTime() + skewMs);
+    T.session = await signIn(c, T.id === A.id ? "pauseco" : (await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [T.id]))!.slug, T.ownerPasskey);
+    const headers = await stepUpHeaders(c, T.session, T.ownerPasskey);
+    const row = (await pauseRow(T))!;
+    return c.req("POST", `/v1/security/guard/${row.id}/undo`, { key: T.session, headers });
+  }
+
+  it("a step-up token issued over five minutes ago (a Worker clock behind) is refused at the engine; the pause and its row stand", async () => {
+    const T = await pausedCompany("staleco", 910001);
+    const u = await undoAt(T, -6 * 60_000);
+    expect(u.status, JSON.stringify(u.json)).toBe(409);
+    expect(u.json.error).toMatch(/not fresh/);
+    expect((await pauseRow(T))!.status).toBe("active");
+    expect((await engineOf(T).status()).alarm_pause).toBeDefined();
+  });
+
+  it("a Worker clock two hours ahead: the row is not marked undone or closed while the engine's pause stands", async () => {
+    const T = await pausedCompany("skewco", 910002);
+    const u = await undoAt(T, 2 * 3_600_000);
+    expect(u.status, JSON.stringify(u.json)).toBe(409);
+    expect((await pauseRow(T))!.status).toBe("active");
+    expect((await engineOf(T).status()).alarm_pause).toBeDefined();
+    // The cron with that clock closes nothing either: the engine still holds the pause.
+    await guardCron({ sql: c.env.sql, engine: c.env.engine, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, c.clock.now);
+    expect((await pauseRow(T))!.status).toBe("active");
+    c.clock.now = real();
+  });
+
+  it("the proof's verified_at is the step-up token's own issue time (exp minus its five minutes), never now", async () => {
+    c.clock.now = real();
+    const session = await signIn(c, "pauseco", A.ownerPasskey);
+    const headers = await stepUpHeaders(c, session, A.ownerPasskey);
+    const req = new Request("https://x/", { headers: { authorization: `Bearer ${session}`, ...headers } });
+    const caller = { kind: "session", tenantId: A.id, principal: A.owner } as unknown as Parameters<typeof stepUpIssuedAt>[2];
+    const issued = await stepUpIssuedAt(c.env.sessionSecret, req, caller);
+    expect(issued).not.toBeNull();
+    expect(Math.abs(issued!.getTime() - c.clock.now.getTime())).toBeLessThan(2_000);
+    // Another person's caller: no time at all.
+    expect(await stepUpIssuedAt(c.env.sessionSecret, req, { ...caller, principal: "u_other" } as typeof caller)).toBeNull();
+  });
+});
+
+describe("the limit's alert in Purser Cloud goes out once per window", () => {
+  it("alarm_pause|limited|<window_ends>: two limited alarms in one window page once; a new window pages again", async () => {
+    c.clock.now = new Date();
+    let windowEnds = "2026-12-11T09:00:00.000Z";
+    const engine = () => ({ alarmPause: async () => ({ ok: true as const, outcome: "limited" as const, pause_id: null, until: windowEnds }), guardHold: async () => ({ ok: true as const, cooldown_until: null }), status: async () => ({}) as never });
+    const port = cloudPort({ sql: c.env.sql, engine: engine as never, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, () => c.clock.now);
+    const f = (id: string): GuardFinding => ({ id, kind: "pq-verify-disagreement", tenant: A.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "s", synthetic: false });
+    const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w" };
+    const paged = () => mails.filter((m) => /NOT paused/.test(m)).length;
+    const before = paged();
+    expect(await port.pausePayments(A.id, f("pq-1"), plan)).toBe("limited");
+    expect(await port.pausePayments(A.id, f("pq-2"), plan)).toBe("limited");
+    expect(paged()).toBe(before + 1);
+    windowEnds = "2026-12-12T09:00:00.000Z";
+    expect(await port.pausePayments(A.id, f("pq-3"), plan)).toBe("limited");
+    expect(paged()).toBe(before + 2);
   });
 });

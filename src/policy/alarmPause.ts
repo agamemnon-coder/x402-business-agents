@@ -197,11 +197,11 @@ export function ownerProofRefusal(proof: PasskeyProof | null | undefined, tenant
  * inside the company's engine: this company's, an owner's, fresh, and naming the pause that stands now. Without all of
  * that nothing is lifted. Never the CFO's emergency stop.
  */
-export function liftAlarmPauseByOwner(db: DB, l: { pause_id: string; proof: PasskeyProof | null | undefined; tenant: string | undefined }, now = new Date()): { ok: true } | { ok: false; reason: string } {
+export function liftAlarmPauseByOwner(db: DB, l: { pause_id: string; proof: PasskeyProof | null | undefined; tenant: string | undefined }, now = new Date()): { ok: true } | { ok: false; reason: string; not_standing?: true } {
   const refused = ownerProofRefusal(l.proof, l.tenant, now);
   if (refused) return { ok: false, reason: refused };
   const p = activeAlarmPause(db, now);
-  if (!p || p.id !== l.pause_id) return { ok: false, reason: `the alarm pause ${String(l.pause_id).slice(0, 60)} does not stand now: nothing lifted` };
+  if (!p || p.id !== l.pause_id) return { ok: false, reason: `the alarm pause ${String(l.pause_id).slice(0, 60)} does not stand now: nothing lifted`, not_standing: true };
   audit(db, "human", ALARM_PAUSE_EVENTS.lifted, p.id, { pause_id: p.id, proposal_id: null, approver: l.proof!.person.slice(0, 100), method: "passkey (an owner's fresh assertion in Purser Cloud)", verified_at: l.proof!.verified_at, was_until: p.until }, now);
   return { ok: true };
 }

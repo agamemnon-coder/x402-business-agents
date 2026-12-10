@@ -22,7 +22,6 @@ import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
 import { GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
-import { ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { dispatchGuardAlert, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi } from "./engine/api.js";
@@ -106,7 +105,7 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
  * With it, a held payment does not run even when it was approved before the hold and waits out its cancel window: the
  * engine's beginExecution refuses it at the window's end, at a retry or a release.
  */
-export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "alarmPause"> | undefined;
+export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "alarmPause" | "status"> | undefined;
 export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string; engine?: GuardEngine | undefined }
 
 async function appendLog(sql: Sql, e: GuardLogEntry, now: Date): Promise<string> {
@@ -267,8 +266,8 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const events: GuardEvent[] = [];
   for (const t of tenants) {
     try { events.push(...(await tenantEvents(env.sql, t, now))); } catch (e) { logEvent("error", "guard_read_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
-    // An alarm pause that ended by itself (an hour after it was armed) is closed: it no longer stands, nothing to undo.
-    try { await closeEndedPauses(env.sql, t, now); } catch { /* shown as ended by guardView all the same */ }
+    // An alarm pause the engine no longer holds (it ended by itself, or was lifted) is closed: nothing to undo.
+    try { await closeEndedPauses(env.sql, env.engine, t); } catch { /* the row stays active; the next pass asks again */ }
   }
   const m = guardModel(env.modelSetting, now);
   const report = await guardPass(port, events, now, { ask: env.askModel ? askTriage(env.askModel) : null, model: m.model, mayTriage: mayTriage(env.sql, now) });
@@ -276,9 +275,16 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   return { report, canary, drift, tenants: tenants.length };
 }
 
-/** Closes this company's alarm-pause rows that ended by themselves (armed an hour or more ago): status done. */
-export async function closeEndedPauses(sql: Sql, tenantId: string, now: Date): Promise<void> {
-  await sql.run("UPDATE guard_actions SET status = 'done' WHERE tenant_id = ? AND action = 'alarm_pause' AND status = 'active' AND at <= ?", [tenantId, new Date(now.getTime() - ALARM_PAUSE_MS).toISOString()]);
+/**
+ * Closes this company's alarm-pause rows whose pause the engine no longer holds (status done). The engine alone says
+ * whether a pause stands (never this Worker's clock): with no engine, or none that answers, nothing is closed.
+ */
+export async function closeEndedPauses(sql: Sql, engine: GuardEngine | undefined, tenantId: string): Promise<void> {
+  const rows = await sql.all<{ id: string; target: string }>("SELECT id, target FROM guard_actions WHERE tenant_id = ? AND action = 'alarm_pause' AND status = 'active'", [tenantId]);
+  const e = rows.length ? engine?.(tenantId) : undefined;
+  if (!e) return;
+  const standing = (await e.status()).alarm_pause?.id ?? null;
+  for (const r of rows) if (r.target !== standing) await sql.run("UPDATE guard_actions SET status = 'done' WHERE tenant_id = ? AND id = ? AND status = 'active'", [tenantId, r.id]);
 }
 
 // --- The gate on the routes that approve, release or pay ----------------------------------------------------------
@@ -350,7 +356,7 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
   return {
     model: guardModel(o.modelSetting, now).model, triage: o.triage ? "on" : "off",
     incidents: await sql.all("SELECT id, at, finding, kind, severity, title, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]),
-    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, CASE WHEN action = 'alarm_pause' AND status = 'active' AND at <= ? THEN 'done' ELSE status END AS status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [new Date(now.getTime() - ALARM_PAUSE_MS).toISOString(), tenantId, since]),
+    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [tenantId, since]),
     proposals: await sql.all("SELECT id, at, kind, finding, why, status FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting' ORDER BY at DESC", [tenantId]),
     canary: { last_at: lastCanary?.at ?? null, detected: lastCanary ? lastCanary.detected : null, drift: guardCanaryMissed(canaryMissed(history, now)) },
     log_intact: await guardLogIntact(sql, tenantId),
@@ -377,15 +383,15 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const e = hold ? env.engine?.(t) : undefined;
       if (hold && e) { const r = await e.guardHold({ proposal_id: hold.target, on: false, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
       // The alarm pause (src/policy/alarmPause.ts): lifted in the engine, which checks this owner's fresh passkey proof
-      // again (this company's, an owner's, fresh) and that the pause it names stands. One that ended by itself is only
-      // marked undone. Never the CFO's emergency stop.
-      const pause = await sql.first<{ target: string; at: string }>("SELECT target, at FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'alarm_pause' AND status = 'active'", [t, x]);
-      if (pause && !armedStands(pause.at, at.getTime())) { /* it ended by itself: nothing to lift */ }
-      else if (pause) {
+      // again (this company's, an owner's, fresh) and that the pause it names stands. The engine alone says whether it
+      // still stands (never this Worker's clock): one it no longer holds (ended by itself, or lifted) is marked undone;
+      // one it still holds and does not lift keeps the row active. Never the CFO's emergency stop.
+      const pause = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'alarm_pause' AND status = 'active'", [t, x]);
+      if (pause) {
         const pe = env.engine?.(t);
         if (!pe) throw new Error("the engine is not reachable: the alarm pause is not lifted");
         const r = await pe.alarmPause({ op: "lift", pause_id: pause.target, proof });
-        if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`);
+        if (!r.ok && !r.not_standing) throw new Error(`the engine did not lift it: ${r.reason}`);
       }
       const r = await sql.run("UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'", [by, at.toISOString(), t, x]);
       if (!r.changes) await sql.run("UPDATE guard_proposals SET status = 'dismissed', decided_by = ?, decided_at = ? WHERE tenant_id = ? AND id = ? AND status = 'waiting'", [by, at.toISOString(), t, x]);

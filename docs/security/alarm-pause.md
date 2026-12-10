@@ -118,11 +118,13 @@ Only the owner's passkey lifts it.
   unless all of these hold:
   - the proof is this company's;
   - it is an owner's;
-  - it is fresh (under five minutes);
+  - it is fresh: the step-up token behind it was issued under five minutes ago (its signed issue time, never the
+    Worker's now);
   - it names the pause that stands now.
 
-  An engine that cannot be reached lifts nothing: the undo is refused and the row stays active. A pause that ended by
-  itself is closed (status done) at the guard's next pass.
+  An engine that cannot be reached lifts nothing: the undo is refused and the row stays active. Only the engine says
+  whether a pause still stands, never the Worker's clock. A row is marked undone, or closed at the guard's next pass,
+  only once the engine no longer holds that pause.
 
 Lifting the pause never lifts the CFO's emergency stop.
 

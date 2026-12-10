@@ -189,6 +189,21 @@ export async function freshPasskey(secret: string, req: Request, caller: Caller,
 }
 
 /**
+ * When this session's step-up token was issued (its exp minus STEP_UP_TTL_MS), as the token signed it, or null: no
+ * token, one that does not verify, or one of another session or person. No clock is asked here: the caller hands the
+ * time on as a passkey proof's verified_at, and whoever reads the proof judges its freshness (src/policy/alarmPause.ts).
+ */
+export async function stepUpIssuedAt(secret: string, req: Request, caller: Caller): Promise<Date | null> {
+  if (caller.kind !== "session") return null;
+  const up = req.headers.get(STEP_UP_HEADER) ?? "";
+  if (!up.startsWith("pcu.") || up.length > 1000) return null;
+  const p = await signedPayload(`step-up:${secret}`, "pcu", up, Infinity) as { t?: unknown; u?: unknown; s?: unknown; exp?: unknown } | null;
+  if (!p || typeof p.exp !== "number" || !Number.isFinite(p.exp)) return null;
+  if (p.t !== caller.tenantId || p.u !== caller.principal || p.s !== (await bindingOf(bearer(req.headers.get("authorization"))))) return null;
+  return new Date(p.exp - STEP_UP_TTL_MS);
+}
+
+/**
  * The approver's own keys (approve scope): enrolling or replacing an approval passkey or a security key is a key change
  * too (A4f), so a fresh passkey check always, whatever the setting.
  */

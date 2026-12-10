@@ -86,7 +86,7 @@ import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView
 import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
-import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
 import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
@@ -1364,7 +1364,9 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands.", need: "admin", run: async (c) => {
     securityOwner(c);
     // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
-    const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString(), role: c.caller!.role } : null;
+    // Its verified_at is when the step-up token was issued (signed in it), not now: the engine judges its freshness again.
+    const issued = c.caller!.kind === "session" ? await stepUpIssuedAt(c.env.sessionSecret, c.req, c.caller!) : null;
+    const proof = issued ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: issued.toISOString(), role: c.caller!.role } : null;
     const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs, engine: c.env.engine }, c.caller!.tenantId, c.params[0]!, proof, c.now);
     if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "passkey_required" ? 403 : 409, out.why);
     await tellWhoHears(c, "guard.undone", { id: out.id }, false);

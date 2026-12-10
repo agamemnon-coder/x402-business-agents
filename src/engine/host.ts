@@ -970,7 +970,7 @@ export class EngineHost {
    * that pause only, never the CFO's emergency stop. Audited both ways.
    */
   alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }):
-    Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }> {
+    Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string; not_standing?: true }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
