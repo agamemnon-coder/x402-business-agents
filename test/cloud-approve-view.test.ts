@@ -19,7 +19,7 @@ import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./suppor
 interface Row { path: string; value: string; raw: unknown; flags?: string[] }
 interface Amount { currency: string | null; value: unknown; path: string; display: string | null; spoken: string | null }
 interface Shown { path: string; role: "amount" | "currency" | "payee" | "account"; text: string | null }
-interface Model { kind: string; amounts: Amount[]; payee: { path: string; text: string; visible: string; flags: string[] } | null; account: { path: string; text: string; masked: boolean } | null; shown: Shown[]; rows: Row[]; blocked: string[]; warnings: string[]; odd: string[]; test_money: boolean }
+interface Model { kind: string; amounts: Amount[]; payee: { path: string; text: string; visible: string; flags: string[] } | null; account: { path: string; text: string; tail: number; last4_only: boolean } | null; shown: Shown[]; rows: Row[]; blocked: string[]; warnings: string[]; odd: string[]; test_money: boolean }
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
 interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
 const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avSpoken, avChallenge };`)() as {
@@ -165,11 +165,13 @@ function showsSigned(t: Record<string, unknown>, s: Shown, lang: "en" | "nl", cu
   }
   if (s.role === "payee") return s.text === f ? null : `payee ${s.text} is not ${String(f)}`;
   const raw = String(f).replace(/ /g, "");
-  const m = /^(?:([A-Z]{2}\d{2}) )?•••• (\S{4})$/.exec(s.text ?? "");
-  return m && raw.endsWith(m[2]!) && (m[1] === undefined || raw.startsWith(m[1])) ? null : `account ${s.text} is not ${String(f)} masked`;
+  // Only the last four signed (iban_last4): exactly those, after the dots. Else the whole account, in groups of four.
+  if (s.path === "iban_last4") return s.text === `•••• ${raw}` ? null : `account ${s.text} is not the signed last four ${raw}`;
+  const groups = (s.text ?? "").split(" ");
+  return groups.join("") === raw && groups.every((g, i) => g.length === 4 || (i === groups.length - 1 && g.length > 0)) ? null : `account ${s.text} is not ${String(f)} in groups of four`;
 }
 
-describe("the top of the screen: amount and currency, then payee and masked account, each the signed field it names (X-591-100)", () => {
+describe("the top of the screen: amount and currency, then payee and the whole signed account, each the signed field it names (X-591-100)", () => {
   it("every field shown first equals the field of the terms whose SHA-256 is signed, in that order, in English and Dutch", async () => {
     const pr = await invoiceToPay(A);
     const { p, v } = await read(pr.id);
@@ -186,7 +188,19 @@ describe("the top of the screen: amount and currency, then payee and masked acco
       for (const s of m.shown) expect(m.rows.some((r) => r.path === s.path || r.path.startsWith(`${s.path}.`)), s.path).toBe(true);
     }
     expect(H.avModel(check.terms, "en").shown.find((s) => s.role === "account")!.text).toBe(`•••• ${(check.terms as { iban_last4: string }).iban_last4}`);
-    expect(H.avModel(full, "nl").shown.find((s) => s.role === "account")!.text).toBe("DE89 •••• 3000");
+    expect(H.avModel(full, "nl").shown.find((s) => s.role === "account")!.text).toBe("DE89 3704 0044 0532 0130 00");
+    // The last four characters are where the screen's bold begins.
+    const acct = H.avModel(full, "en").account!;
+    expect(acct.text.slice(acct.tail).replace(/ /g, "")).toBe("3000");
+  });
+
+  it("two accounts that differ only in the middle look different at the top; a non-IBAN account is shown whole", () => {
+    const top = (account: string) => H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account }, "en").shown.find((s) => s.role === "account")!.text;
+    const a = top("DE89370400440532013000"), b = top("DE89370400990532013000");
+    expect(a).not.toBe(b);
+    expect([a, b]).toEqual(["DE89 3704 0044 0532 0130 00", "DE89 3704 0099 0532 0130 00"]);
+    expect(top("021000021-123456789")).toBe("0210 0002 1-12 3456 789");
+    expect(top("123456789")).toBe("1234 5678 9");
   });
 
   it("the check above refuses a top that is not the signed field: a cent, another currency, another grouping, another payee, another account", () => {
@@ -196,14 +210,17 @@ describe("the top of the screen: amount and currency, then payee and masked acco
     expect(showsSigned(t, { path: "amount", role: "amount", text: "USD 1,850.00" }, "en", "EUR")).not.toBeNull();
     expect(showsSigned(t, { path: "amount", role: "amount", text: "EUR 1,850.00" }, "nl", "EUR")).not.toBeNull();
     expect(showsSigned(t, { path: "beneficiary_name", role: "payee", text: "Bergtex Textil" }, "en", "EUR")).not.toBeNull();
-    expect(showsSigned(t, { path: "account", role: "account", text: "DE89 •••• 3001" }, "en", "EUR")).not.toBeNull();
-    expect(showsSigned(t, { path: "account", role: "account", text: "NL89 •••• 3000" }, "en", "EUR")).not.toBeNull();
+    expect(showsSigned(t, { path: "account", role: "account", text: "DE89 3704 0044 0532 0130 00" }, "en", "EUR")).toBeNull();
+    expect(showsSigned(t, { path: "account", role: "account", text: "DE89 •••• 3000" }, "en", "EUR")).not.toBeNull();
+    expect(showsSigned(t, { path: "account", role: "account", text: "DE89 3704 0099 0532 0130 00" }, "en", "EUR")).not.toBeNull();
+    expect(showsSigned(t, { path: "account", role: "account", text: "DE8937040044 0532 0130 00" }, "en", "EUR")).not.toBeNull();
+    expect(showsSigned({ iban_last4: "3000" }, { path: "iban_last4", role: "account", text: "•••• 3001" }, "en", "EUR")).not.toBeNull();
   });
 
-  it("an account with anything hidden or oddly spaced is never masked: shown whole, each such character as ⟨U+…⟩", () => {
+  it("an account with anything hidden or oddly spaced is not grouped: shown whole, each such character as ⟨U+…⟩", () => {
     const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89​370400440532013000" }, "en");
-    expect(m.account).toEqual({ path: "account", text: "DE89⟨U+200B⟩370400440532013000", masked: false });
-    expect(H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89 370400440532013000" }, "en").account!.masked).toBe(false);
+    expect(m.account).toEqual({ path: "account", text: "DE89⟨U+200B⟩370400440532013000", tail: 30, last4_only: false });
+    expect(H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89\u00A0370400440532013000" }, "en").account!.text).toBe("DE89⟨U+00A0⟩370400440532013000");
   });
 });
 

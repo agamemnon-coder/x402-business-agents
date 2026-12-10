@@ -2,7 +2,7 @@
 // test company (test money, the stand-in bank) on the cloud's own request handler, its owner signed in, an approval
 // passkey made in the browser's virtual authenticator, a sample invoice filed for approval. Then the screen at a phone
 // (360 px) and a laptop (1280 px), in English and Dutch, light and dark. It checks: the amount and payee are in the first
-// screen, every element at the top (amount, currency, payee, masked account) shows the signed field it names (X-591-100),
+// screen, every element at the top (amount, currency, payee, the whole signed account) shows the signed field it names (X-591-100),
 // every signed field is listed under its own name and nothing else (the list equals the canonical terms' leaves),
 // nothing is wider than the phone (no horizontal scroll), every link and button is at least 44 px tall and the button
 // at least 48 px and says the amount (X-591-102), the amount has its spoken form, the page's language is set, no console
@@ -131,8 +131,9 @@ function showsSigned(e: { path: string; role: string; text: string }, lang: "en"
     const cur = `${String(signed.currency)} `;
     return e.text.startsWith(cur) && e.text.slice(cur.length).split(g).join("").replace(d, ".") === f;
   }
-  const raw = f.replace(/ /g, ""), mm = /^(?:([A-Z]{2}\d{2}) )?•••• (\S{4})$/.exec(e.text);
-  return !!mm && raw.endsWith(mm[2]!) && (mm[1] === undefined || raw.startsWith(mm[1]));
+  const raw = f.replace(/ /g, "");
+  if (e.path === "iban_last4") return e.text === `•••• ${raw}`;
+  return e.text.split(" ").join("") === raw;
 }
 
 /** axe-core on the screen (P06-046), as scripts/a11y-axe.ts runs it: serious and critical violations fail. */

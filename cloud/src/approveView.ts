@@ -6,8 +6,8 @@
 // the WebAuthn challenge itself, SHA-256("purser/approve/v1" || terms_sha256), and refuses to offer the passkey unless
 // the hash and the challenge are the proposal's. What it shows is the signed terms and nothing else:
 //   1. the amount and currency, large (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with the exact
-//      signed decimal beside it and a spoken form for a screen reader), then the payee and the masked account ("DE89 ••••
-//      3000"), read from the signed fields themselves: each element carries the path of the field it shows (avModel
+//      signed decimal beside it and a spoken form for a screen reader), then the payee and the whole signed account in
+//      groups of four ("DE89 3704 0044 0532 0130 00", its last four in bold), read from the signed fields themselves: each element carries the path of the field it shows (avModel
 //      shown; the test holds every one equal to that field of the terms whose SHA-256 is signed);
 //   2. every signed field, in canonical order, each with its exact field name (avRows: the leaves of the terms; the
 //      test holds them equal to the terms whose SHA-256 is signed);
@@ -110,15 +110,19 @@ function avAmount(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(curr
 const AV_CUR={en:{EUR:'euro',USD:'US dollars',GBP:'pounds sterling'},nl:{EUR:'euro',USD:'Amerikaanse dollar',GBP:'Britse pond'}};
 function avSpoken(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');const nl=lang==='nl';
   return i+' '+((AV_CUR[nl?'nl':'en'])[currency]||currency)+(c==='00'?'':(nl?' en ':' and ')+Number(c)+(nl?' cent':' cents'))}
-// The account at the top, masked: an IBAN as its country, check digits and last four ("DE89 •••• 3000"), anything else
-// (or the signed last four alone) as its last four. In full, as signed, in the exact terms below. Text with anything
-// hidden, reordered or spaced oddly is never masked: it is shown whole, each such character as ⟨U+XXXX⟩.
+// The account at the top: the WHOLE signed account, never masked (two accounts that differ anywhere look different
+// here), in groups of four from the left ("DE89 3704 0044 0532 0130 00"); tail is where its last four characters
+// begin, which the screen sets in bold. Terms that sign only the last four (iban_last4) show those, after dots, and say
+// so (last4_only). Text with anything hidden, reordered or spaced oddly is not grouped: shown whole, each such
+// character as ⟨U+XXXX⟩.
 const AV_DOTS='\u2022\u2022\u2022\u2022';
 function avAccount(path,raw){const text=String(raw);
-  if(avFlags(text).length)return {path,text:avVisible(text),masked:false};
+  if(avFlags(text).length){const v=avVisible(text);return {path,text:v,tail:v.length,last4_only:false}}
   const compact=text.replace(/ /g,'');
-  if(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$/.test(compact))return {path,text:compact.slice(0,4)+' '+AV_DOTS+' '+compact.slice(-4),masked:true};
-  return {path,text:compact.length>4||path==='iban_last4'?AV_DOTS+' '+compact.slice(-4):compact,masked:compact.length>4||path==='iban_last4'}}
+  if(path==='iban_last4'){const v=AV_DOTS+' '+compact;return {path,text:v,tail:v.length-compact.length,last4_only:true}}
+  const grouped=(compact.match(/.{1,4}/g)||[]).join(' ');
+  let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
+  return {path,text:grouped,tail:i,last4_only:false}}
 // Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
@@ -200,8 +204,8 @@ function headline(m){
   if(m.lines)parts.push(el('p','who',t('av.payments',{n:m.lines})));
   if(m.changes&&!m.amounts.length)parts.push(el('p','who',t('av.policy',{n:m.changes})));
   if(m.payee){const who=at(el('p','who',m.payee.visible),m.payee.path,'payee');who.id='av-payee';who.dir='auto';
-    const acct=m.account?at(el('code','',m.account.text),m.account.path,'account'):null;
-    if(acct&&m.account.masked)acct.setAttribute('aria-label',t('av.account_masked',{last4:m.account.text.slice(-4).split('').join(' ')}));
+    const acct=m.account?at(el('code','',[m.account.text.slice(0,m.account.tail),m.account.tail<m.account.text.length?el('b','',m.account.text.slice(m.account.tail)):null]),m.account.path,'account'):null;
+    if(acct&&m.account.last4_only)acct.setAttribute('aria-label',t('av.account_last4',{last4:m.account.text.slice(-4).split('').join(' ')}));
     parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[t('av.account')+' ',acct]):null]))}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
 const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference'};
@@ -324,8 +328,7 @@ export function approveViewPage(n: string, cfg: { origin: string; rpId: string }
 <meta name="purser-approve" content="${meta}">
 <title>${MESSAGES.en["av.title"]} \u00B7 Purser</title>
 <style nonce="${n}">${APPROVE_VIEW_CSS}</style></head><body>
-<header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span></header>
-<h1 class="vh" data-t="av.title">${MESSAGES.en["av.title"]}</h1>
+<header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span><h1 class="vh" data-t="av.title">${MESSAGES.en["av.title"]}</h1></header>
 <main id="av" aria-live="polite"><p class="muted">${MESSAGES.en["av.loading"]}</p></main>
 <noscript><p>${MESSAGES.en["av.noscript"]}</p></noscript>
 <script type="application/json" id="av-words" nonce="${n}">${words}</script>
