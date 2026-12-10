@@ -5,7 +5,7 @@
 // now refused at approval, in the runner (src/passkey/webauthn.ts) and in the Worker (worker/src/webauthn.ts).
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { isCanonicalEcdsaDer } from "../src/passkey/derSignature.js";
+import { isCanonicalEcdsaDer } from "../src/crypto/derSignature.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { verifyApprovalSignature } from "../src/passkey/webauthn.js";
 import type { PasskeyRow } from "../src/passkey/ledger.js";
@@ -85,5 +85,51 @@ describe("an ES256 signature is accepted only in canonical DER (#488)", () => {
     for (const b of [Buffer.alloc(0), Buffer.from([0x30]), Buffer.from([0x30, 0x00]), Buffer.from([0x30, 0x02, 0x02, 0x00]), Buffer.from([0x30, 0x06, 0x02, 0x01, 0x80, 0x02, 0x01, 0x01])]) {
       expect(isCanonicalEcdsaDer(b), b.toString("hex")).toBe(false);
     }
+  });
+});
+
+describe("every shape a real ES256 signature takes is canonical and verifies (#488)", () => {
+  // ECDSA's k is random, so sign until each shape has turned up: 72 bytes (r and s both carry a leading zero), 70 bytes
+  // (neither does), and one whose r or s has fewer than 32 bytes of value (a first byte of zero, about 1 in 128).
+  const a = assertion(challengeFor(TERMS));
+  const signed = Buffer.concat([a.authenticatorData, createHash("sha256").update(a.clientDataJSON).digest()]);
+  const shapes = new Map<string, Buffer>();
+  for (let n = 0; n < 20_000 && shapes.size < 3; n++) {
+    const sig = sign("sha256", signed, KEY.privateKey);
+    const { r, s } = parts(sig);
+    const value = (v: Buffer) => (v[0] === 0 ? v.length - 1 : v.length);
+    if (sig.length === 72 && !shapes.has("72 bytes")) shapes.set("72 bytes", sig);
+    if (sig.length === 70 && value(r) === 32 && value(s) === 32 && !shapes.has("70 bytes")) shapes.set("70 bytes", sig);
+    if ((value(r) < 32 || value(s) < 32) && !shapes.has("a short r or s")) shapes.set("a short r or s", sig);
+  }
+
+  it("each shape turned up", () => {
+    expect([...shapes.keys()].sort()).toEqual(["70 bytes", "72 bytes", "a short r or s"]);
+  });
+
+  it("each shape is canonical and verifies, in the runner and in the Worker", async () => {
+    for (const [shape, sig] of shapes) {
+      expect(isCanonicalEcdsaDer(sig), shape).toBe(true);
+      expect(await verifyApprovalSignature(response(a, sig) as never, TERMS, PK, 0), shape).toMatchObject({ ok: true });
+      expect(derToRaw(new Uint8Array(sig)).length, shape).toBe(64);
+      const w = await verifyAssertion({ authenticatorData: a.authenticatorData.toString("base64url"), clientDataJSON: a.clientDataJSON.toString("base64url"), signature: sig.toString("base64url") }, JWK, { challenge: challengeFor(TERMS), origin: ORIGIN, rpId: RP, lastCounter: 0 });
+      expect(w.ok, shape).toBe(true);
+    }
+  });
+});
+
+describe("a missing or malformed signature is refused, never thrown (#488)", () => {
+  it("no signature, a number, an empty string", async () => {
+    const a = assertion(challengeFor(TERMS));
+    for (const signature of [undefined, 42, ""]) {
+      const r = response(a);
+      const bad = { ...r, response: { ...r.response, signature } };
+      const v = await verifyApprovalSignature(bad as never, TERMS, PK, 0);
+      expect(v.ok, String(signature)).toBe(false);
+    }
+  });
+
+  it("an INTEGER tag as the last byte is refused by the bound, not by accident", () => {
+    expect(isCanonicalEcdsaDer(Buffer.from([0x30, 0x06, 0x02, 0x03, 0x01, 0x02, 0x03, 0x02]))).toBe(false);
   });
 });

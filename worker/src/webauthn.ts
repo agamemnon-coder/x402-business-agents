@@ -10,7 +10,7 @@
 // device-bound company's synced passkey refused). Either one refusing refuses: verifying twice can only refuse more.
 // The library is loaded on the first assertion, not when the Worker starts (test/cloud-engine-bundle.test.ts: nothing
 // heavy on the Worker's start path).
-import { isCanonicalEcdsaDer } from "../../src/passkey/derSignature.js";
+import { isCanonicalEcdsaDer } from "../../src/crypto/derSignature.js";
 
 const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 

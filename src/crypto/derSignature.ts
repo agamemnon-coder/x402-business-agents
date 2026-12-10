@@ -11,7 +11,7 @@ export function isCanonicalEcdsaDer(sig: Uint8Array): boolean {
   if (sig.length < 8 || sig.length > 72 || sig[0] !== 0x30 || sig[1] !== sig.length - 2) return false;
   let i = 2;
   for (let k = 0; k < 2; k++) {
-    if (sig[i] !== 0x02) return false;
+    if (i + 1 >= sig.length || sig[i] !== 0x02) return false;
     const len = sig[i + 1]!;
     if (len < 1 || len > 33 || i + 2 + len > sig.length) return false;
     const v = sig.subarray(i + 2, i + 2 + len);

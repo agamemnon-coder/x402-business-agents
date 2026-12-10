@@ -67,15 +67,15 @@ describe("the DER reader", () => {
     expect(raw.length).toBe(64);
     expect(raw[31]).toBe(0x81);
     expect([...raw.slice(62)]).toEqual([0x01, 0x02]);
-    // A long-form length.
-    expect(derToRaw(der(0x30, 0x81, 0x06, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09))[63]).toBe(0x09);
   });
-  it("refuses another tag, a short body, trailing bytes and an integer longer than 32 bytes", () => {
-    expect(() => derToRaw(der(0x31, 0x00))).toThrow("bad DER");
-    expect(() => derToRaw(der(0x30, 0x09, 0x02, 0x01))).toThrow("short DER");
-    expect(() => derToRaw(der(0x30, 0x06, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09, 0x00))).toThrow("trailing bytes");
-    expect(() => derToRaw(der(0x30, 0x07, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09, 0x05))).toThrow("trailing bytes");
-    expect(() => derToRaw(Uint8Array.from([0x30, 0x25, 0x02, 0x21, 0x01, ...new Array(32).fill(1), 0x02, 0x00]))).toThrow("integer too long");
+  it("refuses every encoding but canonical DER (#488): another tag, a long-form length, a short body, trailing bytes, a needless zero, an integer longer than 32 bytes", () => {
+    expect(() => derToRaw(der(0x31, 0x00))).toThrow("not canonical DER");
+    expect(() => derToRaw(der(0x30, 0x81, 0x06, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09))).toThrow("not canonical DER");
+    expect(() => derToRaw(der(0x30, 0x09, 0x02, 0x01))).toThrow("not canonical DER");
+    expect(() => derToRaw(der(0x30, 0x06, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09, 0x00))).toThrow("not canonical DER");
+    expect(() => derToRaw(der(0x30, 0x07, 0x02, 0x01, 0x07, 0x02, 0x01, 0x09, 0x05))).toThrow("not canonical DER");
+    expect(() => derToRaw(der(0x30, 0x07, 0x02, 0x02, 0x00, 0x07, 0x02, 0x01, 0x09))).toThrow("not canonical DER");
+    expect(() => derToRaw(Uint8Array.from([0x30, 0x25, 0x02, 0x21, 0x01, ...new Array(32).fill(1), 0x02, 0x00]))).toThrow("not canonical DER");
   });
 });
 
