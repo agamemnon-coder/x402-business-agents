@@ -338,8 +338,14 @@ describe("the owner is told of each stored request", () => {
 
   it("reads the channel from the Worker secrets PILOT_NTFY_URL and PILOT_NTFY_TOKEN, https only, and posts the notice to ntfy", async () => {
     expect(PILOT_CHANNEL_ENV).toEqual({ ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } });
-    // Only the pilot's own names: the uptime monitor's channel does not receive pilot requests.
-    expect(pilotNotifier({ UPTIME_NTFY_URL: "https://ntfy.example/uptime" }, async () => new Response(null))).toBeNull();
+    // 10 Dec, the owner: the same ntfy topic. With no pilot topic set, the uptime monitor's topic receives the notice;
+    // a pilot topic, when set, wins; neither set, nobody is told.
+    const seen: string[] = [];
+    const rec = async (url: string) => { seen.push(url); return new Response("{}", { status: 200 }); };
+    await pilotNotifier({ UPTIME_NTFY_URL: "https://ntfy.example/uptime" }, rec)!({ id: "n1", key: "k", kind: "info", at: "2026-12-10T00:00:00.000Z", subject: "t", text: "b" });
+    await pilotNotifier({ UPTIME_NTFY_URL: "https://ntfy.example/uptime", PILOT_NTFY_URL: "https://ntfy.example/pilots" }, rec)!({ id: "n1", key: "k", kind: "info", at: "2026-12-10T00:00:00.000Z", subject: "t", text: "b" });
+    expect(seen).toEqual(["https://ntfy.example/uptime", "https://ntfy.example/pilots"]);
+    expect(pilotNotifier({ UPTIME_SLACK_URL: "https://hooks.example/x" }, rec)).toBeNull();
     expect(pilotNotifier({ PILOT_NTFY_URL: "http://ntfy.example/topic" }, async () => new Response(null))).toBeNull();
     expect(pilotAlerting({ PILOT_NTFY_URL: "http://ntfy.example/topic" }).problems).toEqual(["PILOT_NTFY_URL is not https"]);
     const calls: { url: string; init: RequestInit }[] = [];

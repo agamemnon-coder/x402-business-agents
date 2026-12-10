@@ -35,7 +35,10 @@ export const NOTIFY_TIMEOUT_MS = 4_000;
 /** Sends one notice to the owner; what each channel answered. */
 export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
-export const pilotAlerting = (env: Record<string, unknown>): Alerting => alertingFrom(env, PILOT_CHANNEL_ENV);
+/** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
+export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
+export const pilotAlerting = (env: Record<string, unknown>): Alerting =>
+  typeof env.PILOT_NTFY_URL === "string" && env.PILOT_NTFY_URL !== "" ? alertingFrom(env, PILOT_CHANNEL_ENV) : alertingFrom(env, PILOT_FALLBACK_ENV);
 /** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
   const { list } = pilotAlerting(env);

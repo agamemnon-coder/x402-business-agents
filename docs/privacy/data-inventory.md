@@ -187,7 +187,7 @@ request is answered as a stored one would be, but nothing is stored and nothing 
 
 Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
-at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), one notice with the
+at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice with the
 reference, the name and the work e-mail address goes there, and nothing else of the visitor; the Worker's log line for
 it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 A person may ask for their request to be deleted before the 12 months at the privacy contact on
