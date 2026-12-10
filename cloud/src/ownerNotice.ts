@@ -65,6 +65,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.removed": "The company's evidence sink was removed",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "sandbox.reset": "The company's sandbox was reset",
+  "ask.switched_on": "Ask Purser was switched on for the company",
+  "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }

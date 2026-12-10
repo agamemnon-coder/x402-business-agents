@@ -24,6 +24,7 @@ import { CHECKER_MODEL } from "../ap/checkerCore.js";
 import { PAYER_MODEL } from "../ap/payerCore.js";
 import { CODER_MODEL } from "../ap/coderCore.js";
 import { MODELS, type Role } from "../claude/reader.js";
+import { modelRefused, modelsFor } from "../claude/models.js";
 import { READER_SYSTEM } from "../claude/invoiceReading.js";
 import { sha256Hex } from "../lib/terms.js";
 import { openDb } from "../db/open.js";
@@ -241,6 +242,21 @@ export async function backfillManifest(commit: string | null, root = ROOT, at = 
   }
   writeManifest(m, root);
   return added;
+}
+
+/**
+ * Ask Purser's model (cloud/src/ask/model.ts ASK_MODEL, X-PLAN-115) against the eval that measured it: Ask runs on the
+ * classifier's model, so its model must be the manifest's reader.classify model (the model benchmark's), and one
+ * modelRefused() would send. One line per difference (empty: the change is covered by the eval).
+ */
+export function askModelDiffs(m: Manifest, model: string): string[] {
+  const out: string[] = [];
+  const why = modelRefused(model, modelsFor("reader.classify"));
+  if (why) out.push(`ask: ${model} may not be sent (${why})`);
+  const entry = m.agents["reader.classify"];
+  if (!entry) out.push(`ask: reader.classify is not in ${MANIFEST} (run npm run model-bench)`);
+  else if (entry.model !== model) out.push(`ask: model is ${model} in the code, ${entry.model} in ${MANIFEST} (reader.classify; run npm run model-bench)`);
+  return out;
 }
 
 /** Where the code and the manifest differ, one line each (empty: they agree). */

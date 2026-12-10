@@ -6095,6 +6095,75 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/ask/company":
+    post:
+      operationId: askPurserCompany
+      tags:
+        - Company
+      summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 }. Body { question (at most 600 characters), history? } and nothing else. Refused before the model: when the company's owner switched Ask off or the platform's switches are off (503 { code: ask_off, by: company | platform }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/ask/settings":
+    get:
+      operationId: getAskSettings
+      tags:
+        - Company
+      summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set) and { platform } (the platform's switches claude and ask). Never a question or an answer."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setAskSettings
+      tags:
+        - Company
+      summary: "Switch Ask Purser on or off for this company: { live: boolean }. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; recorded in the company's security events (ask.switched_on, ask.switched_off: who, when) and told to every owner. Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/sandbox/invoices":
     post:
       operationId: submitSandboxInvoice

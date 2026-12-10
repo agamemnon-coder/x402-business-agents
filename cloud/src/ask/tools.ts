@@ -8,6 +8,10 @@
 // No tool pays, approves, proposes, changes a limit or writes: the MCP server's one proposing tool is not among them,
 // the demo company is read only, and the public chat never reads a signed-in company. A result goes to Claude as text,
 // clipped, numbered as a source the answer cites, and labelled as demo data.
+// 10 Dec (X-PLAN-109): a signed-in company's Ask Purser (POST /v1/ask/company) runs COMPANY_TOOLS, the same reads over
+// its own books: ToolCtx.tenant is the session's tenant (set by the route from the authenticated caller, never from the
+// request), every read goes through a TenantDb of it, no engine is handed in, and no tool takes a company.
+import { z } from "zod";
 import type { AskChunk } from "../../../src/ask/pack.js";
 import { READ_TOOLS, type Tool as McpTool, type ToolResult } from "../claude/mcp.js";
 import { agentsOf, tokenisation } from "../consoleData.js";
@@ -53,7 +57,12 @@ const SUMMARY: Record<string, Summary> = {
   run_records: () => ({ label: "Read the run records", detail: "3 records" }),
 };
 
-export interface ToolCtx { sql: Sql; blobs?: Blobs; origin: string; now?: Date }
+/**
+ * What a tool reads with. `tenant`: a signed-in company's own Ask Purser (POST /v1/ask/company, X-PLAN-109): its id is the
+ * session's (the route sets it from the authenticated caller, never from the request), every read goes through a
+ * TenantDb built from it, and only COMPANY_TOOLS run. Absent: the public chat, over the demo company only.
+ */
+export interface ToolCtx { sql: Sql; blobs?: Blobs; origin: string; now?: Date; tenant?: { id: string } }
 export interface ToolRun {
   /** For Claude: the result as text, its source number first. */
   text: string;
@@ -91,6 +100,21 @@ export const ASK_TOOLS: readonly ToolDef[] = [
 ];
 export const ASK_TOOL_NAMES = new Set(ASK_TOOLS.map((t) => t.name));
 
+export const COMPANY_LABEL = "your company's own records; read only";
+/**
+ * The tools a signed-in company's Ask Purser is given (X-PLAN-109): the docs search, the MCP server's reading tools and
+ * the agents, over that company's own books. Every one reads; none proposes, pays or writes (no route_money_out, no
+ * propose_payment), and none takes a company: the tenant is the session's.
+ */
+export const COMPANY_TOOLS: readonly ToolDef[] = [
+  SEARCH,
+  ...BOOK_TOOLS.map((t) => ({ name: t.name, description: `${t.description} Over ${COMPANY_LABEL}.`, input_schema: t.inputSchema })),
+  { ...AGENTS, description: "The company's agents: each one's job, what it may and may not do, its card limits as issued, its status and its newest decisions with who decided. Takes no arguments. Read only." },
+];
+export const COMPANY_TOOL_NAMES = new Set(COMPANY_TOOLS.map((t) => t.name));
+
+const SearchArgs = z.object({ query: z.string().max(2_000) }).strict();
+const NoArgs = z.object({}).strict();
 const clip = (s: string, n = TOOL_RESULT_MAX) => (s.length > n ? `${s.slice(0, n - 40).replace(/\s\S*$/, "")}\n… (the rest left out)` : s);
 const textOf = (r: ToolResult) => r.content.filter((x): x is { type: "text"; text: string } => x.type === "text").map((x) => x.text).join("\n");
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents/blob/main/";
@@ -129,8 +153,12 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
   const args = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
   const sum = SUMMARY[name] ?? (() => ({ label: name, detail: "" }));
   const fail = (why: string): ToolRun => ({ text: why, isError: true, step: { tool: name, ...sum(args, undefined), detail: "could not read", ok: false }, sources: [] });
-  if (!ASK_TOOL_NAMES.has(name)) return fail(`There is no tool ${name}. The tools are read only: ${[...ASK_TOOL_NAMES].join(", ")}.`);
+  const names = ctx.tenant ? COMPANY_TOOL_NAMES : ASK_TOOL_NAMES;
+  if (!names.has(name)) return fail(`There is no tool ${name}. The tools are read only: ${[...names].join(", ")}.`);
   try {
+    // Claude's input is data: parsed by zod before any read (an unknown key, or a company named, is refused).
+    const plain = name === "search_docs" ? SearchArgs.safeParse(args) : name === "agents" || name === "run_records" ? NoArgs.safeParse(args) : null;
+    if (plain && !plain.success) return fail(`The arguments do not fit ${name}: ${plain.error.issues.map((i) => `${i.path.join(".") || "input"} ${i.message}`).join("; ")}.`);
     if (name === "search_docs") {
       const q = typeof args.query === "string" ? args.query.slice(0, 200) : "";
       if (!q.trim()) return fail("search_docs needs a query of a few keywords.");
@@ -139,25 +167,30 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
       const text = found.map((c, i) => `<source n="${n + i}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${c.text.replace(/<\/?source/gi, "")}\n</source>`).join("\n");
       return { text, isError: false, step: { tool: name, ...sum(args, { found }), ok: true }, sources: found.map((c) => ({ title: c.title, url: c.url, kind: "doc" as const, chunk: c })) };
     }
-    // The demo company, made on first use as a guest's sign-in makes it (and read as of its last day, as /mcp reads it).
-    if (ctx.blobs) await ensureDemoCompany(ctx.sql, ctx.blobs, ctx.now ?? new Date());
-    const db = new TenantDb(ctx.sql, DEMO_TENANT);
-    const head = (title: string) => `<source n="${n}" title="${title}" kind="data">\n${DEMO_NAME}: ${DEMO_LABEL}.\n`;
+    // A signed-in company: its own books only, read through a TenantDb built from the session's tenant (X-PLAN-109).
+    // Otherwise the demo company, made on first use as a guest's sign-in makes it (and read as of its last day, as /mcp reads it).
+    const own = ctx.tenant ?? null;
+    if (!own && ctx.blobs) await ensureDemoCompany(ctx.sql, ctx.blobs, ctx.now ?? new Date());
+    const tenantId = own ? own.id : DEMO_TENANT;
+    const db = new TenantDb(ctx.sql, tenantId);
+    const company = own ? "Your company" : DEMO_NAME;
+    const head = (title: string) => `<source n="${n}" title="${title}" kind="data">\n${company}: ${own ? COMPANY_LABEL : DEMO_LABEL}.\n`;
     const consoleUrl = `${ctx.origin.replace(/\/$/, "")}/`;
     if (name === "agents") {
       const d = (await agentsOf(db)) as Parameters<typeof agentLines>[0] & Record<string, unknown>;
-      const title = "Demo company · agents and limits";
+      const title = `${own ? "Your company" : "Demo company"} · agents and limits`;
       return { text: `${head(title)}${clip(agentLines(d))}\n</source>`, isError: false, step: { tool: name, ...sum(args, d), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }] };
     }
-    if (name === "run_records") {
+    if (name === "run_records" && !own) {
       const title = "Purser's run records";
       return { text: `<source n="${n}" title="${title}" kind="data">\n${clip(runLines(tokenisation()))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${REPO}docs/runs/2026-11-12-tokenize.md`, kind: "data" }] };
     }
     const tool = BOOK_TOOLS.find((t) => t.name === name) as McpTool;
     const parsed = tool.args.safeParse(args);
     if (!parsed.success) return fail(`The arguments do not fit ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"} ${i.message}`).join("; ")}.`);
-    const r = await tool.run({ origin: ctx.origin, caller: { tenantId: DEMO_TENANT, kind: "session", principal: "ask-purser", scopes: new Set(["read"]), user: null, purpose: "ask-purser" } as never, db, now: new Date(DEMO_END), company: DEMO_NAME, engine: null, demo: true }, parsed.data);
-    const title = `Demo company · ${tool.title}`;
+    // engine null: the reading tools read the TenantDb; nothing here can reach a company's engine or propose.
+    const r = await tool.run({ origin: ctx.origin, caller: { tenantId, kind: "session", principal: "ask-purser", scopes: new Set(["read"]), user: null, purpose: "ask-purser" } as never, db, now: own ? ctx.now ?? new Date() : new Date(DEMO_END), company: own ? "your company" : DEMO_NAME, engine: null, demo: !own }, parsed.data);
+    const title = `${own ? "Your company" : "Demo company"} · ${tool.title}`;
     if (r.isError) return { text: clip(textOf(r).split("\n")[0] ?? "That read found nothing."), isError: true, step: { tool: name, ...sum(args, undefined), detail: "nothing found", ok: false }, sources: [] };
     return { text: `${head(title)}${clip(textOf(r))}\n</source>`, isError: false, step: { tool: name, ...sum(parsed.data, r.structuredContent), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }], ...(r.structuredContent ? { data: r.structuredContent } : {}) };
   } catch {
