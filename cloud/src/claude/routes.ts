@@ -15,6 +15,7 @@ import { DEMO_END, ensureDemoCompany, isDemoTenant } from "../guest/guest.js";
 import type { Blobs, Sql } from "../store.js";
 import type { TenantDb } from "../tenant.js";
 import { connectPage } from "./connectPage.js";
+import { pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer } from "./mcp.js";
 import type { AwxReadPort } from "./awxCodemode.js";
 import { awxMcpAnswer } from "./awxCodemodeMcp.js";
@@ -114,7 +115,9 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [caller.tenantId]))?.name ?? "the company";
       // The tools get the read-only handle (posture review, 4 Dec): a tool that tried to write would be refused; the one
       // that proposes does so through the engine, never this database.
-      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo }, await kit.text(c, 1_000_000), c.req.headers);
+      // A pilot's test-money caps (../pilot.ts), asked before the propose tool files anything.
+      const pilot = { precheck: async (amounts: string[]) => { try { await pilotPrecheck(c.env.sql, caller.tenantId, amounts, c.now); return null; } catch (e) { if (e instanceof PilotRefused) return e.message; throw e; } } };
+      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo, pilot }, await kit.text(c, 1_000_000), c.req.headers);
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 

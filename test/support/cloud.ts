@@ -36,7 +36,7 @@ export interface TestCloud {
    * signed in, and a full read+sync+admin key made with that session. { bare: true }: straight after the platform made
    * it, with only the starter key (as `key`) and no passkey.
    */
-  tenant(slug: string, opts?: { bare?: boolean }): Promise<TestTenant>;
+  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean }): Promise<TestTenant>;
   close(): void;
 }
 
@@ -147,7 +147,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   return {
     env, dir, clock, req, fetch: fetchFn, runnerKey: (apiKey: string) => runners.get(apiKey),
     async tenant(slug, opts = {}) {
-      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
+      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true } : {}) } });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id, starter = r.json.api_key as string, owner = (r.json.owner as { id: string }).id;
       const pk = softPasskey();

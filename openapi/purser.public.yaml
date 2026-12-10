@@ -288,6 +288,15 @@ components:
           anyOf:
             - type: string
             - type: "null"
+        sandbox:
+          anyOf:
+            - type: object
+              properties:
+                on:
+                  type: boolean
+                pilot:
+                  type: boolean
+            - type: "null"
     Error:
       type: object
       required:
@@ -1919,6 +1928,52 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox":
+    get:
+      operationId: getSandbox
+      tags:
+        - Company
+      summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/usage":
+    get:
+      operationId: getInvoiceUsage
+      tags:
+        - Company
+      summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent) }. Every way in counts; a refused or duplicate document is given back. Reads only."
       security:
         - bearer:
             - read

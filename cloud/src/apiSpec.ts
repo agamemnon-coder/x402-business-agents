@@ -69,6 +69,7 @@ export const API_SCHEMAS: Record<string, Schema> = {
       kind: { type: "string", enum: ["key", "session"] },
       scopes: { type: "array", items: { type: "string", enum: ["read", "sync", "admin", "propose"] } },
       role: nullable(S),
+      sandbox: nullable({ type: "object", properties: { on: { type: "boolean" }, pilot: { type: "boolean" } } }),
     },
   },
 };
@@ -136,6 +137,9 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/chat-hooks/{product}": "setChatHook",
   "DELETE /v1/chat-hooks/{product}": "removeChatHook",
   "POST /v1/chat-hooks/{product}/test": "testChatHook",
+  // The pilot sandbox (10 Dec 2026, cloud/src/pilot.ts).
+  "GET /v1/sandbox": "getSandbox",
+  "GET /v1/usage": "getInvoiceUsage",
   "GET /v1/airwallex/account": "getAirwallexAccount",
   "POST /v1/airwallex/account": "openAirwallexAccount",
   "GET /v1/airwallex/binding": "getAirwallexBinding",

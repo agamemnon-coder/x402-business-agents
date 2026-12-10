@@ -293,6 +293,15 @@ components:
           anyOf:
             - type: string
             - type: "null"
+        sandbox:
+          anyOf:
+            - type: object
+              properties:
+                on:
+                  type: boolean
+                pilot:
+                  type: boolean
+            - type: "null"
     Error:
       type: object
       required:
@@ -1504,7 +1513,36 @@ paths:
       operationId: postV1AdminTenants
       tags:
         - Platform
-      summary: "Create a company and its first owner; returns the owner's API key once."
+      summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/pilot":
+    post:
+      operationId: postV1AdminTenantsByIdPilot
+      tags:
+        - Platform
+      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. A company can be made a sandbox here; a sandbox company is never taken out of it (409). Answers { mode }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -2079,6 +2117,52 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox":
+    get:
+      operationId: getSandbox
+      tags:
+        - Company
+      summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/usage":
+    get:
+      operationId: getInvoiceUsage
+      tags:
+        - Company
+      summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent) }. Every way in counts; a refused or duplicate document is given back. Reads only."
       security:
         - bearer:
             - read

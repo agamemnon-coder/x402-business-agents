@@ -430,6 +430,7 @@ ${siteHeader(null)}
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
 <span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
 ${SIGNIN_HERO}
+<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b></p></div></div>
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
 <main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot"><p class="trust"><span data-t="cs.trust_works">${tr("en", "cs.trust_works")}</span><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p>
@@ -1474,6 +1475,8 @@ async function stopCard(){
   return card}
 // The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
 function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
+// The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
+function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot)}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
@@ -1970,6 +1973,7 @@ async function route(){
   S=load();shell();askContext(path);
   // The person and the demo's day first, so every page counts due and overdue from the same day (cached after once).
   if(S&&!ME){try{await me()}catch(e){}}
+  sandboxBar();
   // No timer of the panel "At work" outlives the view it was mounted in.
   workStop();
   // The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile.
@@ -2107,6 +2111,11 @@ table thead th, .tbl thead th { background: var(--sunken); color: var(--muted); 
 .stopbar[hidden], .signed-out .stopbar { display: none; }
 .stopbar p { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 44px; padding: 6px 0; line-height: 1.4; }
 .stopbar span { flex: 1; } .stopbar a { color: #fff; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
+.sandboxbar { background: #92400e; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.sandboxbar[hidden], .signed-out .sandboxbar { display: none; }
+.sandboxbar p { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 40px; padding: 6px 0; line-height: 1.4; }
+.sandboxbar span { flex: 1; } .sandboxbar b { border: 1px solid #fff; border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+.sandboxbar b[hidden] { display: none; }
 .estop .btn.danger.solid { background: var(--bad); border-color: var(--bad); color: #fff; }
 .dash { display: grid; gap: 16px; margin: 4px 0 32px; }
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }

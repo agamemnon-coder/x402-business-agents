@@ -138,7 +138,10 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number). The console shows it at `#/platform`. |
 | `GET /v1/admin/security-log` | platform admin | The cloud's security event log, newest first (`kind`, `since`, `limit` up to 500): sign-ins and their failures, refusals (403), rate-limit hits (429), the admin's own actions, key, passkey, people and policy changes, exports, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks (an address cut to /24 or /48) only, never a secret. Append-only in the database (`cloud/src/securityLog.ts`). |
 | `GET /v1/admin/tls-probe` | platform admin | The key exchange this Worker's `fetch()` negotiates with each partner host, as each Cloudflare-fronted host's `/cdn-cgi/trace` reports it. A fixed list of hosts, a GET without credentials. |
-| `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). |
+| `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). `sandbox: true` makes it a sandbox company, `pilot: true` a pilot company (a sandbox with the pilot's quota and caps); see [Sandbox mode](#sandbox-mode-the-pilot-sandbox). |
+| `POST /v1/admin/tenants/{id}/pilot` | platform admin | The platform owner's settings of a sandbox company: `{ sandbox: true, pilot?, invoice_quota?, invoice_max_eur?, day_eur?, month_eur?, budget_eur? }`. Makes a company a sandbox; never takes one out of it (409). Every owner is told. |
+| `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
+| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
@@ -639,6 +642,50 @@ How the owner turns it on, once the widget is on the page:
 - **A push:** at most 50 MB, 200 documents of 16 MB, 5,000 entries and 20,000 audit rows; the same id twice, an entry
   with the same line twice, a date that is not a real day and amounts above 10^13 cents are refused (4xx, never 500).
   Documents are stored only after every check passed; a refused push leaves no bytes behind.
+- **A pilot's invoices:** a sandbox or pilot company takes in at most its monthly quota (100 by default) through every
+  way in together (mail, upload, generated, manual form, its own AI); see below.
+
+## Sandbox mode: the pilot sandbox
+
+(10 Dec 2026; `cloud/src/pilot.ts`, migration `0022_pilot_sandbox.sql`; the pilot's own page: [pilot/sandbox.md](pilot/sandbox.md).)
+A **sandbox company** runs Purser on test money with realistic generated invoices, so a pilot can try everything before
+any real invoice goes in. A **pilot company** is a sandbox company with the pilot's fair-use quota and test-money caps.
+
+- **Set at creation, never left.** The platform sets it (`POST /v1/admin/tenants` with `sandbox` or `pilot`, or later
+  `POST /v1/admin/tenants/{id}/pilot`), in `company_modes`, one row per company, every query by its tenant id. No company
+  route writes it; `sandbox: false` on a sandbox company is refused. Moving to real money is a new company.
+- **Seen everywhere.** `GET /v1/me` says `sandbox: { on, pilot }`; the console shows a SANDBOX banner on every page;
+  every generated PDF carries a SANDBOX · TEST MONEY watermark.
+- **Test IBANs only.** A typed IBAN (the manual form, `submit_invoice`, the generator) that is not one of the published
+  test IBANs (`src/config/testIbans.ts`, the /try demo's list and the IBAN registry's examples; `GET /v1/sandbox`
+  lists them) is refused with 400 `sandbox_real_iban` before anything is filed. An uploaded or mailed invoice whose IBAN
+  is not one is filed and **blocked** by the engine (finding `sandbox_real_iban`, never payable), and is never added as
+  a supplier.
+- **No live account or key.** These answer 403 `sandbox_live_refused` before they run: `POST /v1/airwallex/account`,
+  `POST /v1/airwallex/onboarding-link`, `POST /v1/airwallex/account/refresh`, `GET /v1/airwallex/binding`,
+  `POST /v1/connect/{provider}/start`, `POST /v1/connect/{provider}/finish`, `GET /v1/connect/{provider}/token`,
+  `POST /v1/connect/xero/bills` and `POST /v1/sync` (a runner's push could carry payments on its own live rails).
+- **Test money only, also on the production deployment.** A sandbox company is an ordinary company (`t_…`), so
+  `DEPLOYMENT=production` lets it in: that switch refuses the demo company, its public key and /try's companies, not
+  sandboxes. What confines it is that its payments only ever run on the cloud's engine, which is test money by design
+  (`ENGINE_MODE` must be `test_money`; the stand-in bank, or the shared Airwallex sandbox through kit11's `AwxGateway`
+  service binding, which holds the sandbox key: Purser Cloud never holds one), and that every way to a live rail is
+  refused above. An ordinary company on the same deployment is not changed in any way.
+- **The pilot's test-money caps.** The shared Airwallex sandbox holds one large test balance for every pilot, so each
+  pilot company has its own caps on money out to a supplier: EUR 5,000 a payment, EUR 20,000 a UTC day, EUR 100,000 a
+  UTC month and EUR 250,000 in all (its *balance*), set per company by the platform owner only. They are checked when a
+  payment is filed (`POST /v1/engine/invoices/{id}/pay`, the batch, MCP's `propose_invoice_payment`: 409 `pilot_cap`
+  with the reason, nothing filed) and again, in the same statement that records the amount, immediately before any create
+  at the sandbox (`cloud/src/engine/awxGuard.ts`: over a cap, nothing is sent, and the payment fails with the reason).
+  What moves is recorded per request id in `awx_act_spend`, the table the deployment's own daily caps use; EUR, USD and
+  GBP count together, as there. The deployment's caps (`awx_act_company_cents_day`, `awx_act_global_cents_day`) still
+  apply on top: whichever is lower holds. `GET /v1/sandbox` shows the caps, what moved and the balance left.
+- **Fair use.** Every invoice taken in counts against the company's monthly quota (default 100 for a pilot), whatever
+  way it came: mail, upload, generated, the manual form or the company's own AI. It is counted before the document is
+  filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
+  `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
+  `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
+  75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
 
 ## Before real customer data
 

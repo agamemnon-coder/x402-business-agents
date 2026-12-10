@@ -20,6 +20,7 @@ import { BadRequest } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
+import { pilotPrecheck, reserveIntake } from "../pilot.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
@@ -291,14 +292,20 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
+      // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
+      const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now) : null;
       // The file counts toward the company's storage quota (../storageQuota.ts; ASVS V12.1.3); a duplicate or a refusal gives it back.
-      const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota) : null;
+      const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota).catch(async (x: unknown) => {
+        if (intake) await intake().catch(() => undefined);
+        throw x;
+      }) : null;
       try {
         const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}) });
-        if (release && r.kind === "duplicate_document") await release();
+        if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         return json(200, r);
       } catch (x) {
         if (release) await release().catch(() => undefined);
+        if (intake) await intake().catch(() => undefined);
         // What the inbox refuses (not a PDF, a photo or an e-mail; too large) is said in its own words; anything else is an internal error.
         const said = x instanceof Error ? x.message : String(x);
         if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
@@ -326,9 +333,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {
-      if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const inv = await e.invoice(c.params[0]!);
+      if (!inv) return err(404, "no invoice");
       const paused = await guarded(c, "pay");
       if (paused) return paused;
+      // A pilot company's test-money caps (../pilot.ts): over one, the payment is refused with the reason and nothing is filed.
+      if (c.env.sql) await pilotPrecheck(c.env.sql, c.caller!.tenantId, [inv.total], c.now);
       const out = await e.propose(c.params[0]!);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
@@ -604,6 +614,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const b = await kit.body(c, Batch, 4_000);
       const paused = await guarded(c, "batch");
       if (paused) return paused;
+      // A pilot company's test-money caps (../pilot.ts): over one, nothing is filed.
+      if (c.env.sql) {
+        const totals = (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => !!i).map((i) => i.total);
+        await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
+      }
       const out = await e.proposeBatch(b.invoice_ids);
       return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },

@@ -186,7 +186,16 @@ export interface EngineDeps {
    * The link is Purser's own identity, the same for every company of the host, like the executor's identity.
    */
   notaryLinkEnv?: NodeJS.ProcessEnv;
+  /**
+   * A sandbox company of Purser Cloud (the pilot sandbox, cloud/src/pilot.ts): an invoice whose IBAN is not one of the
+   * published test IBANs is blocked as it is filed (finding sandbox_real_iban; it is never payable), and is never added
+   * as a supplier. Absent (every other company): as before.
+   */
+  sandbox?: { ibanAllowed(iban: string): boolean };
 }
+
+/** Why a sandbox company's invoice is blocked: its IBAN is not a published test IBAN. */
+export const SANDBOX_REAL_IBAN = "the bank account on this invoice is not one of the published test IBANs: a sandbox company pays test IBANs only, so this invoice is blocked and is never paid";
 
 /**
  * What a restart's resume did (EngineHost.resume, open item A of docs/security/approval-resilience.md): each proposal it
@@ -446,6 +455,9 @@ function checkSent(stored: Record<string, unknown>, sent: Record<string, unknown
 
 const firstInvoice = (r: IngestResult): ApInvoiceRow | null =>
   r.kind === "invoice" ? r.invoice : r.kind === "email" ? r.results.map(firstInvoice).find((i) => i !== null) ?? null : null;
+/** Every invoice an ingest filed (an e-mail's attachments each). */
+const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
+  r.kind === "invoice" ? [r.invoice] : r.kind === "email" ? r.results.flatMap(allInvoices) : [];
 
 export class EngineHost {
   private readonly deps: EngineDeps;
@@ -659,12 +671,28 @@ export class EngineHost {
       const cash = was ? await this.cashOf(was) : null;
       return { kind: out.kind, sha256: out.sha256, invoice: was, ...(cash ? { cash } : {}) };
     }
+    // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
+    const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
     const inv = firstInvoice(out);
-    if (inv) this.startEarlyPayer(inv.id);
+    if (inv && !realIban) this.startEarlyPayer(inv.id);
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
     return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, ...(cash ? { cash } : {}) };
+  }
+
+  /**
+   * A sandbox company's invoice whose IBAN is read and is not a test IBAN: blocked, with finding sandbox_real_iban added
+   * to what the checks found (never payable; a person may only reject it). True when it blocked it.
+   */
+  private blockRealIban(inv: ApInvoiceRow): boolean {
+    const sandbox = this.deps.sandbox;
+    const iban = inv.reading.iban;
+    if (!sandbox || !iban || sandbox.ibanAllowed(iban) || inv.status === "paid" || inv.status === "rejected") return false;
+    const now = this.now();
+    const findings = [...inv.findings.filter((f) => f.code !== "sandbox_real_iban"), { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN }];
+    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: "sandbox: not a test IBAN" }, now);
+    return true;
   }
 
   /**
@@ -2032,6 +2060,9 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
+      // A sandbox company never puts a real account number on file (cloud/src/pilot.ts).
+      const iban = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading.iban ?? "" : "";
+      if (this.deps.sandbox && !this.deps.sandbox.ibanAllowed(iban)) return { ok: false, reason: SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"), name_check: null };
       try {
         const open = db.prepare("SELECT add_id, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string; status: string } | undefined;
         const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now);

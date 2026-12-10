@@ -44,6 +44,8 @@ export interface McpCtx {
   demo: boolean;
   /** The protocol version this request is served in (set per request by mcpAnswer). */
   version?: string;
+  /** The pilot sandbox (../pilot.ts): a pilot's test-money caps, checked before a payment is filed (a reason: refused, nothing filed). Absent: none. */
+  pilot?: { precheck(amounts: string[]): Promise<string | null> };
 }
 
 type Json = Record<string, unknown>;
@@ -518,7 +520,11 @@ const PROPOSE_TOOLS: Tool[] = [
       if (c.demo) return refuse("demo_read_only", "The demo company is read only: nothing can be proposed in it.");
       if (!c.engine) return refuse("runner_only", NO_ENGINE);
       const id = a.invoice_id as string;
-      if (!(await c.engine.invoice(id))) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
+      const inv = await c.engine.invoice(id);
+      if (!inv) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
+      // A pilot's test-money caps (../pilot.ts): over one, nothing is filed.
+      const capped = c.pilot ? await c.pilot.precheck([inv.total]) : null;
+      if (capped) return refuse("refused", `Purser did not file ${id}: ${capped}. Nothing was proposed.`, { next: "Tell your user why; the platform owner sets a pilot's caps." });
       // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts), in the audit
       // log; the tool's answer keeps its 1.x schema (fixtures/mcp-tools/schemas.json), so no MCP client sees a change.
       const via = { channel: "mcp" as const, key_id: c.caller.principal };
