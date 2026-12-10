@@ -12,7 +12,7 @@ export const FAILURE_CODES = [
   "revoked_passkey", "unsealed_passkey", "bad_signature", "verify_error", "owner_signing_off", "wrong_account", "not_owner", "store_error",
   "terms_hash_mismatch", "policy_invalid", "policy_exists", "policy_loosens", "not_device_bound", "not_browser_confirmed",
   // enrolment
-  "no_enrol_window", "wrong_enrol_code", "enrol_verify_failed", "enrol_credential_mismatch", "enrol_store_error", "aaguid_not_allowed",
+  "no_enrol_window", "wrong_enrol_code", "enrol_verify_failed", "enrol_credential_mismatch", "enrol_store_error", "owner_needs_es256", "aaguid_not_allowed",
   // a credential that carried the passkey's PRF output (the hybrid post-quantum approval's key; src/passkey/pqLegGuard.ts)
   "prf_output_sent",
 ] as const;

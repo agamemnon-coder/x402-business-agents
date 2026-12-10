@@ -501,7 +501,7 @@ interface StoredState {
     names: Record<string, string>;
     passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY }[]; device_bound?: true };
   };
-  enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string };
+  enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string; es256_only?: boolean };
 }
 
 export class Relay {
@@ -1121,7 +1121,8 @@ export class Relay {
       // D20: under MFA only ES256, the one kind the Worker verifies at sign-in (security review, 1 Nov). Otherwise in
       // order of preference: ML-DSA-87, -65, -44 (post-quantum, RFC 9964; the runner verifies them; the highest level first), then ES256 and
       // RS256; a phone skips any it does not support (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS).
-      pubKeyCredParams: this.opts.mfa ? [{ type: "public-key", alg: -7 }] : [-50, -49, -48, -7, -257].map((alg) => ({ type: "public-key", alg })),
+      // #578: with on-chain owner signing on, every passkey is an owner of the smart account, which takes ES256 only.
+      pubKeyCredParams: this.opts.mfa || c.e.es256_only === true ? [{ type: "public-key", alg: -7 }] : [-50, -49, -48, -7, -257].map((alg) => ({ type: "public-key", alg })),
       timeout: 120_000,
       attestation: "none",
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
