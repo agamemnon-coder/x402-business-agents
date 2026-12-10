@@ -3,6 +3,7 @@
 // of the engine's code (test/cloud-engine-bundle.test.ts). ./revocation.ts re-exports them.
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "../lib/canonicalJson.js";
 
 export const LOST_TAG = "purser/device-lost/v1";
 const keyId = z.string().regex(/^[0-9a-f]{16,64}$/);
@@ -23,11 +24,7 @@ export type LostReport = z.infer<typeof LostReport>;
 export interface Revocation { key_id: string; kind: "notary" | "vault" | "device"; device: string; company: string; revoked_at: string; report_sha256: string }
 
 /** JCS (RFC 8785) for the plain strings, booleans and arrays a report holds. */
-function jcs(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(jcs).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${jcs((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(v);
-}
+const jcs = (v: unknown): string => canonicalJson(v);
 /** The one-time nonce a report is signed with: 32 bytes, base64url. */
 export const LostNonce = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 /** What the owner's passkey signs for a report (its own domain: 0x01 after the tag, the report's hash, the nonce). */

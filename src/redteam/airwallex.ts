@@ -36,7 +36,8 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   loseNextTransferAnswer = false;
   /** The next transfer create is lost on its way: Airwallex never gets it, and the answer is lost too. */
   dropNextTransfer = false;
-  /** The next N look-ups of a transfer by request_id find nothing yet (a list that lags behind a create). */
+  /** The next N look-ups of a transfer it holds, by request_id, find nothing yet (a list that lags behind a create). A
+   *  look-up of a request id it does not hold (an executor looking ahead at a bill's later attempts) uses none of them. */
   transferLookupMisses = 0;
   /** The next transfer create is refused outright with this documented code (nothing is made). */
   refuseNextTransfer: string | null = null;
@@ -123,8 +124,8 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
     return { ...tr };
   }
   async findTransferByRequestId(requestId: string) {
-    if (this.transferLookupMisses > 0) { this.transferLookupMisses--; return undefined; }
     const t = this.transfers.find((x) => x.requestId === requestId);
+    if (t && this.transferLookupMisses > 0) { this.transferLookupMisses--; return undefined; }
     return t && { ...t };
   }
   async findTransferByRequestIdStrict(requestId: string) { return this.findTransferByRequestId(requestId); }

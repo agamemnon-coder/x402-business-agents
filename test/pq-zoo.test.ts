@@ -276,6 +276,7 @@ describe("never on the payment approval path", () => {
   it("the families are named only where the seal, the release legs, the archive suite and their inventory live", () => {
     const names = /mayo-1-r3|uov-Is-pkc-skc-r3|sqisign-p324-3-r3|faest-128s-r3|classic-mceliece-6688128f/;
     const where = walk(join(root, "src")).filter((f) => names.test(readFileSync(f, "utf8"))).map((f) => f.slice(root.length)).sort();
-    expect(where).toEqual(["src/anchor/rootSeal.ts", "src/config/cryptoAgility.ts", "src/crypto/artifactSignature.ts", "src/crypto/familyStatus.ts", "src/crypto/pqenc/mceliece.ts", "src/crypto/pqenc/suites.ts", "src/crypto/pqzoo/artifactLeg.ts", "src/crypto/pqzoo/families.ts", "src/sentinel/alarms.ts"]);
+    // src/config/experimentalGate.ts: the registry of what needs an independent review before it is enabled (P23-019).
+    expect(where).toEqual(["src/anchor/rootSeal.ts", "src/config/cryptoAgility.ts", "src/config/experimentalGate.ts", "src/crypto/artifactSignature.ts", "src/crypto/familyStatus.ts", "src/crypto/pqenc/mceliece.ts", "src/crypto/pqenc/suites.ts", "src/crypto/pqzoo/artifactLeg.ts", "src/crypto/pqzoo/families.ts", "src/sentinel/alarms.ts"]);
   });
 });

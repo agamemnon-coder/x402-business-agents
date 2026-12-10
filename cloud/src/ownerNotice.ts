@@ -27,6 +27,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval_key.added": "An approval key was added",
   "approval_key.replaced": "An approval key was replaced",
   "approval_key.removed": "An approval key was removed",
+  "approval_key.revoke_pending": "An approval key from before a recovery is not revoked yet",
   "approval_key.refused": "A new approval key was refused",
   "approval_key.vetoed": "An approval key in its cooling-off was stopped by another person",
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",

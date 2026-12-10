@@ -49,6 +49,29 @@ export interface FxAdvice { label: "advice"; exposures: Exposure[]; suggestions:
 
 /** The rate buffer on a suggested sell amount, in basis points (1%). */
 export const SELL_BUFFER_BPS = 100;
+/**
+ * The CFO's slippage limit (P13-006): a conversion's signed maximum may be at most this many basis points above its
+ * indicative sell amount, rounded up to the cent (2%, twice the buffer a suggestion adds). Refused when a conversion is
+ * filed (src/treasury/advisor.ts) and again before the executor asks Airwallex for a quote
+ * (src/executors/fxConversion.ts), so terms signed with a wider maximum never convert at a rate that far off.
+ */
+export const FX_MAX_SLIPPAGE_BPS = 200;
+
+const TWO_DECIMALS = /^(0|[1-9]\d{0,13})\.(\d{2})$/;
+const centsOf = (v: unknown): number | null => {
+  const m = typeof v === "string" ? TWO_DECIMALS.exec(v) : null;
+  return m ? Number(m[1]) * 100 + Number(m[2]) : null;
+};
+
+/** Why a conversion's signed maximum is outside the slippage limit, or null. */
+export function slippageProblem(t: { indicative_sell: string; sell_max: string; sell_currency: string }): string | null {
+  const indicative = centsOf(t.indicative_sell), max = centsOf(t.sell_max);
+  if (indicative === null || max === null) return "the conversion's amounts are not two-decimal amounts";
+  if (max < indicative) return `the signed maximum ${t.sell_currency} ${t.sell_max} is below the indicative ${t.sell_currency} ${t.indicative_sell}: a malformed conversion`;
+  const limit = Math.ceil((indicative * (10_000 + FX_MAX_SLIPPAGE_BPS)) / 10_000);
+  if (max <= limit) return null;
+  return `the signed maximum ${t.sell_currency} ${t.sell_max} is more than ${(FX_MAX_SLIPPAGE_BPS / 100).toFixed(2)}% above the indicative ${t.sell_currency} ${t.indicative_sell} (at most ${t.sell_currency} ${signedAmount(limit)}): the CFO's slippage limit`;
+}
 export const FX_THRESHOLD_KEY = "treasury.fx_threshold_eur";
 
 export function fxExposure(f: Forecast): Exposure[] {

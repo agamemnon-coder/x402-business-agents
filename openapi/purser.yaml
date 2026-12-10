@@ -1663,7 +1663,7 @@ paths:
       operationId: postV1AdminTenantsByIdRecoveryByRequestApprove
       tags:
         - Platform
-      summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys and sessions end, and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins."
+      summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys, sessions and approval keys end (what those approval keys approved that has not run goes back for a new signature), and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins."
       parameters:
         - name: id
           in: path

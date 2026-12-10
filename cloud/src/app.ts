@@ -1010,7 +1010,7 @@ export const ROUTES: Route[] = [
       detail: { owner: b.owner_id, request: r.id, check: b.check, requested_by: by, expires_at: r.expires_at } }, c.now);
     return json(202, { request_id: r.id, status: "awaiting_second_admin", owner_id: b.owner_id, check: b.check, requested_by: by, expires_at: r.expires_at, note: "no recovery key yet: a second, different platform admin approves with POST /v1/admin/tenants/{id}/recovery/{request}/approve" });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/recovery/{request}/approve", summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys and sessions end, and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/recovery/{request}/approve", summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys, sessions and approval keys end (what those approval keys approved that has not run goes back for a new signature), and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins.", need: "platform", run: async (c) => {
     const by = namedAdmin(c.audit.admin);
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) return notFound("company");
@@ -1108,8 +1108,27 @@ export const ROUTES: Route[] = [
     const td = new TenantDb(c.env.sql, t.id);
     await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
-    if (r.recovery) await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id }, event: false }, c.now);
-    return json(201, r);
+    if (!r.recovery) return json(201, r);
+    await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id }, event: false }, c.now);
+    // P08-030: the lost owner's approval keys live in the engine, not with the sign-in passkeys this enrolment ended: the
+    // lost phone could still sign a payment. Every approval key of the owner from before the recovery is revoked (the
+    // recovered owner has none yet: one is enrolled after sign-in, and cools off), and what they approved that has not run
+    // goes back for a new signature, recorded in the engine as a recovery's revocation. If the engine cannot be reached
+    // the recovery still stands; approval_key.revoke_pending is recorded with the recovery's time, every owner is told,
+    // and the cloud's cron retries it until it lands (./recovery.ts retryRecoveryRevocations), revoking only keys from
+    // before the recovery.
+    if (!c.env.engine) return json(201, r);
+    const recoveredAt = c.now.toISOString();
+    try {
+      const gone = await c.env.engine(t.id).forgetPasskey(r.user_id, { why: "recovery", enrolledBefore: recoveredAt });
+      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: String(gone.revoked), recovered_at: recoveredAt } }, c.now);
+      if (gone.voided?.length) await tellEveryOwner(c.env, t.id, { kind: "approval.voided", actor: r.user_id, hook: "security.approval_voided", detail: { person: r.user_id, reason: "owner recovery", proposals: gone.voided.join(" ") } }, c.now);
+      return json(201, { ...r, approval_keys_revoked: gone.revoked });
+    } catch (e) {
+      logEvent("error", "recovery_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+      await tellEveryOwner(c.env, t.id, { kind: "approval_key.revoke_pending", actor: r.user_id, hook: "security.approval_key_revoke_pending", detail: { person: r.user_id, reason: "owner recovery", recovered_at: recoveredAt, note: "the engine could not be reached; Purser tries again every five minutes" } }, c.now);
+      return json(201, { ...r, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: Purser tries again every five minutes and tells every owner once they are" });
+    }
   } },
   { method: "POST", path: "/v1/auth/invite", summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict());

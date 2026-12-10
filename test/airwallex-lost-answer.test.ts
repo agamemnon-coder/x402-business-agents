@@ -75,7 +75,8 @@ describe("the lost-answer check, in memory", () => {
     expect(awx.transfers.map((t) => t.status)).toEqual(["PAID"]);
     expect(lostAnswerPassed(rec)).toBe(true);
     // The calls the outage stopped never reached Airwallex: none of them is noted.
-    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "POST /transfers/create"]);
+    // Since 10 Dec (P07-023) the first send is preceded by the look-ahead at the bill's next 3 attempts' request ids.
+    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "GET /transfers", "GET /transfers", "GET /transfers", "POST /transfers/create"]);
   });
 
   it("a rail that would make a second transfer under the request id is not shown as paid once", async () => {

@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { generateHeldout, HELDOUT_FAMILIES, HELDOUT_GENERATOR, type HeldoutFamily, type HeldoutSet } from "./generate.js";
+import { canonicalJson } from "../../lib/canonicalJson.js";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 /** The seals of the sets whose misses rules were written against: never held out again. */
@@ -18,10 +19,7 @@ export const RETIRED_FILE = "docs/evals/heldout-retired.json";
 
 /** JSON with every object's keys sorted and no spaces: the same value always gives the same text. */
 export function canonical(v: unknown): string {
-  if (v === null || typeof v !== "object") return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  const o = v as Record<string, unknown>;
-  return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+  return canonicalJson(v);
 }
 
 /** The seal of a set: SHA-256 (hex) of its canonical JSON. */

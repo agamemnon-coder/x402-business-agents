@@ -8,6 +8,7 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { verifyE2e } from "../e2e/receiptChain.js";
 import { APPROVE_TAG, CHALLENGE_SCHEME, CHALLENGE_V1_SINCE, legacyChallengeAllowed } from "../lib/challengeDomain.js";
+import { canonicalJson } from "../lib/canonicalJson.js";
 
 /** The receipt's format name: a field the page writes and the verifier requires. */
 export const RECEIPT_FORMAT = "purser.try-sign-receipt/v1";
@@ -56,10 +57,12 @@ const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest();
 
 /** Canonical JSON (RFC 8785 for terms without numbers: money is a decimal string), as the page and the server hash it. */
 export function canonicalTerms(v: unknown): string {
-  if (v === null || typeof v === "boolean" || typeof v === "string") return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(canonicalTerms).join(",")}]`;
-  if (isObj(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalTerms(v[k])}`).join(",")}}`;
-  throw new Error("the terms carry a number or another type the terms never have (money is a decimal string)");
+  try {
+    return canonicalJson(v, "no-numbers");
+  } catch {
+    // The receipt's own words, which the verification page shows (the shared encoder's say where, not what).
+    throw new Error("the terms carry a number or another type the terms never have (money is a decimal string)");
+  }
 }
 
 /**

@@ -1,9 +1,11 @@
 // The approval-hash scheme (build plan 2.4). A person approves the SHA-256 of the exact terms,
-// canonicalised with RFC 8785 JCS, the same function metal-pay uses for credential hashes.
+// canonicalised with RFC 8785 JCS by the one shared encoder (src/lib/canonicalJson.ts), byte-identical to metal-pay's
+// jcs for credential hashes (test/canonical-json.test.ts).
 
 import { createHash } from "node:crypto";
 import { cryptoRefusal } from "../config/cryptoAgility.js";
-import { jcs, type Json, type JsonObject } from "@metalntwx/metal-pay/mandates";
+import type { Json, JsonObject } from "@metalntwx/metal-pay/mandates";
+import { canonicalJson } from "./canonicalJson.js";
 
 export const TERMS_SCHEMA = "kit11.approval-terms/v1";
 /**
@@ -62,7 +64,7 @@ export function canonicalTerms(terms: Terms): string {
   // canonicalTerms in formal/dafny/Terms.dfy, 19 November).
   if (typeof terms.expires_at !== "string" || !ISO_UTC.test(terms.expires_at)) throw new Error(`expires_at must be UTC ISO-8601 with Z: ${String(terms.expires_at)}`);
   assertNoNumbers(terms, "terms");
-  return jcs(terms);
+  return canonicalJson(terms, "no-numbers");
 }
 
 export function sha256Hex(text: string): string {

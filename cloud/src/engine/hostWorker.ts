@@ -277,7 +277,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
-    forgetPasskey: async (person) => host.forgetPasskey(person),
+    forgetPasskey: async (person, o) => host.forgetPasskey(person, o),
     notaryRevoke: async (revocations, lost) => host.notaryRevoke(revocations, lost),
     notaryDevice: async (a) => host.notaryDevice(a),
     notaryAttestNonce: async (device) => host.notaryAttestNonce(device),

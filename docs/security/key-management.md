@@ -23,7 +23,10 @@ stateDiagram-v2
   PreOperational --> Operational: storage, distribution
   Operational --> Operational: use
   Operational --> PostOperational: rotation, or expiry
-  Operational --> Compromised: a suspected leak
+  Operational --> Suspended: a suspected leak (suspendKey)
+  Suspended --> Operational: cleared (resumeKey)
+  Suspended --> PostOperational: revoked (revokeKey), after a compromise rotation
+  Operational --> Compromised: a known leak
   Compromised --> PostOperational: revoked first, investigated after
   PostOperational --> Destroyed: deleted; a row keeps the hash and dates
   Destroyed --> [*]
@@ -102,6 +105,12 @@ On a suspected leak, the key is revoked first and investigated after (`docs/runb
 ## Destruction
 
 - A revoked or expired key's row keeps its hash and dates for the audit trail; the secret itself was never stored.
+- The rotation engine's keys (approver legs, notary keys, checkpoint keys, a company's KMS data keys;
+  `src/crypto/rotation/engine.ts`, since 10 December) go through every state in code, each step audited: `suspendKey`
+  (a suspected leak: nothing it signs counts until `resumeKey` or `revokeKey`), a rotation with reason `compromise` away
+  from a suspended key (which then never overlaps the new one), `revokeKey` by a person, and `destroyKey`, which marks a
+  key DESTROYED only once it is revoked and the class's adapter has destroyed its material (`test/key-lifecycle.test.ts`).
+  The Worker secrets in the inventory below are suspended and destroyed by the maintainer in Cloudflare, outside the code.
 - A deleted Worker secret is gone from Cloudflare (`wrangler secret delete`). A runner key is deleted from `.env` and the keychain, and a key file is overwritten and removed.
 - A closed company's sealed tokens are deleted with its records at the end of its retention (`cloud/src/privacy.ts`).
 
