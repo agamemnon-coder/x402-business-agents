@@ -21,6 +21,30 @@ export const AI_OPENAPI_PATH = "/v1/ai/openapi.json";
 /** Submissions a minute per submit-only token (the monthly quota holds the month). */
 export const SUBMIT_PER_MINUTE = 20;
 
+/** The MCP methods a submit-only token may send (money-path review): the handshake, tools/list and its two tools only. */
+const SUBMIT_METHODS: ReadonlySet<string> = new Set(["initialize", "ping", "server/discover", "tools/list"]);
+const SUBMIT_TOOL_NAMES: ReadonlySet<string> = new Set(["submit_invoice", "get_invoice"]);
+export const SUBMIT_ONLY_REFUSED = "a submit-only token submits test invoices (submit_invoice), reads how one stands (get_invoice) and lists those two tools; nothing else, at /mcp or anywhere";
+
+/**
+ * Whether every message of a body a submit-only token sent at /mcp is one it may send: the handshake (initialize, ping,
+ * server/discover, a notification), tools/list, or tools/call of submit_invoice or get_invoice. A body that is not JSON
+ * goes on to the server, which answers it as a parse error; a batch with one other message is refused whole.
+ */
+export function submitTokenMay(text: string): boolean {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return true; }
+  const msgs = Array.isArray(parsed) ? parsed : [parsed];
+  return msgs.every((m) => {
+    if (!m || typeof m !== "object") return true;
+    const x = m as { method?: unknown; params?: { name?: unknown } };
+    if (x.method === undefined) return true; // an answer to the server, not a request
+    if (typeof x.method !== "string") return false;
+    if (x.method.startsWith("notifications/") || SUBMIT_METHODS.has(x.method)) return true;
+    return x.method === "tools/call" && typeof x.params?.name === "string" && SUBMIT_TOOL_NAMES.has(x.params.name);
+  });
+}
+
 interface SubmitCtx { env: { sql: Sql; engine?: (tenantId: string) => EngineApi; mailDomain?: string }; caller: Caller | null; now: Date }
 
 /** The submission of this request's caller, as submit_invoice and POST /v1/ai/invoices both take it. */

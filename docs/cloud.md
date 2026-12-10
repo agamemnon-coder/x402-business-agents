@@ -670,6 +670,8 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   `POST /v1/airwallex/onboarding-link`, `POST /v1/airwallex/account/refresh`, `GET /v1/airwallex/binding`,
   `POST /v1/connect/{provider}/start`, `POST /v1/connect/{provider}/finish`, `GET /v1/connect/{provider}/token`,
   `POST /v1/connect/xero/bills` and `POST /v1/sync` (a runner's push could carry payments on its own live rails).
+  The shared Airwallex sandbox account's own views are refused too (`GET /v1/airwallex-live/{view}`, and `/mcp/airwallex`
+  with any token of a sandbox company): they show every pilot's test payments.
 - **Test money only, also on the production deployment.** A sandbox company is an ordinary company (`t_…`), so
   `DEPLOYMENT=production` lets it in: that switch refuses the demo company, its public key and /try's companies, not
   sandboxes. What confines it is that its payments only ever run on the cloud's engine, which is test money by design

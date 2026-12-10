@@ -190,7 +190,11 @@ send it test invoices. An owner makes a **submit-only token** in Purser Cloud (C
 test invoices only"; or `POST /v1/claude/connectors { "name": "…", "submit": true }`). That token has two tools,
 `submit_invoice` and `get_invoice`, and nothing else: it never proposes, approves or pays, and reads no other part of
 the books. It belongs to its company (a submission lands only there), is limited to 20 submissions a minute, counts
-against the company's monthly invoice quota, and is revoked like any connector token.
+against the company's monthly invoice quota, and is revoked like any connector token. At `/mcp` it may send only the
+handshake (`initialize`, `ping`, `server/discover`, notifications), `tools/list` and `tools/call` of its two tools: any
+other method (resources, prompts, another tool) is refused with HTTP 403 before the server reads it, a batch with one
+such message whole, and `/mcp/airwallex` refuses it (and every token of a sandbox company: the shared sandbox account
+shows other pilots).
 
 `submit_invoice` takes `{ supplier: { name, iban, … }, invoice_no, issue_date, due_date, currency?, lines: [{ description,
 quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`. The IBAN must be a published test IBAN

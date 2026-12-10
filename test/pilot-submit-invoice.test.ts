@@ -58,7 +58,8 @@ describe("a submit-only token", () => {
     const names = ((await rpc(tokenA, "tools/list")).json.result!.tools as { name: string }[]).map((t) => t.name);
     expect(names).toEqual(["submit_invoice", "get_invoice"]);
     const p = await rpc(tokenA, "tools/call", { name: "propose_invoice_payment", arguments: { invoice_id: "AP-0001" } });
-    expect(p.json.error?.data?.code).toBe("needs_propose_token");
+    // Refused at the door (403), before the server looks for the tool (money-path review).
+    expect(p.status).toBe(403);
     for (const name of ["approve_payment", "pay_invoice", "list_transactions"]) {
       const r = await rpc(tokenA, "tools/call", { name, arguments: {} });
       expect(r.json.error, name).toBeDefined();
@@ -131,6 +132,32 @@ describe("a submit-only token", () => {
     expect(doc.json).toEqual(aiSubmitOpenApi("https://cloud.test"));
     expect(Object.keys(doc.json.paths as object)).toEqual(["/v1/ai/invoices"]);
   }, 60_000);
+
+  it("is refused (403) at /mcp/airwallex and on every MCP method but tools/list, ping, the handshake and its two tools", async () => {
+    expect((await c.req("POST", "/mcp/airwallex", { key: tokenA, body: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, headers: { accept: "application/json", origin: "null-omit" } })).status).toBe(403);
+    for (const [method, params] of [["resources/list", {}], ["resources/read", { uri: "purser://company/overview" }], ["resources/templates/list", {}], ["prompts/list", {}], ["prompts/get", { name: "cfo_weekly_brief" }],
+      ["tools/call", { name: "list_invoices", arguments: {} }], ["tools/call", { name: "propose_invoice_payment", arguments: { invoice_id: "AP-0001" } }], ["completion/complete", {}]] as const) {
+      const r = await rpc(tokenA, method, params);
+      expect(r.status, `${method} ${JSON.stringify(params)}`).toBe(403);
+    }
+    // A batch that hides one of them among allowed calls is refused whole.
+    const batch = await c.req("POST", "/mcp", { key: tokenA, raw: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list" }, { jsonrpc: "2.0", id: 2, method: "resources/list" }]), headers: { accept: "application/json", origin: "null-omit" } });
+    expect(batch.status).toBe(403);
+    for (const method of ["tools/list", "ping"]) expect((await rpc(tokenA, method)).status, method).toBe(200);
+    expect((await rpc(tokenA, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).status).toBe(200);
+  });
+
+  it("a sandbox company never reads the shared Airwallex sandbox account's live views (they show other pilots); an ordinary company is answered as before", async () => {
+    const r = await c.req("GET", "/v1/airwallex-live/balances", { key: A.session });
+    expect(r.status).toBe(403);
+    expect(r.json.code).toBe("sandbox_live_refused");
+    expect((await c.req("GET", "/v1/airwallex-live/balances", { key: O.session })).json.code).not.toBe("sandbox_live_refused");
+    // Nor the Airwallex sandbox's Code Mode server, with any of its tokens.
+    const reader = (await c.req("POST", "/v1/claude/connectors", { key: A.session, body: { name: "reader 2" } })).json.token as string;
+    const awx = await c.req("POST", "/mcp/airwallex", { key: reader, body: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, headers: { accept: "application/json", origin: "null-omit" } });
+    expect(awx.status).toBe(403);
+    expect(awx.json.code).toBe("sandbox_live_refused");
+  });
 
   it("is rate-limited per token and refused past the monthly quota", async () => {
     await c.req("POST", `/v1/admin/tenants/${A.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: (await intakeUsage(c.env.sql, A.id, c.clock.now)).used } });

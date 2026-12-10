@@ -15,9 +15,9 @@ import { DEMO_END, ensureDemoCompany, isDemoTenant } from "../guest/guest.js";
 import type { Blobs, Sql } from "../store.js";
 import type { TenantDb } from "../tenant.js";
 import { connectPage } from "./connectPage.js";
-import { pilotPrecheck, PilotRefused } from "../pilot.js";
+import { isSandbox, LIVE_REFUSED, pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer, SUBMIT_PURPOSE } from "./mcp.js";
-import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, submitFor } from "./submit.js";
+import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, SUBMIT_ONLY_REFUSED, submitFor, submitTokenMay } from "./submit.js";
 import { requireSandbox } from "../sandboxRoutes.js";
 import type { AwxReadPort } from "./awxCodemode.js";
 import { awxMcpAnswer } from "./awxCodemodeMcp.js";
@@ -132,14 +132,20 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       // that proposes does so through the engine, never this database.
       // A pilot's test-money caps (../pilot.ts), asked before the propose tool files anything.
       const pilot = { precheck: async (amounts: string[]) => { try { await pilotPrecheck(c.env.sql, caller.tenantId, amounts, c.now); return null; } catch (e) { if (e instanceof PilotRefused) return e.message; throw e; } } };
+      const text = await kit.text(c, 1_000_000);
+      // A submit-only token (money-path review): the handshake, tools/list and its two tools, nothing else at all.
+      if (caller.purpose === SUBMIT_PURPOSE && !submitTokenMay(text)) return err(403, SUBMIT_ONLY_REFUSED);
       const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo, pilot,
-        ...(caller.purpose === SUBMIT_PURPOSE ? { submit: submitFor(c) } : {}) }, await kit.text(c, 1_000_000), c.req.headers);
+        ...(caller.purpose === SUBMIT_PURPOSE ? { submit: submitFor(c) } : {}) }, text, c.req.headers);
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 
     { method: "POST", path: AWX_MCP_PATH, summary: "The Airwallex sandbox (test money), read only, as a Code Mode MCP server (docs/codemode.md): two tools, search over a small OpenAPI document of the allowed reads and execute running a declarative plan of GET calls. Never writes, pays or converts. A Claude connector token (or an access token from /oauth/token) as Authorization: Bearer; not the demo company's public token.", need: "read", run: async (c) => {
       const caller = c.caller!;
       if (caller.purpose === "claude-demo") return err(403, "the demo company's public token does not read the Airwallex sandbox; make a Claude connector token in Purser Cloud");
+      // The shared sandbox account shows other pilots: never a submit-only token's (money-path review).
+      if (caller.purpose === SUBMIT_PURPOSE) return err(403, SUBMIT_ONLY_REFUSED);
+      if (await isSandbox(c.env.sql, caller.tenantId)) return json(403, { error: LIVE_REFUSED, code: "sandbox_live_refused" });
       if (!(await withinRate(c.env.sql, `awx-mcp:${caller.tenantId}:${caller.principal}`, c.now, { windowSec: 60, max: AWX_MCP_PER_MINUTE }))) return err(429, "too many Airwallex reads; wait a minute");
       const out = await awxMcpAnswer({ port: c.env.awxGateway ?? null }, await kit.text(c, 100_000));
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);

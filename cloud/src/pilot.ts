@@ -104,8 +104,10 @@ export const SANDBOX_LIVE_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/airwallex/account/refresh", "GET /v1/airwallex/binding",
   "POST /v1/connect/{provider}/start", "POST /v1/connect/{provider}/finish", "GET /v1/connect/{provider}/token", "POST /v1/connect/xero/bills",
   "POST /v1/sync",
+  // The shared Airwallex sandbox account's own views (money-path review): they show every pilot's test payments.
+  "GET /v1/airwallex-live/{view}",
 ]);
-export const LIVE_REFUSED = "a sandbox company pays test money only: it never binds a live payment account, a live key or a runner's own payments (docs/pilot/sandbox.md); nothing was changed";
+export const LIVE_REFUSED = "a sandbox company pays test money only: it never binds a live payment account, a live key or a runner's own payments, and never reads the shared Airwallex sandbox account, which shows other pilots (docs/pilot/sandbox.md); nothing was changed";
 
 /** A route of SANDBOX_LIVE_ROUTES asked by a sandbox company: refused. Anything else: nothing. */
 export async function refuseLiveForSandbox(sql: Sql, tenantId: string, routeKey: string): Promise<void> {
