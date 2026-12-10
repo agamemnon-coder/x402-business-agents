@@ -21,9 +21,9 @@
   {
    "id": "P01-001",
    "title": "Full asset inventory: software, hardware, firmware, accounts, SaaS, secrets, APIs, data, vendors",
-   "status": "partial",
-   "evidence": "docs/privacy/data-inventory.md; docs/security/key-management.md (Inventory); docs/compliance/third-parties.json; docs/security/sbom.cdx.json",
-   "gap": "Data, secrets, vendors and software are listed in separate files; no single register adds hardware, firmware, accounts and APIs.",
+   "status": "done",
+   "evidence": "docs/privacy/data-inventory.md; docs/security/key-management.md (Inventory); docs/compliance/third-parties.json; docs/security/sbom.cdx.json; docs/security/asset-register.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -141,9 +141,9 @@
   {
    "id": "P01-013",
    "title": "Blast-radius analysis per tenant, credential, service and payment rail",
-   "status": "partial",
-   "evidence": "docs/zero-trust/report.json (cloud-secrets-in-the-worker, runner-host-with-keys); docs/security/runbooks/stolen-checkpoint-key.md",
-   "gap": "Blast radius is told per attack and per key runbook; no table of what each credential or tenant breach reaches.",
+   "status": "done",
+   "evidence": "docs/zero-trust/report.json (cloud-secrets-in-the-worker, runner-host-with-keys); docs/security/runbooks/stolen-checkpoint-key.md; docs/security/blast-radius.md",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -451,9 +451,9 @@
   {
    "id": "P02-020",
    "title": "Cryptographic error handling without oracle or downgrade",
-   "status": "partial",
-   "evidence": "test/pq-robustness.test.ts; formal/ApprovalMut_no_downgrade_check.cfg; fuzz/targets/webauthn-runner.ts",
-   "gap": "Downgrade is modelled and fuzzed; no explicit review that error messages and timings leak no oracle.",
+   "status": "done",
+   "evidence": "test/pq-robustness.test.ts; formal/ApprovalMut_no_downgrade_check.cfg; fuzz/targets/webauthn-runner.ts; docs/security/crypto-error-handling.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1371,9 +1371,9 @@
   {
    "id": "P05-019",
    "title": "Secure provisioning ceremony, ownership transfer and decommissioning",
-   "status": "partial",
-   "evidence": "appliance/INSTALL.md; appliance/KEYS.md; appliance/mkosi.uki-profiles/90-factory-reset.conf; test/purser-os-runbook.test.ts",
-   "gap": "Provisioning and factory reset are scripted; ownership transfer and decommissioning steps are not written.",
+   "status": "done",
+   "evidence": "appliance/INSTALL.md; appliance/KEYS.md; appliance/mkosi.uki-profiles/90-factory-reset.conf; test/purser-os-runbook.test.ts; docs/security/decommissioning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1571,9 +1571,9 @@
   {
    "id": "P06-001",
    "title": "Maintained minimal base OS with security update SLA; avoid custom kernel",
-   "status": "partial",
-   "evidence": "appliance/SUPPLY-CHAIN.md (Fedora 45, frozen composes); appliance/pins/inputs.env; appliance/mkosi.conf",
-   "gap": "Stock Fedora kernel and minimal set; no stated patch SLA and updates need a manual compose pin move.",
+   "status": "done",
+   "evidence": "appliance/SUPPLY-CHAIN.md (Fedora 45, frozen composes); appliance/pins/inputs.env; appliance/mkosi.conf; docs/security/policies/os-patching.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1901,9 +1901,9 @@
   {
    "id": "P06-034",
    "title": "DNS policy and time-synchronisation integrity",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/network/80-purser-uplink.network (UseDNS=no); appliance/mkosi.extra/usr/libexec/purser/purser-egress (rebinding refused); test/purser-os-v2.test.ts (time.min_sources)",
-   "gap": "Egress by proxy and a multi-source time setting exist; no DNSSEC/DoT policy and no NTS evidence.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/lib/systemd/network/80-purser-uplink.network (UseDNS=no); appliance/mkosi.extra/usr/libexec/purser/purser-egress (rebinding refused); test/purser-os-v2.test.ts (time.min_sources); docs/security/policies/dns-and-time.md, test/os-dns-time.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 382 |
-| partial | 493 |
+| done | 388 |
+| partial | 487 |
 | open_code | 90 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -33,7 +33,6 @@ later (not before a pilot) 66.
 | Id | Item | Status | Effort | Gap |
 |---|---|---|---|---|
 | X-PLAN-109 | Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited | open_code | L | No tenant-scoped tools or audit logging for a signed-in company. |
-| P01-013 | Blast-radius analysis per tenant, credential, service and payment rail | partial | M | Blast radius is told per attack and per key runbook; no table of what each credential or tenant breach reaches. |
 | P02-014 | Canonical encoding: deterministic CBOR/COSE or standardised JSON canonicalisation | partial | M | Several separate canonicalisers exist (keylog, approve, redteam); RFC 8785 is verified in Dafny but not one shared module. |
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
 | P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
