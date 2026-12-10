@@ -190,6 +190,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
       fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
+      sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();
         const { host: h, fxNote } = await engines.get(tenantId)!;

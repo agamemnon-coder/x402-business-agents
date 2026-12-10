@@ -1962,6 +1962,40 @@ export class EngineHost {
     });
   }
 
+  /**
+   * The pilot sandbox's reset (money-path review, 10 Dec 2026): never a wipe. Refused, in words, while any payment is
+   * not settled: a payout SUBMITTING or in any other state than paid, cancelled or failed; a proposal waiting for the
+   * CFO, approved, executing or to be signed again; anything a restart's resume would run or that waits in its cancel
+   * window. `unreconciled` (the payouts open at Airwallex, the caller's count): more than 0 refuses too. Otherwise the
+   * invoices not yet paid are archived (rejected, each audited) and one sandbox.reset row is written. Nothing is
+   * deleted: company_key, every payout and its request id, every document's hash, the approval keys with their
+   * endorsements, cooling-off and revocations, and the audit chain all stay, so a bill paid before is the same bill after.
+   */
+  sandboxReset(by: string, unreconciled = 0): Promise<{ ok: true; archived: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      if (!this.deps.sandbox) return { ok: false, reason: "this is not a sandbox company's engine: nothing is reset" };
+      const busy: string[] = [];
+      const payouts = db.prepare("SELECT request_id, status FROM transfers WHERE status NOT IN ('PAID', 'CANCELLED', 'FAILED')").all() as { request_id: string; status: string }[];
+      if (payouts.length) busy.push(`${payouts.length} payout(s) not settled (${[...new Set(payouts.map((p) => p.status))].join(", ")}): wait until the bank answers`);
+      const open = db.prepare("SELECT proposal_id, status FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'NEEDS_REAPPROVAL')").all() as { proposal_id: string; status: string }[];
+      if (open.length) busy.push(`${open.length} payment proposal(s) waiting or approved and not paid (${open.map((p) => p.proposal_id).slice(0, 5).join(", ")}): the CFO pays, rejects or lets them expire first`);
+      const r = this.resumable();
+      if (r.stuck.length || r.waiting.length) busy.push(`payments to finish or inside their cancel window (${[...r.stuck, ...r.waiting.map((x) => x.proposal_id)].slice(0, 5).join(", ")})`);
+      if (unreconciled > 0) busy.push(`${unreconciled} payout(s) at the Airwallex sandbox not yet reconciled`);
+      if (busy.length) return { ok: false, reason: `the sandbox is not reset while money is moving: ${busy.join("; ")}` };
+      const now = this.now();
+      const archived: string[] = [];
+      for (const inv of apInvoices(db)) {
+        if (inv.status === "paid" || inv.status === "rejected" || inv.status === "waiting_cfo") continue;
+        setStatus(db, inv.id, "rejected", "system", { reason: `sandbox reset by ${by}: archived, not paid` }, now);
+        archived.push(inv.id);
+      }
+      audit(db, "system", "sandbox.reset", null, { by, archived: archived.length, note: "invoices not yet paid archived; payouts, request ids, documents, approval keys and the audit chain kept" }, now);
+      return { ok: true, archived };
+    });
+  }
+
   // ---- The hands-on demo (purser-try): the signed terms, the one pay route, the export ----
 
   /** A proposal's stored terms as the passkey signed them: the object, its canonical text and hash, and whether an approval is stored. */

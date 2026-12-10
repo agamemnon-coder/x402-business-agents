@@ -8,8 +8,8 @@
 //   POST /v1/sandbox/invoices  the console's manual form: a typed invoice (./sandboxSubmit.ts), test IBANs only, into the
 //                              same inbox; one's own PDF goes to POST /v1/engine/documents as any upload
 //   POST /v1/sandbox/reset     an owner, signed in, with a fresh passkey assertion (../stepUp.ts ASSERTION_ROUTES):
-//                              the sandbox's books start again; who may sign in, the keys, the settings, the quota's
-//                              count and the pilot's test money moved are kept
+//                              never a wipe (money-path review): refused while money is moving; otherwise the invoices
+//                              not yet paid are archived and nothing that makes a bill pay once, or approves, is touched
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
@@ -38,12 +38,8 @@ export interface SandboxRoute<C extends SandboxCtx> { method: "GET" | "POST"; pa
 /** The most invoices one request generates (a Worker request's time is short; generate again for more). */
 export const GENERATE_MAX = 25;
 const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
-const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices, payments and books are forgotten" }) }).strict();
+const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices not yet paid are archived" }) }).strict();
 
-/** The read model's tables a reset clears for the company (the engine's own ledger is wiped with it). */
-const BOOK_TABLES = ["vendors", "invoices", "payments", "transactions", "object_history", "documents", "ledger_entries", "ledger_lines", "audit_rows", "inbound_mail", "invoice_work", "books_pushes", "idempotency_keys"] as const;
-/** Where the engine's anchors outside its own storage are kept: forgotten with the ledger they vouch for (a start afresh, told to every owner). */
-const ANCHOR_TABLES = ["engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "keylog_anchors"] as const;
 
 /** The caller's company, when it is a sandbox; anything else is refused (403 not_sandbox). */
 export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> {
@@ -120,23 +116,20 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       if (filed.length) await engine.sync().catch(() => undefined);
       return json(201, { pack: b.pack, seed, test_money: true, filed, not_filed: notFiled });
     } },
-    { method: "POST", path: "/v1/sandbox/reset", summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. The sandbox's books start again: the engine forgets its ledger, documents, payments, approval keys and stand-in bank (enrol the approval passkey again), and the cloud's copy of the invoices, payments, transactions, documents, ledger and mail is cleared. Kept: the company, its people and their sign-in passkeys, its keys and settings, this month's quota count and the pilot's test money moved (a reset gives neither back). Every owner is told. Answers { reset: true, cleared }.", need: "admin", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/reset", summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. Never a wipe: refused with 409 sandbox_busy while any payout is submitting, open, inside its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, each audited) and the mail still queued is set aside. Nothing is deleted: payouts and their request ids, documents' hashes (the same bill again is a duplicate), approval keys with their endorsements and cooling-off, the audit chain, the object history, idempotency keys and anchors all stay. Every owner is told. Answers { reset: true, archived }.", need: "admin", run: async (c) => {
       const who = c.caller!;
       if (who.kind !== "session" || who.role !== "owner" || !who.user) throw new AuthError(403, "only a signed-in owner resets the sandbox, with their passkey");
       await requireSandbox(c.env.sql, who.tenantId);
       await kit.body(c, Reset, 200);
       const engine = engineOf(c);
-      await engine.wipe();
-      const cleared: Record<string, number> = {};
-      for (const t of BOOK_TABLES) cleared[t] = (await c.env.sql.run(`DELETE FROM ${t} WHERE tenant_id = ?`, [who.tenantId])).changes;
-      for (const t of ANCHOR_TABLES) {
-        try { await c.env.sql.run(`DELETE FROM ${t} WHERE tenant_id = ?`, [who.tenantId]); } catch (e) { if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e; }
-      }
-      let files = 0;
-      for (const key of await c.env.blobs.list(`t/${who.tenantId}/`)) { await c.env.blobs.delete(key); files++; }
-      cleared.files = files;
-      await tellEveryOwner(c.env, who.tenantId, { kind: "sandbox.reset", actor: who.user, hook: "sandbox.reset", detail: { by: who.user, invoices: String(cleared.invoices ?? 0), files: String(files) } }, c.now);
-      return json(200, { reset: true, cleared, note: "the sandbox's books start again; enrol the approval passkey again before approving" });
+      const out = await engine.sandboxReset(who.user);
+      if (!out.ok) return json(409, { error: out.reason, code: "sandbox_busy" });
+      // The mail still waiting to be filed is set aside (kept, with why), as the inbox it was for is cleared.
+      const mail = await c.env.sql.run("UPDATE inbound_mail SET status = 'refused', note = ? WHERE tenant_id = ? AND status = 'queued'", ["set aside by the sandbox reset; not filed", who.tenantId]);
+      // The read model fed with the archived statuses.
+      await engine.sync().catch(() => undefined);
+      await tellEveryOwner(c.env, who.tenantId, { kind: "sandbox.reset", actor: who.user, hook: "sandbox.reset", detail: { by: who.user, archived: String(out.archived.length), mail_set_aside: String(mail.changes) } }, c.now);
+      return json(200, { reset: true, archived: out.archived, mail_set_aside: mail.changes, note: "invoices not yet paid are archived; payments, keys and the audit trail are kept" });
     } },
   ];
 }

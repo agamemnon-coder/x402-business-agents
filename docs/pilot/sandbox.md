@@ -35,8 +35,9 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Your own.** The console's Sandbox page (the link in the SANDBOX banner) has a form to type an invoice in
   (supplier, lines, amounts, an IBAN from the test list) and an upload for your own PDF. Both go into the same inbox as
   e-mail, and the same checks decide.
-- **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) empties the sandbox's books to start again.
-  The month's invoice count and the test money already moved are kept.
+- **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) archives the invoices not yet paid, so the
+  inbox is empty again. It is refused while any payment is still moving, and it never deletes a payment, an approval
+  key or the audit trail. The month's invoice count and the test money already moved are kept.
 
 ## Bring your own AI
 

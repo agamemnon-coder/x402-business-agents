@@ -295,6 +295,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox) => host.fileSandbox(doc, inbox),
+    // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
+    sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {
       const t = host.terms(id);

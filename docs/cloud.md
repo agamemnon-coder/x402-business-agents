@@ -143,7 +143,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
 | `POST /v1/sandbox/invoices` | ap | A sandbox company only, the console's manual form: an invoice typed in (`{ supplier: { name, iban, ... }, invoice_no, issue_date, due_date, currency?, lines: [{ description, quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`), parsed strictly as untrusted data, its IBAN a test IBAN only (400 `sandbox_real_iban`), rendered to a watermarked PDF and filed through the same inbox; counts against the quota. One's own PDF goes to `POST /v1/engine/documents`. |
 | `POST /v1/sandbox/generate` | ap | A sandbox company only: `{ pack (mixed, fraud_week, month_end), n (1 to 25), seed? }`: realistic test invoices, deterministic from the seed (one is made and returned without it), each rendered to a PDF watermarked SANDBOX · TEST MONEY and mostly carried by its e-mail, filed through the engine's inbox and checked like any invoice; each counts against the monthly quota. Answers `{ pack, seed, filed, not_filed }`. |
-| `POST /v1/sandbox/reset` | admin | A sandbox company only; a signed-in owner with a fresh passkey assertion: `{ confirm: "RESET" }`. The sandbox's books start again (the engine's ledger, documents, payments, approval keys and stand-in bank, and the cloud's copy of them). Kept: people, sign-in passkeys, keys, settings, the quota's count and the test money moved. Every owner is told. |
+| `POST /v1/sandbox/reset` | admin | A sandbox company only; a signed-in owner with a fresh passkey assertion: `{ confirm: "RESET" }`. Never a wipe: 409 `sandbox_busy` while a payout is submitting, open, in its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, audited) and queued mail is set aside; payouts and request ids, documents' hashes, approval keys, the audit chain, object history, idempotency keys and anchors are kept. Every owner is told. |
 | `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
@@ -716,10 +716,15 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   through the same inbox and checks. The token's only other tool is `get_invoice` (how an invoice stands, and why); it
   has no tool or route that proposes, approves or pays, reads nothing else, and is revoked like any connector token.
   How to connect each client: [mcp.md](mcp.md#a-sandbox-companys-own-ai-submit_invoice).
-- **Reset.** `POST /v1/sandbox/reset` (an owner, signed in, a fresh passkey assertion) starts the sandbox's books again.
-  The engine's anchors outside its storage (its audit checkpoint anchor and its key log's anchor) go with the ledger
-  they vouch for, so the engine starts its checkpoints and key log afresh (`first_use`), which every owner is told of.
-  The approval passkey is enrolled again. The quota's count and the pilot's test money moved are kept.
+- **Reset.** `POST /v1/sandbox/reset` (an owner, signed in, a fresh passkey assertion) is never a wipe (money-path
+  review, 10 Dec). It is refused with 409 `sandbox_busy` while any payout is submitting or not settled, a payment waits
+  for the CFO or is approved and not paid, a payment is inside its cancel window, or a payout at the Airwallex sandbox
+  is not reconciled. Otherwise the engine archives the invoices not yet paid (rejected, each audited, then one
+  `sandbox.reset` row; `src/engine/host.ts sandboxReset`) and queued mail is set aside. Nothing is deleted:
+  `company_key` and every payout with its request id (the same bill gives the same request id), every document's hash
+  (the same PDF again is a duplicate), the approval keys with their endorsements, cooling-off, revocations, the
+  post-quantum requirement and the key log, the audit chain, the object history, the idempotency keys and the anchors.
+  The quota's count and the pilot's test money moved are kept too.
 
 ## Before real customer data
 

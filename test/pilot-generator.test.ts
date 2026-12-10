@@ -133,11 +133,23 @@ describe("generated invoices through a pilot company's inbox", () => {
     const notConfirmed = await c.req("POST", "/v1/sandbox/reset", { key: P.session, headers: await stepUpHeaders(c, P.session, P.ownerPasskey), body: {} });
     expect(notConfirmed.status).toBe(400);
     expect((await c.env.engine!(P.id).invoices()).length).toBeGreaterThan(0);
+    // Another pilot with a payment waiting for the CFO: its reset is refused (409), and nothing is archived.
+    const Q = await c.tenant("gen-pilot-busy", { pilot: true });
+    await c.req("POST", "/v1/sandbox/generate", { key: Q.session, body: { pack: "mixed", n: 1, seed: "busy" } });
+    const ready = (await c.env.engine!(Q.id).invoices()).find((i) => i.status === "ready")!;
+    expect((await c.req("POST", `/v1/engine/invoices/${ready.id}/pay`, { key: Q.session, body: {} })).status).toBe(200);
+    const busy = await c.req("POST", "/v1/sandbox/reset", { key: Q.session, headers: await stepUpHeaders(c, Q.session, Q.ownerPasskey), body: { confirm: "RESET" } });
+    expect(busy.status).toBe(409);
+    expect(busy.json.code).toBe("sandbox_busy");
+    expect((await c.env.engine!(Q.id).invoices()).some((i) => i.status === "rejected")).toBe(false);
+    const auditRows = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ?", [P.id]))!.n;
+    expect(auditRows).toBeGreaterThan(0);
     const ok = await c.req("POST", "/v1/sandbox/reset", { key: P.session, headers: await stepUpHeaders(c, P.session, P.ownerPasskey), body: { confirm: "RESET" } });
     expect(ok.status).toBe(200);
     expect(ok.json.reset).toBe(true);
-    expect(await c.env.engine!(P.id).invoices()).toEqual([]);
-    expect((await c.req("GET", "/v1/invoices", { key: P.key })).json.items).toEqual([]);
+    // Archived, not deleted: every invoice not paid is rejected, the audit rows are all still there.
+    expect((await c.env.engine!(P.id).invoices()).every((i) => i.status === "rejected" || i.status === "paid")).toBe(true);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ?", [P.id]))!.n).toBeGreaterThanOrEqual(auditRows);
     expect((await intakeUsage(c.env.sql, P.id, c.clock.now)).used).toBe(before);
     // Still a pilot, its people still sign in, and the sandbox takes invoices again.
     expect((await c.req("GET", "/v1/sandbox", { key: P.key })).json.pilot).toBe(true);

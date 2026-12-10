@@ -6501,7 +6501,7 @@ paths:
       operationId: resetSandbox
       tags:
         - Company
-      summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. The sandbox's books start again: the engine forgets its ledger, documents, payments, approval keys and stand-in bank (enrol the approval passkey again), and the cloud's copy of the invoices, payments, transactions, documents, ledger and mail is cleared. Kept: the company, its people and their sign-in passkeys, its keys and settings, this month's quota count and the pilot's test money moved (a reset gives neither back). Every owner is told. Answers { reset: true, cleared }."
+      summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. Never a wipe: refused with 409 sandbox_busy while any payout is submitting, open, inside its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, each audited) and the mail still queued is set aside. Nothing is deleted: payouts and their request ids, documents' hashes (the same bill again is a duplicate), approval keys with their endorsements and cooling-off, the audit chain, the object history, idempotency keys and anchors all stay. Every owner is told. Answers { reset: true, archived }."
       security:
         - bearer:
             - admin
