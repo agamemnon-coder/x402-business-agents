@@ -83,6 +83,9 @@ export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
   "POST /v1/security/ip-allowlist",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
+  // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening
+  // also needs a fresh passkey ASSERTION in the route itself, then the CFO's passkey over the exact change.
+  "POST /v1/engine/policy/security",
 ]);
 /**
  * What an API key may only PROPOSE (A4f): the change waits for a signed-in owner's fresh passkey assertion

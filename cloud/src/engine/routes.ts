@@ -139,6 +139,9 @@ const DepositIn = z.object({ amount: z.string().regex(/^\d{1,3}\.\d{2}$/, "an am
 /** The emergency stop: on (pull it) or off (lift it); either is a policy change the CFO approves with the passkey. */
 const EmergencyStop = z.object({ on: z.boolean() }).strict();
 
+/** A change in the Security settings area (src/policy/securitySettings.ts): existing policy keys and their new values. */
+const SecurityChangeBody = z.object({ changes: z.array(z.object({ key: z.string().min(1).max(60), to: z.string().max(200) }).strict()).min(1).max(30) }).strict();
+
 /** The CFO's cancel window (src/policy/cooldown.ts): minutes an approved payment waits; 0 is off. */
 const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]) }).strict();
 
@@ -166,7 +169,7 @@ const CallbackOutcomeBody = z.object({
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
-  "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
+  "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
 };
 
@@ -671,6 +674,21 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const due = !out.cooldown_until || Date.parse(out.cooldown_until) <= Date.now();
       const paid = due ? await e.retry(c.params[0]!) : null;
       return json(200, { released: c.params[0]!, status: paid ? paid.status : "waits_in_window", settled: paid?.settled ?? null, ...(out.cooldown_until ? { cooldown_until: out.cooldown_until } : {}) });
+    }) },
+    { method: "GET", path: "/v1/engine/policy/security", summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back and the second person for a loosening, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur }.", need: "read", run: on(async (_c, e) => json(200, await e.securitySettings())) },
+    { method: "POST", path: "/v1/engine/policy/security", summary: "Change the Security settings (a signed-in person with a fresh passkey check; never a key): { changes: [{ key, to }] } of the area's keys only. What tightens applies at once and is audited (policy.changed, tightened_at_once). What loosens needs a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count) and then goes as a policy change the CFO signs with the passkey over its exact terms; above approval.policy_sod_eur a second person signs too, and whoever asked never approves it. Every change is told to every owner. Answers { applied, proposed, proposal }; 403 step_up_required for a loosening without the fresh assertion (nothing changed), 409 with the reason when refused.", need: "admin", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, SecurityChangeBody, 8_000);
+      const fresh = !!c.env.sessionSecret && await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false });
+      const out = await e.changeSecurity(b.changes, { by: await displayName(c, user), byId: user, freshPasskey: fresh });
+      if (!out.ok) {
+        if (out.code === "fresh_passkey_required") throw new StepUpRequired();
+        return err(409, out.reason);
+      }
+      const list = (cs: { key: string; from: string; to: string }[]) => cs.map((x) => `${x.key}: ${x.from || "not set"} -> ${x.to || "not set"}`).join("; ").slice(0, 900) || null;
+      if (out.applied.length) await kit.tellOwners?.(c, "security_settings.tightened", { person: user, changes: list(out.applied) });
+      if (out.proposal) await kit.tellOwners?.(c, "security_settings.loosening_proposed", { person: user, proposal: out.proposal.id, changes: list(out.proposed) });
+      return json(200, { applied: out.applied, proposed: out.proposed, proposal: out.proposal });
     }) },
     { method: "POST", path: "/v1/engine/policy/cooldown", summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);
