@@ -53,8 +53,10 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   awx_eur_day: { ceiling: 10_000, fallback: 0 },
   metal_calls_day: { ceiling: 1_000, fallback: 0 },
   // Purser Cloud's Airwallex actions, in cents a UTC day (EUR, USD, GBP counted together; a missing row is 0: nothing moves).
-  awx_act_company_cents_day: { ceiling: 100_000, fallback: 0 },
-  awx_act_global_cents_day: { ceiling: 500_000, fallback: 0 },
+  // 10 Dec (owner, the pilot programme): EUR 20,000 a company and EUR 200,000 across all companies a UTC day, test money
+  // only (the shared Airwallex sandbox); a pilot's own caps (../pilot.ts) hold below these.
+  awx_act_company_cents_day: { ceiling: 2_000_000, fallback: 0 },
+  awx_act_global_cents_day: { ceiling: 20_000_000, fallback: 0 },
 };
 
 export type Pool = "public" | "event" | "jury";

@@ -686,7 +686,12 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   at the sandbox (`cloud/src/engine/awxGuard.ts`: over a cap, nothing is sent, and the payment fails with the reason).
   What moves is recorded per request id in `awx_act_spend`, the table the deployment's own daily caps use; EUR, USD and
   GBP count together, as there. The deployment's caps (`awx_act_company_cents_day`, `awx_act_global_cents_day`) still
-  apply on top: whichever is lower holds. `GET /v1/sandbox` shows the caps, what moved and the balance left.
+  apply on top: whichever is lower holds (their ceilings, since 10 Dec: EUR 20,000 a company and EUR 200,000 across all
+  companies a UTC day). The product's deployment (`cloud/wrangler.jsonc`) runs the engine with `ENGINE_MODE=test_money` and
+  binds `AWX_GATEWAY` (kit11's `AwxGateway`, as purser-try does); nothing reaches the sandbox until the platform owner
+  sets `awx_act` and the caps in the database's `try_switches` (`wrangler d1 execute`; there is no /try admin route on
+  production) and kit11 has `AWX_GATEWAY_WRITE=on`. The engine also needs the secret `PURSER_CLOUD_CHECKPOINT_KEY`, or it
+  refuses payments (fail closed). `GET /v1/sandbox` shows the caps, what moved and the balance left.
 - **Fair use.** Every invoice taken in counts against the company's monthly quota (default 100 for a pilot), whatever
   way it came: mail, upload, generated, the manual form or the company's own AI. It is counted before the document is
   filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
@@ -918,7 +923,7 @@ the invoice says so.
 - **Agent cards:** not part of these actions; they have their own gateway (`AwxCards`, below).
 
 Locks, all off by default: the admin switches `awx_act` (and `awx_act_try` for /try companies), the daily caps
-`awx_act_company_cents_day` (at most 1,000.00) and `awx_act_global_cents_day` (at most 5,000.00), and on the kit11
+`awx_act_company_cents_day` (at most 20,000.00 since 10 Dec, for the pilots; was 1,000.00) and `awx_act_global_cents_day` (at most 200,000.00; was 5,000.00), test money only, and on the kit11
 Worker `AWX_GATEWAY_WRITE=on`. Only kit11 holds the sandbox key (`AWX_ACT_CLIENT_ID` and `AWX_ACT_API_KEY` when set, else the Worker's
 `AIRWALLEX_CLIENT_ID` and `AIRWALLEX_API_KEY`); Purser Cloud reaches it through the named entrypoint `AwxGateway`, which no HTTP request can reach. The
 allow-list is `src/airwallex/gatewayRules.ts`. After a signature nothing falls back to another bank: the signed terms
