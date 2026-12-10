@@ -6145,11 +6145,12 @@ paths:
       operationId: setAskSettings
       tags:
         - Company
-      summary: "Switch Ask Purser on or off for this company: { live: boolean }. An owner only; recorded in the company's security events (ask.settings: who, when, on or off). Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs."
+      summary: "Switch Ask Purser on or off for this company: { live: boolean }. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; recorded in the company's security events (ask.switched_on, ask.switched_off: who, when) and told to every owner. Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK

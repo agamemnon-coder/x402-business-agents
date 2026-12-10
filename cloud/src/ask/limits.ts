@@ -93,7 +93,7 @@ export async function setAskCompanyLive(sql: Sql, tenantId: string, live: boolea
   const had = await db.one("ask_settings", { id: "main" });
   await db.apply([
     had ? db.update("ask_settings", { id: "main" }, { live: live ? 1 : 0, updated_at: iso, updated_by: by }) : db.insert("ask_settings", { id: "main", live: live ? 1 : 0, updated_at: iso, updated_by: by }),
-    db.insert("security_events", { id: `se_ask_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "ask.settings", actor: by, detail_json: JSON.stringify({ live }) }),
+    db.insert("security_events", { id: `se_ask_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: live ? "ask.switched_on" : "ask.switched_off", actor: by, detail_json: JSON.stringify({ setting: "Ask Purser", live }) }),
   ]);
 }
 

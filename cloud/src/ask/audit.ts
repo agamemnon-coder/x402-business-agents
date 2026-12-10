@@ -8,7 +8,7 @@ import { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { COMPANY_SYSTEM, SYSTEM } from "./core.js";
 import { ASK_MODEL } from "./model.js";
-import { ASK_TOOLS, COMPANY_TOOLS } from "./tools.js";
+import { ASK_TOOLS, COMPANY_TOOL_NAMES, COMPANY_TOOLS } from "./tools.js";
 
 /** The model and the prompt an answer ran on: the provenance each live answer carries (its done event, its audit row). */
 export interface AskProvenance { model: string; prompt_sha256: string }
@@ -32,10 +32,13 @@ export interface AskAuditWho { sql: Sql; tenantId: string; actor: string; now: D
 
 const eventId = () => `se_ask_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
 
-/** One tool call Claude made: who asked, which tool, when, whether it read. */
+/**
+ * One tool call Claude made: who asked, which tool, when, whether it read. The tool's name is the model's output, so
+ * only one of COMPANY_TOOLS is written as it is; any other name is "unknown" (never the model's text in the log).
+ */
 export async function auditAskTool(w: AskAuditWho, tool: string, ok: boolean): Promise<void> {
   const db = new TenantDb(w.sql, w.tenantId);
-  await db.apply([db.insert("security_events", { id: eventId(), at: w.now.toISOString(), kind: "ask.tool", actor: w.actor, detail_json: JSON.stringify({ tool: tool.slice(0, 64), ok, question_sha256: w.questionSha256 }) })]);
+  await db.apply([db.insert("security_events", { id: eventId(), at: w.now.toISOString(), kind: "ask.tool", actor: w.actor, detail_json: JSON.stringify({ tool: COMPANY_TOOL_NAMES.has(tool) ? tool : "unknown", ok, question_sha256: w.questionSha256 }) })]);
 }
 
 /** One answer: its mode (live, docs, refused, failed), the tools it called, and the model and prompt it ran on. */

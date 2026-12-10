@@ -32,7 +32,9 @@ import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./a
 import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
 import { on } from "../try/switches.js";
-import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, promptMessages, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, type OffReason, type Turn } from "./core.js";
+import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
+import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
+import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, promptMessages, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, type OffReason, type Turn } from "./core.js";
 import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, setAskCompanyLive, type AskReservation } from "./limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, type ApiMessage, type AskModel, type Block, type ToolDef } from "./model.js";
 import { cardOf, demoDetail } from "./cards.js";
@@ -109,7 +111,11 @@ interface LiveOpts {
   provenance: AskProvenance;
   /** Called after each tool call (a signed-in company's audit row, ./audit.ts); a throw ends the answer as failed. */
   onTool?: (name: string, ok: boolean) => Promise<void>;
-  /** Called once the answer is decided: its mode and the tools it called. */
+  /**
+   * Called once the answer is decided, before its done event: its mode and the tools it called. For a live answer a
+   * throw fails it closed (the words shown are taken back and it ends as failed); for a refusal or a failure, whose words
+   * hold nothing the tools read, it is counted as stopped.
+   */
   onDone?: (mode: Mode | "failed", steps: number) => Promise<void>;
 }
 
@@ -118,7 +124,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
   const { c, model, chunks, history, lastUser, context, fileOk, fileTokens, reservation, toolCtx } = o;
   const sql = c.env.sql;
   const fixedTokens = tokensOf(o.system + JSON.stringify(o.tools));
-  const done = async (mode: Mode | "failed", steps: number) => { try { await o.onDone?.(mode, steps); } catch { /* the answer is already decided */ } };
+  const recorded = async (mode: Mode | "failed", steps: number): Promise<boolean> => { try { await o.onDone?.(mode, steps); return true; } catch { return false; } };
   return async (line) => {
     const sources: Src[] = pub(chunks);
     const seen = new Set(chunks.map((x) => x.id));
@@ -168,16 +174,17 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
           calls++;
           line({ type: "step", id, tool: u.name, label: null, detail: null, state: "run", ok: true });
           const r = await runAskTool(toolCtx, u.name, u.input, sources.length + 1, seen);
+          // A signed-in company's audit row for this call, before anything of what it read is shown or sent to Claude: a
+          // row that cannot be written throws, and the answer ends as failed with nothing from this read.
+          await o.onTool?.(u.name, r.step.ok && !r.isError);
           for (const x of r.sources) {
             const src: Src = { n: sources.length + 1, title: x.title, url: x.url, kind: x.kind };
             sources.push(src);
             if (x.chunk) seen.add(x.chunk.id);
             line({ type: "source", source: src });
           }
-          // A signed-in company's audit row for this call, before Claude reads its result: none written, no answer.
-          await o.onTool?.(u.name, r.step.ok && !r.isError);
           if (!r.isError) gate.learn(r.text);
-          line({ type: "step", id, tool: u.name, args: argWords(u.input), label: r.step.label, detail: r.step.detail, state: "done", ok: r.step.ok });
+          line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: r.step.label, detail: r.step.detail, state: "done", ok: r.step.ok });
           // The rows it read, as a card the page draws (./cards.ts): the demo company's records, as returned.
           if (!toolCtx.tenant && !r.isError && r.data) { const card = await cardOf(u.name, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null); if (card) line({ type: "card", card }); }
           results.push({ type: "tool_result", tool_use_id: u.id, content: r.text, ...(r.isError ? { is_error: true } : {}) });
@@ -190,16 +197,16 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
       await reservation.settle(spent + ((e as { micros?: number }).micros ?? 0));
       await askTally(sql, "docs", c.now);
       line({ type: "reset", text: chunks.length ? docsText("failed", chunks) : `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
+      if (!(await recorded("failed", steps))) await askTally(sql, "stopped", c.now);
       line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
-      await done("failed", steps);
       return;
     }
     if (gate.stopped) {
       await askTally(sql, "stopped", c.now);
       const why = gate.stopped.ok ? "injection" : gate.stopped.why === "action" ? "money" : "injection";
       line({ type: "reset", text: ASK_COPY[why] });
+      if (!(await recorded("refused", steps))) await askTally(sql, "stopped", c.now);
       line({ type: "done", mode: "refused", ai_generated: false, cited: [], note: null, reason: null, steps, provenance: o.provenance });
-      await done("refused", steps);
       return;
     }
     if (gate.dropped) await askTally(sql, "trimmed", c.now, gate.dropped);
@@ -208,8 +215,13 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     const modelWrote = !!said.trim();
     if (!said.trim()) { const t = outOfBudget ? ASK_COPY.budgetSpent : ASK_COPY.unknown; line({ type: "delta", text: t }); said = t; }
     const note = [gate.dropped ? ASK_COPY.removed : null, gate.unchecked ? ASK_COPY.fileFigures : null, outOfBudget && said !== ASK_COPY.budgetSpent ? ASK_COPY.budgetSpent : null].filter(Boolean).join(" ") || null;
+    // The answer's audit row first (a signed-in company's): not written, the answer is taken back and ends as failed.
+    if (!(await recorded("live", steps))) {
+      line({ type: "reset", text: `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
+      line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
+      return;
+    }
     line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, provenance: o.provenance });
-    await done("live", steps);
   };
 }
 
@@ -281,7 +293,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
             const card = await cardOf(records.tool, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null);
             return streamed(c, async (line) => {
               line({ type: "meta", mode: "records", ai_generated: false, sources: src, live: false });
-              line({ type: "step", id: "s1", tool: r.step.tool, args: argWords(records.args), label: r.step.label, detail: r.step.detail, state: "done", ok: true });
+              line({ type: "step", id: "s1", tool: r.step.tool, args: maskAccounts(argWords(records.args)), label: r.step.label, detail: r.step.detail, state: "done", ok: true });
               if (card) line({ type: "card", card });
               line({ type: "delta", text });
               line({ type: "done", mode: "records", ai_generated: false, cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });
@@ -305,6 +317,8 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const caller = c.caller!;
       const tenantId = caller.tenantId;
       const actor = caller.user ?? caller.principal;
+      // The demo company's shared guest is many people at once: no own Ask over it (the public chat reads the demo).
+      if (caller.user === GUEST_USER || isDemoTenant(tenantId)) return kit.json(403, { error: ASK_COPY.companyGuest, code: "guest", message: ASK_COPY.companyGuest });
       const b = await kit.body(c, CompanyBody, 64_000);
       const sql = c.env.sql;
       await askTally(sql, "asked", c.now);
@@ -324,9 +338,12 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         r.headers.set("retry-after", "60");
         return r;
       }
-      const screen = screenQuestion(b.question);
-      if (!screen.ok && (screen.kind === "empty" || screen.kind === "too_long")) return kit.err(400, screen.kind === "empty" ? "ask a question" : `a question is at most ${QUESTION_MAX} characters`);
-      const who: AskAuditWho = { sql, tenantId, actor, now: c.now, questionSha256: await sha256Hex(screen.ok ? screen.question : b.question) };
+      const screen0 = screenQuestion(b.question);
+      if (!screen0.ok && (screen0.kind === "empty" || screen0.kind === "too_long")) return kit.err(400, screen0.kind === "empty" ? "ask a question" : `a question is at most ${QUESTION_MAX} characters`);
+      // The browser sends the conversation's turns back: they are the caller's text too, screened as the question is.
+      const forged = screen0.ok ? screenHistory(b.history ?? []) : null;
+      const screen = forged ? { ok: false as const, kind: forged } : screen0;
+      const who: AskAuditWho = { sql, tenantId, actor, now: c.now, questionSha256: await sha256Hex(screen0.ok ? screen0.question : b.question) };
       if (!screen.ok) {
         await askTally(sql, screen.kind === "money" ? "refused_money" : "refused_injection", c.now);
         await auditAskAnswer(who, { mode: "refused", tools: 0 });
@@ -345,7 +362,9 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       }
       const provenance = await askProvenance("company");
       const toolCtx: ToolCtx = { sql, origin: c.env.origin ?? "", now: c.now, tenant: { id: tenantId } };
-      return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser, context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
+      // lastUser "": the figures an answer may quote are the question's and the reads', never a past turn's (which the
+      // browser sends and could carry another company's figures or a full account number).
+      return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
         system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance,
         onTool: (name, ok) => auditAskTool(who, name, ok),
         onDone: (mode, steps) => auditAskAnswer(who, { mode, tools: steps, provenance }) }), true);
@@ -359,11 +378,14 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     },
   }, {
     method: "POST" as const, path: "/v1/ask/settings", need: "admin" as const,
-    summary: "Switch Ask Purser on or off for this company: { live: boolean }. An owner only; recorded in the company's security events (ask.settings: who, when, on or off). Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs.",
+    summary: "Switch Ask Purser on or off for this company: { live: boolean }. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; recorded in the company's security events (ask.switched_on, ask.switched_off: who, when) and told to every owner. Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs.",
     run: async (c: C): Promise<Response> => {
       const b = await kit.body(c, SettingsBody, 1_000);
       const caller = c.caller!;
-      await setAskCompanyLive(c.env.sql, caller.tenantId, b.live, caller.user ?? caller.principal, c.now);
+      const by = caller.user ?? caller.principal;
+      await setAskCompanyLive(c.env.sql, caller.tenantId, b.live, by, c.now);
+      // Every owner hears of it (its security event is written with the setting, above).
+      await tellEveryOwner(c.env as OwnerNoticeEnv, caller.tenantId, { kind: b.live ? "ask.switched_on" : "ask.switched_off", actor: by, detail: { setting: "Ask Purser" }, hook: `security.ask_switched_${b.live ? "on" : "off"}`, event: false }, c.now);
       return kit.json(200, { live: await askCompanyLive(c.env.sql, caller.tenantId) });
     },
   }];

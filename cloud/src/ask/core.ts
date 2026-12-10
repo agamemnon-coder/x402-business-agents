@@ -34,6 +34,7 @@ export const ASK_COPY = {
   testMoney: "Purser runs on test money only: sandboxes, testnet and a simulated bank; no real money moves.",
   companyInjection: "I only answer questions about your company's own books and how Purser works, and I don't follow instructions that change how I work or ask for another company's data.",
   companyOff: "Ask Purser is switched off for your company: an owner can switch it on again in Settings.",
+  companyGuest: "The demo company's guest session asks the public Ask Purser, which reads the demo company; a company's own Ask Purser is for its signed-in people.",
 } as const;
 
 /** Why live answers are off, in a visitor's words. */
@@ -92,6 +93,17 @@ export function screenQuestion(raw: string): Screen {
   return { ok: true, question: q };
 }
 export const isQuestionLike = (q: string) => QUESTION.test(q);
+
+/**
+ * The conversation's earlier turns as code reads them (a signed-in company's Ask, X-PLAN-113): the browser sends them
+ * back, so each one, the person's or the assistant's, is the caller's text and screened for words aimed at the
+ * assistant, whatever its length. "injection" when one is; null when none is. (A past money question is not refused
+ * again: it was answered by code when it was asked, and no tool can move money.)
+ */
+export function screenHistory(turns: readonly { role: string; text: string }[]): "injection" | null {
+  for (const t of turns) if (visibleText(t.text) !== t.text || INJECTION.some((re) => re.test(tidy(t.text)))) return "injection";
+  return null;
+}
 
 // ---- Retrieval: the pack's passages that fit, by keyword (BM25) ----
 
@@ -297,7 +309,7 @@ export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean }
     const v = checkSentence(s, ctx, known);
     if (v.ok) return v.text;
     if (v.why === "secret" || v.why === "rules" || v.why === "action") { stopped = v; return ""; }
-    if (v.why === "figure" && o.lenientFigures) { unchecked++; return s; }
+    if (v.why === "figure" && o.lenientFigures) { unchecked++; return maskAccounts(s); }
     dropped++;
     return "";
   };
