@@ -141,6 +141,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). `sandbox: true` makes it a sandbox company, `pilot: true` a pilot company (a sandbox with the pilot's quota and caps); see [Sandbox mode](#sandbox-mode-the-pilot-sandbox). |
 | `POST /v1/admin/tenants/{id}/pilot` | platform admin | The platform owner's settings of a sandbox company: `{ sandbox: true, pilot?, invoice_quota?, invoice_max_eur?, day_eur?, month_eur?, budget_eur? }`. Makes a company a sandbox; never takes one out of it (409). Every owner is told. |
 | `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
+| `POST /v1/sandbox/invoices` | ap | A sandbox company only, the console's manual form: an invoice typed in (`{ supplier: { name, iban, ... }, invoice_no, issue_date, due_date, currency?, lines: [{ description, quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`), parsed strictly as untrusted data, its IBAN a test IBAN only (400 `sandbox_real_iban`), rendered to a watermarked PDF and filed through the same inbox; counts against the quota. One's own PDF goes to `POST /v1/engine/documents`. |
 | `POST /v1/sandbox/generate` | ap | A sandbox company only: `{ pack (mixed, fraud_week, month_end), n (1 to 25), seed? }`: realistic test invoices, deterministic from the seed (one is made and returned without it), each rendered to a PDF watermarked SANDBOX · TEST MONEY and mostly carried by its e-mail, filed through the engine's inbox and checked like any invoice; each counts against the monthly quota. Answers `{ pack, seed, filed, not_filed }`. |
 | `POST /v1/sandbox/reset` | admin | A sandbox company only; a signed-in owner with a fresh passkey assertion: `{ confirm: "RESET" }`. The sandbox's books start again (the engine's ledger, documents, payments, approval keys and stand-in bank, and the cloud's copy of them). Kept: people, sign-in passkeys, keys, settings, the quota's count and the test money moved. Every owner is told. |
 | `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
@@ -699,6 +700,12 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   so the same checks decide: the fraud is held (blocked or needs review, never payable). The two suppliers every
   engine has on file are payable at once; the others arrive as new suppliers, which a person checks and the CFO signs
   for, as always.
+- **Manual submit.** The console's Sandbox page (the banner's link, `#/sandbox`) has a form for an invoice typed in
+  (supplier, lines and amounts, an IBAN chosen from the test list), which `POST /v1/sandbox/invoices` takes, and an
+  upload for one's own PDF (`POST /v1/engine/documents`, as on Invoices). What is typed is untrusted data: parsed
+  strictly with zod (`cloud/src/sandboxSubmit.ts`: every field bounded, one line, no control or bidi characters), its
+  IBAN a test IBAN only, then rendered by the engine into the same watermarked PDF as a generated one and filed through
+  the same inbox, so the same checks decide. Both count against the quota (`manual`, `upload`).
 - **Reset.** `POST /v1/sandbox/reset` (an owner, signed in, a fresh passkey assertion) starts the sandbox's books again.
   The engine's anchors outside its storage (its audit checkpoint anchor and its key log's anchor) go with the ledger
   they vouch for, so the engine starts its checkpoints and key log afresh (`first_use`), which every owner is told of.

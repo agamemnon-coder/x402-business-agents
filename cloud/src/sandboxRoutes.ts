@@ -5,6 +5,8 @@
 //   POST /v1/sandbox/generate  a scenario pack of generated invoices (src/sandbox/generator.ts), each rendered to its
 //                              watermarked PDF and e-mail and filed by the engine through its inbox, as mail is; each
 //                              counts against the monthly quota
+//   POST /v1/sandbox/invoices  the console's manual form: a typed invoice (./sandboxSubmit.ts), test IBANs only, into the
+//                              same inbox; one's own PDF goes to POST /v1/engine/documents as any upload
 //   POST /v1/sandbox/reset     an owner, signed in, with a fresh passkey assertion (../stepUp.ts ASSERTION_ROUTES):
 //                              the sandbox's books start again; who may sign in, the keys, the settings, the quota's
 //                              count and the pilot's test money moved are kept
@@ -16,6 +18,7 @@ import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
 import { generateBatch, PACKS, type SandboxInvoice } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
+import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 
 export interface SandboxCtx {
   env: OwnerNoticeEnv & { sql: Sql; blobs: Blobs; engine?: (tenantId: string) => EngineApi; mailDomain?: string };
@@ -81,6 +84,12 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
     return e;
   };
   return [
+    { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note? }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
+      await requireSandbox(c.env.sql, c.caller!.tenantId);
+      const engine = engineOf(c);
+      const inv = submittedInvoice(await kit.body(c, SubmitInvoice, 20_000), "manual");
+      return json(201, await intakeOne(c, engine, inv, "manual"));
+    } },
     { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);

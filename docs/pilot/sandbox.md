@@ -32,6 +32,9 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.
 - **The fraud in them.** A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and
   an "urgent, pay today" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.
+- **Your own.** The console's Sandbox page (the link in the SANDBOX banner) has a form to type an invoice in
+  (supplier, lines, amounts, an IBAN from the test list) and an upload for your own PDF. Both go into the same inbox as
+  e-mail, and the same checks decide.
 - **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) empties the sandbox's books to start again.
   The month's invoice count and the test money already moved are kept.
 
