@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:211d1cc9-c315-55ca-9289-41b9211656fb",
+  "serialNumber": "urn:uuid:7359c5a6-a3fe-5318-bf01-829f784babeb",
   "version": 1,
   "metadata": {
     "component": {
@@ -2492,6 +2492,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/config/experimentalGate.ts"
+          },
+          {
             "location": "src/crypto/artifactSignature.ts"
           },
           {
@@ -2555,6 +2558,9 @@
           },
           {
             "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/config/experimentalGate.ts"
           },
           {
             "location": "src/crypto/artifactSignature.ts"
@@ -2622,6 +2628,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/config/experimentalGate.ts"
+          },
+          {
             "location": "src/crypto/artifactSignature.ts"
           },
           {
@@ -2685,6 +2694,9 @@
           },
           {
             "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/config/experimentalGate.ts"
           },
           {
             "location": "src/crypto/artifactSignature.ts"
