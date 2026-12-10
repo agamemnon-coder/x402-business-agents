@@ -5587,7 +5587,7 @@ paths:
       operationId: changeSecuritySettingsArea
       tags:
         - Engine (payments)
-      summary: "Change the Security settings (a signed-in person with a fresh passkey check; never a key): { changes: [{ key, to }] } of the area's keys only. What tightens applies at once and is audited (policy.changed, tightened_at_once). What loosens needs a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count) and then goes as a policy change the CFO signs with the passkey over its exact terms; above approval.policy_sod_eur a second person signs too, and whoever asked never approves it. Every change is told to every owner. Answers { applied, proposed, proposal }; 403 step_up_required for a loosening without the fresh assertion (nothing changed), 409 with the reason when refused."
+      summary: "Change the Security settings (a signed-in person with a fresh passkey check; never a key): { changes: [{ key, to }] } of the area's keys only. What tightens applies at once and is audited (policy.changed, tightened_at_once). The limit an agent pays alone (ap.alone_eur) counts only once signed: any change of it is a policy change for the CFO's passkey. What loosens needs a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count) and then goes as a policy change the CFO signs with the passkey over its exact terms; above approval.policy_sod_eur a second person signs too, and whoever asked never approves it. Every change is told to every owner. Answers { applied, proposed, proposal }; 403 step_up_required for a loosening without the fresh assertion (nothing changed), 409 with the reason when refused."
       requestBody:
         required: true
         content:

@@ -73,16 +73,66 @@ describe("the area holds existing policy keys only", () => {
 });
 
 describe("tightening applies at once; loosening goes through the CFO's passkey", () => {
-  it("a lower limit, four eyes on, the call-back and the PQ leg on: written at once and audited, no proposal", async () => {
-    const w = await world([["ap.alone_eur", "500.00"], ["payee.callback_verify", "off"], ["approval.pq_required", "off"], ["approval.four_eyes_eur", ""]]);
-    const out = await w.host.changeSecurity([{ key: "ap.alone_eur", to: "200.00" }, { key: "approval.four_eyes_eur", to: "10000.00" }, { key: "payee.callback_verify", to: "on" }, { key: "approval.pq_required", to: "on" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
+  it("four eyes on, the call-back and the PQ leg on: written at once and audited, no proposal", async () => {
+    const w = await world([["payee.callback_verify", "off"], ["approval.pq_required", "off"], ["approval.four_eyes_eur", ""]]);
+    const out = await w.host.changeSecurity([{ key: "approval.four_eyes_eur", to: "10000.00" }, { key: "payee.callback_verify", to: "on" }, { key: "approval.pq_required", to: "on" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
     expect(out).toMatchObject({ ok: true, proposal: null, proposed: [] });
-    expect([w.value("ap.alone_eur"), w.value("approval.four_eyes_eur"), w.value("payee.callback_verify"), w.value("approval.pq_required")]).toEqual(["200.00", "10000.00", "on", "on"]);
+    expect([w.value("approval.four_eyes_eur"), w.value("payee.callback_verify"), w.value("approval.pq_required")]).toEqual(["10000.00", "on", "on"]);
     const rows = w.audits("policy.changed").map((r) => JSON.parse(r.payload) as Record<string, string>);
     expect(rows.map((r) => [r.key, r.from, r.to, r.method, r.by])).toEqual([
-      ["ap.alone_eur", "500.00", "200.00", "tightened_at_once", "Carla CFO"], ["approval.four_eyes_eur", "", "10000.00", "tightened_at_once", "Carla CFO"],
+      ["approval.four_eyes_eur", "", "10000.00", "tightened_at_once", "Carla CFO"],
       ["payee.callback_verify", "off", "on", "tightened_at_once", "Carla CFO"], ["approval.pq_required", "off", "on", "tightened_at_once", "Carla CFO"],
     ]);
+  });
+
+  it("the limit an agent pays alone counts only once signed: lowering it is a policy change, and the area shows the limit in force", async () => {
+    const w = await world([["ap.alone_eur", "500.00"]]);
+    const shown = async () => (await w.host.securitySettings()).groups.find((g) => g.id === "agent_limits")!.settings.find((x) => x.key === "ap.alone_eur")!.value;
+    // 500.00 written by hand was never signed: no limit is in force, and the area says so.
+    expect(await shown()).toBe("");
+    const out = await w.host.changeSecurity([{ key: "ap.alone_eur", to: "200.00" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
+    if (!out.ok || !out.proposal) throw new Error(JSON.stringify(out));
+    expect(out.applied).toEqual([]);
+    expect(out.proposed.map((c) => [c.key, c.from, c.to])).toEqual([["ap.alone_eur", "500.00", "200.00"]]);
+    expect(w.value("ap.alone_eur")).toBe("500.00");
+    expect(await shown()).toBe("");
+    const ok = await w.approve("Carla CFO", out.proposal);
+    expect(ok.status, ok.message).toBe("approved");
+    expect(await shown()).toBe("200.00");
+  });
+
+  it("is all or nothing: when a write inside the request fails, no tightening stays written and no policy change stays filed", async () => {
+    const w = await world([["approval.four_eyes_eur", ""], ["cap.sourcing", "10.00"]]);
+    // The tightening's write fails (a disk error, say) after the request began.
+    w.db.exec("CREATE TRIGGER fail_four_eyes BEFORE INSERT ON settings WHEN NEW.key = 'approval.four_eyes_eur' BEGIN SELECT RAISE(ABORT, 'write failed'); END");
+    const out = await w.host.changeSecurity([{ key: "cap.sourcing", to: "15.00" }, { key: "approval.four_eyes_eur", to: "9000.00" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: true });
+    expect(out).toMatchObject({ ok: false, code: "refused" });
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+    w.db.exec("DROP TRIGGER fail_four_eyes");
+    // The policy change is refused (above the second-person threshold, a name that is no person's): the tightening is not kept.
+    w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.policy_sod_eur', '50.00', '2026-12-01') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+    const forged = await w.host.changeSecurity([{ key: "cap.sourcing", to: "15.00" }, { key: "approval.four_eyes_eur", to: "9000.00" }], { by: "Treasury", freshPasskey: true });
+    expect(forged).toMatchObject({ ok: false, code: "refused" });
+    expect(w.value("approval.four_eyes_eur")).toBe("");
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+  });
+
+  it("an empty value where one was set counts as loosening, never applied at once; a malformed amount is refused", async () => {
+    const set: [string, string][] = [["cap.sourcing", "10.00"], ["card.sourcing.per_tx", "500.00"], ["approval.policy_sod_eur", "1000.00"], ["payee.cooling_hours", "48"], ["payee.cooling_small_eur", "50.00"], ["approval.four_eyes_eur", "9000.00"]];
+    const w = await world(set);
+    for (const [key, was] of set) {
+      const out = await w.host.changeSecurity([{ key, to: "" }], { by: "Carla CFO", byId: "u_carla", freshPasskey: false });
+      expect(out.ok, key).toBe(false);
+      expect(["fresh_passkey_required", "refused"], key).toContain((out as { code: string }).code);
+      expect(w.value(key), key).toBe(was);
+    }
+    for (const [key] of set.filter(([k]) => k !== "payee.cooling_hours")) for (const bad of ["-1.00", "100.0", "NaN", "1e3", " 100.00"]) {
+      const out = await w.host.changeSecurity([{ key, to: bad }], { by: "Carla CFO", byId: "u_carla", freshPasskey: true });
+      expect(out, `${key} ${bad}`).toMatchObject({ ok: false, code: "refused" });
+    }
+    for (const bad of ["-1", "47", "NaN", "48.0"]) expect(await w.host.changeSecurity([{ key: "payee.cooling_hours", to: bad }], { by: "Carla CFO", freshPasskey: true }), bad).toMatchObject({ ok: false, code: "refused" });
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+    expect(set.map(([k]) => w.value(k))).toEqual(set.map(([, v]) => v));
   });
 
   it("refuses a loosening without a fresh passkey check, and changes nothing, not even what the same request tightens", async () => {
@@ -174,7 +224,7 @@ describe("the route: a signed-in person's, a fresh passkey for a loosening, ever
       expect((await get(A)).find((s) => s.key === "approval.four_eyes_eur")!.value).toBe("9000.00");
       // Every owner is told: both changes are in the company's security events; none in the other company's.
       const kinds = async (t: typeof A) => ((await c.req("GET", "/v1/security/events", { key: t.session })).json.items as { kind: string }[]).map((e) => e.kind);
-      expect(await kinds(A)).toEqual(expect.arrayContaining(["security_settings.tightened", "security_settings.loosening_proposed"]));
+      expect(await kinds(A)).toEqual(expect.arrayContaining(["security_settings.tightened", "security_settings.change_proposed"]));
       expect((await kinds(B)).filter((k) => k.startsWith("security_settings."))).toEqual([]);
     } finally { c.close(); }
   });
