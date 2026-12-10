@@ -1,0 +1,5 @@
+{
+  "v": "purser.kms-public-keys/v1",
+  "about": "The public keys of Purser's signing keys in an external KMS, pinned by their SHA-256 (src/crypto/signer/kmsSigner.ts). A KMS key version is used only when it is listed here, and refused when the public key the KMS publishes no longer matches. Added by the owner with npm run kms:pin (docs/security/runbooks/google-kms-signer.md), then committed. Empty: no KMS key is pinned yet, so Purser Cloud signs with its local checkpoint key.",
+  "keys": []
+}

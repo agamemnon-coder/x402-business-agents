@@ -43,11 +43,24 @@
 //               delete the row: the chain then starts afresh (owner_reset, anchor_missing), which is never silent (a
 //               critical security event, every owner told) but is not refused. The signed statement is published with
 //               each anchor to the company's evidence sink and signed webhook (audit.anchor).
-import { createPrivateKey, createPublicKey, hkdfSync, randomUUID, sign as edSign, verify as edVerify } from "node:crypto";
+//   ML-DSA-65 in Cloud KMS (10 Dec; P04-006, X-PLAN-004): with the Worker var PURSER_GCP_KMS_ML_DSA_KEY (a Cloud KMS
+//               key version) and the Worker secret PURSER_GCP_KMS_CREDENTIALS (a service account's JSON key), the
+//               anchor's ML-DSA-65 half is made in Google Cloud KMS (src/crypto/signer/googleKmsSigner.ts), its public
+//               key refused unless it is the one pinned in docs/security/kms-public-keys.json; the Ed25519 half stays
+//               the company's checkpoint key. The anchor row's signer names the KMS key version that signed it
+//               ("gcp-kms:projects/.../cryptoKeyVersions/<n>"). Neither set: the local key signs, as before.
+//   fail closed (10 Dec): a KMS anchor signer that cannot be opened, or that does not sign an anchor, holds the company's
+//               ledger (payments, loosening policy changes and key enrolments refused) until it signs again. A local
+//               key never signs in its place.
+import { createHash, createPrivateKey, createPublicKey, hkdfSync, randomUUID, sign as edSign, verify as edVerify } from "node:crypto";
 import { checkpointId, INTENT_SCHEMA, keyIdOf, parseCheckpoint, signatureValid, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { loadPq, pqSign, pqVerify } from "../../../src/audit/pq.js";
 import { hybridPublicKeys, hybridSignerConfig, openHybridSigner, signHybrid, type HybridSigner, type SignerAccess } from "../../../src/crypto/signer/fromConfig.js";
+import { GCP_KMS_CREDENTIALS_ENV, googleKmsConfig, openGoogleKmsSigner } from "../../../src/crypto/signer/googleKmsSigner.js";
+import { serviceAccountAccessToken } from "../../../src/crypto/signer/googleServiceAccount.js";
+import { parseKmsPins, type KmsPins, type KmsSigner } from "../../../src/crypto/signer/kmsSigner.js";
+import KMS_PINS from "../../../docs/security/kms-public-keys.json" with { type: "json" };
 import { CheckpointConfigError, checkpointRefusal, signerForChain, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
@@ -181,6 +194,26 @@ export function softwareAnchorSigner(s: CheckpointSigner): AnchorSigner {
 }
 const edSignB64 = (statement: string, s: CheckpointSigner): string => edSign(null, Buffer.from(statement, "utf8"), s.key).toString("base64url");
 
+/** Whether an anchor signer is a single ML-DSA-65 KMS key (src/crypto/signer/kmsSigner.ts). */
+const isKmsSigner = (x: AnchorSigner | KmsSigner): x is KmsSigner => "keyVersion" in x;
+
+const utf8 = new TextEncoder();
+const CHECKPOINT_CONTEXT = utf8.encode("purser.checkpoint/v1");
+
+/**
+ * The company's checkpoint key for the Ed25519 half and an ML-DSA-65 key in a KMS for the post-quantum half (10 Dec):
+ * the anchor's signer names the KMS key version ("gcp-kms:projects/.../cryptoKeyVersions/<n>").
+ */
+export function kmsPqAnchorSigner(s: CheckpointSigner, kms: KmsSigner): AnchorSigner {
+  return {
+    signer: kms.signer, publicKey: s.publicKey, pqPublicKey: Buffer.from(kms.publicKey).toString("base64url"),
+    sign: async (statement) => {
+      const pq = await kms.sign(utf8.encode(statement), CHECKPOINT_CONTEXT);
+      return { sig: edSignB64(statement, s), pq_sig: Buffer.from(pq.signature).toString("base64url") };
+    },
+  };
+}
+
 /** Purser's anchor key in a KMS or an HSM (src/crypto/signer/fromConfig.ts), as an anchor signer. */
 export function kmsAnchorSigner(h: HybridSigner): AnchorSigner {
   const keys = hybridPublicKeys(h);
@@ -192,9 +225,16 @@ export function anchorStatement(a: { tenantId: string; n: number; checkpointId: 
   return jcs({ v: ANCHOR_SCHEMA, tenant: a.tenantId, n: a.n, checkpoint_id: a.checkpointId, key_id: a.keyId, at: a.at } as unknown as Json);
 }
 
+/**
+ * A trusted anchor key pair: the Ed25519 key, and the ML-DSA-65 key itself or (a KMS key, 10 Dec) the SHA-256 of any
+ * ML-DSA-65 key the committed manifest pins, so an anchor signed by an earlier pinned key version still verifies.
+ */
+export type TrustedAnchor = { publicKey: string; pqPublicKey: string } | { publicKey: string; pqPublicKeySha256: readonly string[] };
+
 /** Whether a stored anchor signature verifies under one of the trusted (Ed25519, ML-DSA-65) key pairs, both halves. */
-export function anchorSignatureValid(row: { statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }, trusted: { publicKey: string; pqPublicKey: string }[]): boolean {
-  if (!trusted.some((t) => t.publicKey === row.public_key && t.pqPublicKey === row.pq_public_key)) return false;
+export function anchorSignatureValid(row: { statement: string; public_key: string; pq_public_key: string; sig: string; pq_sig: string }, trusted: TrustedAnchor[]): boolean {
+  const pqSha = (): string => createHash("sha256").update(Buffer.from(row.pq_public_key, "base64url")).digest("hex");
+  if (!trusted.some((t) => t.publicKey === row.public_key && ("pqPublicKey" in t ? t.pqPublicKey === row.pq_public_key : t.pqPublicKeySha256.includes(pqSha())))) return false;
   try {
     const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: row.public_key }, format: "jwk" });
     if (!edVerify(null, Buffer.from(row.statement, "utf8"), key, Buffer.from(row.sig, "base64url"))) return false;
@@ -222,7 +262,7 @@ export const KEY_NOT_SET = `${CHECKPOINT_SECRET} is not set: this company's audi
  * `anchorSigner`: Purser's anchor key in a KMS (B4), opened by the host; absent, the company's own checkpoint key signs
  * its anchors; an Error, the configured one could not be opened, and the company's ledger fails closed with its words.
  */
-export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql">; anchorSigner?: AnchorSigner | Error | null }): Promise<CompanyCheckpoints> {
+export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql">; anchorSigner?: AnchorSigner | KmsSigner | Error | null }): Promise<CompanyCheckpoints> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secrets.PURSER_CLOUD_CHECKPOINT_KEY) {
@@ -233,7 +273,7 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   }
   if (a.anchorSigner instanceof Error) {
     logEvent("error", "engine_anchor_signer_unavailable", { tenant: tenantId, error: a.anchorSigner.message.slice(0, 200) });
-    useHostedCheckpoints(db, { signer: null, error: `the anchor signer configured (PURSER_SIGNER) cannot be used: ${a.anchorSigner.message.slice(0, 200)}; payments, loosening policy changes and key enrolments are refused until it can (fail closed)` });
+    useHostedCheckpoints(db, { signer: null, error: `the anchor signer configured (${GCP_KMS_CREDENTIALS_ENV} or PURSER_SIGNER) cannot be used: ${a.anchorSigner.message.slice(0, 200)}; payments, loosening policy changes and key enrolments are refused until it can (fail closed; no local key signs in its place)` });
     return OFF;
   }
   let signer: CheckpointSigner;
@@ -276,12 +316,23 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   // The anchor's signer (L1, B4) and the keys an anchor in D1 is trusted under: the company's checkpoint key (and the
   // previous one during a rotation), and Purser's anchor key in a KMS when the owner chose one.
   let anchorSigner: AnchorSigner;
-  const trustedAnchors: { publicKey: string; pqPublicKey: string }[] = [];
+  const trustedAnchors: TrustedAnchor[] = [];
+  // An anchor signer outside this Worker (a KMS): when it does not sign, the ledger is held (fail closed), never signed locally.
+  const external = !!a.anchorSigner;
   try {
     const own = softwareAnchorSigner(signer);
-    anchorSigner = a.anchorSigner ?? own;
+    const kms = a.anchorSigner && isKmsSigner(a.anchorSigner) ? a.anchorSigner : null;
+    anchorSigner = kms ? kmsPqAnchorSigner(signer, kms) : (a.anchorSigner as AnchorSigner | null | undefined) ?? own;
     trustedAnchors.push({ publicKey: own.publicKey, pqPublicKey: own.pqPublicKey }, { publicKey: anchorSigner.publicKey, pqPublicKey: anchorSigner.pqPublicKey });
-    if (previous) { const p = softwareAnchorSigner(previous); trustedAnchors.push({ publicKey: p.publicKey, pqPublicKey: p.pqPublicKey }); }
+    if (previous) {
+      const p = softwareAnchorSigner(previous);
+      trustedAnchors.push({ publicKey: p.publicKey, pqPublicKey: p.pqPublicKey });
+    }
+    // An anchor whose ML-DSA-65 half a KMS key made, under any version the manifest pins (the configured signer's, or the
+    // committed manifest's when the owner went back to the local key): verification needs the public key only. During a
+    // rotation of the checkpoint secret, beside the old Ed25519 key too.
+    const pinned = [...new Set([...(kms?.trustedPublicKeySha256 ?? []), ...committedPqPins()])];
+    if (pinned.length) for (const ed of [own.publicKey, ...(previous ? [previous.publicKey] : [])]) trustedAnchors.push({ publicKey: ed, pqPublicKeySha256: pinned });
   } catch (e) {
     useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
     return OFF;
@@ -353,12 +404,15 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     }
   }
 
+  /** Set while an external anchor signer has not signed the latest checkpoint's anchor: the ledger refuses (fail closed). */
+  let held = false;
   const cp: CompanyCheckpoints = {
     on: true,
     anchor: async () => {
       // On a schedule (L1, 5 Dec): a checkpoint at least every CLOUD_CHECKPOINT_EVERY_MS, even over a quiet ledger, so
       // the company's latest signed state is never older than that while its engine is used (or opened by the job).
-      if (!db.inTransaction) {
+      // While held, only the pending anchor is tried again.
+      if (!held && !db.inTransaction) {
         // The newest checkpoint (intents are lines too; a line that does not parse counts as none).
         const parsed = splitCheckpointFile(store.read()).map(parseCheckpoint);
         const last = [...parsed].reverse().find((x): x is Checkpoint => typeof x === "object" && x.v !== INTENT_SCHEMA);
@@ -370,7 +424,7 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       // The outside witness (security review item 4): each new checkpoint to the company's signed webhook, so the customer
       // keeps a copy no writer of Purser's storage can change. A webhook that does not answer misses it; the next carries
       // prev, so a gap shows.
-      for (const cp of unpublished.splice(0)) {
+      for (const cp of held ? [] : unpublished.splice(0)) {
         try {
           const data = { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
             ...(cp.sig_scheme ? { sig_scheme: cp.sig_scheme, pq_public_key: cp.pq_public_key!, pq_sig: cp.pq_sig! } : {}),
@@ -392,6 +446,12 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       } catch (e) {
         // Not signed, not moved: the anchor stays at the last signed one (still a valid floor), and the log says why.
         logEvent("error", "engine_checkpoint_anchor_not_signed", { tenant: tenantId, n: at.n, signer: anchorSigner.signer, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        if (external && !held) {
+          // A KMS that does not sign (unreachable, refusing, or answering with another key): hold the ledger until it does.
+          held = true;
+          useHostedCheckpoints(db, { signer: null, error: `the anchor signer in the KMS (${anchorSigner.signer.slice(0, 160)}) did not sign checkpoint ${at.n}'s anchor: payments, loosening policy changes and key enrolments are refused until it signs again (fail closed; no local key signs in its place)` });
+          logEvent("error", "engine_checkpoints_held", { tenant: tenantId, n: at.n, signer: anchorSigner.signer });
+        }
         return;
       }
       try {
@@ -409,6 +469,11 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
           params: [tenantId, at.n, checkpointId(at), statement, anchorSigner.signer, anchorSigner.publicKey, anchorSigner.pqPublicKey, signed.sig, signed.pq_sig, iso] },
         ]);
         anchoredN = Math.max(anchoredN, at.n);
+        if (held) {
+          held = false;
+          use(signer, [signer.publicKey]);
+          logEvent("info", "engine_checkpoints_released", { tenant: tenantId, n: at.n, signer: anchorSigner.signer });
+        }
       } catch (e) {
         logEvent("warn", "engine_checkpoint_anchor_failed", { tenant: tenantId, n: at.n, error: e instanceof Error ? e.message : String(e) });
         return;
@@ -445,19 +510,38 @@ export interface AnchorSignerEnv {
   PURSER_SIGNER_ED25519_SHA256?: string; PURSER_SIGNER_ML_DSA_SHA256?: string;
   /** Purser's own IAM principal for its anchor keys: allowed kms:GetPublicKey and kms:Sign on those two keys only. */
   PURSER_SIGNER_AWS_ACCESS_KEY_ID?: string; PURSER_SIGNER_AWS_SECRET_ACCESS_KEY?: string;
+  /** The Cloud KMS key version of the anchor's ML-DSA-65 half (a Worker var: a name, not a secret; 10 Dec). */
+  PURSER_GCP_KMS_ML_DSA_KEY?: string;
+  /** The service account's JSON key that may ask Cloud KMS to sign with that key (a Worker secret: never logged). */
+  PURSER_GCP_KMS_CREDENTIALS?: string;
 }
 
 let anchorCache: { spec: string; p: Promise<AnchorSigner | Error> } | null = null;
+let kmsCache: { spec: string; p: Promise<KmsSigner | Error> } | null = null;
+
+/** The committed pin manifest, as the Worker was built with it. */
+const COMMITTED_PINS: unknown = KMS_PINS;
+/** The SHA-256 of every ML-DSA-65 key the committed manifest pins for the anchors; none when it does not parse. */
+function committedPqPins(): string[] {
+  try { return parseKmsPins(COMMITTED_PINS).keys.filter((k) => k.purpose === "checkpoint-anchor").map((k) => k.public_key_sha256); } catch { return []; }
+}
 
 /**
  * Purser's anchor key in a KMS, as the Worker's env chooses it (B4): null for the software default (each company's own
  * checkpoint key signs its anchors), the signer when it opened, or the Error that keeps it from being used (a company's
- * ledger then fails closed). In a Worker only AWS KMS is reachable (Cloud KMS and PKCS#11 are the runner's: its manifests).
- * Opened once per isolate and configuration; `access` (tests) replaces how AWS is reached.
+ * ledger then fails closed). In a Worker: the hybrid pair in AWS KMS (PURSER_SIGNER=aws-kms), or since 10 Dec the
+ * ML-DSA-65 half alone in Google Cloud KMS (PURSER_GCP_KMS_ML_DSA_KEY with PURSER_GCP_KMS_CREDENTIALS), never both;
+ * PURSER_SIGNER=gcp-kms and pkcs11 are the runner's (its manifests). Opened once per isolate and configuration;
+ * `access` (tests) replaces how the KMS, Google's token endpoint and the pin manifest are reached.
  */
-export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<SignerAccess, "fetch" | "now"> & { aws?: SignerAccess["aws"] }): Promise<AnchorSigner | Error | null> {
-  let cfg;
-  try { cfg = hybridSignerConfig(env as Record<string, string | undefined>); } catch (e) { return e as Error; }
+export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<SignerAccess, "fetch" | "now"> & { aws?: SignerAccess["aws"]; pins?: KmsPins }): Promise<AnchorSigner | KmsSigner | Error | null> {
+  let cfg, gcp;
+  try {
+    cfg = hybridSignerConfig(env as Record<string, string | undefined>);
+    gcp = googleKmsConfig(env as Record<string, string | undefined>);
+  } catch (e) { return e as Error; }
+  if (gcp && cfg) return new Error(`both PURSER_SIGNER (${cfg.provider}) and ${GCP_KMS_CREDENTIALS_ENV} are set: choose one anchor signer`);
+  if (gcp) return gcpAnchorSigner(gcp, access);
   if (!cfg) return null;
   if (cfg.provider !== "aws-kms") return new Error(`PURSER_SIGNER is ${cfg.provider}: in Purser Cloud the anchor key is in AWS KMS (aws-kms) or the software default; Cloud KMS and PKCS#11 sign the runner's manifests`);
   const id = env.PURSER_SIGNER_AWS_ACCESS_KEY_ID, secret = env.PURSER_SIGNER_AWS_SECRET_ACCESS_KEY;
@@ -469,5 +553,27 @@ export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<Signe
   }
   const r = await anchorCache.p;
   if (r instanceof Error) anchorCache = null;
+  return r;
+}
+
+/**
+ * The anchor's ML-DSA-65 key in Google Cloud KMS (10 Dec), opened once per isolate and configuration: its public key
+ * checked against the committed pin, the access token a service account's, short-lived, from the Worker secret. An
+ * Error when it cannot be used (the company's ledger then fails closed); tried again at the next start.
+ */
+async function gcpAnchorSigner(gcp: { keyVersion: string; credentialJson: string }, access?: Pick<SignerAccess, "fetch" | "now"> & { pins?: KmsPins }): Promise<KmsSigner | Error> {
+  // The cache key holds the credential's hash, never the credential.
+  const spec = JSON.stringify([gcp.keyVersion, createHash("sha256").update(gcp.credentialJson).digest("hex"), access ? ["test", access.pins ?? null] : ""]);
+  if (kmsCache?.spec !== spec) {
+    const open = async (): Promise<KmsSigner> => {
+      const pins = parseKmsPins(access?.pins ?? COMMITTED_PINS);
+      const now = access?.now;
+      const accessToken = serviceAccountAccessToken({ credentialJson: gcp.credentialJson, name: GCP_KMS_CREDENTIALS_ENV, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(now ? { now: () => now().getTime() } : {}) });
+      return openGoogleKmsSigner({ keyVersion: gcp.keyVersion, pins, accessToken, ...(access?.fetch ? { fetch: access.fetch } : {}) });
+    };
+    kmsCache = { spec, p: open().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))) };
+  }
+  const r = await kmsCache.p;
+  if (r instanceof Error) kmsCache = null;
   return r;
 }

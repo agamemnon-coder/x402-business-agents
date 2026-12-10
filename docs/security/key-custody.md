@@ -170,7 +170,12 @@ carries a CRC32C of what is signed, the answer must confirm it (`verifiedDataCrc
 matching CRC32C of the signature and name the key version asked; else `integrity_check_failed` or `key_id_mismatch`.
 Authentication: an OAuth 2.0 access token (scope `cloudkms` or `cloud-platform`; IAM permission
 `cloudkms.cryptoKeyVersions.useToSign`), from the metadata server of the runtime it runs on (`metadataAccessToken`),
-never a key file.
+never a key file in the repository. In a Cloudflare Worker, which has no metadata server, from a service account's JSON
+key held as the Worker secret `PURSER_GCP_KMS_CREDENTIALS`: an RS256 assertion exchanged at Google's token endpoint for a
+one-hour token, scope `cloudkms` only (`src/crypto/signer/googleServiceAccount.ts`; the JWT bearer flow as
+[Google documents it](https://developers.google.com/identity/protocols/oauth2/service-account), read 10 Dec 2026).
+Post-quantum signatures in Cloud KMS (ML-DSA-44/65/87, SLH-DSA-SHA2-128s, with pre-hash and external-mu variants) are
+generally available since July 2026, at the software protection level only.
 
 **PKCS#11 HSM** ([PKCS #11 v3.2](https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.2/pkcs11-spec-v3.2.html), OASIS
 Standard, 3 June 2026). `CKM_EDDSA` on a `CKK_EC_EDWARDS` key (pure Ed25519), `CKM_ML_DSA` on a `CKK_ML_DSA` key with
@@ -186,7 +191,17 @@ default, `aws-kms`, `gcp-kms`, `pkcs11`; `src/crypto/signer/fromConfig.ts`): in 
 KMS signs every company's checkpoint anchor (`cloud/src/engine/checkpoints.ts` `anchorSignerFrom`; the Worker secrets
 `PURSER_SIGNER_AWS_ACCESS_KEY_ID`, `PURSER_SIGNER_AWS_SECRET_ACCESS_KEY`); on the runner, AWS KMS, Cloud KMS or a PKCS#11
 token signs the audit pack's manifest (`npm run audit-pack`, `src/audit/pack.ts` `buildAuditPackSigned`). A KMS that
-cannot be used fails closed. Two limits stand: the per-row checkpoints and the money rows' intents are still signed in
+cannot be used fails closed. **Since 10 December 2026 (P04-006, X-PLAN-004) the anchor's ML-DSA-65 half can be made in
+Google Cloud KMS** (`src/crypto/signer/googleKmsSigner.ts`, the `KmsSigner` interface in `src/crypto/signer/kmsSigner.ts`):
+`PURSER_GCP_KMS_ML_DSA_KEY` names the key version (`PQ_SIGN_ML_DSA_65_EXTERNAL_MU`) and `PURSER_GCP_KMS_CREDENTIALS`
+holds the service account's JSON key; both set, the KMS signs, neither, the local key signs, one alone fails closed. The
+key's public key is pinned by SHA-256 in the committed `docs/security/kms-public-keys.json` (`npm run kms:pin`): a key
+version not pinned there is never used, and a KMS that publishes another public key, or returns a signature that does not
+verify under the pinned key, is refused. When the KMS cannot be reached at a company's start, or does not sign an anchor
+later, that company's ledger refuses payments, loosening policy changes and key enrolments until it signs again; no local
+key signs in its place. Each anchor row names the key version that signed it (`gcp-kms:projects/.../cryptoKeyVersions/<n>`).
+The Ed25519 half stays the company's derived checkpoint key. Setting it up: [runbooks/google-kms-signer.md](runbooks/google-kms-signer.md).
+Two limits stand: the per-row checkpoints and the money rows' intents are still signed in
 the process (they are signed inside the ledger's transaction, where a remote call cannot be awaited), and AWS KMS signs
 pure Ed25519 over 4,096 bytes at most, so a manifest (larger) goes to Cloud KMS or PKCS#11. The call sites that would
 switch to it, as before this change:
