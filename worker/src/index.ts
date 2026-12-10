@@ -33,7 +33,7 @@ import type { ShipState } from "../../src/ops/logShip.js";
 import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
-import { PilotDesk, isPilotPath } from "./pilotDesk.js";
+import { PilotDesk, isPilotPath, pilotNotifier } from "./pilotDesk.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -74,6 +74,14 @@ export interface Env extends GatewayEnv {
   UPTIME_NTFY_URL?: string;
   UPTIME_NTFY_TOKEN?: string;
   UPTIME_SLACK_WEBHOOK_URL?: string;
+  /**
+   * The owner's channel for /business's pilot requests (worker/src/pilotDesk.ts, 10 Dec): an ntfy topic's https URL and,
+   * when the topic needs one, its token; Worker secrets the owner sets with wrangler secret put, never in code or config.
+   * Each stored request sends one notice there with its reference, the name and the work e-mail address. Unset: the
+   * request is stored and answered all the same, and nobody is told.
+   */
+  PILOT_NTFY_URL?: string;
+  PILOT_NTFY_TOKEN?: string;
   /** The security log's sink (src/ops/logShip.ts; worker/src/logShipDesk.ts): a Logpush-compatible HTTPS endpoint and its
    *  bearer token, secrets the owner sets. Unset: nothing is shipped, and /status/uptime.json says log_shipping is off. */
   LOG_SINK_URL?: string;
@@ -169,7 +177,7 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)) }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number }> {

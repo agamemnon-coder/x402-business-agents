@@ -975,7 +975,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // 22 Nov (Max: "far too much text"; then "still too much"): /business 150, the question, one line, one visual and the form.
     // 30 Nov (buyer review): /business 200, for what you need, what we need from you and the review links (169 at 360 px).
     // 2 Dec (site audit): /business 300, the plans after the pilot and who runs this (284 at 360 px).
-    for (const [path, budget] of [["/business", 300], ["/one-pager", 660]] as const) {
+    // 10 Dec (the owner: no prices, tighter, name and e-mail only): /business 135, /one-pager 600 (as test/site-v4.test.ts).
+    for (const [path, budget] of [["/business", 135], ["/one-pager", 600]] as const) {
       const res = await page.goto(`${base}${path}`, { waitUntil: "load" });
       if (!res || res.status() !== 200) { fail(`${path} ${tag}: status ${res?.status()}`); continue; }
       await look(page, `${path} ${tag}`, w);
@@ -987,12 +988,18 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
       if (path === "/business") {
-        // 22 Nov: the pilot's form. Empty, the browser holds it back. 30 Nov (the owner): filled, it posts its four fields to
+        // 22 Nov: the pilot's form. Empty, the browser holds it back. 30 Nov (the owner): filled, it posts its fields (since 10
+        // Dec two, name and work e-mail, the only inputs a person sees) to
         // the site's own Worker; on the local relay (the Worker's code) it is sent once and arrives (below). The judge's
         // server has no pilot desk, so it is not sent there.
         if (await page.evaluate(`document.getElementById("pilot-form").checkValidity()`)) fail(`/business ${tag}: the empty pilot form passes validation`);
-        const f = { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Pages check" };
-        for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
+        const visible = await page.evaluate(`[...document.querySelectorAll("#pilot-form input, #pilot-form textarea, #pilot-form select")].filter((e) => e.offsetParent && e.type !== "hidden" && !e.closest(".hp")).map((e) => e.name)`) as string[];
+        if (visible.join(",") !== "name,email") fail(`/business ${tag}: the form shows ${visible.join(", ")}, not just name and email`);
+        // 10 Dec (the owner: one screen): the form's button is in sight without scrolling.
+        const btnBottom = await page.evaluate(`document.querySelector('#pilot-form button[type="submit"]').getBoundingClientRect().bottom`) as number;
+        if (w >= 1000 && btnBottom > (page.viewportSize()?.height ?? 0)) fail(`/business ${tag}: the form's button is below the fold (${Math.round(btnBottom)} px)`);
+        const f = { name: "Ada Jansen", email: "ada@northwind.example" };
+        for (const k of ["name", "email"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
         if (!(await page.evaluate(`document.getElementById("pilot-form").checkValidity()`))) fail(`/business ${tag}: the filled pilot form does not validate`);
         // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
         if (await page.getAttribute("#pilot-contact", "href") !== PILOT_CONTACT) fail(`/business ${tag}: the fallback is not the contact on /privacy`);
@@ -1001,7 +1008,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         if (judgeBase && relay && !pilotArrived) {
           pilotArrived = true;
           await page.goto(`${judgeBase}/business`, { waitUntil: "load" });
-          for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
+          for (const k of ["name", "email"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
           await page.locator('#pilot-form button[type="submit"]').dblclick();
           await page.waitForSelector("#pilot-status.ok", { timeout: 5000 }).catch(() => undefined);
           const said = await page.locator("#pilot-status").innerText(), ref = await page.getAttribute("#pilot-form", "data-ref");

@@ -139,7 +139,8 @@ export function evaluate(all: readonly CheckRow[], nowMs: number, targets: reado
 
 /** One alert's stored state. `incident` counts this alert's incidents: a notice's id carries it, so each goes out once. */
 export interface AlertState { key: string; firing: boolean; since: string; summary: string; incident: number }
-export type NoticeKind = "alert" | "recovery";
+/** "info" (10 Dec): a notice that is neither an outage nor its end, such as a pilot request from /business (worker/src/pilotDesk.ts). */
+export type NoticeKind = "alert" | "recovery" | "info";
 export interface Notice { id: string; key: string; kind: NoticeKind; at: string; subject: string; text: string }
 
 const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)" };
@@ -182,14 +183,15 @@ export const CHANNEL_ENV: Record<ChannelKind, { url: string; token: string | nul
 export interface Alerting { ok: boolean; channels: ChannelKind[]; problems: string[]; list: Channel[] }
 
 /**
- * The channels the owner set, from the environment. Fails closed: no channel, a URL that is not https, a URL with a
+ * The channels the owner set, from the environment (by default the uptime monitor's names; another set of names, such as
+ * the pilot requests' PILOT_CHANNEL_ENV in worker/src/pilotDesk.ts, reads that set the same way). Fails closed: no channel, a URL that is not https, a URL with a
  * user name or password in it, or a token without its URL make `ok` false with the reason (names only, never a value).
  */
-export function alertingFrom(env: Record<string, unknown>): Alerting {
+export function alertingFrom(env: Record<string, unknown>, channelEnv: Partial<Record<ChannelKind, { url: string; token: string | null }>> = CHANNEL_ENV): Alerting {
   const list: Channel[] = [];
   const problems: string[] = [];
-  for (const kind of Object.keys(CHANNEL_ENV) as ChannelKind[]) {
-    const names = CHANNEL_ENV[kind];
+  for (const kind of Object.keys(channelEnv) as ChannelKind[]) {
+    const names = channelEnv[kind]!;
     const raw = typeof env[names.url] === "string" ? (env[names.url] as string).trim() : "";
     const token = names.token && typeof env[names.token] === "string" && (env[names.token] as string).trim() ? (env[names.token] as string).trim() : null;
     if (!raw) { if (token) problems.push(`${names.token} is set without ${names.url}`); continue; }
@@ -199,7 +201,7 @@ export function alertingFrom(env: Record<string, unknown>): Alerting {
     if (u.username || u.password) { problems.push(`${names.url} carries a user name or password: use its token secret`); continue; }
     list.push({ kind, url: u.toString(), token });
   }
-  if (!list.length && !problems.length) problems.push(`no alert channel is set: set at least one of ${Object.values(CHANNEL_ENV).map((n) => n.url).join(", ")}`);
+  if (!list.length && !problems.length) problems.push(`no alert channel is set: set at least one of ${Object.values(channelEnv).map((n) => n.url).join(", ")}`);
   return { ok: list.length > 0 && problems.length === 0, channels: list.map((c) => c.kind), problems, list };
 }
 
@@ -207,7 +209,7 @@ export function alertingFrom(env: Record<string, unknown>): Alerting {
 export function noticeRequest(n: Notice, ch: Channel): { url: string; init: RequestInit } {
   const auth: Record<string, string> = ch.token ? { authorization: `Bearer ${ch.token}` } : {};
   if (ch.kind === "ntfy") {
-    return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "text/plain; charset=utf-8", title: n.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: n.kind === "alert" ? "urgent" : "default", tags: n.kind === "alert" ? "rotating_light" : "white_check_mark" }, body: n.text } };
+    return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "text/plain; charset=utf-8", title: n.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: n.kind === "alert" ? "urgent" : n.kind === "info" ? "high" : "default", tags: n.kind === "alert" ? "rotating_light" : n.kind === "info" ? "inbox_tray" : "white_check_mark" }, body: n.text } };
   }
   if (ch.kind === "slack") return { url: ch.url, init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `*${n.subject}*\n${n.text}` }) } };
   return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ subject: n.subject, text: n.text, kind: n.kind, id: n.id, at: n.at }) } };

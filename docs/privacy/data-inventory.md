@@ -178,16 +178,20 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `pilot_requests` | Name, company, work e-mail address, an optional message (up to 2,000 characters), the time it came in and its reference (`PR-…`); nothing else of the visitor | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
-| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the four fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
+| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); nothing else of the visitor (since 10 December: any other field is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
 
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
 request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
 
-Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). No other
-service receives them; Cloudflare stores them (the Durable Object's region is not pinned). A person may ask for their
-request to be deleted before the 12 months at the privacy contact on [/privacy](../../src/redesign/privacy.ts).
+Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
+stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
+at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice with the
+reference, the name and the work e-mail address goes there, and nothing else of the visitor; the Worker's log line for
+it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
+A person may ask for their request to be deleted before the 12 months at the privacy contact on
+[/privacy](../../src/redesign/privacy.ts).
 
 ## The runner (`src/`)
 

@@ -3,8 +3,12 @@
 // stores it (worker/src/pilotDesk.ts), the record of processing (src/compliance/gdpr.ts R10) and the privacy docs, so
 // they cannot drift apart. It holds no I/O: the Worker imports it as it is.
 //
-// Only these four fields are kept, with the time it came in and its reference (data minimisation, GDPR Art. 5(1)(c)):
-// the name, the company, the work e-mail address and an optional message. Kept 12 months, then deleted.
+// 10 Dec (the owner: "rather people just fill in their e-mail and name and then boom, sent to me"): only two fields are
+// asked for and kept, the name and the work e-mail address, with the time it came in and its reference (data
+// minimisation, GDPR Art. 5(1)(c)). The body is parsed with zod, strict: any other field (the company and the message of
+// 30 Nov included) is refused, not dropped. Kept 12 months, then deleted.
+
+import { z } from "zod";
 
 /** Where the form posts (same origin; /business's CSP allows it: connect-src 'self', form-action 'self'). */
 export const PILOT_REQUEST_PATH = "/api/pilot-request";
@@ -16,7 +20,7 @@ export const PILOT_REPLY_WORKING_DAYS = 3;
 export const PILOT_RETENTION_DAYS = 365;
 export const PILOT_RETENTION_WORDS = "12 months";
 /** The most each field may hold, in characters. */
-export const PILOT_LIMITS = { name: 200, company: 200, email: 254, message: 2000 } as const;
+export const PILOT_LIMITS = { name: 200, email: 254 } as const;
 /**
  * The honeypot (30 Nov, the owner): a field a person never sees or reaches (visually hidden, aria-hidden, out of the tab
  * order), named like one a form-filling bot fills. Filled, the request is answered exactly as a stored one would be, a
@@ -30,11 +34,16 @@ export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 /** What is kept of a request, and why: said on /privacy and in the record of processing. */
 export const PILOT_PURPOSE = "Answering a pilot request";
 export const PILOT_BASIS = "Art. 6(1)(b) steps taken at the person's request prior to entering into a contract";
-export const PILOT_FIELDS_WORDS = "name, company, work e-mail address and an optional message, with the time it came in";
+export const PILOT_FIELDS_WORDS = "name and work e-mail address, with the time it came in";
 
 export type PilotField = keyof typeof PILOT_LIMITS;
-export interface PilotRequest { name: string; company: string; email: string; message: string }
-export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors: Partial<Record<PilotField, string>> };
+/** A fault's place: one of the two fields, or "fields" for a field that is not asked for (or a hidden one of the wrong kind). */
+export type PilotFault = PilotField | "fields";
+export interface PilotRequest { name: string; email: string }
+export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors: Partial<Record<PilotFault, string>> };
+/** Every field the form sends: the two a person fills in, the honeypot and the form's own key. Nothing else is taken. */
+export const PILOT_FORM_FIELDS = ["name", "email", HONEYPOT_FIELD, "idempotency_key"] as const;
+export const UNASKED = "only the name and the work e-mail address are asked for";
 
 /**
  * An e-mail address's shape: one "@", a local part without spaces or the characters that would make it a list or a
@@ -42,22 +51,49 @@ export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors
  */
 export const EMAIL_SHAPE = /^[^\s@<>()[\]\\,;:"]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 
-/** Each control character (U+0000 to U+001F, U+007F) as a space; a line feed kept when `keepLf`. */
-const noControls = (s: string, keepLf: boolean) => [...s].map((c) => { const n = c.charCodeAt(0); return (n < 32 && !(keepLf && n === 10)) || n === 127 ? " " : c; }).join("");
+/** Each control character (U+0000 to U+001F, U+007F) as a space. */
+const noControls = (s: string) => [...s].map((c) => { const n = c.charCodeAt(0); return n < 32 || n === 127 ? " " : c; }).join("");
 /** One line: control characters and line breaks become one space, trimmed. */
-const line = (v: unknown) => (typeof v === "string" ? noControls(v, false).replace(/\s+/g, " ").trim() : "");
-/** The message keeps its line breaks (at most two in a row) and loses every other control character. */
-const text = (v: unknown) => (typeof v === "string" ? noControls(v.replace(/\r\n?/g, "\n"), true).replace(/\n{3,}/g, "\n\n").trim() : "");
+const line = (v: string) => noControls(v).replace(/\s+/g, " ").trim();
 
-/** Checks a request as it came (a parsed JSON body or a form's fields); the first fault per field. */
+/** One field a person fills in: a string, made one line, then required and held to its length (in characters). */
+const oneLine = (max: number, lower = false) => z.string({ error: "required" })
+  .transform((v) => (lower ? line(v).toLowerCase() : line(v)))
+  .pipe(z.string().min(1, { error: "required" }).refine((v) => [...v].length <= max, { error: `at most ${max} characters` }));
+
+/**
+ * The request as the form sends it (a parsed JSON body or a form's fields), strict: a field it does not name is refused.
+ * The honeypot and the form's key are allowed here only so the form's own post passes; the desk reads them before this
+ * check, and neither is kept. Each is length-capped, so nothing unbounded passes.
+ */
+export const PilotRequestBody = z.strictObject({
+  name: oneLine(PILOT_LIMITS.name),
+  email: oneLine(PILOT_LIMITS.email, true).pipe(z.string().regex(EMAIL_SHAPE, { error: "not an e-mail address" })),
+  [HONEYPOT_FIELD]: z.string().max(2000).optional(),
+  idempotency_key: z.string().max(128).optional(),
+});
+
+/** Checks a request as it came; the first fault per field. Anything but a plain object is checked as an empty one. */
 export function checkPilotRequest(raw: unknown): PilotCheck {
-  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const value: PilotRequest = { name: line(r.name), company: line(r.company), email: line(r.email).toLowerCase(), message: text(r.message) };
-  const errors: Partial<Record<PilotField, string>> = {};
-  for (const f of ["name", "company", "email"] as const) if (!value[f]) errors[f] = "required";
-  for (const f of Object.keys(PILOT_LIMITS) as PilotField[]) if (!errors[f] && [...value[f]].length > PILOT_LIMITS[f]) errors[f] = `at most ${PILOT_LIMITS[f]} characters`;
-  if (!errors.email && !EMAIL_SHAPE.test(value.email)) errors.email = "not an e-mail address";
-  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
+  const r = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {};
+  const parsed = PilotRequestBody.safeParse(r);
+  if (parsed.success) return { ok: true, value: { name: parsed.data.name, email: parsed.data.email } };
+  const errors: Partial<Record<PilotFault, string>> = {};
+  for (const i of parsed.error.issues) {
+    const at = i.path[0];
+    const key: PilotFault = at === "name" || at === "email" ? at : "fields";
+    errors[key] ??= i.code === "unrecognized_keys" ? UNASKED : i.message;
+  }
+  return { ok: false, errors };
+}
+
+/**
+ * The owner's notice of a stored request (10 Dec, the owner: "boom, sent to me"): its subject and its text, with only
+ * what the owner needs to answer: the reference, the name, the work e-mail address and the time. Nothing else of the
+ * visitor, and the subject carries the reference only (a push title may show on a locked screen).
+ */
+export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
+  return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}\nReceived: ${atIso}\nReference: ${reference}` };
 }
 
 /** The words the page shows once a request is stored; the same in the Worker's answer. */

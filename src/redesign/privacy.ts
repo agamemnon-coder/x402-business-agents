@@ -177,8 +177,9 @@ table.pv-sp td.w { color: var(--muted); }
 /**
  * What this site itself collects (30 Nov, the owner): a pilot request from /business, its fields, purpose, basis,
  * period and recipients as src/business/pilotRequest.ts and the record of processing (R10) hold them.
+ * 10 Dec (the owner): only the name and the work e-mail, and the team is told of each at once (worker/src/pilotDesk.ts).
  */
-export const PILOT_PRIVACY_LINE = `A pilot request from For companies: your ${PILOT_FIELDS_WORDS}. We use it only to answer you (the steps before a contract, GDPR Art. 6(1)(b)), keep it ${PILOT_RETENTION_WORDS}, then delete it. Stored with Cloudflare; read only by the Purser team.`;
+export const PILOT_PRIVACY_LINE = `A pilot request from For companies: your ${PILOT_FIELDS_WORDS}. We use it only to answer you (the steps before a contract, GDPR Art. 6(1)(b)), keep it ${PILOT_RETENTION_WORDS}, then delete it. Stored with Cloudflare and sent at once to the team, its only reader.`;
 export const PILOT_PRIVACY_ANCHOR = "#pilot-requests-the-sites-worker";
 
 const sec = (id: string, ic: string, title: string, inner: string) => `<section class="card pv-sec" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h"><span class="ic">${icon(ic, 20)}</span>${esc(title)}</h2>${inner}</section>`;

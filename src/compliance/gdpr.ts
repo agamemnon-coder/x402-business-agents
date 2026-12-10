@@ -125,7 +125,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // holds the purpose, the basis and the period, which /privacy and the privacy docs say too.
     id: "R10", controller: "purser", name: "Pilot requests", purpose: `${PILOT_PURPOSE} sent from /business`,
     basis: PILOT_BASIS, subjects: "People who ask for a pilot for their company",
-    data: "Name, company, work e-mail address, an optional message, the time it came in; for ten minutes a key per request against duplicates and the network address against abuse (R6)",
+    // 10 Dec (the owner): only the name and the work e-mail address, and one notice of each to the owner's own channel.
+    data: "Name and work e-mail address, the time it came in; for ten minutes a key per request against duplicates and the network address against abuse (R6); the name, the e-mail address and the reference sent once to the owner's own notification channel (an ntfy topic) when one is set",
     rows: ["pilot_requests"], recipients: ["cloudflare"],
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
   },
