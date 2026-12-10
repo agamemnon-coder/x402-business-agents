@@ -43,7 +43,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Rate counters | Requests per key, person or network | A day | Daily job |
 | Hands-on demo companies | Made-up data | 24 hours | Swept (`sweepTry`) |
 | Hands-on demo feedback | A choice and an optional note (up to 200 characters), the hour it came in; no address | 180 days, by the hour it came in | Deleted by the hourly sweep (`sweepTry`, `pruneFeedback`) |
-| Pilot requests (the site's Worker, since 30 November) | Name, company, work e-mail address, an optional message, the time it came in ([data-inventory.md](data-inventory.md#pilot-requests-the-sites-worker)) | 12 months | Deleted by the site Worker's hourly job (`pilotPrune`) and before every request to its desk; its duplicate keys and rate window after ten minutes |
+| Pilot requests (the site's Worker, since 30 November) | Name and work e-mail address (since 10 December; before it also the company and an optional message), the time it came in ([data-inventory.md](data-inventory.md#pilot-requests-the-sites-worker)) | 12 months | Deleted by the site Worker's hourly job (`pilotPrune`) and before every request to its desk; its duplicate keys and rate window after ten minutes |
 
 ## Offboarding a company
 
@@ -161,5 +161,6 @@ owner cannot be erased; the company is offboarded instead.
   hooks are sealed at rest, masked by the API, sent to the real target; older plain rows are sealed by the daily job
   without losing or overwriting a value; without the key nothing new is stored.
 - [test/cloud-worker-entry.test.ts](../../test/cloud-worker-entry.test.ts): the daily job runs every prune.
-- [test/pilot-request.test.ts](../../test/pilot-request.test.ts): a pilot request keeps only its four fields and the
-  time, is deleted after 12 months (by the hourly job and before any read), and only the relay's token reads it.
+- [test/pilot-request.test.ts](../../test/pilot-request.test.ts): a pilot request keeps only its two fields (name, work
+  e-mail) and the time, refuses any other, is deleted after 12 months (by the hourly job and before any read), and
+  only the relay's token reads it.

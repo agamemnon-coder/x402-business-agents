@@ -135,7 +135,10 @@ describe("the site after v4", () => {
     // sign-up form (93 as built).
     // 30 Nov (buyer review): +50 for "What you need" and "What we need from you" (three short lines each) and the review
     // links beside the form (Security, Privacy, the DPA template; 163 as built).
-    Object.assign(budget, { business: 290 /* 2 Dec: +120, the plans after the pilot and who runs this (site audit) */, onePager: 640 });
+    // 10 Dec (the owner: "remove the prices and make the page tighter"; name and e-mail only): /business 135, the plans,
+    // the steps and the two checklists gone, who runs it one line under the form (126 as built); /one-pager 600, its
+    // plans gone (552 as built).
+    Object.assign(budget, { business: 135, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

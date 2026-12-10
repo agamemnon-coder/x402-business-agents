@@ -4,18 +4,43 @@
 //   POST /api/pilot-request   the form: JSON from the page's script, or a plain form post without script. Only from
 //                             this site's own pages (Origin), at most RATE_MAX a window per network address and
 //                             PER_EMAIL_DAY a day per e-mail address, DAY_CAP a day in all. Checked by
-//                             src/business/pilotRequest.ts; stored with only the four fields, the time and a reference.
+//                             src/business/pilotRequest.ts (zod, strict: since 10 Dec only the name and the work e-mail
+//                             address); stored with those two, the time and a reference.
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
 //                             request: its own key (the page's), or the same fields, return the first one's reference.
 //                             A filled honeypot field (HONEYPOT_FIELD) gets the same answer, and nothing is stored.
 //   GET  /api/pilot-requests  the owner's read, with the relay token (Authorization: Bearer, as the runner's sync); never
 //                             public. Failed tokens count per address and are refused after FAILS_MAX in the window.
 //
+// The owner is told at once (10 Dec, the owner: "boom, sent to me"): each stored request, and only a stored one (not a
+// repeat, a refusal or the honeypot's), sends one notice with its reference, the name and the work e-mail address to the
+// owner's own channel, PILOT_NTFY_URL (an ntfy topic's https URL, with PILOT_NTFY_TOKEN when the topic needs one):
+// Worker secrets the owner sets with wrangler secret put; nothing in this repository sets them. Unset, the request is
+// still stored and answered "Received", and the owner reads it at GET /api/pilot-requests. The notice goes through the
+// uptime monitor's delivery (src/ops/uptime.ts deliver); the log line says only the reference and whether it went, never
+// the name or the e-mail address.
+//
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, checkPilotRequest, newReference, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
+import { alertingFrom, deliver, type Alerting, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
+import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
+
+/** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
+export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
+/** How long the desk waits for the owner's channel before it answers the visitor all the same. */
+export const NOTIFY_TIMEOUT_MS = 4_000;
+/** Sends one notice to the owner; what each channel answered. */
+export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
+/** The owner's channel as the environment sets it (names only in its problems, never a value). */
+export const pilotAlerting = (env: Record<string, unknown>): Alerting => alertingFrom(env, PILOT_CHANNEL_ENV);
+/** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
+export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
+  const { list } = pilotAlerting(env);
+  return list.length ? (n) => deliver(n, list, fetchFn, timeoutMs) : null;
+}
 
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
 /** Requests a network address may send in the window (a refused one counts too). */
@@ -31,8 +56,17 @@ const DAY_MS = 86_400_000;
 
 export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH;
 
-export interface PilotRow { reference: string; name: string; company: string; email: string; message: string; received_at: string }
-export interface PilotOptions { adminToken: string; now?: () => Date; reference?: () => string }
+/** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
+export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string }
+export interface PilotOptions {
+  adminToken: string;
+  now?: () => Date;
+  reference?: () => string;
+  /** The owner's channel (pilotNotifier); null or missing: nobody is told, the request is stored all the same. */
+  notify?: PilotNotifier | null;
+  /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
+  log?: (line: Record<string, unknown>) => void;
+}
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -54,6 +88,9 @@ export class PilotDesk {
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
     this.now = o.now ?? (() => new Date());
     this.reference = o.reference ?? (() => newReference());
+    // The table keeps its columns of 30 Nov, so a Durable Object that already holds it needs no migration: since 10 Dec a
+    // request stores the empty string in company and message (nothing of the visitor), and older rows keep theirs until
+    // their 12 months are up.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_requests (ref TEXT PRIMARY KEY, name TEXT NOT NULL, company TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS pilot_requests_at ON pilot_requests (at)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_idem (idem_key TEXT PRIMARY KEY, ref TEXT NOT NULL, at INTEGER NOT NULL)");
@@ -107,9 +144,9 @@ export class PilotDesk {
     if (isHoneypotFilled(body)) return this.received(this.reference(), 201, form);
     const checked = checkPilotRequest(body);
     const at = this.now().getTime();
-    // The same request again within the window: its own key, or the same four fields, give the first one's answer.
+    // The same request again within the window: its own key, or the same two fields, give the first one's answer.
     const given = typeof body.idempotency_key === "string" && IDEMPOTENCY_KEY.test(body.idempotency_key) ? `k:${body.idempotency_key}` : null;
-    const same = checked.ok ? `h:${await sha256Hex(JSON.stringify([checked.value.email, checked.value.name, checked.value.company, checked.value.message]))}` : null;
+    const same = checked.ok ? `h:${await sha256Hex(JSON.stringify([checked.value.email, checked.value.name]))}` : null;
     for (const key of [given, same]) {
       if (!key) continue;
       const hit = this.sql.exec("SELECT ref FROM pilot_idem WHERE idem_key = ? AND at > ?", key, at - IDEM_WINDOW_MS).toArray()[0] as { ref: string } | undefined;
@@ -129,11 +166,30 @@ export class PilotDesk {
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     this.store(ref, v, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
+    // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
+    // answers, the visitor's answer is the same "Received".
+    await this.tellOwner(ref, v, at);
     return this.received(ref, 201, form);
   }
 
   private store(ref: string, v: PilotRequest, at: number): void {
-    this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.name, v.company, v.email, v.message, at);
+    this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
+  }
+
+  /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
+  private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
+    const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
+    const base = { event: "pilot_request_stored", reference: ref };
+    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL)" }); return; }
+    const iso = new Date(at).toISOString();
+    const words = pilotNoticeWords(ref, v, iso);
+    try {
+      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words });
+      const ok = sent.some((d) => d.ok);
+      log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
+    } catch (e) {
+      log({ level: "warn", ...base, notified: false, error: (e as Error)?.name ?? "Error" });
+    }
   }
 
   private received(reference: string, status: number, form: boolean): Response {
@@ -150,7 +206,7 @@ export class PilotDesk {
       return json(401, { error: "the relay token is missing or wrong" });
     }
     const rows = (this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests ORDER BY at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number }[])
-      .map((r): PilotRow => ({ reference: r.ref, name: r.name, company: r.company, email: r.email, message: r.message, received_at: new Date(r.at).toISOString() }));
+      .map((r): PilotRow => ({ reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString() }));
     return json(200, { requests: rows, kept_days: PILOT_RETENTION_DAYS });
   }
 }

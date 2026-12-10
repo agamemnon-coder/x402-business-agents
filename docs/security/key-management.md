@@ -157,6 +157,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `UPTIME_NTFY_URL` | The uptime alerts' ntfy topic URL (the topic name is the credential on a public server); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `UPTIME_NTFY_TOKEN` | Its bearer token (ntfy access token); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `UPTIME_SLACK_WEBHOOK_URL` | The uptime alerts' Slack-compatible incoming webhook (its URL is the credential); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
+| `PILOT_NTFY_URL` | The ntfy topic URL the owner is told of each stored pilot request on (worker/src/pilotDesk.ts; the notice carries the reference, the name and the work e-mail address, so the topic name is a credential that guards personal data) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_NTFY_TOKEN` | Its bearer token (ntfy access token), when the topic needs one | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |

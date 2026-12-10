@@ -285,3 +285,8 @@ Built and tested; each needs a secret only the owner sets, and each fails visibl
 5. **Drills.** Once: `npm run cloud:time-travel -- drill --database purser-drill --record <file>` on a scratch D1
    database (`npx wrangler d1 create purser-drill --location weur` from `worker/`); then quarterly a restore of the
    latest real backup with `npm run backup:offsite -- restore`, its result committed under `docs/evidence/`.
+6. **Pilot requests to your phone** (10 December): on the kit11 Worker (from `worker/`), `npx wrangler secret put
+   PILOT_NTFY_URL` (an ntfy topic's https URL; pick a topic name nobody can guess, or a reserved topic) and, if the topic
+   needs one, `PILOT_NTFY_TOKEN`. Each request stored from /business then sends one notice with its reference, the name
+   and the work e-mail address (worker/src/pilotDesk.ts). Unset, requests are stored and answered all the same; read them
+   at `GET /api/pilot-requests` with the relay token.
