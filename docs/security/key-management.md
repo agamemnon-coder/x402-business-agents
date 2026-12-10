@@ -175,6 +175,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |
 | `AIRWALLEX_CLIENT_ID` | The Airwallex sandbox client id paired with AIRWALLEX_API_KEY (an identifier, kept as a secret so it is not in config) | Worker secret (kit11) | maintainer | with AIRWALLEX_API_KEY |
 | `AWX_CARDS_WRITE` | The switch that lets kit11's gateway issue and change sandbox cards ("on" or unset); not a key | Worker secret (kit11) | maintainer | on change |
+| `AWX_GATEWAY_WRITE` | The switch that lets kit11's Airwallex gateway make sandbox writes for Purser Cloud's pilots ("on" or unset); not a key; on since 10 December for the pilot sandbox | Worker secret (kit11) | maintainer | on change |
 | `METAL_RPC_URL` | The Alta (formerly Metal) testnet RPC endpoint, which can carry the provider's access key in its path | Worker secret (kit11) | maintainer | 90 days |
 | `AIRWALLEX_WEBHOOK_SECRET` | Checks Airwallex webhooks' signatures at the relay | Worker secret | maintainer | 1 year, with Airwallex |
 | `ANTHROPIC_API_KEY` | Claude at the relay (capped) and in scripts | Worker secret; owner's environment | maintainer | 90 days |
