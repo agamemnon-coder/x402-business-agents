@@ -6231,9 +6231,9 @@
   {
    "id": "P18-002",
    "title": "Language/runtime/compiler support policy and secure build flags",
-   "status": "partial",
-   "evidence": ".nvmrc and test/ci-workflows.test.ts (exact Node 22); verified/guard-core/rust-toolchain.toml",
-   "gap": "Runtimes are pinned; no written support policy and no recorded hardening flags for the Rust builds.",
+   "status": "done",
+   "evidence": ".nvmrc and test/ci-workflows.test.ts (exact Node 22); verified/guard-core/rust-toolchain.toml; docs/security/policies/runtime-support.md (support policy and build flags); test/runtime-support.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
