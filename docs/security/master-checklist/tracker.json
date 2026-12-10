@@ -10981,9 +10981,9 @@
   {
    "id": "X-591-093",
    "title": "One-pager for Visa's agentic commerce product team",
-   "status": "open_code",
-   "evidence": "docs/visa-icc.md",
-   "gap": "No one-pager written; existing Visa notes are internal reviews.",
+   "status": "done",
+   "evidence": "docs/visa-icc.md; docs/visa-one-pager.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
