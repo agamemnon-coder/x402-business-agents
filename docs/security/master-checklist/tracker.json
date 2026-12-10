@@ -6961,9 +6961,9 @@
   {
    "id": "P20-018",
    "title": "MITRE ATT&CK/ATLAS coverage and detection test evidence",
-   "status": "open_code",
-   "evidence": "src/redteam/; docs/zero-trust/report.json; src/guard/drill.ts",
-   "gap": "Red-team and gameday evidence exist but nothing maps detectors or attacks to ATT&CK or ATLAS technique ids.",
+   "status": "done",
+   "evidence": "src/redteam/; docs/zero-trust/report.json; src/guard/drill.ts; docs/security/frameworks/attack-detection.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7411,9 +7411,9 @@
   {
    "id": "P22-006",
    "title": "Periodic access recertification and separation of duties conflict review",
-   "status": "open_code",
-   "evidence": "cloud/src/adminKeys.ts; docs/security/roles.md",
-   "gap": "No scheduled review of who holds owners, admin keys and API keys, and no report of duties in conflict; a periodic recertification report could be built.",
+   "status": "done",
+   "evidence": "cloud/src/adminKeys.ts; docs/security/roles.md; docs/security/access-recertification.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7741,9 +7741,9 @@
   {
    "id": "P24-003",
    "title": "NIST SP 800-53 security/privacy control families where applicable",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No 800-53 mapping exists; could be generated from the master control register as a selected-baseline map.",
+   "status": "done",
+   "evidence": "docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7811,9 +7811,9 @@
   {
    "id": "P24-010",
    "title": "CIS Controls and relevant OS/cloud benchmarks",
-   "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md; docs/security/osps-baseline.md",
-   "gap": "OS hardening and the OpenSSF baseline are documented; no CIS Controls or CIS benchmark mapping or scan result.",
+   "status": "done",
+   "evidence": "docs/security/purser-os-hardening.md; docs/security/osps-baseline.md; docs/security/frameworks/cis-controls.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7831,9 +7831,9 @@
   {
    "id": "P24-012",
    "title": "MITRE ATT&CK and MITRE ATLAS detection coverage",
-   "status": "open_code",
-   "evidence": "src/redteam/attacks.ts; src/sentinel/alarms.ts",
-   "gap": "Red-team attacks and Sentinel alarms exist but are not mapped to ATT&CK or ATLAS technique ids, so coverage and gaps are unknown.",
+   "status": "done",
+   "evidence": "src/redteam/attacks.ts; src/sentinel/alarms.ts; docs/security/frameworks/attack-detection.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9011,9 +9011,9 @@
   {
    "id": "X-PLAN-013",
    "title": "NIST CSF 2.0 / SP 800-53 mapping",
-   "status": "open_code",
-   "evidence": "docs/security/compliance-map.md (SOC 2, ISO 27001, DORA, NIS2, AI Act, PSD2 only)",
-   "gap": "No CSF 2.0 or SP 800-53 rows exist in the compliance map.",
+   "status": "done",
+   "evidence": "docs/security/compliance-map.md (SOC 2, ISO 27001, DORA, NIS2, AI Act, PSD2 only); docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
