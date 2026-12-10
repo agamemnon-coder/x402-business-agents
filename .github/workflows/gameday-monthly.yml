@@ -1,0 +1,43 @@
+# Monthly full gameday (X-PLAN-052): runs every incident drill (stolen checkpoint key, Cloudflare takeover, prompt
+# injection, lost passkey, quantum break) offline against stand-ins (npm run gameday -- all --no-write) and fails if any
+# is not contained. No secret, no network beyond GitHub and npm; read-only: it writes nothing back.
+# Every step blocks outbound traffic to anything but the hosts listed (Harden-Runner egress-policy: block).
+name: gameday-monthly
+on:
+  schedule:
+    - cron: "17 6 3 * *" # the 3rd of each month, 06:17 UTC
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  gameday:
+    name: every incident drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the repository, nothing more
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout and the Node download setup-node may make) and npm.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Every drill (fails if any is not contained)
+        run: npm run gameday -- all --no-write

@@ -23,6 +23,7 @@
   ".github/workflows/dependency-review.yml": "be010a7c87fe2c34b2321bae17b5cfa410bfcec90c81c5590c91c6b6c79bb602",
   ".github/workflows/deploy.yml": "4b04b12c179578bac36670918e326d8552407604b2507d0543ed2b1f5779d8fb",
   ".github/workflows/fuzz.yml": "e20f39215ec8b054984b9c8814aaeefa7aed31dbd5e92a2de51b4d9896e6c9ed",
+  ".github/workflows/gameday-monthly.yml": "d8deeba38b437bdac27955eee6dc9a0499f4ea8406da7a72711a26f05b5ddc2c",
   ".github/workflows/guard-drill.yml": "6dc2499d329e7fd95127be418b5f824cac30e25502c3d82cd4b7d73e6f81a0a2",
   ".github/workflows/heldout-weekly.yml": "6c94c846d6654563178c0460e5b9810b867ddb5fda0db44373d239acda5a1807",
   ".github/workflows/knip.yml": "4b3b3291db54fbccdefc83ab7538b5a75575f0839f16419234a56d1342f0ae9f",

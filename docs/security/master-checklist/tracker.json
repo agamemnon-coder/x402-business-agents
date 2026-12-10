@@ -6261,9 +6261,9 @@
   {
    "id": "P18-005",
    "title": "Dependency, IaC, secret and binary scanning",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml; ci.yml (gitleaks); .github/workflows/binary-artifacts.yml; scripts/config-integrity.ts",
-   "gap": "Dependencies, secrets and binaries are scanned; no scanner for wrangler configs or workflow IaC beyond a config-integrity record.",
+   "status": "done",
+   "evidence": ".github/workflows/osv-scanner.yml; ci.yml (gitleaks); .github/workflows/binary-artifacts.yml; scripts/config-integrity.ts; test/iac-scan.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -9401,9 +9401,9 @@
   {
    "id": "X-PLAN-052",
    "title": "Monthly automatic gamedays",
-   "status": "partial",
-   "evidence": "src/gameday/run.ts; .github/workflows/guard-drill.yml; test/security-program-gameday.test.ts",
-   "gap": "Weekly guard drill is scheduled; no monthly scheduled full-gameday workflow.",
+   "status": "done",
+   "evidence": "src/gameday/run.ts; .github/workflows/guard-drill.yml; test/security-program-gameday.test.ts; .github/workflows/gameday-monthly.yml",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
