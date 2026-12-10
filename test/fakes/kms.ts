@@ -3,13 +3,14 @@
 // response shapes, checks the caller's authentication (AWS: the SigV4 signature, recomputed with the fake's own copy of
 // a credential made at run time; Google: the bearer token), and can be told to misbehave: answer with another key id,
 // another algorithm, a signature that does not verify, or a signature by another key.
-import { createCipheriv, createDecipheriv, createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createVerify, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from "node:crypto";
 import { p256 } from "@noble/curves/p256";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { sigV4Authorization, type AwsCredentials, type Fetch } from "../../src/crypto/signer/awsKms.js";
 import { crc32c } from "../../src/crypto/signer/gcpKms.js";
 import type { Pkcs11Mechanism, Pkcs11PublicKey, Pkcs11Session } from "../../src/crypto/signer/pkcs11.js";
 import { rawFromSpki, spkiFromRaw, type SignatureAlgorithm } from "../../src/crypto/signer/signer.js";
+const CLOUDKMS_SCOPE = "https://www.googleapis.com/auth/cloudkms";
 
 export type Misbehaviour = null | "wrong-key-id" | "wrong-algorithm" | "bad-signature" | "other-key" | "bad-crc" | "short-plaintext";
 
@@ -310,6 +311,60 @@ export function fakePkcs11(key: FakeKey, uri = "pkcs11:token=purser-test;object=
       } else if (m.mechanism === "CKM_ML_DSA" && key.algorithm.startsWith("ml-dsa-")) sig = signer.signMessage(data, m.parameter.context);
       else throw new Error("CKR_MECHANISM_INVALID");
       return self.misbehave === "bad-signature" ? Uint8Array.from(sig, (b, i) => (i === 10 ? b ^ 1 : b)) : sig;
+    },
+  };
+  return self;
+}
+
+// --- Google's OAuth 2.0 token endpoint, for a service account ------------------------------------------------------------
+
+export interface FakeGoogleServiceAccount {
+  /** The service account's JSON key as a Worker secret holds it: an RSA key made here, at run time, for this fake only. */
+  credentialJson: string;
+  /** The private key's PEM (to check that no log line or error carries it). */
+  privateKeyPem: string;
+  /** Routes https://oauth2.googleapis.com/token here and everything else to the fake Cloud KMS. */
+  fetch: Fetch;
+  /** Each accepted assertion's header and claims. */
+  tokenRequests: { header: Record<string, unknown>; claims: Record<string, unknown> }[];
+  /** "refuse": answer invalid_grant (a deleted key, a disabled account); "offline": nothing can be reached at all. */
+  misbehave: null | "refuse" | "offline";
+}
+
+/**
+ * A service account and Google's token endpoint (RFC 7523 JWT bearer, as developers.google.com documents it): the
+ * assertion's RS256 signature is verified with the account's public key, its aud, iss, scope and lifetime checked, and the
+ * access token it answers is the fake Cloud KMS's own, so only a correctly signed assertion reaches the KMS. Its error
+ * descriptions echo part of the key on purpose: the code under test must not pass them on.
+ */
+export function fakeGoogleServiceAccount(gcp: FakeGcpKms, now: () => number = Date.now): FakeGoogleServiceAccount {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const privateKeyPem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+  const email = "purser-kms-signer@purser-test-project.iam.gserviceaccount.com";
+  const keyId = randomBytes(20).toString("hex");
+  const self: FakeGoogleServiceAccount = {
+    credentialJson: JSON.stringify({ type: "service_account", project_id: "purser-test-project", private_key_id: keyId, private_key: privateKeyPem, client_email: email, token_uri: "https://oauth2.googleapis.com/token" }),
+    privateKeyPem, tokenRequests: [], misbehave: null,
+    fetch: async (url, init) => {
+      const u = new URL(url);
+      if (self.misbehave === "offline") throw new TypeError(`fetch failed: ${u.host}`);
+      if (u.host !== "oauth2.googleapis.com") return gcp.fetch(url, init);
+      if (u.pathname !== "/token" || init.method !== "POST" || init.headers["content-type"] !== "application/x-www-form-urlencoded") return reply(400, { error: "invalid_request" });
+      const form = new URLSearchParams(init.body ?? "");
+      if (form.get("grant_type") !== "urn:ietf:params:oauth:grant-type:jwt-bearer") return reply(400, { error: "unsupported_grant_type" });
+      const [h, c, s] = (form.get("assertion") ?? "").split(".");
+      if (!h || !c || !s) return reply(400, { error: "invalid_grant" });
+      const header = JSON.parse(Buffer.from(h, "base64url").toString()) as Record<string, unknown>;
+      const claims = JSON.parse(Buffer.from(c, "base64url").toString()) as Record<string, unknown>;
+      const signed = createVerify("RSA-SHA256").update(`${h}.${c}`).verify(publicKey, Buffer.from(s, "base64url"));
+      const t = Math.floor(now() / 1000);
+      const iat = Number(claims.iat), exp = Number(claims.exp);
+      const fine = signed && header.alg === "RS256" && header.typ === "JWT" && header.kid === keyId && claims.iss === email && claims.aud === "https://oauth2.googleapis.com/token"
+        && String(claims.scope).split(" ").some((s) => s === CLOUDKMS_SCOPE) && exp > t && exp - iat <= 3600 && iat <= t + 60;
+      if (!fine) return reply(400, { error: "invalid_grant", error_description: `Invalid JWT Signature for ${privateKeyPem.slice(40, 80)}` });
+      self.tokenRequests.push({ header, claims });
+      if (self.misbehave === "refuse") return reply(400, { error: "invalid_grant", error_description: `account disabled; key ${privateKeyPem.slice(40, 80)}` });
+      return reply(200, { access_token: gcp.token, expires_in: 3599, token_type: "Bearer" });
     },
   };
   return self;

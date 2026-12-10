@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:211d1cc9-c315-55ca-9289-41b9211656fb",
+  "serialNumber": "urn:uuid:43ac0e11-7d29-5e97-b089-26c4ec269f35",
   "version": 1,
   "metadata": {
     "component": {
@@ -226,6 +226,9 @@
           },
           {
             "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/googleServiceAccount.ts"
           },
           {
             "location": "src/crypto/signer/signer.ts"
@@ -612,6 +615,9 @@
             "location": "cloud/src/crypto.ts"
           },
           {
+            "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
             "location": "cloud/src/engine/vaultR2.ts"
           },
           {
@@ -887,7 +893,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/); FrodoKEM's hashes and noise (G, H, F and the samples' seed expansion; src/crypto/pqenc/frodokem.ts, experimental)"
+          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/; since 10 Dec the owner's option for the ML-DSA-65 half of Purser Cloud's checkpoint anchors, PURSER_GCP_KMS_ML_DSA_KEY, src/crypto/signer/googleKmsSigner.ts); FrodoKEM's hashes and noise (G, H, F and the samples' seed expansion; src/crypto/pqenc/frodokem.ts, experimental)"
         },
         {
           "name": "purser:implementation",
@@ -3010,6 +3016,9 @@
             "location": "src/attest/tpm2.ts"
           },
           {
+            "location": "src/crypto/signer/googleServiceAccount.ts"
+          },
+          {
             "location": "src/crypto/steward/policy.ts"
           },
           {
@@ -3057,7 +3066,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing; the FIDO Metadata Service BLOB (RS256, chained to GlobalSign Root CA - R3) and security keys' attestation chains (src/passkey/mds.ts, src/passkey/attestation.ts)"
+          "value": "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing; signing the RS256 assertion with which Purser Cloud asks Google for a short-lived Cloud KMS access token for its service account (src/crypto/signer/googleServiceAccount.ts, since 10 Dec, only when PURSER_GCP_KMS_CREDENTIALS is set); the FIDO Metadata Service BLOB (RS256, chained to GlobalSign Root CA - R3) and security keys' attestation chains (src/passkey/mds.ts, src/passkey/attestation.ts)"
         },
         {
           "name": "purser:implementation",
