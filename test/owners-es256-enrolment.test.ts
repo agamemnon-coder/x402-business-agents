@@ -7,7 +7,8 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
-import { fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
+import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
+import { failureCounts } from "../src/passkey/failures.js";
 import { processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -31,7 +32,7 @@ async function enrol(auth: FakeAuthenticator | PqAuthenticator) {
   const { window, code } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, t0);
   const out = await processRegistration(db, item({ code, credential: auth.register({ challenge: window.challenge, origin: ORIGIN, rpId: RP }) }), { label: "max" }, t0);
   const pending = db.prepare("SELECT COUNT(*) AS n FROM passkey_pending").get() as { n: number };
-  return { out, pending: pending.n, fingerprint: fingerprintOf(auth.spkiSha256) };
+  return { db, out, pending: pending.n, fingerprint: fingerprintOf(auth.spkiSha256) };
 }
 
 function sqlOver(db: Database.Database): Sql {
@@ -66,6 +67,19 @@ describe("with on-chain owners on, a new passkey must be ES256 (#578)", () => {
     expect(r.out.status).toBe("refused");
     expect(r.out.message).toMatch(/ES256/);
     expect(r.pending).toBe(0);
+    // Audited and counted, as the neighbouring enrolment refusals are.
+    const row = r.db.prepare("SELECT payload_json FROM audit_log WHERE event = 'passkey.enrol_refused'").get() as { payload_json: string } | undefined;
+    expect(row?.payload_json).toMatch(/ES256/);
+    expect(failureCounts(r.db, t0).byCode.owner_needs_es256).toBe(1);
+  });
+
+  it("a post-quantum passkey that waited while owner signing was off is not confirmed once it is on", async () => {
+    owners(false);
+    const r = await enrol(new PqAuthenticator());
+    expect(r.out.status).toBe("pending");
+    owners(true);
+    expect(() => confirmPasskey(r.db, r.fingerprint, t0)).toThrow(/ES256/);
+    expect((r.db.prepare("SELECT COUNT(*) AS n FROM passkeys").get() as { n: number }).n).toBe(0);
   });
 
   it("an ES256 passkey still enrols", async () => {
