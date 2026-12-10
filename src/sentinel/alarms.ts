@@ -92,7 +92,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/sqisign-p324-3-r3"],
     "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1": ["crypto/algorithm/ed25519", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/faest-128s-r3"],
   },
-  "sealed-format": { v3: ["crypto/algorithm/kms-symmetric-wrap", "crypto/algorithm/aes-256-gcm"], v2: ["crypto/algorithm/aes-256-gcm"], v1: ["crypto/algorithm/aes-256-gcm"] },
+  "sealed-format": { v4: ["crypto/algorithm/aes-256-gcm"], v3: ["crypto/algorithm/kms-symmetric-wrap", "crypto/algorithm/aes-256-gcm"], v2: ["crypto/algorithm/aes-256-gcm"], v1: ["crypto/algorithm/aes-256-gcm"] },
   "challenge-version": { v1: ["crypto/algorithm/sha-256"], v0: ["crypto/algorithm/sha-256"] },
   "tls-group": { X25519MLKEM768: ["crypto/protocol/tls-1.3", "crypto/protocol/tls-1.3-runner-outbound"] },
   "pq-encryption-suite": {

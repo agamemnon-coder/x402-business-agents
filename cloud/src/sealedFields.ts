@@ -1,17 +1,20 @@
 // Secrets a company gives Purser Cloud to keep (30 Nov, GDPR layer): its webhook's signing secret, its alert targets
 // (WhatsApp numbers, e-mail addresses, Slack and Teams URLs) and its chat hooks' URLs. Each is sealed at rest with the
-// OAuth tokens' scheme (./sealed.ts: AES-256-GCM, a fresh IV per value, a subkey of OAUTH_TOKEN_KEY for this purpose, a
-// Worker secret that is never in the database), bound by its additional data to its table, column, company and row: a
-// sealed value copied to another company's row, or to another row or column, does not open.
+// OAuth tokens' scheme (AES-256-GCM, a fresh IV per value), since 10 Dec under the company's own data key for this
+// purpose (./tenantDek.ts, v4: a random key per company, stored only wrapped by OAUTH_TOKEN_KEY, a Worker secret that
+// is never in the database), bound by its additional data to its table, column, company and row: a sealed value
+// copied to another company's row, or to another row or column, does not open.
 //
 // Rows written before 30 Nov hold the plain value. They are read as they are (a sealed value has a shape no phone
 // number, address, URL or whsec_ secret has), and the daily job seals them (resealAll): one row at a time, written
 // only if the row still holds the value that was read, so no value is lost or overwritten.
 //
-// Rotation (security review item 3): OAUTH_TOKEN_KEY_PREVIOUS, the secret before a rotation, still opens; the daily job
-// seals every value (these fields and the OAuth tokens) under the current secret again and says how many are left under
-// the previous one. A sealed value that opens with neither is never used, and never silently: each is a security event
-// of its company (sealed.unopenable, its owners read it in Settings) and an error in the Worker's log.
+// Rotation (security review item 3; P04-003): OAUTH_TOKEN_KEY_PREVIOUS, the secret before a rotation, still opens; the
+// daily job wraps every company's data key again under the current secret (no value is sealed again), seals what is
+// still under the single key (v1, v2) or under a retired data key again under the company's active one, and says how
+// many are left under the previous secret. A sealed value that opens with neither is never used, and never silently:
+// each is a security event of its company (sealed.unopenable, its owners read it in Settings) and an error in the
+// Worker's log.
 //
 // Without the key, as with the tokens (connectOf refuses to start the connections without it), nothing new is stored:
 // setting a webhook, an alert target or a chat hook is refused with a sentence that names the secret to set. Plain rows
@@ -19,9 +22,10 @@
 
 import { isEnvelope } from "./envelope.js";
 import { logEvent } from "./log.js";
-import { aadOf, needsReseal, SealError, sealedKeyId, sealKeyring, sealWith, unsealWith, type SealKeyring } from "./sealed.js";
+import { aadOf, SealError, sealedKeyId, sealKeyring, unsealWith, type SealKeyring, type SealPurpose } from "./sealed.js";
 import type { Sql } from "./store.js";
-import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTenant, sealForTenant } from "./tenantKeys.js";
+import { activeDekId, dekIdOf, destroyRetiredDeks, isDekSealed, openPlatform, openUnderDek, rewrapDeks, rotateAgedDeks, sealUnderDek } from "./tenantDek.js";
+import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTenant, sealForTenant, tenantKeySql } from "./tenantKeys.js";
 
 /** The sealed column of each table. */
 export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential" } as const;
@@ -67,15 +71,17 @@ export async function fieldKeyring(): Promise<SealKeyring | null> {
 export const fieldAad = (table: SealedTable, tenantId: string, rowId: string) => `purser-field|${table}|${SEALED_FIELDS[table]}|${tenantId}|${rowId}`;
 
 /**
- * ./sealed.ts's formats: v1.<12-byte IV>.<ciphertext and tag> (before 30 Nov), v2.<key id>.<IV>.<ciphertext and tag>;
- * and a company's own key's (./envelope.ts, 4 Dec): v3.<kref>.<wrapped data key>.<IV>.<ciphertext and tag>; base64url.
+ * ./sealed.ts's formats: v1.<12-byte IV>.<ciphertext and tag> (before 30 Nov), v2.<key id>.<IV>.<ciphertext and tag>
+ * (before 10 Dec); the company's data key's (./tenantDek.ts): v4.<dek id>.<IV>.<ciphertext and tag>; and a company's
+ * own key's (./envelope.ts, 4 Dec): v3.<kref>.<wrapped data key>.<IV>.<ciphertext and tag>; base64url.
  */
-const SEALED = /^(?:v1|v2\.[A-Za-z0-9_-]{8})\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
+const SEALED = /^(?:v1|v[24]\.[A-Za-z0-9_-]{8})\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
 export const isSealed = (v: string): boolean => SEALED.test(v) || isEnvelope(v);
 
 /**
  * The value sealed for its row: under the company's own key when it has one (./tenantKeys.ts; CustomerKeyUnavailable
- * when that key cannot be used), else under this cloud's key; FieldKeyMissing when this cloud cannot seal (nothing is
+ * when that key cannot be used), else under the company's data key, wrapped by this cloud's key (./tenantDek.ts;
+ * DekUnavailable when it cannot be used, never another key); FieldKeyMissing when this cloud cannot seal (nothing is
  * stored then).
  */
 export async function sealField(table: SealedTable, tenantId: string, rowId: string, plain: string): Promise<string> {
@@ -86,7 +92,9 @@ export async function sealField(table: SealedTable, tenantId: string, rowId: str
       throw new FieldKeyMissing("this cloud's sealing key (the Worker secret OAUTH_TOKEN_KEY) is not 32 bytes of base64; nothing was stored");
     }
     if (!ring) throw new FieldKeyMissing("this cloud keeps webhook secrets, alert targets and chat hooks sealed, and it has no sealing key: set the Worker secret OAUTH_TOKEN_KEY (32 random bytes, base64); nothing was stored");
-    return sealWith(ring, "fields", plain, aad);
+    const sql = tenantKeySql();
+    if (!sql) throw new FieldKeyMissing("this cloud has no database for the company's data key; nothing was stored");
+    return sealUnderDek(sql, ring, tenantId, "fields", plain, aad);
   });
 }
 
@@ -101,7 +109,10 @@ export async function openField(table: SealedTable, tenantId: string, rowId: str
     let ring: SealKeyring | null;
     try { ring = await fieldKeyring(); } catch { ring = null; }
     if (!ring) throw new SealError("a sealed value cannot be opened: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
-    return unsealWith(ring, "fields", stored, aad);
+    if (!isDekSealed(stored)) return unsealWith(ring, "fields", stored, aad);
+    const sql = tenantKeySql();
+    if (!sql) throw new SealError("a sealed value cannot be opened: this cloud has no database for the company's data key");
+    return openUnderDek(sql, ring, tenantId, "fields", stored, aad);
   });
 }
 
@@ -139,72 +150,117 @@ const TOKEN_TABLES = ["oauth_connections", "books_connections"] as const;
 const TOKEN_COLUMNS = { access_sealed: "access", refresh_sealed: "refresh" } as const;
 
 export interface ResealReport {
-  /** Rows of each field table written (sealed from plain, or sealed again under the current key). */
+  /** Rows of each field table written (sealed from plain, or sealed again under the company's active data key). */
   fields: Record<SealedTable, number>;
-  /** OAuth token values sealed again under the current key. */
+  /** OAuth token values sealed again under the company's active data key. */
   tokens: number;
-  /** Values that open with no key this cloud has: each reported (reportUnopenable). */
+  /** Values (and data keys) that open with no key this cloud has: each reported (reportUnopenable, or the log for a data key). */
   unopenable: number;
-  /** Values still sealed under the previous key or in v1 after this run (a row changed meanwhile): 0 means the previous key may go. */
+  /**
+   * Values still under the single key (v1, v2) or a retired data key, and data keys still wrapped under the previous
+   * secret, after this run (a row changed meanwhile): 0 means the previous key may go.
+   */
   left: number;
   /** Values of companies with their own key sealed under it (./tenantKeys.ts), finishing what enabling it started. */
   customerKey: number;
+  /** Companies' data keys wrapped again under the current secret (the KEK's rotation; no value sealed again). */
+  rewrapped: number;
+  /** Companies' data keys rotated for their age (./tenantDek.ts DEK_MAX_AGE_DAYS). */
+  rotated: number;
+  /** Retired data keys deleted: no stored value names them any more. */
+  destroyed: number;
 }
 
 /**
- * The daily job's step: every field still plain is sealed; every sealed value (fields and OAuth tokens) not under the
- * current key (v1, or the previous key during a rotation) is sealed again under it. One value at a time, written only
- * if the row still holds the value that was read (a value changed meanwhile is left for the next run). A value that does
- * not open is reported, never dropped. Without a usable key nothing changes.
+ * The daily job's step. First the data keys: each wrapped under the previous secret is wrapped again under the current
+ * one (./tenantDek.ts rewrapDeks), each past its age is rotated. Then the values: every field still plain is sealed;
+ * every sealed value (fields and OAuth tokens) not under its company's active data key (v1 or v2 under the single key
+ * before, or v4 under a retired data key) is sealed again under it. One value at a time, written only if the row still
+ * holds the value that was read (a value changed meanwhile is left for the next run). A value that does not open is
+ * reported, never dropped. Last, a retired data key no stored value names any more is deleted. Without a usable key
+ * nothing changes.
  */
 export async function resealAll(sql: Sql, now: Date = new Date()): Promise<ResealReport> {
-  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0 };
+  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   if (!ring) return out;
+  const keyRing = ring;
+  const w = await rewrapDeks(sql, keyRing);
+  out.rewrapped = w.rewrapped;
+  out.left += w.left;
+  out.unopenable += w.unopenable;
+  out.rotated = await rotateAgedDeks(sql, keyRing, now);
   // Companies with their own key: their values are moved under it (moveToCustomerKey), never sealed again under this
-  // cloud's key; a v3 value is never this job's to open.
+  // cloud's keys; a v3 value is never this job's to open.
   const own = new Map<string, boolean>();
   const ownKey = async (t: string) => { if (!own.has(t)) own.set(t, await hasCustomerKey(t)); return own.get(t)!; };
+  const active = new Map<string, string | null>();
+  const activeOf = async (t: string, p: SealPurpose) => {
+    const k = `${t}|${p}`;
+    if (!active.has(k)) active.set(k, await activeDekId(sql, t, p));
+    return active.get(k)!;
+  };
+  // The data keys stored values still name: a retired one among them is kept.
+  const inUse = new Set<string>();
+  let complete = true;
+  const named = (t: string, v: string | null | undefined) => { const id = v ? dekIdOf(v) : null; if (id) inUse.add(`${t}|${id}`); };
+  const unreadable = (e: unknown) => { if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) complete = false; };
+  /** Seals one value again under its company's active data key; true when written, false when the row changed meanwhile. */
+  const reseal = async (o: { table: string; column: string; keyCol: "id" | "provider"; tenantId: string; key: string; v: string; purpose: SealPurpose; aad: string }): Promise<boolean | null> => {
+    let plain: string;
+    if (o.purpose === "fields" && !isSealed(o.v)) plain = o.v;
+    else {
+      try { plain = await openPlatform(sql, keyRing, o.tenantId, o.purpose, o.v, o.aad); } catch {
+        out.unopenable++;
+        named(o.tenantId, o.v);
+        await reportUnopenable(sql, { table: o.table, column: o.column, tenantId: o.tenantId, rowId: o.key, keyId: sealedKeyId(o.v) }, now);
+        return null;
+      }
+    }
+    let sealed: string;
+    try { sealed = await sealUnderDek(sql, keyRing, o.tenantId, o.purpose, plain, o.aad); } catch (e) {
+      if (!(e instanceof SealError)) throw e;
+      // The company's data key cannot be used now: the value stays as it is, and is counted as left.
+      named(o.tenantId, o.v);
+      out.left++;
+      return null;
+    }
+    const changed = (await sql.run(`UPDATE ${o.table} SET ${o.column} = ? WHERE tenant_id = ? AND ${o.keyCol} = ? AND ${o.column} = ?`, [sealed, o.tenantId, o.key, o.v])).changes;
+    if (changed) named(o.tenantId, sealed);
+    else named(o.tenantId, o.v);
+    return changed > 0;
+  };
+  const current = async (t: string, p: SealPurpose, v: string) => isDekSealed(v) && dekIdOf(v) === (await activeOf(t, p));
   for (const table of Object.keys(SEALED_FIELDS) as SealedTable[]) {
     const col = SEALED_FIELDS[table];
     const rows = await sql.all<{ tenant_id: string; id: string; v: string }>(`SELECT tenant_id, id, ${col} AS v FROM ${table}`);
     for (const r of rows) {
-      if (typeof r.v !== "string" || isEnvelope(r.v) || (await ownKey(r.tenant_id)) || (isSealed(r.v) && !needsReseal(ring, r.v))) continue;
-      const aad = fieldAad(table, r.tenant_id, r.id);
-      let plain: string;
-      if (!isSealed(r.v)) plain = r.v;
-      else {
-        try { plain = await unsealWith(ring, "fields", r.v, aad); } catch {
-          out.unopenable++;
-          await reportUnopenable(sql, { table, column: col, tenantId: r.tenant_id, rowId: r.id, keyId: sealedKeyId(r.v) }, now);
-          continue;
-        }
-      }
-      const changed = (await sql.run(`UPDATE ${table} SET ${col} = ? WHERE tenant_id = ? AND id = ? AND ${col} = ?`, [await sealWith(ring, "fields", plain, aad), r.tenant_id, r.id, r.v])).changes;
-      out.fields[table] += changed;
-      if (!changed && isSealed(r.v)) out.left++;
+      if (typeof r.v !== "string" || isEnvelope(r.v)) continue;
+      if ((await ownKey(r.tenant_id)) || (isSealed(r.v) && (await current(r.tenant_id, "fields", r.v)))) { named(r.tenant_id, r.v); continue; }
+      const done = await reseal({ table, column: col, keyCol: "id", tenantId: r.tenant_id, key: r.id, v: r.v, purpose: "fields", aad: fieldAad(table, r.tenant_id, r.id) });
+      if (done) out.fields[table]++;
+      else if (done === false && isSealed(r.v)) out.left++;
     }
   }
   for (const table of TOKEN_TABLES) {
     for (const [col, field] of Object.entries(TOKEN_COLUMNS)) {
       let rows: { tenant_id: string; provider: string; v: string | null }[];
-      try { rows = await sql.all(`SELECT tenant_id, provider, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`); } catch { continue; }
+      try { rows = await sql.all(`SELECT tenant_id, provider, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`); } catch (e) { unreadable(e); continue; }
       for (const r of rows) {
-        if (!r.v || isEnvelope(r.v) || (await ownKey(r.tenant_id)) || !needsReseal(ring, r.v)) continue;
-        const aad = aadOf(r.tenant_id, r.provider, field);
-        let plain: string;
-        try { plain = await unsealWith(ring, "oauth", r.v, aad); } catch {
-          out.unopenable++;
-          await reportUnopenable(sql, { table, column: col, tenantId: r.tenant_id, rowId: r.provider, keyId: sealedKeyId(r.v) }, now);
-          continue;
-        }
-        const changed = (await sql.run(`UPDATE ${table} SET ${col} = ? WHERE tenant_id = ? AND provider = ? AND ${col} = ?`, [await sealWith(ring, "oauth", plain, aad), r.tenant_id, r.provider, r.v])).changes;
-        out.tokens += changed;
-        if (!changed) out.left++;
+        if (!r.v || isEnvelope(r.v)) continue;
+        if ((await ownKey(r.tenant_id)) || (await current(r.tenant_id, "oauth", r.v))) { named(r.tenant_id, r.v); continue; }
+        const done = await reseal({ table, column: col, keyCol: "provider", tenantId: r.tenant_id, key: r.provider, v: r.v, purpose: "oauth", aad: aadOf(r.tenant_id, r.provider, field) });
+        if (done) out.tokens++;
+        else if (done === false) out.left++;
       }
     }
   }
+  // A connection being made holds its PKCE verifier sealed for ten minutes: its data key is kept too.
+  try {
+    for (const r of await sql.all<{ tenant_id: string; v: string }>("SELECT tenant_id, verifier_sealed AS v FROM oauth_states WHERE verifier_sealed IS NOT NULL")) named(r.tenant_id, r.v);
+  } catch (e) { unreadable(e); }
+  if (complete) out.destroyed = await destroyRetiredDeks(sql, inUse, now);
   for (const [tenantId, has] of own) {
     if (!has) continue;
     try {
@@ -221,22 +277,23 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
 }
 
 /**
- * Seals every secret of one company that is not yet under its own key (plain, v1 or v2) under it (v3), one value at a
- * time, written only if the row still holds what was read. Values that open with no key here are reported, never
- * dropped. ./tenantKeys.ts setCustomerKey runs it when the key is set; the daily job (resealAll) finishes it.
+ * Seals every secret of one company that is not yet under its own key (plain, v1, v2, or v4 under its data key) under
+ * it (v3), one value at a time, written only if the row still holds what was read. Values that open with no key here
+ * are reported, never dropped. ./tenantKeys.ts setCustomerKey runs it when the key is set; the daily job (resealAll)
+ * finishes it.
  */
 export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = new Date()): Promise<{ moved: number; left: number; unopenable: number }> {
   const out = { moved: 0, left: 0, unopenable: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   const noPlatform = async () => { throw new SealError("this company seals under its own key"); };
-  const move = async (table: string, col: string, keyCol: "id" | "provider", key: string, v: string, purpose: "fields" | "oauth", aad: string) => {
+  const move = async (table: string, col: string, keyCol: "id" | "provider", key: string, v: string, purpose: SealPurpose, aad: string) => {
     let plain: string;
     if (purpose === "fields" && !isSealed(v)) plain = v;
     else {
       try {
         if (!ring) throw new SealError("no platform key");
-        plain = await unsealWith(ring, purpose, v, aad);
+        plain = await openPlatform(sql, ring, tenantId, purpose, v, aad);
       } catch {
         out.unopenable++;
         await reportUnopenable(sql, { table, column: col, tenantId, rowId: key, keyId: sealedKeyId(v) }, now);

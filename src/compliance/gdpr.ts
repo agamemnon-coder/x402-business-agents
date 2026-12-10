@@ -54,9 +54,10 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(b) contract with the company; (f) security", interests: "Keeping the company's account safe: spotting a stolen session or a sign-in from an unusual network", subjects: "The company's staff (owners, CFO, accountants, viewers)",
     data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut)",
     // tenant_keys (4 Dec): which customer-held key protects the company's secrets (BYOK/HYOK; no key material).
+    // tenant_deks (10 Dec): the company's own data keys, kept only wrapped by Purser's key (P04-003; cloud/src/tenantDek.ts).
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "sync_channel_keys", "pending_changes", "platform_admin_passkeys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {

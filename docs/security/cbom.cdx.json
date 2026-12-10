@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:697ea980-4506-597c-90ed-c297bb3859f2",
+  "serialNumber": "urn:uuid:210b3c22-04ad-5667-8bfd-7cc641541ce0",
   "version": 1,
   "metadata": {
     "component": {
@@ -1387,6 +1387,9 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -3488,6 +3491,9 @@
             "location": "src/airwallex/webhooks.ts"
           },
           {
+            "location": "src/ap/pdfTextPurserOs.ts"
+          },
+          {
             "location": "src/ap2/ledger.ts"
           },
           {
@@ -3825,6 +3831,9 @@
           },
           {
             "location": "cloud/src/tenant.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "cloud/src/tenantKeys.ts"

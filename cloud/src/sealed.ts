@@ -12,6 +12,10 @@
 //                                  and tells nothing of it.
 //   v1.<iv>.<ciphertext>           written before 30 Nov: the raw secret as the AES key, no key id. Still read (tried
 //                                  with the current secret, then the previous one); the daily job seals it again as v2.
+//   v4.<dek id>.<iv>.<ciphertext>  what is written since 10 Dec (P04-003): under the company's own data key, which the
+//                                  secret only wraps (the KEK; subkey info "purpose:dek-wrap"). Made and opened in
+//                                  ./tenantDek.ts; unsealWith refuses it. v2 and v1 values still open here, and the
+//                                  daily job seals them again under the company's data key.
 // Rotation: the new secret becomes OAUTH_TOKEN_KEY and the old one OAUTH_TOKEN_KEY_PREVIOUS, which only opens. The daily
 // job (./sealedFields.ts resealAll) seals every value under the current key again; once it reports none left under the
 // previous key, OAUTH_TOKEN_KEY_PREVIOUS is deleted (docs/security/key-management.md, docs/runbook.md).
@@ -45,8 +49,11 @@ export async function sealKey(b64: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", rawKey(b64), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-/** One secret, ready to seal and open: its id, its subkeys per purpose, and itself as the v1 key. */
-interface KeyEntry { id: string; v1: CryptoKey; sub: Record<SealPurpose, CryptoKey> }
+/**
+ * One secret, ready to seal and open: its id, its subkeys per purpose, itself as the v1 key, and its subkey that wraps
+ * companies' data keys (./tenantDek.ts: the secret is the key encryption key; HKDF info "purpose:dek-wrap").
+ */
+export interface KeyEntry { id: string; v1: CryptoKey; sub: Record<SealPurpose, CryptoKey>; wrap: CryptoKey }
 /** The current secret, which seals and opens, and the previous one during a rotation, which only opens. */
 export interface SealKeyring { readonly current: KeyEntry; readonly previous: KeyEntry | null }
 
@@ -55,7 +62,7 @@ async function entryOf(b64: string): Promise<KeyEntry> {
   const hkdf = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits", "deriveKey"]);
   const derive = (info: string) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: SALT, info: enc.encode(info) }, hkdf, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const idBits = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: SALT, info: enc.encode("key-id") }, hkdf, 48));
-  return { id: toB64u(idBits), v1: await sealKey(b64), sub: { oauth: await derive("purpose:oauth"), fields: await derive("purpose:fields") } };
+  return { id: toB64u(idBits), v1: await sealKey(b64), sub: { oauth: await derive("purpose:oauth"), fields: await derive("purpose:fields") }, wrap: await derive("purpose:dek-wrap") };
 }
 
 /** The keyring from the Worker secrets: OAUTH_TOKEN_KEY and, during a rotation, OAUTH_TOKEN_KEY_PREVIOUS. Either one not 32 bytes of base64 throws. */
@@ -88,7 +95,7 @@ async function open(key: CryptoKey, iv: string, ct: string, aad: string): Promis
 }
 
 /** The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts, kind sealed-format): a format off the list opens nothing. */
-function formatAllowed(v: typeof V1 | typeof V2): void {
+export function formatAllowed(v: typeof V1 | typeof V2 | "v4"): void {
   const off = cryptoRefusal("sealed-format", v);
   if (off) throw new SealError(`a ${v} sealed value: ${off}`);
 }
@@ -110,12 +117,14 @@ export async function sealWith(ring: SealKeyring, purpose: SealPurpose, plain: s
 
 /**
  * Which secret sealed a value: its key id (v2), "v1" for the old format, "v3:<kref>" for a value under a company's own
- * key (./envelope.ts, opened only through ./tenantKeys.ts), or null for what is not a sealed value.
+ * key (./envelope.ts, opened only through ./tenantKeys.ts), "v4:<dek id>" for a value under the company's data key
+ * (./tenantDek.ts), or null for what is not a sealed value.
  */
 export function sealedKeyId(sealed: string): string | null {
   const v3 = envelopeKeyId(sealed);
   if (v3) return v3;
   const p = sealed.split(".");
+  if (p[0] === "v4" && p.length === 4) return `v4:${p[1]!}`;
   if (p[0] === V2 && p.length === 4) return p[1]!;
   if (p[0] === V1 && p.length === 3) return V1;
   return null;
@@ -146,5 +155,6 @@ export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed
     throw fail();
   }
   if (envelopeKeyId(sealed)) throw new SealError("a value sealed under the company's own key opens only with that key (./tenantKeys.ts openForTenant)");
+  if (p[0] === "v4") throw new SealError("a value sealed under the company's data key opens only with it (./tenantDek.ts openUnderDek)");
   throw new SealError("not a sealed value");
 }

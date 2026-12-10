@@ -921,9 +921,9 @@
   {
    "id": "P04-003",
    "title": "Per-tenant data encryption keys and envelope encryption with KEK/DEK separation",
-   "status": "partial",
-   "evidence": "cloud/src/sealed.ts (per-purpose subkeys, AAD per company); src/crypto/kek/kek.ts; docs/security/byok.md; test/kek-envelope.test.ts",
-   "gap": "One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open).",
+   "status": "done",
+   "evidence": "cloud/src/tenantDek.ts (a random data key per company and purpose, wrapped by the Worker secret as KEK; v4 values bound to company, purpose, key and column; DEK and KEK rotation); cloud/migrations/0024_tenant_deks.sql; cloud/src/sealedFields.ts (resealAll); cloud/src/tenantKeys.ts (BYOK/HYOK: the KEK in the company's KMS); test/cloud-tenant-dek.test.ts; test/cloud-seal-rotation.test.ts; docs/security/key-management.md",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"

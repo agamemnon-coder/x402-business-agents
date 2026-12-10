@@ -357,9 +357,12 @@ export default {
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key
     // (after a rotation, everything the previous key sealed); one that opens with no key is a security event of its
     // company and an error here. `left` 0 after a rotation: OAUTH_TOKEN_KEY_PREVIOUS may be deleted.
+    // 10 Dec (P04-003): the key is the KEK of each company's data keys (./tenantDek.ts): after a rotation the data keys
+    // are wrapped again (rewrapped), values under the single key before are sealed under the company's data key, a data
+    // key past its age is rotated, and a retired one no value names any more is deleted.
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
-      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // Signed audit checkpoints on a schedule (./engine/checkpoints.ts, controls L1): every company's engine opened, so a
     // quiet company's chain is signed and its anchor moved (signed) too; one without the key fails closed and is logged.

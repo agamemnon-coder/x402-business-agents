@@ -753,7 +753,7 @@ Status: **allowed** (on `CRYPTO_ALLOW_LIST`), or **known, off** (implemented, re
 | `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1` (first since 4 Dec 2026), `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1`, `purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1` | allowed |
 | `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1` (pre-standard) | known, off |
 | `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1` | known, off (experimental) |
-| `sealed-format` | `v3`, `v2`, `v1` | allowed |
+| `sealed-format` | `v4`, `v3`, `v2`, `v1` | allowed |
 | `challenge-version` | `v1` (Section 6), `v0` (before 1 Dec 2026 only) | allowed |
 | `tls-group` | `X25519MLKEM768` | allowed |
 | `pq-encryption-suite` | `purser.pqenc/x-wing-aes256gcm/v1`, `purser.pqenc/local-aes256gcm/v1` | allowed |

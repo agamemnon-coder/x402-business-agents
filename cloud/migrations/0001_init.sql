@@ -705,3 +705,14 @@ CREATE TABLE IF NOT EXISTS intake_counts (tenant_id TEXT NOT NULL, month TEXT NO
 -- kill switch, one row (id 'main'): live 1 (or no row) answers, 0 refuses every question. Set only by an owner; each
 -- change is a security event. Nothing of a question or an answer is kept here.
 CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NULL, live INTEGER NOT NULL CHECK (live IN (0, 1)), updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- Each company's own data encryption keys (10 Dec 2026; cloud/migrations/0024_tenant_deks.sql, cloud/src/tenantDek.ts).
+--
+-- tenant_deks: one data encryption key per company and purpose ('oauth': its OAuth tokens; 'fields': its webhook
+-- secret, alert targets, chat hooks and evidence sink credential), 32 random bytes kept only wrapped (AES-256-GCM)
+-- under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, bound to the company, the purpose, the
+-- key's id and version. id: 8 random characters, named in each value sealed under it (v4.<id>.<iv>.<ciphertext>);
+-- kek_id: which Worker secret wrapped it (an id derived from it, telling nothing of it). One active key per company
+-- and purpose; a rotation retires it and makes the next version, and a retired key still opens what it sealed until
+-- the daily job has sealed it all again, then it is deleted. Never exported, never restored; purged with the company.
+CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_deks_one_active ON tenant_deks (tenant_id, purpose) WHERE state = 'active';

@@ -15,7 +15,8 @@
 //   anchor-seal-suite  the anchor seal over anchor heads and Merkle roots (src/anchor/rootSeal.ts); the first a sealer's
 //                      keys can sign is what a new seal uses
 //   sealed-format      Purser Cloud's sealed values at rest: v1 and v2 under Purser's key (cloud/src/sealed.ts, where a
-//                      value is parsed), v3 under a company's own key (cloud/src/envelope.ts, BYOK/HYOK, made and opened)
+//                      value is parsed), v3 under a company's own key (cloud/src/envelope.ts, BYOK/HYOK, made and opened),
+//                      v4 under a company's data key wrapped by Purser's key (cloud/src/tenantDek.ts, made and opened)
 //   challenge-version  what an approval passkey signs: v1 SHA-256("purser/approve/v1" || terms_sha256), v0 the raw hash
 //                      (approvals made before 1 Dec 2026; src/passkey/storedSignature.ts)
 //   tls-group          the key exchange the PQ TLS check counts as post-quantum (scripts/pq-tls-check.ts)
@@ -89,7 +90,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
   "record-suite": ["ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519"],
   "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1"],
-  "sealed-format": ["v3", "v2", "v1"],
+  "sealed-format": ["v4", "v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1", "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1"],
@@ -124,7 +125,7 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   // below. ML-DSA-87 first since 4 Dec: a seal is made once per anchor, on no request's budget
   // (docs/security/post-quantum.md, "ML-DSA-87: where it is the default").
   "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
-  "sealed-format": ["v3", "v2", "v1"],
+  "sealed-format": ["v4", "v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1 (known, unavailable), purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1
