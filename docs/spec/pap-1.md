@@ -707,6 +707,7 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser:payout:1:` | attempt-0 request id prefix | `src/payouts/requestId.ts` |
 | `purser:replacement:1:` | later attempts' request id prefix | `src/payouts/requestId.ts` |
 | `kit11.approval-terms/v1`, `kit11.approval-terms/v2` | terms schemas | `src/lib/terms.ts` |
+| `purser/intent/v1` | an agent run's intent commitment, SHA-256(tag ‖ salt ‖ prompt as sent) | `src/evidence/intent.ts` |
 
 ### 15.2 Signing contexts (prefix ‖ 0x00, and the FIPS 204 context string)
 
@@ -718,6 +719,7 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser.notary.partner/enrolment/v1` | a partner notary's receipt | same |
 | `purser.notary-link/v1` | a link message | `src/notary/link.ts` |
 | `purser.transparency-statement.hybrid/v1` | the hybrid co-signature on a transparency statement logged in Rekor | `src/transparency/hybridCosign.ts` |
+| `purser.dispute-evidence/v1` | a payment's dispute evidence pack, ML-DSA beside Ed25519 by the audit checkpoint key | `src/evidence/disputePack.ts` |
 | `purser.keylog.entry/v1` | (schema) an approver-key log entry | `src/keylog/entry.ts` |
 | `purser.keylog.head/v1` | an approver-key log head | `src/keylog/head.ts` |
 | `purser.checkpoint/v1` | an audit checkpoint | `src/audit/pq.ts` |

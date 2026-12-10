@@ -196,6 +196,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/invoices/{id}/document": "getInvoiceDocument",
   "GET /v1/vendors": "listVendors",
   "GET /v1/payments": "listPayments",
+  "GET /v1/payments/{id}/evidence": "getDisputeEvidence",
+  "POST /v1/payments/{id}/evidence/reveal": "revealDisputeIntent",
   "GET /v1/transactions": "listTransactions",
   "GET /v1/transactions/summary": "getTransactionSummary",
   "GET /v1/transactions/export.csv": "exportTransactionsCsv",

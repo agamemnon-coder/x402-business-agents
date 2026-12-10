@@ -22,6 +22,7 @@ export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; ret
 
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
+  "evidence.revealed": "What an agent was asked behind a payment was revealed",
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
   "approval_key.added": "An approval key was added",
@@ -71,7 +72,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
-export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
 
 /** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
 export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
@@ -90,6 +91,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     if (n.event !== false) {
       out.event_id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
+      out.recorded = true;
     }
     const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
     await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
