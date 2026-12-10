@@ -16,7 +16,8 @@ import { frozen, paused, policyValue } from "../policy/rules.js";
 import { floorCents } from "../payouts/plan.js";
 import { SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { cashForecast, type Forecast, type ForecastInput, type ForecastItem } from "./forecastCore.js";
-import { FX_THRESHOLD_KEY, fxAdvice, fxExposure, ratesNeeded, type FxAdvice, type FxSuggestion, type IndicativeRate } from "./fxCore.js";
+import { exponentProblem } from "../lib/currencyExponent.js";
+import { FX_THRESHOLD_KEY, fxAdvice, fxExposure, ratesNeeded, slippageProblem, type FxAdvice, type FxSuggestion, type IndicativeRate } from "./fxCore.js";
 
 const has = (db: DB, t: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
 const cents = (amount: string): number | null => { try { return toCents(amount); } catch { return null; } };
@@ -124,6 +125,10 @@ export function proposeFxConversion(db: DB, s: FxSuggestion, f: Forecast, now = 
   for (const c of [s.buy_currency, s.sell_currency]) if (!(SWIFT_CURRENCIES as readonly string[]).includes(c)) refuse(`${c} is not a currency Purser converts`);
   const sell = f.currencies.find((c) => c.currency === s.sell_currency);
   if (!sell || sell.min_closing_cents - s.sell_max_cents < sell.floor_cents) refuse(`selling up to ${s.sell_currency} ${fromCents(s.sell_max_cents)} would take ${s.sell_currency} under its floor in the forecast`);
+  // P13-006: the CFO's slippage limit, and exact amounts of both currencies (checked again by the executor).
+  const off = slippageProblem({ indicative_sell: fromCents(s.sell_cents), sell_max: fromCents(s.sell_max_cents), sell_currency: s.sell_currency })
+    ?? exponentProblem(s.buy_cents, s.buy_currency) ?? exponentProblem(s.sell_max_cents, s.sell_currency);
+  if (off) refuse(off);
   const pair = `${s.sell_currency}/${s.buy_currency}`;
   const terms: FxConversionTerms = {
     schema: TERMS_SCHEMA, kind: "fx_conversion", proposal_id: "P-PENDING",

@@ -32,6 +32,7 @@ import { originJson } from "../provenance/origin.js";
 import { freeCents, type PlatformFields, type SupplierPaymentTerms } from "../payouts/plan.js";
 import { platformFeeOn } from "../lib/platformFee.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
+import { exponentProblem } from "../lib/currencyExponent.js";
 import { entityRefusal } from "../policy/entities.js";
 import { REFUSED_AT_CREATE } from "./invoicePayment.js";
 import { withRationale } from "../payouts/rationale.js";
@@ -66,6 +67,10 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
     const pre = await rail.balancesAll();
     return beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
+      // P13-006: the payout and its conversion are exact amounts of their currencies (ISO 4217 minor units).
+      const conv = t.conversion;
+      const inexact = exponentProblem(toCents(t.amount), t.currency) ?? (conv ? exponentProblem(toCents(conv.buy_amount), conv.buy_currency) ?? exponentProblem(toCents(conv.sell_amount), conv.sell_currency) : null);
+      if (inexact) throw new Error(`${proposalId}: ${inexact}`);
       // Purser as a platform: the payout leaves only the account the CFO signed for, the company's own in its binding,
       // and a fee only within the cap to Purser's account (docs/airwallex-platform.md, red team 6).
       checkPayingAccount(db, t as SupplierPaymentTerms & PlatformFields, rail, now());

@@ -77,6 +77,13 @@ describe("a suggested conversion", () => {
     expect(a.db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
   });
 
+  it("is refused when its maximum is past the CFO's slippage limit (P13-006): nothing is filed", () => {
+    const { db, f, advice } = world();
+    const s = advice.suggestions[0]!;
+    expect(() => proposeFxConversion(db, { ...s, sell_max_cents: Math.ceil(s.sell_cents * 1.05) }, f, now)).toThrow("the signed maximum EUR 483.00 is more than 2.00% above the indicative EUR 460.00 (at most EUR 469.20): the CFO's slippage limit");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+  });
+
   it("does not run before the CFO approves it, and then converts once, carrying the approval hash", async () => {
     const { db, f, advice } = world();
     const p = proposeFxConversion(db, advice.suggestions[0]!, f, now);

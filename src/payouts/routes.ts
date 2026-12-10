@@ -16,6 +16,7 @@
 // Precision (two decimals; JPY has none): https://www.airwallex.com/docs/payouts/how-airwallex-payouts-work/currency-precision.md
 
 import { ibanValid } from "../ap/reading.js";
+import { minorUnits } from "../lib/currencyExponent.js";
 
 export type Method = "LOCAL" | "SWIFT";
 export type RoutingType = "aba" | "sort_code" | "cnaps";
@@ -58,8 +59,6 @@ export interface Route {
 /** The 22 currencies every guide lists for SWIFT payouts. */
 export const SWIFT_CURRENCIES = ["AUD", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "JPY", "NOK", "NZD", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "USD", "ZAR"] as const;
 
-/** Decimal places, from the currency precision page; every SWIFT currency has two except JPY. */
-const ZERO_DECIMALS = new Set(["JPY"]);
 
 /**
  * The SEPA countries and their IBAN length (ISO 13616, the SWIFT IBAN registry): a EUR payment to any of them is a SEPA
@@ -122,9 +121,12 @@ const COUNTRIES: Record<string, Country> = {
   ...Object.fromEntries(Object.keys(SEPA_IBAN_LENGTH).filter((c) => !["NL", "DE", "GB"].includes(c)).map((c) => [c, { doc: SEPA_DOC, local: [{ currency: "EUR", clearing: "SEPA", needs: ["iban"] }], swift: { needs: ["iban"] } } as Country])),
 };
 
-/** A currency Purser can pay: one SWIFT carries, with two decimals. */
+/**
+ * A currency Purser can pay: one SWIFT carries, with two decimals (ISO 4217 minor units, src/lib/currencyExponent.ts,
+ * which agrees with Airwallex's precision page: every SWIFT currency has two except JPY).
+ */
 export function payableCurrency(currency: string): boolean {
-  return (SWIFT_CURRENCIES as readonly string[]).includes(currency) && !ZERO_DECIMALS.has(currency);
+  return (SWIFT_CURRENCIES as readonly string[]).includes(currency) && minorUnits(currency) === 2;
 }
 
 const has = (v: string | undefined) => !!v && v.trim() !== "";
