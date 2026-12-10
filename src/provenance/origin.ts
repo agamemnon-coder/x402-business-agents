@@ -62,7 +62,7 @@ export const MONEY_EVENTS = new Set([
   // After a crash the action is found at the outside service and adopted, never sent twice: the same money movement.
   "transfer.adopted", "fx.adopted", "credit.adopted", "transfer.refused", "refund.already_paid", "refund.already_held", "upstream.in_doubt", "refund.deferred", "sweep.deferred",
   // A transfer create Airwallex refused for its fee configuration, retried under the same request_id (each attempt).
-  "transfer.retry", "transfer.retry_stopped", "transfer.left_open",
+  "transfer.retry", "transfer.retry_stopped", "transfer.left_open", "transfer.ledger_behind",
   // A hold set after the execution began (the emergency stop, a revocation) stopped the create: nothing was sent.
   "transfer.held_before_create",
   // An alarm on a payout: Airwallex holds a transfer the ledger's row does not show (src/executors/invoicePayment.ts).

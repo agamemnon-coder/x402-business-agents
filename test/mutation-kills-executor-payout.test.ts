@@ -217,7 +217,8 @@ describe("executor-payout gaps (29 Nov)", () => {
   it("after the fee retry's resends, a refusal whose strict look-up fails leaves the row open and says why", async () => {
     const w = await approved();
     refuseCreates(w.awx, () => refusal("fee_unknown"));
-    w.awx.findTransferByRequestIdStrict = async () => { throw new Error("list unavailable"); };
+    // The payout's own request id (the look-ahead at the bill's later attempts, before the first send, finds nothing).
+    w.awx.findTransferByRequestIdStrict = async (rid) => { if (rid === w.terms.transfer_request_id) throw new Error("list unavailable"); return undefined; };
     await expect(run(w, ONE_RETRY)).rejects.toMatchObject({ code: "fee_unknown" });
     expect(creates(w.awx)).toBe(2);
     expect(row(w)).toMatchObject({ transfer_id: null, status: "SUBMITTING" });
@@ -230,7 +231,7 @@ describe("executor-payout gaps (29 Nov)", () => {
   it("after the fee retry's resends, a strict look-up that finds another payout stops for a person, the refusal as the cause", async () => {
     const w = await approved();
     refuseCreates(w.awx, () => refusal("fee_unknown"));
-    w.awx.findTransferByRequestIdStrict = async (rid) => ({ id: "tr_else", requestId: rid, status: "PROCESSING", amountCents: 1, currency: "EUR", beneficiaryId: w.terms.beneficiary_id }) as never;
+    w.awx.findTransferByRequestIdStrict = async (rid) => (rid === w.terms.transfer_request_id ? { id: "tr_else", requestId: rid, status: "PROCESSING", amountCents: 1, currency: "EUR", beneficiaryId: w.terms.beneficiary_id } : undefined) as never;
     const err = await failure(run(w, ONE_RETRY));
     expect(err.message).toBe(`Airwallex holds a transfer under ${w.terms.transfer_request_id} that is not this payout; nothing is sent, a person checks it`);
     expect(err.cause).toBeInstanceOf(AirwallexError);

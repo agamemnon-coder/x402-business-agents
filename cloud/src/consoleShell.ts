@@ -225,7 +225,7 @@ export const SHELL_CSS = `
   .signed-in .appbar #who:empty { display: none; }
   .signed-in .appbar #out { order: 7; grid-column: 2; align-self: stretch; display: inline-grid; place-items: center; width: 32px; padding: 10px 0 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
   .signed-in .appbar #out:hover { color: var(--bad); background: none; }
-  .signed-in main, .signed-in .stopbar, .signed-in #foot, .signed-in .foot-awx { margin-left: var(--side); }
+  .signed-in main, .signed-in .stopbar, .signed-in .sandboxbar, .signed-in #foot, .signed-in .foot-awx { margin-left: var(--side); }
   .signed-in #foot, .signed-in .foot-awx { max-width: none; }
   .signed-in main { padding-top: 0; }
   .signed-in main > .wrap { max-width: 1320px; } .signed-in #view { padding-top: 24px; } .subnav-wrap { display: none; }

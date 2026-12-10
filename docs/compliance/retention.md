@@ -112,3 +112,11 @@ its period. `test/retention-apply.test.ts` holds each of these.
 Purser Cloud has its own rules, applied by its daily job (`cloud/src/privacy.ts`): the books while the company uses
 Purser, then 30 days after it leaves, or seven years only on its recorded instruction to archive (30 November); the security
 log a year, sessions a day past expiry, exports a day: [docs/privacy/retention.md](../privacy/retention.md).
+
+## Erased data in backups (P15-019)
+
+When a person or a company is erased, the live database and files lose it at once. Copies made before the erasure
+survive only in backups, and only for the backup window ([backup-and-restore](../ops/backup-and-restore.md)): D1 Time
+Travel 30 days, the offsite copy 30 days. They are never restored into the live service except to recover from a
+disaster; if that happens, every erasure since the backup is re-applied from the erasure log before the service opens.
+After the window, nothing of the erased data remains.

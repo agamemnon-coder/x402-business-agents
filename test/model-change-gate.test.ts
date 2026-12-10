@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { runAgent, type AgentTool } from "../src/agents/loop.js";
+import { sentPromptOf, runAgent, type AgentTool } from "../src/agents/loop.js";
 import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { eraseAuditText, isErasableRef, readAuditText } from "../src/audit/erasable.js";
@@ -113,9 +113,10 @@ describe("replay-decision", () => {
     await runAgent(db, { agent: "checker", task: "t", model: "claude-haiku-5-5", system: "You check.", prompt, tools: [] }, fake);
     expect(JSON.stringify(db.prepare("SELECT * FROM audit_log").all())).not.toContain(email);
     const row = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json) as { run_id: string; request: { prompt_sha256: string }; replay_prompt: { erasable: string } };
-    expect(row.request.prompt_sha256).toBe(sha256Hex(prompt));
+    // Review (X-591-019): the hash and the replay are of the prompt as sent, minimised (the address does not reach the model).
+    expect(row.request.prompt_sha256).toBe(sha256Hex(sentPromptOf(prompt)));
     const out = await replayDecision(db, row.run_id);
-    expect(out.request).toMatchObject({ messages: [{ role: "user", content: prompt }] });
+    expect(out.request).toMatchObject({ messages: [{ role: "user", content: sentPromptOf(prompt) }] });
     expect(out.lines.join("\n")).toMatch(/first user turn: matches/);
 
     eraseAuditText(db, { blob: row.replay_prompt.erasable }, { by: "owner", reason: "Art. 17 request" });

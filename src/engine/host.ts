@@ -46,6 +46,7 @@ import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
+import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -64,6 +65,8 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
+import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
+import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
@@ -174,6 +177,12 @@ export interface EngineDeps {
    */
   companyDefaults?: CompanyDefaults;
   /**
+   * The public demo's company (a /try visitor's test company), decided by its engine from the tenant id alone
+   * (src/policy/companyDefaults.ts isDemoCompany): its first passkey does not switch the post-quantum requirement on
+   * (src/passkey/pqLegGuard.ts markDemoLedger, X-PLAN-029). Absent or false: a real company.
+   */
+  demoCompany?: boolean;
+  /**
    * Every person's approval here is held for the one pay route (paySigned): the hands-on demo's /try companies, whose
    * approve always holds (cloud/src/engine/routes.ts). A restart's resume then never begins an APPROVED proposal, even
    * one approved before approvals were marked as held (engine_held_for_pay); it still finishes one left EXECUTING.
@@ -193,7 +202,16 @@ export interface EngineDeps {
    * The link is Purser's own identity, the same for every company of the host, like the executor's identity.
    */
   notaryLinkEnv?: NodeJS.ProcessEnv;
+  /**
+   * A sandbox company of Purser Cloud (the pilot sandbox, cloud/src/pilot.ts): an invoice whose IBAN is not one of the
+   * published test IBANs is blocked as it is filed (finding sandbox_real_iban; it is never payable), and is never added
+   * as a supplier. Absent (every other company): as before.
+   */
+  sandbox?: { ibanAllowed(iban: string): boolean };
 }
+
+/** Why a sandbox company's invoice is blocked: its IBAN is not a published test IBAN. */
+export const SANDBOX_REAL_IBAN = "the bank account on this invoice is not one of the published test IBANs: a sandbox company pays test IBANs only, so this invoice is blocked and is never paid";
 
 /**
  * What a restart's resume did (EngineHost.resume, open item A of docs/security/approval-resilience.md): each proposal it
@@ -455,6 +473,9 @@ function checkSent(stored: Record<string, unknown>, sent: Record<string, unknown
 
 const firstInvoice = (r: IngestResult): ApInvoiceRow | null =>
   r.kind === "invoice" ? r.invoice : r.kind === "email" ? r.results.map(firstInvoice).find((i) => i !== null) ?? null : null;
+/** Every invoice an ingest filed (an e-mail's attachments each). */
+const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
+  r.kind === "invoice" ? [r.invoice] : r.kind === "email" ? r.results.flatMap(allInvoices) : [];
 
 export class EngineHost {
   private readonly deps: EngineDeps;
@@ -470,6 +491,7 @@ export class EngineHost {
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
+    if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;
   }
 
@@ -672,12 +694,28 @@ export class EngineHost {
       const cash = was ? await this.cashOf(was) : null;
       return { kind: out.kind, sha256: out.sha256, invoice: was, ...(cash ? { cash } : {}) };
     }
+    // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
+    const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
     const inv = firstInvoice(out);
-    if (inv) this.startEarlyPayer(inv.id);
+    if (inv && !realIban) this.startEarlyPayer(inv.id);
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
     return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, ...(cash ? { cash } : {}) };
+  }
+
+  /**
+   * A sandbox company's invoice whose IBAN is read and is not a test IBAN: blocked, with finding sandbox_real_iban added
+   * to what the checks found (never payable; a person may only reject it). True when it blocked it.
+   */
+  private blockRealIban(inv: ApInvoiceRow): boolean {
+    const sandbox = this.deps.sandbox;
+    const iban = inv.reading.iban;
+    if (!sandbox || !iban || sandbox.ibanAllowed(iban) || inv.status === "paid" || inv.status === "rejected") return false;
+    const now = this.now();
+    const findings = [...inv.findings.filter((f) => f.code !== "sandbox_real_iban"), { code: "sandbox_real_iban", level: "block" as const, detail: SANDBOX_REAL_IBAN }];
+    setStatus(this.deps.db, inv.id, "blocked", "system", { findings, reason: "sandbox: not a test IBAN" }, now);
+    return true;
   }
 
   /**
@@ -1158,6 +1196,10 @@ export class EngineHost {
         let by: string | null = null;
         // No key is active, but the company had approval keys before (every one revoked): a restart, which cools off.
         if (!others.length && db.prepare("SELECT 1 FROM passkeys WHERE credential_id != ? LIMIT 1").get(id)) how = "restart";
+        // 10 Dec (P08-030): a completed owner recovery revokes the owner's earlier approval keys, so the recovered owner's
+        // new key may find none active. It is still the recovery's one key (recorded as such, so the grant is spent and a
+        // second key needs an endorsement), and it cools off as a restart does.
+        if (how === "restart" && a.recovered?.by) { how = "recovery"; by = a.recovered.by.slice(0, 120); }
         if (others.length) {
           const spki = (db.prepare("SELECT spki_sha256 FROM passkey_pending WHERE credential_id = ?").get(id) as { spki_sha256: string }).spki_sha256;
           const granted = await this.keyGrant(a, id, spki, now);
@@ -1208,7 +1250,7 @@ export class EngineHost {
    * window first, then the new ML-DSA credential with both keys' signatures over the binding (and an active leg's vouch
    * while one is active). From then on this company's approvals need both signatures.
    */
-  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }> {
+  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       const partner = this.keysOf(a.person)[0];
       if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
@@ -1352,24 +1394,32 @@ export class EngineHost {
    * A person the cloud erased (POST /v1/users/{id}/erase): every passkey enrolled for that person (passkeyFinish's
    * person, never the name: another person may have the same one) is revoked and labelled "[erased]". Asking again
    * changes nothing. The approvals they signed keep their name: those are bookkeeping records, kept seven years.
+   * `why: "recovery"` (10 Dec, P08-030): an owner's account was recovered; only the keys enrolled at or before
+   * `enrolledBefore` (the recovery) are revoked, each keeping its name with "(revoked: owner recovery)" and recorded as a
+   * recovery's revocation, so a key the recovered owner enrolled since stays.
    */
-  forgetPasskey(person: string): Promise<{ revoked: number; voided?: string[] }> {
+  forgetPasskey(person: string, o: { why?: "erasure" | "recovery"; enrolledBefore?: string } = {}): Promise<{ revoked: number; voided?: string[] }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
+      const recovery = o.why === "recovery";
+      if (recovery && (typeof o.enrolledBefore !== "string" || !Number.isFinite(Date.parse(o.enrolledBefore)))) throw new Error("a recovery's revocation names the recovery's time (enrolledBefore)");
       db.exec(PASSKEY_PEOPLE);
-      const rows = db.prepare(`SELECT k.credential_id, k.status FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ?`).all(person) as { credential_id: string; status: string }[];
+      const rows = (db.prepare(`SELECT k.credential_id, k.status, k.enrolled_at FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ?`).all(person) as { credential_id: string; status: string; enrolled_at: string }[])
+        .filter((r) => !recovery || (r.status === "ACTIVE" && Date.parse(r.enrolled_at) <= Date.parse(o.enrolledBefore!)));
+      const reason = recovery ? "the owner's account was recovered: approval keys from before the recovery are revoked" : "the person was erased";
       const voided = db.transaction((): string[] => {
         for (const r of rows) {
-          db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
-          if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
-          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: "erasure" }, now);
+          if (recovery) db.prepare("UPDATE passkeys SET status = 'REVOKED', label = label || ' (revoked: owner recovery)' WHERE credential_id = ? AND status = 'ACTIVE'").run(r.credential_id);
+          else db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
+          if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason }, now);
+          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: recovery ? "recovery" : "erasure" }, now);
           // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
-          revokeLegsOfPasskey(db, r.credential_id, "erasure", now);
+          revokeLegsOfPasskey(db, r.credential_id, recovery ? "recovery" : "erasure", now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
-        return this.voidSignedBy(rows.map((r) => r.credential_id), "the person was erased", now);
+        return this.voidSignedBy(rows.map((r) => r.credential_id), reason, now);
       })();
       return { revoked: rows.filter((r) => r.status === "ACTIVE").length, ...(voided.length ? { voided } : {}) };
     });
@@ -2066,6 +2116,57 @@ export class EngineHost {
     });
   }
 
+  /**
+   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its watermarked
+   * PDF (src/engine/sandboxDocs.ts) and, when it came by e-mail, wrapped in that e-mail with its sender's verdict; then
+   * filed through the inbox exactly as any upload or mail is (read, checked, held or ready). Nothing here trusts what the
+   * invoice says: the inbox reads the document it was given, as it reads every other one.
+   */
+  fileSandbox(inv: SandboxInvoice, inbox?: string): Promise<UploadResult> {
+    return this.act(async () => {
+      const filename = fileNameOf(inv);
+      const pdf = await sandboxPdf(inv, this.deps.company.name);
+      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" });
+      const eml = sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename);
+      const auth = senderAuthOf(inv);
+      return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) });
+    });
+  }
+
+  /**
+   * The pilot sandbox's reset (money-path review, 10 Dec 2026): never a wipe. Refused, in words, while any payment is
+   * not settled: a payout SUBMITTING or in any other state than paid, cancelled or failed; a proposal waiting for the
+   * CFO, approved, executing or to be signed again; anything a restart's resume would run or that waits in its cancel
+   * window. `unreconciled` (the payouts open at Airwallex, the caller's count): more than 0 refuses too. Otherwise the
+   * invoices not yet paid are archived (rejected, each audited) and one sandbox.reset row is written. Nothing is
+   * deleted: company_key, every payout and its request id, every document's hash, the approval keys with their
+   * endorsements, cooling-off and revocations, and the audit chain all stay, so a bill paid before is the same bill after.
+   */
+  sandboxReset(by: string, unreconciled = 0): Promise<{ ok: true; archived: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      if (!this.deps.sandbox) return { ok: false, reason: "this is not a sandbox company's engine: nothing is reset" };
+      const busy: string[] = [];
+      const payouts = db.prepare("SELECT request_id, status FROM transfers WHERE status NOT IN ('PAID', 'CANCELLED', 'FAILED')").all() as { request_id: string; status: string }[];
+      if (payouts.length) busy.push(`${payouts.length} payout(s) not settled (${[...new Set(payouts.map((p) => p.status))].join(", ")}): wait until the bank answers`);
+      const open = db.prepare("SELECT proposal_id, status FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'NEEDS_REAPPROVAL')").all() as { proposal_id: string; status: string }[];
+      if (open.length) busy.push(`${open.length} payment proposal(s) waiting or approved and not paid (${open.map((p) => p.proposal_id).slice(0, 5).join(", ")}): the CFO pays, rejects or lets them expire first`);
+      const r = this.resumable();
+      if (r.stuck.length || r.waiting.length) busy.push(`payments to finish or inside their cancel window (${[...r.stuck, ...r.waiting.map((x) => x.proposal_id)].slice(0, 5).join(", ")})`);
+      if (unreconciled > 0) busy.push(`${unreconciled} payout(s) at the Airwallex sandbox not yet reconciled`);
+      if (busy.length) return { ok: false, reason: `the sandbox is not reset while money is moving: ${busy.join("; ")}` };
+      const now = this.now();
+      const archived: string[] = [];
+      for (const inv of apInvoices(db)) {
+        if (inv.status === "paid" || inv.status === "rejected" || inv.status === "waiting_cfo") continue;
+        setStatus(db, inv.id, "rejected", "system", { reason: `sandbox reset by ${by}: archived, not paid` }, now);
+        archived.push(inv.id);
+      }
+      audit(db, "system", "sandbox.reset", null, { by, archived: archived.length, note: "invoices not yet paid archived; payouts, request ids, documents, approval keys and the audit chain kept" }, now);
+      return { ok: true, archived };
+    });
+  }
+
   // ---- The hands-on demo (purser-try): the signed terms, the one pay route, the export ----
 
   /** A proposal's stored terms as the passkey signed them: the object, its canonical text and hash, and whether an approval is stored. */
@@ -2183,6 +2284,9 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
+      // A sandbox company never puts a real account number on file (cloud/src/pilot.ts).
+      const iban = this.deps.sandbox ? apInvoice(db, invoiceId)?.reading.iban ?? "" : "";
+      if (this.deps.sandbox && !this.deps.sandbox.ibanAllowed(iban)) return { ok: false, reason: SANDBOX_REAL_IBAN.replace("this invoice is blocked and is never paid", "this supplier is not added"), name_check: null };
       try {
         const open = db.prepare("SELECT add_id, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string; status: string } | undefined;
         const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now);

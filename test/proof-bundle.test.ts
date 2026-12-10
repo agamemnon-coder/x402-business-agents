@@ -253,3 +253,16 @@ describe("the sample proof bundles as downloads (Max, 15 Nov: \"I don't have any
     expect(verifyCalloutHtml()).toContain('<a href="verify/samples/try-refused.json" download="try-refused.json">the refused sample</a>');
   }, 30_000); // a cold import of the dashboard module can pass 5 s on a loaded CI runner (20 Nov)
 });
+
+describe("P14-014: the verifier's input bound", () => {
+  it("refuses a bundle larger than PROOF_BUNDLE_MAX_BYTES unread, and a cycle or BigInt without throwing", async () => {
+    const { verifyProofBundle, PROOF_BUNDLE_MAX_BYTES } = await import("../src/proof/bundle.js");
+    const big = { format: "purser.proof-bundle/v1", padding: "x".repeat(PROOF_BUNDLE_MAX_BYTES) };
+    const r = await verifyProofBundle(big);
+    expect(r.ok).toBe(false);
+    expect(r.checks[0]!.check).toBe("size");
+    const cyc: Record<string, unknown> = { format: "purser.proof-bundle/v1" }; cyc.self = cyc;
+    expect((await verifyProofBundle(cyc)).ok).toBe(false);
+    expect((await verifyProofBundle({ n: 1n })).ok).toBe(false);
+  });
+});

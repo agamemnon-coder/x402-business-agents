@@ -1,0 +1,315 @@
+// The CFO's dedicated approval screen in Purser Cloud (P06-025, X-591-100, X-591-102, P06-046): /approve/{proposal},
+// a page of its own beside the console, with nothing else on it. No navigation, no assistant, no charts, no other
+// company view and no script but its own (one nonce, a strict CSP with Trusted Types: the only script URL it may load
+// is the post-quantum leg's dedicated worker, ./pqHybridUi.ts). It trusts nothing it is sent: it reads the proposal's
+// exact terms as canonical JSON (GET /v1/engine/proposals/{id}/terms), canonicalises and hashes them itself, derives
+// the WebAuthn challenge itself, SHA-256("purser/approve/v1" || terms_sha256), and refuses to offer the passkey unless
+// the hash and the challenge are the proposal's. What it shows is the signed terms and nothing else:
+//   1. the amount (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with the exact signed decimal beside it
+//      and a spoken form for a screen reader), the payee and the account, read from the signed fields themselves;
+//   2. every signed field, in canonical order, each with its exact field name (avRows: the leaves of the terms; the
+//      test holds them equal to the terms whose SHA-256 is signed);
+//   3. the hash, then the one button.
+// Text that could mislead is shown as what it is: a direction control, an invisible character or an unusual space as
+// ⟨U+XXXX⟩, a payee whose word mixes alphabets or is written in look-alike letters with a warning. A payee name with
+// hidden or direction-changing characters, or an amount not in its plain decimal form ("1,234.56", "1.234,56", digits
+// of another script, a no-break space) is refused here: no button.
+//
+// Phone first (360 px): one column, the amount and payee at the top, the button full width and at least 48 px tall.
+// The words are in English and Dutch (src/ui/i18n.ts "av.*"). The session is the console's own (sessionStorage, this
+// tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
+// passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
+
+import { MESSAGES } from "../../src/ui/i18n.js";
+import { SPC_JS } from "./consoleSpc.js";
+import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
+
+/** The proposal id in an approval screen's path, or null for any other path. */
+export function approveViewId(pathname: string): string | null {
+  return /^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(pathname)?.[1] ?? null;
+}
+
+
+/**
+ * The page's own reading of the terms: plain script with no DOM, carried by the page as it is and run by
+ * test/cloud-approve-view.test.ts against the real cloud and engine (as ./approvalAnswer.ts is).
+ */
+export const APPROVE_TERMS_JS = String.raw`
+// --- The exact terms, read and checked by this page itself (cloud/src/approveView.ts) ------------------------------
+const AV_TAG='purser/approve/v1';
+// RFC 8785 for the terms (no numbers: money is a decimal string), as the engine hashes them (src/lib/terms.ts).
+function avCanon(v){if(v===null||typeof v==='boolean'||typeof v==='string')return JSON.stringify(v);
+  if(typeof v==='number'){if(!Number.isFinite(v))throw new Error('not JSON');return JSON.stringify(v)}
+  if(Array.isArray(v))return '['+v.map(avCanon).join(',')+']';
+  if(typeof v==='object')return '{'+Object.keys(v).sort().map((k)=>JSON.stringify(k)+':'+avCanon(v[k])).join(',')+'}';
+  throw new Error('not JSON')}
+const avHex=(b)=>Array.from(new Uint8Array(b),(x)=>x.toString(16).padStart(2,'0')).join('');
+const avB64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+async function avSha256Hex(text){return avHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))}
+// What the passkey signs (src/lib/challengeDomain.ts): base64url of SHA-256("purser/approve/v1" || the hash's 32 bytes).
+async function avChallenge(hashHex){if(!/^[0-9a-f]{64}$/.test(hashHex))throw new Error('not a hash');
+  const tag=new TextEncoder().encode(AV_TAG),u=new Uint8Array(tag.length+32);u.set(tag,0);
+  for(let i=0;i<32;i++)u[tag.length+i]=parseInt(hashHex.slice(2*i,2*i+2),16);
+  return avB64u(await crypto.subtle.digest('SHA-256',u))}
+// The terms as the engine sent them (v: { proposal_id, terms_sha256, canonical }) against the proposal (p): they parse,
+// are canonical, hash to the proposal's hash, and that hash gives the proposal's challenge. Else why it is refused.
+async function avCheck(v,p){
+  if(!v||!p||typeof v.canonical!=='string'||v.proposal_id!==p.id)return {ok:false,why:'proposal'};
+  let terms;try{terms=JSON.parse(v.canonical)}catch(e){return {ok:false,why:'form'}}
+  let canon;try{canon=avCanon(terms)}catch(e){return {ok:false,why:'form'}}
+  if(canon!==v.canonical||!terms||typeof terms!=='object'||Array.isArray(terms))return {ok:false,why:'form'};
+  const hash=await avSha256Hex(v.canonical);
+  if(hash!==v.terms_sha256||hash!==p.terms_sha256)return {ok:false,why:'hash'};
+  if(terms.proposal_id!==undefined&&terms.proposal_id!==p.id&&terms.proposal_id!=='P-PENDING')return {ok:false,why:'proposal'};
+  const challenge=await avChallenge(hash);
+  if(challenge!==p.challenge)return {ok:false,why:'challenge'};
+  return {ok:true,terms,hash,challenge}}
+// Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩.
+const AV_BIDI=/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const AV_HIDDEN=/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200D\u2060-\u2064\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/;
+const AV_SPACE=/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
+// (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.)
+const AV_CONTROL=new RegExp('[\\u0000-\\u001F\\u007F-\\u009F'+String.fromCharCode(0x2028,0x2029)+']');
+const AV_MARKED=new RegExp('['+[AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source.slice(1,-1)).join('')+']','g');
+const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9';
+function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
+// Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
+const AV_LOOKALIKE=/^[\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051B\u051D\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03BF\u03BD\u03B1\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u0585\u0578\u057D]+$/u;
+const AV_SCRIPTS=[['Latin',/\p{Script=Latin}/u],['Cyrillic',/\p{Script=Cyrillic}/u],['Greek',/\p{Script=Greek}/u],['Armenian',/\p{Script=Armenian}/u],['Cherokee',/\p{Script=Cherokee}/u]];
+// What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
+// lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
+function avFlags(s){s=String(s);const f=[];
+  if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s))f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
+  let mixed=false;
+  for(const w of s.split(/[\s\p{P}\p{S}\d]+/u)){if(w&&AV_SCRIPTS.filter(([,r])=>r.test(w)).length>1)mixed=true}
+  // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
+  const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');
+  if(mixed)f.push('mixed_script');else if(letters&&AV_LOOKALIKE.test(letters))f.push('lookalike');
+  if(s.normalize('NFKC')!==s)f.push('compat');
+  if(/[^\x00-\x7F]/.test(s)&&/\p{Nd}/u.test(s.replace(/[0-9]/g,'')))f.push('digits');
+  return f}
+// Flags that hide what is signed: a payee holding one is not offered for signature.
+const AV_HIDING=['bidi','hidden','control'];
+// An amount as signed: ASCII digits, one point, two decimals; nothing else is read as money.
+const avAmountOk=(s)=>typeof s==='string'&&/^(0|[1-9][0-9]{0,14})\.[0-9]{2}$/.test(s);
+const avCurrencyOk=(s)=>typeof s==='string'&&/^[A-Z]{3}$/.test(s);
+function avGroup(int,sep){return int.replace(/\B(?=(\d{3})+(?!\d))/g,sep)}
+// The amount in the person's language: English "EUR 1,234.56", Dutch "EUR 1.234,56"; null when it is not signable.
+function avAmount(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');
+  return currency+' '+(lang==='nl'?avGroup(i,'.')+','+c:avGroup(i,',')+'.'+c)}
+// What a screen reader says: "1234 euro and 56 cents", "1234 euro en 56 cent" (no separators to mishear).
+const AV_CUR={en:{EUR:'euro',USD:'US dollars',GBP:'pounds sterling'},nl:{EUR:'euro',USD:'Amerikaanse dollar',GBP:'Britse pond'}};
+function avSpoken(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');const nl=lang==='nl';
+  return i+' '+((AV_CUR[nl?'nl':'en'])[currency]||currency)+(c==='00'?'':(nl?' en ':' and ')+Number(c)+(nl?' cent':' cents'))}
+// Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
+function avRows(t){const out=[];
+  const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
+      if(!ks.length){out.push({path,value:Array.isArray(v)?'[]':'{}',raw:v});return}
+      for(const k of ks)walk(v[k],Array.isArray(v)?path+'['+k+']':(path?path+'.':'')+k);return}
+    out.push({path,value:typeof v==='string'?v:JSON.stringify(v),raw:v,flags:typeof v==='string'?avFlags(v):[]})};
+  walk(t,'');return out}
+// What the screen puts first, from the signed fields only (each with the path it was read from).
+function avModel(t,lang){
+  const s=(k)=>typeof t[k]==='string'?t[k]:null;const blocked=[],warnings=[];
+  const amounts=[];
+  if(s('amount')!==null||s('currency')!==null)amounts.push({currency:s('currency'),value:s('amount'),path:'amount',currency_path:'currency'});
+  else if(t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals))for(const c of Object.keys(t.totals).sort())amounts.push({currency:c,value:t.totals[c],path:'totals.'+c,currency_path:'totals'});
+  for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);a.spoken=avSpoken(a.currency,a.value,lang);
+    if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
+  let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
+  if(pk){const f=avFlags(t[pk]);payee={path:pk,text:t[pk],visible:avVisible(t[pk]),flags:f};
+    if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
+    for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
+  const account=s('account')!==null?{path:'account',text:avVisible(t.account)}:s('iban_last4')!==null?{path:'iban_last4',text:'\u2026'+avVisible(t.iban_last4)}:null;
+  const lines=Array.isArray(t.lines)?t.lines.length:0;
+  const rows=avRows(t);
+  // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
+  const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space')).map((r)=>r.path);
+  return {kind:s('kind')||'',amounts,payee,account,lines,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
+    rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
+`;
+
+/** The page's flow: plain script over the DOM, the terms read above, and the console's own passkey ceremonies. */
+const APPROVE_VIEW_JS = String.raw`
+const CFG=JSON.parse(document.querySelector('meta[name="purser-approve"]').content);
+const CAT=JSON.parse(document.getElementById('av-words').textContent);
+const LANG=(()=>{let p=null;try{p=localStorage.getItem('purser.cloud.language')}catch(e){}if(p==='nl'||p==='en')return p;return /^nl\b/i.test(navigator.language||'')?'nl':'en'})();
+document.documentElement.lang=LANG;
+const W=CAT[LANG];
+function t(k,v){const s=W[k]!==undefined?W[k]:(CAT.en[k]!==undefined?CAT.en[k]:k);return s.replace(/\{(\w+)\}/g,(_,x)=>v&&v[x]!==undefined?String(v[x]):'{'+x+'}')}
+// The one Trusted Types policy: no HTML, no script text; the only script URL is the post-quantum leg's worker.
+try{if(window.trustedTypes)trustedTypes.createPolicy('default',{createHTML:()=>null,createScript:()=>null,createScriptURL:(u)=>u===CFG.worker?u:null})}catch(e){}
+function el(tag,cls,kids){const e=document.createElement(tag);if(cls)e.className=cls;
+  for(const k of [].concat(kids===undefined?[]:kids))if(k!==null&&k!==undefined&&k!==false)e.append(typeof k==='string'?document.createTextNode(k):k);return e}
+const note=(text,tone)=>{const n=el('p','note '+(tone||'info'),text);if(tone==='bad')n.setAttribute('role','alert');return n};
+const btn=(text,cls)=>{const b=el('button',cls||'',text);b.type='button';return b};
+class Expired extends Error{}
+const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
+// The console's session, in this tab only (cloud/src/console.ts KEY): this page keeps nothing of its own.
+const SESSION=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&s.exp>Date.now()&&!s.guest?s:null}catch(e){return null}})();
+async function api(path,o){o=o||{};const headers={authorization:'Bearer '+SESSION.token};if(o.body!==undefined)headers['content-type']='application/json';
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'});
+  if(r.status===401)throw new Expired('signed out');
+  const j=await r.json().catch(()=>({error:r.statusText}));
+  if(!r.ok){const e=new Error(j.error||j.message||r.statusText);e.status=r.status;e.code=j.code;e.body=j;throw e}return j}
+const engineCall=api;const engineStale=()=>{};
+const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults()),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
+const signedOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature),...(r.userHandle?{userHandle:b64u(r.userHandle)}:{})})};
+function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filter((k)=>!k.cooling_until);const use=ok.length?ok:ks.length?ks:mine?[mine]:[];return use.map((k)=>({type:'public-key',id:fromB64u(k.credential_id)}))}
+__SPC__
+__PQ__
+__TERMS__
+const PID=(()=>{const m=/^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathname);return m?m[1]:null})();
+const main=document.getElementById('av');
+const status=el('div','said');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+const back=()=>{const a=el('a','back',t('av.back'));a.href='/#/invoices';return a};
+function draw(kids){main.replaceChildren(...kids.filter(Boolean))}
+const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString(LANG==='nl'?'nl-NL':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
+// The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee.
+function headline(m){
+  const parts=[];
+  for(const a of m.amounts){const big=el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value)));big.id='av-amount';
+    if(a.spoken)big.setAttribute('aria-label',a.spoken);
+    parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,
+      el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',el('code','',avVisible(String(a.currency)))])]))}
+  if(m.lines)parts.push(el('p','who',t('av.payments',{n:m.lines})));
+  if(m.changes&&!m.amounts.length)parts.push(el('p','who',t('av.policy',{n:m.changes})));
+  if(m.payee){const who=el('p','who',m.payee.visible);who.id='av-payee';who.dir='auto';
+    parts.push(el('div','pay',[el('p','k',t('av.payee')),who,m.account?el('p','acct',[t('av.account')+' ',el('code','',m.account.text)]):null]))}
+  return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
+const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference'};
+// Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible.
+function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
+  for(const r of m.rows){const name=el('dt','',[LABELS[r.path]?el('span','lbl',t(LABELS[r.path])):null,el('code','path',r.path)]);
+    const val=el('dd',r.flags&&r.flags.length?'odd':'',avVisible(r.value));val.dir='auto';
+    const row=el('div','row',[name,val]);row.dataset.path=r.path;dl.append(row)}
+  return dl}
+async function start(){
+  if(!PID){draw([note(t('av.not_found'),'bad'),back()]);return}
+  if(!SESSION){draw([note(t('av.signed_out'),'warn'),back()]);return}
+  draw([el('p','muted',t('av.loading'))]);
+  let p,v,eng,me;
+  try{[p,v,eng,me]=await Promise.all([api('/v1/engine/proposals/'+encodeURIComponent(PID)).then((x)=>x.proposal),api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms'),api('/v1/engine'),api('/v1/me')])}
+  catch(e){draw([note(e instanceof Expired?t('av.signed_out'):e.message,e instanceof Expired?'warn':'bad'),back()]);return}
+  const check=await avCheck(v,p);
+  if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
+  const m=avModel(check.terms,LANG);
+  const kids=[headline(m)];
+  for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
+  if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
+  for(const w of p.warnings||[])kids.push(note(w,'warn'));
+  if(p.second_key)kids.push(note(p.second_key.message,'warn'));
+  kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
+    el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
+  const act=el('section','act');
+  const say=(n)=>{status.replaceChildren(n)};
+  const mine=eng&&eng.my_passkey;
+  if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
+  else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
+  else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
+  else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
+  else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
+  else{
+    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    const words=keyNext?t('av.touch_key'):m.amounts.length===1&&m.amounts[0].display?t('av.approve',{amount:m.amounts[0].display}):t('av.approve_plain');
+    const b=btn(words,'primary');b.id='av-approve';
+    // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
+    const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
+    b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
+      try{
+        const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+        await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
+        const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
+        const body=await approvalBody(c,signed);
+        const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
+        if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
+        if(r.status!=='approved'){say(note(r.message,'bad'));return}
+        act.replaceChildren(note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
+      catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
+      finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
+    act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
+  }
+  act.append(status,back());
+  kids.push(act);
+  draw(kids);
+  document.getElementById('av-amount')&&document.title&&(document.title=t('av.title')+' \u00B7 '+(m.amounts[0]&&m.amounts[0].display||PID));
+}
+start();
+`;
+
+/** The page's own look: one column, phone first, light and dark; nothing loaded but the console's font. */
+const APPROVE_VIEW_CSS = `
+@font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--sub:#4b5563;--line:#e5e7eb;--brand:#1d4ed8;--brand-ink:#fff;--warn-bg:#fff7ed;--warn:#9a3412;--bad-bg:#fef2f2;--bad:#991b1b;--ok-bg:#f0fdf4;--ok:#166534;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1020;--card:#121a2e;--ink:#f3f4f6;--sub:#a7b0c0;--line:#25304a;--brand:#5b8cff;--brand-ink:#0b1020;--warn-bg:#2a1a0a;--warn:#fdba74;--bad-bg:#2a0f12;--bad:#fca5a5;--ok-bg:#0d2418;--ok:#86efac}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);font-weight:600}
+.bar .sub{font-weight:400;color:var(--sub);font-size:14px}
+main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.head{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px;margin:0 0 12px}
+.k{margin:0;color:var(--sub);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.amount{margin:2px 0 0;font-size:34px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.exact{margin:4px 0 14px;color:var(--sub);font-size:14px}
+.who{margin:2px 0 0;font-size:22px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.acct{margin:4px 0 0;color:var(--sub)}
+.badge{display:inline-block;margin:0 0 10px;padding:2px 10px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:13px;font-weight:600}
+code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+.note{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.note.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.note.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.note.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.exact-terms{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+h2{font-size:18px;margin:0 0 2px}
+.sub,.muted,.fine{color:var(--sub);font-size:14px;margin:4px 0}
+.fine.ok{color:var(--ok)}
+.terms{margin:12px 0 0}
+.terms .row{display:block;padding:8px 0;border-top:1px solid var(--line)}
+.terms dt{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;color:var(--sub);font-size:13px}
+.terms dt .lbl{color:var(--ink);font-weight:600}
+.terms dt .path{font-size:12px}
+.terms dd{margin:2px 0 0;font-family:var(--mono);font-size:14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.terms dd.odd{color:var(--warn);font-weight:600}
+.hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.hash .k{display:block}
+.act{margin:16px 0 0}
+button.primary{display:block;width:100%;min-height:52px;padding:12px 16px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+button.primary:disabled{opacity:.6;cursor:progress}
+button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+.back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
+@media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}.amount{font-size:40px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+`;
+
+/** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
+const WORDS = (lang: "en" | "nl") =>
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled"));
+
+/** The approval screen: one document, its words and config inline, one script under the nonce. */
+export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
+  const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
+  const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS);
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
+<meta name="purser-approve" content="${meta}">
+<title>${MESSAGES.en["av.title"]} \u00B7 Purser</title>
+<style nonce="${n}">${APPROVE_VIEW_CSS}</style></head><body>
+<header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span></header>
+<main id="av" aria-live="polite"><p class="muted">${MESSAGES.en["av.loading"]}</p></main>
+<noscript><p>${MESSAGES.en["av.noscript"]}</p></noscript>
+<script type="application/json" id="av-words" nonce="${n}">${words}</script>
+<script type="module" nonce="${n}">${script}
+const bar=document.querySelector('[data-t="av.trusted"]');if(bar)bar.textContent=t('av.trusted');</script>
+</body></html>`;
+}
+
+/**
+ * The approval screen's policy: its one nonce for script and style, this origin only for the API, the font and the
+ * post-quantum worker, nothing framed and no frame of it, no form, no base, and Trusted Types (no HTML or script from
+ * text anywhere; the only script URL is the worker's, by the page's one policy).
+ */
+export const approveViewCsp = (n: string) =>
+  `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default`;

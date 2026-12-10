@@ -18,6 +18,7 @@ import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as 
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { z } from "zod";
 import { CHECK_INPUTS, FHE_CHECKS, FHE_SCHEME, GALOIS_STEPS, MAX_BLOB_BYTES, PLAIN_MODULUS, POLY_DEGREE, COEFF_BITS, type FheCheck } from "./params.js";
+import { canonicalJson as sharedCanonicalJson } from "../lib/canonicalJson.js";
 
 export const ENVELOPE_DOMAIN = "purser.fhe/v1";
 const MAGIC = new Uint8Array([0x50, 0x46, 0x48, 0x45, 0x01]); // "PFHE" v1
@@ -120,9 +121,7 @@ type AnyHeader = { type: string; blobs: Partial<Record<string, { sha256: string;
 
 /** Keys sorted at every level: the same header always hashes the same. */
 export function canonicalJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(v);
+  return sharedCanonicalJson(v);
 }
 
 const ctx = new TextEncoder().encode(ENVELOPE_DOMAIN);

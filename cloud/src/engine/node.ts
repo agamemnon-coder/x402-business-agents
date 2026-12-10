@@ -6,7 +6,7 @@
 //
 // This file loads the whole engine. The Worker's entry point never imports it (test/cloud-engine.test.ts holds that).
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
+import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
 import { feedCloud } from "../../../src/engine/feed.js";
@@ -33,6 +33,8 @@ import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
+import { isTestIban } from "../../../src/config/testIbans.js";
+import { companyMode } from "../pilot.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -96,12 +98,16 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const guard = cloudGuard({ sql: env.sql, tenantId, gateway: !!env.awxGateway || !!env.awxStandIn, cacheMs: 0 });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: railStop(db) });
+  // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
+  const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
+    ...sandbox,
     db, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
+    demoCompany: isDemoCompany(tenantId),
     notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
@@ -164,7 +170,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
-      forgetPasskey: async (person) => (await host()).forgetPasskey(person),
+      forgetPasskey: async (person, o) => (await host()).forgetPasskey(person, o),
       notaryRevoke: async (revocations, lost) => (await host()).notaryRevoke(revocations, lost),
       notaryDevice: async (a) => (await host()).notaryDevice(a),
       notaryAttestNonce: async (device) => (await host()).notaryAttestNonce(device),
@@ -185,6 +191,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
+      fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
+      sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();
         const { host: h, fxNote } = await engines.get(tenantId)!;

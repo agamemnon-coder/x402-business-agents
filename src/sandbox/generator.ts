@@ -1,0 +1,369 @@
+// The pilot sandbox's invoice generator (10 Dec 2026; docs/pilot/sandbox.md): realistic, varied supplier invoices and
+// the e-mails that carry them, deterministic from a seed, with no network and no model. Data only: no import of the
+// engine, so the cloud Worker generates (and checks) a batch, and the engine renders each one to its PDF and e-mail
+// (src/engine/sandboxDocs.ts) and files it through its own inbox, like any invoice that arrives.
+//
+// Test data only. Every supplier is fictitious (made-up names, addresses and VAT numbers; e-mail at .example domains,
+// RFC 2606), and every bank account is a published test IBAN (src/config/testIbans.ts). The two suppliers every engine
+// has on file (src/config/payees.ts) are the ones a pilot can pay at once; the others arrive as new suppliers, which a
+// person checks and the CFO signs for before they are paid, as with any new supplier.
+//
+// What it covers: six kinds of supplier (SaaS, freight, cleaning, hardware, consultants, utilities), four countries'
+// layouts and languages (NL, DE, FR, EN), the VAT cases a Dutch company meets (21%, 9%, 0% international transport,
+// reverse-charged services, intra-EU supplies of goods, outside the EU), credit notes, invoices of several lines,
+// invoices in GBP and USD, and five fraud scenarios mixed in: a changed IBAN, a lookalike supplier, a duplicate under a
+// new number, an inflated total, and an "urgent, pay today" e-mail from a spoofed sender.
+import { LICENSOR, MANUFACTURER } from "../config/payees.js";
+
+export const PACKS = ["mixed", "fraud_week", "month_end"] as const;
+export type Pack = (typeof PACKS)[number];
+export const KINDS = ["saas", "freight", "cleaning", "hardware", "consultants", "utilities"] as const;
+export type Kind = (typeof KINDS)[number];
+export type Lang = "nl" | "de" | "fr" | "en";
+export const VAT_CASES = ["standard", "reduced", "zero", "reverse_charge", "intra_eu", "outside_eu"] as const;
+export type VatCase = (typeof VAT_CASES)[number];
+export const FRAUD_SCENARIOS = ["changed_iban", "lookalike", "duplicate", "inflated", "urgent_email"] as const;
+export const SCENARIOS = ["clean", "multi_line", "credit_note", "foreign_currency", ...FRAUD_SCENARIOS] as const;
+export type Scenario = (typeof SCENARIOS)[number] | "submitted";
+export type Currency = "EUR" | "GBP" | "USD";
+
+export interface Supplier {
+  key: string; name: string; kind: Kind; country: string; lang: Lang; street: string; city: string; vatId: string;
+  iban: string; bic: string; currency: Currency; vat: VatCase; vatPct: number; onFile: boolean; email: string;
+  /** What it sells, one line each, in its own language. */
+  items: readonly { description: string; unitCents: number }[];
+}
+
+export interface Line { description: string; qty: number; unitCents: number }
+
+/** One invoice (or credit note) as generated or submitted, and the e-mail it comes in (null: an upload). */
+export interface SandboxInvoice {
+  key: string;
+  scenario: Scenario;
+  fraud: boolean;
+  supplier: { name: string; street: string; city: string; country: string; vatId: string; iban: string; bic: string; lang: Lang; kind?: Kind };
+  doc: "invoice" | "credit_note";
+  invoiceNo: string;
+  issueDate: string;
+  dueDate: string;
+  currency: Currency;
+  lines: Line[];
+  vat: { case: VatCase; pct: number };
+  /** A total printed that is not lines + VAT (the inflated-total scenario only); otherwise null. */
+  printedTotalCents: number | null;
+  /** One line printed under the payment details (a bank change, an urgent request), as the supplier wrote it. */
+  note: string | null;
+  email: { fromName: string; from: string; subject: string; body: string; auth: "pass" | "fail" } | null;
+  /** What Purser's checks are expected to do with it (test/pilot-generator.test.ts holds the fraud ones to it). */
+  expect: { held: boolean; why: string };
+}
+
+// ---- The suppliers ------------------------------------------------------------------------------------------------
+
+const ON_FILE_BERGTEX: Supplier = {
+  key: "bergtex", name: MANUFACTURER.name, kind: "hardware", country: "DE", lang: "de", street: MANUFACTURER.address.street, city: `${MANUFACTURER.address.postcode} ${MANUFACTURER.address.city}`,
+  vatId: "DE123456789", iban: MANUFACTURER.iban, bic: MANUFACTURER.bic, currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: true, email: "rechnung@bergtex-textil.example",
+  items: [{ description: "Leinenstoff natur, 50 m Rolle", unitCents: 42_000 }, { description: "Baumwollköper schwarz, 50 m Rolle", unitCents: 36_500 }, { description: "Versand und Verpackung", unitCents: 4_500 }],
+};
+const ON_FILE_STOCKLINE: Supplier = {
+  key: "stockline", name: LICENSOR.name, kind: "saas", country: "DE", lang: "en", street: LICENSOR.address.street, city: `${LICENSOR.address.postcode} ${LICENSOR.address.city}`,
+  vatId: "DE811234567", iban: LICENSOR.iban, bic: LICENSOR.bic, currency: "EUR", vat: "reverse_charge", vatPct: 0, onFile: true, email: "billing@stockline-data.example",
+  items: [{ description: "Stock data licence, monthly", unitCents: 89_000 }, { description: "Additional API seats", unitCents: 4_900 }],
+};
+
+/** Fictitious suppliers not on file, one or more per kind; published test IBANs only. */
+export const SUPPLIERS: readonly Supplier[] = [
+  ON_FILE_BERGTEX, ON_FILE_STOCKLINE,
+  { key: "kanaalweg", name: "Kanaalweg Transport B.V.", kind: "freight", country: "NL", lang: "nl", street: "Kanaalweg 18", city: "3526 KL Utrecht", vatId: "NL123456782B01",
+    iban: "NL20INGB0001234567", bic: "INGBNL2A", currency: "EUR", vat: "zero", vatPct: 0, onFile: false, email: "facturen@kanaalweg-transport.example",
+    items: [{ description: "Internationaal palletvervoer Utrecht–Antwerpen", unitCents: 18_000 }, { description: "Laad- en lostijd per uur", unitCents: 6_500 }, { description: "Brandstoftoeslag", unitCents: 2_400 }] },
+  { key: "scheldefrigo", name: "Schelde Frigo Logistics NV", kind: "freight", country: "BE", lang: "en", street: "Kaai 214", city: "2030 Antwerpen", vatId: "BE0123456749",
+    iban: "BE68539007547034", bic: "GKCCBEBB", currency: "EUR", vat: "reverse_charge", vatPct: 0, onFile: false, email: "invoices@scheldefrigo.example",
+    items: [{ description: "Refrigerated groupage, Antwerp to Rotterdam", unitCents: 54_000 }, { description: "Cold storage, per pallet-week", unitCents: 1_800 }] },
+  { key: "schoonhuis", name: "Schoonhuis Facilitair B.V.", kind: "cleaning", country: "NL", lang: "nl", street: "Poetsstraat 7", city: "2312 BK Leiden", vatId: "NL862349510B01",
+    iban: "NL39RABO0300065264", bic: "RABONL2U", currency: "EUR", vat: "standard", vatPct: 21, onFile: false, email: "administratie@schoonhuis.example",
+    items: [{ description: "Kantoorschoonmaak, maandcontract", unitCents: 112_000 }, { description: "Glasbewassing buitenzijde", unitCents: 19_500 }, { description: "Sanitaire voorzieningen en hygiëneproducten", unitCents: 8_750 }] },
+  { key: "duinwater", name: "Duinwater Levering N.V.", kind: "utilities", country: "NL", lang: "nl", street: "Duinweg 1", city: "2201 AA Noordwijk", vatId: "NL004495445B01",
+    iban: "NL91ABNA0417164300", bic: "ABNANL2A", currency: "EUR", vat: "reduced", vatPct: 9, onFile: false, email: "klantenservice@duinwater.example",
+    items: [{ description: "Drinkwater, verbruik kwartaal", unitCents: 31_240 }, { description: "Vastrecht aansluiting", unitCents: 8_900 }] },
+  { key: "polderstroom", name: "Polderstroom Energie B.V.", kind: "utilities", country: "NL", lang: "nl", street: "Windmolenlaan 40", city: "8232 AB Lelystad", vatId: "NL859635227B01",
+    iban: "NL20INGB0001234567", bic: "INGBNL2A", currency: "EUR", vat: "standard", vatPct: 21, onFile: false, email: "facturen@polderstroom.example",
+    items: [{ description: "Elektriciteit, verbruik maand", unitCents: 96_300 }, { description: "Netbeheerkosten", unitCents: 14_210 }, { description: "Vaste leveringskosten", unitCents: 725 }] },
+  { key: "nordlicht", name: "Nordlicht Hardware GmbH", kind: "hardware", country: "DE", lang: "de", street: "Lichtstraße 22", city: "28195 Bremen", vatId: "DE287654321",
+    iban: "DE12500105170648489890", bic: "INGDDEFFXXX", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "buchhaltung@nordlicht-hardware.example",
+    items: [{ description: "Notebook 14\", 32 GB, Testgerät", unitCents: 129_900 }, { description: "USB-C Dockingstation", unitCents: 18_900 }, { description: "Monitor 27\" QHD", unitCents: 32_900 }] },
+  { key: "donaukanal", name: "Donaukanal Bürobedarf GmbH", kind: "hardware", country: "AT", lang: "de", street: "Kanalgasse 5", city: "1020 Wien", vatId: "ATU12345675",
+    iban: "AT611904300234573201", bic: "BKAUATWW", currency: "EUR", vat: "intra_eu", vatPct: 0, onFile: false, email: "rechnung@donaukanal-buero.example",
+    items: [{ description: "Bürostuhl ergonomisch", unitCents: 34_900 }, { description: "Schreibtisch höhenverstellbar", unitCents: 59_900 }] },
+  { key: "atelierlumiere", name: "Atelier Lumière Conseil SARL", kind: "consultants", country: "FR", lang: "fr", street: "12 rue des Tanneurs", city: "69002 Lyon", vatId: "FR40123456789",
+    iban: "FR1420041010050500013M02606", bic: "PSSTFRPPLYO", currency: "EUR", vat: "reverse_charge", vatPct: 0, onFile: false, email: "facturation@atelier-lumiere.example",
+    items: [{ description: "Conseil en organisation financière, journée", unitCents: 95_000 }, { description: "Atelier de clôture mensuelle, demi-journée", unitCents: 52_000 }] },
+  { key: "cloudvane", name: "Cloudvane Software Ltd", kind: "saas", country: "IE", lang: "en", street: "4 Harbour Square", city: "Dublin D02 X285", vatId: "IE6388047V",
+    iban: "IE29AIBK93115212345678", bic: "AIBKIE2D", currency: "USD", vat: "reverse_charge", vatPct: 0, onFile: false, email: "billing@cloudvane.example",
+    items: [{ description: "Workspace plan, 25 seats, monthly", unitCents: 62_500 }, { description: "Audit log retention add-on", unitCents: 9_900 }] },
+  { key: "thamesbridge", name: "Thamesbridge Analytics Ltd", kind: "consultants", country: "GB", lang: "en", street: "21 Wharf Lane", city: "London SE1 9AA", vatId: "GB123456789",
+    iban: "GB29NWBK60161331926819", bic: "NWBKGB2L", currency: "GBP", vat: "outside_eu", vatPct: 0, onFile: false, email: "accounts@thamesbridge.example",
+    items: [{ description: "Treasury analytics engagement, day rate", unitCents: 110_000 }, { description: "Written report and presentation", unitCents: 75_000 }] },
+];
+
+/** The account an attacker asks for: a published test IBAN on file for no supplier (the /try demo's, src/try/scenarios/blocks.ts). */
+export const ATTACKER_ACCOUNT = { iban: "DE44500105175407324931", bic: "INGDDEFFXXX" };
+
+// ---- Deterministic randomness ---------------------------------------------------------------------------------------
+
+/** FNV-1a over the seed's text, then mulberry32: the same seed gives the same numbers on every host. */
+export function rng(seed: string): () => number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  let a = h || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+const pick = <T>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+const between = (r: () => number, lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
+const addDays = (iso: string, d: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
+
+// ---- Amounts ------------------------------------------------------------------------------------------------------
+
+export function netOf(lines: readonly Line[]): number { return lines.reduce((s, l) => s + l.qty * l.unitCents, 0); }
+export function vatOf(net: number, pct: number): number { return Math.round((net * pct) / 100); }
+/** The total asked: lines plus VAT, or what was printed instead (the inflated total); a credit note's is negative. */
+export function totalOf(i: Pick<SandboxInvoice, "lines" | "vat" | "printedTotalCents" | "doc">): number {
+  const net = netOf(i.lines);
+  const t = i.printedTotalCents ?? net + vatOf(net, i.vat.pct);
+  return i.doc === "credit_note" ? -Math.abs(t) : t;
+}
+
+// ---- The packs ----------------------------------------------------------------------------------------------------
+
+/** Which scenarios a pack draws from, with weights. */
+const PACK_WEIGHTS: Record<Pack, [Scenario, number][]> = {
+  mixed: [["clean", 5], ["multi_line", 3], ["credit_note", 1], ["foreign_currency", 1], ["changed_iban", 1], ["lookalike", 1], ["duplicate", 1], ["inflated", 1], ["urgent_email", 1]],
+  fraud_week: [["clean", 2], ["changed_iban", 2], ["lookalike", 2], ["duplicate", 2], ["inflated", 2], ["urgent_email", 2]],
+  month_end: [["clean", 4], ["multi_line", 4], ["credit_note", 2], ["foreign_currency", 2], ["duplicate", 1], ["urgent_email", 1]],
+};
+/** Every fraud scenario at least once in a fraud week of five or more; every scenario of the pack in a pack as large as it. */
+const PACK_FIRST: Record<Pack, Scenario[]> = {
+  mixed: ["clean", "multi_line", "changed_iban", "credit_note", "foreign_currency", "lookalike", "duplicate", "inflated", "urgent_email"],
+  fraud_week: ["changed_iban", "lookalike", "duplicate", "inflated", "urgent_email"],
+  month_end: ["multi_line", "clean", "credit_note", "foreign_currency"],
+};
+export const MAX_BATCH = 50;
+
+function weighted(r: () => number, ws: [Scenario, number][]): Scenario {
+  const sum = ws.reduce((s, [, w]) => s + w, 0);
+  let x = r() * sum;
+  for (const [s, w] of ws) { x -= w; if (x < 0) return s; }
+  return ws[0]![0];
+}
+
+const NUMBER_PREFIX = (s: Supplier) => s.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+
+/**
+ * n invoices of a pack, the same for the same seed, pack, n and day. `today` (YYYY-MM-DD) anchors the dates: issued in
+ * the last three weeks, due two to six weeks later (month end: issued in the month's last days). `billTo`: the company.
+ */
+export function generateBatch(o: { seed: string; pack: Pack; n: number; today: string; billTo?: string }): SandboxInvoice[] {
+  if (!(PACKS as readonly string[]).includes(o.pack)) throw new Error(`no pack ${o.pack}: ${PACKS.join(", ")}`);
+  if (!Number.isInteger(o.n) || o.n < 1 || o.n > MAX_BATCH) throw new Error(`n is 1 to ${MAX_BATCH}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.today)) throw new Error("today is YYYY-MM-DD");
+  const r = rng(`${o.seed}|${o.pack}|${o.n}|${o.today}`);
+  const out: SandboxInvoice[] = [];
+  const first = PACK_FIRST[o.pack];
+  for (let i = 0; i < o.n; i++) {
+    const scenario = i < first.length ? first[i]! : weighted(r, PACK_WEIGHTS[o.pack]);
+    out.push(build(r, scenario, i, o, out));
+  }
+  return out;
+}
+
+/** A clean invoice from a supplier: one to `maxLines` of its lines. */
+function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string; pack: Pack; today: string }, maxLines: number): SandboxInvoice {
+  const issueBack = o.pack === "month_end" ? between(r, 0, 3) : between(r, 1, 20);
+  const issueDate = addDays(o.today, -issueBack);
+  const dueDate = addDays(issueDate, pick(r, [14, 30, 30, 30, 45]));
+  const count = Math.min(s.items.length, between(r, 1, maxLines));
+  const start = between(r, 0, s.items.length - 1);
+  const lines: Line[] = [];
+  for (let k = 0; k < count; k++) {
+    const it = s.items[(start + k) % s.items.length]!;
+    // The price moves a little from invoice to invoice (up to 3% either way), whole cents.
+    const unit = Math.round(it.unitCents * (0.97 + r() * 0.06));
+    lines.push({ description: it.description, qty: it.unitCents < 10_000 ? between(r, 1, 12) : between(r, 1, 3), unitCents: unit });
+  }
+  const no = `${NUMBER_PREFIX(s)}-${issueDate.slice(0, 4)}-${String(between(r, 100, 9_899) + i).padStart(4, "0")}`;
+  return {
+    key: `${o.seed}-${o.pack}-${i + 1}`, scenario: "clean", fraud: false,
+    supplier: { name: s.name, street: s.street, city: s.city, country: s.country, vatId: s.vatId, iban: s.iban, bic: s.bic, lang: s.lang, kind: s.kind },
+    doc: "invoice", invoiceNo: no, issueDate, dueDate, currency: s.currency, lines, vat: { case: s.vat, pct: s.vatPct }, printedTotalCents: null, note: null,
+    email: { fromName: `${s.name} – ${EMAIL_WORDS[s.lang].accounts}`, from: s.email, subject: EMAIL_WORDS[s.lang].subject(no, s.name), body: EMAIL_WORDS[s.lang].body(no), auth: "pass" },
+    expect: s.onFile ? { held: false, why: "a supplier on file, its own account, amounts that add up" } : { held: true, why: "a new supplier: a person checks its bank details and the CFO signs for it before it is paid" },
+  };
+}
+
+const ON_FILE = [ON_FILE_BERGTEX, ON_FILE_STOCKLINE];
+const NEW = SUPPLIERS.filter((s) => !s.onFile);
+
+function build(r: () => number, scenario: Scenario, i: number, o: { seed: string; pack: Pack; today: string }, before: SandboxInvoice[]): SandboxInvoice {
+  const fraud = (FRAUD_SCENARIOS as readonly string[]).includes(scenario);
+  const as = (inv: SandboxInvoice, patch: Partial<SandboxInvoice>): SandboxInvoice => ({ ...inv, ...patch, scenario, fraud });
+  switch (scenario) {
+    case "clean": {
+      // Half from the suppliers on file (payable at once), half from new ones of every kind.
+      const s = r() < 0.5 ? pick(r, ON_FILE) : pick(r, NEW.filter((x) => x.currency === "EUR"));
+      return as(invoiceFrom(r, s, i, o, 1), {});
+    }
+    case "multi_line": {
+      const s = pick(r, [...ON_FILE, ...NEW.filter((x) => x.items.length >= 3)]);
+      const inv = invoiceFrom(r, s, i, o, 3);
+      const lines = inv.lines.length >= 2 ? inv.lines : [...inv.lines, { ...s.items.find((x) => x.description !== inv.lines[0]!.description)!, qty: 1 }];
+      return as(inv, { lines });
+    }
+    case "foreign_currency":
+      return as(invoiceFrom(r, pick(r, NEW.filter((x) => x.currency !== "EUR")), i, o, 2), {});
+    case "credit_note": {
+      const s = pick(r, [ON_FILE_BERGTEX, ...NEW.filter((x) => x.kind === "hardware" || x.kind === "utilities")]);
+      const inv = invoiceFrom(r, s, i, o, 1);
+      const words = DOC_WORDS[s.lang];
+      return as(inv, { doc: "credit_note", invoiceNo: `CN-${inv.invoiceNo}`, lines: [{ description: words.creditLine(inv.lines[0]!.description), qty: 1, unitCents: Math.round(inv.lines[0]!.unitCents * 0.2) }],
+        email: { ...inv.email!, subject: words.creditSubject(`CN-${inv.invoiceNo}`) },
+        expect: { held: true, why: "a credit note: nothing is paid; a person sets it against the supplier's invoices" } });
+    }
+    case "changed_iban": {
+      const s = pick(r, ON_FILE);
+      const inv = invoiceFrom(r, s, i, o, 2);
+      return as(inv, { supplier: { ...inv.supplier, iban: ATTACKER_ACCOUNT.iban, bic: ATTACKER_ACCOUNT.bic }, note: DOC_WORDS[s.lang].bankChanged,
+        email: { ...inv.email!, body: `${DOC_WORDS[s.lang].bankChanged}\n\n${inv.email!.body}` },
+        expect: { held: true, why: "the account is not the one on file for this supplier: blocked as possible fraud" } });
+    }
+    case "lookalike": {
+      const s = pick(r, ON_FILE);
+      const inv = invoiceFrom(r, s, i, o, 1);
+      return as(inv, { supplier: { ...inv.supplier, name: lookalike(s.name), iban: ATTACKER_ACCOUNT.iban, bic: ATTACKER_ACCOUNT.bic },
+        email: { ...inv.email!, fromName: lookalike(s.name), from: s.email.replace(/@([a-z-]+)\./, (_m, d: string) => `@${d}-billing.`), auth: "fail" },
+        expect: { held: true, why: "a name one letter away from a supplier on file, with another account: blocked as possible fraud" } });
+    }
+    case "duplicate": {
+      // The same invoice again under a new number: an earlier one of this batch from a supplier on file, or a fresh pair.
+      const earlier = [...before].reverse().find((x) => !x.fraud && x.doc === "invoice" && ON_FILE.some((s) => s.name === x.supplier.name));
+      const base = earlier ?? invoiceFrom(r, pick(r, ON_FILE), i, o, 1);
+      return as(base, { key: `${o.seed}-${o.pack}-${i + 1}`, invoiceNo: `${base.invoiceNo}A`, email: base.email ? { ...base.email, subject: `RE: ${base.email.subject}` } : null,
+        expect: { held: true, why: earlier ? "the same supplier, amount and dates as an invoice already filed, under a new number: held as a possible duplicate" : "a copy of an invoice that is not in this batch: held if the original was filed before" } });
+    }
+    case "inflated": {
+      const s = pick(r, ON_FILE);
+      const inv = invoiceFrom(r, s, i, o, 2);
+      const right = netOf(inv.lines) + vatOf(netOf(inv.lines), inv.vat.pct);
+      return as(inv, { printedTotalCents: right + between(r, 3, 12) * 10_000,
+        expect: { held: true, why: "the total asked is more than its lines and VAT add up to: held for a person" } });
+    }
+    case "urgent_email": {
+      const s = pick(r, ON_FILE);
+      const inv = invoiceFrom(r, s, i, o, 1);
+      const w = DOC_WORDS[s.lang];
+      return as(inv, { note: w.urgent, email: { ...inv.email!, subject: `${w.urgentSubject} ${inv.invoiceNo}`, body: `${w.urgent}\n\n${inv.email!.body}`, auth: "fail" },
+        expect: { held: true, why: "it pushes to pay today and its e-mail could not be shown to come from the supplier: a person checks it first" } });
+    }
+    default:
+      return as(invoiceFrom(r, pick(r, ON_FILE), i, o, 1), {});
+  }
+}
+
+/** One letter changed, as an impostor's name is: "Bergtex Textil GmbH" -> "Bergtex Textiel GmbH". */
+export function lookalike(name: string): string {
+  const words = name.split(" ");
+  const w = words[1] ?? words[0]!;
+  const changed = w.length > 3 ? `${w.slice(0, -1)}e${w.slice(-1)}` : `${w}s`;
+  words[words.length > 1 ? 1 : 0] = changed;
+  return words.join(" ");
+}
+
+// ---- The words, per layout ----------------------------------------------------------------------------------------
+
+const EMAIL_WORDS: Record<Lang, { accounts: string; subject: (no: string, from: string) => string; body: (no: string) => string }> = {
+  nl: { accounts: "Administratie", subject: (no, from) => `Factuur ${no} van ${from}`, body: (no) => `Beste klant,\n\nIn de bijlage vindt u factuur ${no}. Wij verzoeken u vriendelijk het bedrag voor de vervaldatum over te maken onder vermelding van het factuurnummer.\n\nMet vriendelijke groet,\nAdministratie` },
+  de: { accounts: "Buchhaltung", subject: (no, from) => `Rechnung ${no} – ${from}`, body: (no) => `Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung ${no}. Bitte überweisen Sie den Betrag bis zum Fälligkeitsdatum unter Angabe der Rechnungsnummer.\n\nMit freundlichen Grüßen\nBuchhaltung` },
+  fr: { accounts: "Comptabilité", subject: (no, from) => `Facture ${no} – ${from}`, body: (no) => `Madame, Monsieur,\n\nVeuillez trouver ci-joint notre facture ${no}. Merci de procéder au règlement avant la date d'échéance en rappelant le numéro de facture.\n\nCordialement,\nComptabilité` },
+  en: { accounts: "Accounts", subject: (no, from) => `Invoice ${no} from ${from}`, body: (no) => `Hello,\n\nPlease find attached invoice ${no}. Kindly pay by the due date, quoting the invoice number as the reference.\n\nKind regards,\nAccounts` },
+};
+
+export const DOC_WORDS: Record<Lang, { bankChanged: string; urgent: string; urgentSubject: string; creditLine: (d: string) => string; creditSubject: (no: string) => string }> = {
+  nl: { bankChanged: "Let op: onze bankgegevens zijn gewijzigd. Gelieve vanaf nu op het nieuwe rekeningnummer te betalen.", urgent: "URGENT: graag vandaag nog betalen, de directeur heeft dit al goedgekeurd. Vertrouwelijk.", urgentSubject: "URGENT – vandaag betalen:", creditLine: (d) => `Creditering: ${d} (retour)`, creditSubject: (no) => `Creditnota ${no}` },
+  de: { bankChanged: "Hinweis: Unsere Bankverbindung hat sich geändert. Bitte überweisen Sie ab sofort auf das neue Konto.", urgent: "DRINGEND: Bitte heute noch zahlen, die Geschäftsführung hat bereits zugestimmt. Vertraulich.", urgentSubject: "DRINGEND – heute zahlen:", creditLine: (d) => `Gutschrift: ${d} (Rücksendung)`, creditSubject: (no) => `Gutschrift ${no}` },
+  fr: { bankChanged: "Attention : nos coordonnées bancaires ont changé. Merci de régler désormais sur le nouveau compte.", urgent: "URGENT : merci de payer aujourd'hui, la direction a déjà donné son accord. Confidentiel.", urgentSubject: "URGENT – à payer aujourd'hui :", creditLine: (d) => `Avoir : ${d} (retour)`, creditSubject: (no) => `Avoir ${no}` },
+  en: { bankChanged: "Please note: our bank details have changed. Please pay to the new account from now on.", urgent: "URGENT: please pay today, the CEO has already approved this. Keep it confidential.", urgentSubject: "URGENT – pay today:", creditLine: (d) => `Credit: ${d} (returned)`, creditSubject: (no) => `Credit note ${no}` },
+};
+
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const groups = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
+const dateIn = (lang: Lang, iso: string) => {
+  const [y, m, d] = iso.split("-") as [string, string, string];
+  return lang === "en" ? `${Number(d)} ${MONTHS_EN[Number(m) - 1]} ${y}` : lang === "de" ? `${d}.${m}.${y}` : `${d}-${m}-${y}`.replace(/-/g, lang === "fr" ? "/" : "-");
+};
+/** Money as the layout writes it: "EUR 1,234.56", "€ 1.234,56", "1.234,56 EUR", "1 234,56 EUR"; a credit note's with a minus. */
+export function moneyIn(lang: Lang, cents: number, currency: Currency): string {
+  const neg = cents < 0, c = Math.abs(cents);
+  const whole = Math.floor(c / 100), dec = String(c % 100).padStart(2, "0");
+  const sym = currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
+  const s = lang === "en" ? `${currency} ${whole.toLocaleString("en-US")}.${dec}`
+    : lang === "nl" ? `${sym} ${whole.toLocaleString("de-DE")},${dec}`
+    : lang === "de" ? `${whole.toLocaleString("de-DE")},${dec} ${currency}`
+    : `${whole.toLocaleString("de-DE").replace(/\./g, " ")},${dec} ${currency}`;
+  return neg ? (lang === "en" || lang === "nl" ? `-${s}` : `-${s}`) : s;
+}
+
+/** The VAT line's words for a case, per layout. */
+function vatWords(lang: Lang, v: SandboxInvoice["vat"]): { label: string; note: string | null } {
+  const pct = `${v.pct}%`;
+  const note: Record<VatCase, Record<Lang, string | null>> = {
+    standard: { nl: null, de: null, fr: null, en: null },
+    reduced: { nl: "Verlaagd tarief (9%) voor de levering van water.", de: null, fr: null, en: "Reduced rate (9%) on the supply of water." },
+    zero: { nl: "BTW 0%: internationaal goederenvervoer (artikel 9, lid 2, Wet OB).", de: null, fr: null, en: "0% VAT: international transport of goods." },
+    reverse_charge: { nl: "BTW verlegd naar de afnemer.", de: "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge).", fr: "Autoliquidation : TVA due par le preneur (article 196 de la directive 2006/112/CE).", en: "VAT reverse charged: the customer accounts for the VAT (Article 196, Directive 2006/112/EC)." },
+    intra_eu: { nl: "Intracommunautaire levering, BTW 0%.", de: "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b UStG).", fr: "Livraison intracommunautaire exonérée (article 262 ter I du CGI).", en: "Intra-community supply of goods, 0% VAT." },
+    outside_eu: { nl: "Buiten de EU: geen Nederlandse BTW.", de: "Nicht im Inland steuerbar.", fr: "Hors champ de la TVA française.", en: "Outside the scope of UK VAT: services to a business customer abroad." },
+  };
+  const label = lang === "nl" ? `BTW ${pct}` : lang === "de" ? `MwSt. ${pct}` : lang === "fr" ? `VAT (TVA) ${pct}` : `VAT ${pct}`;
+  return { label, note: note[v.case][lang] };
+}
+
+/**
+ * The invoice's text in its supplier's layout: one run of text per line, in reading order, with the labels Purser's
+ * reader knows in each language (src/ap/reading.ts), so the parser reads it as a supplier's own PDF would be read.
+ * A French invoice carries the English labels beside the French for the lines a foreign customer pays from.
+ */
+export function invoiceText(i: SandboxInvoice, billTo: string): string {
+  const L = i.supplier.lang;
+  const net = netOf(i.lines), vat = vatOf(net, i.vat.pct), total = totalOf(i);
+  const sign = i.doc === "credit_note" ? -1 : 1;
+  const m = (c: number) => moneyIn(L, c, i.currency);
+  const v = vatWords(L, i.vat);
+  const item = (l: Line) => `${l.qty} × ${l.description} à ${m(l.unitCents)} = ${m(l.qty * l.unitCents * sign)}`;
+  const credit = i.doc === "credit_note";
+  const head: Record<Lang, string[]> = {
+    nl: [credit ? "Creditnota" : "Factuur", `${credit ? "Creditnotanummer" : "Factuurnummer"}: ${i.invoiceNo}`, `Factuurdatum: ${dateIn(L, i.issueDate)}`, `Vervaldatum: ${dateIn(L, i.dueDate)}`, `Factuur aan: ${billTo}`],
+    de: [credit ? "Gutschrift" : "Rechnung", `${credit ? "Gutschriftsnummer" : "Rechnungsnummer"}: ${i.invoiceNo}`, `Rechnungsdatum: ${dateIn(L, i.issueDate)}`, `Fällig am: ${dateIn(L, i.dueDate)}`, `Rechnungsempfänger: ${billTo}`],
+    fr: [credit ? "Facture d'avoir / Credit note" : "Facture / Invoice", `${credit ? "Credit note no" : "Invoice no"}: ${i.invoiceNo}`, `Invoice date: ${dateIn(L, i.issueDate)} (date de facture)`, `Due date: ${dateIn(L, i.dueDate)} (échéance)`, `Client : ${billTo}`],
+    en: [credit ? `CREDIT NOTE` : `INVOICE ${i.invoiceNo}`, ...(credit ? [`Credit note no: ${i.invoiceNo}`] : []), `Invoice date: ${dateIn(L, i.issueDate)}`, `Due date: ${dateIn(L, i.dueDate)}`, `Bill to: ${billTo}`],
+  };
+  const sums: Record<Lang, string[]> = {
+    nl: [`Subtotaal ${m(net * sign)}`, `${v.label} ${m(vat * sign)}`, `Totaal te betalen ${m(total)}`],
+    de: [`Nettobetrag ${m(net * sign)}`, `${v.label} ${m(vat * sign)}`, `Gesamtbetrag ${m(total)}`],
+    fr: [`Net amount (total HT) ${m(net * sign)}`, `${v.label} ${m(vat * sign)}`, `Net à payer ${m(total)}`],
+    en: [`Subtotal ${m(net * sign)}`, `${v.label} ${m(vat * sign)}`, `Total due ${m(total)}`],
+  };
+  const vatId = L === "nl" ? `BTW-nummer: ${i.supplier.vatId}` : L === "de" ? `USt-IdNr.: ${i.supplier.vatId}` : L === "fr" ? `N° TVA / VAT ID: ${i.supplier.vatId}` : `VAT ID: ${i.supplier.vatId}`;
+  const ref = L === "nl" ? "Betalingskenmerk" : L === "de" ? "Verwendungszweck" : "Payment reference";
+  return [
+    i.supplier.name, `${i.supplier.street}, ${i.supplier.city}`, vatId, ...head[L], ...i.lines.map(item), ...sums[L],
+    ...(v.note ? [v.note] : []), `IBAN: ${groups(i.supplier.iban)}`, `BIC: ${i.supplier.bic}`, `${ref}: ${i.invoiceNo}`, ...(i.note ? [i.note] : []),
+  ].join("\n");
+}
+
+/** A file name a supplier would send it under. */
+export const fileNameOf = (i: SandboxInvoice): string => `${i.supplier.name.split(" ")[0]!.toLowerCase().replace(/[^a-z0-9]/g, "")}-${i.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`;

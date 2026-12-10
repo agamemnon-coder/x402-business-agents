@@ -20,6 +20,7 @@ import { fromCents } from "../src/lib/money.js";
 import { decide } from "../src/policy/approvals.js";
 import { currentPolicy, loosens, validateChange } from "../src/policy/rules.js";
 import { feeReserveFor, floorCents, fundingCurrency } from "../src/payouts/plan.js";
+import { replacementRequestId } from "../src/payouts/requestId.js";
 import { routeLimitReason } from "../src/payouts/routes.js";
 import { setSetting } from "../src/world/settings.js";
 import { NL } from "./fakes/apInvoices.js";
@@ -127,6 +128,36 @@ describe("HIGH: a lost answer never leads to a second payout", () => {
     // Nothing is under way: the invoice can be filed again, as a new proposal with its own Face ID.
     await syncPayments(db, { now: () => now });
     expect(apInvoice(db, id)!.status).toBe("ready");
+  });
+});
+
+// P07-023 (review of p1-a): the supplier payment's look-ahead at the bill's later attempts, before any money step.
+describe("HIGH: a ledger behind Airwallex never sends a supplier payout", () => {
+  const rid = (pid: string) => (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(pid) as { terms_json: string }).terms_json) as { transfer_request_id: string }).transfer_request_id;
+
+  it("a later attempt of the bill held at Airwallex: refused, transfer.ledger_behind recorded, no row, no create", async () => {
+    const id = await add(US, "us.pdf");
+    await addSupplier(id);
+    const pid = await approved(id);
+    const later = replacementRequestId(rid(pid));
+    awx.transfers.push({ id: "tr_later", requestId: later, status: "PAID", amountCents: 1, currency: "EUR", metadata: "x" } as never);
+    await expect(executeSupplierPayment(db, awx, awx, pid)).rejects.toThrow(`Airwallex already holds a later attempt of this bill (${later}, PAID): this ledger is behind Airwallex`);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    expect(creates()).toBe(0);
+    expect(awx.calls).not.toContain("createConversion");
+    const ev = db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'transfer.ledger_behind'").all() as { subject: string; payload_json: string }[];
+    expect(ev.map((e) => [e.subject, (JSON.parse(e.payload_json) as { later: string }).later])).toEqual([[rid(pid), later]]);
+  });
+
+  it("the look-ahead cannot read Airwallex's list: refused, no row, no create (fail closed)", async () => {
+    const id = await add(US, "us.pdf");
+    await addSupplier(id);
+    const pid = await approved(id);
+    awx.findTransferByRequestIdStrict = async () => { throw new Error("Airwallex's transfer list was not filtered by the request_id"); };
+    await expect(executeSupplierPayment(db, awx, awx, pid)).rejects.toThrow("Airwallex's transfer list was not filtered by the request_id");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    expect(creates()).toBe(0);
+    expect(awx.calls).not.toContain("createConversion");
   });
 });
 

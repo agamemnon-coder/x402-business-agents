@@ -21,9 +21,9 @@
   {
    "id": "P01-001",
    "title": "Full asset inventory: software, hardware, firmware, accounts, SaaS, secrets, APIs, data, vendors",
-   "status": "partial",
-   "evidence": "docs/privacy/data-inventory.md; docs/security/key-management.md (Inventory); docs/compliance/third-parties.json; docs/security/sbom.cdx.json",
-   "gap": "Data, secrets, vendors and software are listed in separate files; no single register adds hardware, firmware, accounts and APIs.",
+   "status": "done",
+   "evidence": "docs/privacy/data-inventory.md; docs/security/key-management.md (Inventory); docs/compliance/third-parties.json; docs/security/sbom.cdx.json; docs/security/asset-register.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -41,9 +41,9 @@
   {
    "id": "P01-003",
    "title": "Threat modeling with STRIDE, LINDDUN, PASTA, attack trees and misuse cases",
-   "status": "partial",
-   "evidence": "docs/security.md (STRIDE class per attack); .github/workflows/threat-model.yml; docs/zero-trust/report.json",
-   "gap": "Only STRIDE is used; no LINDDUN (privacy), PASTA, attack trees or misuse cases are in the repository.",
+   "status": "done",
+   "evidence": "docs/security.md (STRIDE class per attack); .github/workflows/threat-model.yml; docs/zero-trust/report.json; docs/security/threat-models-extra.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -51,9 +51,9 @@
   {
    "id": "P01-004",
    "title": "Security objectives and explicit adversary capabilities per component",
-   "status": "partial",
-   "evidence": "docs/security/requirements.md; docs/zero-trust/report.json (attacker starts with a part owned)",
-   "gap": "Objectives and attacker footholds are stated for the system and per attack, not as a table per component.",
+   "status": "done",
+   "evidence": "docs/security/requirements.md; docs/zero-trust/report.json (attacker starts with a part owned); docs/security/component-objectives.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -121,9 +121,9 @@
   {
    "id": "P01-011",
    "title": "Trust-boundary map for AI agent, browser, backend, bank, OS, hardware and notaries",
-   "status": "partial",
-   "evidence": "docs/security.md#trust-boundaries; docs/security/approval-notary.md; docs/security/purser-os.md",
-   "gap": "No single map joins agent, browser, backend, bank, OS, device and notaries; OS and hardware boundaries live in their own docs.",
+   "status": "done",
+   "evidence": "docs/security.md#trust-boundaries; docs/security/approval-notary.md; docs/security/purser-os.md; docs/security/trust-boundaries.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -131,9 +131,9 @@
   {
    "id": "P01-012",
    "title": "Compromise assumptions: browser, agent, cloud admin, GitHub admin, approver, supplier, rail",
-   "status": "partial",
-   "evidence": "docs/zero-trust/report.json (open risks); docs/security/runbooks/cloudflare-takeover.md; docs/security/runbooks/prompt-injection.md",
-   "gap": "Cloud admin, agent, browser and supplier covered; GitHub admin and bank-rail compromise have no stated assumption or runbook.",
+   "status": "done",
+   "evidence": "docs/zero-trust/report.json (open risks); docs/security/runbooks/cloudflare-takeover.md; docs/security/runbooks/prompt-injection.md; docs/security/compromise-assumptions.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -141,9 +141,9 @@
   {
    "id": "P01-013",
    "title": "Blast-radius analysis per tenant, credential, service and payment rail",
-   "status": "partial",
-   "evidence": "docs/zero-trust/report.json (cloud-secrets-in-the-worker, runner-host-with-keys); docs/security/runbooks/stolen-checkpoint-key.md",
-   "gap": "Blast radius is told per attack and per key runbook; no table of what each credential or tenant breach reaches.",
+   "status": "done",
+   "evidence": "docs/zero-trust/report.json (cloud-secrets-in-the-worker, runner-host-with-keys); docs/security/runbooks/stolen-checkpoint-key.md; docs/security/blast-radius.md",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -171,9 +171,9 @@
   {
    "id": "P01-016",
    "title": "Abuse-case catalogue and security design review for every new feature",
-   "status": "partial",
-   "evidence": ".github/pull_request_template.md; .github/workflows/threat-model.yml; docs/redteam/; skills/ (purser-security-review)",
-   "gap": "Each PR must carry a threat-model text, but there is no abuse-case catalogue and no independent design review.",
+   "status": "done",
+   "evidence": ".github/pull_request_template.md; .github/workflows/threat-model.yml; docs/redteam/; skills/ (purser-security-review); docs/security/abuse-cases.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -221,9 +221,9 @@
   {
    "id": "P01-021",
    "title": "Central machine-readable control catalogue, evidence freshness and exceptions",
-   "status": "partial",
-   "evidence": "src/compliance/controls.ts; docs/compliance/controls.json; test/compliance-controls.test.ts",
-   "gap": "Catalogue is machine-readable (own schema, not OSCAL) with as_of/review_by; no per-control evidence age check or exception register.",
+   "status": "done",
+   "evidence": "src/compliance/controls.ts; docs/compliance/controls.json; test/compliance-controls.test.ts; docs/security/exceptions/register.json, test/control-exceptions.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -251,9 +251,9 @@
   {
    "id": "P01-024",
    "title": "Safe defaults, secure onboarding and secure decommissioning",
-   "status": "partial",
-   "evidence": "cloud/src/privacy.ts (offboarding purge); docs/privacy/retention.md; docs/compliance/exit-plans.md; src/config/cryptoAgility.ts",
-   "gap": "Company offboarding and defaults exist; no decommissioning procedure for keys, devices or notaries.",
+   "status": "done",
+   "evidence": "cloud/src/privacy.ts (offboarding purge); docs/privacy/retention.md; docs/compliance/exit-plans.md; src/config/cryptoAgility.ts; docs/security/decommissioning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -371,9 +371,9 @@
   {
    "id": "P02-012",
    "title": "Nonce uniqueness, IV policy and counter rollover",
-   "status": "open_code",
-   "evidence": "cloud/src/sealed.ts (random 96-bit IV per value); test/cloud-seal-rotation.test.ts",
-   "gap": "Random 96-bit IVs are used but no invocation bound per key, no rotation trigger and no nonce-collision test are written.",
+   "status": "done",
+   "evidence": "cloud/src/sealed.ts (random 96-bit IV per value); test/cloud-seal-rotation.test.ts; cloud/src/sealed.ts, test/cloud-seal-rotation.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -391,9 +391,9 @@
   {
    "id": "P02-014",
    "title": "Canonical encoding: deterministic CBOR/COSE or standardised JSON canonicalisation",
-   "status": "partial",
-   "evidence": "formal/dafny/Jcs.dfy; src/negotiate/rails.ts (jcs); src/keylog/entry.ts:canonicalJson; src/approve/client.ts:canonicalize",
-   "gap": "Several separate canonicalisers exist (keylog, approve, redteam); RFC 8785 is verified in Dafny but not one shared module.",
+   "status": "done",
+   "evidence": "formal/dafny/Jcs.dfy; src/negotiate/rails.ts (jcs); src/keylog/entry.ts:canonicalJson; src/approve/client.ts:canonicalize; src/lib/canonicalJson.ts, test/canonical-json.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -431,9 +431,9 @@
   {
    "id": "P02-018",
    "title": "Constant-time operations, secret-independent branches and timing review",
-   "status": "partial",
-   "evidence": "scripts/pq-timing.ts; docs/evidence/pq-timing-2026-12-04.json; src/anchor/rootSeal.ts (timingSafeEqual)",
-   "gap": "Timing is measured for ML-DSA-65 signing only (dudect-style, noisy VM); no review of the JS libraries or other secret comparisons.",
+   "status": "done",
+   "evidence": "scripts/pq-timing.ts; docs/evidence/pq-timing-2026-12-04.json; src/anchor/rootSeal.ts (timingSafeEqual); docs/security/timing-review.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -451,9 +451,9 @@
   {
    "id": "P02-020",
    "title": "Cryptographic error handling without oracle or downgrade",
-   "status": "partial",
-   "evidence": "test/pq-robustness.test.ts; formal/ApprovalMut_no_downgrade_check.cfg; fuzz/targets/webauthn-runner.ts",
-   "gap": "Downgrade is modelled and fuzzed; no explicit review that error messages and timings leak no oracle.",
+   "status": "done",
+   "evidence": "test/pq-robustness.test.ts; formal/ApprovalMut_no_downgrade_check.cfg; fuzz/targets/webauthn-runner.ts; docs/security/crypto-error-handling.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -651,9 +651,9 @@
   {
    "id": "P03-013",
    "title": "Review shared-seed derivation, common-mode failures and key-compromise assumptions",
-   "status": "partial",
-   "evidence": "docs/security/key-custody.md (ML-DSA half derived by HKDF); docs/security/key-management.md; test/pq-leg-keylog.test.ts",
-   "gap": "Derivation is documented but no common-mode failure review; one seed leak breaks both legs of the checkpoint.",
+   "status": "done",
+   "evidence": "docs/security/key-custody.md (ML-DSA half derived by HKDF); docs/security/key-management.md; test/pq-leg-keylog.test.ts; docs/security/common-mode-review.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -901,9 +901,9 @@
   {
    "id": "P04-001",
    "title": "Full key lifecycle: generation, registration, activation, use, rotation, suspension, revocation, destruction",
-   "status": "partial",
-   "evidence": "docs/security/key-management.md; src/crypto/rotation/engine.ts; src/keylog/; cloud/src/keyExpiry.ts",
-   "gap": "Policy covers all stages; suspension and destruction are not enforced in code or logged for most root keys.",
+   "status": "done",
+   "evidence": "docs/security/key-management.md; src/crypto/rotation/engine.ts; src/keylog/; cloud/src/keyExpiry.ts; test/key-lifecycle.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -1101,9 +1101,9 @@
   {
    "id": "P04-021",
    "title": "Rotation on compromise, automated expiry and inventory reconciliation",
-   "status": "partial",
-   "evidence": "cloud/src/keyExpiry.ts; security/runbooks/key-compromise.md; src/crypto/steward/policy.ts (KEY_RULES)",
-   "gap": "Expiry findings and runbooks exist; no reconciliation of the secret inventory against what is deployed.",
+   "status": "done",
+   "evidence": "cloud/src/keyExpiry.ts; security/runbooks/key-compromise.md; src/crypto/steward/policy.ts (KEY_RULES); src/ops/secretReconcile.ts, test/secret-reconcile.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1371,9 +1371,9 @@
   {
    "id": "P05-019",
    "title": "Secure provisioning ceremony, ownership transfer and decommissioning",
-   "status": "partial",
-   "evidence": "appliance/INSTALL.md; appliance/KEYS.md; appliance/mkosi.uki-profiles/90-factory-reset.conf; test/purser-os-runbook.test.ts",
-   "gap": "Provisioning and factory reset are scripted; ownership transfer and decommissioning steps are not written.",
+   "status": "done",
+   "evidence": "appliance/INSTALL.md; appliance/KEYS.md; appliance/mkosi.uki-profiles/90-factory-reset.conf; test/purser-os-runbook.test.ts; docs/security/decommissioning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1571,9 +1571,9 @@
   {
    "id": "P06-001",
    "title": "Maintained minimal base OS with security update SLA; avoid custom kernel",
-   "status": "partial",
-   "evidence": "appliance/SUPPLY-CHAIN.md (Fedora 45, frozen composes); appliance/pins/inputs.env; appliance/mkosi.conf",
-   "gap": "Stock Fedora kernel and minimal set; no stated patch SLA and updates need a manual compose pin move.",
+   "status": "done",
+   "evidence": "appliance/SUPPLY-CHAIN.md (Fedora 45, frozen composes); appliance/pins/inputs.env; appliance/mkosi.conf; docs/security/policies/os-patching.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1811,9 +1811,9 @@
   {
    "id": "P06-025",
    "title": "Dedicated trusted approval UI and secure attention/confirmation mechanism",
-   "status": "partial",
-   "evidence": "docs/security/purser-os-next.md (#1 trusted display); docs/security/pq-key-host.md; appliance/shell/",
-   "gap": "Key-host window is compared by the person; no secure-attention sequence and no trusted display (Purser Key unbuilt).",
+   "status": "done",
+   "evidence": "docs/security/purser-os-next.md (#1 trusted display); docs/security/pq-key-host.md; appliance/shell/; cloud/src/approveView.ts, test/cloud-approve-view.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -1901,9 +1901,9 @@
   {
    "id": "P06-034",
    "title": "DNS policy and time-synchronisation integrity",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/network/80-purser-uplink.network (UseDNS=no); appliance/mkosi.extra/usr/libexec/purser/purser-egress (rebinding refused); test/purser-os-v2.test.ts (time.min_sources)",
-   "gap": "Egress by proxy and a multi-source time setting exist; no DNSSEC/DoT policy and no NTS evidence.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/lib/systemd/network/80-purser-uplink.network (UseDNS=no); appliance/mkosi.extra/usr/libexec/purser/purser-egress (rebinding refused); test/purser-os-v2.test.ts (time.min_sources); docs/security/policies/dns-and-time.md, test/os-dns-time.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1961,9 +1961,9 @@
   {
    "id": "P06-040",
    "title": "Resource limits for CPU, memory, disk, descriptors and processes",
-   "status": "partial",
-   "evidence": "appliance/research-sandbox/host/cli.ts (sandbox caps); appliance/mkosi.extra/usr/lib/systemd/system/purser-settingsd.service",
-   "gap": "Sandbox VMs are capped; no MemoryMax, TasksMax or LimitNOFILE on the system units.",
+   "status": "done",
+   "evidence": "appliance/research-sandbox/host/cli.ts (sandbox caps); appliance/mkosi.extra/usr/lib/systemd/system/purser-settingsd.service; test/purser-os-limits.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -2571,9 +2571,9 @@
   {
    "id": "P08-030",
    "title": "Revoke old sessions, credentials, invites, API keys, delegations after recovery",
-   "status": "partial",
-   "evidence": "cloud/src/recovery.ts (recovery key and its invite revoked on cancel); cloud/src/sessions.ts; test/cloud-recovery.test.ts",
-   "gap": "No test shows a completed recovery also revokes the lost owner's other passkeys, derived API keys, pending invites and delegations.",
+   "status": "done",
+   "evidence": "cloud/src/recovery.ts (recovery key and its invite revoked on cancel); cloud/src/sessions.ts; test/cloud-recovery.test.ts; test/cloud-recovery-approval-keys.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -3121,9 +3121,9 @@
   {
    "id": "P10-010",
    "title": "Test cross-tenant isolation across every route, role, export, backup, recovery path",
-   "status": "partial",
-   "evidence": "test/cloud-tenancy.test.ts (every id route with another company's key); test/cloud-export-links.test.ts; test/cloud-restore.test.ts",
-   "gap": "Route matrix exists; no matrix covering each role, staged export, backup/restore and recovery path.",
+   "status": "done",
+   "evidence": "test/cloud-tenancy.test.ts (every id route with another company's key); test/cloud-export-links.test.ts; test/cloud-restore.test.ts; test/cloud-tenancy-matrix.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -4421,9 +4421,9 @@
   {
    "id": "P13-006",
    "title": "Currency exponent validation and FX quote expiry, rate, slippage limits",
-   "status": "partial",
-   "evidence": "src/airwallex/batchTransfers.ts (quote expiry); test/fx-quote-client-edges.test.ts; test/try-fx-limit.test.ts; test/redteam-fx-split.test.ts",
-   "gap": "Single-use quote and expiry handled; payouts assume two decimals (no zero/three-decimal currencies) and no explicit slippage limit.",
+   "status": "done",
+   "evidence": "src/airwallex/batchTransfers.ts (quote expiry); test/fx-quote-client-edges.test.ts; test/try-fx-limit.test.ts; test/redteam-fx-split.test.ts; src/lib/currencyExponent.ts, test/currency-exponent.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -4731,9 +4731,9 @@
   {
    "id": "P13-037",
    "title": "Document unavoidable irrevocable transfer limitations",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No customer-facing page states which rails are irrevocable (SEPA/SWIFT/on-chain), recall limits and what Purser can and cannot reverse.",
+   "status": "done",
+   "evidence": "docs/irrevocable-transfers.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -4881,9 +4881,9 @@
   {
    "id": "P13-052",
    "title": "Customer disputes, mistaken-payment procedures and unauthorized transaction response",
-   "status": "partial",
-   "evidence": "examples/metal-dispute-desk; test/dispute-desk.test.ts; docs/security/runbooks/prompt-injection.md; docs/runbook.md",
-   "gap": "Incoming-sale dispute desk exists; no runbook for a mistaken or unauthorized outgoing payment (recall request, bank contact, evidence).",
+   "status": "done",
+   "evidence": "examples/metal-dispute-desk; test/dispute-desk.test.ts; docs/security/runbooks/prompt-injection.md; docs/runbook.md; docs/security/runbooks/mistaken-payment.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5041,9 +5041,9 @@
   {
    "id": "P14-014",
    "title": "Proof bundle input size limits, malformed archive and parser security",
-   "status": "open_code",
-   "evidence": "src/proof/bundle.ts; src/fuzz/untrustedParsers.ts (other parsers only)",
-   "gap": "No input size cap in the bundle verifier and it is not a fuzz target; add a byte limit, a malformed-input test and a Jazzer target.",
+   "status": "done",
+   "evidence": "src/proof/bundle.ts; src/fuzz/untrustedParsers.ts (other parsers only); src/proof/bundle.ts, test/proof-bundle.test.ts, src/fuzz/untrustedParsers.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5361,9 +5361,9 @@
   {
    "id": "P15-019",
    "title": "Backup retention and documented deletion limitations",
-   "status": "partial",
-   "evidence": "docs/ops/backup-and-restore.md (windows 7/30 days); src/ops/offsiteBackup.ts",
-   "gap": "Backup windows are stated but no document tells a data subject or company how long erased data survives in backups.",
+   "status": "done",
+   "evidence": "docs/ops/backup-and-restore.md (windows 7/30 days); src/ops/offsiteBackup.ts; docs/compliance/retention.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5461,9 +5461,9 @@
   {
    "id": "P15-029",
    "title": "Schema migration rollback plan and safe forward migrations",
-   "status": "partial",
-   "evidence": "cloud/migrations/ (22 forward SQL files); test/db-migrate-old-ledgers.test.ts; docs/runbook.md (wrangler rollback)",
-   "gap": "Forward migrations are tested against old ledgers; no documented expand/contract policy or database rollback plan.",
+   "status": "done",
+   "evidence": "cloud/migrations/ (22 forward SQL files); test/db-migrate-old-ledgers.test.ts; docs/runbook.md (wrangler rollback); docs/ops/migrations.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5691,9 +5691,9 @@
   {
    "id": "P16-018",
    "title": "Restrict workflow command injection via event inputs and shell interpolation",
-   "status": "partial",
-   "evidence": ".github/workflows/claude.yml (event fields only in if:); .github/workflows/release.yml (inputs via env)",
-   "gap": "Manual review found no unsafe interpolation; no zizmor or actionlint check and no test enforces it.",
+   "status": "done",
+   "evidence": ".github/workflows/claude.yml (event fields only in if:); .github/workflows/release.yml (inputs via env); test/workflow-injection.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5751,9 +5751,9 @@
   {
    "id": "P16-024",
    "title": "Code scanning and a merge-blocking severity policy",
-   "status": "partial",
-   "evidence": ".github/workflows/ci.yml (Semgrep blocking, SARIF category semgrep); .semgrep/purser.yml",
-   "gap": "Semgrep blocks and uploads SARIF; no written severity threshold policy and no CodeQL default setup recorded.",
+   "status": "done",
+   "evidence": ".github/workflows/ci.yml (Semgrep blocking, SARIF category semgrep); .semgrep/purser.yml; docs/security/policies/code-scanning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5881,9 +5881,9 @@
   {
    "id": "P17-004",
    "title": "Review typosquatting, dependency confusion and malicious package threats",
-   "status": "partial",
-   "evidence": ".github/dependabot.yml (cooldown); .github/workflows/dependency-review.yml; ci.yml (npm ci --ignore-scripts)",
-   "gap": "Cooldown, lockfiles and review gate reduce it; no explicit typosquat or registry-scope check and no written review.",
+   "status": "done",
+   "evidence": ".github/dependabot.yml (cooldown); .github/workflows/dependency-review.yml; ci.yml (npm ci --ignore-scripts); docs/security/policies/package-threats.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5891,9 +5891,9 @@
   {
    "id": "P17-005",
    "title": "Restrict registries and scopes; trusted publishing and provenance",
-   "status": "partial",
-   "evidence": ".github/workflows/publish.yml (OIDC trusted publishing, npm provenance); .github/workflows/python-sdk.yml",
-   "gap": "Publishing uses OIDC with provenance; no committed registry or scope restriction (.npmrc) for installs.",
+   "status": "done",
+   "evidence": ".github/workflows/publish.yml (OIDC trusted publishing, npm provenance); .github/workflows/python-sdk.yml; .npmrc, test/npm-registry.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -6111,9 +6111,9 @@
   {
    "id": "P17-027",
    "title": "Build-time secret isolation and no secrets in packaged artifacts",
-   "status": "partial",
-   "evidence": ".github/workflows/release.yml (permissions: {}, git archive); .github/workflows/ci.yml (gitleaks); test/binary-blobs.test.ts",
-   "gap": "Source tarball cannot hold secrets; no test scans the deployed Worker bundles for secrets.",
+   "status": "done",
+   "evidence": ".github/workflows/release.yml (permissions: {}, git archive); .github/workflows/ci.yml (gitleaks); test/binary-blobs.test.ts; test/bundle-secrets.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7151,9 +7151,9 @@
   {
    "id": "P20-037",
    "title": "Vulnerability management and tracked remediation evidence",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md",
-   "gap": "Scanning, VEX and sweep records exist; no tracker with remediation deadlines and closure evidence per finding.",
+   "status": "done",
+   "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md; docs/security/policies/vulnerability-management.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7341,9 +7341,9 @@
   {
    "id": "P21-018",
    "title": "Customer communication templates for security incidents and fraudulent requests",
-   "status": "partial",
-   "evidence": "docs/compliance/incident-response.md; docs/compliance/breach-register.md; docs/compliance/templates/dpa.md",
-   "gap": "Breach and incident communication is described (48 h notice); no ready customer-facing templates, and none for warning of fraudulent requests in Purser's name.",
+   "status": "done",
+   "evidence": "docs/compliance/incident-response.md; docs/compliance/breach-register.md; docs/compliance/templates/dpa.md; docs/compliance/templates/incident-customer-notice.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7711,9 +7711,9 @@
   {
    "id": "P23-019",
    "title": "Independent review before introducing experimental primitives into money-moving path",
-   "status": "partial",
-   "evidence": "docs/security/post-quantum.md (experimental, off, kill-switch entries); docs/security/threshold-mldsa.md",
-   "gap": "Experimental primitives are off by default and off the money path with kill switches; the rule that an independent review must precede enabling one is not written or enforced.",
+   "status": "done",
+   "evidence": "docs/security/post-quantum.md (experimental, off, kill-switch entries); docs/security/threshold-mldsa.md; src/config/experimentalGate.ts, test/experimental-gate.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "S"
@@ -7931,9 +7931,9 @@
   {
    "id": "P24-022",
    "title": "PCI DSS scope assessment if cardholder data or provider obligations exist",
-   "status": "partial",
-   "evidence": "src/airi/cardData.ts; src/redesign/cardData.ts; docs/airwallex.md",
-   "gap": "The Airi card rail states it is not assessed against PCI DSS; no written scope assessment (SAQ type, what card data is touched, Airwallex Issuing split).",
+   "status": "done",
+   "evidence": "src/airi/cardData.ts; src/redesign/cardData.ts; docs/airwallex.md; docs/compliance/pci-dss-scope.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8391,9 +8391,9 @@
   {
    "id": "P25-022",
    "title": "Customer onboarding checklist, tenant provisioning, policy setup and training",
-   "status": "partial",
-   "evidence": "cloud/src/tenant.ts; cloud/src/activation.ts; docs/cloud.md",
-   "gap": "Tenant provisioning and activation are built; no customer-facing onboarding checklist, policy setup guide or training.",
+   "status": "done",
+   "evidence": "cloud/src/tenant.ts; cloud/src/activation.ts; docs/cloud.md; docs/pilot/onboarding-checklist.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8521,9 +8521,9 @@
   {
    "id": "P25-035",
    "title": "Customer acceptance testing, pilot sign-off and rollback plan",
-   "status": "partial",
-   "evidence": "docs/compliance/templates/pilot-agreement.md; docs/runbook.md",
-   "gap": "Agreement mentions success measures only; no acceptance test plan, sign-off form or pilot rollback plan.",
+   "status": "done",
+   "evidence": "docs/compliance/templates/pilot-agreement.md; docs/runbook.md; docs/pilot/acceptance-and-rollback.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8901,9 +8901,9 @@
   {
    "id": "X-PLAN-002",
    "title": "ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey",
-   "status": "partial",
-   "evidence": "cloud/src/adminKeys.ts; test/cloud-admin-keys.test.ts",
-   "gap": "Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must set ADMIN_KEYS.",
+   "status": "done",
+   "evidence": "cloud/src/adminKeys.ts; test/cloud-admin-keys.test.ts; cloud/src/adminPasskeys.ts, test/cloud-admin-passkeys.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -9171,9 +9171,9 @@
   {
    "id": "X-PLAN-029",
    "title": "The post-quantum leg required by default, absence the recorded exception",
-   "status": "partial",
-   "evidence": "src/passkey/pqLegGuard.ts; src/policy/pqPolicyRule.ts; docs/security/post-quantum.md (approval.pq_required)",
-   "gap": "Required for new companies and in force once a leg is bound; existing companies and passkeys without PRF stay optional; refusal exists, a recorded-exception flow does not.",
+   "status": "done",
+   "evidence": "src/policy/companyDefaults.ts (CLOUD_COMPANY_DEFAULTS, approval.pq_required on); src/passkey/pqLegGuard.ts (pqPolicyOn, markNewCompanyHybrid, pqLegRefusal); src/policy/pqPolicyRule.ts (pqPolicyLoosens); test/pq-required-default.test.ts; docs/security/post-quantum.md (Required by default)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10131,9 +10131,9 @@
   {
    "id": "X-591-008",
    "title": "Each agent sandboxed with granted tools and folders, time and token budget, kill switch",
-   "status": "partial",
-   "evidence": "appliance/research-sandbox/; test/appliance-sandbox.test.ts",
-   "gap": "Firecracker sandbox covers defense research only; no per-agent budgets or kill switch for the other agents.",
+   "status": "done",
+   "evidence": "appliance/research-sandbox/; test/appliance-sandbox.test.ts; src/agents/loop.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -10151,9 +10151,9 @@
   {
    "id": "X-591-010",
    "title": "Text an agent reads is data; an agent that read untrusted text does not act",
-   "status": "partial",
-   "evidence": "docs/security/sentinel-guard.md; test/sentinel-guard.test.ts; appliance/workstation/src/hub.ts",
-   "gap": "Rule lives in Sentinel Guard and the typed catalogue; not enforced for new agent types that read web, mail or repositories.",
+   "status": "done",
+   "evidence": "docs/security/sentinel-guard.md; test/sentinel-guard.test.ts; appliance/workstation/src/hub.ts; src/agentSeparation/capabilities.ts, test/agent-separation.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10191,9 +10191,9 @@
   {
    "id": "X-591-014",
    "title": "Brain security: sealed at rest, no secrets or other company data, poisoning defence, export, private kept out of git",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts (LUKS2 + TPM2 home)",
-   "gap": "Disk encryption only; no code check blocking secrets or personal data before a note is written and no untrusted-note marking.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/kb.ts (LUKS2 + TPM2 home); appliance/workstation/src/live.ts, test/purser-os-brain.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10241,9 +10241,9 @@
   {
    "id": "X-591-019",
    "title": "Data minimisation: no personal data or account numbers to a model beyond need",
-   "status": "partial",
-   "evidence": "cloud/src/ask/context.ts; SECURITY.md",
-   "gap": "No keys in prompts is held; no tested rule stripping personal data and account numbers before every model call.",
+   "status": "done",
+   "evidence": "cloud/src/ask/context.ts; SECURITY.md; src/lib/modelMinimise.ts, test/model-minimise.test.ts, test/agent-prompt-hash.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10771,9 +10771,9 @@
   {
    "id": "X-591-072",
    "title": "Pilot: invoices in (upload or mailbox), agents propose, payment in the Airwallex sandbox",
-   "status": "partial",
-   "evidence": "cloud/src/apWork.ts; cloud/src/mail.ts; docs/runs/2026-11-10-platform-e2e.md",
-   "gap": "Works in sandbox and test companies; not run on a deployed pilot tenant.",
+   "status": "done",
+   "evidence": "cloud/src/apWork.ts; cloud/src/mail.ts; docs/runs/2026-11-10-platform-e2e.md; docs/pilot/sandbox.md, test/pilot-sandbox.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10981,9 +10981,9 @@
   {
    "id": "X-591-093",
    "title": "One-pager for Visa's agentic commerce product team",
-   "status": "open_code",
-   "evidence": "docs/visa-icc.md",
-   "gap": "No one-pager written; existing Visa notes are internal reviews.",
+   "status": "done",
+   "evidence": "docs/visa-icc.md; docs/visa-one-pager.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

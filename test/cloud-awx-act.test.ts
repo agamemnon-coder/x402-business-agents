@@ -107,7 +107,10 @@ describe("the Cloud's guard: the kill switch and the daily caps", () => {
     expect(await g.blocked()).toBeNull();
     expect(await cloudGuard({ sql, tenantId: "t_try_x", gateway: true, cacheMs: 0 }).blocked()).toMatch(/awx_act_try/);
     expect(await cloudGuard({ sql, tenantId: "t_a", gateway: false, cacheMs: 0 }).blocked()).toMatch(/no Airwallex gateway/);
-    expect(() => checkSwitch("awx_act_company_cents_day", "100001")).toThrow(/at most 100000/);
+    // 10 Dec (owner, the pilot programme): EUR 20,000 a company a day and EUR 200,000 across all of them, test money only.
+    expect(() => checkSwitch("awx_act_company_cents_day", "2000001")).toThrow(/at most 2000000/);
+    expect(() => checkSwitch("awx_act_global_cents_day", "20000001")).toThrow(/at most 20000000/);
+    expect(checkSwitch("awx_act_company_cents_day", "2000000")).toBe("2000000");
   });
 
   it("counts a request_id once, refuses past the company's and the global cap, and frees a refusal", async () => {

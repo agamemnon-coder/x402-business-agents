@@ -326,7 +326,10 @@ class ErringAirwallex extends FakeAirwallex {
   onCreate: ((t: NewTransfer) => void) | null = null;
   /** The fee Airwallex charges on the next transfer made, when a test wants another than the sandbox's usual. */
   feeCents: number | null = null;
+  /** Request ids a create was sent under. */
+  sent = new Set<string>();
   override async createTransfer(t: NewTransfer): Promise<Transfer> {
+    this.sent.add(t.requestId);
     this.onCreate?.(t);
     this.take("createTransfer");
     // [TERR] duplicate_request_id: "has been used for a transfer with the transfer ID … before", with details.id.
@@ -358,16 +361,22 @@ class ErringAirwallex extends FakeAirwallex {
     const t = await super.getTransfer(id);
     return { ...t, beneficiaryId: this.payeeIn.get ? (this.payeeOnGet ?? t.beneficiaryId) : null };
   }
-  /** Strict look-ups asked, and whether they fail (no answer, or an unfiltered list). */
+  /**
+   * Strict look-ups asked of a request id a create was sent under, and whether they fail (no answer, or an unfiltered
+   * list). The executors' look-ahead before a first send (the bill's later attempts' ids, never sent here) is neither
+   * counted nor failed: test/payout-request-id.test.ts holds that look-ahead to failing closed.
+   */
   strictCalls = 0;
   strictFails = false;
   override async findTransferByRequestIdStrict(requestId: string) {
+    if (!this.sent.has(requestId)) return super.findTransferByRequestIdStrict(requestId);
     this.strictCalls++;
     if (this.strictFails) throw new Error("Airwallex's transfer list was not filtered by the request_id");
     return super.findTransferByRequestIdStrict(requestId);
   }
   override async findTransferByRequestId(requestId: string) {
-    if (this.listLag > 0) { this.listLag--; return undefined; }
+    // The list lags only behind a create sent under the id (a look-ahead at ids never sent uses none of the lag).
+    if (this.listLag > 0 && this.sent.has(requestId)) { this.listLag--; return undefined; }
     const t = await super.findTransferByRequestId(requestId);
     return t && { ...t, beneficiaryId: this.payeeIn.list ? t.beneficiaryId : null };
   }

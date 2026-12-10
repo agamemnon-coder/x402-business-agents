@@ -23,6 +23,8 @@ import { paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 import { freeCents } from "../payouts/plan.js";
 import type { FxConversionTerms } from "../treasury/advisor.js";
+import { slippageProblem } from "../treasury/fxCore.js";
+import { exponentProblem } from "../lib/currencyExponent.js";
 
 type Rail = Pick<PayoutRail, "balancesAll" | "createQuoteAny" | "createConversionAny" | "findConversionByRequestId">;
 
@@ -43,6 +45,10 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
   hashFirst(db, proposalId);
   const t = beginExecution<FxConversionTerms>(db, proposalId, (x) => {
     if (x.kind !== "fx_conversion") throw new Error(`${proposalId} is not an FX conversion`);
+    // P13-006: exact amounts of their currencies (ISO 4217 minor units), and a signed maximum within the CFO's slippage
+    // limit, before any quote is asked for.
+    const inexact = exponentProblem(toCents(x.buy_amount), x.buy_currency) ?? exponentProblem(toCents(x.sell_max), x.sell_currency) ?? slippageProblem(x);
+    if (inexact) throw new Error(`${proposalId}: ${inexact}`);
     const held = fxHoldReason(db, x, now());
     if (held) throw new Error(held);
   }, now());

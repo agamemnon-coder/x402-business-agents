@@ -9,6 +9,7 @@ import { INVOICE_INSTRUCTION, InvoiceSchema, READER_SYSTEM, readerTurn, type Inv
 import { apiInputSchema } from "../agents/toolSchema.js";
 import type { Intent, Reading, TryModels } from "./engine.js";
 import type { AgentAsk, AgentReply } from "./world.js";
+import { minimiseModelBody } from "../lib/modelMinimise.js";
 
 /** The Haiku model id this repo uses (Try Purser sorts with it). */
 export const HAIKU = "claude-haiku-5-5";
@@ -28,7 +29,7 @@ export function claudeModels(apiKey: string, fetcher: typeof fetch = fetch, time
       const res = await fetcher("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: 600, system: SYSTEM, output_config: { effort: "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: prompt }] }),
+        body: JSON.stringify(minimiseModelBody({ model, max_tokens: 600, system: SYSTEM, output_config: { effort: "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: prompt }] })),
       });
       if (!res.ok) throw new Error(`the model answered HTTP ${res.status}`);
       const j = (await res.json()) as ApiResult;
@@ -97,12 +98,12 @@ export function claudeAgentAsk(apiKey: string, fetcher: typeof fetch = fetch, ti
       const res = await fetcher("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(minimiseModelBody({
           model: req.model, max_tokens: 4000,
           system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
           tools: req.tools.map((t) => ({ ...t, strict: true })),
           messages: req.messages, output_config: { effort: req.effort ?? "medium" },
-        }),
+        })),
       });
       if (!res.ok) throw new Error(`the model answered HTTP ${res.status}`);
       const j = (await res.json()) as ApiResult & { model?: string };
@@ -144,12 +145,13 @@ export function claudeReadInvoice(apiKey: string, fetcher: typeof fetch = fetch,
       const res = await fetcher("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({
+        // The printed account is what this reader reads (its task): kept; the rest of the rule holds (X-591-019).
+        body: JSON.stringify(minimiseModelBody({
           model: SONNET, max_tokens: 1000,
           system: [{ type: "text", text: READER_SYSTEM, cache_control: { type: "ephemeral" } }],
           output_config: { effort: "low", format: { type: "json_schema", schema: READING_SCHEMA } },
           messages: [{ role: "user", content: readerTurn(INVOICE_INSTRUCTION, document) }],
-        }),
+        }, { accounts: "keep" })),
       });
       if (!res.ok) throw new Error(`the model answered HTTP ${res.status}`);
       const j = (await res.json()) as ApiResult & { model?: string };

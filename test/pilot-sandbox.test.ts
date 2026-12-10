@@ -1,0 +1,174 @@
+// The pilot sandbox (10 Dec 2026; cloud/src/pilot.ts, docs/pilot/sandbox.md), part 1: a sandbox company set at its
+// creation, test IBANs only, never a live account or key, the monthly invoice quota, and an ordinary company unchanged,
+// also on a production deployment (no samples).
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ibanValid } from "../src/ap/reading.js";
+import { isTestIban, TEST_IBANS } from "../src/config/testIbans.js";
+import { companyMode, intakeUsage, PILOT_DEFAULTS, reserveIntake, SANDBOX_LIVE_ROUTES } from "../cloud/src/pilot.js";
+import { ROUTES } from "../cloud/src/app.js";
+import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { generateBatch } from "../src/sandbox/generator.js";
+import { sandboxEml, sandboxPdf } from "../src/engine/sandboxDocs.js";
+import { fileMail } from "../cloud/src/edge/inbox.js";
+import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+/** An invoice from a supplier on file in the parser's English layout, to a given IBAN. */
+const invoiceText = (no: string, iban: string) => [
+  "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", `INVOICE ${no}`, "Invoice date: 9 November 2026", "Due date: 8 January 2027",
+  "Subtotal EUR 1,000.00", "VAT 19% EUR 190.00", "Total due EUR 1,190.00", `IBAN: ${iban.replace(/(.{4})/g, "$1 ").trim()}`, "BIC: COBADEFFXXX", `Payment reference: ${no}`,
+].join("\n");
+
+describe("the test IBANs", () => {
+  it("are published example IBANs that pass mod 97, include the /try demo's, and nothing else is one", () => {
+    for (const t of TEST_IBANS) expect(ibanValid(t.iban), t.iban).toBe(true);
+    expect(new Set(TEST_IBANS.map((t) => t.iban)).size).toBe(TEST_IBANS.length);
+    for (const demo of ["DE89370400440532013000", "DE02120300000000202051", "NL91ABNA0417164300", "DE44500105175407324931", "GB33BUKB20201555555555"]) expect(isTestIban(demo)).toBe(true);
+    expect(isTestIban("de89 3704 0044 0532 0130 00")).toBe(true);
+    // A valid IBAN that is not on the list (a real-shaped account number) is not a test IBAN.
+    expect(ibanValid("NL02ABNA0123456789")).toBe(true);
+    expect(isTestIban("NL02ABNA0123456789")).toBe(false);
+  });
+});
+
+describe("a sandbox company", () => {
+  let c: TestCloud;
+  let S: TestTenant;
+  let O: TestTenant;
+  beforeAll(async () => {
+    c = testCloud({ engine: true });
+    S = await c.tenant("sandbox-co", { pilot: true });
+    O = await c.tenant("ordinary-co");
+  }, 120_000);
+  afterAll(() => c.close());
+
+  it("is set when the platform makes it, and says so on /v1/me and /v1/sandbox; an ordinary company says nothing new", async () => {
+    expect(await companyMode(c.env.sql, S.id)).toMatchObject({ sandbox: true, pilot: true, invoice_quota: 100, caps: { invoice_max_cents: 500_000, day_cents: 2_000_000, month_cents: 10_000_000, budget_cents: 25_000_000 } });
+    expect((await c.req("GET", "/v1/me", { key: S.key })).json.sandbox).toEqual({ on: true, pilot: true });
+    const sb = await c.req("GET", "/v1/sandbox", { key: S.key });
+    expect(sb.json).toMatchObject({ sandbox: true, pilot: true, test_money: true, defaults: PILOT_DEFAULTS, money: { balance_cents: 25_000_000, total_cents: 0 }, invoices: { used: 0, quota: 100 } });
+    expect((sb.json.test_ibans as { iban: string }[]).length).toBe(TEST_IBANS.length);
+    expect(await companyMode(c.env.sql, O.id)).toBeNull();
+    expect((await c.req("GET", "/v1/me", { key: O.key })).json.sandbox).toBeNull();
+    expect((await c.req("GET", "/v1/sandbox", { key: O.key })).json).toEqual({ sandbox: false, pilot: false });
+  });
+
+  it("refuses every route that would bind a live account, a live key or a runner's own payments, before it runs; an ordinary company is answered as before", async () => {
+    for (const r of SANDBOX_LIVE_ROUTES) expect(ROUTES.some((x) => `${x.method} ${x.path}` === r), r).toBe(true);
+    for (const [method, path] of [["POST", "/v1/connect/airwallex/start"], ["POST", "/v1/connect/moneybird/finish"], ["GET", "/v1/connect/airwallex/token"], ["POST", "/v1/airwallex/account"], ["POST", "/v1/airwallex/onboarding-link"], ["POST", "/v1/sync"]] as const) {
+      const r = await c.req(method, path, { key: method === "GET" || path === "/v1/sync" ? S.key : S.session, ...(method === "POST" ? { body: {} } : {}) });
+      expect(r.status, `${method} ${path}`).toBe(403);
+      expect(r.json.code).toBe("sandbox_live_refused");
+      // The ordinary company reaches the route itself (this test cloud has no OAuth or platform configured: 404 there).
+      const o = await c.req(method, path, { key: method === "GET" || path === "/v1/sync" ? O.key : O.session, ...(method === "POST" ? { body: {} } : {}) });
+      expect(o.json.code, `${method} ${path} (ordinary)`).not.toBe("sandbox_live_refused");
+    }
+  });
+
+  it("is set only when the company is made: an existing ordinary company is never turned into a sandbox (409)", async () => {
+    for (const body of [{ sandbox: true }, { sandbox: true, pilot: true, invoice_quota: 50 }, { invoice_quota: 50 }]) {
+      const r = await c.req("POST", `/v1/admin/tenants/${O.id}/pilot`, { key: ADMIN_TOKEN, body });
+      expect(r.status, JSON.stringify(body)).toBe(409);
+      expect(r.json.code).toBe("not_sandbox");
+    }
+    expect(await companyMode(c.env.sql, O.id)).toBeNull();
+    // A sandbox company's quota and caps still change, with or without saying sandbox.
+    const q = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 120 } });
+    expect(q.status).toBe(200);
+    expect(q.json.mode).toMatchObject({ sandbox: true, invoice_quota: 120 });
+    await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 100 } });
+  });
+
+  it("can never be taken out of the sandbox, and only the platform changes its settings", async () => {
+    const out = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: false } });
+    expect(out.status).toBe(400);
+    const up = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: 150, day_eur: 30_000 } });
+    expect(up.status).toBe(200);
+    expect(up.json.mode).toMatchObject({ sandbox: true, pilot: true, invoice_quota: 150, caps: { day_cents: 3_000_000, invoice_max_cents: 500_000 } });
+    expect((await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: S.key, body: { sandbox: true, invoice_quota: 100_000 } })).status).toBe(401);
+    expect(ADMIN_ROUTE_SCOPES["POST /v1/admin/tenants/{id}/pilot"]).toBe("tenants");
+    await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: 100, day_eur: 20_000 } });
+  });
+
+  it("blocks an uploaded invoice whose IBAN is not a test IBAN and never adds it as a supplier; a test IBAN is read as ever; an ordinary company is unchanged", async () => {
+    const real = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "real.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-901", "NL02ABNA0123456789"))) } });
+    expect(real.status).toBe(200);
+    const inv = (real.json.invoice as { id: string; status: string; payable: boolean; findings: { code: string; level: string }[] });
+    expect(inv.status).toBe("blocked");
+    expect(inv.payable).toBe(false);
+    expect(inv.findings).toContainEqual(expect.objectContaining({ code: "sandbox_real_iban", level: "block" }));
+    const pay = await c.req("POST", `/v1/engine/invoices/${inv.id}/pay`, { key: S.session, body: {} });
+    expect(pay.status).toBe(409);
+    const ok = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "ok.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-902", "DE89370400440532013000"))) } });
+    expect((ok.json.invoice as { findings: { code: string }[] }).findings.map((f) => f.code)).not.toContain("sandbox_real_iban");
+    // The same real IBAN in an ordinary company: no sandbox finding (its own checks decide, as before).
+    const o = await c.req("POST", "/v1/engine/documents", { key: O.session, body: { filename: "real.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-901", "NL02ABNA0123456789"))) } });
+    expect((o.json.invoice as { findings: { code: string }[] }).findings.map((f) => f.code)).not.toContain("sandbox_real_iban");
+    // A new supplier with a real account is never added in a sandbox.
+    const add = await c.env.engine!(S.id).addSupplier(inv.id, { by: "Owner", how: "Called the supplier's finance desk on the number in our contract file", address: { street: "Weg 1", city: "Utrecht", postcode: "3511 AA" } });
+    expect(add.ok).toBe(false);
+    expect((add as { reason: string }).reason).toMatch(/test IBANs only/);
+  }, 120_000);
+
+  it("counts every invoice taken in against the monthly quota, gives a duplicate back, and refuses the 101st", async () => {
+    const before = await intakeUsage(c.env.sql, S.id, c.clock.now);
+    // Same file again: duplicate_document, and its count is given back.
+    const dup = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "again.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-902", "DE89370400440532013000"))) } });
+    expect(dup.json.kind).toBe("duplicate_document");
+    expect((await intakeUsage(c.env.sql, S.id, c.clock.now)).used).toBe(before.used);
+    expect(before.by_channel.upload).toBe(2);
+    // The rest of the month's 100, taken in by other ways (generated, manual, AI) as their routes do.
+    for (let i = before.used; i < 100; i++) await reserveIntake(c.env.sql, S.id, (["generated", "manual", "ai"] as const)[i % 3]!, c.clock.now);
+    const full = await c.req("GET", "/v1/usage", { key: S.key });
+    expect(full.json).toMatchObject({ used: 100, quota: 100, remaining: 0, percent: 100, milestones_reached: [25, 50, 75, 100] });
+    const refused = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "101.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-903", "DE89370400440532013000"))) } });
+    expect(refused.status).toBe(429);
+    expect(refused.json.code).toBe("invoice_quota");
+    expect((await intakeUsage(c.env.sql, S.id, c.clock.now)).used).toBe(100);
+    expect((await c.env.engine!(S.id).invoices()).some((i) => i.invoice_no === "BTX-2026-903")).toBe(false);
+    // Next month starts again.
+    expect((await intakeUsage(c.env.sql, S.id, new Date("2026-12-01T00:00:00Z"))).used).toBe(0);
+    // An ordinary company has no quota and is not counted.
+    expect(await intakeUsage(c.env.sql, O.id, c.clock.now)).toMatchObject({ used: 0, quota: null, milestones_reached: [] });
+  }, 120_000);
+});
+
+describe("mail and the quota", () => {
+  it("a mailed invoice counts once; the same PDF mailed again is a duplicate and is given back", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const P = await c.tenant("mail-pilot", { pilot: true });
+      const [inv] = generateBatch({ seed: "mail", pack: "mixed", n: 1, today: "2026-11-08" });
+      const pdf = await sandboxPdf(inv!, "Pilot Co");
+      const mail = async (id: string, to: string) => {
+        const bytes = sandboxEml(inv!, pdf, to, "a.pdf");
+        await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, bytes);
+        await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, bytes.length, c.clock.now.toISOString()]);
+        return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: id }, 1);
+      };
+      expect((await mail("m_first", "ap@one.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+      expect((await mail("m_again", "ap@two.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+    } finally { c.close(); }
+  }, 60_000);
+});
+
+describe("on a production deployment (no samples)", () => {
+  it("a sandbox company is let in, confined as anywhere; an ordinary company is answered as before; the demo stays out", async () => {
+    const c = testCloud();
+    try {
+      const S = await c.tenant("prod-pilot", { pilot: true });
+      const O = await c.tenant("prod-real");
+      c.env.noSamples = true;
+      expect((await c.req("GET", "/v1/sandbox", { key: S.key })).json).toMatchObject({ sandbox: true, pilot: true, test_money: true });
+      expect((await c.req("POST", "/v1/sync", { key: S.key, body: {} })).json.code).toBe("sandbox_live_refused");
+      const me = await c.req("GET", "/v1/me", { key: O.key });
+      expect(me.status).toBe(200);
+      expect(me.json.sandbox).toBeNull();
+      expect((await c.req("POST", "/v1/sync", { key: O.key, body: {} })).json.code).not.toBe("sandbox_live_refused");
+      expect((await c.req("GET", "/v1/me", { key: "purser-demo-read-only" })).status).toBe(404);
+    } finally { c.close(); }
+  }, 60_000);
+});

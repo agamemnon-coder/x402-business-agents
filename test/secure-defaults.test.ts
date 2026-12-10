@@ -76,7 +76,7 @@ describe("secure defaults for a real company", () => {
   it("Purser Cloud starts a real company with a 10-minute cancel window, labelled; the demo's own values say they are the demo's", () => {
     const db = openDb(":memory:");
     expect(cooldownMinutes(db)).toBe(0); // the rule's own fallback (the runner's)
-    expect(applyCompanyDefaults(db, CLOUD_COMPANY_DEFAULTS, NOW)).toEqual(["approval.cooldown_minutes", "approval.four_eyes_eur", "payee.callback_verify"]);
+    expect(applyCompanyDefaults(db, CLOUD_COMPANY_DEFAULTS, NOW)).toEqual(["approval.cooldown_minutes", "approval.four_eyes_eur", "payee.callback_verify", "approval.pq_required"]);
     expect(cooldownMinutes(db)).toBe(10);
     // Four eyes for a business account (A2, 5 Dec): above EUR 10,000.00, two different people.
     expect(policyValue(db, "approval.four_eyes_eur")).toBe("10000.00");

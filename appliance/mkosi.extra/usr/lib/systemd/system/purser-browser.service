@@ -16,6 +16,11 @@ After=purser-web-proxy.socket
 Conflicts=purser-lock.service
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=2G
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 User=purser-web
 Group=purser-web
 PAMName=purser-browser

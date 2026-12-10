@@ -1,0 +1,261 @@
+// The CFO's dedicated approval screen in Purser Cloud (cloud/src/approveView.ts; P06-025, X-591-100, X-591-102, P06-046).
+// The page's own reading of the terms (APPROVE_TERMS_JS, the text the page carries) runs here against the real cloud and
+// engine (test money, the stand-in bank, a software passkey): what the screen shows is exactly the terms whose SHA-256 is
+// signed, field for field, with nothing added; the amount and the payee it puts first are read from those fields; the
+// challenge it derives itself is the one the engine verifies. And what it refuses: terms that do not hash to the
+// proposal's hash, are not canonical, are of another proposal or whose challenge is not theirs; an amount not in its
+// plain decimal form (thousands separators, a decimal comma, another script's digits, a no-break space); a payee whose
+// name hides or reorders text. Another company reads none of the terms.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { APPROVE_TERMS_JS, approveViewCsp, approveViewId, approveViewPage } from "../cloud/src/approveView.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
+import { canonicalTerms } from "../src/try/receipt.js";
+import { MESSAGES } from "../src/ui/i18n.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+interface Row { path: string; value: string; raw: unknown; flags?: string[] }
+interface Amount { currency: string | null; value: unknown; path: string; display: string | null; spoken: string | null }
+interface Model { kind: string; amounts: Amount[]; payee: { path: string; text: string; visible: string; flags: string[] } | null; account: { path: string; text: string } | null; rows: Row[]; blocked: string[]; warnings: string[]; odd: string[]; test_money: boolean }
+interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
+interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
+const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avSpoken, avChallenge };`)() as {
+  avCheck: (v: unknown, p: unknown) => Promise<{ ok: true; terms: Record<string, unknown>; hash: string; challenge: string } | { ok: false; why: string }>;
+  avModel: (t: Record<string, unknown>, lang: "en" | "nl") => Model;
+  avRows: (t: unknown) => Row[];
+  avFlags: (s: string) => string[];
+  avVisible: (s: string) => string;
+  avAmount: (c: string, v: string, lang: "en" | "nl") => string | null;
+  avSpoken: (c: string, v: string, lang: "en" | "nl") => string | null;
+  avChallenge: (hash: string) => Promise<string>;
+};
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** The leaves of the terms, walked here on their own (not by the page's code): [path, value] in canonical order. */
+function leaves(v: unknown, path = ""): [string, unknown][] {
+  if (v !== null && typeof v === "object") {
+    const keys = Array.isArray(v) ? v.map((_, i) => i) : Object.keys(v).sort();
+    if (!keys.length) return [[path, v]];
+    return keys.flatMap((k) => leaves((v as Record<string | number, unknown>)[k], Array.isArray(v) ? `${path}[${k}]` : `${path ? `${path}.` : ""}${k}`));
+  }
+  return [[path, v]];
+}
+/** The terms built back from what the screen lists: if they canonicalise to the signed text, the list is the terms. */
+function rebuilt(rows: Row[]): unknown {
+  const root: Record<string, unknown> = {};
+  for (const r of rows) {
+    const parts = r.path.match(/[^.[\]]+/g)!;
+    let at: Record<string, unknown> | unknown[] = root;
+    parts.forEach((p, i) => {
+      const last = i === parts.length - 1;
+      const key: string | number = Array.isArray(at) ? Number(p) : p;
+      if (last) { (at as Record<string | number, unknown>)[key] = r.raw; return; }
+      const nextIsIndex = /^\d+$/.test(parts[i + 1]!);
+      (at as Record<string | number, unknown>)[key] ??= nextIsIndex ? [] : {};
+      at = (at as Record<string | number, unknown>)[key] as Record<string, unknown>;
+    });
+  }
+  return root;
+}
+
+let c: TestCloud, A: TestTenant, B: TestTenant, counter = 0;
+const phone = new FakeAuthenticator("platform");
+async function invoiceToPay(t: TestTenant): Promise<Proposal> {
+  const up = await c.req("POST", "/v1/engine/samples/clean", { key: t.session });
+  const p = await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: t.session });
+  expect(p.status, JSON.stringify(p.json)).toBe(200);
+  return p.json.proposal as Proposal;
+}
+const read = async (id: string, key = A.session) => {
+  const p = await c.req("GET", `/v1/engine/proposals/${id}`, { key });
+  const v = await c.req("GET", `/v1/engine/proposals/${id}/terms`, { key });
+  return { p: p.json.proposal as Proposal, v: v.json as unknown as TermsView, status: v.status };
+};
+
+beforeAll(async () => {
+  c = testCloud({ engine: true });
+  A = await c.tenant("northwind");
+  B = await c.tenant("othercorp");
+  const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+  expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+});
+afterAll(() => c.close());
+
+describe("the approval screen shows exactly the signed terms (X-591-100)", () => {
+  it("every field it lists is a field of the terms whose SHA-256 is signed, and nothing else; the amount and payee come first, from those fields; the engine verifies the challenge the page derived", async () => {
+    const pr = await invoiceToPay(A);
+    const { p, v } = await read(pr.id);
+    const check = await H.avCheck(v, p);
+    expect(check.ok).toBe(true);
+    if (!check.ok) return;
+    // The terms the page hashed are the canonical text the engine signs, and their hash is the proposal's.
+    expect(sha(v.canonical)).toBe(p.terms_sha256);
+    expect(canonicalTerms(check.terms)).toBe(v.canonical);
+    expect(check.challenge).toBe(challengeFor(p.terms_sha256));
+    for (const lang of ["en", "nl"] as const) {
+      const m = H.avModel(check.terms, lang);
+      // Field for field: the rows are the terms' leaves in canonical order, and they rebuild exactly the signed text.
+      expect(m.rows.map((r) => [r.path, r.raw])).toEqual(leaves(JSON.parse(v.canonical)));
+      expect(canonicalTerms(rebuilt(m.rows))).toBe(v.canonical);
+      expect(sha(canonicalTerms(rebuilt(m.rows)))).toBe(p.terms_sha256);
+      // What comes first is read from the signed fields, each by its path: the amount and currency, then the payee.
+      const t = check.terms as { amount: string; currency: string; beneficiary_name: string };
+      expect(m.amounts).toHaveLength(1);
+      expect(m.amounts[0]).toMatchObject({ path: "amount", value: t.amount, currency: t.currency });
+      expect(m.rows.find((r) => r.path === m.amounts[0]!.path)!.raw).toBe(t.amount);
+      expect(m.payee).toMatchObject({ path: "beneficiary_name", text: t.beneficiary_name });
+      expect(m.rows.find((r) => r.path === m.payee!.path)!.raw).toBe(t.beneficiary_name);
+      expect(m.blocked).toEqual([]);
+      expect(m.amounts[0]!.display).toBe(H.avAmount(t.currency, t.amount, lang));
+    }
+    // The page signs the challenge it derived itself; the engine verifies it over these exact terms and pays.
+    const r = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: check.hash, credential: phone.sign({ challenge: check.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.status).toBe("approved");
+  });
+
+  it("refuses terms that do not hash to the proposal's hash: one cent changed", async () => {
+    const pr = await invoiceToPay(A);
+    const { p, v } = await read(pr.id);
+    const t = JSON.parse(v.canonical) as { amount: string };
+    const cents = Number(t.amount.replace(".", "")) + 1;
+    const changed = canonicalTerms({ ...t, amount: `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}` });
+    expect(await H.avCheck({ ...v, canonical: changed }, p)).toEqual({ ok: false, why: "hash" });
+    // Nor does a hash the server sent along with the changed terms help: it must be the proposal's own.
+    expect(await H.avCheck({ ...v, canonical: changed, terms_sha256: sha(changed) }, p)).toEqual({ ok: false, why: "hash" });
+  });
+
+  it("refuses terms that are not canonical (so their hash cannot be checked), are of another proposal, or whose challenge is not theirs", async () => {
+    const pr = await invoiceToPay(A);
+    const { p, v } = await read(pr.id);
+    expect(await H.avCheck({ ...v, canonical: ` ${v.canonical}` }, p)).toEqual({ ok: false, why: "form" });
+    expect(await H.avCheck({ ...v, canonical: JSON.stringify(JSON.parse(v.canonical), null, 1) }, p)).toEqual({ ok: false, why: "form" });
+    expect(await H.avCheck({ ...v, proposal_id: "P-9999" }, p)).toEqual({ ok: false, why: "proposal" });
+    // A challenge of other terms (what a modified server would hand the passkey) is refused, even with the right hash.
+    expect(await H.avCheck(v, { ...p, challenge: challengeFor(sha("other terms")) })).toEqual({ ok: false, why: "challenge" });
+    // The raw hash as the challenge (scheme v0) is not this page's challenge either.
+    expect(await H.avCheck(v, { ...p, challenge: Buffer.from(p.terms_sha256, "hex").toString("base64url") })).toEqual({ ok: false, why: "challenge" });
+  });
+});
+
+describe("canonical amounts in English and Dutch, and what is not one (P06-046)", () => {
+  it("shows the signed decimal in each language's grouping, and says it without separators to a screen reader", () => {
+    expect(H.avAmount("EUR", "1234567.89", "en")).toBe("EUR 1,234,567.89");
+    expect(H.avAmount("EUR", "1234567.89", "nl")).toBe("EUR 1.234.567,89");
+    expect(H.avAmount("USD", "0.05", "nl")).toBe("USD 0,05");
+    expect(H.avAmount("EUR", "999.00", "en")).toBe("EUR 999.00");
+    expect(H.avSpoken("EUR", "1234.56", "en")).toBe("1234 euro and 56 cents");
+    expect(H.avSpoken("EUR", "1234.56", "nl")).toBe("1234 euro en 56 cent");
+    expect(H.avSpoken("EUR", "1234.00", "nl")).toBe("1234 euro");
+  });
+
+  const terms = (amount: string, currency = "EUR") => ({ kind: "supplier_payment", amount, currency, beneficiary_name: "Bergtex GmbH", account: "DE89 3704 0044 0532 0130 00" });
+  for (const [what, amount] of [
+    ["English thousands separators", "1,234.56"], ["a Dutch decimal comma", "1.234,56"], ["a decimal comma", "12,50"], ["one decimal", "12.5"], ["no decimals", "1234"],
+    ["full-width digits", "１２３.００"], ["Arabic-Indic digits", "١٢٣.٤٥"], ["Devanagari digits", "१२.००"],
+    ["a no-break space", "1 234.56"], ["a narrow no-break space", "1 234.56"], ["a leading zero", "01234.56"], ["a sign", "-12.00"], ["an exponent", "1e3.00"],
+  ] as const) {
+    it(`refuses an amount with ${what} (${JSON.stringify(amount)}): not offered for signature`, () => {
+      for (const lang of ["en", "nl"] as const) {
+        const m = H.avModel(terms(amount), lang);
+        expect(m.blocked).toContain("amount_form");
+        expect(m.amounts[0]!.display).toBeNull();
+      }
+    });
+  }
+  it("refuses a currency that is not three capital letters", () => {
+    for (const cur of ["eur", "EURO", "ЕUR", "E​UR"]) expect(H.avModel(terms("12.00", cur), "en").blocked).toContain("currency_form");
+  });
+});
+
+describe("Unicode that could mislead in a payee's name (P06-046)", () => {
+  const model = (payee: string) => H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: payee, account: "NL91ABNA0417164300" }, "en");
+  it("refuses a name that reorders text (a bidi override): shown as ⟨U+202E⟩, never applied", () => {
+    const m = model("Acme ‮tset‬ Ltd");
+    expect(m.blocked).toContain("payee_hidden");
+    expect(m.payee!.visible).toBe("Acme ⟨U+202E⟩tset⟨U+202C⟩ Ltd");
+    for (const ch of ["⁦", "⁧", "⁨", "⁩", "‎", "‏", "؜", "‪", "‫", "‭"]) expect(model(`Acme${ch}Ltd`).blocked).toContain("payee_hidden");
+  });
+  it("refuses a name with hidden characters (zero width, soft hyphen, BOM, a control), shown as ⟨U+…⟩", () => {
+    for (const ch of ["​", "‌", "‍", "⁠", "­", "﻿", "\u0007", "\n"]) {
+      const m = model(`Acme${ch}Ltd`);
+      expect(m.blocked, JSON.stringify(ch)).toContain("payee_hidden");
+      expect(m.payee!.visible).toMatch(/^Acme⟨U\+[0-9A-F]{4}⟩Ltd$/);
+    }
+  });
+  it("warns, shown as it is, about a no-break space, a word that mixes alphabets, look-alike letters, full-width letters and another script's digits", () => {
+    expect(model("Acme Ltd").warnings).toContain("space");
+    expect(model("Acme Ltd").payee!.visible).toBe("Acme⟨U+00A0⟩Ltd");
+    expect(model("Аcme Ltd").warnings).toContain("mixed_script"); // a Cyrillic А in a Latin word
+    expect(model("PаyPal").warnings).toContain("mixed_script"); // a Cyrillic а
+    expect(model("ΑΒΕ").warnings).toContain("lookalike"); // Greek ΑΒΕ, read as "ABE"
+    expect(model("САР").warnings).toContain("lookalike"); // Cyrillic САР, read as "CAP"
+    expect(model("Ａcme Ltd").warnings).toContain("compat"); // a full-width Ａ
+    expect(model("Acme ١٢ Ltd").warnings).toContain("digits");
+    for (const w of ["space", "mixed_script", "lookalike", "compat", "digits"]) expect(MESSAGES.nl[`av.w.${w}` as keyof typeof MESSAGES.nl]).toBeTruthy();
+  });
+  it("a name wholly in another alphabet, and a plain Latin one, are names: no warning", () => {
+    expect(model("Bergtex GmbH").warnings).toEqual([]);
+    expect(model("ООО Ромашка").warnings).toEqual([]); // ООО Ромашка
+    expect(model("Αθήνα ΑΕ").warnings).not.toContain("mixed_script"); // Αθήνα ΑΕ
+    expect(model("Zeeland Logistiek B.V.").blocked).toEqual([]);
+  });
+  it("names any other signed field with hidden characters, so it is read before signing", () => {
+    const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "NL91​ABNA0417164300", invoice_no: "INV 1" }, "en");
+    expect(m.odd).toEqual(["account", "invoice_no"]);
+    expect(m.rows.find((r) => r.path === "account")!.flags).toContain("hidden");
+  });
+});
+
+describe("the terms route and the page", () => {
+  it("another company reads none of the terms: its own engine holds no such proposal", async () => {
+    const pr = await invoiceToPay(A);
+    // The other company's approver asks for this company's proposal id: its own engine has none.
+    const other = await c.req("GET", `/v1/engine/proposals/${pr.id}/terms`, { key: B.session });
+    expect(other.status).toBe(404);
+    expect(JSON.stringify(other.json)).not.toContain(pr.terms_sha256);
+    expect((await read(pr.id)).status).toBe(200);
+  });
+
+  it("is a page of its own: its one script and style under the nonce, no script from anywhere, no frame, Trusted Types, nothing of the console", async () => {
+    const r = await c.req("GET", "/approve/P-0001");
+    expect(r.status).toBe(200);
+    const csp = r.res.headers.get("content-security-policy")!;
+    const n = /'nonce-([^']+)'/.exec(csp)![1]!;
+    expect(csp).toBe(approveViewCsp(n));
+    expect(csp).toMatch(/script-src 'nonce-[^']+';/);
+    expect(csp).not.toMatch(/unsafe-|script-src[^;]*'self'|https?:/);
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("require-trusted-types-for 'script'");
+    expect(r.res.headers.get("x-frame-options")).toBe("DENY");
+    const html = await r.res.text();
+    expect(html).not.toMatch(/<script[^>]*\bsrc=/i);
+    expect(html).not.toMatch(/<iframe|<form|<link rel="stylesheet"|<img/i);
+    for (const m of html.matchAll(/<(script|style)\b[^>]*>/gi)) expect(m[0]).toContain(`nonce="${n}"`);
+    // None of the console's other screens or helpers travel with it: no navigation, no assistant, no sign-in.
+    expect(html).not.toMatch(/data-nav|#\/overview|ask-button|#\/sign-in|signIn\(|cs\.nav\./);
+    expect(html).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
+    expect(approveViewId("/approve/P-0001")).toBe("P-0001");
+    expect(approveViewId("/approve/../x")).toBeNull();
+    expect(approveViewId("/approve/P-1/x")).toBeNull();
+    expect((await c.req("GET", "/approve/a%2Fb")).status).toBe(404);
+  });
+
+  it("is served only where the cloud runs an engine", async () => {
+    const plain = testCloud();
+    try { expect((await plain.req("GET", "/approve/P-0001")).status).toBe(404); } finally { plain.close(); }
+  });
+
+  it("carries both languages' words for every key it uses", () => {
+    const html = approveViewPage("n", { origin: ORIGIN, rpId: RP });
+    const keys = new Set([...html.matchAll(/\bt\('((?:av|cs)\.[a-z0-9_.]+)'/g)].map((m) => m[1]!).filter((k) => !k.endsWith(".")));
+    for (const prefix of ["av.why.", "av.b.", "av.w."]) for (const k of Object.keys(MESSAGES.en)) if (k.startsWith(prefix)) keys.add(k);
+    expect(keys.size).toBeGreaterThan(30);
+    for (const k of keys) {
+      expect(MESSAGES.en[k as keyof typeof MESSAGES.en], k).toBeTruthy();
+      expect(MESSAGES.nl[k as keyof typeof MESSAGES.nl], k).toBeTruthy();
+      expect(html).toContain(`"${k}":`);
+    }
+  });
+});

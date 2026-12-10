@@ -8,6 +8,11 @@ Wants=network-online.target
 ConditionPathExists=/etc/purser/network/tunnel.conf
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=256M
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 ExecStart=/usr/libexec/purser/purser-tunnel up
 ExecStartPost=/usr/libexec/purser/purser-tunnel address
 Restart=on-failure

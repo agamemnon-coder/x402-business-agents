@@ -21,7 +21,7 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
   const keys = await db.select<{ purpose: string | null; revoked_at: string | null; expires_at: string | null }>("api_keys", { revoked_at: null });
   const live = keys.filter((k) => k.expires_at && k.expires_at > iso);
   const plain = live.filter((k) => !k.purpose).length;
-  const mcp = live.filter((k) => k.purpose === "claude" || k.purpose === "claude-propose").length;
+  const mcp = live.filter((k) => k.purpose === "claude" || k.purpose === "claude-propose" || k.purpose === "claude-submit").length;
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   const chats = await db.select<{ id: string; disabled_at: string | null }>("chat_hooks", {});
   const alerts = await db.count("alert_targets", {});

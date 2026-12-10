@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { audit, verifyAuditChain } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
-import { agentsOn, apiInputSchema, runAgent, type AgentTool } from "../src/agents/loop.js";
+import { AGENT_KILLED, AGENT_TIME_CEILING_MS, agentsOn, apiInputSchema, killSwitch, runAgent, type AgentTool } from "../src/agents/loop.js";
 
 type Block = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
 type Reply = { content: Block[]; stop_reason: string; stop_details?: unknown };
@@ -214,5 +214,59 @@ describe("apiInputSchema (dry-96: Haiku refused a strict tool with integer bound
     expect(props.maximum!.type).toBe("number");
     expect(props.maximum!.maximum).toBeUndefined();
     expect(s.required).toEqual(["maximum"]);
+  });
+});
+
+// X-591-008: every agent run obeys one kill switch (the CFO's emergency stop, or the agent paused) before each turn and
+// before each tool call, and no spec lifts the turns', tokens' or time's ceilings.
+describe("the kill switch and the budgets every agent run is held to", () => {
+  const set = (db: ReturnType<typeof openDb>, key: string, value: string) => db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run(key, value, new Date().toISOString());
+  const use = (name: string): Reply => ({ content: [{ type: "tool_use", id: `tu-${name}`, name, input: {} }], stop_reason: "tool_use" });
+  const killedRows = (db: ReturnType<typeof openDb>) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(AGENT_KILLED) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
+
+  for (const [what, pull] of [["the emergency stop", (db: ReturnType<typeof openDb>) => set(db, "freeze", "on")], ["the agent paused", (db: ReturnType<typeof openDb>) => set(db, "pause.sourcing", "on")]] as const) {
+    it(`${what}: a run asks the model nothing and runs no tool`, async () => {
+      const db = openDb(":memory:");
+      pull(db);
+      let ran = false;
+      const tool: AgentTool<z.ZodType> = { name: "market", description: "x", input: z.strictObject({}), run: async () => { ran = true; return { text: "ok" }; } };
+      const { client, sent } = fake([use("market")]);
+      const run = await runAgent(db, { agent: "sourcing", task: "t.kill", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [tool], retryDelayMs: 0 }, client);
+      expect({ status: run.status, asked: sent.length, ran }).toEqual({ status: "unavailable", asked: 0, ran: false });
+      expect(run.note).toMatch(/^kill switch: /);
+      expect(killedRows(db)).toMatchObject([{ agent: "sourcing", stage: "turn" }]);
+    });
+  }
+
+  it("pulled inside a run: the tool the model asked for next does not run, and the model is not asked again", async () => {
+    const db = openDb(":memory:");
+    const ran: string[] = [];
+    // The first tool pulls the stop (as the CFO would, from the phone, while the agent works); the second never runs.
+    const first: AgentTool<z.ZodType> = { name: "market", description: "x", input: z.strictObject({}), run: async () => { ran.push("market"); set(db, "freeze", "on"); return { text: "ok" }; } };
+    const second: AgentTool<z.ZodType> = { name: "send_message", description: "x", input: z.strictObject({}), run: async () => { ran.push("send_message"); return { text: "sent" }; } };
+    const { client, sent } = fake([{ content: [{ type: "tool_use", id: "a", name: "market", input: {} }, { type: "tool_use", id: "b", name: "send_message", input: {} }], stop_reason: "tool_use" }, use("send_message")]);
+    const run = await runAgent(db, { agent: "sourcing", task: "t.kill.mid", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [first, second], retryDelayMs: 0 }, client);
+    expect({ status: run.status, asked: sent.length, ran }).toEqual({ status: "unavailable", asked: 1, ran: ["market"] });
+    expect(killedRows(db)).toMatchObject([{ stage: "tool" }]);
+  });
+
+  it("the control: with neither switch pulled, the same run goes on", async () => {
+    const db = openDb(":memory:");
+    set(db, "freeze", "off");
+    const { client, sent } = fake([{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }]);
+    const run = await runAgent(db, { agent: "sourcing", task: "t.kill.off", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [], retryDelayMs: 0 }, client);
+    expect({ status: run.status, asked: sent.length }).toEqual({ status: "done", asked: 1 });
+    expect(killSwitch(db, "sourcing")).toBeNull();
+  });
+
+  it("no spec lifts the time ceiling: a run told it has a day stops at ten minutes", async () => {
+    const db = openDb(":memory:");
+    let now = 0;
+    const tool: AgentTool<z.ZodType> = { name: "market", description: "x", input: z.strictObject({}), run: async () => { now += AGENT_TIME_CEILING_MS; return { text: "ok" }; } };
+    const { client, sent } = fake([use("market"), use("market")]);
+    const run = await runAgent(db, { agent: "sourcing", task: "t.time", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [tool], retryDelayMs: 0, timeoutMs: 86_400_000 }, client, () => now);
+    expect(sent.length).toBe(1);
+    expect(run.status).toBe("unavailable");
+    expect(run.note).toMatch(/timeout: the run's 600000 ms are used up/);
   });
 });

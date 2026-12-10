@@ -12,6 +12,7 @@
 import { request } from "node:https";
 import { z } from "zod";
 import { redact } from "./admin.js";
+import { minimiseModelBody } from "../../../src/lib/modelMinimise.js";
 
 export const API = "https://api.anthropic.com/v1/messages";
 export const MODEL_RE = /^[a-z0-9][a-z0-9.:_-]{2,80}$/;
@@ -30,10 +31,11 @@ export const SYSTEM = [
 /** The Messages API body: no tools, the state as data. */
 export function buildRequest(q: Question, secrets: readonly string[] = []): string {
   const state = redact(JSON.stringify(q.context ?? {}, null, 1), secrets).slice(0, 60_000);
-  return JSON.stringify({
+  // No personal data or account number beyond the owner's question's need (X-591-019, src/lib/modelMinimise.ts).
+  return JSON.stringify(minimiseModelBody({
     model: q.model, max_tokens: 1200, system: SYSTEM,
     messages: [{ role: "user", content: `<machine_state>\n${state}\n</machine_state>\n\nThe owner asks: ${redact(q.question, secrets)}` }],
-  });
+  }));
 }
 
 const Reply = z.object({ model: z.string().max(100).optional(), content: z.array(z.object({ type: z.string() }).passthrough()), stop_reason: z.string().nullable().optional() }).passthrough();

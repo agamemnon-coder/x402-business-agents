@@ -17,7 +17,7 @@ import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
-import { TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
+import { TRY_DEMO_DEFAULTS, withoutPqRequirement, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
 
 export const ADMIN_TOKEN = "test-platform-admin-token-not-a-secret";
 export const RP = "cloud.test";
@@ -36,7 +36,7 @@ export interface TestCloud {
    * signed in, and a full read+sync+admin key made with that session. { bare: true }: straight after the platform made
    * it, with only the starter key (as `key`) and no passkey.
    */
-  tenant(slug: string, opts?: { bare?: boolean }): Promise<TestTenant>;
+  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean }): Promise<TestTenant>;
   close(): void;
 }
 
@@ -64,7 +64,7 @@ const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
  */
 export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
   label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
-  values: { ...TRY_DEMO_DEFAULTS.values },
+  values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
 };
 export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; keyLogSecret?: string } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
@@ -147,7 +147,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   return {
     env, dir, clock, req, fetch: fetchFn, runnerKey: (apiKey: string) => runners.get(apiKey),
     async tenant(slug, opts = {}) {
-      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
+      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true } : {}) } });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id, starter = r.json.api_key as string, owner = (r.json.owner as { id: string }).id;
       const pk = softPasskey();

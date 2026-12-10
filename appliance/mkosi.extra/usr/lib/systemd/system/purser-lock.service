@@ -5,5 +5,10 @@
 Description=Purser OS lock: end the approver's session
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=256M
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 Type=oneshot
 ExecStart=/usr/bin/loginctl terminate-user approver

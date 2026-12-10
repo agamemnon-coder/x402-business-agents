@@ -24,6 +24,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/connect/airwallex/webhook": "Airwallex's: its own signature is checked, failures are counted per address",
   "GET /v1/openapi.json": "the API's description",
   "GET /v1/openapi.read.json": "the read API's description",
+  "GET /v1/ai/openapi.json": "the description of the one OpenAPI action a sandbox company's own AI calls (POST /v1/ai/invoices needs its submit-only token); nothing of any company",
   "GET /v1/connections": "the catalogue of connections: no company's data",
   "POST /v1/auth/challenge": "the passkey sign-in's first step (rate limited per address)",
   "POST /v1/auth/login": "the passkey sign-in (rate limited per address)",

@@ -15,7 +15,7 @@
 // passes the exact terms to the vault; the vault shows them on VT 9 and signs only after the touch.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -25,7 +25,8 @@ import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } 
 import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
 import type { DeskBackend, Reply } from "./desk.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
-import { buildIndex, loadVault, search, writeNote } from "./kb.js";
+import { buildIndex, loadVault, search, writeNote, writeUntrustedNote } from "./kb.js";
+import { syncIgnore, untrustedSource } from "./kbGuard.js";
 import { draftNotes, dryRun, gitMergeLog, readReleases, type ReleaseView } from "./releases.js";
 import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
 import { findWindows, bookmarksToHtml } from "./migrate.js";
@@ -169,13 +170,13 @@ export function liveBackend(): DeskBackend {
     "ci.status": async () => { const v = await ghRead(); return { summary: `CI on main: ${v.ci.filter((c) => c.state === "success").length} green, ${v.ci.filter((c) => c.state === "failure").length} failing`, data: v.ci }; },
     "cloud.status": async () => { const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set"); const d = (await cloudMcp(h, "pending_approvals")) as { invoices?: unknown[]; proposals?: unknown[] }; cloudWaiting = (d?.invoices?.length ?? 0) + (d?.proposals?.length ?? 0); return { summary: `${cloudWaiting} waiting in Purser Cloud` }; },
     "release.dry_run": async (t) => { const v = await ghRead(); const pkg = (p: string) => readJson<{ version?: string } | null>(join(P.repo, p, "package.json"), null)?.version ?? null; return { summary: `Dry run for ${t.tag}`, data: { tag: t.tag, ...dryRun(t.tag, v, { sdk: pkg("sdk"), mcp: pkg("packages/mcp") }) } }; },
-    "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path)).slice(0, 12).map((n) => ({ id: n.path, text: n.body })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); writeNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`); return { summary: "Summary written to Summaries/", data: a }; },
+    "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path)).slice(0, 12).map((n) => ({ id: n.path, text: n.body, untrusted: untrustedSource(n.frontmatter) })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); const w = writeUntrustedNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`, "model"); if (!w.ok) throw new Error(`the summary was not written: ${w.reason}`); return { summary: "Summary written to Summaries/ (marked as written by a model)", data: a }; },
     "defense.scan": (t) => viaGate(t),
     "release.publish_dry_run": (t) => viaGate(t),
     "release.dispatch": (t) => viaGate(t),
     "release.publish": (t) => viaGate(t),
     "social.publish": async (t) => { const r = await viaGate(t, contentFor(t)); saveDrafts(drafts().map((d) => (d.id === t.draft ? { ...d, state: (r.data as { via?: string } | undefined)?.via === "browser" ? "opened_in_browser" : "published" } : d))); return r; },
-    "kb.sync": async () => { const remote = settings().kb.sync_remote; if (!remote) throw new Error("no sync remote is set"); for (const a of [["add", "-A"], ["commit", "-q", "-m", `Purser notes ${new Date().toISOString()}`, "--allow-empty"], ["push", "-q", remote, "HEAD"]]) { const r = run("git", ["-C", P.kb, ...a]); if (r.status !== 0 && a[0] !== "commit") throw new Error(`git ${a[0]} failed`); } return { summary: "Knowledge base pushed" }; },
+    "kb.sync": async () => { const remote = settings().kb.sync_remote; if (!remote) throw new Error("no sync remote is set"); /* X-591-014: private notes stay on this laptop: ignored, and out of the index before anything is added. */ const notes = loadVault(P.kb, null); writeFileSync(join(P.kb, ".gitignore"), syncIgnore(notes)); const priv = syncIgnore(notes).split("\n").filter((l) => l.startsWith("/") && l.endsWith(".md")).map((l) => l.slice(1)); if (priv.length) run("git", ["-C", P.kb, "rm", "-q", "--cached", "--ignore-unmatch", "--", ...priv]); run("git", ["-C", P.kb, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", "Private"]); for (const a of [["add", "-A"], ["commit", "-q", "-m", `Purser notes ${new Date().toISOString()}`, "--allow-empty"], ["push", "-q", remote, "HEAD"]]) { const r = run("git", ["-C", P.kb, ...a]); if (r.status !== 0 && a[0] !== "commit") throw new Error(`git ${a[0]} failed`); } return { summary: "Knowledge base pushed" }; },
   };
 
   return {
@@ -242,7 +243,7 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body, untrusted: untrustedSource(ix.notes.get(h.path)!.frontmatter) })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },

@@ -14,6 +14,7 @@ import { releasedPayout } from "./releaseGate.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
+import { refuseIfLedgerBehind } from "../payouts/requestId.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { otherPayoutForBill } from "../agents/euroBill.js";
@@ -32,6 +33,7 @@ import { originJson } from "../provenance/origin.js";
 import { freeCents, type PlatformFields, type SupplierPaymentTerms } from "../payouts/plan.js";
 import { platformFeeOn } from "../lib/platformFee.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
+import { exponentProblem } from "../lib/currencyExponent.js";
 import { entityRefusal } from "../policy/entities.js";
 import { REFUSED_AT_CREATE } from "./invoicePayment.js";
 import { withRationale } from "../payouts/rationale.js";
@@ -66,6 +68,10 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
     const pre = await rail.balancesAll();
     return beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
+      // P13-006: the payout and its conversion are exact amounts of their currencies (ISO 4217 minor units).
+      const conv = t.conversion;
+      const inexact = exponentProblem(toCents(t.amount), t.currency) ?? (conv ? exponentProblem(toCents(conv.buy_amount), conv.buy_currency) ?? exponentProblem(toCents(conv.sell_amount), conv.sell_currency) : null);
+      if (inexact) throw new Error(`${proposalId}: ${inexact}`);
       // Purser as a platform: the payout leaves only the account the CFO signed for, the company's own in its binding,
       // and a fee only within the cap to Purser's account (docs/airwallex-platform.md, red team 6).
       checkPayingAccount(db, t as SupplierPaymentTerms & PlatformFields, rail, now());
@@ -100,6 +106,10 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
 
   let conversionId: string | null = null;
   try {
+    // P07-023: before the first send of the payout's request id, and before any money step starts (the conversion too),
+    // the bill's next attempts' ids are looked up at Airwallex; one there means this ledger is behind (a backup that
+    // forgot an attempt Airwallex never recorded) and nothing is converted, written or sent; no step is started.
+    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha);
     if (terms.conversion) {
       const c = terms.conversion;
       const conv = await step(db, proposalId, 1, "conversion", c.request_id, async (retry) => {

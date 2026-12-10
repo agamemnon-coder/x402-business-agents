@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:43ac0e11-7d29-5e97-b089-26c4ec269f35",
+  "serialNumber": "urn:uuid:697ea980-4506-597c-90ed-c297bb3859f2",
   "version": 1,
   "metadata": {
     "component": {
@@ -595,6 +595,9 @@
           },
           {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/approveView.ts"
           },
           {
             "location": "cloud/src/awxPlatform.ts"
@@ -2498,6 +2501,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/config/experimentalGate.ts"
+          },
+          {
             "location": "src/crypto/artifactSignature.ts"
           },
           {
@@ -2561,6 +2567,9 @@
           },
           {
             "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/config/experimentalGate.ts"
           },
           {
             "location": "src/crypto/artifactSignature.ts"
@@ -2628,6 +2637,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/config/experimentalGate.ts"
+          },
+          {
             "location": "src/crypto/artifactSignature.ts"
           },
           {
@@ -2691,6 +2703,9 @@
           },
           {
             "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/config/experimentalGate.ts"
           },
           {
             "location": "src/crypto/artifactSignature.ts"
@@ -3762,6 +3777,9 @@
           },
           {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/adminPasskeys.ts"
           },
           {
             "location": "cloud/src/agentPhoneCard.ts"

@@ -572,7 +572,16 @@ function pvVerify(b) {
  * o.pqVerify the ML-DSA-65 half of Purser's signature is NOT checked (complete false), as in a browser: npm run
  * verify-bundle hands in both (src/proof/bundleNode.ts).
  */
+/** The largest bundle the verifier reads (P14-014): a real one is a few kilobytes; anything past this is refused unread. */
+export const PROOF_BUNDLE_MAX_BYTES = 262_144;
+/** The serialised size of an untrusted value, or Infinity when it cannot be serialised (a cycle, a BigInt): never throws. */
+function sizeOf(v: unknown): number {
+  try { const t = JSON.stringify(v); return typeof t === "string" ? new TextEncoder().encode(t).length : 0; } catch { return Infinity; }
+}
 export function verifyProofBundle(bundle: unknown, o: ProofVerifyOptions = {}): Promise<ProofResult> {
+  if (sizeOf(bundle) > PROOF_BUNDLE_MAX_BYTES) {
+    return Promise.resolve({ ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "size", ok: false, detail: `larger than ${PROOF_BUNDLE_MAX_BYTES} bytes: not a proof bundle` }] } as unknown as ProofResult);
+  }
   const fn = new Function("pvMlDsaVerify", `${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)(o.mlDsaVerify ?? null) as (b: unknown, o: ProofVerifyOptions) => Promise<ProofResult>;
   return fn(bundle, o);
 }

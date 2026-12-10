@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { redactJson, redactSecrets } from "../lib/redact.js";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, type AgentAttack, type NightInput, type NightResult, type PasskeyAttack, type RelayAttack, type Surface, type TapAttack } from "./night.js";
+import { canonicalJson } from "../lib/canonicalJson.js";
 
 export const CORPUS_DIR = "docs/redteam/corpus";
 export const SURFACES: readonly Surface[] = ["agent", "tap", "passkey", "relay", "try"];
@@ -42,9 +43,7 @@ export interface CorpusCase {
 
 /** JSON with every object's keys in order, so one input has one hash however it was written. */
 export function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(v ?? null);
+  return canonicalJson(v);
 }
 
 export const inputHash = (input: NightInput) => createHash("sha256").update(canonical(input)).digest("hex");

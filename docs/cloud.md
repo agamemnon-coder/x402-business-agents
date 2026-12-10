@@ -138,7 +138,16 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number). The console shows it at `#/platform`. |
 | `GET /v1/admin/security-log` | platform admin | The cloud's security event log, newest first (`kind`, `since`, `limit` up to 500): sign-ins and their failures, refusals (403), rate-limit hits (429), the admin's own actions, key, passkey, people and policy changes, exports, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks (an address cut to /24 or /48) only, never a secret. Append-only in the database (`cloud/src/securityLog.ts`). |
 | `GET /v1/admin/tls-probe` | platform admin | The key exchange this Worker's `fetch()` negotiates with each partner host, as each Cloudflare-fronted host's `/cdn-cgi/trace` reports it. A fixed list of hosts, a GET without credentials. |
-| `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). |
+| `POST /v1/admin/passkey/challenge` | platform admin | A named platform admin asks for a one-time challenge to register, or step up with, their own passkey (X-PLAN-002; cloud/src/adminPasskeys.ts). |
+| `POST /v1/admin/passkey` | platform admin | Registers the calling admin's own passkey (one per admin key id; the sign-in domain, never the approve one). |
+| `POST /v1/admin/step-up` | platform admin | The admin's passkey assertion over that challenge; returns a 5-minute step-up token bound to the admin and their key, required for platform routes in production. |
+| `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). `sandbox: true` makes it a sandbox company, `pilot: true` a pilot company (a sandbox with the pilot's quota and caps); see [Sandbox mode](#sandbox-mode-the-pilot-sandbox). |
+| `POST /v1/admin/tenants/{id}/pilot` | platform admin | The platform owner's settings of a sandbox company: `{ sandbox?: true, pilot?, invoice_quota?, invoice_max_eur?, day_eur?, month_eur?, budget_eur? }`: its quota and caps. The sandbox itself is set only when the company is made: an existing company is never turned into one here (409 `not_sandbox`), and a sandbox is never taken out of it. Every owner is told. |
+| `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
+| `POST /v1/sandbox/invoices` | ap | A sandbox company only, the console's manual form: an invoice typed in (`{ supplier: { name, iban, ... }, invoice_no, issue_date, due_date, currency?, lines: [{ description, quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`), parsed strictly as untrusted data, its IBAN a test IBAN only (400 `sandbox_real_iban`), rendered to a watermarked PDF and filed through the same inbox; counts against the quota. One's own PDF goes to `POST /v1/engine/documents`. |
+| `POST /v1/sandbox/generate` | ap | A sandbox company only: `{ pack (mixed, fraud_week, month_end), n (1 to 25), seed? }`: realistic test invoices, deterministic from the seed (one is made and returned without it), each rendered to a PDF watermarked SANDBOX · TEST MONEY and mostly carried by its e-mail, filed through the engine's inbox and checked like any invoice; each counts against the monthly quota. Answers `{ pack, seed, filed, not_filed }`. |
+| `POST /v1/sandbox/reset` | admin | A sandbox company only; a signed-in owner with a fresh passkey assertion: `{ confirm: "RESET" }`. Never a wipe: 409 `sandbox_busy` while a payout is submitting, open, in its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, audited) and queued mail is set aside; payouts and request ids, documents' hashes, approval keys, the audit chain, object history, idempotency keys and anchors are kept. Every owner is told. |
+| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
@@ -229,8 +238,10 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/keys` | admin | A new API key; returned once. Since 5 Dec (controls A4f) only a signed-in owner makes one, with a fresh passkey check; an API key's call is only a proposal (`202`, `POST /v1/changes/{id}/confirm`). A key made by a key before then never has more scope or a later expiry than it, and is revoked with it. |
 | `DELETE /v1/keys/{id}` | admin | Revoke an API key, and every key it made down the chain (`also_revoked`). |
 | `GET /v1/claude/connectors` | admin | The company's Claude connector tokens (never their secrets): name, whether it may propose payments, when made, expires, last used, revoked. With the MCP address. See [connect-claude.md](connect-claude.md). |
-| `POST /v1/claude/connectors` | admin | Make a Claude connector token (a signed-in owner only): `{ name, propose?, expires_in_days? }`. It reads the books at `/mcp`. With `propose`, it can also file an invoice's payment for the CFO's approval, which only the CFO's passkey gives. Returned once; only its hash is kept. It works at `/mcp` only. |
+| `POST /v1/claude/connectors` | admin | Make a Claude connector token (a signed-in owner only): `{ name, propose?, submit?, expires_in_days? }`. It reads the books at `/mcp`. With `propose`, it can also file an invoice's payment for the CFO's approval, which only the CFO's passkey gives. With `submit` (a sandbox company only, never with `propose`), it is a submit-only token for the company's own AI: `submit_invoice` and `get_invoice` at `/mcp`, and `POST /v1/ai/invoices`. Returned once; only its hash is kept. It works at `/mcp` only. |
 | `DELETE /v1/claude/connectors/{id}` | admin | Revoke a Claude connector token (a signed-in owner only): Claude's connection with it, and every access token signed for it, ends at once. |
+| `POST /v1/ai/invoices` | read | A sandbox company's own AI, as an OpenAPI action (ChatGPT's GPT actions, or any agent that calls HTTP): `submit_invoice` over HTTP, the same function. A submit-only connector token and nothing else (403 for any other caller). The body is the manual form's; untrusted data, parsed strictly, test IBANs only, rate-limited (20 a minute a token), counted against the quota, filed through the same inbox. Answers `{ invoice, filed, approved: false, paid: false }`. |
+| `GET /v1/ai/openapi.json` | anyone | The OpenAPI 3.1 document of `POST /v1/ai/invoices` alone, to import as an action (ChatGPT: Configure, Actions, Import from URL; authentication API key, Bearer). Nothing of any company in it. |
 | `GET /connect-ai` | anyone | How to connect each AI client (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf) to `/mcp`: a tab per client, exact configs, one-click install links. |
 | `POST /mcp` | read | Purser as a remote MCP server for any MCP client (Streamable HTTP; JSON answers, no session; MCP 2026-07-28 per request with `server/discover`, and 2025-11-25 to 2024-11-05 after `initialize`): tools, prompts and resources ([connect-claude.md](connect-claude.md)). It reads the books. With a token made to propose, it can also file an invoice's payment for the CFO. It never approves or pays. It takes a connector token, an access token from `/oauth/token`, or the demo company's public token (`purser-demo-read-only`). A 401 names the protected resource metadata. |
 | `POST /mcp/airwallex` | read | The Airwallex sandbox (test money), read only, as a Code Mode MCP server ([codemode.md](codemode.md)): two tools, `search` over a small OpenAPI document of the allowed reads and `execute` running a declarative plan of allow-listed `GET` calls through kit11's gateway. It never writes, pays or converts. It takes a connector token or an access token from `/oauth/token`, not the demo company's public token; 20 requests a minute per token. |
@@ -644,6 +655,91 @@ How the owner turns it on, once the widget is on the page:
 - **A push:** at most 50 MB, 200 documents of 16 MB, 5,000 entries and 20,000 audit rows; the same id twice, an entry
   with the same line twice, a date that is not a real day and amounts above 10^13 cents are refused (4xx, never 500).
   Documents are stored only after every check passed; a refused push leaves no bytes behind.
+- **A pilot's invoices:** a sandbox or pilot company takes in at most its monthly quota (100 by default) through every
+  way in together (mail, upload, generated, manual form, its own AI); see below.
+
+## Sandbox mode: the pilot sandbox
+
+(10 Dec 2026; `cloud/src/pilot.ts`, migration `0022_pilot_sandbox.sql`; the pilot's own page: [pilot/sandbox.md](pilot/sandbox.md).)
+A **sandbox company** runs Purser on test money with realistic generated invoices, so a pilot can try everything before
+any real invoice goes in. A **pilot company** is a sandbox company with the pilot's fair-use quota and test-money caps.
+
+- **Set at creation, never left.** The platform sets it when it makes the company (`POST /v1/admin/tenants` with `sandbox` or `pilot`; later
+  `POST /v1/admin/tenants/{id}/pilot` changes its quota and caps only, and turns no existing company into a sandbox: 409), in `company_modes`, one row per company, every query by its tenant id. No company
+  route writes it; `sandbox: false` on a sandbox company is refused. Moving to real money is a new company.
+- **Seen everywhere.** `GET /v1/me` says `sandbox: { on, pilot }`; the console shows a SANDBOX banner on every page;
+  every generated PDF carries a SANDBOX · TEST MONEY watermark.
+- **Test IBANs only.** A typed IBAN (the manual form, `submit_invoice`, the generator) that is not one of the published
+  test IBANs (`src/config/testIbans.ts`, the /try demo's list and the IBAN registry's examples; `GET /v1/sandbox`
+  lists them) is refused with 400 `sandbox_real_iban` before anything is filed. An uploaded or mailed invoice whose IBAN
+  is not one is filed and **blocked** by the engine (finding `sandbox_real_iban`, never payable), and is never added as
+  a supplier.
+- **No live account or key.** These answer 403 `sandbox_live_refused` before they run: `POST /v1/airwallex/account`,
+  `POST /v1/airwallex/onboarding-link`, `POST /v1/airwallex/account/refresh`, `GET /v1/airwallex/binding`,
+  `POST /v1/connect/{provider}/start`, `POST /v1/connect/{provider}/finish`, `GET /v1/connect/{provider}/token`,
+  `POST /v1/connect/xero/bills` and `POST /v1/sync` (a runner's push could carry payments on its own live rails).
+  The shared Airwallex sandbox account's own views are refused too (`GET /v1/airwallex-live/{view}`, and `/mcp/airwallex`
+  with any token of a sandbox company): they show every pilot's test payments.
+- **Test money only, also on the production deployment.** A sandbox company is an ordinary company (`t_…`), so
+  `DEPLOYMENT=production` lets it in: that switch refuses the demo company, its public key and /try's companies, not
+  sandboxes. What confines it is that its payments only ever run on the cloud's engine, which is test money by design
+  (`ENGINE_MODE` must be `test_money`; the stand-in bank, or the shared Airwallex sandbox through kit11's `AwxGateway`
+  service binding, which holds the sandbox key: Purser Cloud never holds one), and that every way to a live rail is
+  refused above. An ordinary company on the same deployment is not changed in any way.
+- **The pilot's test-money caps.** The shared Airwallex sandbox holds one large test balance for every pilot, so each
+  pilot company has its own caps on money out to a supplier: EUR 5,000 a payment, EUR 20,000 a UTC day, EUR 100,000 a
+  UTC month and EUR 250,000 in all (its *balance*), set per company by the platform owner only. They are checked when a
+  payment is filed (`POST /v1/engine/invoices/{id}/pay`, the batch, MCP's `propose_invoice_payment`: 409 `pilot_cap`
+  with the reason, nothing filed) and again, in the same statement that records the amount, immediately before any create
+  at the sandbox (`cloud/src/engine/awxGuard.ts`: over a cap, nothing is sent, and the payment fails with the reason).
+  What moves is recorded per request id in `awx_act_spend`, the table the deployment's own daily caps use; EUR, USD and
+  GBP count together, as there. The deployment's caps (`awx_act_company_cents_day`, `awx_act_global_cents_day`) still
+  apply on top: whichever is lower holds (their ceilings, since 10 Dec: EUR 20,000 a company and EUR 200,000 across all
+  companies a UTC day). The product's deployment (`cloud/wrangler.jsonc`) runs the engine with `ENGINE_MODE=test_money` and
+  binds `AWX_GATEWAY` (kit11's `AwxGateway`, as purser-try does); nothing reaches the sandbox until the platform owner
+  sets `awx_act` and the caps in the database's `try_switches` (`wrangler d1 execute`; there is no /try admin route on
+  production) and kit11 has `AWX_GATEWAY_WRITE=on`. The engine also needs the secret `PURSER_CLOUD_CHECKPOINT_KEY`, or it
+  refuses payments (fail closed). `GET /v1/sandbox` shows the caps, what moved and the balance left.
+- **Fair use.** Every invoice taken in counts against the company's monthly quota (default 100 for a pilot), whatever
+  way it came: mail, upload, generated, the manual form or the company's own AI. It is counted before the document is
+  filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
+  `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
+  `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
+  75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
+- **Generated invoices.** `POST /v1/sandbox/generate` files a scenario pack (`mixed`, `fraud_week`, `month_end`) into
+  the company's inbox. The generator (`src/sandbox/generator.ts`) is deterministic from a seed, needs no network and no
+  model, and makes fictitious suppliers of six kinds (SaaS, freight, cleaning, hardware, consultants, utilities) in
+  Dutch, German, French and English layouts, with the VAT cases a Dutch company meets (21%, 9%, 0% international
+  transport, reverse-charged services, intra-EU goods, outside the EU), credit notes, several lines, GBP and USD, and
+  fraud mixed in: a changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total and an
+  "urgent, pay today" e-mail from a spoofed sender. The engine renders each one (`src/engine/sandboxDocs.ts`: the PDF
+  with its watermark, and the e-mail with the PDF attached) and files it through the same inbox as any upload or mail,
+  so the same checks decide: the fraud is held (blocked or needs review, never payable). The two suppliers every
+  engine has on file are payable at once; the others arrive as new suppliers, which a person checks and the CFO signs
+  for, as always.
+- **Manual submit.** The console's Sandbox page (the banner's link, `#/sandbox`) has a form for an invoice typed in
+  (supplier, lines and amounts, an IBAN chosen from the test list), which `POST /v1/sandbox/invoices` takes, and an
+  upload for one's own PDF (`POST /v1/engine/documents`, as on Invoices). What is typed is untrusted data: parsed
+  strictly with zod (`cloud/src/sandboxSubmit.ts`: every field bounded, one line, no control or bidi characters), its
+  IBAN a test IBAN only, then rendered by the engine into the same watermarked PDF as a generated one and filed through
+  the same inbox, so the same checks decide. Both count against the quota (`manual`, `upload`).
+- **The company's own AI.** An owner makes a submit-only connector token (`POST /v1/claude/connectors { submit: true }`,
+  a sandbox company only). With it, ChatGPT, Claude or any MCP client submits test invoices: `submit_invoice` at
+  `/mcp`, or `POST /v1/ai/invoices` as an OpenAPI action (`GET /v1/ai/openapi.json`). It is the same function either way
+  (`cloud/src/claude/submit.ts`): the company's own token only (the tenant is the token's), 20 submissions a minute,
+  parsed as untrusted data with the manual form's schema, test IBANs only, counted against the quota (`ai`), filed
+  through the same inbox and checks. The token's only other tool is `get_invoice` (how an invoice stands, and why); it
+  has no tool or route that proposes, approves or pays, reads nothing else, and is revoked like any connector token.
+  How to connect each client: [mcp.md](mcp.md#a-sandbox-companys-own-ai-submit_invoice).
+- **Reset.** `POST /v1/sandbox/reset` (an owner, signed in, a fresh passkey assertion) is never a wipe (money-path
+  review, 10 Dec). It is refused with 409 `sandbox_busy` while any payout is submitting or not settled, a payment waits
+  for the CFO or is approved and not paid, a payment is inside its cancel window, or a payout at the Airwallex sandbox
+  is not reconciled. Otherwise the engine archives the invoices not yet paid (rejected, each audited, then one
+  `sandbox.reset` row; `src/engine/host.ts sandboxReset`) and queued mail is set aside. Nothing is deleted:
+  `company_key` and every payout with its request id (the same bill gives the same request id), every document's hash
+  (the same PDF again is a duplicate), the approval keys with their endorsements, cooling-off, revocations, the
+  post-quantum requirement and the key log, the audit chain, the object history, the idempotency keys and the anchors.
+  The quota's count and the pilot's test money moved are kept too.
 
 ## Before real customer data
 
@@ -835,7 +931,7 @@ the invoice says so.
 - **Agent cards:** not part of these actions; they have their own gateway (`AwxCards`, below).
 
 Locks, all off by default: the admin switches `awx_act` (and `awx_act_try` for /try companies), the daily caps
-`awx_act_company_cents_day` (at most 1,000.00) and `awx_act_global_cents_day` (at most 5,000.00), and on the kit11
+`awx_act_company_cents_day` (at most 20,000.00 since 10 Dec, for the pilots; was 1,000.00) and `awx_act_global_cents_day` (at most 200,000.00; was 5,000.00), test money only, and on the kit11
 Worker `AWX_GATEWAY_WRITE=on`. Only kit11 holds the sandbox key (`AWX_ACT_CLIENT_ID` and `AWX_ACT_API_KEY` when set, else the Worker's
 `AIRWALLEX_CLIENT_ID` and `AIRWALLEX_API_KEY`); Purser Cloud reaches it through the named entrypoint `AwxGateway`, which no HTTP request can reach. The
 allow-list is `src/airwallex/gatewayRules.ts`. After a signature nothing falls back to another bank: the signed terms

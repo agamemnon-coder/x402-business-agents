@@ -8,6 +8,7 @@
 // SDK nor src/claude (test/cloud-engine.test.ts holds its bundle free of @anthropic-ai/sdk), so the model id and its list
 // prices are restated here and held equal to src/claude by test/cloud-ask.test.ts. Tests and the browser check hand in a
 // scripted model instead.
+import { minimiseModelBody } from "../../../src/lib/modelMinimise.js";
 
 export const ASK_MODEL = "claude-haiku-5-5";
 /** One round's output at most (adaptive thinking counts against it). */
@@ -63,7 +64,9 @@ const HEADERS = (apiKey: string) => ({ "x-api-key": apiKey, "anthropic-version":
 /** The request body: adaptive thinking at low effort, the tools, and the prompt cached (the system, tools and file repeat each round). */
 export function askBody(req: AskRequest, stream: boolean): Record<string, unknown> {
   return {
-    model: req.model ?? ASK_MODEL, max_tokens: req.maxTokens, system: req.system, messages: req.messages,
+    model: req.model ?? ASK_MODEL, max_tokens: req.maxTokens,
+    // No personal data or account number beyond the question's need (X-591-019, ../../../src/lib/modelMinimise.ts).
+    ...minimiseModelBody({ system: req.system, messages: req.messages }),
     ...(req.tools?.length ? { tools: req.tools, tool_choice: { type: req.toolChoice ?? "auto" } } : {}),
     thinking: { type: "adaptive" }, output_config: { effort: "low" }, cache_control: { type: "ephemeral" },
     ...(stream ? { stream: true } : {}),
@@ -148,7 +151,7 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
   };
   model.countTokens = async (req) => {
     const { model: m, system, messages, tools } = askBody(req, false) as { model: string; system: string; messages: unknown; tools?: unknown };
-    const res = await fetcher("https://api.anthropic.com/v1/messages/count_tokens", { method: "POST", headers: HEADERS(apiKey), body: JSON.stringify({ model: m, ...(system ? { system } : {}), messages, ...(tools ? { tools } : {}) }), signal: AbortSignal.timeout(10_000) });
+    const res = await fetcher("https://api.anthropic.com/v1/messages/count_tokens", { method: "POST", headers: HEADERS(apiKey), body: JSON.stringify(minimiseModelBody({ model: m, ...(system ? { system } : {}), messages, ...(tools ? { tools } : {}) })), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`count_tokens answered HTTP ${res.status}`);
     const n = ((await res.json()) as { input_tokens?: unknown }).input_tokens;
     if (typeof n !== "number" || !Number.isFinite(n)) throw new Error("count_tokens gave no count");

@@ -6,6 +6,7 @@
 // test/cloud-engine-bundle.test.ts), so Haiku's list prices are stated here; test/negotiate-rails.test.ts holds them
 // equal to src/claude/pricing.ts and the bound equal to worstCaseMicros.
 import { ANSWER_SCHEMA, TURN_MAX_TOKENS, TURN_TIMEOUT_MS, type AgentAnswer, type Speak } from "./negotiate.js";
+import { minimiseModelBody } from "../lib/modelMinimise.js";
 
 /** Claude Haiku 5.5 (src/try/claude.ts HAIKU). */
 export const NEGOTIATE_MODEL = "claude-haiku-5-5";
@@ -41,11 +42,11 @@ export function claudeSpeak(key: string, budget: Budget, fetcher: typeof fetch =
       const res = await fetcher("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(minimiseModelBody({
           model: NEGOTIATE_MODEL, max_tokens: TURN_MAX_TOKENS, system, thinking: { type: "disabled" },
           output_config: { effort: "low", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
           messages: [{ role: "user", content: prompt }],
-        }),
+        })),
       });
       if (!res.ok) throw new TurnFailed(`Claude answered HTTP ${res.status}`);
       const j = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };

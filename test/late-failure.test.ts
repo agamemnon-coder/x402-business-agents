@@ -97,7 +97,8 @@ describe("npm run late-failure", () => {
     expect(r.out).not.toMatch(/^FAIL/m);
     expect(r.out.match(/^PASS/gm)).toHaveLength(4);
     expect(r.out).toContain("signed by late-failure virtual test passkey");
-    expect(r.out).toMatch(/STAND-IN create .*: 6 GET \/balances\/current, 2 POST \/transfers\/create$/m);
+    // Since 10 Dec (P07-023): before each first send, the look-ahead at the bill's next 3 attempts (3 GET /transfers).
+    expect(r.out).toMatch(/STAND-IN create .*: 6 GET \/balances\/current, 6 GET \/transfers, 2 POST \/transfers\/create$/m);
     expect(r.out).toMatch(/STAND-IN AFTER {4}SLL-2026-11R1: transfer CANCELLED, invoice needs_review/);
     expect(r.out).toMatch(/STAND-IN AFTER {4}SLL-2026-11R2: transfer CANCELLED, invoice needs_review/);
   }, 150_000);

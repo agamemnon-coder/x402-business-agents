@@ -1,0 +1,64 @@
+// A typed invoice for a sandbox company (10 Dec 2026; docs/pilot/sandbox.md): the console's manual form and, with a
+// submit-only token, the company's own AI (submit_invoice over MCP, or the same as an OpenAPI action). What is typed is
+// untrusted data: parsed with zod here (strict, every field bounded, no control characters), its IBAN held to the test
+// IBANs, then written into a watermarked PDF by the engine and filed through the same inbox as any upload or e-mail, so
+// the same checks decide what it is (src/engine/host.ts fileSandbox). Nothing here approves or pays, or can.
+import { z } from "zod";
+import { VAT_CASES, type SandboxInvoice, type VatCase } from "../../src/sandbox/generator.js";
+import { requireTestIban } from "./pilot.js";
+import { randomToken } from "./crypto.js";
+import { BadRequest } from "./read.js";
+
+/** One line of text as printed: no control or invisible format characters (they would hide words from a person). */
+// eslint-disable-next-line no-control-regex
+const ONE_LINE = /^[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]*$/;
+const text = (min: number, max: number) => z.string().trim().min(min).max(max).regex(ONE_LINE, "one line of plain text");
+const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a day as YYYY-MM-DD").refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s, "a real day");
+
+/** The typed invoice, as the manual form and submit_invoice send it. */
+export const SubmitInvoice = z.object({
+  supplier: z.object({
+    name: text(2, 80),
+    street: text(1, 80).optional(),
+    city: text(1, 60).optional(),
+    country: z.string().regex(/^[A-Z]{2}$/, "a two-letter country code").optional(),
+    vat_id: z.string().regex(/^[A-Z]{2}[A-Z0-9]{2,13}$/, "a VAT number such as NL123456789B01").optional(),
+    iban: z.string().trim().min(15).max(42).regex(/^[A-Za-z0-9 ]+$/, "letters, digits and spaces"),
+    bic: z.string().regex(/^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/, "a BIC such as INGBNL2A").optional(),
+    language: z.enum(["nl", "de", "fr", "en"]).optional(),
+  }).strict(),
+  invoice_no: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9/-]{1,31}$/, "2 to 32 letters, digits, dashes or slashes").refine((s) => /\d/.test(s.slice(1)) && !/^n(?:o|r)/i.test(s), "a digit after its first character, and not starting with No or Nr (so it reads back)"),
+  issue_date: DAY,
+  due_date: DAY,
+  currency: z.enum(["EUR", "GBP", "USD"]).optional(),
+  lines: z.array(z.object({ description: text(1, 120), quantity: z.number().int().min(1).max(10_000), unit_price: z.string().regex(/^\d{1,9}\.\d{2}$/, "an amount such as 125.00") }).strict()).min(1).max(20),
+  vat_rate: z.number().int().min(0).max(30).optional(),
+  vat_case: z.enum(VAT_CASES).optional(),
+  credit_note: z.boolean().optional(),
+  note: text(0, 240).optional(),
+}).strict().refine((b) => b.due_date >= b.issue_date, { message: "due_date is on or after issue_date", path: ["due_date"] });
+export type SubmitInvoiceIn = z.infer<typeof SubmitInvoice>;
+
+/** The largest total a typed invoice may ask (EUR 1,000,000.00): a sandbox has no use for more. */
+export const SUBMIT_MAX_CENTS = 100_000_000;
+
+/**
+ * The typed invoice as the engine renders it. Refused (thrown) when its IBAN is not a test IBAN (400 sandbox_real_iban)
+ * or its total passes SUBMIT_MAX_CENTS. `via`: manual or ai, in its key, so the document says where it came from.
+ */
+export function submittedInvoice(b: SubmitInvoiceIn, via: "manual" | "ai"): SandboxInvoice {
+  const iban = requireTestIban(b.supplier.iban);
+  const pct = b.vat_rate ?? (b.vat_case && b.vat_case !== "standard" && b.vat_case !== "reduced" ? 0 : 21);
+  const vatCase: VatCase = b.vat_case ?? (pct === 0 ? "zero" : pct < 15 ? "reduced" : "standard");
+  const lines = b.lines.map((l) => ({ description: l.description, qty: l.quantity, unitCents: Math.round(Number(l.unit_price) * 100) }));
+  const net = lines.reduce((s, l) => s + l.qty * l.unitCents, 0);
+  if (net + Math.round((net * pct) / 100) > SUBMIT_MAX_CENTS) throw new BadRequest("lines: a sandbox invoice is at most 1,000,000.00 in all");
+  const lang = b.supplier.language ?? "en";
+  return {
+    key: `${via}-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, scenario: "submitted", fraud: false,
+    supplier: { name: b.supplier.name, street: b.supplier.street ?? "Address not given", city: b.supplier.city ?? "", country: b.supplier.country ?? iban.slice(0, 2), vatId: b.supplier.vat_id ?? "not given", iban, bic: b.supplier.bic ?? "not given", lang },
+    doc: b.credit_note ? "credit_note" : "invoice", invoiceNo: b.invoice_no, issueDate: b.issue_date, dueDate: b.due_date, currency: b.currency ?? "EUR",
+    lines, vat: { case: vatCase, pct }, printedTotalCents: null, note: b.note ? b.note : null, email: null,
+    expect: { held: false, why: `typed in ${via === "ai" ? "by the company's own AI" : "the console"}: Purser's checks decide, as for any invoice` },
+  };
+}

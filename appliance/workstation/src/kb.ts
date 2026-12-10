@@ -8,6 +8,7 @@
 // When two notes share a name, the one at the shallowest path wins, then the alphabetically first.
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { markUntrusted, noteRefusal, type UntrustedSource } from "./kbGuard.js";
 
 export const DOCS_PREFIX = "repo-docs/";
 const SKIP = new Set([".obsidian", ".git", ".trash", "node_modules"]);
@@ -142,14 +143,25 @@ export function loadVault(vaultDir: string, docsDir: string | null): Note[] {
   return notes;
 }
 
-/** Write one note (atomically). Refuses the read-only docs, absolute paths, "..", hidden folders and non-.md names. */
+/**
+ * Write one note (atomically). Refuses the read-only docs, absolute paths, "..", hidden folders and non-.md names, and
+ * (X-591-014, ./kbGuard.ts) a note that holds a credential, a full account or card number, or personal data its
+ * frontmatter does not declare.
+ */
 export function writeNote(vaultDir: string, path: string, text: string): { ok: true } | { ok: false; reason: string } {
   if (path.startsWith(DOCS_PREFIX)) return { ok: false, reason: "the repository's docs are read-only here" };
   if (!/^[A-Za-z0-9 _./-]{1,200}\.md$/.test(path) || path.startsWith("/") || path.split("/").some((p) => p === ".." || p.startsWith("."))) return { ok: false, reason: "not a note path inside the vault" };
   if (Buffer.byteLength(text) > 1 << 20) return { ok: false, reason: "a note is at most 1 MB" };
+  const refused = noteRefusal(text, parseFrontmatter(text).data);
+  if (refused) return { ok: false, reason: refused };
   const full = join(vaultDir, path);
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(`${full}.part`, text, { mode: 0o600 });
   renameSync(`${full}.part`, full);
   return { ok: true };
+}
+
+/** A note a model wrote, or one brought in from outside, written marked untrusted (./kbGuard.ts), under the same checks. */
+export function writeUntrustedNote(vaultDir: string, path: string, text: string, source: UntrustedSource): { ok: true } | { ok: false; reason: string } {
+  return writeNote(vaultDir, path, markUntrusted(text, source));
 }

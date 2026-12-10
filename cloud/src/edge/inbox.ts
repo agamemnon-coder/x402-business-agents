@@ -23,6 +23,7 @@ import type { EngineApi } from "../engine/api.js";
 import { slugOf } from "../mail.js";
 import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
+import { PilotRefused, reserveIntake } from "../pilot.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
 /** The Queue binding's producer side, as used here. */
@@ -75,8 +76,24 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", "the stored e-mail is gone; nothing was filed");
       return { outcome: "refused", note: "the stored e-mail is gone" };
     }
-    // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
-    const out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
+    // A pilot's monthly invoice quota (../pilot.ts): an e-mail counts as one document taken in; past the quota it is
+    // refused for good, with the reason, and nothing is filed.
+    let intake: (() => Promise<void>) | null = null;
+    try { intake = await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) {
+      if (!(q instanceof PilotRefused)) throw q;
+      await mark("refused", q.message);
+      return { outcome: "refused", note: q.message };
+    }
+    let out: { kind: string; invoice: unknown };
+    try {
+      // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
+      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
+    } catch (x) {
+      await intake().catch(() => undefined);
+      throw x;
+    }
+    // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
+    if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
     const note = `filed by the cloud's engine (${out.kind})`;
     await mark("done", note);
     return { outcome: "filed", note };

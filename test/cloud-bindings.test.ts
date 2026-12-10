@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bindingsOfConfig, checkBindings, envProperties } from "../cloud/scripts/checkBindings.js";
+import { cloudWranglerConfig } from "./support/wranglerConfig.js";
 
 const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"];
 
@@ -21,6 +22,18 @@ describe("the Worker's bindings and its env type", () => {
     expect(b.some((x) => x.name === "INBOX_QUEUE")).toBe(false);
     // 10 Dec 2026: no R2 bucket is bound yet (R2 is not enabled on the account); the documents live in D1.
     expect(bindingsOfConfig(readFileSync("cloud/wrangler.jsonc", "utf8")).some((x) => x.kind === "r2")).toBe(false);
+  });
+
+  it("the product runs pilots on test money (owner, 10 Dec 2026): the engine on test_money, the Airwallex sandbox only through kit11's gateway, still no samples", () => {
+    const prod = bindingsOfConfig(readFileSync("cloud/wrangler.jsonc", "utf8"));
+    expect(prod).toEqual(expect.arrayContaining([{ name: "ENGINE_MODE", kind: "var" }, { name: "AWX_GATEWAY", kind: "service" }, { name: "DEPLOYMENT", kind: "var" }]));
+    const cfg = cloudWranglerConfig() as unknown as { vars: Record<string, string>; services: { binding: string; service: string; entrypoint?: string }[] };
+    expect(cfg.vars.ENGINE_MODE).toBe("test_money");
+    expect(cfg.vars.DEPLOYMENT).toBe("production");
+    expect(cfg.vars).not.toHaveProperty("HANDS_ON");
+    expect(cfg.services).toEqual([{ binding: "AWX_GATEWAY", service: "kit11", entrypoint: "AwxGateway" }]);
+    // No Airwallex key in this Worker or its configuration: kit11 holds the sandbox key.
+    expect(readFileSync("cloud/wrangler.jsonc", "utf8")).not.toMatch(/AIRWALLEX_|AWX_ACT_API_KEY|api[_-]?key"\s*:/i);
   });
 
   it("names a binding the env does not have, and one of the wrong kind", () => {

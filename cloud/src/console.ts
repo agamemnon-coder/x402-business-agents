@@ -53,6 +53,7 @@ import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
+import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { SESSION_JS } from "./sessionWarn.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
@@ -430,6 +431,7 @@ ${siteHeader(null)}
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
 <span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
 ${SIGNIN_HERO}
+<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a></p></div></div>
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
 <main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot"><p class="trust"><span data-t="cs.trust_works">${tr("en", "cs.trust_works")}</span><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p>
@@ -1197,7 +1199,10 @@ function payCard(o){
     if(mine)act(b,()=>approve(p));
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     draw([...terms(p),o.ownerApproves?note(t('cs.eng.owner_approves')):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,
-      el('p','fine',t('cs.eng.signs')),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b]),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+      el('p','fine',t('cs.eng.signs')),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+  // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
+  // hashes the exact terms itself and shows the amount, the payee and every signed field first.
+  function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
   async function approve(p){
     let c;
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
@@ -1449,18 +1454,21 @@ async function claudeCard(m,owner){
     const ul=el('ul','plain tokens');
     for(const x of live){const rv=btn(t('cs.revoke'),'danger','x');
       rv.onclick=async()=>{if(!confirm(t('cs.claude.revoke_q',{name:x.name})))return;rv.disabled=true;try{await api('/v1/claude/connectors/'+encodeURIComponent(x.id),{method:'DELETE'});out.replaceChildren();await draw();connState(true).catch(()=>{})}catch(e){if(!(e instanceof Expired)){rv.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
-      ul.append(el('li','',[el('b','',data('key',x.name)),' ',el('span','pill'+(x.can_propose?' warn':''),x.can_propose?t('cs.claude.proposes'):t('cs.claude.reads')),el('span','sub',' '+t('cs.expires')+' '+day(x.expires_at)+(x.last_used_at?' · '+t('cs.claude.last_used',{when:stamp(x.last_used_at)}):'')),' ',rv]))}
+      ul.append(el('li','',[el('b','',data('key',x.name)),' ',el('span','pill'+(x.can_propose?' warn':''),x.can_propose?t('cs.claude.proposes'):x.can_submit?t('cs.claude.submits'):t('cs.claude.reads')),el('span','sub',' '+t('cs.expires')+' '+day(x.expires_at)+(x.last_used_at?' · '+t('cs.claude.last_used',{when:stamp(x.last_used_at)}):'')),' ',rv]))}
     list.replaceChildren(ul);
   }
   const name=el('input','field');name.placeholder=t('cs.claude.name_placeholder');name.maxLength=60;name.id='claude-name';
   const prop=el('input','');prop.type='checkbox';prop.id='claude-propose';
   const lab=el('label','check',[prop,' ',t('cs.claude.propose')]);lab.htmlFor='claude-propose';
+  // The pilot sandbox: a submit-only token for the company's own AI (submit_invoice, POST /v1/ai/invoices); never with propose.
+  const sub=el('input','');sub.type='checkbox';sub.id='claude-submit';const subLab=el('label','check',[sub,' ',t('cs.claude.submit')]);subLab.htmlFor='claude-submit';subLab.hidden=!(ME&&ME.sandbox&&ME.sandbox.on);
+  sub.onchange=()=>{if(sub.checked)prop.checked=false};prop.onchange=()=>{if(prop.checked)sub.checked=false};
   const mk=btn(t('cs.claude.make'),'primary','key-round');mk.id='claude-make';
   mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;
-    try{const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked}});name.value='';prop.checked=false;await draw();connState(true).catch(()=>{});
-      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))])]))}
+    try{const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked,...(sub.checked?{submit:true}:{})}});name.value='';prop.checked=false;sub.checked=false;await draw();connState(true).catch(()=>{});
+      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))]),...(r.openapi_url?[el('b','',t('cs.claude.openapi')),el('code','cmd',r.openapi_url)]:[])]))}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{mk.disabled=false}};
-  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,out,note(t('cs.claude.keeps')));
+  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,subLab,out,note(t('cs.claude.keeps')));
   card.replaceChildren(...kids);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;
@@ -1539,6 +1547,58 @@ async function stopCard(){
   return card}
 // The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
 function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
+// The pilot sandbox's page (./sandboxRoutes.ts): scenario packs, an invoice typed in (test IBANs only) or one's own PDF,
+// all into the same inbox, the month's count, and the reset (an owner, with the passkey). A sandbox company only.
+async function sandboxView(){
+  title(t('cs.sbx.h'));
+  const sb=await api('/v1/sandbox');
+  if(!sb.sandbox){view().replaceChildren(head(t('cs.sbx.h'),t('cs.sbx.not')));return}
+  const inv=sb.invoices||{},money=sb.money;
+  const meter=el('p','',t('cs.sbx.used',{used:String(inv.used||0),quota:inv.quota==null?'∞':String(inv.quota)}));
+  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
+  // Scenario packs.
+  const genSaid=el('div','');genSaid.setAttribute('role','status');
+  const pack=el('select','field');for(const [v,k] of [['mixed','cs.sbx.pack_mixed'],['fraud_week','cs.sbx.pack_fraud'],['month_end','cs.sbx.pack_month']]){const o=el('option','',t(k));o.value=v;pack.append(o)}
+  const n=el('input','field');n.type='number';n.min='1';n.max='25';n.value='10';
+  const gen=btn(t('cs.sbx.generate'),'primary','sparkles');
+  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
+    try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value,n:Math.max(1,Math.min(25,Number(n.value)||1))}});
+      await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
+      const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+    catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
+  // An invoice typed in: one line, a test IBAN from the list.
+  const said=el('div','');said.setAttribute('role','status');
+  const inp=(ph,max)=>{const i=el('input','field');i.placeholder=ph;i.maxLength=max;return i};
+  const name=inp('Fictitious Supplier B.V.',80),no=inp('INV-2026-001',32),desc=inp(t('cs.sbx.desc_ph'),120),price=inp('250.00',13);
+  const qty=el('input','field');qty.type='number';qty.min='1';qty.value='1';
+  const iban=el('select','field');for(const x of sb.test_ibans){const o=el('option','',x.iban+' ('+x.country+')');o.value=x.iban;iban.append(o)}
+  const vat=el('select','field');for(const p of ['21','9','0']){const o=el('option','',p+'%');o.value=p;vat.append(o)}
+  const day=new Date().toISOString().slice(0,10),due=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+  const issue=el('input','field');issue.type='date';issue.value=day;const dueIn=el('input','field');dueIn.type='date';dueIn.value=due;
+  const send=btn(t('cs.sbx.file'),'primary','file-text');
+  send.onclick=async()=>{send.disabled=true;said.replaceChildren();
+    try{const r=await api('/v1/sandbox/invoices',{method:'POST',body:{supplier:{name:name.value.trim(),iban:iban.value},invoice_no:no.value.trim(),issue_date:issue.value,due_date:dueIn.value,lines:[{description:desc.value.trim()||'Services',quantity:Math.max(1,Number(qty.value)||1),unit_price:price.value.trim()}],vat_rate:Number(vat.value)}});
+      await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
+      said.replaceChildren(note(r.invoice?t('cs.eng.filed',{id:r.invoice.id}):t('cs.eng.filed_other'),'ok'))}
+    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{send.disabled=false}};
+  // The reset: an owner only; the API asks for the passkey again (step-up).
+  const resetSaid=el('div','');resetSaid.setAttribute('role','status');
+  const reset=btn(t('cs.sbx.reset'),'','circle-minus');
+  reset.onclick=async()=>{if(!confirm(t('cs.sbx.reset_confirm')))return;reset.disabled=true;
+    try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
+    catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
+  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,moneyP].filter(Boolean)),
+    el('section','section',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
+    el('section','section',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
+      el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),
+      el('div','form-row',[fld(t('cs.sbx.issue'),issue),fld(t('cs.sbx.due'),dueIn),fld(t('cs.sbx.vat'),vat)]),
+      el('div','form-row',[fld(t('cs.sbx.desc'),desc),fld(t('cs.sbx.qty'),qty),fld(t('cs.sbx.price'),price)]),el('div','row2',[send]),said]),
+    el('section','section',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
+    ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
+}
+// The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
+function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot)}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
@@ -1990,8 +2050,28 @@ function platformView(){
   let token='';
   const gate=el('div','pfgate',[el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status]);
   function signOut(){token='';tok.value='';out.replaceChildren();gate.replaceChildren(el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status);tok.focus()}
-  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();
-    try{const r=await fetch('/v1/admin/companies',{headers:{authorization:'Bearer '+token}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);
+  // Each named admin's own passkey (cloud/src/adminPasskeys.ts): registered once, then a fresh step-up with it for this
+  // key, kept in this closure only, like the key. A 403 that asks for one starts its ceremony, once, then asks again.
+  let up=null;
+  const adminCall=async(path,body)=>{const h={authorization:'Bearer '+token};if(body)h['content-type']='application/json';if(up&&up.exp>Date.now())h['x-purser-admin-step-up']=up.token;
+    const r=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});const j=await r.json().catch(()=>({}));return {r,j}};
+  async function adminPasskey(register){
+    if(register){if(!confirm(t('cs.pf.passkey_q')))throw new Error(t('cs.pf.passkey_needed'));
+      const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'register'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
+      const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}});
+      const spki=new Uint8Array(made.response.getPublicKey());const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
+      const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
+      const reg=await adminCall('/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)});if(!reg.r.ok)throw new Error(reg.j.error||reg.r.statusText);
+      status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
+    const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'step-up'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
+    const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+    const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
+    up={token:s.j.step_up,exp:Date.now()+s.j.expires_in*1000-5000}}
+  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
+    try{let {r,j}=await adminCall('/v1/admin/companies');
+      if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
+      if(!r.ok)throw new Error(j.error||r.statusText);
       tok.value='';const so=el('button','linkish',t('cs.pf.sign_out'));so.type='button';so.onclick=signOut;
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
@@ -2008,7 +2088,7 @@ function platformView(){
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
       if(!cs.length)tb.append(el('tr','',[el('td','',t('cs.pf.none')),el('td',''),el('td',''),el('td',''),el('td','')]));
       tbl.append(tb);out.replaceChildren(tiles,el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
-    catch(e){token='';status.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
+    catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',t('cs.pf.title')),el('p','lede',t('cs.pf.lede'))]),el('div','tools',[gate])]),out);
 }
@@ -2035,6 +2115,7 @@ async function route(){
   S=load();shell();askContext(path);
   // The person and the demo's day first, so every page counts due and overdue from the same day (cached after once).
   if(S&&!ME){try{await me()}catch(e){}}
+  sandboxBar();
   // No timer of the panel "At work" outlives the view it was mounted in.
   workStop();
   // The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile.
@@ -2063,7 +2144,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
@@ -2176,6 +2257,11 @@ table thead th, .tbl thead th { background: var(--sunken); color: var(--muted); 
 .stopbar[hidden], .signed-out .stopbar { display: none; }
 .stopbar p { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 44px; padding: 6px 0; line-height: 1.4; }
 .stopbar span { flex: 1; } .stopbar a { color: #fff; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
+.sandboxbar { background: #92400e; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.sandboxbar[hidden], .signed-out .sandboxbar { display: none; }
+.sandboxbar p { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 40px; padding: 6px 0; line-height: 1.4; }
+.sandboxbar span { flex: 1; } .sandboxbar b { border: 1px solid #fff; border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+.sandboxbar b[hidden] { display: none; } .sandboxbar a { color: #fff; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; min-height: 40px; }
 .estop .btn.danger.solid { background: var(--bad); border-color: var(--bad); color: #fff; }
 .dash { display: grid; gap: 16px; margin: 4px 0 32px; }
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -2427,6 +2513,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
+  const approveId = env.engine ? approveViewId(url.pathname) : null;
+  if (approveId !== null) {
+    const n = nonce();
+    return new Response(approveViewPage(n, { origin: env.origin, rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": approveViewCsp(n) } });
+  }
   // The hybrid post-quantum approval's dedicated worker (./pqHybridUi.ts, src/passkey/pqWorker.ts), from this origin
   // only. Its own CSP: no network, no other script, no eval; it answers the page by postMessage alone.
   if (url.pathname === PQ_WORKER_PATH) return new Response(PQ_WORKER_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8",

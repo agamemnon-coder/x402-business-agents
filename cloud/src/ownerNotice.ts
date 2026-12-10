@@ -27,6 +27,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval_key.added": "An approval key was added",
   "approval_key.replaced": "An approval key was replaced",
   "approval_key.removed": "An approval key was removed",
+  "approval_key.revoke_pending": "An approval key from before a recovery is not revoked yet",
   "approval_key.refused": "A new approval key was refused",
   "approval_key.vetoed": "An approval key in its cooling-off was stopped by another person",
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
@@ -62,6 +63,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
+  "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
+  "sandbox.reset": "The company's sandbox was reset",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }

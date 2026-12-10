@@ -548,6 +548,18 @@ the security log under `platform:<id>`.
    scope, so nothing breaks on the deploy; each use is logged as `platform:legacy` with an `admin.legacy_token_used`
    warning. Once the admin keys work (step 2), delete it: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
    Until then the platform admin is still a shared token (docs/security/asvs-l2.md, V2.5.4).
+   **The product cloud refuses it already:** with `DEPLOYMENT=production` (`cloud/wrangler.jsonc`) the legacy token
+   answers 403 `admin_named_key` on every platform route, whether or not the secret is set.
+5. **Each admin's passkey (X-PLAN-002, `cloud/src/adminPasskeys.ts`):** a key alone is a bearer secret, so each named
+   admin registers one passkey, bound to their id, and every platform action of theirs then needs that passkey's fresh
+   step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`), paste the key,
+   **Show**: the first time it offers to make the passkey on this device (two Face ID prompts), then asks for it once
+   per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
+   (public key and its assertion), then `POST /v1/admin/passkey/challenge {"purpose":"step-up"}`, `POST /v1/admin/step-up`,
+   and send the answer's `step_up` as `x-purser-admin-step-up`. An admin has one passkey: a lost passkey means a new
+   admin key (a new id, step 1) and the old entry removed. On the product cloud every platform action needs it: an admin
+   with no passkey yet can only register one (403 `admin_passkey_required` elsewhere). Elsewhere (the hands-on
+   deployment, a test cloud) an admin who registered one needs it; one who did not still acts with the key alone.
 
 ### A company compromised
 

@@ -3263,8 +3263,8 @@
     },
     {
       "id": "backup-from-before-the-plan",
-      "what": "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that version (it had no key yet); and a forgotten attempt Airwallex never recorded (refused at create, closed unsent), whose id the restored ledger sends again as new, unless Airwallex keeps the request ids it refused. A conversion planned again can run twice, between the company's own balances.",
-      "stillHolds": "The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. A restore that forgot a failed payout plans that payout's id again: Airwallex holds it as failed, nothing is sent, the payout stays under way and transfer.left_open says why. Compare the restored ledger with Airwallex before paying from it.",
+      "what": "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that version (it had no key yet); and a forgotten attempt Airwallex never recorded (refused at create, closed unsent) when more than 3 later attempts of the same bill followed it (the supplier and invoice payment executors look ahead 3), or when the id sent is the one replacement of a failed payout (src/executors/replaceFailed.ts) or an open-banking payment (src/openBanking/pis.ts), which do not look ahead. A conversion planned again can run twice, between the company's own balances.",
+      "stillHolds": "The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. Since 10 December, before the first send of an id (and before its conversion) the supplier and invoice payment executors look up the bill's next 3 attempts' ids at Airwallex: a restore that forgot an attempt (failed, or never recorded by Airwallex) finds the later one there, writes and sends nothing, records transfer.ledger_behind, and the bill is not planned again until a person compares the ledger with Airwallex (test/payout-request-id.test.ts). Compare the restored ledger with Airwallex before paying from it.",
       "source": "docs/security.md, accepted risks; src/payouts/requestId.ts, the request id derived"
     },
     {
@@ -3342,6 +3342,6 @@
   ],
   "generated": {
     "date": "2026-12-10",
-    "commit": "6f50f020 with uncommitted changes"
+    "commit": "42ae5be3"
   }
 }

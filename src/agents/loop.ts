@@ -17,10 +17,12 @@ import "../lib/codeCommit.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { DB } from "../db/open.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
+import { minimiseForModel, minimiseModelBody } from "../lib/modelMinimise.js";
 import { randomBytes } from "node:crypto";
 import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
+import { halt, paused } from "../policy/rules.js";
 import { apiInputSchema } from "./toolSchema.js";
 import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
@@ -139,6 +141,23 @@ export const RUN_CAP_MICROS = 8_000_000;
 /** The most turns and the most output tokens a turn any run may ask for (the agents ask for at most 12 and 16,000). */
 export const AGENT_TURNS_CEILING = 16;
 export const AGENT_TOKENS_CEILING = 16_000;
+/** The longest any run may take, in ms, whatever its spec says (X-591-008): no turn starts after it. */
+export const AGENT_TIME_CEILING_MS = 10 * 60_000;
+/** The audit event of a run the kill switch stopped. */
+export const AGENT_KILLED = "agent.killed";
+
+/**
+ * The kill switch every agent run obeys (X-591-008), checked before each turn and before each tool call, so it takes
+ * effect inside a run that is already going: the CFO's emergency stop (every agent), or this agent paused (by the CFO,
+ * or by Sentinel Guard's hold: src/policy/guardHold.ts). Null when the run may go on.
+ */
+export function killSwitch(db: DB, agent: string): string | null {
+  const h = halt(db);
+  if (h?.by === "freeze") return "kill switch: the emergency stop is on; no agent runs until the CFO lifts it with Face ID";
+  if (h) return `alarm_paused: ${h.words}`;
+  if (paused(db, agent)) return `kill switch: the ${agent} agent is paused; it runs again when the CFO resumes it with Face ID`;
+  return null;
+}
 function overCap(db: DB, agent: string, nowMs: number): string | null {
   const since = new Date(nowMs - 3_600_000).toISOString();
   const sum = (where: string, ...args: string[]) => (db.prepare(`SELECT COALESCE(SUM(json_extract(payload_json, '$.cost_usd_micros')), 0) AS s FROM audit_log WHERE event = 'agent.run' ${where}`).get(...args) as { s: number }).s;
@@ -151,6 +170,9 @@ function overCap(db: DB, agent: string, nowMs: number): string | null {
   }
   return null;
 }
+
+/** The first user turn exactly as sent to the model: redacted, then minimised (what prompt_sha256 is of). */
+export const sentPromptOf = (p: string): string => minimiseForModel(redactSecrets(p));
 
 /** A run's request as it starts: its fingerprint, and the system prompt, tools and first user turn it is made of. */
 export interface ObservedRequest {
@@ -182,11 +204,14 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const claudeCalls: { request_id: string | null; model: string; tokens: Usage; ms: number; cost_usd_micros: number; retried?: boolean }[] = [];
   let turns = 0, costMicros = 0, model: string | null = null, text = "";
   // The prompt carries ledger text (a refusal reason, another agent's message): redacted like everything else.
-  const prompt = redactSecrets(spec.prompt);
+  // Minimised here, once (review: the hash and the stored replay prompt are of what is sent, not of what came in).
+  const prompt = sentPromptOf(spec.prompt);
   // 4 Dec 2026 (AI-threat hardening, OWASP LLM10): a ceiling no spec can lift, whatever a caller sets.
   const maxTurns = Math.min(spec.maxTurns ?? 8, AGENT_TURNS_CEILING);
   const maxTokens = Math.min(spec.maxTokens ?? 16000, AGENT_TOKENS_CEILING);
   const effort = spec.effort ?? "medium";
+  // 10 Dec (X-591-008): a wall-clock ceiling no spec can lift, like the turns' and tokens'.
+  const timeoutMs = Math.min(spec.timeoutMs ?? AGENT_TIME_CEILING_MS, AGENT_TIME_CEILING_MS);
   // The tools as sent; a schema the API's form cannot take is the loop's own error once a client is there, as before.
   let tools: Anthropic.Beta.BetaTool[] | null = null;
   try {
@@ -240,7 +265,16 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
   let nudged = false;
 
+  const killed = (stage: string): AgentRun | null => {
+    const why = killSwitch(db, String(spec.agent));
+    if (!why) return null;
+    audit(db, spec.agent, AGENT_KILLED, spec.task, { agent: spec.agent, stage, turns, run_id: runId });
+    return finish("unavailable", why);
+  };
   while (turns < maxTurns) {
+    // The kill switch, before every turn: a stopped or paused agent asks the model nothing more.
+    const stop = killed("turn");
+    if (stop) return stop;
     turns++;
     // Cost cap (D19): an agent over its hourly or the run's budget makes no call; the caller's fallback decides, labelled.
     const cap = overCap(db, String(spec.agent), clock());
@@ -256,8 +290,8 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       const ceiling = Math.max(...models.map((m) => callCostMicros(m, { input: 0, output: maxTokens, cache_read: 0, cache_write: bytes }) ?? Number.POSITIVE_INFINITY));
       if (costMicros + ceiling > spec.runCapMicros) return finish("unavailable", `run cap: ${(costMicros / 1e6).toFixed(4)} USD spent, the next turn could cost up to ${(ceiling / 1e6).toFixed(4)}, over this run's cap of ${(spec.runCapMicros / 1e6).toFixed(4)}`);
     }
-    const timeLeft = () => (spec.timeoutMs === undefined ? undefined : spec.timeoutMs - (clock() - started));
-    if ((timeLeft() ?? 1) <= 0) return finish("unavailable", `timeout: the run's ${spec.timeoutMs} ms are used up`);
+    const timeLeft = () => timeoutMs - (clock() - started);
+    if (timeLeft() <= 0) return finish("unavailable", `timeout: the run's ${timeoutMs} ms are used up`);
     let res!: Anthropic.Beta.BetaMessage;
     const asked = clock();
     let retried = false;
@@ -265,9 +299,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     for (let attempt = 0; ; attempt++) {
       // The time left is read again for the retry, so a retried request never runs past the run's limit.
       const left = timeLeft();
-      if (left !== undefined && left <= 0) return finish("unavailable", `timeout: the run's ${spec.timeoutMs} ms are used up`);
+      if (left <= 0) return finish("unavailable", `timeout: the run's ${timeoutMs} ms are used up`);
       try {
-        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, ...(left !== undefined ? { timeout: left } : {}) }) : client).beta.messages.create({
+        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, timeout: left }) : client).beta.messages.create(minimiseModelBody({
         model: spec.model,
         max_tokens: maxTokens,
         system: [{ type: "text", text: spec.system, cache_control: { type: "ephemeral" } }],
@@ -276,7 +310,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
         output_config: { effort: spec.effort ?? "medium" },
         // No server-side fallback (v1.7.0, AI-governance review): a refusal ends the run and code's labelled fallback
         // decides, so no model Purser has not evaluated answers on a decision path.
-        } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+        // No personal data or account number beyond the agent's need (X-591-019, src/lib/modelMinimise.ts): a planner gets
+        // handles already; the readers' invoice text keeps an account's last four only.
+        }) as Anthropic.Beta.MessageCreateParamsNonStreaming);
         break;
       } catch (err) {
         if (attempt === 0 && transient(err)) {
@@ -339,6 +375,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
     let final = false;
     for (const use of uses) {
+      // The kill switch again before each tool: one pulled while the model answered stops this call and the rest.
+      const stop = killed("tool");
+      if (stop) return stop;
       const tool = byName.get(use.name);
       let out: ToolResult;
       let error = false;

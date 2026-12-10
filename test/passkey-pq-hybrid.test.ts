@@ -310,8 +310,15 @@ describe("hybrid by default: \"require hybrid approvals\" per company", () => {
   });
 });
 
+/**
+ * A /try visitor's test company keeps the post-quantum requirement off by default (X-PLAN-029, TRY_DEMO_DEFAULTS); this
+ * one switches it on, as the settings row may (an unsigned "on" only tightens: src/passkey/pqLegGuard.ts pqPolicyOn).
+ */
+const requireHybrid = (db: DB) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.pq_required', 'on', '2026-12-10T09:00:00Z') ON CONFLICT(key) DO UPDATE SET value = 'on'").run();
+
 describe("Purser Cloud: a worker leg bound over the routes, both signatures to approve and pay", () => {
   let c: TestCloud;
+  const ledgers = new Map<string, DB>();
   let s: string;
   const phone = new PrfAuthenticator();
   const cc = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP };
@@ -320,16 +327,19 @@ describe("Purser Cloud: a worker leg bound over the routes, both signatures to a
   const engine = async () => (await c.req("GET", "/v1/engine", { key: s })).json as { passkeys: { credential_id: string; kind: string; kind_words: string }[]; require_hybrid: { on: boolean; enforced: boolean } };
 
   beforeAll(async () => {
-    c = testCloud({ engine: true, tryIt: {} });
+    c = testCloud({ engine: true, tryIt: {}, onLedger: (tenantId, db) => { ledgers.set(tenantId, db); } });
     expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
-    s = (await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "203.0.113.79" } })).json.session as string;
+    const started = (await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "203.0.113.79" } })).json;
+    s = started.session as string;
+    expect((await c.req("GET", "/v1/engine", { key: s })).status).toBe(200);
+    requireHybrid(ledgers.get(started.tenant as string)!);
     const st = await c.req("POST", "/v1/engine/passkey/start", { key: s });
     const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: s, body: { code: st.json.code, credential: withoutPrf(phone.registerWithPrf({ challenge: st.json.challenge as string, ...cc })) } });
     expect(fin.status, JSON.stringify(fin.json)).toBe(200);
   });
   afterAll(() => c.close());
 
-  it("labels the key classical and the new company \"require hybrid\" on; binds the worker leg over the routes; then hybrid and in force", { timeout: 60_000 }, async () => {
+  it("labels the key classical and the company \"require hybrid\" on; binds the worker leg over the routes; then hybrid and in force", { timeout: 60_000 }, async () => {
     expect(await engine()).toMatchObject({ passkeys: [expect.objectContaining({ credential_id: phone.credentialId, kind: "classical", kind_words: CLASSICAL_LABEL })], require_hybrid: { on: true, enforced: false } });
     const ps = (await c.req("POST", "/v1/engine/passkey/pq/start", { key: s })).json as { challenge: string; partner: string; vouch_keys: string[] };
     expect(ps).toMatchObject({ partner: phone.credentialId, vouch_keys: [] });

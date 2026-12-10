@@ -69,6 +69,13 @@ export async function sealKeyring(current: string, previous?: string | null): Pr
 export const aadOf = (tenantId: string, provider: string, field: string) => `purser-oauth|${tenantId}|${provider}|${field}`;
 
 /** v1, kept for what was sealed before 30 Nov and for tests of it: the raw key, no key id. */
+/**
+ * The nonce policy (P02-012): a fresh random 96-bit IV per value, never a counter, so nothing rolls over or repeats on
+ * restart. NIST SP 800-38D 8.3 bounds random-IV AES-GCM at 2^32 encryptions per key; Purser seals one value per stored
+ * field, far below that, and the key is rotated (sealKeyring's previous slot, resealAll) at least yearly
+ * (docs/security/key-management.md). SEAL_INVOCATION_LIMIT is the bound a rotation must come before.
+ */
+export const SEAL_INVOCATION_LIMIT = 2 ** 32;
 export async function seal(key: CryptoKey, plain: string, aad: string): Promise<string> {
   const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, key, enc.encode(plain)));

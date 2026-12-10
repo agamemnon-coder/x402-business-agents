@@ -1,0 +1,137 @@
+// Data minimisation before every model call (X-591-019): no personal data and no account number beyond the task's need
+// reaches a model. The rule (src/lib/modelMinimise.ts) is tested on its own, then on the request each call site
+// actually sends (a stand-in fetch or client catches the body), and the code is read for every call to the Messages
+// API: one that is not listed in MODEL_CALL_SITES, or listed as minimised without using the rule, fails here.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { buildRequest } from "../appliance/shell/src/assistant.js";
+import { buildAsk } from "../appliance/workstation/src/claude.js";
+import { askBody } from "../cloud/src/ask/model.js";
+import { runAgent, type AgentTool } from "../src/agents/loop.js";
+import { openDb } from "../src/db/open.js";
+import { MODEL_CALL_SITES, minimiseForModel, minimiseModelBody } from "../src/lib/modelMinimise.js";
+import { actionBudget, claudeSpeak } from "../src/negotiate/claude.js";
+import { claudeAgentAsk, claudeReadInvoice } from "../src/try/claude.js";
+import { claudeTalk } from "../worker/src/talkRound.js";
+import { scriptedCoder } from "./fakes/coderClient.js";
+
+// Test data only: the IBAN is the standard documentation example, the card the test number networks publish.
+const IBAN = "DE89 3704 0044 0532 0130 00";
+const CARD = "4111 1111 1111 1111";
+const PERSONAL = `Pay ${IBAN} (or de89370400440532013000) for INV-2026-118, EUR 1,850.00 due 2026-11-11. Card ${CARD}. `
+  + "Call Anna on +31 6 1234 5678 or mail anna.bakker@bergtex.example. key sk-ant-api03-abcdefghijklmnop, password: hunter2hunter2";
+const HELD = [IBAN, "de89370400440532013000", "DE89370400440532013000", CARD, "4111111111111111", "+31 6 1234 5678", "anna.bakker", "sk-ant-api03", "hunter2hunter2"];
+const held = (body: string) => HELD.filter((x) => body.includes(x));
+
+describe("the rule", () => {
+  it("takes out accounts (to the last four), cards, addresses (the domain stays), phones and credentials", () => {
+    const out = minimiseForModel(PERSONAL);
+    expect(held(out)).toEqual([]);
+    expect(out).toContain("…3000");
+    expect(out).toContain("[card]");
+    expect(out).toContain("[address]@bergtex.example");
+    expect(out).toContain("[phone]");
+    // What the task needs stays: the invoice number, the amount, the date.
+    for (const keep of ["INV-2026-118", "EUR 1,850.00", "2026-11-11"]) expect(out).toContain(keep);
+  });
+
+  it("leaves what is not personal: amounts, ids, hashes, a payout's request id, a long number that is no card", () => {
+    const plain = "P-0001 AP-0042 1234567890123 a3f1c9e2b7d04c55a3f1c9e2b7d04c55a3f1c9e2b7d04c55a3f1c9e2b7d04c55 4f9a2c1e-8b3d-4e6f-9a1b-2c3d4e5f6a7b EUR 12,345,678.90 2026-12-10";
+    expect(minimiseForModel(plain)).toBe(plain);
+  });
+
+  it("keeps the account only for a task whose need it is, and nothing else with it", () => {
+    const out = minimiseForModel(PERSONAL, { accounts: "keep" });
+    expect(out).toContain(IBAN);
+    expect(held(out)).toEqual([IBAN, "de89370400440532013000"]);
+  });
+
+  it("minimises a request's system and messages, and leaves the model, tools, schemas and a file's bytes as they are", () => {
+    const body = { model: "m", tools: [{ name: "t", description: "d", input_schema: {} }], system: [{ type: "text", text: PERSONAL, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: [{ type: "text", text: PERSONAL }, { type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0x" } }] },
+        { role: "assistant", content: [{ type: "tool_use", id: "tu_1", name: "lookup", input: { note: PERSONAL } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_1", content: PERSONAL }] }] };
+    const out = minimiseModelBody(body);
+    expect(held(JSON.stringify(out))).toEqual([]);
+    expect({ model: out.model, tools: out.tools }).toEqual({ model: body.model, tools: body.tools });
+    expect(JSON.stringify(out)).toContain('"data":"JVBERi0x"');
+    expect(JSON.stringify(out)).toContain('"tool_use_id":"tu_1"');
+  });
+});
+
+describe("every call site sends the minimised prompt", () => {
+  const catcher = (answer: unknown) => {
+    const bodies: string[] = [];
+    const f = (async (_u: string, init?: RequestInit) => { bodies.push(String(init?.body ?? "")); return new Response(JSON.stringify(answer), { status: 200 }); }) as unknown as typeof fetch;
+    return { f, bodies };
+  };
+
+  it("Ask Purser (cloud/src/ask/model.ts askBody)", () => {
+    const body = JSON.stringify(askBody({ system: `Docs. ${PERSONAL}`, messages: [{ role: "user", content: PERSONAL }], maxTokens: 10 }, false));
+    expect(held(body)).toEqual([]);
+  });
+
+  it("the Worker's agents and /try's classifier (src/try/claude.ts), and its invoice reader keeps the account alone", async () => {
+    const { f, bodies } = catcher({ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", model: "claude-haiku-5-5", usage: { input_tokens: 1, output_tokens: 1 } });
+    await claudeAgentAsk("test-key", f)({ model: "claude-haiku-5-5", system: PERSONAL, tools: [], messages: [{ role: "user", content: PERSONAL }] });
+    expect(held(bodies[0]!)).toEqual([]);
+    const r = catcher({ content: [{ type: "text", text: "{}" }], stop_reason: "end_turn", model: "claude-sonnet-5-5", usage: { input_tokens: 1, output_tokens: 1 } });
+    await claudeReadInvoice("test-key", r.f)(PERSONAL).catch(() => undefined);
+    expect(held(r.bodies[0]!).filter((x) => !x.toLowerCase().startsWith("de89"))).toEqual([]);
+    expect(r.bodies[0]).toContain(IBAN);
+  });
+
+  it("the negotiation (src/negotiate/claude.ts) and the talk round (worker/src/talkRound.ts)", async () => {
+    const n = catcher({ content: [{ type: "text", text: "{}" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } });
+    await claudeSpeak("test-key", actionBudget(1_000_000), n.f)("supplier", PERSONAL, PERSONAL).catch(() => undefined);
+    expect(n.bodies.length).toBe(1);
+    expect(held(n.bodies[0]!)).toEqual([]);
+    const t = catcher({ content: [{ type: "text", text: '{"reply":"no","goes_along":false}' }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } });
+    await claudeTalk("test-key", t.f)(PERSONAL).catch(() => undefined);
+    expect(held(t.bodies[0]!)).toEqual([]);
+  });
+
+  it("the runner's agent loop (src/agents/loop.ts): the prompt and every tool result", async () => {
+    const client = scriptedCoder([[{ name: "lookup", input: {} }], "stop"]);
+    const tool: AgentTool<z.ZodType> = { name: "lookup", description: "x", input: z.strictObject({}), run: async () => ({ text: PERSONAL }) };
+    await runAgent(openDb(":memory:"), { agent: "payer", task: "t.min", model: "claude-haiku-5-5", system: "s", prompt: PERSONAL, tools: [tool], sawUntrusted: false, retryDelayMs: 0 }, client);
+    expect(client.prompts.length).toBe(2);
+    for (const p of client.prompts) expect(held(p)).toEqual([]);
+  });
+
+  it("Purser OS: the desk's Ask and the shell's assistant", () => {
+    expect(held(buildAsk({ question: PERSONAL, model: "m", state: { note: PERSONAL }, notes: [{ id: "n1", text: PERSONAL }] }))).toEqual([]);
+    expect(held(buildRequest({ id: "q-12345678", question: PERSONAL, model: "m", context: { note: PERSONAL } }))).toEqual([]);
+  });
+});
+
+describe("the call sites: every call to the Messages API is listed, and each listed as minimised uses the rule", () => {
+  const ROOTS = ["src", "cloud/src", "worker/src", "appliance", "scripts", "ops", "packages"];
+  const CALL = /messages\.(?:create|stream|parse|countTokens)\(|api\.anthropic\.com\/v1\/messages|\/v1\/messages["`]|\/v1\/messages\/count_tokens/;
+  const files = (dir: string): string[] => {
+    let out: string[] = [];
+    let names: string[];
+    try { names = readdirSync(dir); } catch { return out; }
+    for (const n of names) {
+      if (n === "node_modules" || n.startsWith(".") || n === "test" || n === "fixtures") continue;
+      const p = join(dir, n);
+      let dirish: boolean;
+      try { dirish = statSync(p).isDirectory(); } catch { continue; }
+      if (dirish) out = out.concat(files(p));
+      else if (/\.ts$/.test(n) && !/\.d\.ts$/.test(n)) out.push(p);
+    }
+    return out;
+  };
+
+  it("finds the call sites in the code and holds each one to its entry", () => {
+    const sites = ROOTS.flatMap(files).filter((p) => CALL.test(readFileSync(p, "utf8"))).sort();
+    expect(sites.length).toBeGreaterThanOrEqual(8);
+    expect(sites.filter((p) => !Object.hasOwn(MODEL_CALL_SITES, p)).map((p) => `${p}: a model call site not in MODEL_CALL_SITES (src/lib/modelMinimise.ts)`)).toEqual([]);
+    for (const [p, how] of Object.entries(MODEL_CALL_SITES)) {
+      expect(sites, `${p} is listed but calls no model any more`).toContain(p);
+      if (how.startsWith("minimised")) expect(readFileSync(p, "utf8"), p).toMatch(/\bminimise(?:ModelBody|ForModel)\(/);
+      else expect(how.length, `${p}: a site that is not minimised says why`).toBeGreaterThan(40);
+    }
+  });
+});

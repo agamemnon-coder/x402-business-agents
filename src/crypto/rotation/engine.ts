@@ -56,6 +56,11 @@ export interface ClassAdapter {
   activate?(e: RotationEvent): void;
   /** Told when an old key's overlap window ends and it is revoked. */
   revoked?(keyId: string): void;
+  /**
+   * Destroys a revoked key's private material where the host holds it (a KMS key scheduled for deletion, a derived key's
+   * seed wiped): resolves once it is gone, throws when it could not be. destroyKey marks the key DESTROYED only after.
+   */
+  destroy?(keyId: string): Promise<void>;
   /** The one passkey whose signature counts as the CFO's for this rotation (a leg: the hardware passkey it is bound to). */
   cfoCredential?(e: RotationEvent): string | null;
 }
@@ -72,22 +77,38 @@ export interface RotationContext {
 }
 
 export type RotationStatus = "SUBMITTING" | "PREPARED" | "LOGGED" | "ACTIVE" | "DONE" | "REFUSED";
-export type KeyStatus = "PENDING" | "ACTIVE" | "OVERLAP" | "REVOKED";
+// 10 Dec (P04-001): the rest of NIST SP 800-57's life cycle, enforced here and each step audited. SUSPENDED: a live key
+// under suspicion signs nothing until it is resumed or revoked (what it signed before stays readable as an archive);
+// REVOKED by a person at once (a compromise), not only at the end of an overlap; DESTROYED: a revoked key whose private
+// material the host destroyed (adapter.destroy), its row kept with its public descriptor and dates.
+export type KeyStatus = "PENDING" | "ACTIVE" | "OVERLAP" | "SUSPENDED" | "REVOKED" | "DESTROYED";
 
-const TABLES = `${LOG_TABLES}
-CREATE TABLE IF NOT EXISTS rotation_keys (
+const ROTATION_KEYS = `CREATE TABLE IF NOT EXISTS rotation_keys (
   tenant_id TEXT NOT NULL, key_class TEXT NOT NULL, key_id TEXT NOT NULL, algorithm TEXT NOT NULL, descriptor_json TEXT NOT NULL,
-  generation INTEGER NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('PENDING', 'ACTIVE', 'OVERLAP', 'REVOKED')),
-  overlap_until TEXT, revoked_at TEXT, PRIMARY KEY (tenant_id, key_class, key_id));
+  generation INTEGER NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('PENDING', 'ACTIVE', 'OVERLAP', 'SUSPENDED', 'REVOKED', 'DESTROYED')),
+  overlap_until TEXT, revoked_at TEXT, suspended_at TEXT, suspended_from TEXT, destroyed_at TEXT, PRIMARY KEY (tenant_id, key_class, key_id));`;
+const TABLES = `${LOG_TABLES}
+${ROTATION_KEYS}
 CREATE TABLE IF NOT EXISTS rotations (
   tenant_id TEXT NOT NULL, rotation_id TEXT NOT NULL, key_class TEXT NOT NULL, old_key_id TEXT NOT NULL, generation INTEGER NOT NULL, algorithm TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('SUBMITTING', 'PREPARED', 'LOGGED', 'ACTIVE', 'DONE', 'REFUSED')), reason TEXT NOT NULL,
   event_json TEXT, proofs_json TEXT, log_seq INTEGER, detail TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, rotation_id));`;
 
-export const ensureRotationTables = (db: DB): void => { db.exec(TABLES); };
+export const ensureRotationTables = (db: DB): void => {
+  db.exec(TABLES);
+  // A ledger made before 10 December has rotation_keys without the SUSPENDED and DESTROYED states: copied once into the
+  // table as it is now (SQLite cannot change a CHECK in place), every row and status kept.
+  const made = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rotation_keys'").get() as { sql: string } | undefined)?.sql ?? "";
+  if (made.includes("'SUSPENDED'")) return;
+  const cols = "tenant_id, key_class, key_id, algorithm, descriptor_json, generation, created_at, status, overlap_until, revoked_at";
+  db.transaction(() => {
+    db.exec(`ALTER TABLE rotation_keys RENAME TO rotation_keys_before_suspension; ${ROTATION_KEYS}
+      INSERT INTO rotation_keys (${cols}) SELECT ${cols} FROM rotation_keys_before_suspension; DROP TABLE rotation_keys_before_suspension;`);
+  })();
+};
 
-interface KeyRow { tenant_id: string; key_class: KeyClass; key_id: string; algorithm: string; descriptor_json: string; generation: number; created_at: string; status: KeyStatus; overlap_until: string | null; revoked_at: string | null }
+interface KeyRow { tenant_id: string; key_class: KeyClass; key_id: string; algorithm: string; descriptor_json: string; generation: number; created_at: string; status: KeyStatus; overlap_until: string | null; revoked_at: string | null; suspended_at: string | null; suspended_from: "ACTIVE" | "OVERLAP" | null; destroyed_at: string | null }
 interface RotationRow { tenant_id: string; rotation_id: string; key_class: KeyClass; old_key_id: string; generation: number; algorithm: string; status: RotationStatus; reason: string; event_json: string | null; proofs_json: string | null; log_seq: number | null; detail: string | null; created_at: string; updated_at: string }
 
 const policyOf = (c: RotationContext, cls: KeyClass): RotationPolicy => c.policies?.[cls] ?? POLICIES[cls];
@@ -154,7 +175,9 @@ export async function prepareRotation(c: RotationContext, a: { cls: KeyClass; ke
   const id = rotationIdOf(c.tenant, a.cls, a.keyId, generation);
   const existing = rotationRow(c, id);
   if (existing && existing.status !== "SUBMITTING") return result(c, id);
-  if (old.status !== "ACTIVE") throw new Error(`the ${a.cls} key ${a.keyId.slice(0, 40)} is ${old.status}: only an active key is rotated`);
+  // A suspended key is rotated away from only for a compromise; it then never overlaps the new key (witnessAndActivate
+  // moves only an ACTIVE old key to OVERLAP), and is revoked by a person (revokeKey).
+  if (old.status !== "ACTIVE" && !(old.status === "SUSPENDED" && a.reason === "compromise")) throw new Error(`the ${a.cls} key ${a.keyId.slice(0, 40)} is ${old.status}: only an active key is rotated${old.status === "SUSPENDED" ? " (a suspended one, for a compromise only)" : ""}`);
   const p = policyOf(c, a.cls);
   const adapter = c.adapters[a.cls] ?? {};
   const algorithm = a.newKey?.algorithm ?? existing?.algorithm ?? a.algorithm ?? old.algorithm;
@@ -358,13 +381,105 @@ export function keyRefusal(db: DB, tenant: string, cls: KeyClass, keyId: string,
   if (!k) return `${cls} key ${keyId.slice(0, 40)} is not a key of this company`;
   if (k.status === "PENDING") return `${cls} key ${keyId.slice(0, 40)} is introduced but not yet witnessed: it signs nothing yet`;
   if (k.status === "ACTIVE") return null;
+  if (k.status === "SUSPENDED") {
+    // What it signed before the suspension (and, for a key that was overlapping, within its window) stays readable.
+    const until = [k.suspended_at!, ...(k.suspended_from === "OVERLAP" && k.overlap_until ? [k.overlap_until] : [])].sort()[0]!;
+    if (o.signedAt !== undefined) {
+      const t = Date.parse(o.signedAt);
+      if (Number.isFinite(t) && t < Date.parse(until) && t >= Date.parse(k.created_at)) return null;
+    }
+    return `${cls} key ${keyId.slice(0, 40)} is suspended since ${k.suspended_at}: nothing it signs counts until it is resumed or revoked`;
+  }
   const end = k.overlap_until ?? k.revoked_at ?? k.created_at;
   if (o.signedAt !== undefined) {
     const t = Date.parse(o.signedAt);
     return Number.isFinite(t) && t <= Date.parse(end) && t >= Date.parse(k.created_at) ? null : `${cls} key ${keyId.slice(0, 40)} was rotated out: what it signed after ${end} is refused`;
   }
   if (k.status === "OVERLAP" && o.now.getTime() <= Date.parse(end)) return null;
+  if (k.status === "DESTROYED") return `${cls} key ${keyId.slice(0, 40)} is destroyed (${k.destroyed_at}): nothing it signs counts`;
+  if (k.overlap_until === null) return `${cls} key ${keyId.slice(0, 40)} is revoked (${end}), and nothing it signs counts`;
   return `${cls} key ${keyId.slice(0, 40)} is revoked: its overlap window ended at ${end}, and nothing it signs counts`;
+}
+
+export type LifecycleResult = { ok: true; status: KeyStatus } | { ok: false; reason: string };
+
+const REASON = /^[^\n]{10,300}$/;
+const lifecycleKey = (c: RotationContext, cls: KeyClass, keyId: string): KeyRow | undefined => { ensureRotationTables(c.db); return keyRow(c, cls, keyId); };
+
+/**
+ * Suspends a live key (ACTIVE, or OVERLAP within its window) under suspicion: from `now` nothing it signs counts
+ * (keyRefusal), what it signed before stays readable. Resumed by resumeKey, or revoked by revokeKey; a compromise
+ * rotation may start from it. Recorded in the audit log with who and why.
+ */
+export function suspendKey(c: RotationContext, a: { cls: KeyClass; keyId: string; by: string; reason: string; now: Date }): LifecycleResult {
+  const k = lifecycleKey(c, a.cls, a.keyId);
+  if (!k) return { ok: false, reason: `no ${a.cls} key ${a.keyId.slice(0, 40)} is registered for this company` };
+  if (!REASON.test(a.reason)) return { ok: false, reason: "a suspension says why, in 10 to 300 characters on one line" };
+  if (k.status !== "ACTIVE" && k.status !== "OVERLAP") return { ok: false, reason: `the ${a.cls} key ${a.keyId.slice(0, 40)} is ${k.status}: only a live key is suspended` };
+  c.db.transaction(() => {
+    c.db.prepare("UPDATE rotation_keys SET status = 'SUSPENDED', suspended_at = ?, suspended_from = ? WHERE tenant_id = ? AND key_class = ? AND key_id = ? AND status = ?")
+      .run(a.now.toISOString(), k.status, c.tenant, a.cls, a.keyId, k.status);
+    audit(c.db, "system", "key.suspended", a.keyId.slice(0, 40), { key_class: a.cls, was: k.status, by: a.by.slice(0, 80), reason: a.reason }, a.now);
+  })();
+  return { ok: true, status: "SUSPENDED" };
+}
+
+/** Lifts a suspension: the key is what it was (an overlapping key whose window ended meanwhile is revoked instead). */
+export function resumeKey(c: RotationContext, a: { cls: KeyClass; keyId: string; by: string; reason: string; now: Date }): LifecycleResult {
+  const k = lifecycleKey(c, a.cls, a.keyId);
+  if (!k) return { ok: false, reason: `no ${a.cls} key ${a.keyId.slice(0, 40)} is registered for this company` };
+  if (!REASON.test(a.reason)) return { ok: false, reason: "a resumption says why, in 10 to 300 characters on one line" };
+  if (k.status !== "SUSPENDED") return { ok: false, reason: `the ${a.cls} key ${a.keyId.slice(0, 40)} is ${k.status}, not suspended` };
+  // A newer key of its class replaced it (a compromise rotation from the suspension): it is not brought back.
+  const replaced = c.db.prepare("SELECT 1 FROM rotations WHERE tenant_id = ? AND key_class = ? AND old_key_id = ? AND status IN ('LOGGED', 'ACTIVE', 'DONE')").get(c.tenant, a.cls, a.keyId);
+  if (replaced) return { ok: false, reason: `the ${a.cls} key ${a.keyId.slice(0, 40)} was rotated away from while suspended: it is revoked, never resumed` };
+  const ended = k.suspended_from === "OVERLAP" && k.overlap_until !== null && Date.parse(k.overlap_until) <= a.now.getTime();
+  const to: KeyStatus = ended ? "REVOKED" : k.suspended_from ?? "ACTIVE";
+  c.db.transaction(() => {
+    c.db.prepare(`UPDATE rotation_keys SET status = ?, suspended_at = NULL, suspended_from = NULL${ended ? ", revoked_at = @at" : ""} WHERE tenant_id = @t AND key_class = @cls AND key_id = @id AND status = 'SUSPENDED'`)
+      .run(to, { at: a.now.toISOString(), t: c.tenant, cls: a.cls, id: a.keyId });
+    audit(c.db, "system", ended ? "key.revoked" : "key.resumed", a.keyId.slice(0, 40), { key_class: a.cls, to, by: a.by.slice(0, 80), reason: a.reason, ...(ended ? { how: "resumed after its overlap window ended" } : {}) }, a.now);
+  })();
+  if (ended) { try { c.adapters[a.cls]?.revoked?.(a.keyId); } catch { /* the host's hook never undoes a revocation */ } }
+  return { ok: true, status: to };
+}
+
+/** Revokes a key now (a compromise, a key no longer wanted): whatever its status but DESTROYED, it signs nothing again. */
+export function revokeKey(c: RotationContext, a: { cls: KeyClass; keyId: string; by: string; reason: string; now: Date }): LifecycleResult {
+  const k = lifecycleKey(c, a.cls, a.keyId);
+  if (!k) return { ok: false, reason: `no ${a.cls} key ${a.keyId.slice(0, 40)} is registered for this company` };
+  if (!REASON.test(a.reason)) return { ok: false, reason: "a revocation says why, in 10 to 300 characters on one line" };
+  if (k.status === "REVOKED" || k.status === "DESTROYED") return { ok: false, reason: `the ${a.cls} key ${a.keyId.slice(0, 40)} is already ${k.status}` };
+  c.db.transaction(() => {
+    c.db.prepare("UPDATE rotation_keys SET status = 'REVOKED', revoked_at = ?, overlap_until = CASE WHEN overlap_until IS NOT NULL AND overlap_until > ? THEN ? ELSE overlap_until END WHERE tenant_id = ? AND key_class = ? AND key_id = ?")
+      .run(a.now.toISOString(), a.now.toISOString(), a.now.toISOString(), c.tenant, a.cls, a.keyId);
+    audit(c.db, "system", "key.revoked", a.keyId.slice(0, 40), { key_class: a.cls, was: k.status, by: a.by.slice(0, 80), reason: a.reason, how: "revoked by a person" }, a.now);
+  })();
+  try { c.adapters[a.cls]?.revoked?.(a.keyId); } catch { /* the host's hook never undoes a revocation */ }
+  return { ok: true, status: "REVOKED" };
+}
+
+/**
+ * Destroys a REVOKED key: the class's adapter destroys its private material first (adapter.destroy), and only once
+ * that succeeded is the row DESTROYED and the destruction audited. A live or suspended key is never destroyed: revoke
+ * it first. A class whose keys the host does not hold (an approver's leg on a person's device) is destroyed there, and
+ * this records nothing for it.
+ */
+export async function destroyKey(c: RotationContext, a: { cls: KeyClass; keyId: string; by: string; now: Date }): Promise<LifecycleResult> {
+  const k = lifecycleKey(c, a.cls, a.keyId);
+  if (!k) return { ok: false, reason: `no ${a.cls} key ${a.keyId.slice(0, 40)} is registered for this company` };
+  if (k.status !== "REVOKED") return { ok: false, reason: `the ${a.cls} key ${a.keyId.slice(0, 40)} is ${k.status}: only a revoked key is destroyed (revoke it first)` };
+  const destroy = c.adapters[a.cls]?.destroy;
+  if (!destroy) return { ok: false, reason: `this host holds no ${a.cls} key material to destroy: it is destroyed where it lives` };
+  try { await destroy(a.keyId); } catch (e) {
+    audit(c.db, "system", "key.destroy_failed", a.keyId.slice(0, 40), { key_class: a.cls, by: a.by.slice(0, 80), error: (e as Error).message.slice(0, 200) }, a.now);
+    return { ok: false, reason: `the ${a.cls} key's material could not be destroyed: ${(e as Error).message.slice(0, 200)}` };
+  }
+  c.db.transaction(() => {
+    c.db.prepare("UPDATE rotation_keys SET status = 'DESTROYED', destroyed_at = ? WHERE tenant_id = ? AND key_class = ? AND key_id = ? AND status = 'REVOKED'").run(a.now.toISOString(), c.tenant, a.cls, a.keyId);
+    audit(c.db, "system", "key.destroyed", a.keyId.slice(0, 40), { key_class: a.cls, by: a.by.slice(0, 80), revoked_at: k.revoked_at }, a.now);
+  })();
+  return { ok: true, status: "DESTROYED" };
 }
 
 /** A company's keys (public metadata only): the console's list and the steward's facts (npm run crypto-steward -- --rotations). */

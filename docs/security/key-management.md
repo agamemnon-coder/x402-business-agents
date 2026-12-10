@@ -23,7 +23,10 @@ stateDiagram-v2
   PreOperational --> Operational: storage, distribution
   Operational --> Operational: use
   Operational --> PostOperational: rotation, or expiry
-  Operational --> Compromised: a suspected leak
+  Operational --> Suspended: a suspected leak (suspendKey)
+  Suspended --> Operational: cleared (resumeKey)
+  Suspended --> PostOperational: revoked (revokeKey), after a compromise rotation
+  Operational --> Compromised: a known leak
   Compromised --> PostOperational: revoked first, investigated after
   PostOperational --> Destroyed: deleted; a row keeps the hash and dates
   Destroyed --> [*]
@@ -102,6 +105,12 @@ On a suspected leak, the key is revoked first and investigated after (`docs/runb
 ## Destruction
 
 - A revoked or expired key's row keeps its hash and dates for the audit trail; the secret itself was never stored.
+- The rotation engine's keys (approver legs, notary keys, checkpoint keys, a company's KMS data keys;
+  `src/crypto/rotation/engine.ts`, since 10 December) go through every state in code, each step audited: `suspendKey`
+  (a suspected leak: nothing it signs counts until `resumeKey` or `revokeKey`), a rotation with reason `compromise` away
+  from a suspended key (which then never overlaps the new one), `revokeKey` by a person, and `destroyKey`, which marks a
+  key DESTROYED only once it is revoked and the class's adapter has destroyed its material (`test/key-lifecycle.test.ts`).
+  The Worker secrets in the inventory below are suspended and destroyed by the maintainer in Cloudflare, outside the code.
 - A deleted Worker secret is gone from Cloudflare (`wrangler secret delete`). A runner key is deleted from `.env` and the keychain, and a key file is overwritten and removed.
 - A closed company's sealed tokens are deleted with its records at the end of its retention (`cloud/src/privacy.ts`).
 
@@ -164,6 +173,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |
+| `AIRWALLEX_CLIENT_ID` | The Airwallex sandbox client id paired with AIRWALLEX_API_KEY (an identifier, kept as a secret so it is not in config) | Worker secret (kit11) | maintainer | with AIRWALLEX_API_KEY |
+| `AWX_CARDS_WRITE` | The switch that lets kit11's gateway issue and change sandbox cards ("on" or unset); not a key | Worker secret (kit11) | maintainer | on change |
+| `METAL_RPC_URL` | The Alta (formerly Metal) testnet RPC endpoint, which can carry the provider's access key in its path | Worker secret (kit11) | maintainer | 90 days |
 | `AIRWALLEX_WEBHOOK_SECRET` | Checks Airwallex webhooks' signatures at the relay | Worker secret | maintainer | 1 year, with Airwallex |
 | `ANTHROPIC_API_KEY` | Claude at the relay (capped) and in scripts | Worker secret; owner's environment | maintainer | 90 days |
 | `VAPID_PRIVATE_KEY` | Signs web push messages (P-256) | Worker secret | maintainer | 2 years (rotating re-subscribes every device) |
