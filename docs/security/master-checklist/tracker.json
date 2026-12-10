@@ -131,9 +131,9 @@
   {
    "id": "P01-012",
    "title": "Compromise assumptions: browser, agent, cloud admin, GitHub admin, approver, supplier, rail",
-   "status": "partial",
-   "evidence": "docs/zero-trust/report.json (open risks); docs/security/runbooks/cloudflare-takeover.md; docs/security/runbooks/prompt-injection.md",
-   "gap": "Cloud admin, agent, browser and supplier covered; GitHub admin and bank-rail compromise have no stated assumption or runbook.",
+   "status": "done",
+   "evidence": "docs/zero-trust/report.json (open risks); docs/security/runbooks/cloudflare-takeover.md; docs/security/runbooks/prompt-injection.md; docs/security/compromise-assumptions.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -251,9 +251,9 @@
   {
    "id": "P01-024",
    "title": "Safe defaults, secure onboarding and secure decommissioning",
-   "status": "partial",
-   "evidence": "cloud/src/privacy.ts (offboarding purge); docs/privacy/retention.md; docs/compliance/exit-plans.md; src/config/cryptoAgility.ts",
-   "gap": "Company offboarding and defaults exist; no decommissioning procedure for keys, devices or notaries.",
+   "status": "done",
+   "evidence": "cloud/src/privacy.ts (offboarding purge); docs/privacy/retention.md; docs/compliance/exit-plans.md; src/config/cryptoAgility.ts; docs/security/decommissioning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
