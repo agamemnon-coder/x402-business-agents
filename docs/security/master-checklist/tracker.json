@@ -3961,9 +3961,9 @@
   {
    "id": "P12-009",
    "title": "Tool poisoning, malicious tool descriptions and schema-change detection",
-   "status": "open_code",
-   "evidence": "src/mcpFirewall/firewall.ts (default-block of unclassified write-looking tools)",
-   "gap": "No pinning or hash of upstream tool descriptions/schemas and no alarm when they change between sessions.",
+   "status": "done",
+   "evidence": "src/mcpFirewall/firewall.ts (default-block of unclassified write-looking tools); src/mcpFirewall/firewall.ts tool pins (a changed description or schema is quarantined until the owner accepts it; poisoned descriptions never listed); test/mcp-firewall-tool-pins.test.ts; docs/mcp-firewall.md Limits",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7731,9 +7731,9 @@
   {
    "id": "P24-002",
    "title": "NIST CSF 2.0: Govern, Identify, Protect, Detect, Respond, Recover",
-   "status": "open_code",
-   "evidence": "src/compliance/controls.ts",
-   "gap": "The register covers nine other frameworks but has no CSF 2.0 mapping (PLAN.md lists it as to be built).",
+   "status": "done",
+   "evidence": "src/compliance/controls.ts; docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
