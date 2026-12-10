@@ -93,3 +93,9 @@ impact statement, `affected` an action statement), one statement per vulnerabili
 `timestamp` to be no older than its newest statement (version 3 and 2 December 2026 since the `http-proxy-middleware`
 statements turned `fixed`). It is a structure check, not `vexctl`, which would be a download to pin. OSV-Scanner does
 not read OpenVEX, so the tooling scan is kept non-blocking instead of being filtered by these statements.
+
+## Review (P17-013)
+
+Every not-affected statement is re-read at least every 90 days: the reviewer checks each justification still holds and
+moves the document's `timestamp`. CI fails when the document is older than 90 days (`test/vex-document.test.ts`), so a
+stale claim cannot stand unnoticed. The osv-scanner ignores carry their own expiry dates in `osv-scanner.toml`.

@@ -581,6 +581,7 @@
         ".github/workflows/claude-security-review.yml",
         ".github/workflows/claude.yml",
         ".github/workflows/copilot-setup-steps.yml",
+        ".github/workflows/ct-watch.yml",
         ".github/workflows/dast-zap-nightly.yml",
         ".github/workflows/dast-zap.yml",
         ".github/workflows/dco.yml",
@@ -612,13 +613,13 @@
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 40,
-        "actions": 251,
-        "pinned_by_sha": 250,
-        "with_version_comment": 250,
-        "harden_runner_steps": 73,
-        "jobs": 74,
-        "jobs_blocking_egress": 35,
+        "workflows": 41,
+        "actions": 254,
+        "pinned_by_sha": 253,
+        "with_version_comment": 253,
+        "harden_runner_steps": 74,
+        "jobs": 75,
+        "jobs_blocking_egress": 36,
         "jobs_auditing_egress": 38
       },
       "note": null,
@@ -1344,7 +1345,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "38 of 73 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "38 of 74 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
