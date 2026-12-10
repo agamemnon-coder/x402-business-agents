@@ -13,8 +13,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 358 |
-| partial | 514 |
+| done | 360 |
+| partial | 512 |
 | open_code | 93 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -22,7 +22,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 356, of which P1 41,
+Who does the open and partial ones: code (a pull request here) 354, of which P1 39,
 P2 191, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -66,8 +66,6 @@ later (not before a pilot) 66.
 | X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
 | X-PLAN-002 | ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey | partial | M | Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must |
 | X-PLAN-029 | The post-quantum leg required by default, absence the recorded exception | partial | M | Required for new companies and in force once a leg is bound; existing companies and passkeys without PRF stay optional; refusal exists, a recorded-exception flo |
-| X-PLAN-053 | Automatic response: pause payments on an alarm | partial | M | Per-agent pause exists; no alarm from Sentinel or health that pauses all payments automatically. |
-| X-PLAN-062 | Out-of-band confirmation of a new IBAN | partial | S | Passkey-signed call-back hold exists but payee.callback_verify is off by default and not forced for a new or changed IBAN. |
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |
 | X-PLAN-098 | One Security settings area per company; loosening needs fresh passkey, second person above threshold | partial | L | Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes. |
 | X-PLAN-099 | Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg) | partial | L | Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings. |

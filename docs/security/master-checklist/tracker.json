@@ -9411,9 +9411,9 @@
   {
    "id": "X-PLAN-053",
    "title": "Automatic response: pause payments on an alarm",
-   "status": "partial",
-   "evidence": "src/policy/pause.ts; src/ops/health.ts; src/autonomy/runtime.ts",
-   "gap": "Per-agent pause exists; no alarm from Sentinel or health that pauses all payments automatically.",
+   "status": "done",
+   "evidence": "src/policy/pause.ts; src/ops/health.ts; src/autonomy/runtime.ts; src/policy/alarmPause.ts, cloud/src/guard.ts, test/alarm-pause.test.ts, test/alarm-pause-cloud.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -9501,9 +9501,9 @@
   {
    "id": "X-PLAN-062",
    "title": "Out-of-band confirmation of a new IBAN",
-   "status": "partial",
-   "evidence": "src/policy/callbackVerify.ts; docs/security/fraud-defense.md",
-   "gap": "Passkey-signed call-back hold exists but payee.callback_verify is off by default and not forced for a new or changed IBAN.",
+   "status": "done",
+   "evidence": "src/policy/callbackVerify.ts; docs/security/fraud-defense.md; cloud/src/engine/routes.ts, src/engine/callbacks.ts, test/cloud-callback-routes.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "S"
