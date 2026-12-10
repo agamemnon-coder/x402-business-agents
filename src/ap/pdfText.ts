@@ -5,6 +5,7 @@
 // against a budget, so a deflate bomb is refused before the PDF library sees it; then a worker thread with a memory
 // limit reads it, and is terminated when it takes longer than the time allowed. The next PDF gets a fresh worker.
 
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -149,6 +150,17 @@ let reader: PdfReader | null = null;
  */
 export function usePdfReader(r: PdfReader | null): void { reader = r; }
 
+/**
+ * Purser OS (P06-022, docs/security/purser-os-hardening.md 1): an invoice's PDF is read only in the DisposableVM, never
+ * in the process that reads invoices. The image carries the hardening tool; where it is, and no reader was installed
+ * (src/ap/pdfTextPurserOs.ts purserOsPdfReader, through usePdfReader), pdfText refuses instead of parsing here.
+ */
+export const PURSER_OS_MARKER = "/usr/libexec/purser/purser-hardening";
+const onPurserOsDefault = (): boolean => { try { return existsSync(PURSER_OS_MARKER); } catch { return false; } };
+let onPurserOs: () => boolean = onPurserOsDefault;
+/** Tests only: what counts as Purser OS (null puts the file check back). */
+export function setPurserOsCheck(f: (() => boolean) | null): void { onPurserOs = f ?? onPurserOsDefault; }
+
 type Reply = { id: number; ok: true; text: string; pages: number } | { id: number; ok: false; error: string };
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
@@ -203,7 +215,9 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<{ tex
 export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<{ text: string; pages: number }> {
   const run = queue.then(() => {
     checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
-    return reader ? reader(bytes, PDF_MAX_PAGES) : readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS);
+    if (reader) return reader(bytes, PDF_MAX_PAGES);
+    if (onPurserOs()) throw new Error("on Purser OS a PDF is read only in the DisposableVM, and no DisposableVM reader is installed in this process (src/ap/pdfTextPurserOs.ts); nothing was parsed");
+    return readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS);
   });
   queue = run.catch(() => undefined);
   return run;

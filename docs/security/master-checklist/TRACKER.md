@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 468 |
-| partial | 425 |
+| done | 469 |
+| partial | 424 |
 | open_code | 72 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 246, of which P1 15,
+Who does the open and partial ones: code (a pull request here) 245, of which P1 14,
 P2 146, P3 85; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -37,7 +37,6 @@ later (not before a pilot) 66.
 | P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image and Cloudflare's log store are not.
-| P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
 | P07-017 | Attestation after every update, configuration change and recovery | partial | M | Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image. |
 | P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open. |

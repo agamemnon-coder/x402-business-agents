@@ -1781,9 +1781,9 @@
   {
    "id": "P06-022",
    "title": "Sandbox untrusted invoice/PDF/browser workloads with resource caps",
-   "status": "partial",
-   "evidence": "appliance/hardening/src/dispvmPdfReader.ts; fuzz/targets/pdf-budget.ts; docs/security/purser-os-hardening.md#1",
-   "gap": "Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up).",
+   "status": "done",
+   "evidence": "appliance/hardening/src/dispvmPdfReader.ts; fuzz/targets/pdf-budget.ts; docs/security/purser-os-hardening.md#1; src/ap/pdfText.ts (on Purser OS no PDF is parsed in-process without the DisposableVM reader); src/ap/pdfTextPurserOs.ts (purser-hardening invoice-text by file and without a shell; zod-checked answer); src/cli/payables.ts installs it; test/ap-pdftext-purser-os.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
