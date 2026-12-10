@@ -20,7 +20,7 @@ const at = (minutesAgo: number) => new Date(c.clock.now.getTime() - minutesAgo *
 
 async function events(tenant: string, ipNet: string, n: { passkey: number; canary: number; rate: number; hmac: number }) {
   for (let i = 0; i < n.passkey; i++) await recordSecurityEvent(c.env.sql, { kind: "passkey.failure", tenant, actor: "u_someone", ip: `${ipNet}.${i + 1}`, route: "/v1/auth/login", status: 401 }, at(30 + i));
-  for (let i = 0; i < n.canary; i++) await recordSecurityEvent(c.env.sql, { kind: "tamper.alarm", tenant, actor: "purser", detail: { what: "canary_tripped", canary: "c1", agent: "checker" } }, at(90 + i));
+  for (let i = 0; i < n.canary; i++) await recordSecurityEvent(c.env.sql, { kind: "tamper.alarm", tenant, actor: "purser", detail: { what: "canary_tripped", canary: "canary_probe_c1", agent: "checker" } }, at(90 + i));
   for (let i = 0; i < n.rate; i++) await recordSecurityEvent(c.env.sql, { kind: "rate.limited", tenant, ip: `${ipNet}.200`, route: "/v1/invoices", status: 429 }, at(10));
   for (let i = 0; i < n.hmac; i++) await recordSecurityEvent(c.env.sql, { kind: "webhook.signature_failure", tenant, ip: `${ipNet}.77`, route: "/v1/webhooks/airwallex", status: 401 }, at(200 + i));
 }
@@ -61,7 +61,7 @@ describe("GET /v1/security/signals: one company's aggregate, its signed-in owner
 
   it("carries no address, no person, no route and no detail: counts, hours, kinds and times", async () => {
     const text = JSON.stringify((await c.req("GET", "/v1/security/signals", { key: A.session })).json);
-    for (const leak of ["198.51.100", "u_someone", "/v1/auth/login", "/v1/invoices", "checker", "c1", A.owner]) expect({ leak, found: text.includes(leak) }).toEqual({ leak, found: false });
+    for (const leak of ["198.51.100", "u_someone", "/v1/auth/login", "/v1/invoices", "checker", "canary_probe_c1", A.owner]) expect({ leak, found: text.includes(leak) }).toEqual({ leak, found: false });
   });
 
   it("refuses a key (even one with admin), another role, and a window out of range", async () => {
