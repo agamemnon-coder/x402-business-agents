@@ -877,6 +877,25 @@ approval by a passkey without a leg is refused at the engine and does not run at
 whose devices give no PRF output keeps approving with its classical keys until a leg exists, rather than being locked
 out. The console shows the state; it does not switch it (`src/passkey/pqLegGuard.ts` hybridPolicyOf).
 
+**Required by default for every real company in Purser Cloud** (X-PLAN-029, 10 December 2026). `approval.pq_required`
+"on" is one of Purser Cloud's labelled secure defaults (`src/policy/companyDefaults.ts` CLOUD_COMPANY_DEFAULTS, beside
+the cancel window, four eyes and the call-back), written by a company's engine where it has no value yet and recorded
+as a hash-chained `policy.system_default` row, which `pqPolicyOn` counts as an "on" (it only tightens: deleting the
+settings row lifts nothing). The migration, decided here: **required where a post-quantum key is enrolled**. A company
+made before gets the default at its engine's next start; where it already bound a leg, the requirement is in force at
+once (an approval it gave with the passkey alone and that has not run yet is refused at the execution guard and must
+be approved again with both signatures); where it has no leg at all, nothing changes until its first leg binds, so no
+company is locked out. A company that already holds a value (the CFO's signed "off") keeps it. The public demo (a /try
+visitor's test company, `isDemoCompany`) keeps it off: its engine writes the demo's own "off" and its first passkey
+does not turn it on (`markNewCompanyHybrid`); the runner's own ledgers are unchanged (on for a new company from its
+first passkey; an older ledger keeps its setting). In force, an approver whose passkey has no leg is refused with that
+reason at the approval and at the guard, never a silent fallback to ES256. **The recorded exception** is the CFO's
+signed change of `approval.pq_required` to "off": a loosening from "on" and from an unset value alike (`pqPolicyLoosens`,
+as the call-back's), so it is proposed on the runner, never on the phone's tighten-only path, approved with the
+passkey and, while the requirement is in force, the leg too; it is audited as a `policy.changed` row that counts only
+while its signature verifies (`policyChangeRecords`), and the engine's next start writes nothing over it. Tests:
+`test/pq-required-default.test.ts`.
+
 **When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
 so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
 leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,

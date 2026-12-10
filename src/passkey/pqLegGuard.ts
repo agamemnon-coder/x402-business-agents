@@ -11,6 +11,7 @@ import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
 import { audit } from "../audit/log.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
 import { policyChangeRecords, signedPolicyValue } from "../policy/signedPolicyValue.js";
+import { SYSTEM_DEFAULT_EVENT, TRY_DEMO_DEFAULTS } from "../policy/companyDefaults.js";
 
 /**
  * A credential that carries the passkey's PRF output (clientExtensionResults.prf.results, which toJSON() includes,
@@ -45,13 +46,33 @@ export interface PqLegRow {
 
 const hasTable = (db: DB, name: string): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 
-/** The audit rows that say what the requirement is, in audit order (4 Dec review, M1). */
-function requirementEvents(db: DB): { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "policy" | "legacy" }[] {
-  const out: { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "policy" | "legacy" }[] = [];
+type RequirementEvent = { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "system" | "policy" | "legacy" };
+
+/** A `policy.system_default` row of approval.pq_required: the value and label its engine's defaults wrote, or null. */
+function systemDefaultOf(payloadJson: string): { value: string; label: string } | null {
   try {
-    const rows = db.prepare("SELECT seq, ts, event, payload_json FROM audit_log WHERE event IN ('pq_policy.require_hybrid_on', 'pq_leg.enrolled') ORDER BY seq").all() as { seq: number; ts: string; event: string; payload_json: string }[];
+    const p = JSON.parse(payloadJson) as { key?: unknown; value?: unknown; label?: unknown };
+    return p.key === PQ_REQUIRED_KEY && typeof p.value === "string" ? { value: p.value, label: typeof p.label === "string" ? p.label : "" } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The audit rows that say what the requirement is, in audit order (4 Dec review, M1). Since X-PLAN-029 (10 Dec) also
+ * Purser Cloud's default for a real company (src/policy/companyDefaults.ts, a `policy.system_default` row of "on"):
+ * it only tightens, so it counts; a default row of anything else lifts nothing (only a signed change does).
+ */
+function requirementEvents(db: DB): RequirementEvent[] {
+  const out: RequirementEvent[] = [];
+  try {
+    const rows = db.prepare("SELECT seq, ts, event, payload_json FROM audit_log WHERE event IN ('pq_policy.require_hybrid_on', 'pq_leg.enrolled') OR (event = ? AND subject = ?) ORDER BY seq").all(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { seq: number; ts: string; event: string; payload_json: string }[];
     for (const r of rows) {
       if (r.event === "pq_policy.require_hybrid_on") { out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "default" }); continue; }
+      if (r.event === SYSTEM_DEFAULT_EVENT) {
+        if (systemDefaultOf(r.payload_json)?.value === "on") out.push({ seq: r.seq, ts: r.ts, on: true, signed: false, how: "system" });
+        continue;
+      }
       // A leg bound before the requirement was a signed policy (its enrolment row names no `requirement`) switched it
       // on as it was bound: those ledgers keep it, until a signed change says otherwise.
       let pl: { requirement?: unknown };
@@ -237,22 +258,43 @@ export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: s
   const on = pqPolicyOn(db);
   const events = requirementEvents(db);
   const fresh = events.some((e) => e.how === "default");
+  // Purser Cloud's default for a real company (X-PLAN-029), when nothing the company signed has said otherwise since.
+  const lastSigned = [...events].reverse().find((e) => e.how === "policy" && e.signed);
+  const cloud = events.some((e) => e.how === "system" && (!lastSigned || e.seq > lastSigned.seq));
   // Since the first leg that turned hybrid approvals on (countingLegs), not the first leg of any key.
   let since: string | null = enforced ? countingLegs(db).counting[0]?.at ?? null : null;
   if (!since && hasTable(db, "pq_policy")) since = (db.prepare("SELECT value FROM pq_policy WHERE key = 'required_since'").get() as { value: string } | undefined)?.value ?? null;
   const how = !on ? "off: the CFO switches it on with a signed policy change (approval.pq_required)"
+    : cloud ? (enforced ? "on by Purser Cloud's default for a company; in force since its first post-quantum leg; off only by the CFO's signed policy change" : "on by Purser Cloud's default for a company: in force from its first post-quantum leg")
     : enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "required by the CFO's signed policy; in force since the company's first post-quantum leg")
     : fresh ? "on for a new company: in force from its first post-quantum leg" : "required by the CFO's signed policy: in force from the company's first post-quantum leg";
   return { on, enforced, since: enforced ? since : null, how };
 }
 
 /**
+ * Whether the ledger is the public demo's (a /try visitor's test company): its engine wrote the demo's own "off" for
+ * approval.pq_required (src/policy/companyDefaults.ts TRY_DEMO_DEFAULTS), and nothing ever turned the requirement on.
+ * It only keeps a new demo company from starting with it on; it lifts nothing (pqPolicyOn lifts only on a signed "off").
+ */
+function demoDefaultOff(db: DB): boolean {
+  try {
+    const rows = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { payload_json: string }[];
+    const demo = rows.some((r) => { const d = systemDefaultOf(r.payload_json); return d?.value === "off" && d.label === TRY_DEMO_DEFAULTS.label; });
+    return demo && !requirementEvents(db).some((e) => e.on);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * A new company (the ledger's first approval key is being enrolled): "require hybrid approvals" on, as its starting
  * policy (approval.pq_required "on", and the audit row recordPasskey writes beside it). Called by recordPasskey
- * (src/passkey/ledger.ts) before it inserts the key; a ledger that had keys is left as it is. True when set.
+ * (src/passkey/ledger.ts) before it inserts the key; a ledger that had keys is left as it is, and so is the public
+ * demo's (X-PLAN-029: a /try visitor's test company keeps it off). True when set.
  */
 export function markNewCompanyHybrid(db: DB, now: Date): boolean {
   if (db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) return false;
+  if (demoDefaultOff(db)) return false;
   db.exec("CREATE TABLE IF NOT EXISTS pq_policy (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)");
   const fresh = db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('require_hybrid', 'on', ?)").run(now.toISOString()).changes === 1;
   if (fresh) {
@@ -303,7 +345,10 @@ export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, li
   for (const partner of signers) {
     const rows = db.prepare("SELECT a.assertion_json, l.* FROM pq_leg_assertions a JOIN pq_legs l ON l.credential_id = a.credential_id WHERE a.proposal_id = ? AND a.terms_sha256 = ? AND a.partner_credential_id = ? AND l.partner_credential_id = ?")
       .all(target.proposalId, target.termsSha256, partner, partner) as (PqLegRow & { assertion_json: string })[];
+    // An approver with no post-quantum key at all is refused with that reason (X-PLAN-029), never a silent fallback.
+    const hasLeg = hasTable(db, "pq_legs") && db.prepare("SELECT 1 FROM pq_legs WHERE partner_credential_id = ? LIMIT 1").get(partner) !== undefined;
     let why = `no post-quantum signature of the key bound to passkey ${partner.slice(0, 8)} is stored for these terms`;
+    if (!hasLeg && !rows.length) why += `: passkey ${partner.slice(0, 8)} has no post-quantum key bound, and this company requires one beside every passkey (approval.pq_required); bind one, or the CFO switches the requirement off with a signed policy change`;
     const ok = rows.some((row) => {
       if (live && row.status !== "ACTIVE") { why = "the post-quantum key that signed was removed since: nothing it signed runs before it is signed again"; return false; }
       let r: AuthenticationResponseJSON;

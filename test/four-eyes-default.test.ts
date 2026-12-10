@@ -74,7 +74,7 @@ describe("four eyes on by default for a business account (A2)", () => {
   it("an existing company gets it at its engine's next start, but a value the company already has is never overwritten", () => {
     const old = openDb(":memory:");
     old.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.cooldown_minutes', '10', ?)").run(T0.toISOString());
-    expect(applyCompanyDefaults(old, CLOUD_COMPANY_DEFAULTS, T0)).toEqual(["approval.four_eyes_eur", "payee.callback_verify"]);
+    expect(applyCompanyDefaults(old, CLOUD_COMPANY_DEFAULTS, T0)).toEqual(["approval.four_eyes_eur", "payee.callback_verify", "approval.pq_required"]);
     const own = openDb(":memory:");
     own.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '2500.00', ?)").run(T0.toISOString());
     applyCompanyDefaults(own, CLOUD_COMPANY_DEFAULTS, T0);

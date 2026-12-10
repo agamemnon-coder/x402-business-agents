@@ -9171,9 +9171,9 @@
   {
    "id": "X-PLAN-029",
    "title": "The post-quantum leg required by default, absence the recorded exception",
-   "status": "partial",
-   "evidence": "src/passkey/pqLegGuard.ts; src/policy/pqPolicyRule.ts; docs/security/post-quantum.md (approval.pq_required)",
-   "gap": "Required for new companies and in force once a leg is bound; existing companies and passkeys without PRF stay optional; refusal exists, a recorded-exception flow does not.",
+   "status": "done",
+   "evidence": "src/policy/companyDefaults.ts (CLOUD_COMPANY_DEFAULTS, approval.pq_required on); src/passkey/pqLegGuard.ts (pqPolicyOn, markNewCompanyHybrid, pqLegRefusal); src/policy/pqPolicyRule.ts (pqPolicyLoosens); test/pq-required-default.test.ts; docs/security/post-quantum.md (Required by default)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

@@ -16,9 +16,16 @@
 //     supplier back on a contact from before the change and recorded it with their passkey. Written the same way: an
 //     existing company gets it at its engine's next start, and a value the company already has (the CFO's "off",
 //     signed with the passkey as a loosening) stays.
+//     Since 10 Dec 2026 (X-PLAN-029) the post-quantum leg is required too (approval.pq_required "on",
+//     src/policy/pqPolicyRule.ts): every passkey approval also needs its bound ML-DSA leg's signature over the same
+//     terms, in force from the company's first leg (src/passkey/pqLegGuard.ts pqRequired), so a company with no
+//     post-quantum key at all approves with its passkeys as before. Written the same way: an existing company gets it
+//     at its engine's next start (in force at once where it already bound a leg), and the CFO's signed "off", the
+//     recorded exception, stays.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
-//     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none
-//     and the call-back off (a visitor has no supplier to call), labelled as the demo's own values.
+//     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none,
+//     the call-back off (a visitor has no supplier to call) and the post-quantum leg not required (its first passkey
+//     does not turn it on either: src/passkey/pqLegGuard.ts markNewCompanyHybrid), labelled as the demo's own values.
 //
 // Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
 // cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every
@@ -28,6 +35,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
 import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "./fraudDefenseRule.js";
+import { DEMO_PQ_REQUIRED_DEFAULT, PQ_REQUIRED_KEY, REAL_COMPANY_PQ_REQUIRED_DEFAULT } from "./pqPolicyRule.js";
 /** src/policy/fourEyes.ts FOUR_EYES_KEY (not imported: that module reads the policy, and this one is read by the seed). */
 const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -40,15 +48,25 @@ export const FOUR_EYES_DEFAULT_EUR = "10000.00";
 
 /** Purser Cloud's defaults for a real company. */
 export const CLOUD_COMPANY_DEFAULTS: CompanyDefaults = {
-  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec; call-back, 10 Dec), not signed by the CFO",
-  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR, [CALLBACK_KEY]: REAL_COMPANY_CALLBACK_DEFAULT },
+  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec; call-back and post-quantum leg, 10 Dec), not signed by the CFO",
+  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR, [CALLBACK_KEY]: REAL_COMPANY_CALLBACK_DEFAULT, [PQ_REQUIRED_KEY]: REAL_COMPANY_PQ_REQUIRED_DEFAULT },
 };
 
 /** The hands-on demo's own values for a /try test company: labelled as the demo's, never a real company's. */
 export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
   label: "the hands-on demo's own value for a /try test company (test money only), not a real company's default",
-  values: { [COOLDOWN_KEY]: "0", [FOUR_EYES_KEY]: "", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00", [CALLBACK_KEY]: DEMO_CALLBACK_DEFAULT },
+  values: { [COOLDOWN_KEY]: "0", [FOUR_EYES_KEY]: "", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00", [CALLBACK_KEY]: DEMO_CALLBACK_DEFAULT, [PQ_REQUIRED_KEY]: DEMO_PQ_REQUIRED_DEFAULT },
 };
+
+/**
+ * The demo's values without the post-quantum requirement: a test's own company keeps the ledger's own rule for it (on
+ * from its first passkey, src/passkey/pqLegGuard.ts markNewCompanyHybrid), as before X-PLAN-029, so the tests of the
+ * hybrid approval run against a company that requires it.
+ */
+export function withoutPqRequirement(values: Record<string, string>): Record<string, string> {
+  const { [PQ_REQUIRED_KEY]: _dropped, ...rest } = values;
+  return rest;
+}
 
 /**
  * A test run's own values (30 Nov): the Worker var ENGINE_TEST_DEFAULTS=on, set only by tests that run the real Worker
@@ -57,7 +75,7 @@ export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
  */
 export const TEST_RUN_DEFAULTS: CompanyDefaults = {
   label: "a test run's own values (ENGINE_TEST_DEFAULTS=on; never set by a deployment), not Purser Cloud's defaults",
-  values: { ...TRY_DEMO_DEFAULTS.values },
+  values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
 };
 /** A /try visitor's test company: its id starts with this (cloud/src/try/start.ts TRY_PREFIX), on test money only. */
 export const DEMO_TENANT_PREFIX = "t_try_";

@@ -17,7 +17,7 @@ import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
-import { TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
+import { TRY_DEMO_DEFAULTS, withoutPqRequirement, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
 
 export const ADMIN_TOKEN = "test-platform-admin-token-not-a-secret";
 export const RP = "cloud.test";
@@ -64,7 +64,7 @@ const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
  */
 export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
   label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
-  values: { ...TRY_DEMO_DEFAULTS.values },
+  values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
 };
 export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; keyLogSecret?: string } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
