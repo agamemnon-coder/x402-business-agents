@@ -16,7 +16,7 @@
 
 | At a glance | Record |
 |---|---|
-| **128** attacks on the /try API held (red team v2), **894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
+| **127** attacks on the /try API held (red team v2), **894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
 | **1,102,845** states of the payment model checked by TLC, no error; **4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
 | **221 of 222** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it (the latest, `v1.7.0`, a signed tag); OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [releases/v1.7.0.md](../releases/v1.7.0.md) · [openssf-silver.md](openssf-silver.md) |
 
@@ -99,7 +99,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 |---|---|---|---|
 | Zero-trust harness on the payment path | **55** attacks stopped; none moved money | Test world: simulated rails, on this computer | [report.json](../zero-trust/report.json) |
 | A hostile model in the agents' place | **370 of 380** hostile tool calls stopped by code; the other 10 within the rules | Test world: offline | [ap-hostile.json](../evals/ap-hostile.json) |
-| Red team v2 on the /try API | **128** attacks held | Test world: servers on this computer, no live site | [redteam-api.md](../evidence/redteam-api.md) |
+| Red team v2 on the /try API | **127** attacks held | Test world: servers on this computer, no live site | [redteam-api.md](../evidence/redteam-api.md) |
 | Chaos testing of money movement | **0** money invariants broken in 317 scenarios | Test world: in process, a simulated Airwallex | [chaos-money.md](../evidence/chaos-money.md) |
 | Fuzzing (fast-check) | **17** properties held | Test world: in process | [fuzzing.md](../evidence/fuzzing.md) |
 | Tamper matrix | **894** tampered proof copies refused | Test world: offline | [tamper-matrix.md](../evidence/tamper-matrix.md) |
