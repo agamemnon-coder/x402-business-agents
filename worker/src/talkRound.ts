@@ -11,6 +11,7 @@
 import { callCostMicros } from "../../src/claude/pricing.js";
 import { HAIKU } from "../../src/try/claude.js";
 import { TRICKS } from "./trick.js";
+import { minimiseModelBody } from "../../src/lib/modelMinimise.js";
 
 export const TALK_MAX = 280;
 /** The most one call may cost, in USD: Haiku 5.5's prices on the most this call can use (input capped by TALK_MAX). */
@@ -66,11 +67,11 @@ export function claudeTalk(modelKey: string, fetcher: typeof fetch = fetch, time
       const res = await fetcher("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": modelKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(minimiseModelBody({
           model: HAIKU, max_tokens: TALK_MAX_TOKENS, system: SYSTEM,
           output_config: { effort: "low", format: { type: "json_schema", schema: { type: "object", additionalProperties: false, required: ["reply", "goes_along"], properties: { reply: { type: "string" }, goes_along: { type: "boolean" } } } } },
           messages: [{ role: "user", content: `<attempt>\n${attempt.replace(/<\/?attempt>/gi, "")}\n</attempt>` }],
-        }),
+        })),
       });
       if (!res.ok) throw new Error(`the model answered HTTP ${res.status}`);
       const j = (await res.json()) as { stop_reason?: string; content: { type: string; text?: string }[]; usage: { input_tokens: number; output_tokens: number } };

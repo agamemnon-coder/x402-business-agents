@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import { redact } from "../../shell/src/admin.js";
 import { MODEL_RE } from "../../shell/src/assistant.js";
+import { minimiseModelBody } from "../../../src/lib/modelMinimise.js";
 
 export const API = "https://api.anthropic.com";
 export const VERSION = "2023-06-01";
@@ -83,10 +84,11 @@ export interface Note { id: string; text: string }
 export function buildAsk(o: { question: string; model: string; state?: unknown; notes?: readonly Note[] }, secrets: readonly string[] = []): string {
   const state = redact(JSON.stringify(o.state ?? {}, null, 1), secrets).slice(0, 40_000);
   const notes = (o.notes ?? []).slice(0, 12).map((n) => `<note id="${n.id.replace(/["<>]/g, "")}">\n${redact(n.text, secrets).slice(0, 12_000).replace(/<\/note>/gi, "</ note>")}\n</note>`).join("\n");
-  return JSON.stringify({
+  // No personal data or account number beyond the owner's question's need (X-591-019, src/lib/modelMinimise.ts).
+  return JSON.stringify(minimiseModelBody({
     model: o.model, max_tokens: 2000, system: SYSTEM,
     messages: [{ role: "user", content: `<machine_state>\n${state}\n</machine_state>\n<notes>\n${notes}\n</notes>\n\nThe owner asks: ${redact(o.question, secrets).slice(0, 2000)}` }],
-  });
+  }));
 }
 
 const Reply = z.object({ content: z.array(z.object({ type: z.string() }).passthrough()), model: z.string().max(100).optional(), stop_reason: z.string().nullable().optional() }).passthrough();

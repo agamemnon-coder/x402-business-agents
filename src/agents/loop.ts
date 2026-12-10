@@ -17,6 +17,7 @@ import "../lib/codeCommit.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { DB } from "../db/open.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
+import { minimiseModelBody } from "../lib/modelMinimise.js";
 import { randomBytes } from "node:crypto";
 import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
@@ -267,7 +268,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       const left = timeLeft();
       if (left !== undefined && left <= 0) return finish("unavailable", `timeout: the run's ${spec.timeoutMs} ms are used up`);
       try {
-        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, ...(left !== undefined ? { timeout: left } : {}) }) : client).beta.messages.create({
+        res = await (client.withOptions ? client.withOptions({ maxRetries: 0, ...(left !== undefined ? { timeout: left } : {}) }) : client).beta.messages.create(minimiseModelBody({
         model: spec.model,
         max_tokens: maxTokens,
         system: [{ type: "text", text: spec.system, cache_control: { type: "ephemeral" } }],
@@ -276,7 +277,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
         output_config: { effort: spec.effort ?? "medium" },
         // No server-side fallback (v1.7.0, AI-governance review): a refusal ends the run and code's labelled fallback
         // decides, so no model Purser has not evaluated answers on a decision path.
-        } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+        // No personal data or account number beyond the agent's need (X-591-019, src/lib/modelMinimise.ts): a planner gets
+        // handles already; the readers' invoice text keeps an account's last four only.
+        }) as Anthropic.Beta.MessageCreateParamsNonStreaming);
         break;
       } catch (err) {
         if (attempt === 0 && transient(err)) {

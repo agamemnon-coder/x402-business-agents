@@ -17,6 +17,7 @@ import { callCostMicros } from "../claude/pricing.js";
 import { ensurePqTls } from "../lib/pqTls.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, stopRelay, type NightResult } from "../redteam/night.js";
+import { minimiseModelBody } from "../lib/modelMinimise.js";
 
 const MODEL = "claude-opus-5-5";
 const BLOCK_STOP_USD = 55;
@@ -88,7 +89,7 @@ async function write(ask: string, system = SYSTEM): Promise<{ tests: unknown[]; 
   for (let tryNo = 0; tryNo < 6; tryNo++) {
     // A declined try is asked again: each one only while the run is under its stop (1 Dec, --budget-usd).
     if (spent() >= STOP_AT_USD) break;
-    const r = await client.messages.create({ model: MODEL, max_tokens: 8000, system, messages: [{ role: "user", content: ask }] });
+    const r = await client.messages.create(minimiseModelBody({ model: MODEL, max_tokens: 8000, system, messages: [{ role: "user" as const, content: ask }] }));
     recordSpend(spendFile, { block: "redteam", usd_micros: usageCost(r.usage), what: "redteam-night attacker (Opus) writes tests" });
     if (r.stop_reason === "refusal") { refused++; refusedTries++; continue; }
     const text = r.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
