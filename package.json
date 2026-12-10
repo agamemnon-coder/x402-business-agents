@@ -97,6 +97,8 @@
     "approval-page-record": "tsx src/cli/approvalPageRecord.ts",
     "airwallex-trail": "tsx src/cli/airwallexTrail.ts",
     "verify-receipt": "tsx src/cli/verifyReceipt.ts",
+    "verify-evidence": "tsx src/cli/verifyEvidence.ts",
+    "dispute-evidence": "tsx src/cli/disputeEvidence.ts",
     "verify-bundle": "tsx src/cli/verifyBundle.ts",
     "ap2": "tsx src/cli/ap2.ts",
     "verify-ai-provenance": "tsx src/cli/verifyAiProvenance.ts",

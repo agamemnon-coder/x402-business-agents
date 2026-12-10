@@ -3,7 +3,7 @@
  "totals": {
   "network": 198,
   "process": 141,
-  "file-write": 463,
+  "file-write": 464,
   "dynamic-code": 15,
   "time-literal": 52,
   "opaque-blob": 0,
@@ -276,6 +276,9 @@
    "file-write": 1
   },
   "src/cli/dispute.ts": {
+   "file-write": 1
+  },
+  "src/cli/disputeEvidence.ts": {
    "file-write": 1
   },
   "src/cli/domainCheck.ts": {

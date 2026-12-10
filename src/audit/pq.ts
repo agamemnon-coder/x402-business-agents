@@ -89,6 +89,8 @@ export const PQ_CONTEXT = {
   notaryLink: "purser.notary-link/v1",
   /** The hybrid co-signature on a transparency statement logged in Rekor (4 Dec; src/transparency/hybridCosign.ts). */
   transparencyStatement: "purser.transparency-statement.hybrid/v1",
+  /** A payment's dispute evidence pack (10 Dec; src/evidence/disputePack.ts, docs/evidence-for-disputes.md). */
+  disputeEvidence: "purser.dispute-evidence/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

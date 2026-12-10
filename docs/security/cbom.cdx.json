@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:697ea980-4506-597c-90ed-c297bb3859f2",
+  "serialNumber": "urn:uuid:c315a66e-6805-5dc3-9e82-870566a790da",
   "version": 1,
   "metadata": {
     "component": {
@@ -274,6 +274,12 @@
           },
           {
             "location": "src/evals/simRails.ts"
+          },
+          {
+            "location": "src/evidence/intent.ts"
+          },
+          {
+            "location": "src/evidence/verify.ts"
           },
           {
             "location": "src/fhe/envelope.ts"
@@ -1594,6 +1600,9 @@
           },
           {
             "location": "src/e2e/retry.ts"
+          },
+          {
+            "location": "src/evidence/verify.ts"
           },
           {
             "location": "src/fhe/envelope.ts"
@@ -3597,6 +3606,9 @@
           },
           {
             "location": "src/evals/heldout/seal.ts"
+          },
+          {
+            "location": "src/evidence/intent.ts"
           },
           {
             "location": "src/fhe/envelope.ts"

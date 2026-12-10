@@ -47,7 +47,8 @@
     "keyRotation": "purser.key-rotation/v1",
     "keyRotationHead": "purser.key-rotation.head/v1",
     "notaryLink": "purser.notary-link/v1",
-    "transparencyStatement": "purser.transparency-statement.hybrid/v1"
+    "transparencyStatement": "purser.transparency-statement.hybrid/v1",
+    "disputeEvidence": "purser.dispute-evidence/v1"
   },
   "agent_contexts": {
     "request": "purser.agent-request/v2",
