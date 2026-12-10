@@ -7031,9 +7031,9 @@
   {
    "id": "P20-025",
    "title": "Playbooks: takeover, supplier fraud, cloud compromise, key leak, breach, model abuse, hardware theft",
-   "status": "partial",
-   "evidence": "docs/security/runbooks/ (5); security/runbooks/ (key-compromise, model-compromise, cloudflare-account-compromise); docs/runbook.md",
-   "gap": "Several playbooks exist; none for supplier fraud, hardware theft or a stand-alone account takeover.",
+   "status": "done",
+   "evidence": "docs/security/runbooks/ (5); security/runbooks/ (key-compromise, model-compromise, cloudflare-account-compromise); docs/runbook.md; docs/security/runbooks/supplier-fraud.md; docs/security/runbooks/hardware-theft.md; docs/security/runbooks/account-takeover.md (each step names the route or command that does it)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
