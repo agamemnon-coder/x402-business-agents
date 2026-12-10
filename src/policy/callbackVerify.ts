@@ -130,8 +130,9 @@ const ContactSchema = z.object({
  * Adds a contact to a supplier's master data. Only a person does this, from the company's own records (a contract, the
  * onboarding call, earlier correspondence): an agent, a tool or a model never does, since the text it reads is the
  * supplier's (or the fraudster's). The source is one of fixed codes; "invoice" and "email" are not among them.
+ * `by`: the signed-in person's id where Purser Cloud names them (cloud/src/engine/routes.ts), in the audit row.
  */
-export function addSupplierContact(db: DB, input: unknown, actor: Actor, now = new Date()): ContactRow {
+export function addSupplierContact(db: DB, input: unknown, actor: Actor, now = new Date(), by?: string): ContactRow {
   ensureCallbackTables(db);
   if (actor !== "human") {
     audit(db, "system", "callback.refused", "supplier_contacts", { actor: String(actor).slice(0, 40), why: "only a person adds a supplier contact" }, now);
@@ -144,7 +145,7 @@ export function addSupplierContact(db: DB, input: unknown, actor: Actor, now = n
     db.prepare("INSERT INTO supplier_contacts (contact_id, vendor, kind, value, value_norm, source, source_ref, added_by, added_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')")
       .run(row.contact_id, row.vendor, row.kind, row.value, row.value_norm, row.source, row.source_ref, row.added_by, row.added_at);
     // The contact's value is not logged: its hash and kind are enough to show which one was used.
-    audit(db, "human", "callback.contact_added", row.contact_id, { vendor: row.vendor, kind: row.kind, source: row.source, value_sha256: sha256(row.value_norm) }, now);
+    audit(db, "human", "callback.contact_added", row.contact_id, { vendor: row.vendor, kind: row.kind, source: row.source, value_sha256: sha256(row.value_norm), ...(by ? { by: by.slice(0, 120) } : {}) }, now);
   }).immediate();
   return row;
 }
@@ -205,8 +206,9 @@ export const callbackTask = task;
 /**
  * Opens a call-back task for a person. Anyone may open one (it changes nothing); the contact is one from the master
  * data before the change: the one named (refused with the reason when it does not qualify), else the oldest that does.
+ * `person`: the signed-in person's id where Purser Cloud names them, in the audit row.
  */
-export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now = new Date(), contactId?: string): CallbackTask & { contact: Pick<ContactRow, "kind" | "value" | "source"> } {
+export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now = new Date(), contactId?: string, person?: string): CallbackTask & { contact: Pick<ContactRow, "kind" | "value" | "source"> } {
   ensureCallbackTables(db);
   if (!HEX64.test(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256");
   const contacts = db.prepare("SELECT * FROM supplier_contacts WHERE vendor = ? ORDER BY added_at, contact_id").all(change.vendor) as ContactRow[];
@@ -232,7 +234,7 @@ export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now 
   db.transaction(() => {
     db.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
       .run(id, change.vendor, change.accountSha256, change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
-    audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id }, now);
+    audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id, ...(person ? { by: person.slice(0, 120) } : {}) }, now);
   }).immediate();
   return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
 }

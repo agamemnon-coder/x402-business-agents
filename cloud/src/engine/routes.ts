@@ -12,7 +12,7 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
-import { AuthError, companyHasCfo, deviceOfAttestKey, type Caller } from "../auth.js";
+import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, type Caller } from "../auth.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
@@ -141,11 +141,32 @@ const EmergencyStop = z.object({ on: z.boolean() }).strict();
 /** The CFO's cancel window (src/policy/cooldown.ts): minutes an approved payment waits; 0 is off. */
 const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]) }).strict();
 
+/**
+ * The out-of-band call-back of a new or changed payee account (X-PLAN-062; src/policy/callbackVerify.ts): the fixed
+ * sources a supplier contact may come from ("invoice" and "email" are not among them) and the fixed outcomes a person
+ * records, no free text. The library's own lists, written out here so the Worker's bundle carries none of the engine
+ * (test/cloud-callback-routes.test.ts holds them equal).
+ */
+export const CALLBACK_CONTACT_SOURCES = ["master_data", "contract", "onboarding_call", "prior_correspondence"] as const;
+export const CALLBACK_OUTCOME_CODES = ["CONFIRMED_ON_KNOWN_CONTACT", "NO_ANSWER", "DENIED_BY_SUPPLIER", "DETAILS_DIFFER", "CONTACT_UNREACHABLE"] as const;
+const CALLBACK_TASK_ID = /^CB-\d{4,9}$/;
+const ContactAdd = z.object({
+  vendor: z.string().trim().min(2).max(200), kind: z.enum(["phone", "email"]), value: z.string().trim().min(5).max(200),
+  source: z.enum(CALLBACK_CONTACT_SOURCES), source_ref: z.string().trim().max(120).optional(),
+}).strict();
+const CallbackOpen = z.object({ account: z.string().regex(/^C-\d{4,9}$/, "the account's id in the queue, C-…"), contact_id: z.string().regex(/^K-\d{4,9}$/).optional() }).strict();
+const CallbackOutcomeBody = z.object({
+  outcome: z.enum(CALLBACK_OUTCOME_CODES),
+  recorded_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "the recorded_at of the statement signed"),
+  credential: z.record(z.string(), z.unknown()),
+}).strict();
+
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
+  "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -221,6 +242,20 @@ const Note = z.object({ text: z.string().trim().min(1).max(NOTE_MAX) }).strict()
 const CallbackRequest = z.object({ note: z.string().max(NOTE_MAX).optional() }).strict();
 const CallbackConfirmed = z.object({ on_file: z.literal(true) }).strict();
 const CALLBACK_NOTE = "Recorded: the bank details were confirmed on a call to a number already on file. This approves nothing; the invoice is still paid only on the CFO's passkey.";
+
+
+/**
+ * Who works the call-backs: a signed-in person who works the payables or approves (the AP clerk, an owner, the CFO),
+ * never a key: an agent, a tool or a model reads the supplier's text, which may be the fraudster's. `write`: a Google,
+ * Microsoft or Apple sign-in reads only. The person's id; the passkey that records an outcome must be theirs (the engine).
+ */
+function callbackPerson(c: EngineCtx, write: boolean): string {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person works a call-back, with their own passkey; a key, an agent or a model cannot");
+  if (write && who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to work a call-back");
+  if (!hasScope(who.scopes, "ap") && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner, the CFO or the AP clerk works the call-backs");
+  return who.user;
+}
 
 const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8" };
 
@@ -323,6 +358,55 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (inv instanceof Response) return inv;
       await kit.body(c, CallbackConfirmed, 200);
       return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_confirmed", null, c.now), approves: false, note: CALLBACK_NOTE });
+    }) },
+    // The out-of-band call-back of a new or changed payee account (X-PLAN-062, docs/security/fraud-defense.md): with
+    // payee.callback_verify on (a real company's default), every payment to such an account is refused by the execution
+    // guard until a person recorded a CONFIRMED call-back with their passkey. These routes are the company's own
+    // engine's (the caller's tenant, never one from the request); the engine's library decides every check.
+    { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner adds a supplier contact, from the company's own records; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      const b = await kit.body(c, ContactAdd, 2_000);
+      const out = await e.callbackContactAdd({ by: who.user, vendor: b.vendor, kind: b.kind, value: b.value, source: b.source, source_ref: b.source_ref ?? null });
+      if (!out.ok) return err(409, out.reason);
+      // The value is not in the notice: which supplier, which kind, from where, and the contact's id.
+      await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: out.contact.source, contact: out.contact.contact_id });
+      return json(201, { contact: out.contact });
+    }) },
+    { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      return json(200, await e.callbacks());
+    }) },
+    { method: "POST", path: "/v1/engine/callbacks/open", summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named or the oldest that qualifies; a contact added after the change, taken from the change's own document or printed in it is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened.", need: "read", run: on(async (c, e) => {
+      const user = callbackPerson(c, true);
+      const b = await kit.body(c, CallbackOpen, 1_000);
+      const out = await e.callbackOpen({ by: user, account: b.account, ...(b.contact_id ? { contact_id: b.contact_id } : {}) });
+      return out.ok ? json(201, { task: out.task }) : err(out.code === "not_found" ? 404 : 409, out.reason);
+    }) },
+    { method: "GET", path: "/v1/engine/callbacks/{id}/statement", summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes. Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
+      const user = callbackPerson(c, true);
+      const id = c.params[0]!;
+      if (!CALLBACK_TASK_ID.test(id)) return err(404, "no call-back task with this id");
+      const outcome = c.url.searchParams.get("outcome") ?? "";
+      if (!(CALLBACK_OUTCOME_CODES as readonly string[]).includes(outcome)) throw new BadRequest(`outcome is one of ${CALLBACK_OUTCOME_CODES.join(", ")}`);
+      const out = await e.callbackStatement({ person: user, task_id: id, outcome });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "conflict" ? 409 : 403, out.reason);
+      return json(200, { task: out.task, outcome: out.outcome, recorded_at: out.recorded_at, statement: out.statement, outcome_sha256: out.outcome_sha256, challenge: out.challenge, rp_id: out.rp_id, allow: out.allow });
+    }) },
+    { method: "POST", path: "/v1/engine/callbacks/{id}/outcome", summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
+      const user = callbackPerson(c, true);
+      const id = c.params[0]!;
+      if (!CALLBACK_TASK_ID.test(id)) return err(404, "no call-back task with this id");
+      const b = await kit.body(c, CallbackOutcomeBody, 64_000);
+      const out = await e.callbackRecord({ person: user, task_id: id, outcome: b.outcome, recorded_at: b.recorded_at, credential: b.credential });
+      if (!out.ok) {
+        if (out.code === "refused") await kit.tellOwners?.(c, "callback.refused", { person: user, task: id, outcome: b.outcome, reason: out.reason.slice(0, 200) });
+        return out.code === "refused" ? json(403, { error: out.reason, code: "refused" }) : err(out.code === "not_found" ? 404 : 409, out.reason);
+      }
+      await kit.tellOwners?.(c, "callback.recorded", { person: user, task: id, outcome: b.outcome, vendor: out.task.vendor.slice(0, 120), account: out.task.account_last4 });
+      return json(200, { task: out.task, lifted: out.lifted, approves: false });
     }) },
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {

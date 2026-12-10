@@ -84,6 +84,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
+| Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | admin |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | admin |
 | See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
 | Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
@@ -92,7 +93,11 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
 on a held invoice (notes, call-backs: the record names a person), take a signed-in person only (a key is refused
 whatever its scopes); alert targets, the security setting, the IP allowlist for keys and confirming a key's proposal
-take a signed-in owner with a fresh passkey assertion; "Ask again before sensitive changes" is on by default (since 5
+take a signed-in owner with a fresh passkey assertion, and so does a supplier contact for the call-back (X-PLAN-062). The
+call-back's own routes (`GET /v1/engine/callbacks`, `POST /v1/engine/callbacks/open`, `GET
+/v1/engine/callbacks/{id}/statement`, `POST /v1/engine/callbacks/{id}/outcome`) let a reader in, then admit only a
+signed-in owner, CFO or AP clerk (never a viewer, an accountant or a key), and the outcome is recorded only with that
+person's own approval passkey, past its cooling-off ([fraud-defense.md](fraud-defense.md)); "Ask again before sensitive changes" is on by default (since 5
 December 2026, for new and existing companies), so sensitive routes need a fresh passkey check unless an owner switched
 it off, and a policy, limit, payee, role or key change needs one always (cloud/src/stepUp.ts `CONTROL_ROUTES`). The
 "API key" column names the scope a route needs; on `POST /v1/keys`, `POST /v1/users`, `POST /v1/users/{id}/enrolment`

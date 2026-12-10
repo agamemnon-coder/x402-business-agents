@@ -1,0 +1,151 @@
+// The out-of-band call-back (src/policy/callbackVerify.ts, docs/security/fraud-defense.md "1. The call-back") as a
+// company's engine answers it to Purser Cloud (cloud/src/engine/routes.ts): which new or changed payee accounts wait for
+// a call-back, the open tasks with the contact to call (from the master data as it stood before the change), and the
+// change behind each account. Only reads, and the one thing an engine adds of its own: a record of every call-back
+// assertion it took, by what the passkey signed, so no assertion counts twice (a NO_ANSWER included, which the library
+// keeps in the audit log only). Opening a task, adding a contact and recording an outcome are the library's functions,
+// called by the engine host (src/engine/host.ts) inside its action queue. Nothing here approves or pays anything.
+
+import { createHash } from "node:crypto";
+import type { DB } from "../db/open.js";
+import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
+import {
+  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, contactRefusal, ensureCallbackTables, textOfSource,
+  type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
+} from "../policy/callbackVerify.js";
+
+/** A contact as the person sees it: the value is the company's own master data, shown to the person who calls. */
+export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string }
+/** An open or closed call-back task with what the person needs: whom to call, on which contact, for which account. */
+export interface CallbackTaskView {
+  task_id: string; vendor: string; account: string; account_last4: string; change_ref: string; requested_at: string; opened_at: string;
+  status: CallbackTask["status"]; outcome: CallbackOutcome | null; recorded_at: string | null; person: string | null; contact: ContactView | null;
+}
+/** A new or changed account with no task open or confirmed: the contact a task would use, or why none qualifies. */
+export interface CallbackWaiting {
+  account_id: string; vendor: string; account: string; account_last4: string; reason: CoolingRow["reason"]; change_ref: string; requested_at: string;
+  contact: ContactView | null; no_contact: string | null; denied: string | null;
+}
+export interface CallbackQueue {
+  /** payee.callback_verify: on, every payment to these accounts is refused until a CONFIRMED call-back stands. */
+  on: boolean;
+  outcomes: readonly CallbackOutcome[];
+  tasks: CallbackTaskView[];
+  waiting: CallbackWaiting[];
+  done: CallbackTaskView[];
+  contacts: ContactView[];
+}
+
+const ACCOUNT_ID = /^C-\d{4,9}$/;
+export const isAccountId = (s: string): boolean => ACCOUNT_ID.test(s);
+
+const view = (c: ContactRow | undefined): ContactView | null => c ? { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status } : null;
+
+/** An IBAN as the CFO sees it in the terms (src/payouts/routes.ts maskAccount): enough to recognise, not to reuse. */
+export function maskedAccount(iban: string | null | undefined, last4: string): string {
+  const i = (iban ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  return i.length >= 8 ? `IBAN ${i.slice(0, 4)}…${i.slice(-4)}` : `account …${last4}`;
+}
+
+/** The change that made an account a payee's (a payee change B-…, or a new supplier N-…), as the call-back verifies it. */
+export function changeOfAccount(db: DB, row: CoolingRow): ChangeToVerify & { account: string } {
+  const pc = (() => { try { return db.prepare("SELECT change_id, new_iban FROM payee_changes WHERE proposal_id = ?").get(row.source_proposal_id) as { change_id: string; new_iban: string } | undefined; } catch { return undefined; } })();
+  if (pc) {
+    const c = changeOfPayeeChange(db, pc.change_id);
+    return { ...c, accountSha256: row.account_sha256, accountLast4: row.account_last4, account: maskedAccount(pc.new_iban, row.account_last4) };
+  }
+  const pa = (() => { try { return db.prepare("SELECT add_id, iban, source, created_at FROM payee_adds WHERE proposal_id = ?").get(row.source_proposal_id) as { add_id: string; iban: string; source: string | null; created_at: string } | undefined; } catch { return undefined; } })();
+  if (pa) return { vendor: row.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: pa.add_id, requestedAt: pa.created_at, source: pa.source, arrivedWith: textOfSource(db, pa.source), account: maskedAccount(pa.iban, row.account_last4) };
+  // No request on record (cannot happen for a change Purser made): the account's own start, and nothing it came with.
+  return { vendor: row.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: row.source_proposal_id, requestedAt: row.started_at, source: null, arrivedWith: "", account: maskedAccount(null, row.account_last4) };
+}
+
+/** The accounts a change made that are still payees (their beneficiary active). */
+function accounts(db: DB): CoolingRow[] {
+  ensurePayeeCoolingTables(db);
+  return db.prepare("SELECT c.* FROM payee_cooling c LEFT JOIN beneficiaries b ON b.beneficiary_id = c.beneficiary_id WHERE COALESCE(b.status, 'ACTIVE') = 'ACTIVE' ORDER BY c.started_at, c.cooling_id").all() as CoolingRow[];
+}
+
+export function accountById(db: DB, id: string): CoolingRow | null {
+  if (!isAccountId(id)) return null;
+  ensurePayeeCoolingTables(db);
+  return (db.prepare("SELECT * FROM payee_cooling WHERE cooling_id = ?").get(id) as CoolingRow | undefined) ?? null;
+}
+
+const contactsOf = (db: DB): ContactRow[] => db.prepare("SELECT * FROM supplier_contacts ORDER BY vendor, added_at, contact_id").all() as ContactRow[];
+
+function taskView(db: DB, t: CallbackTask, masked: Map<string, string>): CallbackTaskView {
+  const c = db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(t.contact_id) as ContactRow | undefined;
+  return {
+    task_id: t.task_id, vendor: t.vendor, account: masked.get(`${t.vendor}\u0000${t.account_sha256}`) ?? maskedAccount(null, t.account_last4), account_last4: t.account_last4,
+    change_ref: t.change_ref, requested_at: t.requested_at, opened_at: t.opened_at, status: t.status, outcome: t.outcome, recorded_at: t.recorded_at, person: t.person, contact: view(c),
+  };
+}
+
+/** The call-back queue of this company: what waits for a person, the open tasks, the latest closed ones, the contacts. */
+export function callbackQueue(db: DB): CallbackQueue {
+  ensureCallbackTables(db);
+  const all = contactsOf(db);
+  const tasks = db.prepare("SELECT * FROM callback_tasks ORDER BY opened_at, task_id").all() as CallbackTask[];
+  const masked = new Map<string, string>();
+  const waiting: CallbackWaiting[] = [];
+  for (const row of accounts(db)) {
+    const change = changeOfAccount(db, row);
+    masked.set(`${row.vendor}\u0000${row.account_sha256}`, change.account);
+    const mine = tasks.filter((t) => t.vendor === row.vendor && t.account_sha256 === row.account_sha256);
+    if (mine.some((t) => t.status === "OPEN" || t.status === "CONFIRMED")) continue;
+    const denied = mine.find((t) => t.status === "FAILED" && t.outcome !== "CONTACT_UNREACHABLE");
+    const candidates = all.filter((c) => c.vendor === row.vendor);
+    const chosen = candidates.find((c) => contactRefusal(c, change) === null);
+    const no = chosen ? null : candidates.length
+      ? `no contact of ${row.vendor} on file from before ${change.changeRef} was requested qualifies (${candidates.map((c) => contactRefusal(c, change)).join("; ")})`.slice(0, 600)
+      : `${row.vendor} has no contact in the master data: an owner adds one from the company's own records (a contract, the onboarding call), never from the invoice or e-mail`;
+    waiting.push({
+      account_id: row.cooling_id, vendor: row.vendor, account: change.account, account_last4: row.account_last4, reason: row.reason, change_ref: change.changeRef, requested_at: change.requestedAt,
+      contact: view(chosen), no_contact: no, denied: denied ? `${denied.task_id}: ${denied.outcome}` : null,
+    });
+  }
+  return {
+    on: callbackOn(db), outcomes: CALLBACK_OUTCOMES,
+    tasks: tasks.filter((t) => t.status === "OPEN").map((t) => taskView(db, t, masked)),
+    waiting,
+    done: tasks.filter((t) => t.status !== "OPEN").reverse().slice(0, 20).map((t) => taskView(db, t, masked)),
+    contacts: all.map((c) => view(c)!),
+  };
+}
+
+/** One task as the person sees it, or null. */
+export function callbackTaskView(db: DB, taskId: string): CallbackTaskView | null {
+  ensureCallbackTables(db);
+  const t = db.prepare("SELECT * FROM callback_tasks WHERE task_id = ?").get(taskId) as CallbackTask | undefined;
+  if (!t) return null;
+  const masked = new Map<string, string>();
+  for (const row of accounts(db)) if (row.vendor === t.vendor && row.account_sha256 === t.account_sha256) masked.set(`${row.vendor}\u0000${row.account_sha256}`, changeOfAccount(db, row).account);
+  return taskView(db, t, masked);
+}
+
+// --- every call-back assertion the engine took, by what the passkey signed -----------------------------------------
+
+const ASSERTIONS = "CREATE TABLE IF NOT EXISTS engine_callback_assertions (signed_sha256 TEXT PRIMARY KEY, task_id TEXT NOT NULL, outcome TEXT NOT NULL, at TEXT NOT NULL)";
+
+/**
+ * What a call-back assertion signed: SHA-256 of its client data and authenticator data, as bytes. The signature is not
+ * part of it (an ECDSA signature can be re-encoded into another valid one); the client data carries the challenge, so
+ * one statement, one key's one ceremony, one record.
+ */
+export function signedSha256(credential: unknown): string | null {
+  const r = (credential as { response?: { clientDataJSON?: unknown; authenticatorData?: unknown } } | null)?.response;
+  if (!r || typeof r.clientDataJSON !== "string" || typeof r.authenticatorData !== "string") return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(r.clientDataJSON) || !/^[A-Za-z0-9_-]+$/.test(r.authenticatorData)) return null;
+  return createHash("sha256").update(Buffer.from(r.clientDataJSON, "base64url")).update("\u0000").update(Buffer.from(r.authenticatorData, "base64url")).digest("hex");
+}
+
+export function assertionTaken(db: DB, signed: string): boolean {
+  db.exec(ASSERTIONS);
+  return !!db.prepare("SELECT 1 FROM engine_callback_assertions WHERE signed_sha256 = ?").get(signed);
+}
+
+export function takeAssertion(db: DB, signed: string, taskId: string, outcome: string, now: Date): void {
+  db.exec(ASSERTIONS);
+  db.prepare("INSERT INTO engine_callback_assertions (signed_sha256, task_id, outcome, at) VALUES (?, ?, ?, ?)").run(signed, taskId, outcome, now.toISOString());
+}

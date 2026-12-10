@@ -64,6 +64,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish",
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
+  "POST /v1/engine/supplier-contacts",
   // The runner's post-quantum sync proof (./syncChannel.ts, 4 Dec): pinning a runner's key to a sync key, and requiring
   // the proof or not (stopping it also needs a fresh passkey assertion in the route itself, whatever this setting says).
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
@@ -111,9 +112,12 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/device-attest-keys",
   // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
   // assertion over that change's challenge: ./pendingChanges.ts.)
-  "POST /v1/security/ip-allowlist"]);
+  "POST /v1/security/ip-allowlist",
+  // A supplier contact in the master data (X-PLAN-062): what a call-back of a changed bank account is made on; an owner's,
+  // with a fresh assertion (a stolen session must not plant the number a fraudster answers).
+  "POST /v1/engine/supplier-contacts"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/engine/supplier-contacts"]);
 /**
  * Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, who
  * hears about payments, and every policy, limit, payee, role or key change (CONTROL_ROUTES, A4f).

@@ -1003,7 +1003,9 @@ async function invoicesView(q,embed){
     reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;draw()}while(again)}
       catch(e){if(!(e instanceof Expired))list.before(note(e.message,'bad'))}finally{reloading=null}})();
     return reloading}
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede')),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,list,more])].filter(Boolean);
+  // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
+  const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,list,more])].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
@@ -1323,6 +1325,69 @@ async function archiveView(){
   for(const [k,c] of [...root.dirs.entries()].sort((a,b)=>a[0].localeCompare(b[0])))tree.append(folder(k,c,0));
   if(root.files.length)tree.append(items(root.files));
   view().replaceChildren(head(t('cs.eng.archive'),t('cs.eng.archive_lede')),el('div','split',[tree,viewer]));
+}
+
+// --- Call-backs (engine only; X-PLAN-062, docs/security/fraud-defense.md) --------------------------------------------
+// A new or changed supplier account is paid nothing until a person calls the supplier on a contact from before the
+// change (GET /v1/engine/callbacks names it) and records what was said: one of the fixed codes, no free text, signed with
+// the person's own approval passkey over the statement's challenge (SHA-256("purser/callback/v1" || outcome_sha256), as
+// the engine hands it out). The engine verifies it; nothing here approves or pays. Contacts come from the company's own
+// records, added by an owner with a fresh passkey check (the api() helper asks for it).
+const CB_WORK=['ap','approve','admin'];
+const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
+const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]):null;
+async function callbacksView(_q,flash){
+  title(t('cs.cb.title'));
+  if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
+  const m=await me();const scopes=(m&&m.scopes)||[];
+  if(!scopes.some((s)=>CB_WORK.includes(s))){view().replaceChildren(head(t('cs.cb.title'),t('cs.cb.lede')),el('div','card panel',[note(t('cs.cb.not_yours'))]));return}
+  const q=await engineCall('/v1/engine/callbacks');
+  const msg=el('div','');msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
+  const say=(text,tone)=>{msg.replaceChildren(note(text,tone))};if(flash)say(flash[0],flash[1]);
+  const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
+  // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
+  const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
+  if(!q.waiting.length)waiting.append(el('p','sub',t('cs.cb.waiting_none')));
+  for(const w of q.waiting){
+    const start=btn(t('cs.cb.start'),'primary','arrow-right');start.disabled=!w.contact;
+    start.onclick=async()=>{start.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){start.disabled=false;fail(e)}};
+    waiting.append(el('div','cbrow',[el('h3','',w.vendor),dl([[t('cs.cb.account'),w.account,'mono'],[t('cs.cb.change'),(w.reason==='new_payee'?t('cs.cb.reason_new_payee'):t('cs.cb.reason_account_change'))+' · '+w.change_ref],[t('cs.cb.requested'),cbWhen(w.requested_at)]]),
+      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.contact?cbContact(w.contact):note(w.no_contact,'warn'),el('div','row2',[start])]))}
+  // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
+  const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
+  if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
+  for(const k of q.tasks){
+    const fs=el('fieldset','cbout',[el('legend','',t('cs.cb.outcome'))]);const name='cb-'+k.task_id;
+    for(const code of q.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
+    const rec=btn(t('cs.cb.record'),'primary','scan-face');
+    rec.onclick=async()=>{const pick=fs.querySelector('input:checked');if(!pick){fs.querySelector('input').focus();return}
+      rec.disabled=true;
+      try{const st=await engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/statement?outcome='+encodeURIComponent(pick.value));
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}});
+        const r=await engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/outcome',{method:'POST',body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}});
+        engineStale();return callbacksView(null,[r.lifted?t('cs.cb.lifted'):t('cs.cb.recorded',{outcome:tk('cs.cb.o.'+st.outcome,st.outcome)}),r.lifted?'ok':'info'])}
+      catch(e){rec.disabled=false;fail(e)}};
+    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),cbContact(k.contact),fs,el('div','row2',[rec])]))}
+  // Recorded: the latest outcomes, who and when.
+  const done=q.done.length?el('section','card panel',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
+  // The master data: what is on file, and (an owner) a contact added from the company's own records.
+  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede'))]);
+  if(!q.contacts.length)contacts.append(el('p','sub',t('cs.cb.contacts_none')));
+  else contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
+  if(scopes.includes('admin')&&m.kind==='session'){
+    const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
+    const kind=el('select','field');for(const [v,k] of [['phone','cs.cb.kind_phone'],['email','cs.cb.kind_email']]){const o=el('option','',t(k));o.value=v;kind.append(o)}
+    const value=el('input','field');value.maxLength=200;value.autocomplete='off';
+    const source=el('select','field');for(const v of ['contract','master_data','onboarding_call','prior_correspondence']){const o=el('option','',tk('cs.cb.src.'+v,v));o.value=v;source.append(o)}
+    const ref=el('input','field');ref.maxLength=120;ref.autocomplete='off';
+    const add=btn(t('cs.cb.add'),'primary','check');
+    add.onclick=async()=>{add.disabled=true;
+      try{const r=await engineCall('/v1/engine/supplier-contacts',{method:'POST',body:Object.assign({vendor:vendor.value.trim(),kind:kind.value,value:value.value.trim(),source:source.value},ref.value.trim()?{source_ref:ref.value.trim()}:{})});
+        return callbacksView(null,[t('cs.cb.added',{id:r.contact.contact_id}),'ok'])}
+      catch(e){add.disabled=false;fail(e)}};
+    contacts.append(el('h3','',t('cs.cb.add_h')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add]))}
+  view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,tasks,waiting,done,contacts].filter(Boolean));
 }
 
 // --- Books ---------------------------------------------------------------------------------------------------------
@@ -1998,7 +2063,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,...(CFG.engine?{'/archive':archiveView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
@@ -2055,6 +2120,10 @@ route();
  */
 const CLOUD_CSS = `
 .skel { display: grid; gap: 14px; padding-top: 4px; } .skel[hidden] { display: none; }
+.cbrow { border-top: 1px solid var(--border); padding: 14px 0 4px; display: grid; gap: 8px; } .cbrow:first-of-type { border-top: 0; }
+.cbrow h3 { margin: 0; font-size: 15px; } .cbout { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; }
+.cbout legend { color: var(--muted); font-size: 13px; padding: 0 4px; } .cbout .radio { display: flex; gap: 8px; align-items: center; }
+.cbdone, .cbcontacts { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; } .form2 { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .skel .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skel i { display: block; border-radius: 10px; background: var(--sunken); }
 .skel .sk-h { height: 30px; width: 40%; } .skel .sk-l { height: 16px; width: 65%; } .skel .sk-b { height: 220px; }

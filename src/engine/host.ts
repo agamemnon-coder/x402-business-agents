@@ -91,6 +91,9 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
+import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+export type { CallbackQueue, CallbackTaskView, CallbackWaiting, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
 import { useNotaryLinkFromEnv } from "../notary/client.js";
@@ -366,6 +369,8 @@ export type PasskeyFinished =
   | { ok: true; credential_id: string; how: KeyHow; by: string | null; cooling_until: string | null; replaced?: string; voided?: string[] }
   | { ok: false; reason: string; code?: "endorsement_required" | "endorsement_refused"; endorse?: { credential_id: string; spki_sha256: string; challenge: string; keys: string[] } };
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
+/** A call-back refusal in words: the library's own sentence, or, for what its schema refused, which kind of input it was. */
+const callbackWords = (e: unknown): string => (e instanceof Error && e.name === "ZodError" ? "the request does not fit: a fixed outcome code, a contact of a known kind and source, no free text" : message(e));
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
 function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
@@ -952,6 +957,95 @@ export class EngineHost {
     return this.act(async () => cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now()));
   }
 
+  // --- The call-back (X-PLAN-062; src/policy/callbackVerify.ts, ./callbacks.ts) --------------------------------------
+  // Purser Cloud's routes (cloud/src/engine/routes.ts) name the signed-in person by their id; the library's own
+  // functions decide (the contact's source and time, the statement, the passkey's signature). Each only holds or
+  // records: a CONFIRMED outcome lets the rules that were there before decide, and approves nothing.
+
+  /** What waits for a call-back, the open tasks with the contact to call, the latest closed ones, the contacts on file. */
+  callbacks(): CallbackQueue {
+    return callbackQueue(this.deps.db);
+  }
+
+  /** A contact added to a supplier's master data by a signed-in person (`by`: their id); never from an invoice or an e-mail. */
+  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      try {
+        const c = addSupplierContact(db, { vendor: a.vendor, kind: a.kind, value: a.value, source: a.source, sourceRef: a.source_ref ?? null }, "human", this.now(), a.by);
+        return { ok: true as const, contact: { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status } };
+      } catch (e) { return { ok: false as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** A task opened for a new or changed account (`account`: its id in the queue), on the contact named or the oldest that qualifies. */
+  callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const row = accountById(db, a.account);
+      if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
+      ensureCallbackTables(db);
+      const standing = db.prepare("SELECT task_id, status FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status IN ('OPEN', 'CONFIRMED') ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string; status: string } | undefined;
+      if (standing) return { ok: false as const, code: "conflict" as const, reason: `${standing.task_id} is already ${standing.status.toLowerCase()} for this account` };
+      try {
+        const t = openCallbackTask(db, changeOfAccount(db, row), "human", this.now(), a.contact_id, a.by);
+        return { ok: true as const, task: callbackTaskView(db, t.task_id)! };
+      } catch (e) { return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /**
+   * The statement a person's passkey signs for this task's outcome now, its challenge (SHA-256("purser/callback/v1" ||
+   * outcome_sha256)), and the person's own approval keys to sign with (past their cooling-off).
+   */
+  callbackStatement(a: { person: string; task_id: string; outcome: string }): Promise<{ ok: true; task: CallbackTaskView; outcome: string; recorded_at: string; statement: Record<string, string>; outcome_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const task = callbackTaskView(db, a.task_id);
+      if (!task) return { ok: false as const, code: "not_found" as const, reason: "no call-back task with this id" };
+      if (task.status !== "OPEN") return { ok: false as const, code: "conflict" as const, reason: `${task.task_id} is ${task.status.toLowerCase()}; a recorded outcome is not changed` };
+      if (!(CALLBACK_OUTCOMES as readonly string[]).includes(a.outcome)) return { ok: false as const, code: "refused" as const, reason: `the outcome is one of ${CALLBACK_OUTCOMES.join(", ")}` };
+      const now = this.now();
+      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call-back is recorded with your own passkey" };
+      const s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now);
+      return { ok: true as const, task, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, outcome_sha256: s.outcome_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
+    });
+  }
+
+  /**
+   * A person records the outcome with their own passkey: the key must be theirs (by the id passkeyFinish was given), past
+   * its cooling-off, and this ceremony never taken before; then the library verifies the assertion over the statement it
+   * recomputes, refuses and audits anything else. `lifted`: a CONFIRMED outcome now stands for the account.
+   */
+  callbackRecord(a: { person: string; task_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; task: CallbackTaskView; lifted: boolean } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const now = this.now();
+      const task = callbackTaskView(db, a.task_id);
+      if (!task) return { ok: false as const, code: "not_found" as const, reason: "no call-back task with this id" };
+      if (task.status !== "OPEN") return { ok: false as const, code: "conflict" as const, reason: `${task.task_id} is ${task.status.toLowerCase()}; a recorded outcome is not changed (open a new task)` };
+      const refuse = (reason: string) => {
+        audit(db, "system", "callback.refused", a.task_id, { why: reason.slice(0, 300), by: a.person.slice(0, 120) }, now);
+        return { ok: false as const, code: "refused" as const, reason };
+      };
+      const keyId = credentialIdOf(a.credential);
+      const mine = keyId ? this.keysOf(a.person).some((k) => k.credential_id === keyId) : false;
+      if (!keyId || !mine) return refuse("the outcome was not signed with an approval passkey of yours in this company");
+      const cooling = this.coolingOf(keyId, now);
+      if (cooling) return refuse(`this approval key is in its cooling-off until ${cooling.until}: it records no call-back before then`);
+      const signed = signedSha256(a.credential);
+      if (!signed) return refuse("the assertion is incomplete");
+      if (assertionTaken(db, signed)) return refuse("this assertion was already used: a call-back is never replayed");
+      let out: CallbackTask;
+      try {
+        out = recordCallbackOutcome(db, { taskId: a.task_id, outcome: a.outcome, recordedAt: a.recorded_at, response: a.credential }, "human", now);
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
+      takeAssertion(db, signed, a.task_id, a.outcome, now);
+      return { ok: true as const, task: callbackTaskView(db, out.task_id)!, lifted: out.status === "CONFIRMED" };
+    });
+  }
+
   /**
    * Opens the registration of a security key (a second key for high-risk payments, src/passkey/securityKey.ts) for the
    * person whose passkey is labelled `label`; `relying` as for passkeyStart.
@@ -1462,7 +1556,11 @@ export class EngineHost {
       if (waiting) return { status: "nothing_to_retry", message: waiting, settled: null };
       const hold = p.status === "APPROVED" ? this.holdOf(proposalId) : null;
       if (hold) return { status: "nothing_to_retry", message: hold.state === "held" ? `${proposalId} is held: the confirmation of what was signed reached no alert target (${hold.reason ?? "not delivered"}), so it is not paid when its window ends; the CFO cancels it, or releases it signed in to Purser Cloud; nothing was paid` : `${proposalId} is held until the confirmation of what was signed is known to have reached an alert target; nothing was paid`, settled: null };
-      if ((p.status !== "FAILED" && !blocked && !due) || (p.kind !== "invoice_payment" && !(due && p.kind === "payment_batch"))) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
+      // 10 Dec (X-PLAN-062): a payment to a supplier added on its local route (supplier_payment) that the executor refused
+      // before it began (held for its call-back, say) or whose window is over runs again too, once the cause is gone, with
+      // every check asked again; one whose run failed is not retried here (only an invoice payment's resume adopts).
+      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || (p.status === "APPROVED" && (blocked || due) && p.kind === "supplier_payment");
+      if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };

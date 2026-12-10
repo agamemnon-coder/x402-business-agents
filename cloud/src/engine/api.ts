@@ -11,6 +11,8 @@ export type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import type { InvoiceView, NegotiatedFacts, PaySignedResult, ProposalView, Settled, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
+import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
+export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
@@ -232,6 +234,19 @@ export interface EngineApi {
    * (consistency from the head of `from` entries a client saw; inclusion of `credential`'s enrolment). Reads only.
    */
   keyLog(q: { from?: number; credential?: string }): Promise<KeyLogAnswer>;
+  /**
+   * The out-of-band call-back (X-PLAN-062; src/policy/callbackVerify.ts through src/engine/host.ts): what waits for a
+   * call-back, the open tasks with the contact to call, the latest closed ones and the contacts on file (reads only).
+   */
+  callbacks(): Promise<CallbackQueue>;
+  /** A contact added to a supplier's master data by a signed-in person (`by`: the cloud's id for them). */
+  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }>;
+  /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
+  callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }>;
+  /** The statement the person's passkey signs for this outcome now, its challenge, and the person's own keys to sign with. */
+  callbackStatement(a: { person: string; task_id: string; outcome: string }): Promise<{ ok: true; task: CallbackTaskView; outcome: string; recorded_at: string; statement: Record<string, string>; outcome_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }>;
+  /** The outcome recorded with the person's own passkey, verified by the engine; `lifted`: a CONFIRMED outcome now stands. */
+  callbackRecord(a: { person: string; task_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; task: CallbackTaskView; lifted: boolean } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }>;
 }
 
 /**
@@ -247,4 +262,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord"] as const);

@@ -4335,6 +4335,214 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/supplier-contacts":
+    post:
+      operationId: addSupplierContact
+      tags:
+        - Engine (payments)
+      summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address)."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                vendor:
+                  type: string
+                  minLength: 2
+                  maxLength: 200
+                kind:
+                  type: string
+                  enum:
+                    - phone
+                    - email
+                value:
+                  type: string
+                  minLength: 5
+                  maxLength: 200
+                source:
+                  type: string
+                  enum:
+                    - master_data
+                    - contract
+                    - onboarding_call
+                    - prior_correspondence
+                source_ref:
+                  type: string
+                  maxLength: 120
+              required:
+                - vendor
+                - kind
+                - value
+                - source
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/callbacks":
+    get:
+      operationId: listCallbacks
+      tags:
+        - Engine (payments)
+      summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/callbacks/open":
+    post:
+      operationId: openCallbackTask
+      tags:
+        - Engine (payments)
+      summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named or the oldest that qualifies; a contact added after the change, taken from the change's own document or printed in it is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                account:
+                  type: string
+                  pattern: "^C-\\d{4,9}$"
+                contact_id:
+                  type: string
+                  pattern: "^K-\\d{4,9}$"
+              required:
+                - account
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/callbacks/{id}/statement":
+    get:
+      operationId: getCallbackStatement
+      tags:
+        - Engine (payments)
+      summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes. Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/callbacks/{id}/outcome":
+    post:
+      operationId: recordCallbackOutcome
+      tags:
+        - Engine (payments)
+      summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                outcome:
+                  type: string
+                  enum:
+                    - CONFIRMED_ON_KNOWN_CONTACT
+                    - NO_ANSWER
+                    - DENIED_BY_SUPPLIER
+                    - DETAILS_DIFFER
+                    - CONTACT_UNREACHABLE
+                recorded_at:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - outcome
+                - recorded_at
+                - credential
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices":
     get:
       operationId: listPayableInvoices

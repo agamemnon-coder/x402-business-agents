@@ -15,7 +15,7 @@ The call-back is **on by default for a real company** and off for the public dem
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3 |
+| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 13 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
@@ -78,7 +78,30 @@ where its engine is made (`cloud/src/engine/hostWorker.ts`, `cloud/src/engine/no
   company's default) to anything but "on" (`fraudDefenseLoosens`), so the phone's tighten-only path cannot carry it.
 
 With it on, every payment to every account a change made from then on waits until a person has made the call, so the
-company needs its contacts in the master data first. Accounts that predate the cooling-off records are not covered:
+company needs its contacts in the master data first.
+
+**In Purser Cloud** (X-PLAN-062 follow-up, 10 December 2026), each company's own engine, through the cloud's routes
+([cloud.md](../cloud.md); `cloud/src/engine/routes.ts`, `src/engine/host.ts`, `src/engine/callbacks.ts`), every one
+tenant-scoped (the caller's own company's engine; no route takes a company from the request):
+
+- `POST /v1/engine/supplier-contacts`: a signed-in owner adds a contact, with a fresh passkey assertion (in
+  `ASSERTION_ROUTES` and `SESSION_ONLY_ROUTES`: a key, an agent or a model cannot); the library's source rules apply.
+- `GET /v1/engine/callbacks`: the accounts waiting for a call-back (with the contact a task would use, or why none
+  qualifies), the open tasks with the contact to call and the account's masked IBAN, the latest recorded; a signed-in
+  owner, CFO or AP clerk only, never a viewer or a key.
+- `POST /v1/engine/callbacks/open`: a task on a contact from before the change (`openCallbackTask`).
+- `GET /v1/engine/callbacks/{id}/statement?outcome=`: the statement to sign and its challenge,
+  SHA-256("purser/callback/v1" || outcome_sha256), with the person's own approval keys.
+- `POST /v1/engine/callbacks/{id}/outcome`: the outcome with the person's passkey; the engine checks that the key is
+  the caller's own (by the Cloud's id for them) and past its cooling-off, that this ceremony (its client data and
+  authenticator data) was never taken before, then `recordCallbackOutcome` verifies it. Refusals are audited
+  (`callback.refused`) and told to every owner; a recording is told too. It approves nothing (`approves: false`).
+
+The console has a **Call-backs** page (`#/callbacks`, linked from Invoices): the waiting accounts, the call to make with
+the number from before the change, the fixed outcomes as a choice, and "Record with Face ID" (WebAuthn get over the
+statement's challenge, limited to the person's own keys); an owner adds contacts there too. A payment to a supplier on
+its local route that the guard held for its call-back runs again through `POST /v1/engine/proposals/{id}/retry` once
+the call-back is confirmed, every check asked again (before, only an invoice payment could be retried). Accounts that predate the cooling-off records are not covered:
 there is no change on record to verify.
 
 **Tests, refusals first:** a contact printed in the same invoice (a phone in any spacing, an address in any case), one
@@ -89,7 +112,14 @@ stale statement; a denial holding with the policy off. Then a confirmed call-bac
 ([callback-default.test.ts](../../test/callback-default.test.ts)): a real company's first payment to a changed account
 refused by the guard at EUR 10.00 and EUR 1,850.00, and after a NO_ANSWER, until a CONFIRMED call-back; turning the
 default off a loosening, from the written value and from an unset one, never on the tighten-only path; then the same
-payment in a /try company running as before, and a company's own "off" kept and respected.
+payment in a /try company running as before, and a company's own "off" kept and respected. Through Purser Cloud
+([cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), a real company's engine with Purser
+Cloud's defaults): a payment to a new supplier's account refused by the guard and nothing paid; a key, a viewer, the
+clerk without a passkey refused; another company seeing nothing and recording nothing; a contact added after the change
+refused; an unenrolled key, another person's key, an assertion over another outcome, an approval's challenge, a changed
+signature and another time refused and audited; a NO_ANSWER keeping the hold and its replay refused; a DENIED outcome
+holding the account even after a later CONFIRMED; then a CONFIRMED call-back with the person's own passkey letting the
+very payment run, once.
 
 ## 2. Verification of Payee
 
@@ -217,13 +247,11 @@ above. The checklist and the read-only checks: [owner-accounts.md](owner-account
 - **No VoP provider is connected**, and nothing in the payables flow calls `runVop` yet; `vopFromAirwallex` maps
   Airwallex's answer but is not wired to a request.
 - **The call-back is not yet asked at the payee change's proposal**: it holds the payments, not the change itself, and
-  the older free-text verification step (step 2 of a payee change) is unchanged. No screen shows the task to a person
-  yet; the functions are there for one.
-- **Purser Cloud** (`cloud/src/`) has no route or screen yet to add a supplier contact or record a call-back: the
-  call-back's hold runs in each company's engine (the same execution guard), and is on by default for a real company,
-  so a real company's payment to a new or changed account waits until such a route exists and a person records the
-  call, or the CFO turns the call-back off with the passkey. The other controls here are, as before, on the runner's
-  ledger.
+  the older free-text verification step (step 2 of a payee change) is unchanged. The runner has no screen for the
+  task; Purser Cloud's console has one (above).
+- **Purser Cloud has no route for a payee change** (only a new supplier from an invoice, which includes a rail change),
+  so the call-back is exercised there on new payees; a changed account recorded in the engine is held and listed the
+  same way. The other controls here are, as before, on the runner's ledger.
 - **The anomaly model is fitted on demand** (`fitAndActivate`); no job refits it, and its history uses today's limit to
   pay alone for every past payment. The company's time zone is a fitting option (`utcOffsetMinutes`), not read from
   its settings.

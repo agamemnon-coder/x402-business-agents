@@ -101,6 +101,9 @@ describe("two companies", () => {
     expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual([
       // 30 Nov: the AP clerk's work on a held invoice (a note, a call-back asked for, a call-back recorded).
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
+      // 10 Dec (X-PLAN-062): a call-back task's statement and outcome; the task is the caller's own engine's (another
+      // company's CB-… id answers 404: test/cloud-callback-routes.test.ts).
+      "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
       "GET /v1/engine/proposals/{id}/bank-file", "GET /v1/engine/proposals/{id}/dossier",

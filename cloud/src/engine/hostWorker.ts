@@ -317,6 +317,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
+    callbacks: async () => host.callbacks(),
+    callbackContactAdd: async (a) => host.callbackContactAdd(a),
+    callbackOpen: async (a) => host.callbackOpen(a),
+    callbackStatement: async (a) => host.callbackStatement(a),
+    callbackRecord: async (a) => host.callbackRecord(a),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
