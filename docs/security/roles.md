@@ -73,6 +73,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's cancel window | `POST /v1/engine/policy/cooldown` | yes | yes | no | no | no | no | admin |
+| Read the Security settings area (10 Dec) | `GET /v1/engine/policy/security` | yes | yes | yes | yes | yes | yes | read |
+| Change the Security settings: tighten at once, propose a loosening for the CFO's passkey (10 Dec; a session with a fresh passkey check, never a key) | `POST /v1/engine/policy/security` | yes | yes | no | no | no | no | admin |
 | Add a person | `POST /v1/users` | yes | yes | no | no | no | no | admin |
 | Start a person's passkey enrolment | `POST /v1/users/{id}/enrolment` | yes | yes | no | no | no | no | admin |
 | See the company's security events | `GET /v1/security/events` | yes | yes | no | no | no | no | admin |

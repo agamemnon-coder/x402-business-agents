@@ -281,6 +281,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/proposals/{id}/cancel": "cancelProposal",
   "POST /v1/engine/proposals/{id}/release": "releaseProposal",
   "POST /v1/engine/policy/cooldown": "proposeCancelWindow",
+  "GET /v1/engine/policy/security": "getSecuritySettingsArea",
+  "POST /v1/engine/policy/security": "changeSecuritySettingsArea",
   "POST /v1/engine/proposals/{id}/retry": "retryProposal",
   "GET /v1/engine/airwallex": "getEngineBanks",
   "POST /v1/engine/invoices/{id}/supplier": "addSupplierFromInvoice",

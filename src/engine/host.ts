@@ -49,6 +49,7 @@ import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybr
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
+import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
@@ -897,6 +898,24 @@ export class EngineHost {
         const p = proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: on ? "on" : "off" }], reason: on ? "The CFO pulls the emergency stop: nothing is paid until it is lifted" : "The CFO lifts the emergency stop", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
+  securitySettings(): Promise<SecurityArea> {
+    return this.act(async () => securityArea(this.deps.db));
+  }
+
+  /**
+   * A change in the Security settings area (src/policy/securitySettings.ts): what tightens is written at once and
+   * audited; what loosens is refused without `freshPasskey`, and with it goes as a policy change the CFO signs with the
+   * passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
+   */
+  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
+    return this.act(async () => {
+      const out = changeSecuritySettings(this.deps.db, changes, a, this.now());
+      if (!out.ok) return out;
+      return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
     });
   }
 

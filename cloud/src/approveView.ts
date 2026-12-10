@@ -5,8 +5,10 @@
 // exact terms as canonical JSON (GET /v1/engine/proposals/{id}/terms), canonicalises and hashes them itself, derives
 // the WebAuthn challenge itself, SHA-256("purser/approve/v1" || terms_sha256), and refuses to offer the passkey unless
 // the hash and the challenge are the proposal's. What it shows is the signed terms and nothing else:
-//   1. the amount (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with the exact signed decimal beside it
-//      and a spoken form for a screen reader), the payee and the account, read from the signed fields themselves;
+//   1. the amount and currency, large (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with the exact
+//      signed decimal beside it and a spoken form for a screen reader), then the payee and the whole signed account in
+//      groups of four ("DE89 3704 0044 0532 0130 00", its last four in bold), read from the signed fields themselves: each element carries the path of the field it shows (avModel
+//      shown; the test holds every one equal to that field of the terms whose SHA-256 is signed);
 //   2. every signed field, in canonical order, each with its exact field name (avRows: the leaves of the terms; the
 //      test holds them equal to the terms whose SHA-256 is signed);
 //   3. the hash, then the one button.
@@ -75,13 +77,20 @@ const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padSt
 function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
 // Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
 const AV_LOOKALIKE=/^[\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051B\u051D\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03BF\u03BD\u03B1\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u0585\u0578\u057D]+$/u;
-const AV_SCRIPTS=[['Latin',/\p{Script=Latin}/u],['Cyrillic',/\p{Script=Cyrillic}/u],['Greek',/\p{Script=Greek}/u],['Armenian',/\p{Script=Armenian}/u],['Cherokee',/\p{Script=Cherokee}/u]];
+// The repository's own mixed-script check (src/policy/scripts.ts mixedScriptWord, Unicode TR #39), written out for the
+// page: the same scripts, the same mixes a language writes in one word (Han with kana, Bopomofo or Hangul, Latin beside
+// them), the same words (split at what is not a letter, mark or digit, after NFKC). test/cloud-approve-view.test.ts
+// holds the two to the same verdict on every name it tries.
+const AV_SCRIPTS=['Latin','Greek','Cyrillic','Armenian','Georgian','Hebrew','Arabic','Syriac','Thaana','Devanagari','Bengali','Gurmukhi','Gujarati','Oriya','Tamil','Telugu','Kannada','Malayalam','Sinhala','Thai','Lao','Tibetan','Myanmar','Khmer','Hangul','Han','Hiragana','Katakana','Bopomofo','Ethiopic','Cherokee','Mongolian'].map((n)=>[n,new RegExp('\\p{Script='+n+'}','u')]);
+const AV_MIXES=[['Latin','Han','Hiragana','Katakana'],['Latin','Han','Bopomofo'],['Latin','Han','Hangul']];
+function avScriptOf(ch){if(!/\p{L}/u.test(ch)||/\p{Script=Common}|\p{Script=Inherited}/u.test(ch))return null;for(const [n,r] of AV_SCRIPTS)if(r.test(ch))return n;return 'Other'}
+function avMixedWord(s){for(const w of String(s).normalize('NFKC').split(/[^\p{L}\p{M}\p{N}]+/u)){const set=new Set();for(const ch of w){const x=avScriptOf(ch);if(x)set.add(x)}
+  if(set.size>1&&!AV_MIXES.some((m)=>[...set].every((x)=>m.includes(x))))return w}return null}
 // What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
 // lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
 function avFlags(s){s=String(s);const f=[];
   if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s))f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
-  let mixed=false;
-  for(const w of s.split(/[\s\p{P}\p{S}\d]+/u)){if(w&&AV_SCRIPTS.filter(([,r])=>r.test(w)).length>1)mixed=true}
+  const mixed=avMixedWord(s)!==null;
   // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
   const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');
   if(mixed)f.push('mixed_script');else if(letters&&AV_LOOKALIKE.test(letters))f.push('lookalike');
@@ -101,6 +110,19 @@ function avAmount(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(curr
 const AV_CUR={en:{EUR:'euro',USD:'US dollars',GBP:'pounds sterling'},nl:{EUR:'euro',USD:'Amerikaanse dollar',GBP:'Britse pond'}};
 function avSpoken(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');const nl=lang==='nl';
   return i+' '+((AV_CUR[nl?'nl':'en'])[currency]||currency)+(c==='00'?'':(nl?' en ':' and ')+Number(c)+(nl?' cent':' cents'))}
+// The account at the top: the WHOLE signed account, never masked (two accounts that differ anywhere look different
+// here), in groups of four from the left ("DE89 3704 0044 0532 0130 00"); tail is where its last four characters
+// begin, which the screen sets in bold. Terms that sign only the last four (iban_last4) show those, after dots, and say
+// so (last4_only). Text with anything hidden, reordered or spaced oddly is not grouped: shown whole, each such
+// character as ⟨U+XXXX⟩.
+const AV_DOTS='\u2022\u2022\u2022\u2022';
+function avAccount(path,raw){const text=String(raw);
+  if(avFlags(text).length){const v=avVisible(text);return {path,text:v,tail:v.length,last4_only:false}}
+  const compact=text.replace(/ /g,'');
+  if(path==='iban_last4'){const v=AV_DOTS+' '+compact;return {path,text:v,tail:v.length-compact.length,last4_only:true}}
+  const grouped=(compact.match(/.{1,4}/g)||[]).join(' ');
+  let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
+  return {path,text:grouped,tail:i,last4_only:false}}
 // Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
@@ -120,12 +142,17 @@ function avModel(t,lang){
   if(pk){const f=avFlags(t[pk]);payee={path:pk,text:t[pk],visible:avVisible(t[pk]),flags:f};
     if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
-  const account=s('account')!==null?{path:'account',text:avVisible(t.account)}:s('iban_last4')!==null?{path:'iban_last4',text:'\u2026'+avVisible(t.iban_last4)}:null;
+  const account=s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0;
   const rows=avRows(t);
   // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
   const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space')).map((r)=>r.path);
-  return {kind:s('kind')||'',amounts,payee,account,lines,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
+  // What the top of the screen shows, each with the signed field it was read from (the test holds each to that field).
+  const shown=[];
+  for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
+  if(payee)shown.push({path:payee.path,role:'payee',text:payee.visible});
+  if(account)shown.push({path:account.path,role:'account',text:account.text});
+  return {kind:s('kind')||'',amounts,payee,account,shown,lines,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
     rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
 `;
 
@@ -169,14 +196,17 @@ const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocale
 // The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee.
 function headline(m){
   const parts=[];
-  for(const a of m.amounts){const big=el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value)));big.id='av-amount';
+  const at=(e,path,role)=>{e.dataset.path=path;e.dataset.role=role;return e};
+  for(const a of m.amounts){const big=at(el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value))),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
     if(a.spoken)big.setAttribute('aria-label',a.spoken);
     parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,
-      el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',el('code','',avVisible(String(a.currency)))])]))}
+      el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',at(el('code','',avVisible(String(a.currency))),a.currency_path,'currency')])]))}
   if(m.lines)parts.push(el('p','who',t('av.payments',{n:m.lines})));
   if(m.changes&&!m.amounts.length)parts.push(el('p','who',t('av.policy',{n:m.changes})));
-  if(m.payee){const who=el('p','who',m.payee.visible);who.id='av-payee';who.dir='auto';
-    parts.push(el('div','pay',[el('p','k',t('av.payee')),who,m.account?el('p','acct',[t('av.account')+' ',el('code','',m.account.text)]):null]))}
+  if(m.payee){const who=at(el('p','who',m.payee.visible),m.payee.path,'payee');who.id='av-payee';who.dir='auto';
+    const acct=m.account?at(el('code','',[m.account.text.slice(0,m.account.tail),m.account.tail<m.account.text.length?el('b','',m.account.text.slice(m.account.tail)):null]),m.account.path,'account'):null;
+    if(acct&&m.account.last4_only)acct.setAttribute('aria-label',t('av.account_last4',{last4:m.account.text.slice(-4).split('').join(' ')}));
+    parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[t('av.account')+' ',acct]):null]))}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
 const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference'};
 // Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible.
@@ -247,6 +277,7 @@ const APPROVE_VIEW_CSS = `
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);font-weight:600}
 .bar .sub{font-weight:400;color:var(--sub);font-size:14px}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 .head{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px;margin:0 0 12px}
 .k{margin:0;color:var(--sub);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
@@ -297,12 +328,12 @@ export function approveViewPage(n: string, cfg: { origin: string; rpId: string }
 <meta name="purser-approve" content="${meta}">
 <title>${MESSAGES.en["av.title"]} \u00B7 Purser</title>
 <style nonce="${n}">${APPROVE_VIEW_CSS}</style></head><body>
-<header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span></header>
+<header class="bar"><span>Purser</span><span class="sub" data-t="av.trusted">${MESSAGES.en["av.trusted"]}</span><h1 class="vh" data-t="av.title">${MESSAGES.en["av.title"]}</h1></header>
 <main id="av" aria-live="polite"><p class="muted">${MESSAGES.en["av.loading"]}</p></main>
 <noscript><p>${MESSAGES.en["av.noscript"]}</p></noscript>
 <script type="application/json" id="av-words" nonce="${n}">${words}</script>
 <script type="module" nonce="${n}">${script}
-const bar=document.querySelector('[data-t="av.trusted"]');if(bar)bar.textContent=t('av.trusted');</script>
+for(const k of ['av.trusted','av.title']){const e=document.querySelector('[data-t="'+k+'"]');if(e)e.textContent=t(k)}</script>
 </body></html>`;
 }
 
