@@ -214,6 +214,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Open item A: a try company's approvals are held for its Pay step (cloud/src/engine/routes.ts), so its resume never begins one.
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, approvalsHeldForPay: true } : {}),
     companyDefaults: defaults,
+    demoCompany: isDemoCompany(tenantId),
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,

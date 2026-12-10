@@ -881,17 +881,19 @@ out. The console shows the state; it does not switch it (`src/passkey/pqLegGuard
 "on" is one of Purser Cloud's labelled secure defaults (`src/policy/companyDefaults.ts` CLOUD_COMPANY_DEFAULTS, beside
 the cancel window, four eyes and the call-back), written by a company's engine where it has no value yet and recorded
 as a hash-chained `policy.system_default` row, which `pqPolicyOn` counts as an "on" (it only tightens: deleting the
-settings row lifts nothing). The migration, decided here: **required where a post-quantum key is enrolled**. A company
+settings row lifts nothing). Unlike the other defaults it is written over an unsigned row: only a value the CFO signed
+(`signedPolicyValue`) keeps it from being written, so an "off" planted in the database keeps nothing off. The migration, decided here: **required where a post-quantum key is enrolled**. A company
 made before gets the default at its engine's next start; where it already bound a leg, the requirement is in force at
 once (an approval it gave with the passkey alone and that has not run yet is refused at the execution guard and must
 be approved again with both signatures); where it has no leg at all, nothing changes until its first leg binds, so no
 company is locked out. A company that already holds a value (the CFO's signed "off") keeps it. The public demo (a /try
-visitor's test company, `isDemoCompany`) keeps it off: its engine writes the demo's own "off" and its first passkey
-does not turn it on (`markNewCompanyHybrid`); the runner's own ledgers are unchanged (on for a new company from its
+visitor's test company, `isDemoCompany`) keeps it off: its engine writes the demo's own "off" and, deciding by the
+tenant id alone (`markDemoLedger`; no row or label in a ledger makes it a demo's), its first passkey does not turn it on
+(`markNewCompanyHybrid`); the runner's own ledgers are unchanged (on for a new company from its
 first passkey; an older ledger keeps its setting). In force, an approver whose passkey has no leg is refused with that
 reason at the approval and at the guard, never a silent fallback to ES256. **The recorded exception** is the CFO's
-signed change of `approval.pq_required` to "off": a loosening from "on" and from an unset value alike (`pqPolicyLoosens`,
-as the call-back's), so it is proposed on the runner, never on the phone's tighten-only path, approved with the
+signed change of `approval.pq_required` to "off": a loosening from the written "on" (`pqPolicyLoosens`), so it is
+proposed on the runner, never on the phone's tighten-only path, approved with the
 passkey and, while the requirement is in force, the leg too; it is audited as a `policy.changed` row that counts only
 while its signature verifies (`policyChangeRecords`), and the engine's next start writes nothing over it. Tests:
 `test/pq-required-default.test.ts`.

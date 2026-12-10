@@ -11,7 +11,7 @@ import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
 import { audit } from "../audit/log.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
 import { policyChangeRecords, signedPolicyValue } from "../policy/signedPolicyValue.js";
-import { SYSTEM_DEFAULT_EVENT, TRY_DEMO_DEFAULTS } from "../policy/companyDefaults.js";
+import { SYSTEM_DEFAULT_EVENT } from "../policy/companyDefaults.js";
 
 /**
  * A credential that carries the passkey's PRF output (clientExtensionResults.prf.results, which toJSON() includes,
@@ -272,18 +272,14 @@ export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: s
 }
 
 /**
- * Whether the ledger is the public demo's (a /try visitor's test company): its engine wrote the demo's own "off" for
- * approval.pq_required (src/policy/companyDefaults.ts TRY_DEMO_DEFAULTS), and nothing ever turned the requirement on.
- * It only keeps a new demo company from starting with it on; it lifts nothing (pqPolicyOn lifts only on a signed "off").
+ * The ledgers of the public demo (a /try visitor's test company), marked by the engine that opened them from the tenant
+ * id alone (src/policy/companyDefaults.ts isDemoCompany, through src/engine/host.ts EngineDeps.demoCompany), in this
+ * process: nothing written in a ledger (a label, a row) makes it a demo's. It only keeps a new demo company from
+ * starting with the requirement on; it lifts nothing (pqPolicyOn lifts only on a signed "off").
  */
-function demoDefaultOff(db: DB): boolean {
-  try {
-    const rows = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { payload_json: string }[];
-    const demo = rows.some((r) => { const d = systemDefaultOf(r.payload_json); return d?.value === "off" && d.label === TRY_DEMO_DEFAULTS.label; });
-    return demo && !requirementEvents(db).some((e) => e.on);
-  } catch {
-    return false;
-  }
+const DEMO_LEDGERS = new WeakSet<object>();
+export function markDemoLedger(db: DB): void {
+  DEMO_LEDGERS.add(db);
 }
 
 /**
@@ -294,7 +290,7 @@ function demoDefaultOff(db: DB): boolean {
  */
 export function markNewCompanyHybrid(db: DB, now: Date): boolean {
   if (db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) return false;
-  if (demoDefaultOff(db)) return false;
+  if (DEMO_LEDGERS.has(db)) return false;
   db.exec("CREATE TABLE IF NOT EXISTS pq_policy (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)");
   const fresh = db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('require_hybrid', 'on', ?)").run(now.toISOString()).changes === 1;
   if (fresh) {

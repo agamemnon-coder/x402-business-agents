@@ -9,17 +9,17 @@
 // Refusals first, each beside its success: only the ES256 leg is refused at the approval and at the execution guard;
 // a leg over other terms is refused at both; an approver with no post-quantum key is refused with a reason that says
 // so; both legs valid pay once. Test money; ML-DSA from @noble/post-quantum; no network.
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { checkPqLeg, finishPqLeg, hybridPolicyOf, pqBindHash, pqRequired, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
-import { pqLegRefusal, pqPolicyOn } from "../src/passkey/pqLegGuard.js";
+import { markDemoLedger, pqLegRefusal, pqPolicyOn } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal, onlyTightens } from "../src/policy/approvals.js";
-import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, SYSTEM_DEFAULT_EVENT, TEST_RUN_DEFAULTS, TRY_DEMO_DEFAULTS } from "../src/policy/companyDefaults.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, SYSTEM_DEFAULT_EVENT, TEST_RUN_DEFAULTS, TRY_DEMO_DEFAULTS } from "../src/policy/companyDefaults.js";
 import { PQ_REQUIRED_KEY } from "../src/policy/pqPolicyRule.js";
 import { loosens } from "../src/policy/loosens.js";
 import { policyValue } from "../src/policy/rules.js";
@@ -28,7 +28,7 @@ import { executePolicyChange, proposePolicyChange } from "../src/executors/polic
 import { audit } from "../src/audit/log.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { SoftLeg } from "./support/pqLeg.js";
-import { TEST_CLOUD_DEFAULTS } from "./support/cloud.js";
+import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud } from "./support/cloud.js";
 
 const RP = "kit11.example.workers.dev";
 const ORIGIN = `https://${RP}`;
@@ -61,9 +61,13 @@ async function enrol(db: DB, label = "max"): Promise<Co> {
   return { db, hw, counter: 0 };
 }
 
-/** A company as Purser Cloud's engine starts it (`tenantId` decides whose defaults), with the CFO's passkey. */
+/**
+ * A company as Purser Cloud's engine starts it, with the CFO's passkey: `tenantId` alone decides whose defaults, and
+ * whether the ledger is the demo's (src/engine/host.ts marks it so from EngineDeps.demoCompany).
+ */
 async function company(tenantId: string): Promise<Co> {
   const db = openDb(":memory:");
+  if (isDemoCompany(tenantId)) markDemoLedger(db);
   applyCompanyDefaults(db, companyDefaultsFor(tenantId), t0);
   return enrol(db);
 }
@@ -240,11 +244,8 @@ describe("an existing company (made before the default) with a post-quantum key:
 });
 
 describe("loosening it: the CFO's recorded exception, with the passkey (and the leg while in force), audited", () => {
-  it("turning it off is a loosening from the written default and from an unset value; it cannot ride the phone's tighten-only path", () => {
+  it("turning the written default off is a loosening; it cannot ride the phone's tighten-only path", () => {
     expect(loosens({ key: PQ_REQUIRED_KEY, from: "on", to: "off" })).toBe(true);
-    expect(loosens({ key: PQ_REQUIRED_KEY, from: "", to: "off" })).toBe(true);
-    expect(loosens({ key: PQ_REQUIRED_KEY, from: "", to: "" })).toBe(true);
-    expect(loosens({ key: PQ_REQUIRED_KEY, from: "", to: "on" })).toBe(false);
     expect(loosens({ key: PQ_REQUIRED_KEY, from: "off", to: "on" })).toBe(false);
     const terms = { schema: TERMS_SCHEMA, kind: "policy_change", changes: [{ key: PQ_REQUIRED_KEY, from: "on", to: "off" }] };
     expect(onlyTightens(JSON.stringify(terms))).toBe(false);
@@ -278,5 +279,79 @@ describe("loosening it: the CFO's recorded exception, with the passkey (and the 
     // With it off, the passkey alone approves and runs again.
     const hash = propose(c.db, "P-0050");
     expect(await approve(c, "P-0050", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter }) })).toMatchObject({ status: "approved" });
+  });
+});
+
+describe("a writer of the database keeps nothing off (money-path review of X-PLAN-029)", () => {
+  it("an unsigned \"off\" planted before the engine starts: the default is written over it, and once a leg binds ES256 alone is refused at the approval and at the guard", async () => {
+    const c = await existing();
+    c.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'off', ?)").run(PQ_REQUIRED_KEY, t0.toISOString());
+    expect(applyCompanyDefaults(c.db, companyDefaultsFor(REAL), at(1))).toContain(PQ_REQUIRED_KEY);
+    expect(policyValue(c.db, PQ_REQUIRED_KEY)).toBe("on");
+    expect(pqPolicyOn(c.db)).toBe(true);
+    // A second start writes nothing more.
+    expect(applyCompanyDefaults(c.db, companyDefaultsFor(REAL), at(2))).not.toContain(PQ_REQUIRED_KEY);
+    // Planted again after the default: the next start writes "on" again; the record already holds it on regardless.
+    c.db.prepare("UPDATE settings SET value = 'off' WHERE key = ?").run(PQ_REQUIRED_KEY);
+    expect(pqPolicyOn(c.db)).toBe(true);
+    expect(applyCompanyDefaults(c.db, companyDefaultsFor(REAL), at(3))).toContain(PQ_REQUIRED_KEY);
+    await bind(c, new SoftLeg());
+    expect(pqRequired(c.db)).toBe(true);
+    const hash = propose(c.db, "P-0001");
+    const hw = c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter });
+    expect(await approve(c, "P-0001", hash, { hw })).toMatchObject({ status: "refused", message: expect.stringMatching(/the post-quantum one is missing/) });
+    // The same signature stored without the engine's check: the guard refuses it before any transfer.
+    expect(await processAssertion(c.db, item("assertion", { proposal_id: "P-0001", terms_sha256: hash, credential: hw }, "P-0001"), t0)).toMatchObject({ status: "approved" });
+    expect(() => beginExecution(c.db, "P-0001", undefined, RUN_AT)).toThrow(/no post-quantum signature of the key bound to passkey/);
+    expect(status(c.db, "P-0001")).toBe("APPROVED");
+  });
+
+  it("a forged demo-labelled \"off\" row does not make a real company's ledger the demo's: its first passkey still switches the requirement on", async () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'off', ?)").run(PQ_REQUIRED_KEY, t0.toISOString());
+    audit(db, "system", SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY, { key: PQ_REQUIRED_KEY, value: "off", label: TRY_DEMO_DEFAULTS.label }, t0);
+    expect(pqPolicyOn(db)).toBe(false);
+    await enrol(db);
+    expect(pqPolicyOn(db)).toBe(true);
+  });
+});
+
+describe("through Purser Cloud's own engine factory (cloud/src/engine/node.ts, Purser Cloud's own defaults)", () => {
+  const ledgers = new Map<string, DB>();
+  let c: TestCloud;
+  const cc = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP };
+  beforeAll(() => { c = testCloud({ engine: true, secureDefaults: true, tryIt: { claude: false }, onLedger: (tenantId, db) => { ledgers.set(tenantId, db); } }); });
+  afterAll(() => c.close());
+
+  /** The company's first approval passkey, over the engine's own routes; answers its "require hybrid approvals". */
+  async function firstPasskey(session: string): Promise<{ on: boolean; enforced: boolean }> {
+    const hw = new FakeAuthenticator();
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: session });
+    const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: session, body: { code: st.json.code, credential: hw.register({ challenge: st.json.challenge as string, ...cc }) } });
+    expect(fin.status, JSON.stringify(fin.json)).toBe(200);
+    return (await c.req("GET", "/v1/engine", { key: session })).json.require_hybrid as { on: boolean; enforced: boolean };
+  }
+
+  it("a real company's engine starts with the requirement on, labelled as Purser Cloud's default; in force from its first leg", async () => {
+    const A = await c.tenant("northwind");
+    expect(isDemoCompany(A.id)).toBe(false);
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).status).toBe(200);
+    const db = ledgers.get(A.id)!;
+    expect(policyValue(db, PQ_REQUIRED_KEY)).toBe("on");
+    const rec = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").get(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { payload_json: string }).payload_json) as { label: string };
+    expect(rec.label).toMatch(/Purser Cloud's secure default/);
+    expect(await firstPasskey(A.session)).toMatchObject({ on: true, enforced: false });
+  });
+
+  it("a /try visitor's test company starts with it off, and its first passkey does not switch it on", async () => {
+    expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
+    const st = await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "198.51.100.29" } });
+    expect(st.status, JSON.stringify(st.json)).toBe(201);
+    const tenant = st.json.tenant as string;
+    expect(isDemoCompany(tenant)).toBe(true);
+    expect((await c.req("GET", "/v1/engine", { key: st.json.session as string })).status).toBe(200);
+    expect(policyValue(ledgers.get(tenant)!, PQ_REQUIRED_KEY)).toBe("off");
+    expect(await firstPasskey(st.json.session as string)).toMatchObject({ on: false, enforced: false });
+    expect(pqPolicyOn(ledgers.get(tenant)!)).toBe(false);
   });
 });

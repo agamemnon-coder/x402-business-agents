@@ -21,11 +21,13 @@
 //     terms, in force from the company's first leg (src/passkey/pqLegGuard.ts pqRequired), so a company with no
 //     post-quantum key at all approves with its passkeys as before. Written the same way: an existing company gets it
 //     at its engine's next start (in force at once where it already bound a leg), and the CFO's signed "off", the
-//     recorded exception, stays.
+//     recorded exception, stays. Unlike the others it is written over an unsigned row: only a value the CFO signed
+//     (signedPolicyValue) keeps it from being written, so an "off" planted in the database keeps nothing off.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
 //     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none,
 //     the call-back off (a visitor has no supplier to call) and the post-quantum leg not required (its first passkey
-//     does not turn it on either: src/passkey/pqLegGuard.ts markNewCompanyHybrid), labelled as the demo's own values.
+//     does not turn it on either: its engine marks the ledger a demo's by the tenant id alone, src/passkey/pqLegGuard.ts
+//     markDemoLedger), labelled as the demo's own values.
 //
 // Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
 // cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every
@@ -36,6 +38,7 @@ import type { DB } from "../db/open.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
 import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "./fraudDefenseRule.js";
 import { DEMO_PQ_REQUIRED_DEFAULT, PQ_REQUIRED_KEY, REAL_COMPANY_PQ_REQUIRED_DEFAULT } from "./pqPolicyRule.js";
+import { signedPolicyValue } from "./signedPolicyValue.js";
 /** src/policy/fourEyes.ts FOUR_EYES_KEY (not imported: that module reads the policy, and this one is read by the seed). */
 const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -100,11 +103,34 @@ export function companyDefaultsFor(tenantId: string, real: CompanyDefaults = CLO
   return isDemoCompany(tenantId) ? TRY_DEMO_DEFAULTS : real;
 }
 
-/** Writes each value the company has none of yet, labelled; answers the keys written. */
+/**
+ * Whether the post-quantum requirement's "on" default is to be (re)written (X-PLAN-029): unless the CFO's verified signed
+ * change set a value (signedPolicyValue), whatever the settings row says. A row written straight into the database (an
+ * unsigned "off") never keeps it off; once the row says "on" beside the default's own audit row, nothing is written again.
+ */
+function pqDefaultDue(db: DB): boolean {
+  if (signedPolicyValue(db, PQ_REQUIRED_KEY) !== null) return false;
+  const row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_REQUIRED_KEY) as { value: string } | undefined)?.value;
+  const recorded = (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { payload_json: string }[])
+    .some((r) => { try { return (JSON.parse(r.payload_json) as { value?: unknown }).value === "on"; } catch { return false; } });
+  return !(row === "on" && recorded);
+}
+
+/**
+ * Writes each value the company has none of yet, labelled; answers the keys written. The post-quantum requirement's
+ * "on" (a real company's) is the exception: written unless the CFO signed a value, over an unsigned row (pqDefaultDue).
+ */
 export function applyCompanyDefaults(db: DB, d: CompanyDefaults, now = new Date()): string[] {
   return db.transaction((): string[] => {
     const written: string[] = [];
     for (const [key, value] of Object.entries(d.values)) {
+      if (key === PQ_REQUIRED_KEY && value === "on") {
+        if (!pqDefaultDue(db)) continue;
+        db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, value, now.toISOString());
+        audit(db, "system", SYSTEM_DEFAULT_EVENT, key, { key, value, label: d.label }, now);
+        written.push(key);
+        continue;
+      }
       if (db.prepare("SELECT 1 FROM settings WHERE key = ?").get(key)) continue;
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run(key, value, now.toISOString());
       audit(db, "system", SYSTEM_DEFAULT_EVENT, key, { key, value, label: d.label }, now);

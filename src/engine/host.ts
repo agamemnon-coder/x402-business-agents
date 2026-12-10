@@ -46,6 +46,7 @@ import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
+import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -173,6 +174,12 @@ export interface EngineDeps {
    * window), or the hands-on demo's own values for a /try test company. Absent: the rules' own defaults only.
    */
   companyDefaults?: CompanyDefaults;
+  /**
+   * The public demo's company (a /try visitor's test company), decided by its engine from the tenant id alone
+   * (src/policy/companyDefaults.ts isDemoCompany): its first passkey does not switch the post-quantum requirement on
+   * (src/passkey/pqLegGuard.ts markDemoLedger, X-PLAN-029). Absent or false: a real company.
+   */
+  demoCompany?: boolean;
   /**
    * Every person's approval here is held for the one pay route (paySigned): the hands-on demo's /try companies, whose
    * approve always holds (cloud/src/engine/routes.ts). A restart's resume then never begins an APPROVED proposal, even
@@ -470,6 +477,7 @@ export class EngineHost {
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
+    if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;
   }
 
