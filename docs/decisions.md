@@ -369,8 +369,8 @@ signature check, with no await before the write); a 401 right after a sign-in co
 says why); the weekly viewer link was printed only at start (the runner prints the new one each Monday). Also: the
 sign-in paths answer 405 to a GET, and tests now cover a cross-origin assertion, a missing user-presence flag and a
 challenge whose two minutes have passed. Left as is, with the reason: no logout (a session lives 12 hours and dies
-when its passkey is removed); `derToRaw` accepts non-minimal DER (malleability does not matter with one-time
-challenges); enrolment under MFA is still guarded by the code and the runner's fingerprint confirmation, not a session.
+when its passkey is removed); `derToRaw` accepted non-minimal DER (malleability does not matter with one-time
+challenges; since 10 Dec it and the runner accept canonical DER only, #488 and src/crypto/derSignature.ts); enrolment under MFA is still guarded by the code and the runner's fingerprint confirmation, not a session.
 
 ### D21. /try: the jury changes the world and the Sourcing agent decides (1 November)
 

@@ -21,6 +21,6 @@ export async function fuzz(data: Buffer): Promise<void> {
     throw new Finding("verifyAssertion threw", e);
   }
   if (verdict.ok) throw new Finding(`verifyAssertion accepted an assertion no key signed (counter ${verdict.counter})`);
-  const raw = await refusesOnly("derToRaw", [/^bad DER$/, /^short DER$/, /^trailing bytes$/, /^integer too long$/], () => derToRaw(new Uint8Array(sig!)));
+  const raw = await refusesOnly("derToRaw", [/^not canonical DER$/, /^bad DER$/, /^short DER$/, /^trailing bytes$/, /^integer too long$/], () => derToRaw(new Uint8Array(sig!)));
   if (raw !== undefined && raw.length !== 64) throw new Finding(`derToRaw returned ${raw.length} bytes`);
 }

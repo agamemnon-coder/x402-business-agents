@@ -10,6 +10,8 @@
 // device-bound company's synced passkey refused). Either one refusing refuses: verifying twice can only refuse more.
 // The library is loaded on the first assertion, not when the Worker starts (test/cloud-engine-bundle.test.ts: nothing
 // heavy on the Worker's start path).
+import { isCanonicalEcdsaDer } from "../../src/crypto/derSignature.js";
+
 const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 
 export interface PublicKeyXY { x: string; y: string }
@@ -31,6 +33,8 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 
 /** An ES256 DER signature (SEQUENCE of two INTEGERs) as the 64-byte r ‖ s WebCrypto verifies. */
 export function derToRaw(der: Uint8Array): Uint8Array {
+  // Canonical DER only (#488): one signature, one encoding, as the runner and the execution guard read it.
+  if (!isCanonicalEcdsaDer(der)) throw new Error("not canonical DER");
   let i = 0;
   const take = (tag: number) => {
     if (der[i++] !== tag) throw new Error("bad DER");
