@@ -57,7 +57,10 @@ describe("making a Sentinel posture key: a signed-in owner, with a fresh passkey
     const ev = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'security.posture_key_made'", [A.id]);
     expect(ev).toHaveLength(1);
     expect(ev[0]!.detail_json).toContain(k.id);
-    expect(ev[0]!.detail_json).not.toContain(k.key.split("_").at(-1)!);
+    // The key's secret tail (its last 20 characters: a random part can itself hold "_", so never split on it).
+    expect(k.key.length).toBeGreaterThan(30);
+    expect(ev[0]!.detail_json).not.toContain(k.key);
+    expect(ev[0]!.detail_json).not.toContain(k.key.slice(-20));
   });
 });
 
