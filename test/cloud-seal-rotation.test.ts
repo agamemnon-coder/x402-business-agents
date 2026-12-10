@@ -7,7 +7,7 @@
 // left, and then the previous key can go; a value that opens with no key is a security event of its company
 // (sealed.unopenable) and is reported by the daily job, never silently skipped.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aadOf, needsReseal, seal, SealError, sealedKeyId, sealKey, sealKeyring, sealWith, unsealWith } from "../cloud/src/sealed.js";
+import { aadOf, needsReseal, seal, SEAL_INVOCATION_LIMIT, SealError, sealedKeyId, sealKey, sealKeyring, sealWith, unsealWith } from "../cloud/src/sealed.js";
 import { fieldAad, openField, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
 import { testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
@@ -107,5 +107,16 @@ describe("a full rotation in Purser Cloud", () => {
     expect(ev.detail).toMatchObject({ table: "alert_targets", column: "target" });
     expect(JSON.stringify(ev)).not.toContain(EMAIL);
     expect((await resealAll(c.env.sql, c.clock.now)).unopenable).toBe(1);
+  });
+});
+
+describe("P02-012: the nonce policy", () => {
+  it("a fresh 96-bit IV per value: 5,000 seals of the same text under one key never repeat an IV, and the bound is NIST's", async () => {
+    const key = await sealKey(Buffer.from(new Uint8Array(32).fill(7)).toString("base64"));
+    const ivs = new Set<string>();
+    for (let i = 0; i < 5_000; i++) ivs.add((await seal(key, "same text", "aad")).split(".")[1]!);
+    expect(ivs.size).toBe(5_000);
+    for (const iv of ivs) expect(Buffer.from(iv, "base64url").length).toBe(12);
+    expect(SEAL_INVOCATION_LIMIT).toBe(2 ** 32);
   });
 });

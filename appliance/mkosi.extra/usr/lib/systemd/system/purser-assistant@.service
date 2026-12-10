@@ -7,6 +7,11 @@ Description=Purser OS assistant (one read-only question)
 ConditionPathExists=/etc/credstore.encrypted/purser-sandbox.anthropic-api-key
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=1G
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-assistant %i
 User=purser-sbx-proxy

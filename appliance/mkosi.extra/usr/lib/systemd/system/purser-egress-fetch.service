@@ -8,6 +8,11 @@ Requires=purser-egress-fetch.socket
 After=purser-egress-fetch.socket nss-lookup.target
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=256M
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 ExecStart=/usr/libexec/purser/purser-egress --fetch
 User=purser-fetchproxy
 Group=purser-fetchproxy

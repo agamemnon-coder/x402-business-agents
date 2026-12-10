@@ -8,6 +8,11 @@ After=network-online.target purser-egress-fetch.socket
 Wants=network-online.target
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=256M
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-fetchd
 User=purser-fetch

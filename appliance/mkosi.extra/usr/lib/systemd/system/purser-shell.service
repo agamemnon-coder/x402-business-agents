@@ -9,6 +9,11 @@ Requires=purser-shell.socket
 After=purser-shell.socket purser-settingsd.socket
 
 [Service]
+# P06-040: resource limits, so one runaway service cannot starve the node.
+MemoryMax=256M
+TasksMax=256
+LimitNOFILE=4096
+CPUQuota=200%
 ExecStart=/usr/libexec/purser/purser-shell
 User=purser-shell
 Group=purser-shell
