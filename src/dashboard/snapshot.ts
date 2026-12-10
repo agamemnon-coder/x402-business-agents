@@ -954,6 +954,7 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
       const next = p.next_attempt_in_s == null ? `No further attempt: ${str(p.stopped)}` : `Retried in ${str(p.next_attempt_in_s)} s under the same request_id; Airwallex refused each attempt so far`;
       return out(`Airwallex refused attempt ${str(p.attempt)} of the ${str(p.amount)} payout (${why}). ${next}`, "info");
     }
+    case "transfer.ledger_behind": return out(`The payout was not sent: Airwallex already holds a later attempt of this bill (${str(p.later)}, ${str(p.status)}), so this ledger is behind Airwallex, perhaps restored from a backup; a person compares the two`, "refusal");
     case "transfer.left_open": return out(`Airwallex refused the ${str(p.amount)} payout ${str(p.attempts)} times, but it could not be shown that nothing exists under its request_id (${str(p.reason)}); the payout stays under way until a person checks it`, "refusal");
     case "transfer.held_before_create": return out(`The payment was not sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion" : "payout"} was created; nothing was paid`, "refusal");
     case "transfer.retry_stopped": return out(`The payout's retries stopped after attempt ${str(p.after_attempt)}: ${str(p.reason)}; nothing was paid`, "refusal");
@@ -1226,6 +1227,7 @@ export const REFUSAL_WHAT: Record<string, string> = {
   "transfer.found_after_close": "Alarm: closed payout found at Airwallex",
   "transfer.payee_unconfirmed": "Alarm: payee not confirmed",
   "transfer.left_open": "Payout left under way",
+  "transfer.ledger_behind": "Ledger behind Airwallex: nothing sent",
   "passkey.refused": "Passkey approval refused",
   "passkey.enrol_refused": "Passkey enrolment refused",
   "card.charge_declined": "Card purchase declined by Airwallex",

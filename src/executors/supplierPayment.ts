@@ -14,6 +14,7 @@ import { releasedPayout } from "./releaseGate.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
+import { laterAttemptHeld, ledgerBehindWords } from "../payouts/requestId.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { otherPayoutForBill } from "../agents/euroBill.js";
@@ -239,6 +240,15 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     // Should-fix 3 (2 Dec): adopted on the signatures it began on, never sent again on them once a key behind them stopped.
     const keyStopped = signerStopped(db, proposalId);
     if (keyStopped) throw new Error(`the approval key that signed ${proposalId} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
+  }
+  // P07-023: before an id's first send, the bill's next attempts' ids are looked up at Airwallex. One there means this
+  // ledger is behind (restored from a backup that forgot an attempt Airwallex never recorded): nothing is written or sent.
+  if (!existing) {
+    const later = await laterAttemptHeld(rail, t.transfer_request_id);
+    if (later) {
+      audit(db, "awx-executor", "transfer.ledger_behind", t.transfer_request_id, { request_id: t.transfer_request_id, later: later.requestId, status: later.status, approval_sha256: sha });
+      throw new Error(ledgerBehindWords(later));
+    }
   }
   // Nothing at Airwallex under this request_id: the floor on fresh balances, and the row written, as one step.
   await exclusive(async () => {

@@ -28,8 +28,10 @@
 // says why, and a person compares the ledger with Airwallex (npm run reconcile). Nothing is paid twice.
 //
 // What remains (docs/zero-trust.md, open risks): an attempt Airwallex never recorded (refused at create, closed
-// unsent) that a restore forgot leaves the restored ledger one id behind, and that id is new to Airwallex, unless
-// Airwallex also keeps request ids it refused. Payouts planned before 30 Nov carry random ids. A conversion's request id
+// unsent) that a restore forgot leaves the restored ledger one id behind, and that id is new to Airwallex. Since 10 Dec
+// the executors look up the bill's next LOOKAHEAD_ATTEMPTS ids at Airwallex before an id's first send (laterAttemptHeld):
+// a later attempt there stops the send and the bill's planning (transfer.ledger_behind); more forgotten attempts in a row
+// than that are not covered. Payouts planned before 30 Nov carry random ids. A conversion's request id
 // stays random per plan: it moves money only between the company's own balances, and keying it to the bill would let a
 // later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check).
 
@@ -48,6 +50,37 @@ function uuidOf(seed: string): string {
 export function replacementRequestId(original: string): string {
   return uuidOf(`purser:replacement:1:${original}`);
 }
+
+/**
+ * P07-023: how many of a bill's next attempts' ids an executor looks up at the rail before the first send of an id. A
+ * ledger restored from a backup that forgot an attempt Airwallex never recorded (refused at create, closed unsent)
+ * plans an id that is new to Airwallex while a later attempt of the same bill may already be paid there; finding any
+ * of the next ids at Airwallex means the ledger is behind, and nothing is sent (laterAttemptHeld).
+ */
+export const LOOKAHEAD_ATTEMPTS = 3;
+
+/** The request ids of the attempts after `requestId`, in order (each the replacement of the one before). */
+export function laterAttemptIds(requestId: string, n: number = LOOKAHEAD_ATTEMPTS): string[] {
+  const out: string[] = [];
+  for (let id = requestId; out.length < n;) out.push((id = replacementRequestId(id)));
+  return out;
+}
+
+/**
+ * The first of `requestId`'s later attempts the rail holds, in whatever status, or null. Asked strictly (a failed
+ * look-up throws, and the caller sends nothing). Moves no money.
+ */
+export async function laterAttemptHeld(rail: { findTransferByRequestIdStrict(id: string): Promise<{ status: string } | undefined> }, requestId: string): Promise<{ requestId: string; status: string } | null> {
+  for (const id of laterAttemptIds(requestId)) {
+    const held = await rail.findTransferByRequestIdStrict(id);
+    if (held) return { requestId: id, status: held.status };
+  }
+  return null;
+}
+
+/** The refusal when a later attempt is held (see laterAttemptHeld). */
+export const ledgerBehindWords = (later: { requestId: string; status: string }): string =>
+  `Airwallex already holds a later attempt of this bill (${later.requestId}, ${later.status}): this ledger is behind Airwallex, perhaps restored from a backup; nothing is sent, a person compares the ledger with Airwallex (npm run reconcile)`;
 
 /** The company's own key in this ledger (made with it, src/db/schema.sql). A ledger without one plans no payout. */
 export function companyKey(db: DB): string {
@@ -92,5 +125,10 @@ export function planRequestId(db: DB, b: PayoutBill): { ok: true; requestId: str
   const requestId = payoutRequestId(db, b);
   const row = db.prepare("SELECT invoice_no, status FROM transfers WHERE request_id = ?").get(requestId) as { invoice_no: string; status: string } | undefined;
   if (row) return { ok: false, reason: `the ledger already holds a payout (${row.status}, invoice ${row.invoice_no}) under the request id ${requestId} this plan would use; nothing is planned until a person checks it (npm run reconcile)` };
+  // P07-023: an executor found a later attempt of this bill at Airwallex before sending this id (transfer.ledger_behind,
+  // written nowhere else): the ledger is behind, and this bill is not planned again until a person has compared them.
+  if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ? LIMIT 1").get(requestId)) {
+    return { ok: false, reason: `Airwallex already holds a later attempt of this bill than this ledger knows (transfer.ledger_behind under ${requestId}); nothing is planned until a person compares the ledger with Airwallex (npm run reconcile)` };
+  }
   return { ok: true, requestId };
 }

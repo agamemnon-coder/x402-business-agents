@@ -220,6 +220,7 @@ const EVENTS: Record<string, Pick> = {
   "transfer.refused": (p) => ({ ...money(p.amount), request_id: p.request_id }),
   "transfer.ambiguous": NONE,
   "transfer.left_open": NONE,
+  "transfer.ledger_behind": NONE,
   "transfer.retry": NONE,
   "transfer.retry_stopped": NONE,
   "transfer.held_before_create": NONE,

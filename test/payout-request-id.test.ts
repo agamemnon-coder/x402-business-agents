@@ -186,7 +186,7 @@ describe("a ledger restored from a backup taken before the plan", () => {
     expect(events(restored, "transfer.created")).toEqual([]);
   });
 
-  it("that forgot a failed attempt: Airwallex refuses the repeat, nothing is paid twice, the payout stays open and says why", async () => {
+  it("that forgot a failed attempt: the later attempt is found before the send, nothing is written or paid twice, and the bill is not planned again", async () => {
     const awx = new LiveLikeAirwallex();
     const db = await company(awx);
     const backup = db.serialize();
@@ -204,12 +204,41 @@ describe("a ledger restored from a backup taken before the plan", () => {
     const again = await plan(restored, awx);
     expect(again.terms.transfer_request_id).toBe(first.terms.transfer_request_id);
     approve(restored, again);
-    await expect(executeInvoicePayment(restored, awx, awx, again.proposal.proposal_id, undefined, FAST)).rejects.toMatchObject({ code: "duplicate_request_id" });
+    // 10 Dec (P07-023): the replacement it does not know is found at Airwallex before the first send, so nothing is
+    // written or sent (before, Airwallex's duplicate answer for attempt 1's id stopped it and left the row open).
+    await expect(executeInvoicePayment(restored, awx, awx, again.proposal.proposal_id, undefined, FAST)).rejects.toThrow(/^Airwallex already holds a later attempt of this bill \(.*, PAID\): this ledger is behind Airwallex/);
     expect(awx.transfers.map((t) => t.status)).toEqual(["CANCELLED", "PAID"]);
-    expect(restored.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
-    expect(events(restored, "transfer.left_open")).toEqual([expect.objectContaining({ request_id: first.terms.transfer_request_id, reason: expect.stringMatching(/already holds .* CANCELLED.*restored from a backup/) })]);
+    expect(restored.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    expect(events(restored, "transfer.ledger_behind")).toEqual([expect.objectContaining({ request_id: first.terms.transfer_request_id, later: replacementRequestId(first.terms.transfer_request_id), status: "PAID" })]);
     // And the invoice is not planned a third time while that payout is open.
     const third = await proposeInvoicePayment(restored, awx, parseInvoiceFallback(text), text);
     expect(third.kind).toBe("escalated");
+  });
+
+  // P07-023 (the open risk in src/payouts/requestId.ts): an attempt Airwallex never recorded (refused at create), then a
+  // paid one under the next id. The ledger restored from before both plans the first id again, new to Airwallex: before
+  // the first send of an id, the executor looks up the ids of the bill's next attempts, finds the paid one, sends nothing.
+  it("that forgot an attempt Airwallex never recorded: the later attempt it paid is found before any send, nothing is paid twice", async () => {
+    const awx = new LiveLikeAirwallex();
+    const db = await company(awx);
+    const backup = db.serialize();
+    const first = await plan(db, awx);
+    approve(db, first);
+    awx.refuse = 1;
+    await expect(executeInvoicePayment(db, awx, awx, first.proposal.proposal_id, undefined, FAST)).rejects.toMatchObject({ code: "fee_unknown" });
+    const second = await plan(db, awx);
+    expect(second.terms.transfer_request_id).toBe(replacementRequestId(first.terms.transfer_request_id));
+    approve(db, second);
+    await executeInvoicePayment(db, awx, awx, second.proposal.proposal_id, undefined, FAST);
+    expect(awx.transfers.map((t) => t.status)).toEqual(["PAID"]);
+
+    const restored = restore(backup);
+    const replay = await plan(restored, awx);
+    expect(replay.terms.transfer_request_id).toBe(first.terms.transfer_request_id);
+    approve(restored, replay);
+    await expect(executeInvoicePayment(restored, awx, awx, replay.proposal.proposal_id, undefined, FAST)).rejects.toThrow(`Airwallex already holds a later attempt of this bill (${second.terms.transfer_request_id}, PAID): this ledger is behind Airwallex, perhaps restored from a backup; nothing is sent, a person compares the ledger with Airwallex (npm run reconcile)`);
+    expect(awx.transfers.map((t) => t.status)).toEqual(["PAID"]);
+    expect(restored.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    expect(events(restored, "transfer.ledger_behind")).toEqual([expect.objectContaining({ request_id: first.terms.transfer_request_id, later: second.terms.transfer_request_id })]);
   });
 });
