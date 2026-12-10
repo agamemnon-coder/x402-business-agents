@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:7151c807-84a4-56ab-9cb5-f9883861ecb0",
+  "serialNumber": "urn:uuid:211d1cc9-c315-55ca-9289-41b9211656fb",
   "version": 1,
   "metadata": {
     "component": {
@@ -244,6 +244,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/engine/callbacks.ts"
           },
           {
             "location": "src/erp/businessCentral.ts"

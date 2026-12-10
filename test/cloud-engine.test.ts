@@ -68,6 +68,14 @@ describe("the route table", () => {
       "POST /v1/engine/invoices/{id}/notes ap",
       "POST /v1/engine/invoices/{id}/callback-request ap",
       "POST /v1/engine/invoices/{id}/callback-confirmed ap",
+      // 10 Dec (X-PLAN-062): the call-back of a new or changed payee account. A contact is an owner's (admin, a session
+      // with a fresh assertion); the rest let a reader in, then admit only a signed-in owner, CFO or AP clerk, and the
+      // outcome only with that person's own approval passkey (test/cloud-callback-routes.test.ts).
+      "POST /v1/engine/supplier-contacts admin",
+      "GET /v1/engine/callbacks read",
+      "POST /v1/engine/callbacks/open read",
+      "GET /v1/engine/callbacks/{id}/statement read",
+      "POST /v1/engine/callbacks/{id}/outcome read",
       "GET /v1/engine/invoices read",
       "POST /v1/engine/invoices/{id}/pay propose",
       "GET /v1/engine/proposals/{id} read",
@@ -361,11 +369,14 @@ describe("the cloud's own gates", () => {
   // Shadow mode is a POST that reads (a CSV in, a report out; test/cloud-engine-dossier-shadow.test.ts runs it with a read key and a viewer).
   const posts = ENGINE_ROUTES.filter((r) => r.method === "POST" && r.path !== "/v1/engine/shadow");
   // The file route answers 404 without a path, and the bank file route 404 for a proposal never executed as a bank file
-  // (test/cloud-bank-file.test.ts); every other read answers by itself.
-  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
+  // (test/cloud-bank-file.test.ts); every other read answers by itself. The call-back's reads (10 Dec, X-PLAN-062) show
+  // the contact to call and the statement to sign: a signed-in owner, CFO or AP clerk only, never a viewer or a key
+  // (test/cloud-callback-routes.test.ts holds those refusals).
+  const CALLBACK_READS = ["/v1/engine/callbacks", "/v1/engine/callbacks/{id}/statement"];
+  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file" && !CALLBACK_READS.includes(r.path));
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(31); // 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(34); // 10 Dec (X-PLAN-062): the call-back (a supplier contact, a task opened, an outcome recorded). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -580,12 +591,15 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(44); // 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(49); // 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
           // A key never approves (docs/security/roles.md): it is refused before the engine is asked whether it is there.
           if (key === t.key && r.need === "approve") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
+          // A supplier contact (X-PLAN-062) is a signed-in owner's with a fresh passkey assertion: the router's step-up gate
+          // (cloud/src/stepUp.ts ASSERTION_ROUTES, SESSION_ONLY_ROUTES) refuses a key and a session without one before the engine is asked.
+          if (r.path === "/v1/engine/supplier-contacts") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           expect(res.status, `${r.method} ${r.path}`).toBe(404);
           expect(res.json.code).toBe("not_found");
         }

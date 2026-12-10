@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![307 tables, each once, by protection level](https://img.shields.io/badge/tables-307_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 182 tables](https://img.shields.io/badge/Restricted-182_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 100 tables](https://img.shields.io/badge/Internal-100_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![308 tables, each once, by protection level](https://img.shields.io/badge/tables-308_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 182 tables](https://img.shields.io/badge/Restricted-182_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 101 tables](https://img.shields.io/badge/Internal-101_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 182
-  "Internal" : 100
+  "Internal" : 101
   "Secret" : 25
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 307 tables, each named once; Restricted 182, Internal 100, Secret 25; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 308 tables, each named once; Restricted 182, Internal 101, Secret 25; none Public.</sub>
 
 ### Secret
 
@@ -149,6 +149,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `measured_engine_challenges`, `measured_engine_releases`, `measured_engine_state` | Internal | `name` | Since 4 December: the measured-engine release: nonces issued over terms' SHA-256, each release (platform, measurement, key fingerprint, manifest commit) and the TCB high-water mark (src/policy/measuredEngine.ts, measuredEngineRelease.ts); runner SQLite |
 | `secure_time_readings` | Internal | none | Since 4 December: the secure clock's readings: the agreed time interval, which sources agreed or were outvoted, and the signed bundle (src/time/secureClock.ts); runner SQLite |
 | `supplier_contacts`, `callback_tasks`, `vop_checks` | Restricted | `account_last4`, `matched_name`, `person`, `value`, `value_norm`, `vendor` | The fraud defences: each supplier's known contacts (a phone number or an e-mail address, and where it came from), each call-back on one of them recorded with a person's passkey, and each Verification of Payee answer with the name the bank matched; accounts by hash and last four digits only (src/policy/callbackVerify.ts, src/policy/vop.ts); runner SQLite, engine DO |
+| `engine_callback_assertions` | Internal | none | Since 10 December: each call-back ceremony Purser Cloud took, by SHA-256 of its client data and authenticator data, so the same assertion is never taken twice: the hash, the task id, the outcome code and when (src/engine/callbacks.ts); engine DO |
 | `anomaly_models` | Restricted |  | A company's own anomaly model: the fitted file (statistics of its own payments) and the hybrid public keys it is signed with (src/fraudmodel/gate.ts); runner SQLite, engine DO |
 | `bank_key_manifests`, `bank_key_releases`, `bank_key_release_log` | Restricted |  | The bank-key quorum: the manifest (which notaries hold a sealed share, the executors, the window; never a share or the key), each release for a payment's terms hash, and their hash-chained log (src/bankkey/vault.ts); runner SQLite |
 | `guard_actions`, `guard_canaries`, `guard_incidents`, `guard_log`, `guard_proposals`, `guard_runs` | Restricted | `note`, `target` | Sentinel Guard: what it held or proposed and why, its incidents, the canaries it saw, and its hash-chained log, per company (`target` names what was held: a payment or a setting) (src/guard/runner.ts, cloud/src/guard.ts); runner SQLite, D1 (cloud) |
