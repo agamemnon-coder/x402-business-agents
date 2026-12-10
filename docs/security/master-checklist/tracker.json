@@ -7781,9 +7781,9 @@
   {
    "id": "P24-007",
    "title": "NIST AI RMF and GenAI risk profile",
-   "status": "open_code",
-   "evidence": "docs/compliance/ai-policy.md; docs/compliance/ai-impact-assessment.md",
-   "gap": "AI policy, impact assessment and risk register exist for the EU AI Act and ISO 42001, but nothing is mapped to AI RMF functions or the GenAI profile.",
+   "status": "done",
+   "evidence": "docs/compliance/ai-policy.md; docs/compliance/ai-impact-assessment.md; docs/security/frameworks/nist-ai-rmf.md (four functions and the GenAI profile risks mapped)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
