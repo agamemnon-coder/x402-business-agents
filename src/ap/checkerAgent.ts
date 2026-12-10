@@ -9,7 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { z } from "zod";
-import { runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
+import { sentPromptOf, runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
@@ -105,7 +105,7 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(prompt).digest("hex") };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
 }
 
 /**

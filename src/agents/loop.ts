@@ -17,7 +17,7 @@ import "../lib/codeCommit.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { DB } from "../db/open.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
-import { minimiseModelBody } from "../lib/modelMinimise.js";
+import { minimiseForModel, minimiseModelBody } from "../lib/modelMinimise.js";
 import { randomBytes } from "node:crypto";
 import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
@@ -169,6 +169,9 @@ function overCap(db: DB, agent: string, nowMs: number): string | null {
   return null;
 }
 
+/** The first user turn exactly as sent to the model: redacted, then minimised (what prompt_sha256 is of). */
+export const sentPromptOf = (p: string): string => minimiseForModel(redactSecrets(p));
+
 /** A run's request as it starts: its fingerprint, and the system prompt, tools and first user turn it is made of. */
 export interface ObservedRequest {
   agent: string; task: string;
@@ -199,7 +202,8 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const claudeCalls: { request_id: string | null; model: string; tokens: Usage; ms: number; cost_usd_micros: number; retried?: boolean }[] = [];
   let turns = 0, costMicros = 0, model: string | null = null, text = "";
   // The prompt carries ledger text (a refusal reason, another agent's message): redacted like everything else.
-  const prompt = redactSecrets(spec.prompt);
+  // Minimised here, once (review: the hash and the stored replay prompt are of what is sent, not of what came in).
+  const prompt = sentPromptOf(spec.prompt);
   // 4 Dec 2026 (AI-threat hardening, OWASP LLM10): a ceiling no spec can lift, whatever a caller sets.
   const maxTurns = Math.min(spec.maxTurns ?? 8, AGENT_TURNS_CEILING);
   const maxTokens = Math.min(spec.maxTokens ?? 16000, AGENT_TOKENS_CEILING);

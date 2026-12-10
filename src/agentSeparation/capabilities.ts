@@ -110,8 +110,8 @@ export function capabilityRefusal(role: CallerRole | null, tool: string, input: 
   const cls = toolClass(tool);
   if (cls === null) return role === "quarantined" ? `capability: ${tool} has no class, and a model that has read untrusted text may call only known lookups and its typed answer` : null;
   if (!ALLOWED_CALLERS[cls].includes(role)) return `capability: ${tool} acts, and a model that has read untrusted text never calls a tool that acts`;
-  if (role === "quarantined" && cls === "lookup" && !(input !== null && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length === 0)) {
-    return `capability: ${tool} is a lookup that takes no input; a model that has read untrusted text may not give it any`;
+  if (role === "quarantined" && (cls === "lookup" || cls === "untrusted_read") && !(input !== null && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length === 0)) {
+    return `capability: ${tool} takes no input from a model that has read untrusted text: code names what it reads (review: a model-chosen URL is an exfiltration channel)`;
   }
   return null;
 }

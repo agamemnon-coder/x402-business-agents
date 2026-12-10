@@ -11,7 +11,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { z } from "zod";
-import { runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
+import { sentPromptOf, runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { COMPANY } from "../config/brand.js";
@@ -98,7 +98,7 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
   const enforced = enforceProposal(c, proposal);
   const next = nextOf(c, enforced);
   const provenance = runProvenance(db, PAYER_AGENT, opts.task, run, source === "claude", "the engine's own payment plan stands (the Payer agent was unavailable or did not propose)");
-  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance, promptSha256: createHash("sha256").update(prompt).digest("hex"), reasonForPeople: revealPayerText(c, proposal.reason) };
+  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance, promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex"), reasonForPeople: revealPayerText(c, proposal.reason) };
 }
 
 /** What follows from an enforced proposal on its case. */
