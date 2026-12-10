@@ -1541,6 +1541,22 @@ secret key files up to 64 KB (`src/cli/sealedFiles.ts`): switching the suite on 
 - The HQC team, *Update of HQC*, pqc-forum, 12 October 2026: <https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/8frP-TxHTzo>; HQC specifications 2026-11-09: <https://pqc-hqc.org/resources.html>
 - draft-ietf-plants-merkle-tree-certs-09 and Chrome's and Cloudflare's status: [pq-certificates.md](pq-certificates.md#sources-opened-on-4-december-2026)
 
+### Enabling an experimental primitive: an independent review first
+
+The rule (10 December 2026, [`src/config/experimentalGate.ts`](../../src/config/experimentalGate.ts)): no experimental,
+pre-standard or prototype primitive (every family above that is off, FrodoKEM, HQC v5.1, Falcon round 3, threshold
+ML-DSA, the FHE and MPC-TLS prototypes) is enabled, or put on the money path, before a person other than its author has
+reviewed that step and the review is on record in [`experimental-reviews.json`](experimental-reviews.json): who wrote
+it, who reviewed it (a named person, not an AI or a bot), when, what was reviewed, and the review itself committed in
+the repository. The two steps it covers are the only ways to enable one, since the switch's overrides only narrow:
+listing it in `CRYPTO_ALLOW_LIST`, and importing its code from the money path's core (`src/policy`, `src/executors`,
+`src/payouts`, `src/passkey`, `src/lib/terms.ts`, `cloud/src/engine`). The terms hash, the passkey's algorithm and the
+challenge's version take no experimental scheme at all, reviewed or not. `test/experimental-gate.test.ts` holds it on
+every CI run: either step without its review fails the build. The core already reaches five experimental files through
+the sealed-backup and anchor-seal suites while the switch keeps them off (`REACHED_WHILE_OFF`); that list only shrinks.
+The FHE and MPC-TLS prototypes were listed before the rule, each behind its own opt-in that is off by default; putting
+either on the money path needs the review too. No review is on record today, so nothing experimental is enabled.
+
 ## Transition plan
 
 *4 December 2026, re-read the same day after the key-rotation, security-key, notary-link and steward changes: each
