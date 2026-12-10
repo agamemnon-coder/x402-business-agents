@@ -299,6 +299,11 @@ folder:
    gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --bundle x402-business-agents-<tag>.provenance.intoto.jsonl
    ```
 
+   **Scope (10 December 2026, P24-014):** the runtime SBOM is committed in both formats, CycloneDX
+   (`docs/security/sbom.cdx.json`) and SPDX 2.3 (`docs/security/sbom.spdx.json`), from the same `npm run sbom`, and
+   `test/sbom-spdx.test.ts` holds the two to the same packages. Provenance is SLSA Build Level 3 for the release
+   artifacts only; the builds are not hermetic, so nothing beyond L3 is claimed. Licences: REUSE (`REUSE.toml`).
+
 6. SLSA Build Level 3 provenance, for releases after `v1.2.0` only (`v1.2.0` was released before the SLSA generator was
    added and has no `*.slsa3.intoto.jsonl`). The release workflow's job `slsa-provenance` runs the SLSA project's
    generic generator, which signs provenance for the tarball and the bill of materials in its own isolated workflow.

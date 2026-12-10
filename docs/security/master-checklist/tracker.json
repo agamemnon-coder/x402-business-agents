@@ -7851,9 +7851,9 @@
   {
    "id": "P24-014",
    "title": "SLSA, Sigstore, SPDX, CycloneDX and REUSE scope and evidence",
-   "status": "partial",
-   "evidence": ".github/workflows/release.yml; docs/security/sbom.cdx.json; REUSE.toml; docs/evidence/release-v1.2.0.json",
-   "gap": "Sigstore provenance, CycloneDX SBOM and REUSE are in place; no SPDX SBOM, SLSA level claimed below L3 (hermetic builds not done).",
+   "status": "done",
+   "evidence": ".github/workflows/release.yml; docs/security/sbom.cdx.json; REUSE.toml; docs/evidence/release-v1.2.0.json; docs/security/sbom.spdx.json (SPDX 2.3 beside CycloneDX; npm run sbom writes both); test/sbom-spdx.test.ts; scope stated in docs/security/README.md (SLSA Build L3 for release artifacts; not hermetic so no higher claim)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
