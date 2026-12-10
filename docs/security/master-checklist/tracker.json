@@ -922,7 +922,7 @@
    "id": "P04-003",
    "title": "Per-tenant data encryption keys and envelope encryption with KEK/DEK separation",
    "status": "done",
-   "evidence": "cloud/src/tenantDek.ts (a random data key per company and purpose, wrapped by the Worker secret as KEK; v4 values bound to company, purpose, key and column; DEK and KEK rotation); cloud/migrations/0023_tenant_deks.sql; cloud/src/sealedFields.ts (resealAll); cloud/src/tenantKeys.ts (BYOK/HYOK: the KEK in the company's KMS); test/cloud-tenant-dek.test.ts; test/cloud-seal-rotation.test.ts; docs/security/key-management.md",
+   "evidence": "cloud/src/tenantDek.ts (a random data key per company and purpose, wrapped by the Worker secret as KEK; v4 values bound to company, purpose, key and column; DEK and KEK rotation); cloud/migrations/0024_tenant_deks.sql; cloud/src/sealedFields.ts (resealAll); cloud/src/tenantKeys.ts (BYOK/HYOK: the KEK in the company's KMS); test/cloud-tenant-dek.test.ts; test/cloud-seal-rotation.test.ts; docs/security/key-management.md",
    "gap": "",
    "owner": "code",
    "priority": "P1",

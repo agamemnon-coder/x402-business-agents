@@ -176,7 +176,7 @@ const sealed = (format: "v1" | "v2") => async (): Promise<ProbeResult> => {
 const v4 = async (): Promise<ProbeResult> => {
   const sql = sqliteSql(":memory:");
   try {
-    await sql.exec(readFileSync("cloud/migrations/0023_tenant_deks.sql", "utf8"));
+    await sql.exec(readFileSync("cloud/migrations/0024_tenant_deks.sql", "utf8"));
     const ring = await sealKeyring(Buffer.alloc(32, 7).toString("base64"));
     const aad = "purser-field|alert_targets|target|t_probeAAAAAAAA|at_1";
     const value = await sealUnderDek(sql, ring, "t_probeAAAAAAAA", "fields", "drill", aad);

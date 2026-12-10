@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aadOf, seal, sealKey, sealKeyring, sealWith, SealError } from "../cloud/src/sealed.js";
 import { fieldAad, isSealed, openField, openFieldOrNull, resealAll, sealField, useFieldKey } from "../cloud/src/sealedFields.js";
 import type { Sql } from "../cloud/src/store.js";
-import { dekIdOf, isDekSealed, rotateTenantDek } from "../cloud/src/tenantDek.js";
+import { dekIdOf, isDekSealed, openUnderDek, rotateTenantDek, sealUnderDek } from "../cloud/src/tenantDek.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // Made-up keys for this test (32 bytes each, base64): never a real secret.
@@ -160,6 +160,88 @@ describe("rotation", () => {
     useFieldKey(KEY_B);
     expect(await openField("alert_targets", a.id, "at_1", va)).toBe(EMAIL);
     expect(await openField("alert_targets", b.id, "at_1", vb)).toBe(EMAIL);
+  });
+});
+
+describe("a retired data key is kept while a stored value still needs it", () => {
+  const twoDaysLater = () => { c.clock.now = new Date(c.clock.now.getTime() + 2 * 86_400_000); };
+  const ringA = () => sealKeyring(KEY_A);
+
+  it("(a) the value's re-seal fails because the active data key does not unwrap: the retired key stays, the value opens", async () => {
+    const before = await target(a, "at_1", EMAIL);
+    const next = await rotateTenantDek(c.env.sql, await ringA(), a.id, "fields", c.clock.now);
+    const w = (await c.env.sql.first<{ wrapped: string }>("SELECT wrapped FROM tenant_deks WHERE tenant_id = ? AND id = ?", [a.id, next.id]))!.wrapped;
+    await c.env.sql.run("UPDATE tenant_deks SET wrapped = ? WHERE tenant_id = ? AND id = ?", [w.slice(0, -2) + (w.endsWith("AA") ? "BB" : "AA"), a.id, next.id]);
+    twoDaysLater();
+    const r = await resealAll(c.env.sql, c.clock.now);
+    expect(r.destroyed).toBe(0);
+    expect(r.left).toBeGreaterThan(0);
+    expect(await storedTarget(a, "at_1")).toBe(before);
+    expect(await openField("alert_targets", a.id, "at_1", before)).toBe(EMAIL);
+  });
+
+  it("(b) the row changed meanwhile to another value under the retired key: the retired key stays, the newer value opens", async () => {
+    const before = await target(a, "at_1", EMAIL);
+    const newer = await sealField("alert_targets", a.id, "at_1", "newer@example.com");
+    await rotateTenantDek(c.env.sql, await ringA(), a.id, "fields", c.clock.now);
+    twoDaysLater();
+    const racing: Sql = { ...c.env.sql, all: async <T>(q: string, p?: (string | number | null)[]) => {
+      const rows = await c.env.sql.all<T>(q, p);
+      if (/FROM alert_targets/.test(q)) await c.env.sql.run("UPDATE alert_targets SET target = ? WHERE tenant_id = ? AND id = 'at_1'", [newer, a.id]);
+      return rows;
+    } };
+    const r = await resealAll(racing, c.clock.now);
+    expect(r.fields.alert_targets).toBe(0);
+    expect(r.destroyed).toBe(0);
+    expect(await storedTarget(a, "at_1")).toBe(newer);
+    expect(before).not.toBe(newer);
+    expect(await openField("alert_targets", a.id, "at_1", newer)).toBe("newer@example.com");
+  });
+
+  it("(c) a token table cannot be read: no retired key is deleted, and the token under it still opens", async () => {
+    const ring = await ringA();
+    const aad = aadOf(a.id, "moneybird", "access");
+    const token = await sealUnderDek(c.env.sql, ring, a.id, "oauth", "access-token-test", aad);
+    await c.env.sql.run("INSERT INTO oauth_connections (tenant_id, provider, status, account_ref, scope, access_sealed, access_expires_at, refresh_sealed, refresh_expires_at, refreshing_until, connected_by, connected_at, updated_at) VALUES (?, 'moneybird', 'connected', NULL, '', ?, NULL, NULL, NULL, 0, 'u', ?, ?)", [a.id, token, iso(), iso()]);
+    await rotateTenantDek(c.env.sql, ring, a.id, "oauth", c.clock.now);
+    twoDaysLater();
+    const failing: Sql = { ...c.env.sql, all: async <T>(q: string, p?: (string | number | null)[]) => {
+      if (/FROM oauth_connections/.test(q)) throw new Error("D1_ERROR: network connection lost");
+      return c.env.sql.all<T>(q, p);
+    } };
+    expect((await resealAll(failing, c.clock.now)).destroyed).toBe(0);
+    expect(await openUnderDek(c.env.sql, ring, a.id, "oauth", token, aad)).toBe("access-token-test");
+  });
+});
+
+describe("a data key's row is bound to its company, purpose and version", () => {
+  it("A's data key row copied under B's tenant id, with A's value in B's row, does not open", async () => {
+    const va = await target(a, "at_1", EMAIL);
+    const [d] = await deks(a.id);
+    await c.env.sql.run("INSERT INTO tenant_deks (tenant_id, id, purpose, version, wrapped, kek_id, state, created_at, retired_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL)", [b.id, d!.id, d!.purpose, d!.version, d!.wrapped, d!.kek_id, iso()]);
+    await c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, 'at_1', 'email', ?, ?, 'u')", [b.id, va, iso()]);
+    await expect(openField("alert_targets", b.id, "at_1", va)).rejects.toBeInstanceOf(SealError);
+  });
+
+  it("a fields value pointed at the company's oauth data key does not open", async () => {
+    const va = await target(a, "at_1", EMAIL);
+    await sealUnderDek(c.env.sql, await sealKeyring(KEY_A), a.id, "oauth", "x", "aad");
+    const oauthId = (await deks(a.id)).find((d) => d.purpose === "oauth")!.id;
+    const moved = ["v4", oauthId, ...va.split(".").slice(2)].join(".");
+    await expect(openField("alert_targets", a.id, "at_1", moved)).rejects.toBeInstanceOf(SealError);
+  });
+
+  it("a stored row whose version or purpose was changed does not open", async () => {
+    const va = await target(a, "at_1", EMAIL);
+    const [d] = await deks(a.id);
+    await c.env.sql.run("UPDATE tenant_deks SET version = 7 WHERE tenant_id = ? AND id = ?", [a.id, d!.id]);
+    await expect(openField("alert_targets", a.id, "at_1", va)).rejects.toBeInstanceOf(SealError);
+    await c.env.sql.run("UPDATE tenant_deks SET version = ?, purpose = 'oauth' WHERE tenant_id = ? AND id = ?", [d!.version, a.id, d!.id]);
+    await expect(openField("alert_targets", a.id, "at_1", va)).rejects.toBeInstanceOf(SealError);
+    // Opened as the purpose the row now claims, the wrapping (bound to "fields") does not open either.
+    await expect(openUnderDek(c.env.sql, await sealKeyring(KEY_A), a.id, "oauth", va, fieldAad("alert_targets", a.id, "at_1"))).rejects.toBeInstanceOf(SealError);
+    await c.env.sql.run("UPDATE tenant_deks SET purpose = 'fields' WHERE tenant_id = ? AND id = ?", [a.id, d!.id]);
+    expect(await openField("alert_targets", a.id, "at_1", va)).toBe(EMAIL);
   });
 });
 

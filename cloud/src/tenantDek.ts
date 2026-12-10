@@ -7,7 +7,7 @@
 //   DEK   32 random bytes per company and purpose ('oauth': its OAuth tokens and PKCE verifiers; 'fields': its webhook
 //         secret, alert targets, chat hooks and evidence sink credential), made on the company's first sealed value,
 //         stored only wrapped (AES-256-GCM under the KEK's wrap subkey, bound to the company, the purpose, the key's
-//         id and version) in tenant_deks with the id of the KEK that wrapped it (cloud/migrations/0023_tenant_deks.sql).
+//         id and version) in tenant_deks with the id of the KEK that wrapped it (cloud/migrations/0024_tenant_deks.sql).
 //         Unwrapped only in memory, as a non-extractable WebCrypto key; the raw bytes are zeroed once imported.
 //   v4    a value sealed under a company's DEK: v4.<dek id>.<iv>.<ciphertext and tag>, base64url; AES-256-GCM, a fresh
 //         96-bit random IV per value, the additional data naming the company, the purpose, the DEK and what the value

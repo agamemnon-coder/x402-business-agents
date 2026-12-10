@@ -701,7 +701,7 @@ CREATE TABLE IF NOT EXISTS company_modes (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- an invoice is taken in, before it is filed, and given back when the inbox refuses it or it is the same file again.
 CREATE TABLE IF NOT EXISTS intake_counts (tenant_id TEXT NOT NULL, month TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('mail', 'upload', 'generated', 'manual', 'ai')), n INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, month, channel));
 
--- Each company's own data encryption keys (10 Dec 2026; cloud/migrations/0023_tenant_deks.sql, cloud/src/tenantDek.ts).
+-- Each company's own data encryption keys (10 Dec 2026; cloud/migrations/0024_tenant_deks.sql, cloud/src/tenantDek.ts).
 --
 -- tenant_deks: one data encryption key per company and purpose ('oauth': its OAuth tokens; 'fields': its webhook
 -- secret, alert targets, chat hooks and evidence sink credential), 32 random bytes kept only wrapped (AES-256-GCM)
