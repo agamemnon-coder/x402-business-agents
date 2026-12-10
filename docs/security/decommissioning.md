@@ -10,3 +10,10 @@
 | A KMS key version | Disable, keep its public key pinned for old anchors, destroy after the retention window | `docs/security/kms-public-keys.json` keeps the pin |
 
 Nothing is destroyed that an old signature, receipt or anchor still needs to be verified against: public halves stay.
+
+## Ownership transfer of a device (P05-019)
+
+A Purser OS node or Purser Key changes hands only through a wipe: the old owner revokes its keys (key log), runs the
+lost/retire wipe (`purser-lost-wipe`: TPM clear, the sealed keys gone), and the new owner provisions it from scratch
+with the first-boot ceremony, enrolling their own keys. No key, seal or enrolment carries over; the old owner's
+public keys stay in the key log as revoked, so their past signatures still verify.
