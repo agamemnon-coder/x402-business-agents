@@ -45,7 +45,7 @@ function world(tenant: { id: string; name: string; language: "nl" | "en" }) {
   // The object's own table (./object.ts makes it before it loads the engine).
   storage.sql.exec("CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");
   const state = (key: string) => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null;
-  return { cloud, storage, state, wiped: () => wiped, ctx: { storage } as never };
+  return { cloud, object, storage, state, wiped: () => wiped, ctx: { storage } as never };
 }
 const ENV = { RP_ID: "cloud.test", ORIGIN: "https://cloud.test" };
 
@@ -117,6 +117,36 @@ describe("a company's engine in its Durable Object", () => {
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     await api.wipe();
     expect(w.wiped()).toBe(1);
+  });
+});
+
+// X-PLAN-062 (10 Dec 2026): the call-back is on by default for a real company and off for the public demo, decided by
+// src/policy/companyDefaults.ts companyDefaultsFor for the fresh seed and the re-seed alike.
+describe("the call-back's default in a company's Durable Object", () => {
+  const callback = (w: ReturnType<typeof world>) => (w.object.prepare("SELECT value FROM settings WHERE key = 'payee.callback_verify'").get() as { value: string } | undefined)?.value ?? null;
+
+  it("a real company: on at its first seed; a company seeded before the default gets it at the next start; the CFO's off stays", async () => {
+    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const env = { ...ENV, DB: d1(w.cloud) };
+    await openHost(w.ctx, env, "t_acme01");
+    expect(callback(w)).toBe("on");
+    // Seeded before the default existed: the row is not there; the next start writes it, labelled (the re-seed branch).
+    w.object.prepare("DELETE FROM settings WHERE key = 'payee.callback_verify'").run();
+    await openHost(w.ctx, env, "t_acme01");
+    expect(callback(w)).toBe("on");
+    // A value the company has (the CFO's off, signed as a loosening) is never overwritten by a later start.
+    w.object.prepare("UPDATE settings SET value = 'off' WHERE key = 'payee.callback_verify'").run();
+    await openHost(w.ctx, env, "t_acme01");
+    expect(callback(w)).toBe("off");
+  });
+
+  it("a /try visitor's test company: off, labelled as the demo's own value; an id only shaped like one is a real company", async () => {
+    const t = world({ id: "t_try_0123456789abcdef", name: "Try Co", language: "en" });
+    await openHost(t.ctx, { ...ENV, DB: d1(t.cloud) }, "t_try_0123456789abcdef");
+    expect(callback(t)).toBe("off");
+    const odd = world({ id: "t_try_lookalike", name: "Odd BV", language: "en" });
+    await openHost(odd.ctx, { ...ENV, DB: d1(odd.cloud) }, "t_try_lookalike");
+    expect(callback(odd)).toBe("on");
   });
 });
 

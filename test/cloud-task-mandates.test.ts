@@ -45,7 +45,7 @@ function d1(db: Database.Database): D1Like {
   } as unknown as D1Like;
 }
 
-const TENANT = "t_try_mand0001";
+const TENANT = "t_try_3a0d000000000001";
 const RP = "cloud.test", ORIGIN = `https://${RP}`;
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });

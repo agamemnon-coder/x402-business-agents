@@ -15,7 +15,8 @@
 //      payment to that account, at any amount, re-verifying the stored assertion over the recomputed statement with
 //      the passkey as enrolled (and still active). A DENIED outcome holds the account whatever the policy says.
 //
-// payee.callback_verify ("on"; off by default) turns the hold on; off loosens (src/policy/fraudDefenseRule.ts). It pairs
+// payee.callback_verify ("on") turns the hold on; off loosens (src/policy/fraudDefenseRule.ts). On by default for a real
+// company (Purser Cloud's default, src/policy/companyDefaults.ts), off for the public demo (X-PLAN-062). It pairs
 // with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 

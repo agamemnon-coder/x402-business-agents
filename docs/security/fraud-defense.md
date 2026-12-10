@@ -10,11 +10,12 @@ Every one of them **only adds a hold or a refusal, never an approval**. None of 
 run before: a "match", a confirmed call-back or a low score lets the rules that were there before decide, as they did.
 Turning one off is a loosening ([src/policy/loosens.ts](../../src/policy/loosens.ts) through
 [src/policy/fraudDefenseRule.ts](../../src/policy/fraudDefenseRule.ts)): proposed on the runner, approved with Face ID.
-All are **off by default** (each section says why) and test money only, like the rest of Purser.
+The call-back is **on by default for a real company** and off for the public demo (owner's decision of 10 December
+2026); the others are **off by default** (each section says why). All are test money only, like the rest of Purser.
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (off) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13 |
+| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
@@ -61,15 +62,34 @@ to type.
 - **Paired with the micro-verification.** The same call on the same known contact is where the payee reads back the
   one-cent code (`payee.micro_verify`); the cooling-off keeps its own terms. The call-back does not replace either.
 
-**Off by default**, because turning it on holds every payment to every account a change made from then on until a
-person has made the call, and the company needs its contacts in the master data first. Accounts that predate the
-cooling-off records are not covered: there is no change on record to verify.
+**On by default for a real company, off for the public demo** (the owner's decision of 10 December 2026, X-PLAN-062).
+Which a company gets is decided in one place, `companyDefaultsFor` ([companyDefaults.ts](../../src/policy/companyDefaults.ts)),
+where its engine is made (`cloud/src/engine/hostWorker.ts`, `cloud/src/engine/node.ts`):
+
+- **A real company** in Purser Cloud starts with `payee.callback_verify` "on", written by its engine's seed as Purser
+  Cloud's secure default (`CLOUD_COMPANY_DEFAULTS`, recorded as `policy.system_default` with that label, not signed by
+  the CFO), beside the 10-minute cancel window and four eyes. An existing company gets it at its engine's next start; a
+  value the company already has, such as the CFO's "off", is never overwritten.
+- **The public demo**, a /try visitor's test company (test money on purser-try; its id exactly `t_try_` and 16 hex
+  digits, as /try gives it: any other id is a real company), starts with it "off", labelled as the demo's own value
+  (`TRY_DEMO_DEFAULTS`): a visitor has no supplier to call. The runner's demo ledger, which no engine seeds, keeps the
+  rule's own fallback, "off".
+- **Turning it off** is a loosening the CFO approves with the passkey: on to anything else, and an unset value (a real
+  company's default) to anything but "on" (`fraudDefenseLoosens`), so the phone's tighten-only path cannot carry it.
+
+With it on, every payment to every account a change made from then on waits until a person has made the call, so the
+company needs its contacts in the master data first. Accounts that predate the cooling-off records are not covered:
+there is no change on record to verify.
 
 **Tests, refusals first:** a contact printed in the same invoice (a phone in any spacing, an address in any case), one
 named as taken from it, one added after the request; an agent adding a contact; a payment before the call-back held at
 EUR 10.00 and after a NO_ANSWER; an unenrolled key, an assertion over another outcome, a free-text field, an unknown
 code; an agent recording it (three actors, each refused and audited); a replay; a stored outcome changed afterwards; a
-stale statement; a denial holding with the policy off. Then a confirmed call-back lets the payment run.
+stale statement; a denial holding with the policy off. Then a confirmed call-back lets the payment run. The default
+([callback-default.test.ts](../../test/callback-default.test.ts)): a real company's first payment to a changed account
+refused by the guard at EUR 10.00 and EUR 1,850.00, and after a NO_ANSWER, until a CONFIRMED call-back; turning the
+default off a loosening, from the written value and from an unset one, never on the tighten-only path; then the same
+payment in a /try company running as before, and a company's own "off" kept and respected.
 
 ## 2. Verification of Payee
 
@@ -199,7 +219,11 @@ above. The checklist and the read-only checks: [owner-accounts.md](owner-account
 - **The call-back is not yet asked at the payee change's proposal**: it holds the payments, not the change itself, and
   the older free-text verification step (step 2 of a payee change) is unchanged. No screen shows the task to a person
   yet; the functions are there for one.
-- **Purser Cloud** (`cloud/src/`) does not run these controls yet: they are on the runner's ledger.
+- **Purser Cloud** (`cloud/src/`) has no route or screen yet to add a supplier contact or record a call-back: the
+  call-back's hold runs in each company's engine (the same execution guard), and is on by default for a real company,
+  so a real company's payment to a new or changed account waits until such a route exists and a person records the
+  call, or the CFO turns the call-back off with the passkey. The other controls here are, as before, on the runner's
+  ledger.
 - **The anomaly model is fitted on demand** (`fitAndActivate`); no job refits it, and its history uses today's limit to
   pay alone for every past payment. The company's time zone is a fitting option (`utcOffsetMinutes`), not read from
   its settings.

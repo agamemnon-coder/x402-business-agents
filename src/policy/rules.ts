@@ -254,8 +254,8 @@ export const PAYMENT_CONTROL_RULES: Rule[] = [
   { key: MEASURED_ENGINE_KEY, label: "Payments run only on an engine in a confidential VM that attested the reviewed image for them (measured engine)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   // The bank-key quorum (docs/security/bank-key-quorum.md): the Airwallex payout key is released per payment by the notaries.
   { key: BANK_KEY_QUORUM_KEY, label: "Airwallex payouts run only on a bank key the approval notaries released for exactly that payment (bank-key quorum; auto: on once notaries and the sealed key exist)", unit: "", kind: "choice", choices: [...BANK_KEY_QUORUM_CHOICES], fallback: BANK_KEY_QUORUM_DEFAULT },
-  // The fraud defences (docs/security/fraud-defense.md): each only holds; off by default, so a policy that never set one
-  // keeps its hash.
+  // The fraud defences (docs/security/fraud-defense.md): each only holds; off as the rules' fallback, so a policy that
+  // never set one keeps its hash. A real company's engine writes the call-back on (src/policy/companyDefaults.ts).
   { key: CALLBACK_KEY, label: "A new or changed payee account is paid nothing until a person called the supplier back on a contact from before the change and recorded it with their passkey", unit: "", kind: "choice", choices: [...ON_OFF], fallback: FRAUD_DEFENSE_DEFAULTS[CALLBACK_KEY] },
   { key: VOP_KEY, label: "Verification of Payee before a first payment to an account or after a change: a close match or no match goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: FRAUD_DEFENSE_DEFAULTS[VOP_KEY] },
   { key: VOP_NOT_POSSIBLE_KEY, label: "Verification of Payee: a \"verification not possible\" answer goes to the CFO too (hold) or not (allow)", unit: "", kind: "choice", choices: [...VOP_NOT_POSSIBLE_CHOICES], fallback: FRAUD_DEFENSE_DEFAULTS[VOP_NOT_POSSIBLE_KEY] },

@@ -11,13 +11,23 @@
 //     them (src/policy/samePeople.ts: the same account or the same name is one person). It is written where the company
 //     has no value yet, so an existing company gets it at its engine's next start, and a threshold the CFO signed (or
 //     switched off, with the passkey and, above the CFO's threshold for it, a second person) stays.
+//     Since 10 Dec 2026 (X-PLAN-062) the out-of-band call-back is on too (payee.callback_verify,
+//     src/policy/callbackVerify.ts): a new or changed payee account is paid nothing until a person has called the
+//     supplier back on a contact from before the change and recorded it with their passkey. Written the same way: an
+//     existing company gets it at its engine's next start, and a value the company already has (the CFO's "off",
+//     signed with the passkey as a loosening) stays.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
-//     once; its test company sets those rules off, four eyes off (one visitor, one passkey) and the cancel window to
-//     none, labelled as the demo's own values.
+//     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none
+//     and the call-back off (a visitor has no supplier to call), labelled as the demo's own values.
+//
+// Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
+// cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every
+// other company Purser Cloud's.
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
+import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "./fraudDefenseRule.js";
 /** src/policy/fourEyes.ts FOUR_EYES_KEY (not imported: that module reads the policy, and this one is read by the seed). */
 const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -30,14 +40,14 @@ export const FOUR_EYES_DEFAULT_EUR = "10000.00";
 
 /** Purser Cloud's defaults for a real company. */
 export const CLOUD_COMPANY_DEFAULTS: CompanyDefaults = {
-  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec), not signed by the CFO",
-  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR },
+  label: "Purser Cloud's secure default for a company (security review, 30 Nov; four eyes, 5 Dec; call-back, 10 Dec), not signed by the CFO",
+  values: { [COOLDOWN_KEY]: "10", [FOUR_EYES_KEY]: FOUR_EYES_DEFAULT_EUR, [CALLBACK_KEY]: REAL_COMPANY_CALLBACK_DEFAULT },
 };
 
 /** The hands-on demo's own values for a /try test company: labelled as the demo's, never a real company's. */
 export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
   label: "the hands-on demo's own value for a /try test company (test money only), not a real company's default",
-  values: { [COOLDOWN_KEY]: "0", [FOUR_EYES_KEY]: "", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00" },
+  values: { [COOLDOWN_KEY]: "0", [FOUR_EYES_KEY]: "", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00", [CALLBACK_KEY]: DEMO_CALLBACK_DEFAULT },
 };
 
 /**
@@ -49,6 +59,29 @@ export const TEST_RUN_DEFAULTS: CompanyDefaults = {
   label: "a test run's own values (ENGINE_TEST_DEFAULTS=on; never set by a deployment), not Purser Cloud's defaults",
   values: { ...TRY_DEMO_DEFAULTS.values },
 };
+/** A /try visitor's test company: its id starts with this (cloud/src/try/start.ts TRY_PREFIX), on test money only. */
+export const DEMO_TENANT_PREFIX = "t_try_";
+/**
+ * The exact id /try gives a visitor's test company (cloud/src/try/start.ts TRY_ID: the prefix and 8 random bytes in
+ * hex; test/callback-default.test.ts holds the two to each other). Not imported from there: this module is the engine's.
+ */
+export const DEMO_TENANT_ID = /^t_try_[0-9a-f]{16}$/;
+
+/**
+ * Whether a company is the public demo's: a /try visitor's test company, by its exact id. Every other company is a real
+ * company and starts with Purser Cloud's secure defaults (fail closed: an id that only looks like a demo's is real).
+ */
+export const isDemoCompany = (tenantId: string): boolean => DEMO_TENANT_ID.test(tenantId);
+
+/**
+ * The policy a company's engine starts it with, decided here and only here (cloud/src/engine/hostWorker.ts and
+ * cloud/src/engine/node.ts both ask): a /try visitor's test company the hands-on demo's own values; every other company
+ * `real`, Purser Cloud's secure defaults unless the caller hands in a test's own (ENGINE_TEST_DEFAULTS, a test's set).
+ */
+export function companyDefaultsFor(tenantId: string, real: CompanyDefaults = CLOUD_COMPANY_DEFAULTS): CompanyDefaults {
+  return isDemoCompany(tenantId) ? TRY_DEMO_DEFAULTS : real;
+}
+
 /** Writes each value the company has none of yet, labelled; answers the keys written. */
 export function applyCompanyDefaults(db: DB, d: CompanyDefaults, now = new Date()): string[] {
   return db.transaction((): string[] => {
