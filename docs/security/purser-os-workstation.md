@@ -207,6 +207,11 @@ an answer's citations are kept only when they name a note that was sent.
   Obsidian; links resolve as Obsidian resolves them (by name, case-insensitively, the shallowest first); backlinks, a
   graph and search; the repository's `docs/` linked read-only as `repo-docs/` (purser-desk refuses any write there).
   Encrypted at rest with the home (LUKS2, TPM2 + PIN). Optional sync to a private Git repository (an outward action).
+  Before a note is written (`appliance/workstation/src/kbGuard.ts`, X-591-014): a credential, a full account number or
+  a card number is refused; an e-mail address or a phone number only in a note whose frontmatter says
+  `personal_data: yes`. A model's summary is written marked `untrusted: model`, and Ask Purser sends such a note marked,
+  as data. A private note (`private: yes`, `personal_data: yes` or under `Private/`) is ignored by the sync and taken out
+  of Git's index before anything is added. Tests: `test/purser-os-brain.test.ts`.
 - **Socials**: Claude drafts, the owner edits; a draft about payments says test money only; figures only from Purser's
   records (the draft prompt says so, the screen reminds). Publishing is the outward action `social.publish`: the secure
   screen shows the post's text, the grant is bound to it, and an edit after confirming clears the confirmation. With
