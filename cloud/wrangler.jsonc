@@ -1,5 +1,5 @@
-// Purser Cloud: the multi-tenant API (docs/cloud.md). The database_id, RP_ID and ORIGIN below are placeholders: before
-// a deploy from this file, create the stores (EU) and set the secrets; see docs/cloud.md. Never put a secret in this file.
+// Purser Cloud: the multi-tenant API (docs/cloud.md), on app.purseragent.com with its own D1 in the EU (10 Dec 2026).
+// Before a deploy, set the secrets (docs/cloud.md). Never put a secret in this file.
 {
   "$schema": "../worker/node_modules/wrangler/config-schema.json",
   "name": "purser-cloud",
@@ -14,17 +14,16 @@
   "workers_dev": false,
   "preview_urls": false,
   "d1_databases": [
-    // wrangler d1 create purser-cloud --location weur  → paste its database_id here.
-    { "binding": "DB", "database_name": "purser-cloud", "database_id": "SET-AFTER-wrangler-d1-create", "migrations_dir": "migrations" }
+    // Created 10 Dec 2026: wrangler d1 create purser-cloud --jurisdiction eu (the data stays in the EU).
+    { "binding": "DB", "database_name": "purser-cloud", "database_id": "ce4c4308-ec9b-485b-87de-c76e86d11dbc", "migrations_dir": "migrations" }
   ],
-  "r2_buckets": [
-    // wrangler r2 bucket create purser-cloud-docs --jurisdiction eu
-    { "binding": "DOCS", "bucket_name": "purser-cloud-docs", "jurisdiction": "eu" }
-  ],
+  // No R2 yet: R2 is not enabled on the account (10 Dec); without the DOCS binding the Worker keeps documents and the
+  // archive in D1 (cloud/src/blobsSql.ts), as purser-try does. To add it: enable R2, then
+  // wrangler r2 bucket create purser-cloud-docs --jurisdiction eu, and bind it here as DOCS.
   "vars": {
     // The cloud's own address: passkeys are bound to it.
-    "RP_ID": "cloud.example.invalid",
-    "ORIGIN": "https://cloud.example.invalid",
+    "RP_ID": "app.purseragent.com",
+    "ORIGIN": "https://app.purseragent.com",
     // ASVS V14.2.2: the product carries no samples: no demo company, guest sign-in or demo key, no test companies.
     "DEPLOYMENT": "production"
     // MAIL_DOMAIN: set once a domain's Email Routing sends <slug>@<domain> to this Worker.

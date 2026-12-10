@@ -49,12 +49,15 @@ describe("where the data is processed", () => {
     expect(table.map((r) => /^\*\*([^*]+)\*\*/.exec(r[0]!)![1])).toEqual(["Cloudflare D1", "Cloudflare R2", "Cloudflare Durable Objects", "Cloudflare Workers Logs", "Anthropic", "Resend", "Twilio", "Airwallex"]);
     const cloud = read("cloud/wrangler.jsonc"), tryCfg = read("cloud/wrangler.try.jsonc"), inventory = flat(read("docs/privacy/data-inventory.md"));
     expect(row("Cloudflare D1")[2]).toContain("`--location weur`");
-    expect(cloud).toContain("wrangler d1 create purser-cloud --location weur");
+    // 10 Dec 2026: Purser Cloud's database is created in the EU jurisdiction; the demo's keeps the location hint.
+    expect(cloud).toContain("wrangler d1 create purser-cloud --jurisdiction eu");
+    expect(row("Cloudflare D1")[2]).toContain("`--jurisdiction eu`");
     expect(tryCfg).toContain("wrangler d1 create purser-try --location weur");
     expect(tryCfg).toContain('"placement": { "mode": "targeted", "region": "aws:eu-central-1" }');
     expect(row("Cloudflare D1")[2]).toContain("`aws:eu-central-1`");
-    expect(cloud).toContain('"jurisdiction": "eu"');
-    expect(row("Cloudflare R2")[2]).toContain('`"jurisdiction": "eu"`');
+    // No R2 bucket is bound yet (not enabled on the account); /privacy (src/redesign/privacy.ts) refuses one outside the EU.
+    expect(cloud).not.toContain('"r2_buckets"');
+    expect(row("Cloudflare R2")[2]).toContain("`--jurisdiction eu`");
     expect(inventory).toContain("Durable Objects and logs not pinned");
     for (const n of ["Cloudflare Durable Objects", "Cloudflare Workers Logs", "Airwallex"]) expect(row(n)[2]).toMatch(/^\*\*Not documented\*\*/);
     for (const f of ["cloud/wrangler.jsonc", "worker/wrangler.jsonc"]) expect(read(f)).not.toMatch(/"location_hint"|"jurisdiction"[^\n]*durable/i);

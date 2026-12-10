@@ -99,12 +99,15 @@ export const AP_URL = "https://autoriteitpersoonsgegevens.nl/";
 export interface Residency { id: string; icon: string; what: string; where: string; zone: "eu" | "open" | "out"; src: string }
 export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoText("cloud/wrangler.try.jsonc")): Residency[] {
   const must = (ok: boolean, what: string) => { if (!ok) throw new Error(`/privacy: ${what}`); };
-  must(/"jurisdiction":\s*"eu"/.test(cloud), "cloud/wrangler.jsonc no longer puts the documents bucket in the EU jurisdiction");
-  must(cloud.includes("--location weur") && demo.includes("--location weur"), "the D1 databases are no longer created in western Europe (--location weur)");
+  // 10 Dec 2026: Purser Cloud's D1 is created in the EU jurisdiction, and with no R2 bucket its documents live in that
+  // same database; a bucket, when one is bound again, must be in the EU jurisdiction too.
+  must(cloud.includes("--jurisdiction eu"), "cloud/wrangler.jsonc no longer creates its D1 database in the EU jurisdiction (--jurisdiction eu)");
+  must(!/"r2_buckets"/.test(cloud) || /"jurisdiction":\s*"eu"/.test(cloud), "cloud/wrangler.jsonc binds a documents bucket outside the EU jurisdiction");
+  must(demo.includes("--location weur"), "the demo's D1 database is no longer created in western Europe (--location weur)");
   must(/"region":\s*"aws:eu-central-1"/.test(demo), "cloud/wrangler.try.jsonc no longer places the demo's Worker in eu-central-1");
   return [
-    { id: "db", icon: "database", what: "Database", where: "Western Europe", zone: "eu", src: "cloud/wrangler.jsonc" },
-    { id: "docs", icon: "folder", what: "Documents", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "db", icon: "database", what: "Database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "docs", icon: "folder", what: "Documents", where: "In the database (EU)", zone: "eu", src: "cloud/wrangler.jsonc" },
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
     { id: "engine", icon: "settings-2", what: "Each company's engine, logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
     // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser (cloud/wrangler.try.jsonc ENGINE_CLAUDE);

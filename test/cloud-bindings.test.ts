@@ -19,14 +19,15 @@ describe("the Worker's bindings and its env type", () => {
     const b = bindingsOfConfig(readFileSync("cloud/wrangler.try.jsonc", "utf8"));
     expect(b).toEqual(expect.arrayContaining([{ name: "DB", kind: "d1" }, { name: "ENGINE", kind: "durable_object" }, { name: "ASSETS", kind: "assets" }, { name: "AWX_FX", kind: "service" }, { name: "SITE", kind: "service" }, { name: "RP_ID", kind: "var" }, { name: "ENGINE_MODE", kind: "var" }]));
     expect(b.some((x) => x.name === "INBOX_QUEUE")).toBe(false);
-    expect(bindingsOfConfig(readFileSync("cloud/wrangler.jsonc", "utf8"))).toEqual(expect.arrayContaining([{ name: "DOCS", kind: "r2" }]));
+    // 10 Dec 2026: no R2 bucket is bound yet (R2 is not enabled on the account); the documents live in D1.
+    expect(bindingsOfConfig(readFileSync("cloud/wrangler.jsonc", "utf8")).some((x) => x.kind === "r2")).toBe(false);
   });
 
   it("names a binding the env does not have, and one of the wrong kind", () => {
     const base = readFileSync("cloud/wrangler.jsonc", "utf8");
     const extra = base.replace('"vars": {', '"vars": {\n    "MYSTERY_SWITCH": "on",');
     expect(checkBindings([{ name: "extra.jsonc", text: extra }])).toEqual(["extra.jsonc: var MYSTERY_SWITCH is not in the Worker's env (cloud/src/worker.ts Bindings or cloud/src/engine/hostWorker.ts HostEnv)"]);
-    const wrong = base.replace('{ "binding": "DOCS", "bucket_name"', '{ "binding": "SESSION_SECRET", "bucket_name"');
+    const wrong = base.replace('"vars": {', '"r2_buckets": [{ "binding": "SESSION_SECRET", "bucket_name": "x", "jurisdiction": "eu" }],\n  "vars": {');
     expect(checkBindings([{ name: "wrong.jsonc", text: wrong }])).toEqual(["wrong.jsonc: r2 SESSION_SECRET is typed string in the Worker's env, not an R2 bucket (R2Like)"]);
   });
 
