@@ -43,3 +43,14 @@ describe("the change-ticket gate", () => {
     expect(wf).toContain("tsx@4.23.15 scripts/pr-change-ticket.ts check");
   });
 });
+
+describe("X-591-003: a bot's pull request may name its workflow run", () => {
+  it("accepts a [bot] author naming a run of this repository, and refuses a person or another repository's run", async () => {
+    const { ticketProblems } = await import("../scripts/pr-change-ticket.js");
+    const run = "Made by https://github.com/agamemnon-coder/x402-business-agents/actions/runs/48582891350";
+    expect(ticketProblems(run, "github-actions[bot]", [])).toEqual([]);
+    expect(ticketProblems(run, "someone", []).length).toBe(1);
+    expect(ticketProblems("Made by https://github.com/evil/repo/actions/runs/1", "github-actions[bot]", []).length).toBe(1);
+    expect(ticketProblems(`<!-- ${run} -->`, "github-actions[bot]", []).length).toBe(1);
+  });
+});

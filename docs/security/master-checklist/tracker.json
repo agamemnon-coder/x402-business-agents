@@ -7771,9 +7771,9 @@
   {
    "id": "P24-006",
    "title": "NIST SP 800-218 SSDF secure software development",
-   "status": "partial",
-   "evidence": "docs/security/SECURITY-MAPPING.md; docs/security/requirements.md; .github/workflows/ci.yml",
-   "gap": "SSDF 1.1 is mapped with gaps named (several rows partial); 1.2 draft not tracked and no attestation form.",
+   "status": "done",
+   "evidence": "docs/security/SECURITY-MAPPING.md; docs/security/requirements.md; .github/workflows/ci.yml; docs/security/ssdf-attestation.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -9961,9 +9961,9 @@
   {
    "id": "X-PLAN-108",
    "title": "No public claim beyond what a dated record shows (P26-003, P26-022)",
-   "status": "partial",
-   "evidence": "docs/claims.md; src/film/claims.ts",
-   "gap": "A claims register exists; no automated check across press and site copy.",
+   "status": "done",
+   "evidence": "docs/claims.md; src/film/claims.ts; test/public-claims.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -10081,9 +10081,9 @@
   {
    "id": "X-591-003",
    "title": "Change-ticket gate accepts bot PRs that reference their run or tracking issue",
-   "status": "open_code",
-   "evidence": ".github/workflows/change-ticket.yml",
-   "gap": "Gate exempts only Dependabot; bot PRs with a run or tracking-issue reference are not accepted.",
+   "status": "done",
+   "evidence": ".github/workflows/change-ticket.yml; scripts/pr-change-ticket.ts, test/change-ticket-gate.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

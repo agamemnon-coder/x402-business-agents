@@ -15,6 +15,8 @@ export const REPO = "agamemnon-coder/x402-business-agents";
 const VERB = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of|towards)\s*:?\s+#(\d{1,7})\b/gi;
 const URL_RE = new RegExp(`https://github\\.com/${REPO.replace("/", "\\/")}/issues/(\\d{1,7})\\b`, "g");
 const BOT = new Set(["dependabot[bot]"]);
+/** A run of this repository's own workflows (X-591-003): a bot's pull request may name the run that made it as its ticket. */
+const RUN_URL = new RegExp(`https://github\\.com/${REPO.replace("/", "\\/")}/actions/runs/\\d{1,15}\\b`);
 
 /** The issue numbers a description names with a linking word or this repository's issue address. */
 export function ticketRefs(body: string): number[] {
@@ -29,6 +31,8 @@ export interface IssueAnswer { number?: number; pull_request?: unknown; state?: 
 /** What is wrong with a pull request's ticket; empty when it passes. */
 export function ticketProblems(body: string, author: string, issues: IssueAnswer[]): string[] {
   if (BOT.has(author)) return [];
+  // Another bot (an app's "[bot]" account) passes by naming the workflow run that opened it; a tracking issue works as for anyone.
+  if (author.endsWith("[bot]") && RUN_URL.test(body.replace(/<!--[\s\S]*?(?:-->|$)/g, ""))) return [];
   const refs = ticketRefs(body);
   if (!refs.length) return [`The description names no issue: add "Closes #<n>" (or Fixes, Resolves, Refs, Part of) for the issue this change is for (ASVS V1.10.1).`];
   const real = issues.filter((i) => typeof i.number === "number" && refs.includes(i.number) && i.pull_request === undefined && !(i.state === "closed" && i.state_reason === "not_planned"));
