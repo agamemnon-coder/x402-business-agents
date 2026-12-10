@@ -12,9 +12,9 @@ production code side by side.
 
 | | |
 |---|---|
-| Proofs | [`formal/dafny/`](../../formal/dafny): `Text.dfy`, `Money.dfy`, `Limit.dfy`, `Jcs.dfy`, `Utf8.dfy`, `Terms.dfy`, `Reference.dfy` |
-| Verifier | **`Dafny program verifier finished with 172 verified, 0 errors`** (about 25 to 70 s, 2 cores) |
-| What 172 counts | Dafny's verification tasks: every lemma (61), every function's well-formedness and termination, and the two `by method` implementations proven equal to their functions. Not a count of theorems |
+| Proofs | [`formal/dafny/`](../../formal/dafny): `Text.dfy`, `Money.dfy`, `Limit.dfy`, `Jcs.dfy`, `Utf8.dfy`, `Terms.dfy`, `RequestId.dfy`, `Reference.dfy` |
+| Verifier | **`Dafny program verifier finished with 186 verified, 0 errors`** (about 25 to 70 s, 2 cores) |
+| What 186 counts | Dafny's verification tasks: every lemma (66), every function's well-formedness and termination, and the two `by method` implementations proven equal to their functions. Not a count of theorems |
 | Nothing assumed inside | no `assume`, `{:axiom}`, `{:verify false}`, `{:extern}` or body-less lemma; `scripts/formal-dafny.sh` refuses to run if one appears, and fails on any verifier warning |
 | Tool | Dafny 4.11.0+fcb2042d6d043a2634f0854338c08feeaaaf4ae2 with its bundled Z3 4.12.1, from the official release `dafny-4.11.0-x64-ubuntu-22.04.zip`, SHA-256 `a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179` (pinned in `scripts/formal-dafny.sh`) |
 | Link to the code | [`test/formal-dafny-differential.test.ts`](../../test/formal-dafny-differential.test.ts): about 57,500 comparisons per run (fresh random inputs each run), **0 differences** |
@@ -83,6 +83,23 @@ differential test checks that it does.
 | `Limit.PlainCentsBound` | plain amounts are at most 99,999,999,999 cents, far inside the integers a JavaScript number holds exactly |
 | `Limit.PlainAgreesWithToCents` | the two readers agree on every amount `fromCents` writes (up to 9 whole digits) |
 | `Limit.CapPassesIffAtMostCap` | the agent's cap in `capRefusal` (`src/policy/rules.ts`): a payment passes exactly when there is no cap or `cents <= cap`, and a cap `toCents` refuses makes `capRefusal` throw (it never passes) |
+
+### 4. The payout request id is derived the same way on a restore, and never shared
+
+`src/payouts/requestId.ts` derives the rail's idempotency key: a v5-shaped UUID of SHA-256 over
+`"purser:payout:1:" ++ companyKey ++ "\n" ++ billKey` for attempt 0, and over `"purser:replacement:1:" ++ previous id` for
+each later attempt (P19-012). `formal/dafny/RequestId.dfy`, with the hash left abstract:
+
+| Lemma (Dafny name) | Statement |
+|---|---|
+| `RequestId.UuidShape` | for any 64-hex digest: 36 characters, dashes at 8, 13, 18, 23, version `5`, variant `8`/`9`/`a`/`b`, hex elsewhere |
+| `RequestId.PayoutSeedInjective` | for 64-hex company keys, equal payout seeds mean the same company key and the same bill |
+| `RequestId.DomainSeparated` | a payout seed is never a replacement seed |
+| `RequestId.RestoreDerivesSameId` | the same company key, bill and count of closed attempts give the same id, for any hash |
+| `RequestId.NextAttemptIsReplacement` | attempt k+1's id is the one replacement of attempt k's |
+
+`test/request-id-model.test.ts` holds the TypeScript's prefixes and UUID layout to the model's. Equal seeds giving
+equal ids, and distinct seeds distinct ids, rest on SHA-256 (assumption 1 below).
 
 ## What is assumed
 

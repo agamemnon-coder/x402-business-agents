@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 467 |
-| partial | 426 |
+| done | 468 |
+| partial | 425 |
 | open_code | 72 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 247, of which P1 16,
+Who does the open and partial ones: code (a pull request here) 246, of which P1 15,
 P2 146, P3 85; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -47,7 +47,6 @@ later (not before a pilot) 66.
 | P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings. |
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
 | P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |
-| P19-012 | Prove money arithmetic, bounds and deterministic request ID properties | partial | M | Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven. |
 
 ## P1 for the owner
 

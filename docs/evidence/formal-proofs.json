@@ -8,12 +8,12 @@
     "asset": "dafny-4.11.0-x64-ubuntu-22.04.zip",
     "sha256": "a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179"
   },
-  "verifier": "Dafny program verifier finished with 172 verified, 0 errors",
+  "verifier": "Dafny program verifier finished with 186 verified, 0 errors",
   "totals": {
-    "verified": 172,
+    "verified": 186,
     "errors": 0,
-    "lemmas": 61,
-    "files": 7
+    "lemmas": 66,
+    "files": 8
   },
   "theorems": {
     "Terms.TermsBytesInjective": "equal canonical bytes (the input of SHA-256) imply equal terms, as maps, recursively",

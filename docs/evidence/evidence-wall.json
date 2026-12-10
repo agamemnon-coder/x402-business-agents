@@ -834,9 +834,9 @@
         },
         {
           "key": "formal-dafny",
-          "fig": "172",
+          "fig": "186",
           "label": "Dafny proof obligations verified, 0 errors",
-          "note": "61 lemmas in 7 files about the code that guards money: the signed terms' bytes, cents and amounts; 19 Nov. npm run formal:dafny runs them again.",
+          "note": "66 lemmas in 8 files about the code that guards money: the signed terms' bytes, cents and amounts; 19 Nov. npm run formal:dafny runs them again.",
           "tag": "check",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/formal-proofs.md",

@@ -6701,9 +6701,9 @@
   {
    "id": "P19-012",
    "title": "Prove money arithmetic, bounds and deterministic request ID properties",
-   "status": "partial",
-   "evidence": "formal/dafny/Money.dfy; formal/dafny/Limit.dfy; formal/dafny/Terms.dfy (172 verified); docs/evidence/formal-proofs.md",
-   "gap": "Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven.",
+   "status": "done",
+   "evidence": "formal/dafny/Money.dfy; formal/dafny/Limit.dfy; formal/dafny/Terms.dfy (172 verified); docs/evidence/formal-proofs.md; formal/dafny/RequestId.dfy (UUID shape; payout seed injective in company key and bill; domain separation; restore derives the same id; next attempt is the replacement); test/request-id-model.test.ts; docs/evidence/formal-proofs.md section 4",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
