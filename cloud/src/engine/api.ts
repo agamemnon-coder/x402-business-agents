@@ -18,6 +18,7 @@ import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
+import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
 import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
@@ -38,6 +39,8 @@ export interface EngineStatus {
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */
   emergency_stop?: { on: boolean; since: string | null; proposal_id: string | null };
+  /** The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until `until`. */
+  alarm_pause?: { id: string; armed_at: string; until: string; trigger: string };
   /**
    * 30 Nov: the audit log against its latest signed checkpoint (./checkpoints.ts): state off (PURSER_CLOUD_CHECKPOINT_KEY
    * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the
@@ -120,7 +123,7 @@ export interface EngineApi {
    * The alarm pause in the engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): armed by the Worker's guard on a
    * critical alarm, for at most an hour; lifted early only after an owner's undo with a fresh passkey assertion.
    */
-  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; by: string }): Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }>;
+  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }): Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;

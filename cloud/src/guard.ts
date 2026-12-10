@@ -22,6 +22,7 @@ import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
 import { GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
+import { ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { dispatchGuardAlert, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi } from "./engine/api.js";
@@ -176,19 +177,28 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       const e = env.engine?.(t);
       if (!e) return "unavailable";
       const clock = now();
-      const r = await e.alarmPause({ op: "arm", trigger: f.kind, alarm_at: f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`.slice(0, 300) });
+      // The newest event that makes the finding critical (the canary trip, not the cheap flags beside it).
+      const alarmAt = f.alarm_at ?? f.at;
+      let r: Awaited<ReturnType<typeof e.alarmPause>>;
+      try { r = await e.alarmPause({ op: "arm", trigger: f.kind, alarm_at: alarmAt, finding: f.id, reason: `Sentinel Guard: ${f.summary}`.slice(0, 300) }); } catch { return "unavailable"; }
       if (!r.ok || r.outcome === "lifted" || r.outcome === "not_standing") return "unavailable";
-      if (r.outcome === "armed" && r.pause_id) await restrict(t, "alarm_pause" as GuardAction, r.pause_id, { finding: f.id, why: `every payment paused until ${r.until ?? "an hour from now"} (${f.kind})`, from: "detector" }, clock);
       if (r.outcome === "armed" || r.outcome === "limited") {
         const text = r.outcome === "armed"
           ? [`A critical alarm (${f.kind}) paused every payment of your company automatically, until ${r.until ?? "an hour from now"} at the latest.`, f.summary,
             "It ends by itself. To lift it earlier: Purser Cloud, Security, undo the alarm pause with your passkey. Sentinel Guard also proposes the emergency stop: only your passkey pulls it."].join("\n")
           : [`A critical alarm (${f.kind}): ${f.summary}`, "Payments were already paused automatically three times in the last 24 hours, the most allowed, so nothing was paused this time.",
             "The emergency stop is proposed for your decision: Purser Cloud, Security; it takes your passkey."].join("\n");
+        // Once per pause, and once per limit window (the engine's window end): the alert's key is idempotent.
+        const key = r.outcome === "armed" ? `alarm_pause|armed|${r.pause_id ?? alarmAt}` : `alarm_pause|limited|${r.until ?? alarmAt}`;
         try {
           await dispatchGuardAlert({ sql, tenantId: t, now: clock, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" },
-            { key: `alarm_pause|${r.outcome}|${f.id}|${f.at}`, finding: f.id, subject: r.outcome === "armed" ? "Purser security: every payment paused by a critical alarm" : "Purser security: critical alarm, payments NOT paused (daily limit)", text });
+            { key, finding: f.id, subject: r.outcome === "armed" ? "Purser security: every payment paused by a critical alarm" : "Purser security: critical alarm, payments NOT paused (daily limit)", text });
         } catch (x) { logEvent("warn", "guard_alert_failed", { tenant: t, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
+      }
+      // The row an owner undoes; after the alert, so a failed insert never keeps the owner from being told.
+      if (r.outcome === "armed" && r.pause_id) {
+        try { await restrict(t, "alarm_pause" as GuardAction, r.pause_id, { finding: f.id, why: `every payment paused until ${r.until ?? "an hour from now"} (${f.kind})`, from: "detector" }, clock); }
+        catch (x) { logEvent("error", "guard_alarm_pause_row_failed", { tenant: t, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
       }
       return r.outcome;
     },
@@ -257,11 +267,18 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const events: GuardEvent[] = [];
   for (const t of tenants) {
     try { events.push(...(await tenantEvents(env.sql, t, now))); } catch (e) { logEvent("error", "guard_read_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+    // An alarm pause that ended by itself (an hour after it was armed) is closed: it no longer stands, nothing to undo.
+    try { await closeEndedPauses(env.sql, t, now); } catch { /* shown as ended by guardView all the same */ }
   }
   const m = guardModel(env.modelSetting, now);
   const report = await guardPass(port, events, now, { ask: env.askModel ? askTriage(env.askModel) : null, model: m.model, mayTriage: mayTriage(env.sql, now) });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift, tenants: tenants.length };
+}
+
+/** Closes this company's alarm-pause rows that ended by themselves (armed an hour or more ago): status done. */
+export async function closeEndedPauses(sql: Sql, tenantId: string, now: Date): Promise<void> {
+  await sql.run("UPDATE guard_actions SET status = 'done' WHERE tenant_id = ? AND action = 'alarm_pause' AND status = 'active' AND at <= ?", [tenantId, new Date(now.getTime() - ALARM_PAUSE_MS).toISOString()]);
 }
 
 // --- The gate on the routes that approve, release or pay ----------------------------------------------------------
@@ -333,7 +350,7 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
   return {
     model: guardModel(o.modelSetting, now).model, triage: o.triage ? "on" : "off",
     incidents: await sql.all("SELECT id, at, finding, kind, severity, title, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]),
-    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [tenantId, since]),
+    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, CASE WHEN action = 'alarm_pause' AND status = 'active' AND at <= ? THEN 'done' ELSE status END AS status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [new Date(now.getTime() - ALARM_PAUSE_MS).toISOString(), tenantId, since]),
     proposals: await sql.all("SELECT id, at, kind, finding, why, status FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting' ORDER BY at DESC", [tenantId]),
     canary: { last_at: lastCanary?.at ?? null, detected: lastCanary ? lastCanary.detected : null, drift: guardCanaryMissed(canaryMissed(history, now)) },
     log_intact: await guardLogIntact(sql, tenantId),
@@ -354,17 +371,22 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const p = await sql.first<{ id: string; status: string; kind: string }>("SELECT id, status, kind FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, x]);
       return p ? { id: p.id, status: p.status, action: p.kind, target: t } : null;
     },
-    async lift(t, x, by, at) {
+    async lift(t, x, by, at, proof) {
       // A payment's hold is lifted in the engine first (it then runs when its window ends, every check asked again).
       const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);
       const e = hold ? env.engine?.(t) : undefined;
       if (hold && e) { const r = await e.guardHold({ proposal_id: hold.target, on: false, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
-      // The alarm pause (src/policy/alarmPause.ts): lifted in the engine on this owner's fresh passkey assertion; one that
-      // ended by itself meanwhile is only marked undone. Never the CFO's emergency stop.
-      const pause = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'alarm_pause' AND status = 'active'", [t, x]);
-      const pe = pause ? env.engine?.(t) : undefined;
-      if (pause && !pe) throw new Error("the engine is not reachable: the alarm pause is not lifted");
-      if (pause && pe) { const r = await pe.alarmPause({ op: "lift", pause_id: pause.target, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
+      // The alarm pause (src/policy/alarmPause.ts): lifted in the engine, which checks this owner's fresh passkey proof
+      // again (this company's, an owner's, fresh) and that the pause it names stands. One that ended by itself is only
+      // marked undone. Never the CFO's emergency stop.
+      const pause = await sql.first<{ target: string; at: string }>("SELECT target, at FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'alarm_pause' AND status = 'active'", [t, x]);
+      if (pause && !armedStands(pause.at, at.getTime())) { /* it ended by itself: nothing to lift */ }
+      else if (pause) {
+        const pe = env.engine?.(t);
+        if (!pe) throw new Error("the engine is not reachable: the alarm pause is not lifted");
+        const r = await pe.alarmPause({ op: "lift", pause_id: pause.target, proof });
+        if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`);
+      }
       const r = await sql.run("UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'", [by, at.toISOString(), t, x]);
       if (!r.changes) await sql.run("UPDATE guard_proposals SET status = 'dismissed', decided_by = ?, decided_at = ? WHERE tenant_id = ? AND id = ? AND status = 'waiting'", [by, at.toISOString(), t, x]);
     },

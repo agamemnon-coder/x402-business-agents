@@ -10,8 +10,10 @@
 //     asks halt() (test/alarm-pause.test.ts holds the list complete).
 //   - Ends by itself ALARM_PAUSE_MS after it was armed, read from the audit row's own time: nothing stored can lengthen
 //     it, and arming while one stands extends nothing.
-//   - Lifted earlier only by a policy change of ALARM_PAUSE_KEY to "off", naming the pause, approved with the owner's
-//     passkey over its exact terms (src/executors/policyChange.ts asks alarmLiftRefusal; a typed hash never lifts it).
+//   - Lifted earlier only with the owner's passkey: on the runner a policy change of ALARM_PAUSE_KEY to "off", naming
+//     the pause, approved with the passkey over its exact terms (alarmLiftRefusal; a typed hash never lifts it); in
+//     Purser Cloud the guard's undo with an owner's fresh passkey assertion, checked again in the engine
+//     (liftAlarmPauseByOwner).
 //   - Re-armed at most ALARM_PAUSES_PER_DAY times in 24 hours; past that a critical alarm only alerts the owner and
 //     proposes the emergency stop, so an attacker who can raise alarms cannot keep payments paused without the owner
 //     deciding, with the passkey, to stop them.
@@ -21,37 +23,11 @@
 
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { UNDO_PROOF_TTL_MS, type PasskeyProof } from "../guard/undo.js";
 import type { Rule } from "./rules.js";
+import { ALARM_PAUSE_DAY_MS, ALARM_PAUSE_EVENTS, ALARM_PAUSE_KEY, ALARM_PAUSE_MS, ALARM_PAUSE_TRIGGERS, ALARM_PAUSES_PER_DAY, armedStands, type AlarmTrigger } from "../lib/alarmPauseCore.js";
 
-/** The policy key of a lift (to "off" only), and the value it names while a pause stands: the pause's id. */
-export const ALARM_PAUSE_KEY = "alarm_pause";
-/** How long one pause lasts at most: one hour from its arming. */
-export const ALARM_PAUSE_MS = 60 * 60_000;
-/** Pauses armed automatically in any 24 hours, at most; past it, only an alert and the emergency stop proposed. */
-export const ALARM_PAUSES_PER_DAY = 3;
-export const ALARM_PAUSE_DAY_MS = 24 * 60 * 60_000;
-
-export const ALARM_PAUSE_EVENTS = {
-  armed: "alarm_pause.armed",
-  notExtended: "alarm_pause.not_extended",
-  limited: "alarm_pause.limited",
-  lifted: "alarm_pause.lifted",
-  expired: "alarm_pause.expired",
-  notified: "alarm_pause.notified",
-} as const;
-
-/**
- * What arms it, and why each. Kinds as Sentinel Guard's detectors name them (src/guard/types.ts FINDING_KINDS), at
- * severity critical; the same list as the guard's STOP_SUPPORT (src/guard/plan.ts), held equal by the test.
- */
-export const ALARM_PAUSE_TRIGGERS = {
-  "pq-verify-disagreement": "the two post-quantum verifiers disagreed or failed a self-test: a passkey signature check may not be trusted",
-  "csprng-failure": "the operating system's random generator failed its health check: keys, nonces and request ids may not be secret",
-  "code-transparency-mismatch": "a served script is not the one in the transparency log: the approval page may show the CFO other terms than it signs",
-  "key-log-event": "the approval key log raised its alarm: an approval key may have been added or replaced outside the ceremony",
-  "injection-campaign": "a canary account was found (critical only then): someone holds data no supplier should, and is trying to be paid with it",
-} as const;
-export type AlarmTrigger = keyof typeof ALARM_PAUSE_TRIGGERS;
+export { ALARM_PAUSE_DAY_MS, ALARM_PAUSE_EVENTS, ALARM_PAUSE_KEY, ALARM_PAUSE_MS, ALARM_PAUSE_TRIGGERS, ALARM_PAUSES_PER_DAY, armedStands, type AlarmTrigger } from "../lib/alarmPauseCore.js";
 
 /** The lift's rule (src/policy/rules.ts ruleFor): a choice of "off" only; its value is the standing pause's id, or "off". */
 export const ALARM_PAUSE_RULE: Rule = {
@@ -84,16 +60,16 @@ function pauseOf(r: Row): AlarmPause {
 const ended = (db: DB, id: string, event: string): boolean => !!db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(event, id);
 
 /**
- * The pause standing now, or null: armed at most ALARM_PAUSE_MS before `now` (by the audit row's own time, never by a
- * stored expiry) and not lifted. One armed after `now` (a clock ahead) is not counted yet. Reads only.
+ * The pause standing now, or null: armed less than ALARM_PAUSE_MS before `now` (by the audit row's own time, never by a
+ * stored expiry) and not lifted. One armed after `now` stands too (fail closed: an asker holding the clock it started with
+ * still sees a pause armed since; armedStands), and ends one hour after its own time all the same. Reads only.
  */
 export function activeAlarmPause(db: DB, now = new Date()): AlarmPause | null {
   if (!has(db)) return null;
   const t = now.getTime();
   const rows = db.prepare("SELECT seq, ts, subject, payload_json FROM audit_log WHERE event = ? AND ts > ? ORDER BY seq DESC").all(ALARM_PAUSE_EVENTS.armed, iso(t - ALARM_PAUSE_MS)) as Row[];
   for (const r of rows) {
-    const at = Date.parse(r.ts);
-    if (!(at <= t && t < at + ALARM_PAUSE_MS)) continue;
+    if (!armedStands(r.ts, t)) continue;
     const p = pauseOf(r);
     if (!ended(db, p.id, ALARM_PAUSE_EVENTS.lifted)) return p;
   }
@@ -111,14 +87,20 @@ export type ArmOutcome =
   | { outcome: "armed"; pause: AlarmPause }
   /** One stands already: nothing is extended; the alarm is recorded against it. */
   | { outcome: "already_on"; pause: AlarmPause }
-  /** ALARM_PAUSES_PER_DAY reached in 24 hours: not armed; the caller alerts and proposes the emergency stop. */
-  | { outcome: "limited"; armed_24h: number }
+  /**
+   * ALARM_PAUSES_PER_DAY reached in 24 hours: not armed; the caller alerts (once per window: window_ends, when the oldest
+   * of those pauses leaves the 24 hours, keys the alert) and proposes the emergency stop.
+   */
+  | { outcome: "limited"; armed_24h: number; window_ends: string }
   /** This alarm (or a newer one) was handled already: nothing new. */
   | { outcome: "seen" };
 
 export interface AlarmIn {
   trigger: AlarmTrigger;
-  /** The newest event behind the alarm: an alarm is handled once, and only one newer than the last handled arms again. */
+  /**
+   * The newest event that makes the alarm critical (for an injection campaign the canary trip, not the cheap flags beside
+   * it): an alarm is handled once, and only one newer than the last handled arms again. Taken as now when it is later.
+   */
   alarm_at: string;
   finding?: string | null;
   /** Code's words (a template with counts and ids), never a supplier's or a model's text. */
@@ -140,8 +122,11 @@ function lastHandled(db: DB, now: Date): number {
  */
 export function armAlarmPause(db: DB, a: AlarmIn, now = new Date()): ArmOutcome {
   if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, a.trigger)) throw new Error(`not an alarm that pauses payments: ${String(a.trigger).slice(0, 60)}`);
-  const alarmAt = Date.parse(a.alarm_at);
-  if (!Number.isFinite(alarmAt)) throw new Error("the alarm has no time");
+  const told = Date.parse(a.alarm_at);
+  if (!Number.isFinite(told)) throw new Error("the alarm has no time");
+  // An alarm dated in the future (a clock ahead, or a forged time) is taken as now: it never stays "newer" than every
+  // later alarm, which would let it shadow the real ones once handled.
+  const alarmAt = Math.min(told, now.getTime());
   const reason = a.reason.slice(0, 300);
   const finding = a.finding ? a.finding.slice(0, 200) : null;
   return db.transaction((): ArmOutcome => {
@@ -152,12 +137,16 @@ export function armAlarmPause(db: DB, a: AlarmIn, now = new Date()): ArmOutcome 
       audit(db, a.by, ALARM_PAUSE_EVENTS.notExtended, standing.id, { ...base, pause_id: standing.id, until: standing.until }, now);
       return { outcome: "already_on", pause: standing };
     }
-    const armed24h = (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND ts > ? AND ts <= ?").get(ALARM_PAUSE_EVENTS.armed, iso(now.getTime() - ALARM_PAUSE_DAY_MS), now.toISOString()) as { n: number }).n;
-    if (armed24h >= ALARM_PAUSES_PER_DAY) {
-      audit(db, a.by, ALARM_PAUSE_EVENTS.limited, a.trigger, { ...base, armed_24h: armed24h, limit: ALARM_PAUSES_PER_DAY, next: "alert the owner and propose the emergency stop; nothing paused" }, now);
-      return { outcome: "limited", armed_24h: armed24h };
+    // Every pause armed in the last 24 hours, one armed "after now" included (fail closed).
+    const armed = db.prepare("SELECT ts FROM audit_log WHERE event = ? AND ts > ? ORDER BY ts").all(ALARM_PAUSE_EVENTS.armed, iso(now.getTime() - ALARM_PAUSE_DAY_MS)) as { ts: string }[];
+    if (armed.length >= ALARM_PAUSES_PER_DAY) {
+      const windowEnds = iso(Date.parse(armed[0]!.ts) + ALARM_PAUSE_DAY_MS);
+      audit(db, a.by, ALARM_PAUSE_EVENTS.limited, a.trigger, { ...base, armed_24h: armed.length, limit: ALARM_PAUSES_PER_DAY, window_ends: windowEnds, next: "alert the owner and propose the emergency stop; nothing paused" }, now);
+      return { outcome: "limited", armed_24h: armed.length, window_ends: windowEnds };
     }
-    const id = `ap-${now.toISOString()}`;
+    // Unique by the row's place in the chain (the next seq), whatever the clock says.
+    const next = ((db.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number | null }).n ?? 0) + 1;
+    const id = `ap-${next}`;
     const row = audit(db, a.by, ALARM_PAUSE_EVENTS.armed, id, { ...base, expires_at: iso(now.getTime() + ALARM_PAUSE_MS), lift: "by itself at expires_at, or earlier with the owner's passkey" }, now);
     return { outcome: "armed", pause: pauseOf({ seq: row.seq, ts: row.ts, subject: id, payload_json: row.payload_json }) };
   }).immediate();
@@ -165,8 +154,9 @@ export function armAlarmPause(db: DB, a: AlarmIn, now = new Date()): ArmOutcome 
 
 /**
  * Why a policy change may not lift the pause, or null: only a lift approved with a passkey (whose signature over these
- * exact terms the execution guard verifies, src/policy/signedApproval.ts) lifts it. Asked by the policy-change executors
- * before they begin, and again by liftAlarmPause.
+ * exact terms the execution guard verifies, src/policy/signedApproval.ts) lifts it. On the runner every active approval
+ * key is the company's own (a CFO or an owner, enrolled with an active key's endorsement), so a passkey approval is the
+ * owner's. Asked by the policy-change executors before they begin, and again by liftAlarmPause.
  */
 export function alarmLiftRefusal(db: DB, proposalId: string, changes: readonly { key: string }[]): string | null {
   if (!changes.some((c) => c.key === ALARM_PAUSE_KEY)) return null;
@@ -189,17 +179,31 @@ export function liftAlarmPause(db: DB, l: { pause_id: string; proposal_id: strin
   return true;
 }
 
+/** Why a proof does not let an owner lift a pause of this company now, or null (the guard undo's own check, src/guard/undo.ts). */
+export function ownerProofRefusal(proof: PasskeyProof | null | undefined, tenant: string | undefined, now: Date): string | null {
+  if (!tenant) return "this engine does not know its company: nothing is lifted";
+  if (!proof || proof.kind !== "passkey") return "lifting the alarm pause needs an owner's fresh passkey assertion";
+  if (proof.tenant !== tenant) return "that passkey assertion is another company's";
+  if (proof.role !== "owner") return "only an owner lifts the alarm pause";
+  if (typeof proof.person !== "string" || !/^[A-Za-z0-9_.:@-]{1,80}$/.test(proof.person)) return "the passkey assertion names nobody";
+  const at = Date.parse(proof.verified_at);
+  if (!Number.isFinite(at) || at > now.getTime() || now.getTime() - at >= UNDO_PROOF_TTL_MS) return "the passkey assertion is not fresh";
+  return null;
+}
+
 /**
- * Purser Cloud's lift (src/engine/host.ts alarmPause "lift"): called by the Worker only after the signed-in owner's fresh
- * passkey assertion (the step-up behind POST /v1/security/guard/{id}/undo, cloud/src/guard.ts; src/guard/undo.ts refuses
- * without one), the same owner confirmation that lifts the guard's other restrictions there. False when that pause no
- * longer stands. Never the CFO's emergency stop.
+ * Purser Cloud's lift (src/engine/host.ts alarmPause "lift"), from the guard's undo (POST /v1/security/guard/{id}/undo,
+ * cloud/src/guard.ts). The Worker passes the signed-in owner's fresh passkey proof down, and it is checked here again,
+ * inside the company's engine: this company's, an owner's, fresh, and naming the pause that stands now. Without all of
+ * that nothing is lifted. Never the CFO's emergency stop.
  */
-export function liftAlarmPauseByOwner(db: DB, l: { pause_id: string; by: string }, now = new Date()): boolean {
+export function liftAlarmPauseByOwner(db: DB, l: { pause_id: string; proof: PasskeyProof | null | undefined; tenant: string | undefined }, now = new Date()): { ok: true } | { ok: false; reason: string } {
+  const refused = ownerProofRefusal(l.proof, l.tenant, now);
+  if (refused) return { ok: false, reason: refused };
   const p = activeAlarmPause(db, now);
-  if (!p || p.id !== l.pause_id) return false;
-  audit(db, "human", ALARM_PAUSE_EVENTS.lifted, p.id, { pause_id: p.id, proposal_id: null, approver: l.by.slice(0, 100), method: "passkey (an owner's fresh assertion in Purser Cloud)", was_until: p.until }, now);
-  return true;
+  if (!p || p.id !== l.pause_id) return { ok: false, reason: `the alarm pause ${String(l.pause_id).slice(0, 60)} does not stand now: nothing lifted` };
+  audit(db, "human", ALARM_PAUSE_EVENTS.lifted, p.id, { pause_id: p.id, proposal_id: null, approver: l.proof!.person.slice(0, 100), method: "passkey (an owner's fresh assertion in Purser Cloud)", verified_at: l.proof!.verified_at, was_until: p.until }, now);
+  return { ok: true };
 }
 
 /**

@@ -5,7 +5,7 @@
 // owner's alert channel is a fake fetch.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { proposePolicyChange, executePolicyChange } from "../src/executors/policyChange.js";
@@ -28,6 +28,19 @@ import { reserveSpend, stopRefusal } from "../src/policy/holds.js";
 import { loosens } from "../src/policy/loosens.js";
 import { capRefusal, frozen, halt, halted, policyValue } from "../src/policy/rules.js";
 import { approveSigned } from "./support/signedApproval.js";
+import type { PasskeyProof } from "../src/guard/undo.js";
+import { executePauseChange, type PauseChain } from "../src/policy/pause.js";
+import { runDetectors } from "../src/guard/detectors.js";
+import { toGuardEvent } from "../src/guard/types.js";
+import { wake, type AgentProfile } from "../src/autonomy/runtime.js";
+import { publish } from "../src/autonomy/bus.js";
+import type Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
+import { parseInvoiceFallback } from "../src/agents/invoice.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { FakeAirwallex } from "./fakes/airwallex.js";
 
 const MIN = 60_000;
 // The lift is checked against the wall clock (policyValue), so the pauses here are armed at the real time.
@@ -43,6 +56,10 @@ const pullStop = (db: DB) => {
   approveSigned(db, p.proposal_id, T0);
   executePolicyChange(db, p.proposal_id, T0);
 };
+
+const TENANT = "t_alarmco";
+/** The proof the Worker hands down after an owner's fresh passkey assertion (src/guard/undo.ts PasskeyProof). */
+const ownerProof = (o: Partial<PasskeyProof> = {}): PasskeyProof => ({ kind: "passkey", tenant: TENANT, person: "u_owner", verified_at: at(0).toISOString(), role: "owner", ...o });
 
 const invoiceTerms = { beneficiary_name: "Bergtex Textil GmbH" } as unknown as Parameters<typeof invoiceHoldReason>[1];
 const supplierTerms = { beneficiary_name: "Bergtex Textil GmbH" } as unknown as Parameters<typeof supplierHoldReason>[1];
@@ -146,7 +163,7 @@ describe("lifting it before it ends takes the owner's passkey", () => {
     const lift = proposePolicyChange(db, { changes: [{ key: ALARM_PAUSE_KEY, to: "off" }], reason: "false alarm" }, "human", T0);
     approveSigned(db, lift.proposal_id, T0);
     // ...which ends another way first (Purser Cloud's owner undo), and a new critical alarm arms a second pause.
-    expect(liftAlarmPauseByOwner(db, { pause_id: first.outcome === "armed" ? first.pause.id : "", by: "owner" }, T0)).toBe(true);
+    expect(liftAlarmPauseByOwner(db, { pause_id: first.outcome === "armed" ? first.pause.id : "", proof: ownerProof(), tenant: TENANT }, T0)).toEqual({ ok: true });
     const second = armAlarmPause(db, alarm(1), T0);
     expect(second.outcome).toBe("armed");
     // The signed lift names the first: it does not lift the second.
@@ -154,15 +171,30 @@ describe("lifting it before it ends takes the owner's passkey", () => {
     expect(activeAlarmPause(db)?.id).toBe(second.outcome === "armed" ? second.pause.id : "");
   });
 
-  it("Purser Cloud's lift (an owner's fresh passkey assertion through the guard's undo) ends that pause only, never the stop", () => {
+  it("Purser Cloud's lift: refused without an owner's fresh passkey proof of this company naming the standing pause; with one it ends that pause only, never the stop", () => {
     const db = openDb(":memory:");
     pullStop(db);
     const r = armAlarmPause(db, alarm(), T0);
     const id = r.outcome === "armed" ? r.pause.id : "";
-    expect(liftAlarmPauseByOwner(db, { pause_id: "ap-other", by: "owner" }, T0)).toBe(false);
-    expect(activeAlarmPause(db)?.id).toBe(id);
-    expect(liftAlarmPauseByOwner(db, { pause_id: id, by: "owner" }, T0)).toBe(true);
-    expect(activeAlarmPause(db)).toBeNull();
+    const lift = (proof: PasskeyProof | null, pauseId = id, tenant = TENANT) => liftAlarmPauseByOwner(db, { pause_id: pauseId, proof, tenant }, at(1));
+    const refusals: [string, ReturnType<typeof lift>][] = [
+      ["no proof", lift(null)],
+      ["a stale proof (six minutes old)", lift(ownerProof({ verified_at: at(-5).toISOString() }))],
+      ["a proof dated in the future", lift(ownerProof({ verified_at: at(2).toISOString() }))],
+      ["another company's proof", lift(ownerProof({ tenant: "t_other" }))],
+      ["an admin, not an owner", lift(ownerProof({ role: "admin" }))],
+      ["a proof that names nobody", lift(ownerProof({ person: "a b" }))],
+      ["an engine that does not know its company", lift(ownerProof(), id, "")],
+      ["a pause id that does not stand", lift(ownerProof(), "ap-999999")],
+    ];
+    for (const [why, out] of refusals) expect(out.ok, why).toBe(false);
+    expect(activeAlarmPause(db, at(1))?.id).toBe(id);
+    expect(events(db, ALARM_PAUSE_EVENTS.lifted)).toHaveLength(0);
+    expect(lift(ownerProof())).toEqual({ ok: true });
+    expect(activeAlarmPause(db, at(1))).toBeNull();
+    expect(JSON.parse(events(db, ALARM_PAUSE_EVENTS.lifted)[0]!.payload_json)).toMatchObject({ pause_id: id, approver: "u_owner" });
+    // An ended pause cannot be lifted (nothing stands), and the CFO's stop is untouched throughout.
+    expect(lift(ownerProof())).toMatchObject({ ok: false, reason: expect.stringMatching(/does not stand/) });
     expect(frozen(db)).toBe(true);
   });
 
@@ -199,7 +231,7 @@ describe("the re-arm limit", () => {
     }
     expect(outcomes).toEqual(Array(ALARM_PAUSES_PER_DAY).fill("armed"));
     const next = armAlarmPause(db, alarm(ALARM_PAUSES_PER_DAY * 70), at(ALARM_PAUSES_PER_DAY * 70));
-    expect(next).toEqual({ outcome: "limited", armed_24h: ALARM_PAUSES_PER_DAY });
+    expect(next).toEqual({ outcome: "limited", armed_24h: ALARM_PAUSES_PER_DAY, window_ends: at(24 * 60).toISOString() });
     expect(halted(db, at(ALARM_PAUSES_PER_DAY * 70 + 1))).toBe(false);
     expect(events(db, ALARM_PAUSE_EVENTS.limited)).toHaveLength(1);
     // The same alarm again is handled already: no second limited row, no pause.
@@ -298,6 +330,147 @@ describe("what arms it, and the owner told at once", () => {
   });
 });
 
+// --- A pause armed mid-operation, at the executors, and the lift's other path --------------------------------------------
+
+type Call = { name: string; input: unknown };
+/** A scripted model for the autonomous agents' wake (as test/autonomy-runtime.test.ts's). */
+function scriptedClient(turns: Call[][]): Anthropic {
+  let i = 0;
+  return { beta: { messages: { create: async () => {
+    const t = turns[i++];
+    const usage = { input_tokens: 100, output_tokens: 20 };
+    if (!t) return { content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", model: "claude-haiku-5-5", usage };
+    return { content: t.map((c, k) => ({ type: "tool_use", id: `t${i}-${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: "claude-haiku-5-5", usage };
+  } } } } as unknown as Anthropic;
+}
+
+describe("a pause armed while an operation is under way holds it (fail closed on a later arming)", () => {
+  it("a pause armed after the asker's clock stands for that asker, and still ends an hour after its own time", () => {
+    const db = openDb(":memory:");
+    armAlarmPause(db, alarm(5), at(5));
+    for (const m of [0, 4, 64]) expect(halted(db, at(m)), `at +${m} min`).toBe(true);
+    expect(halted(db, at(65))).toBe(false);
+  });
+
+  it("an agent's wake that started before the pause: the next tool call after it is armed is blocked, and the wake ends idle", async () => {
+    const db = openDb(":memory:");
+    publish(db, "supplier.notice", { new_price: "0.04" }, "sourcing", "system", T0);
+    const looked: string[] = [];
+    const profile: AgentProfile = {
+      name: "sourcing", display: "the Sourcing agent", model: "claude-haiku-5-5", goal: "keep stock data fresh", rules: "Alta enforces your mandate.",
+      observe: async () => "Supplier A 0.03.", tickMs: 600_000, fallback: async () => "code kept the buy policy",
+      tools: () => [{ name: "market", description: "d", input: z.strictObject({}), run: async () => {
+        looked.push("x");
+        // A critical alarm arms the pause while the agent thinks: 30 seconds after the wake's own clock.
+        armAlarmPause(db, alarm(1), new Date(T0.getTime() + 30_000));
+        return { text: "looked" };
+      } }],
+    };
+    const client = scriptedClient([[{ name: "market", input: {} }], [{ name: "market", input: {} }, { name: "send_message", input: { to: "treasury", text: "raise my cap" } }], [{ name: "finish", input: { summary: "done" } }]]);
+    const w = await wake(db, profile, { client, now: T0 });
+    expect(looked).toEqual(["x"]);
+    expect(w!.run!.calls.filter((c) => c.blocked).map((c) => c.blocked)).toEqual([expect.stringMatching(/^alarm_paused:/), expect.stringMatching(/^alarm_paused:/)]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM agent_messages").get()).toEqual({ n: 0 });
+    expect(w!.source).toBe("idle");
+  });
+
+  it("an approved payment during the pause makes no create at the bank, and is paid once the hour is over", async () => {
+    // The wall clock moves with the story (the fake bank's quotes and the proposal's expiry read it).
+    const clock = (m: number) => vi.setSystemTime(at(m));
+    vi.useFakeTimers({ toFake: ["Date"], now: at(50) });
+    try {
+      const db = openDb(":memory:");
+      const awx = new FakeAirwallex();
+      await seedTreasury(db, awx, awx);
+      const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
+      // Filed and approved 50 minutes into the story, before the alarm (nothing is filed while it stands): its quote
+      // holds 15 minutes, so it can still run after the hour.
+      const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill), bill, at(50));
+      if (out.kind !== "proposed") throw new Error(out.reason);
+      const id = out.proposal.proposal_id;
+      decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, at(50));
+      // The pause was armed at T0: it stands until T0 + 60 minutes.
+      armAlarmPause(db, alarm(), T0);
+      const creates = () => awx.calls.filter((c) => /^create(Conversion|Transfer|PayoutTransfer)/.test(c));
+      clock(55);
+      await expect(executeInvoicePayment(db, awx, awx, id, () => at(55))).rejects.toThrow(/alarm_paused/);
+      expect(creates()).toEqual([]);
+      expect(awx.transfers).toEqual([]);
+      // Nothing is under way at the bank: no payout row left counting as money sent.
+      expect((db.prepare("SELECT status FROM transfers").all() as { status: string }[]).filter((r) => r.status !== "CANCELLED")).toEqual([]);
+      // The hour is over: the same approved payment runs, once.
+      clock(61);
+      await executeInvoicePayment(db, awx, awx, id, () => at(61));
+      expect(awx.transfers).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("refused: a lift riding along a pause or resume of an agent, approved without a passkey (executePauseChange)", async () => {
+    process.env.KIT11_AGENTS = "on";
+    try {
+      const db = openDb(":memory:");
+      armAlarmPause(db, alarm(), T0);
+      const calls: string[] = [];
+      const chain: PauseChain = {
+        revoke: async (agent) => { calls.push(`revoke ${agent}`); return { tx: "0xtx", credential_hash: "0xold" }; },
+        resume: async (agent) => { calls.push(`resume ${agent}`); return { tx: "0xtx", credential_hash: "0xnew" }; },
+      };
+      const p = proposePolicyChange(db, { changes: [{ key: "pause.support", to: "on" }, { key: ALARM_PAUSE_KEY, to: "off" }], reason: "x" }, "human", T0);
+      decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, T0);
+      await expect(executePauseChange(db, p.proposal_id, chain, T0)).rejects.toThrow(/only the owner's passkey approves that/);
+      expect(calls).toEqual([]);
+      expect(activeAlarmPause(db)).not.toBeNull();
+    } finally {
+      delete process.env.KIT11_AGENTS;
+    }
+  });
+});
+
+describe("each alarm is handled once, and the limit alert goes out once per window", () => {
+  const ev = (kind: string, minutes: number, id: string) => toGuardEvent({ id, tenant: "t_runner", at: at(minutes).toISOString(), source: "audit", kind })!;
+
+  it("an injection campaign's alarm is its canary trip: cheap injection flags after it neither re-arm nor re-page", () => {
+    const findings = runDetectors([ev("canary.tripped", -10, "audit:1"), ev("document.injection_flagged", -2, "audit:2"), ev("document.injection_flagged", -1, "audit:3")], T0);
+    const f = findings.find((x) => x.kind === "injection-campaign")!;
+    expect(f).toMatchObject({ severity: "critical", at: at(-1).toISOString(), alarm_at: at(-10).toISOString() });
+    const db = openDb(":memory:");
+    expect(armAlarmPause(db, { trigger: "injection-campaign", alarm_at: f.alarm_at!, finding: f.id, reason: "x", by: "purser-guard" }, T0).outcome).toBe("armed");
+    // After the pause ended, more flags (no new canary trip): the same alarm, handled already.
+    const later = runDetectors([ev("canary.tripped", -10, "audit:1"), ev("document.injection_flagged", 70, "audit:9")], at(71)).find((x) => x.kind === "injection-campaign")!;
+    expect(armAlarmPause(db, { trigger: "injection-campaign", alarm_at: later.alarm_at!, finding: later.id, reason: "x", by: "purser-guard" }, at(71)).outcome).toBe("seen");
+    expect(halted(db, at(71))).toBe(false);
+  });
+
+  it("an alarm dated in the future is taken as now: it does not shadow a real alarm after the pause ends", () => {
+    const db = openDb(":memory:");
+    expect(armAlarmPause(db, { ...alarm(), alarm_at: at(24 * 60).toISOString() }, T0).outcome).toBe("armed");
+    expect(JSON.parse(events(db, ALARM_PAUSE_EVENTS.armed)[0]!.payload_json).alarm_at).toBe(T0.toISOString());
+    expect(armAlarmPause(db, alarm(70), at(70)).outcome).toBe("armed");
+  });
+
+  it("the limit path: nothing paused, the emergency stop proposed for the CFO's passkey, and the owner alerted once per window", async () => {
+    const db = openDb(":memory:");
+    for (const m of [-200, -130, -60]) expect(armAlarmPause(db, alarm(m), at(m)).outcome).toBe("armed");
+    audit(db, "system", "pq.verify_disagreement", null, { code: "pq.verify_disagreement", alg: "ML-DSA-65", where: "approval" }, at(-1));
+    const sent: string[] = [];
+    const notify = ownerChannels({ UPTIME_NTFY_URL: "https://ntfy.example.test/purser-owner" }, async (_url, init) => { sent.push(new Headers(init.headers).get("title") ?? ""); return new Response("ok", { status: 200 }); });
+    const r = await runnerGuardPass(db, { now: T0, notify, recordsPath: "/nonexistent/guard-records" });
+    expect(r.report.tenants[0]!.pause).toBe("limited");
+    expect(r.report.tenants[0]!.proposals.map((p) => p.kind)).toEqual(["emergency_stop"]);
+    expect(halted(db, at(1))).toBe(false);
+    expect(frozen(db)).toBe(false);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'policy_change' AND created_by = 'purser-guard' AND status = 'PENDING_APPROVAL'").get()).toEqual({ n: 1 });
+    const limited = () => sent.filter((t) => /NOT paused/.test(t));
+    expect(limited()).toHaveLength(1);
+    // A newer critical alarm in the same window: recorded as limited again, but no second page.
+    audit(db, "system", "pq.self_test_failed", null, { code: "pq.self_test_failed", alg: "ML-DSA-65", where: "self-test" }, at(2));
+    const again = await runnerGuardPass(db, { now: at(3), notify, recordsPath: "/nonexistent/guard-records" });
+    expect(again.report.tenants[0]!.pause).toBe("limited");
+    expect(events(db, ALARM_PAUSE_EVENTS.limited)).toHaveLength(2);
+    expect(limited()).toHaveLength(1);
+  });
+});
+
 // --- Every asker of the stop asks the pause: the list held complete ----------------------------------------------------
 
 const ROOTS = ["src", "cloud/src"];
@@ -339,6 +512,23 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
   it("no file reads the stop's setting around frozen()", () => {
     const readers = files.filter((f) => f !== "src/policy/rules.ts" && /policyValue\([^)]*["']freeze["']\)|settings WHERE key = ['"]freeze/.test(code(f)));
     expect(readers).toEqual([]);
+  });
+
+  it("every other read of the stop (the engine status's emergency_stop.on, stopState, a synced freeze row) asks the pause too, or only shows the stop", () => {
+    const OTHER = /emergency_stop\??\.on\b|\bstopState\(|subject = ['"]freeze['"]/;
+    /** Reads that let nothing spend: what shows, proposes or tells about the CFO's stop. */
+    const SHOWS: Readonly<Record<string, string>> = {
+      "src/policy/emergencyStop.ts": "stopState itself",
+      "src/ops/health.ts": "when the stop was pulled, for its alert",
+      "src/engine/host.ts": "the engine's status, and whether the CFO's stop is already as asked before it is proposed",
+      "cloud/src/engine/routes.ts": "tells the owners the stop changed after an approval",
+      "cloud/src/console.ts": "the console's stop bar",
+    };
+    const readers = files.filter((f) => OTHER.test(code(f)) && !Object.hasOwn(SHOWS, f));
+    // The card desk's stop (POST /v1/cards/actions and its /sign): it asks the engine's alarm_pause, or the runner's synced one.
+    expect(readers).toEqual(["cloud/src/app.ts"]);
+    expect(code("cloud/src/app.ts")).toMatch(/st\.emergency_stop\?\.on \? STOP_ON : st\.alarm_pause \? PAUSE_ON/);
+    expect(code("cloud/src/app.ts")).toMatch(/return runnerPauseRefusal\(c\);/);
   });
 
   it("each way money leaves asks halt() (or a helper that does: haltWords, capRefusal, policyAllowsCard, railStop)", () => {

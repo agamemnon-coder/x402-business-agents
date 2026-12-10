@@ -26,7 +26,7 @@ const LIFT = `To lift it earlier: npm run policy -- set ${ALARM_PAUSE_KEY} off, 
 /** The owner's words for each moment of a pause: armed, not armed (the limit), ended by itself, lifted. */
 export function alarmPauseNotice(e:
   | { what: "armed"; pause: AlarmPause }
-  | { what: "limited"; trigger: string; reason: string; armed_24h: number }
+  | { what: "limited"; trigger: string; reason: string; armed_24h: number; window_ends: string }
   | { what: "expired" | "lifted"; pause: AlarmPause }): OwnerNotice {
   switch (e.what) {
     case "armed": return {
@@ -36,7 +36,8 @@ export function alarmPauseNotice(e:
         "Sentinel Guard also proposes the emergency stop: only your passkey pulls it. The pause never pulls or lifts the emergency stop."].join("\n"),
     };
     case "limited": return {
-      key: `limited:${e.trigger}:${e.armed_24h}`, kind: "alert",
+      // One per limit window (it ends when the oldest of those pauses leaves the 24 hours): notifyOwner sends a key once.
+      key: `limited:${e.window_ends}`, kind: "alert",
       subject: "Purser: critical alarm, payments NOT paused (the automatic pause's daily limit is reached)",
       text: [`A critical alarm (${e.trigger}): ${e.reason}`, `Payments were paused automatically ${e.armed_24h} times in the last 24 hours, the most allowed (${ALARM_PAUSES_PER_DAY}), so nothing was paused this time.`,
         "The emergency stop is proposed for your decision: approve it with your passkey to stop every payment."].join("\n"),
@@ -52,8 +53,10 @@ export function alarmPauseNotice(e:
   }
 }
 
-/** Sends a notice and audits what went out (channels and outcomes only). Never throws: the pause does not wait on it. */
+/** Sends a notice once per key and audits what went out (channels and outcomes only). Never throws: the pause does not wait on it. */
 export async function notifyOwner(db: DB, notify: OwnerNotify | undefined, n: OwnerNotice, subject: string, now: Date): Promise<Delivery[]> {
+  // Once per notice key: the same notice (a pause, or a limit window) is never sent twice.
+  if (db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.notice') = ? LIMIT 1").get(ALARM_PAUSE_EVENTS.notified, n.key.slice(0, 200))) return [];
   let out: Delivery[] = [];
   let error: string | null = null;
   try { out = notify ? await notify(n, now) : []; } catch (e) { error = `could not send (${(e as Error)?.name ?? "Error"})`; }

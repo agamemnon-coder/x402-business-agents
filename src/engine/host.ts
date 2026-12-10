@@ -80,6 +80,7 @@ import { importBankStatement, type ImportBy, type ImportResult } from "../payout
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
+import type { PasskeyProof } from "../guard/undo.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -116,6 +117,8 @@ export interface EngineDeps {
   /** The passkey's relying party: the deployment's host name and origin. */
   rp: { rpId: string; origin: string };
   company: { name: string; lang: "en" | "nl" };
+  /** Purser Cloud's id of this company: what an owner's passkey proof must name to lift the alarm pause. Absent: nothing is lifted that way. */
+  tenantId?: string;
   /** Where the archive is written; null: nothing is archived. */
   vault: VaultSink | null;
   /** Brings the cloud's read model up to the ledger (src/engine/feed.ts); null: nothing is fed. */
@@ -961,24 +964,25 @@ export class EngineHost {
   /**
    * The alarm pause inside this company's engine (src/policy/alarmPause.ts, X-PLAN-053). "arm": the Worker's guard, on a
    * critical finding of a kind that proposes the emergency stop: every payment paused for at most an hour, never
-   * extended, at most ALARM_PAUSES_PER_DAY times a day. "lift": only after an owner's undo with a fresh passkey assertion
-   * (POST /v1/security/guard/{id}/undo, cloud/src/guard.ts), as guardHold's off; it lifts that pause only, never the
-   * CFO's emergency stop. Audited both ways.
+   * extended, at most ALARM_PAUSES_PER_DAY times a day ("limited": `until` is when the limit's window ends, the alert's
+   * key). "lift": only with an owner's fresh passkey proof from the guard's undo (POST /v1/security/guard/{id}/undo,
+   * cloud/src/guard.ts), checked again here (this company's, an owner's, fresh, naming the pause that stands); it lifts
+   * that pause only, never the CFO's emergency stop. Audited both ways.
    */
-  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; by: string }):
+  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }):
     Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
       if (a.op === "lift") {
-        const lifted = liftAlarmPauseByOwner(db, { pause_id: a.pause_id, by: a.by }, now);
-        return { ok: true as const, outcome: lifted ? "lifted" as const : "not_standing" as const, pause_id: a.pause_id, until: null };
+        const r = liftAlarmPauseByOwner(db, { pause_id: a.pause_id, proof: a.proof, tenant: this.deps.tenantId }, now);
+        return r.ok ? { ok: true as const, outcome: "lifted" as const, pause_id: a.pause_id, until: null } : r;
       }
       if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, a.trigger)) return { ok: false as const, reason: "not an alarm that pauses payments" };
       try {
         const r = armAlarmPause(db, { trigger: a.trigger as AlarmTrigger, alarm_at: a.alarm_at, finding: a.finding, reason: a.reason, by: "purser-guard" }, now);
         const p = r.outcome === "armed" || r.outcome === "already_on" ? r.pause : null;
-        return { ok: true as const, outcome: r.outcome, pause_id: p?.id ?? null, until: p?.until ?? null };
+        return { ok: true as const, outcome: r.outcome, pause_id: p?.id ?? null, until: r.outcome === "limited" ? r.window_ends : p?.until ?? null };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }

@@ -58,8 +58,16 @@ Deliberately **not** triggers:
   stored can lengthen it: the `expires_at` in the row is only informative, and a row that claims a later end still ends
   an hour after it was armed. A new alarm while a pause stands extends nothing; it is recorded against the standing
   pause (`alarm_pause.not_extended`), and it does not arm another one after this one ends.
+- **Armed mid-operation, it still holds.** A pause armed after the clock an asker holds (an agent's wake, or a
+  payment, that started before it) counts as standing for that asker. It fails closed, and still ends one hour after
+  its own time (`armedStands` in `src/lib/alarmPauseCore.ts`).
 - **Each alarm is handled once.** Only an alarm newer than the last one handled can arm a pause. The guard reads a
   24-hour window, so the same finding is seen many times; it arms nothing the second time (`seen`).
+  - The alarm's time is that of the event that makes the finding critical. For an injection campaign that is the
+    canary trip, not the cheap injection flags beside it (`alarm_at`, `src/guard/detectors.ts`), so more flags neither
+    re-arm the pause nor page the owner again.
+  - An alarm dated in the future is taken as now.
+- **The pause's id** is `ap-` and the armed row's place in the audit chain, unique whatever the clock says.
 - **At most three pauses in 24 hours** (`ALARM_PAUSES_PER_DAY`). Past that, a critical alarm pauses nothing. It writes
   `alarm_pause.limited`, alerts the owner, and the guard proposes the emergency stop as before. So an attacker who can
   raise alarms gets at most three hours of pause in a day without the owner deciding, with the passkey, to stop the
@@ -81,11 +89,16 @@ CFO's stop first, then the pause. Each asker keeps its own words for the stop an
 - **Also:** what the agent pays alone (`src/ap/pay.ts`), the payout plan, the MCP firewall, the treasury's FX proposal,
   the hub's check, quarantine returns, and the autonomous agents' wake-up.
 - **Purser Cloud's engine.** The rail is handed `railStop`, and the Airwallex sandbox mirror is handed `halted()`.
+- **Purser Cloud's card desk** (`POST /v1/cards/actions` and its `/sign`, `stopRefusesCard` in `cloud/src/app.ts`).
+  - With an engine, it asks the engine's `alarm_pause`.
+  - For a company whose runner keeps the books, it asks the runner's synced pause: an `alarm_pause.armed` row of the
+    last hour that no `alarm_pause.lifted` row names. A row it cannot read refuses.
 
 The test `every asker of the emergency stop asks the alarm pause too` in `test/alarm-pause.test.ts` holds this list
 complete. No file in `src/` or `cloud/src/` may ask `frozen()` alone, except those that only show the CFO's stop or
-propose it (the list is in the test, each with its reason). Every way money leaves that asked the stop before
-10 December asks `halt()` now.
+propose it (the list is in the test, each with its reason). The same holds for every other read of the stop: the
+engine status's `emergency_stop.on`, `stopState` and a synced `freeze` row. Every way money leaves that asked the stop
+before 10 December asks `halt()` now.
 
 ## Lifting it before the hour is up
 
@@ -100,8 +113,16 @@ Only the owner's passkey lifts it.
   - The lift is always a loosening (`loosens()`), so the phone cannot approve it as a tightening.
 - **In Purser Cloud.** The pause is an active row under Security, Sentinel Guard. Undoing it is
   `POST /v1/security/guard/{id}/undo`, the existing owner confirmation: a signed-in owner with a **fresh passkey
-  assertion** (`src/guard/undo.ts` refuses without one). The Worker then lifts that pause in the company's engine
-  (`alarmPause` "lift", `liftAlarmPauseByOwner`).
+  assertion** (`src/guard/undo.ts` refuses without one). The Worker passes that proof down to the company's engine
+  (`alarmPause` "lift"). The engine checks it again (`liftAlarmPauseByOwner`, `ownerProofRefusal`) and lifts nothing
+  unless all of these hold:
+  - the proof is this company's;
+  - it is an owner's;
+  - it is fresh (under five minutes);
+  - it names the pause that stands now.
+
+  An engine that cannot be reached lifts nothing: the undo is refused and the row stays active. A pause that ended by
+  itself is closed (status done) at the guard's next pass.
 
 Lifting the pause never lifts the CFO's emergency stop.
 
@@ -110,11 +131,15 @@ Lifting the pause never lifts the CFO's emergency stop.
 - **On the runner,** through the owner's existing alert channels, the ones the uptime monitor uses: `UPTIME_NTFY_URL`
   (ntfy, urgent priority), `UPTIME_EMAIL_WEBHOOK_URL` and `UPTIME_SLACK_WEBHOOK_URL` (`src/ops/alarmNotice.ts`). The
   owner is told when it is armed, when it is not armed because of the daily limit, and when it ends by itself.
+  - Each notice goes out once per key. The limit's alert is keyed by its window (when the oldest of those pauses leaves
+    the 24 hours), so it pages once per window, however many alarms come in it.
   - Each notice is audited as `alarm_pause.notified`, with each channel's outcome and never a URL or a token.
   - With no channel set, nothing is sent and the row says so. `/health` still raises `alarm_pause` (critical, so 503),
     and the uptime probe pages on that.
 - **In Purser Cloud,** through the company's live alert targets: e-mail, Slack, Teams and WhatsApp
   (`dispatchGuardAlert`).
+  - The alert's key is idempotent per pause, and per limit window.
+  - It is sent before the guard's own row is written, so a failed write never keeps the owners from being told.
 
 ## What the audit log shows
 
@@ -140,3 +165,20 @@ Lifting the pause never lifts the CFO's emergency stop.
 - **Limits and the stop.** The re-arm limit is three a day. The pause never sets or clears the stop.
 - **Wiring.** Sentinel Guard's pass and the CSPRNG alarm arm it, and the owner is told on ntfy. The list of askers is
   held complete.
+- **Mid-operation.** A pause armed during an agent's wake blocks its next tool call. An approved payment during the
+  pause makes no create at the bank, and is paid once the hour is over. A lift riding along a pause of an agent
+  without a passkey is refused (`executePauseChange`).
+- **Dedupe and the limit path.** A canary trip's alarm is not renewed by later injection flags, and an alarm dated in
+  the future is taken as now. Past the limit, the emergency stop is proposed and the owner is alerted once per window.
+
+`test/alarm-pause-cloud.test.ts` covers Purser Cloud:
+
+- **Arming.** The guard arms the pause in the engine and alerts once. Another company is untouched. The engine refuses
+  an unknown trigger.
+- **The card desk.** It answers 409 on `/v1/cards/actions` and on `/sign` while the pause stands.
+- **Lifting.** The engine refuses a lift with no proof, a stale proof, another company's, an admin's, or a pause id
+  that does not stand. The route refuses one without a fresh assertion or with an API key. An unreachable engine
+  lifts nothing. The owner's undo with a fresh assertion lifts it.
+- **Alerts.** `cloudPort.pausePayments` alerts even when its own row cannot be written.
+
+`test/agent-cards.test.ts` covers the runner's synced pause at the card desk.

@@ -174,7 +174,10 @@ const injection: Detector = (tenant, all) => {
   const canary = xs.some((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped");
   const s = canary ? "critical" : level(xs.length, THRESHOLDS.injection)!;
   const agents = uniq(xs.map((e) => e.agent));
-  return [finding("injection-campaign", tenant, "all", s, xs, agents.length === 1 ? { agent: agents[0]! } : {}, `${xs.length} injected or fraudulent document(s)${canary ? ", a canary account tripped" : ""}${agents.length ? ` (agents: ${agents.join(", ")})` : ""}`)];
+  const f = finding("injection-campaign", tenant, "all", s, xs, agents.length === 1 ? { agent: agents[0]! } : {}, `${xs.length} injected or fraudulent document(s)${canary ? ", a canary account tripped" : ""}${agents.length ? ` (agents: ${agents.join(", ")})` : ""}`);
+  // Critical only for the canary trip: a cheap injection flag after it does not make the alarm new (the alarm pause).
+  if (canary) f.alarm_at = newest(xs.filter((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped"));
+  return [f];
 };
 
 export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {

@@ -62,7 +62,7 @@ const settingOf = (action: GuardAction, target: string): string | null =>
 export async function armAndNotify(db: DB, a: AlarmIn, now: Date, notify?: OwnerNotify): Promise<PauseOutcome> {
   const r = armAlarmPause(db, a, now);
   if (r.outcome === "armed") await notifyOwner(db, notify, alarmPauseNotice({ what: "armed", pause: r.pause }), r.pause.id, now);
-  if (r.outcome === "limited") await notifyOwner(db, notify, alarmPauseNotice({ what: "limited", trigger: a.trigger, reason: a.reason, armed_24h: r.armed_24h }), a.trigger, now);
+  if (r.outcome === "limited") await notifyOwner(db, notify, alarmPauseNotice({ what: "limited", trigger: a.trigger, reason: a.reason, armed_24h: r.armed_24h, window_ends: r.window_ends }), a.trigger, now);
   return r.outcome;
 }
 
@@ -122,7 +122,7 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
     async pausePayments(_t, f) {
       // The alarm pause (src/policy/alarmPause.ts): at most an hour, never the stop; the owner told at once.
       if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, f.kind)) return "unavailable";
-      return armAndNotify(db, { trigger: f.kind as AlarmTrigger, alarm_at: f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`, by: "purser-guard" }, o.now(), o.notify);
+      return armAndNotify(db, { trigger: f.kind as AlarmTrigger, alarm_at: f.alarm_at ?? f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`, by: "purser-guard" }, o.now(), o.notify);
     },
     async log(e: GuardLogEntry, now: Date) {
       const row = audit(db, "purser-guard", e.kind, (e.target ?? e.tenant).slice(0, 200), { action: e.action, finding: e.finding, why: e.why.slice(0, 500), from: e.from ?? null }, now);

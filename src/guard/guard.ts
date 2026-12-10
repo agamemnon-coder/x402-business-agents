@@ -147,7 +147,8 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       // The alarm pause first (X-PLAN-053): every payment paused for at most an hour and the owner told, on the newest of
       // the findings that propose the stop (an alarm newer than the last pause arms again, the same one never does). The
       // stop itself stays a proposal below, for an owner's passkey; past the pause's daily limit only it and the alert remain.
-      const alarm = findings.filter(stopWorthy).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))[0]!;
+      const when = (f: GuardFinding) => f.alarm_at ?? f.at;
+      const alarm = findings.filter(stopWorthy).sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0))[0]!;
       try { pause = await port.pausePayments(tenant, alarm, p); } catch { pause = "unavailable"; }
       if (pause !== "seen") await port.log({ tenant, kind: "guard.alarm_pause", action: "alarm_pause", target: tenant, finding: alarm.id, why: PAUSE_WORDS[pause], from: "detector" }, now);
       if (await port.proposalWaiting(tenant)) continue;

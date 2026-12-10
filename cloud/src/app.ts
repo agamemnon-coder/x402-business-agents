@@ -7,6 +7,7 @@ import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
+import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
 import { AuthError, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
@@ -600,24 +601,50 @@ const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, ra
  * runner's stop holds every card: why not, or null. A freeze, and a tidy of older cards, always go. With an engine in
  * the cloud it is the engine's; with none (a company whose runner keeps the books) it is the runner's, as its audit log
  * synced here says: the newest policy.changed row for the stop ("freeze", the runner's stopState). Either way a stop
- * that cannot be read refuses (fails closed); a company whose synced log never pulled the stop is not stopped.
+ * that cannot be read refuses (fails closed); a company whose synced log never pulled the stop is not stopped. The
+ * alarm pause holds the same actions (src/policy/alarmPause.ts): the engine's, or the runner's synced one (runnerPauseRefusal).
  */
 async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string | null> {
   if (!kind || !CARD_SPEND_KINDS.has(kind)) return null;
   if (c.env.engine) {
     const st = await c.env.engine(c.caller!.tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
-    return st.emergency_stop?.on ? STOP_ON : null;
+    // The CFO's stop first, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
+    return st.emergency_stop?.on ? STOP_ON : st.alarm_pause ? PAUSE_ON : null;
   }
   let row: { payload_json: string } | null;
   try {
     row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [c.caller!.tenantId]);
   } catch { return STOP_UNREAD; }
-  if (!row) return null;
-  let to: unknown;
-  try { to = (JSON.parse(row.payload_json) as { to?: unknown }).to; } catch { return STOP_UNREAD; }
-  if (to === "on") return STOP_ON;
-  return to === "off" || to === "" ? null : STOP_UNREAD;
+  if (row) {
+    let to: unknown;
+    try { to = (JSON.parse(row.payload_json) as { to?: unknown }).to; } catch { return STOP_UNREAD; }
+    if (to === "on") return STOP_ON;
+    if (!(to === "off" || to === "")) return STOP_UNREAD;
+  }
+  return runnerPauseRefusal(c);
+}
+
+const PAUSE_ON = "a critical alarm paused every payment automatically (at most an hour): no card is issued, unfrozen, raised or tested until it ends or an owner lifts it with the passkey";
+
+/**
+ * The runner's alarm pause (src/policy/alarmPause.ts) as its synced audit log says it: an alarm_pause.armed row of the
+ * last hour (or one dated after now: fail closed, armedStands) that no alarm_pause.lifted row names. A row that cannot
+ * be read refuses, as the stop's does.
+ */
+async function runnerPauseRefusal(c: Ctx): Promise<string | null> {
+  let armed: { ts: string; subject: string | null }[], lifted: { subject: string | null }[];
+  try {
+    armed = await c.env.sql.all<{ ts: string; subject: string | null }>("SELECT ts, subject FROM audit_rows WHERE tenant_id = ? AND event = ? AND ts > ? ORDER BY seq DESC LIMIT 20",
+      [c.caller!.tenantId, ALARM_PAUSE_EVENTS.armed, new Date(c.now.getTime() - ALARM_PAUSE_MS).toISOString()]);
+    lifted = armed.length ? await c.env.sql.all<{ subject: string | null }>("SELECT subject FROM audit_rows WHERE tenant_id = ? AND event = ? ORDER BY seq DESC LIMIT 200", [c.caller!.tenantId, ALARM_PAUSE_EVENTS.lifted]) : [];
+  } catch { return STOP_UNREAD; }
+  const gone = new Set(lifted.map((l) => l.subject));
+  for (const a of armed) {
+    if (!a.subject || !Number.isFinite(Date.parse(a.ts))) return STOP_UNREAD;
+    if (armedStands(a.ts, c.now.getTime()) && !gone.has(a.subject)) return PAUSE_ON;
+  }
+  return null;
 }
 
 export const ROUTES: Route[] = [
@@ -1337,7 +1364,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands.", need: "admin", run: async (c) => {
     securityOwner(c);
     // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
-    const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString() } : null;
+    const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString(), role: c.caller!.role } : null;
     const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs, engine: c.env.engine }, c.caller!.tenantId, c.params[0]!, proof, c.now);
     if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "passkey_required" ? 403 : 409, out.why);
     await tellWhoHears(c, "guard.undone", { id: out.id }, false);
