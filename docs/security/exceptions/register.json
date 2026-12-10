@@ -1,0 +1,5 @@
+{
+  "format": "purser-control-exceptions/v1",
+  "note": "P01-021: a control not met, accepted for a time by the owner, with a reason and an expiry. Empty means none accepted.",
+  "exceptions": []
+}

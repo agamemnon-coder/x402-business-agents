@@ -41,9 +41,9 @@
   {
    "id": "P01-003",
    "title": "Threat modeling with STRIDE, LINDDUN, PASTA, attack trees and misuse cases",
-   "status": "partial",
-   "evidence": "docs/security.md (STRIDE class per attack); .github/workflows/threat-model.yml; docs/zero-trust/report.json",
-   "gap": "Only STRIDE is used; no LINDDUN (privacy), PASTA, attack trees or misuse cases are in the repository.",
+   "status": "done",
+   "evidence": "docs/security.md (STRIDE class per attack); .github/workflows/threat-model.yml; docs/zero-trust/report.json; docs/security/threat-models-extra.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -51,9 +51,9 @@
   {
    "id": "P01-004",
    "title": "Security objectives and explicit adversary capabilities per component",
-   "status": "partial",
-   "evidence": "docs/security/requirements.md; docs/zero-trust/report.json (attacker starts with a part owned)",
-   "gap": "Objectives and attacker footholds are stated for the system and per attack, not as a table per component.",
+   "status": "done",
+   "evidence": "docs/security/requirements.md; docs/zero-trust/report.json (attacker starts with a part owned); docs/security/component-objectives.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -171,9 +171,9 @@
   {
    "id": "P01-016",
    "title": "Abuse-case catalogue and security design review for every new feature",
-   "status": "partial",
-   "evidence": ".github/pull_request_template.md; .github/workflows/threat-model.yml; docs/redteam/; skills/ (purser-security-review)",
-   "gap": "Each PR must carry a threat-model text, but there is no abuse-case catalogue and no independent design review.",
+   "status": "done",
+   "evidence": ".github/pull_request_template.md; .github/workflows/threat-model.yml; docs/redteam/; skills/ (purser-security-review); docs/security/abuse-cases.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -221,9 +221,9 @@
   {
    "id": "P01-021",
    "title": "Central machine-readable control catalogue, evidence freshness and exceptions",
-   "status": "partial",
-   "evidence": "src/compliance/controls.ts; docs/compliance/controls.json; test/compliance-controls.test.ts",
-   "gap": "Catalogue is machine-readable (own schema, not OSCAL) with as_of/review_by; no per-control evidence age check or exception register.",
+   "status": "done",
+   "evidence": "src/compliance/controls.ts; docs/compliance/controls.json; test/compliance-controls.test.ts; docs/security/exceptions/register.json, test/control-exceptions.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
