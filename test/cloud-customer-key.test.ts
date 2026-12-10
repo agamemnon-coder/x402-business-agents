@@ -5,7 +5,8 @@
 // unreadable and Purser says so, without failing anything else and without falling back. No network; made-up keys.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isEnvelope } from "../cloud/src/envelope.js";
-import { fieldAad, isSealed, openField, resealAll, sealField } from "../cloud/src/sealedFields.js";
+import { fieldAad, fieldKeyring, isSealed, openField, resealAll } from "../cloud/src/sealedFields.js";
+import { sealUnderDek } from "../cloud/src/tenantDek.js";
 import { CustomerKeyDowngrade, CustomerKeyUnavailable, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { fakeAwsKms, fakeSymmetricKey, testCredentials, type FakeAwsKms, type FakeSymmetricKey } from "./fakes/kms.js";
@@ -129,10 +130,9 @@ describe("no way back to Purser's key", () => {
     expect((await setKey({ mode: "byok", provider: "aws-kms", key: OTHER_ARN })).json.code).toBe("customer_key_change_refused");
     expect((await setKey({ mode: "hyok", provider: "aws-kms", key: ARN })).json).toMatchObject({ mode: "hyok", state: "enforced" });
     // Someone with write access to the database puts back a value sealed under Purser's own key (or plain): refused.
+    // (Under the company's data key, the platform's format since 10 Dec: cloud/src/tenantDek.ts.)
     const row = await targetRow(t.id);
-    useTenantKeys(null);
-    const platformSealed = await sealField("alert_targets", t.id, row.id, "attacker@example.com");
-    useTenantKeys(c.env.sql, { aws: { credentials: async () => testCredentials() }, fetch: kms.fetch, now: () => c.clock.now });
+    const platformSealed = await sealUnderDek(c.env.sql, (await fieldKeyring())!, t.id, "fields", "attacker@example.com", fieldAad("alert_targets", t.id, row.id));
     expect(isEnvelope(platformSealed)).toBe(false);
     await expect(openField("alert_targets", t.id, row.id, platformSealed)).rejects.toThrow(CustomerKeyDowngrade);
     await expect(openField("alert_targets", t.id, row.id, "attacker@example.com")).rejects.toThrow(CustomerKeyDowngrade);

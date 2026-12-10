@@ -3,7 +3,7 @@
 The state of every item of the master checklist, as triaged on 10 December 2026 against `main` at `b4dded07`: the 887
 items of [checklist.md](checklist.md), the items added in [PLAN.md](PLAN.md) (`X-PLAN-nnn`) and the extras recorded in
 issue #591 (`X-591-nnn`). One row per item, with its evidence, its gap, who does it, a priority and an effort, in
-[tracker.json](tracker.json). Updated as items land: P04-019 done on 10 December (test/bundle-secrets.test.ts); X-PLAN-029 done on 10 December
+[tracker.json](tracker.json). Updated as items land: P04-003 done on 10 December (test/cloud-tenant-dek.test.ts); P04-019 done on 10 December (test/bundle-secrets.test.ts); X-PLAN-029 done on 10 December
 (test/pq-required-default.test.ts).
 
 **How it was made, and what it is not.** Five read-only agents each triaged one slice from the repository; every
@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 439 |
-| partial | 445 |
+| done | 440 |
+| partial | 444 |
 | open_code | 81 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 276, of which P1 24,
+Who does the open and partial ones: code (a pull request here) 275, of which P1 23,
 P2 153, P3 99; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -35,7 +35,7 @@ later (not before a pilot) 66.
 | X-PLAN-109 | Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited | open_code | L | No tenant-scoped tools or audit logging for a signed-in company. |
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
 | P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
-| P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
+| P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | done | L | Done 10 December: a data key per company and purpose, wrapped by the Worker secret (cloud/src/tenantDek.ts). |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo and history are scanned; built images, release artifacts, logs and backups are not. |
 | P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |

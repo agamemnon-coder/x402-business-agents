@@ -309,6 +309,8 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
       { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [t.id] },
       { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [t.id] },
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [t.id] },
+      // The company's data keys (./tenantDek.ts): with them goes anything still sealed under them.
+      { sql: "DELETE FROM tenant_deks WHERE tenant_id = ?", params: [t.id] },
       // The address stays taken (red team round 5): a purged company's inbox address is never given to someone else.
       { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
     ]);

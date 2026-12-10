@@ -9,7 +9,8 @@ Google Cloud KMS is wired in code and tests, not yet in the Worker. Test money o
 Purser Cloud keeps a few secrets for each company: its OAuth tokens to Airwallex, Moneybird and the accounting systems,
 its webhook's signing secret, its alert targets, its chat hooks' URLs and its evidence sink's credentials. Until now all
 of them were sealed with AES-256-GCM under subkeys of one Worker secret, `OAUTH_TOKEN_KEY` ([key-management.md](key-management.md),
-`cloud/src/sealed.ts`, formats v1 and v2).
+`cloud/src/sealed.ts`, formats v1 and v2); since 10 December under the company's own data key, wrapped by that Worker secret
+(`cloud/src/tenantDek.ts`, format v4; [key-management.md](key-management.md)). Either way Purser holds the key that opens them.
 
 With **Your own key** (Settings, Security; owners only), a company names a key in **its own** AWS KMS or Google Cloud
 KMS, and from then on every one of those secrets is sealed in a new format, **v3**, by envelope encryption:
@@ -75,7 +76,7 @@ The company disables its key, schedules it for deletion, or takes Purser's grant
   if it cannot: nothing is saved), then seals every existing secret of the company again under it (one value at a time,
   written only if the row still holds what was read), and when none is left under its own key marks the company
   **enforced**. The daily job finishes a move that was interrupted.
-- Once enforced, a value under Purser's own key (v1 or v2), or a plain one, in that company's rows is **refused when
+- Once enforced, a value under Purser's own key (v1, v2, or v4 under a data key it wraps), or a plain one, in that company's rows is **refused when
   read** (`CustomerKeyDowngrade`): someone with write access to the database cannot put back a value Purser's own key
   opens and have it used.
 
