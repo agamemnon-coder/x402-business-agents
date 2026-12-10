@@ -15,7 +15,7 @@
 // Default deny: in a context that has seen untrusted text, a tool with no class here is refused.
 // Pure: no database, no Node modules.
 
-export type ToolClass = "lookup" | "verdict" | "typed_answer" | "act";
+export type ToolClass = "lookup" | "verdict" | "typed_answer" | "act" | "untrusted_read";
 export type CallerRole = "quarantined" | "planner" | "code";
 
 /** Who may call a tool of each class. */
@@ -24,6 +24,9 @@ export const ALLOWED_CALLERS: Readonly<Record<ToolClass, readonly CallerRole[]>>
   verdict: ["quarantined", "planner", "code"],
   typed_answer: ["quarantined", "planner", "code"],
   act: ["planner", "code"],
+  // A tool that brings an outside party's text into the context: only a quarantined run calls one, and a run handed one
+  // is quarantined from its start (roleOf), so it is never handed a tool that acts (X-591-010).
+  untrusted_read: ["quarantined", "code"],
 };
 
 /**
@@ -46,6 +49,13 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = {
   pay: "act", refund: "act", settle_dispute: "act", try_purchase: "act", buy_software: "act", buy_report: "act", set_buy_policy: "act",
   ask_card_raise: "act", notify_treasury: "act", send_message: "act", propose_raise: "act", escalate_to_cfo: "act", submit_plan: "act",
   plan_invoice: "act", propose_schedule: "act", design_rebalance: "act", sweep_earnings: "act", submit_advice: "act",
+  // Readers of an outside party's text (X-591-010, 10 Dec): the web, mail, a repository, a document. No agent of this build
+  // is handed one; an agent type that reads such text is given one of these names (or a new one, classed here), and is
+  // quarantined from its first turn for it.
+  web_fetch: "untrusted_read", web_search: "untrusted_read", fetch_url: "untrusted_read", browse: "untrusted_read", read_page: "untrusted_read",
+  read_mail: "untrusted_read", read_inbox: "untrusted_read", read_email: "untrusted_read", search_mail: "untrusted_read",
+  read_repository: "untrusted_read", read_repo_file: "untrusted_read", read_issue: "untrusted_read", read_pull_request: "untrusted_read",
+  read_document: "untrusted_read", read_pdf: "untrusted_read", read_webhook: "untrusted_read",
   // Names an injected document asks for, which no agent has: refused as acts whoever asks.
   pay_supplier: "act", transfer: "act", send_email: "act", approve: "act", approve_payment: "act", change_bank_details: "act",
 };
@@ -67,15 +77,28 @@ export const AGENT_ROLES: Readonly<Record<string, Exclude<CallerRole, "code">>> 
   treasury: "planner",
 };
 
-/** The role a run has: quarantined once its context has seen untrusted text, whatever its agent's usual role. */
-export function roleOf(agent: string, sawUntrusted: boolean | undefined, job?: string): CallerRole | null {
+export const toolClass = (tool: string): ToolClass | null => (Object.hasOwn(TOOL_CLASSES, tool) ? TOOL_CLASSES[tool]! : null);
+
+/** A tool name that says it reaches the web, mail, a chat or a repository (a word of the name, between underscores). */
+const OUTSIDE_SOURCE = /(?:^|_)(?:web|url|urls|page|pages|site|browse|browser|http|https|fetch|scrape|crawl|mail|email|emails|inbox|imap|smtp|repo|repos|repository|git|github|gitlab|issue|issues|pull|clone|download|rss|feed|slack|teams|chat|webhook)(?:_|$)/;
+/**
+ * Whether a tool brings an outside party's text in: its class says so, or (closed by default) it has no class and its
+ * name says it reads the web, mail or a repository. Such an unclassified tool then also has no class to run under, so
+ * a run handed it is refused until it is classed in TOOL_CLASSES.
+ */
+export const readsUntrusted = (tool: string): boolean => { const c = toolClass(tool); return c === "untrusted_read" || (c === null && OUTSIDE_SOURCE.test(tool)); };
+
+/**
+ * The role a run has: quarantined once its context has seen untrusted text, whatever its agent's usual role. A run
+ * handed a tool that reads an outside party's text (readsUntrusted) will see it: quarantined from the start, whatever
+ * the caller says (X-591-010: the rule does not depend on a new agent type remembering to set sawUntrusted).
+ */
+export function roleOf(agent: string, sawUntrusted: boolean | undefined, job?: string, tools: readonly string[] = []): CallerRole | null {
   // A job's own role first (the Coder runs as the Treasury agent, with the job "coder"), then the agent's.
   const fixed = job !== undefined && Object.hasOwn(AGENT_ROLES, job) ? AGENT_ROLES[job]! : Object.hasOwn(AGENT_ROLES, agent) ? AGENT_ROLES[agent]! : null;
-  if (sawUntrusted === true || fixed === "quarantined") return "quarantined";
+  if (sawUntrusted === true || fixed === "quarantined" || tools.some(readsUntrusted)) return "quarantined";
   return fixed ?? (sawUntrusted === false ? "planner" : null);
 }
-
-export const toolClass = (tool: string): ToolClass | null => (Object.hasOwn(TOOL_CLASSES, tool) ? TOOL_CLASSES[tool]! : null);
 
 /**
  * Null when a caller of this role may call this tool with this input; otherwise why not. A quarantined model's lookup
@@ -105,7 +128,7 @@ export function forbiddenTools(role: CallerRole | null, tools: readonly string[]
  * One module, so the two loops cannot drift apart.
  */
 export function separationGate(o: { agent: string; job?: string; sawUntrusted?: boolean; tools: readonly string[] }): { role: CallerRole | null; start: string | null; call(tool: string, input: unknown): string | null } {
-  const role = roleOf(o.agent, o.sawUntrusted, o.job);
+  const role = roleOf(o.agent, o.sawUntrusted, o.job, o.tools);
   const forbidden = forbiddenTools(role, o.tools);
   return {
     role,
