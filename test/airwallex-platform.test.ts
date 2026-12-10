@@ -198,7 +198,7 @@ describe("a payout on behalf of the company's connected account", () => {
     const id = await usInvoice();
     const { terms } = await propose(id);
     expect(terms.paying_account).toBeUndefined();
-    expect(terms.platform_fee).toBeUndefined();
+    expect(terms.platform_fee).toBeNull(); // terms v3: no fee is signed as null, never left out (P08-015)
   });
 
   it("with the platform on but the fee flag off, the account is named and no fee is planned", async () => {
@@ -206,7 +206,7 @@ describe("a payout on behalf of the company's connected account", () => {
     await platform();
     const { terms } = await propose(await usInvoice());
     expect(terms.paying_account?.id).toBe("acct_northwind");
-    expect(terms.platform_fee).toBeUndefined();
+    expect(terms.platform_fee).toBeNull(); // terms v3: no fee is signed as null, never left out (P08-015)
   });
 
   it("counts the fee toward the funds checked: what is free (or bought) covers the payout, the reserve and the fee", async () => {

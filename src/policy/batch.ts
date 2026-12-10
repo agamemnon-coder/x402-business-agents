@@ -7,7 +7,8 @@
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { canonicalTerms, sha256Hex, termsHash, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { canonicalTerms, sha256Hex, termsHash, TERMS_SCHEMA, TERMS_SCHEMA_V3, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "./termsV3.js";
 import { createProposal, type ProposalRow } from "./approvals.js";
 import { BATCH_KIND, BATCH_MAX_LINES, BATCHABLE, batchesOf, batchLinesOf, openBatchOf, type BatchLine, type BatchTerms } from "./batchLines.js";
 
@@ -47,7 +48,8 @@ function batchTermsOf(db: DB, ids: string[]): BatchTerms {
   }
   const expires = lines.map((l) => l.terms.expires_at).sort()[0]!;
   return {
-    schema: TERMS_SCHEMA, kind: BATCH_KIND, proposal_id: "P-PENDING", expires_at: expires,
+    // v3 when every line is (P08-014): the batch then names the company and policy its lines were filed under.
+    ...(lines.every((l) => l.terms.schema === TERMS_SCHEMA_V3) ? termsEnvelopeV3(db) : { schema: TERMS_SCHEMA }), kind: BATCH_KIND, proposal_id: "P-PENDING", expires_at: expires,
     count: String(lines.length),
     totals: Object.fromEntries(Object.keys(totals).sort().map((c) => [c, fromCents(totals[c]!)])),
     test_money: lines.some((l) => (l.terms as { test_money?: unknown }).test_money === true),

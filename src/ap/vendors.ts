@@ -11,7 +11,8 @@
 import { audit, type Actor } from "../audit/log.js";
 import type { PayoutRail } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
-import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { ibanSha } from "../agents/invoice.js";
 import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { assessAgainst, type Beneficiary } from "../policy/fraudCore.js";
@@ -281,7 +282,7 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
   // its answer goes into the signed terms.
   const nameCheck = nameCheckGate(db, payeeNameOf(r.vendor, bank), accountKey(bank), now);
   const terms: PayeeAddTerms = {
-    schema: TERMS_SCHEMA, kind: "payee_add", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "payee_add", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + PAYEE_ADD_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     add_id: id, vendor: r.vendor, iban: r.iban, bic: r.bic, bank, account: maskAccount(bank), address: v.address, verification: { by: v.by, how: v.how, at: v.at },
     ...(nameCheck ? { name_check: nameCheck } : {}),

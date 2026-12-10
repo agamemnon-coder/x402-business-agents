@@ -23,7 +23,8 @@ import type { RefundBatchTerms } from "../executors/refundBatch.js";
 import { refundSale } from "../executors/refunds.js";
 import { AUTO_REFUND, withOrigin, type Origin } from "../provenance/origin.js";
 import { baseUnitsToCents, fromCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA } from "../lib/terms.js";
+import { sha256Hex } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { activeMandate, mandateSpent } from "../metal/mandate.js";
 import { EXPLORER_TX } from "../metal/network.js";
 import { createProposal, nextProposalId, type ProposalRow } from "../policy/approvals.js";
@@ -198,11 +199,11 @@ if (!prior) console.log(route.route === "none" ? "\nREVISED DECISION refund noth
 function refundProposal(items: typeof refunds, reason: string) {
   const id = nextProposalId(db);
   const terms: RefundBatchTerms = {
-    schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id,
+    ...termsEnvelopeV3(db), kind: "refund_batch", proposal_id: id,
     expires_at: new Date(Date.now() + PROPOSAL_TTL_MS * 6).toISOString().replace(/\.\d{3}Z$/, "Z"),
     dispute_id: disputeId, customer: addr.customer.toLowerCase(),
     refunds: items.map((r) => ({ sale_id: String(r.sale_id), payment_id: `refund-${r.sale_id}`, to: addr.customer.toLowerCase(), amount: fromCents(r.amount_cents) })),
-    total: fromCents(items.reduce((s, r) => s + r.amount_cents, 0)), reason, evidence,
+    currency: "USDZ", total: fromCents(items.reduce((s, r) => s + r.amount_cents, 0)), reason, evidence,
   };
   return createProposal(db, { terms, createdBy: "support", evidence }, new Date());
 }

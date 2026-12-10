@@ -10,7 +10,8 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { cashByCurrency } from "../ledger/reports.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { sha256Hex, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { halt, paused, policyValue } from "../policy/rules.js";
 import { floorCents } from "../payouts/plan.js";
@@ -132,7 +133,7 @@ export function proposeFxConversion(db: DB, s: FxSuggestion, f: Forecast, now = 
   if (off) refuse(off);
   const pair = `${s.sell_currency}/${s.buy_currency}`;
   const terms: FxConversionTerms = {
-    schema: TERMS_SCHEMA, kind: "fx_conversion", proposal_id: "P-PENDING",
+    ...termsEnvelopeV3(db), kind: "fx_conversion", proposal_id: "P-PENDING",
     expires_at: new Date(now.getTime() + FX_PROPOSAL_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     buy_currency: s.buy_currency, buy_amount: fromCents(s.buy_cents), sell_currency: s.sell_currency, sell_max: fromCents(s.sell_max_cents),
     indicative_sell: fromCents(s.sell_cents), indicative_rate: s.rate, rate_at: s.rate_at, rate_source: s.rate_source,

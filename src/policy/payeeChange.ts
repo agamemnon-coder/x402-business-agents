@@ -9,7 +9,8 @@
 
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "./termsV3.js";
 import { ibanSha } from "../agents/invoice.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "./approvals.js";
@@ -134,7 +135,7 @@ export function proposePayeeChange(db: DB, id: string, by: Actor, now = new Date
   // On by default: the new account must carry the supplier's name at its bank (src/airwallex/payeeName.ts).
   const nameCheck = nameCheckGate(db, r.vendor, normal(r.new_iban), now);
   const terms: PayeeChangeTerms = {
-    schema: TERMS_SCHEMA, kind: "payee_change", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "payee_change", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + PAYEE_CHANGE_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     change_id: id, vendor: r.vendor, old_beneficiary_id: on.beneficiary_id, old_iban_last4: on.iban_last4,
     new_iban: r.new_iban, new_bic: r.new_bic, verification: JSON.parse(r.verification_json) as PayeeChangeTerms["verification"],
