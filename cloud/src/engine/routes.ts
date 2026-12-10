@@ -282,6 +282,16 @@ async function deviceOwner(c: EngineCtx): Promise<string> {
   return who.user;
 }
 
+/** A signed-in owner after a fresh passkey assertion, never a key: who reveals what an agent was asked (an intent commitment opened). */
+async function revealOwner(c: EngineCtx): Promise<string> {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner reveals what an agent was asked, with their passkey; a key cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to reveal what an agent was asked");
+  if (who.role !== "owner") throw new AuthError(403, "only an owner of this company reveals what an agent was asked");
+  if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+  return who.user;
+}
+
 async function recoveryOwner(c: EngineCtx): Promise<string> {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner recovers a post-quantum key, with their passkey; a key cannot");
@@ -762,6 +772,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
       const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal });
       return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
+    }) },
+    { method: "GET", path: "/v1/payments/{id}/evidence", summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it. Read only. Test money only.", need: "read", run: on(async (c, e) => {
+      const a = await e.evidence(c.params[0]!);
+      if (!a) return err(404, "no payment");
+      return "refused" in a ? err(409, a.refused) : json(200, { evidence: a.evidence });
+    }) },
+    { method: "POST", path: "/v1/payments/{id}/evidence/reveal", summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told. 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased. Answers { evidence }. Test money only.", need: "admin", run: on(async (c, e) => {
+      const user = await revealOwner(c);
+      const a = await e.evidenceReveal(c.params[0]!);
+      if (!a) return err(404, "no payment");
+      if ("refused" in a) return err(409, a.refused);
+      await kit.tellOwners?.(c, "evidence.revealed", { person: user, payment: c.params[0]!.slice(0, 120), runs: a.evidence.reveal?.map((r) => r.run_id).join(",").slice(0, 400) ?? null });
+      return json(200, { evidence: a.evidence });
     }) },
   ];
 }

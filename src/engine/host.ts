@@ -32,7 +32,8 @@ import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { firstScreenFacts, isPayablesPayment, payablesFacts } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
-import { checkpointHealth, type CheckpointHealth } from "../audit/checkpointer.js";
+import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
+import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
 import type { DB } from "../db/open.js";
 import { execute, type Rails } from "../executors/index.js";
 import { verifyLedger } from "../ledger/core.js";
@@ -2381,6 +2382,32 @@ export class EngineHost {
   /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
   dossier(id: string): PaymentDossier | null {
     return paymentDossier(this.deps.db, id, this.now());
+  }
+
+  /**
+   * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with this
+   * company's audit checkpoint key; null when it holds no such payment; refused, with the words, when no key signs.
+   */
+  evidence(id: string): EvidenceAnswer | null {
+    try {
+      const pack = buildDisputePack(this.deps.db, id, this.now());
+      return pack ? { evidence: pack } : null;
+    } catch (e) {
+      if (e instanceof EvidenceRefusal || e instanceof CheckpointConfigError) return { refused: e.message };
+      throw e;
+    }
+  }
+
+  /** The same pack with each committed intent opened. Who may ask is the route's (a signed-in owner, a fresh passkey assertion). */
+  evidenceReveal(id: string): EvidenceAnswer | null {
+    const made = this.evidence(id);
+    if (!made || "refused" in made) return made;
+    try {
+      return { evidence: revealIntent(this.deps.db, made.evidence) };
+    } catch (e) {
+      if (e instanceof EvidenceRefusal) return { refused: e.message };
+      throw e;
+    }
   }
 
   async dossierPdf(id: string): Promise<Uint8Array | null> {

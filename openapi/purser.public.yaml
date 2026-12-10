@@ -5741,6 +5741,65 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/payments/{id}/evidence":
+    get:
+      operationId: getDisputeEvidence
+      tags:
+        - Company
+      summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it. Read only. Test money only."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/payments/{id}/evidence/reveal":
+    post:
+      operationId: revealDisputeIntent
+      tags:
+        - Company
+      summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told. 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased. Answers { evidence }. Test money only."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/autopilot":
     get:
       operationId: getAutopilot

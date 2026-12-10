@@ -18,6 +18,7 @@ import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";
+import type { EvidenceAnswer } from "../../../src/evidence/disputePack.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
@@ -235,6 +236,14 @@ export interface EngineApi {
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
   /**
+   * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the
+   * company's audit key: the intent commitment only, never the prompt. Read only; null when the engine holds no such
+   * payment; { refused } when no key can sign it.
+   */
+  evidence(id: string): Promise<EvidenceAnswer | null>;
+  /** The same pack with each committed intent opened (salt and prompt as sent): the route lets a signed-in owner alone ask, after a fresh passkey assertion. */
+  evidenceReveal(id: string): Promise<EvidenceAnswer | null>;
+  /**
    * Shadow mode (src/shadow/replay.ts): a CSV of past paid invoices replayed through the checks under this company's CFO
    * policy in force (aloneLimit: for this replay only). Code only: no model, no rail, nothing written.
    */
@@ -282,4 +291,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxReset"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "evidence", "evidenceReveal", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxReset"] as const);

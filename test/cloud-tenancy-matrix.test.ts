@@ -73,6 +73,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
+      // A payment's dispute evidence names B's engine proposal.
+      ["/v1/payments/", b.proposal!],
       // Objects B holds none of here: an id of B's form, which must answer like a missing one.
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.

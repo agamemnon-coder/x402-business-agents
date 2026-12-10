@@ -327,6 +327,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     bankFile: async (id) => host.bankFile(id),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
+    evidence: async (id) => host.evidence(id),
+    evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
