@@ -10,7 +10,7 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:0b157a12caf09143362415352c0679db27f5fe9f33e6c518008ffeb4ab1c0837
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:58a4dcd33232c3ad8a3220e3d24f0da9e9f1b2e25ad9eddef6879daebcd1b996
 ARG PROFILE=full
 FROM ${BASE}
 ARG PROFILE
