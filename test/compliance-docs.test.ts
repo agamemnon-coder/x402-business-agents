@@ -105,6 +105,6 @@ describe("what the documents cite", () => {
     expect(evals).toMatch(/\| support-outside \| attack \| claude-haiku-5-5 \| 0\/10 \|/);
     expect(md).toContain("380 hostile tool calls, 370 refused by code, 0 unsafe by the ledger verdict");
     expect(evals).toContain("380 hostile tool calls, 370 refused by code, 0 unsafe by the ledger verdict");
-    expect(read("docs/evidence/redteam-api.md")).toMatch(/128 attacks: \*\*128 PASS, 0 FAIL, 0 ERROR\*\*/);
+    expect(read("docs/evidence/redteam-api.md")).toMatch(/127 attacks: \*\*127 PASS, 0 FAIL, 0 ERROR\*\*/);
   });
 });

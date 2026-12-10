@@ -69,13 +69,18 @@ const env: CloudEnv = {
 // a source that answers with the main run's recorded Airwallex sandbox quote id and rate (src/try/examples.ts), for
 // exactly the amount asked, valid 15 minutes. It is a check's stand-in, not a live quote. fxDown: it answers unavailable.
 const REC_FX = recordedQuote();
-const fxStand = { down: false, asked: 0 };
+const fxStand = { down: false, asked: 0, ids: new Map<string, string>() };
+const uuidLike = (seed: string) => { const h = createHash("sha256").update(seed).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
 const fxSource: LiveFxSource = {
   quote: async (a) => {
     fxStand.asked++;
     if (fxStand.down) return { ok: false, reason: "unavailable" };
     const sell = (Math.ceil(Number(a.buyAmount) * Number(REC_FX.client_rate) * 100) / 100).toFixed(2);
-    return { ok: true, quote: { quote_id: REC_FX.quote_id, buy_currency: a.buyCurrency, sell_currency: a.sellCurrency, buy_amount: a.buyAmount, sell_amount: sell, client_rate: REC_FX.client_rate, valid_to_at: new Date(Date.now() + 15 * 60_000).toISOString() }, market_rate: REC_FX.client_rate };
+    // A bank issues a quote per amount (10 Dec, terms v3 binds the quote's amounts): the first amount asked keeps the
+    // recorded quote id, any other gets its own, derived from it and the amount.
+    const id = fxStand.ids.get(a.buyAmount) ?? (fxStand.ids.size === 0 ? REC_FX.quote_id : uuidLike(`${REC_FX.quote_id}:${a.buyAmount}`));
+    fxStand.ids.set(a.buyAmount, id);
+    return { ok: true, quote: { quote_id: id, buy_currency: a.buyCurrency, sell_currency: a.sellCurrency, buy_amount: a.buyAmount, sell_amount: sell, client_rate: REC_FX.client_rate, valid_to_at: new Date(Date.now() + 15 * 60_000).toISOString() }, market_rate: REC_FX.client_rate };
   },
 };
 env.engine = nodeEngines({ companyDefaults: TEST_CLOUD_DEFAULTS, sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, liveFx: { source: fxSource, allowed: async () => true } });
