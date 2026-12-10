@@ -55,6 +55,7 @@ import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
+import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
@@ -2514,6 +2515,11 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
+  if (url.pathname === ADMIN_PASSKEY_PATH) {
+    const n = nonce();
+    return new Response(adminPasskeyPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": adminPasskeyCsp(n) } });
+  }
   // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
   const approveId = env.engine ? approveViewId(url.pathname) : null;
   if (approveId !== null) {
