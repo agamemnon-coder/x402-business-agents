@@ -36,6 +36,7 @@
 // later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check).
 
 import { createHash } from "node:crypto";
+import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
 import { skeleton } from "../policy/fraudCore.js";
@@ -76,6 +77,19 @@ export async function laterAttemptHeld(rail: { findTransferByRequestIdStrict(id:
     if (held) return { requestId: id, status: held.status };
   }
   return null;
+}
+
+/**
+ * The look-ahead as the executors run it: before any money step of a payout whose request id has no row yet (its first
+ * send), so a refusal here leaves no step started and a retry is judged afresh (floors, commitments, holds). A later
+ * attempt held: transfer.ledger_behind recorded, and thrown. A failed look-up throws as it is. Writes no payout row.
+ */
+export async function refuseIfLedgerBehind(db: DB, rail: { findTransferByRequestIdStrict(id: string): Promise<{ status: string } | undefined> }, requestId: string, approvalSha256: string): Promise<void> {
+  if (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(requestId)) return;
+  const later = await laterAttemptHeld(rail, requestId);
+  if (!later) return;
+  audit(db, "awx-executor", "transfer.ledger_behind", requestId, { request_id: requestId, later: later.requestId, status: later.status, approval_sha256: approvalSha256 });
+  throw new Error(ledgerBehindWords(later));
 }
 
 /** The refusal when a later attempt is held (see laterAttemptHeld). */

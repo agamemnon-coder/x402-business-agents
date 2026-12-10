@@ -21,7 +21,7 @@ import { stopped } from "../policy/velocity.js";
 import { AIRWALLEX_FEE_CODES, AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, NewTransfer, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
-import { laterAttemptHeld, ledgerBehindWords } from "../payouts/requestId.js";
+import { refuseIfLedgerBehind } from "../payouts/requestId.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
@@ -130,6 +130,11 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
 
   let conversionId: string | null = null;
   try {
+    // P07-023: before the first send of the payout's request id, and before any money step starts (the conversion too),
+    // the bill's next attempts' ids are looked up at Airwallex; one there means this ledger is behind (a backup that
+    // forgot an attempt Airwallex never recorded) and nothing is converted, written or sent. A refusal here starts no
+    // step, so a retry is judged afresh on the EUR floor, commitments and holds (review of p1-a).
+    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha);
     if (terms.conversion) {
       const c = terms.conversion;
       // Step 1: the conversion. On a retry after a crash, Airwallex may already have converted under this request_id:
@@ -297,13 +302,6 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     if (why) throw new Error(why);
   }
   if (!existing) {
-    // P07-023: before an id's first send, the bill's next attempts' ids are looked up at Airwallex. One there means this
-    // ledger is behind (restored from a backup that forgot an attempt Airwallex never recorded): nothing is written or sent.
-    const later = await laterAttemptHeld(rail, t.transfer_request_id);
-    if (later) {
-      audit(db, "awx-executor", "transfer.ledger_behind", t.transfer_request_id, { request_id: t.transfer_request_id, later: later.requestId, status: later.status, approval_sha256: sha });
-      throw new Error(ledgerBehindWords(later));
-    }
     // Written before the call: the partial unique index allows one live payout per invoice. Its hold goes in the same
     // transaction, under the payout lock: from now on the SUBMITTING row counts it. A hold set since the execution
     // began (the emergency stop, a pause, a revocation, a blocked payee) stops it before anything is written.

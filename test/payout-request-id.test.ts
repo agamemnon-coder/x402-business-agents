@@ -213,6 +213,8 @@ describe("a ledger restored from a backup taken before the plan", () => {
     // And the invoice is not planned a third time while that payout is open.
     const third = await proposeInvoicePayment(restored, awx, parseInvoiceFallback(text), text);
     expect(third.kind).toBe("escalated");
+    // By the planner's guard on transfer.ledger_behind (src/payouts/requestId.ts planRequestId), not by chance.
+    expect(third.kind === "escalated" ? third.reason : "").toContain("transfer.ledger_behind");
   });
 
   // P07-023 (the open risk in src/payouts/requestId.ts): an attempt Airwallex never recorded (refused at create), then a
@@ -249,6 +251,24 @@ describe("a ledger restored from a backup taken before the plan", () => {
     approve(db, p);
     awx.findTransferByRequestIdStrict = async () => { throw new Error("Airwallex's transfer list was not filtered by the request_id"); };
     await expect(executeInvoicePayment(db, awx, awx, p.proposal.proposal_id, undefined, FAST)).rejects.toThrow("Airwallex's transfer list was not filtered by the request_id");
+    expect(awx.transfers).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
+  // Review of p1-a: the look-ahead runs before any money step starts, so a retry after it failed is judged afresh
+  // (the EUR floor, commitments and holds), never resumed past them as a transfer step already begun.
+  it("after a failed look-ahead, a retry with too little EUR is refused and sends nothing", async () => {
+    const awx = new LiveLikeAirwallex();
+    const db = await company(awx);
+    const p = await plan(db, awx);
+    approve(db, p);
+    const strict = awx.findTransferByRequestIdStrict.bind(awx);
+    awx.findTransferByRequestIdStrict = async () => { throw new Error("Airwallex's transfer list was not filtered by the request_id"); };
+    await expect(executeInvoicePayment(db, awx, awx, p.proposal.proposal_id, undefined, FAST)).rejects.toThrow(/not filtered/);
+    expect(db.prepare("SELECT step, status FROM money_steps WHERE action_id = ?").all(p.proposal.proposal_id)).toEqual([]);
+    awx.findTransferByRequestIdStrict = strict;
+    awx.bal.EUR.availableCents = 100;
+    await expect(executeInvoicePayment(db, awx, awx, p.proposal.proposal_id, undefined, FAST)).rejects.toThrow(/EUR would now drop under its floor/);
     expect(awx.transfers).toEqual([]);
     expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
   });
