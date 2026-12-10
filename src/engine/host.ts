@@ -1124,6 +1124,10 @@ export class EngineHost {
         let by: string | null = null;
         // No key is active, but the company had approval keys before (every one revoked): a restart, which cools off.
         if (!others.length && db.prepare("SELECT 1 FROM passkeys WHERE credential_id != ? LIMIT 1").get(id)) how = "restart";
+        // 10 Dec (P08-030): a completed owner recovery revokes the owner's earlier approval keys, so the recovered owner's
+        // new key may find none active. It is still the recovery's one key (recorded as such, so the grant is spent and a
+        // second key needs an endorsement), and it cools off as a restart does.
+        if (how === "restart" && a.recovered?.by) { how = "recovery"; by = a.recovered.by.slice(0, 120); }
         if (others.length) {
           const spki = (db.prepare("SELECT spki_sha256 FROM passkey_pending WHERE credential_id = ?").get(id) as { spki_sha256: string }).spki_sha256;
           const granted = await this.keyGrant(a, id, spki, now);
