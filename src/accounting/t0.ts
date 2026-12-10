@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { CHART } from "../config/gl.js";
 import type { T0MapTarget } from "../config/t0Map.js";
 import type { Posting, TrialRow } from "./books.js";
+import { canonicalJson } from "../lib/canonicalJson.js";
 
 export const T0_BASE_URL = "https://api.t0.ai";
 
@@ -353,13 +354,7 @@ export const TEST_USD_TAG = "[test USD, Metal testnet]";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** JSON with keys sorted at every level, so the same payload always hashes the same. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v && typeof v === "object") {
-    return `{${Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => `${JSON.stringify(k)}:${canonical(x)}`).join(",")}}`;
-  }
-  return JSON.stringify(v);
-}
+const canonical = (v: unknown): string => canonicalJson(v);
 
 const t0Currency = (cur: string) => (cur === "USDZ" ? "USD" : cur);
 const memoOf = (s: string) => (s.length > 1000 ? s.slice(0, 999) + "…" : s);

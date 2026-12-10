@@ -31,6 +31,7 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson as sharedCanonicalJson } from "../lib/canonicalJson.js";
 
 export const KEYLOG_ENTRY_SCHEMA = "purser.keylog.entry/v1";
 export const KEY_EVENTS = ["enrol", "replace", "revoke"] as const;
@@ -87,13 +88,7 @@ export type KeyLogEntry = z.infer<typeof KeyLogEntry>;
 
 /** JSON with every object's keys sorted (RFC 8785 for what an entry or a head holds: strings, integers, objects). */
 export function canonicalJson(v: unknown): string {
-  if (v === null || typeof v !== "object") {
-    if (typeof v === "number" && !Number.isSafeInteger(v)) throw new Error("only integers are canonical here");
-    return JSON.stringify(v);
-  }
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
-  const o = v as Record<string, unknown>;
-  return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(",")}}`;
+  return sharedCanonicalJson(v, "integers");
 }
 
 /** The bytes a leaf hashes: the entry's canonical JSON, UTF-8. */

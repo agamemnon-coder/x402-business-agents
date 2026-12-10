@@ -20,6 +20,7 @@ import { CHART } from "../config/gl.js";
 import { T0_SANDBOX_MAP, type T0MapTarget } from "../config/t0Map.js";
 import { transactionRegister } from "../money/register.js";
 import { T0Error, resolveAccounts, type T0Client, type T0JournalEntry, type T0JournalEntryRequest, type T0Rate } from "./t0.js";
+import { canonicalJson } from "../lib/canonicalJson.js";
 
 /** The rails a payment settles on, as the transactions register names them. */
 export type PaymentRail = "airwallex_transfer" | "metal" | "airwallex_card" | "airwallex_airi";
@@ -93,11 +94,7 @@ const toCents = (amount: string) => {
 const memoOf = (s: string) => (s.length > 1000 ? `${s.slice(0, 999)}…` : s);
 
 /** JSON with keys sorted at every level (the same payload always hashes the same). */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => `${JSON.stringify(k)}:${canonical(x)}`).join(",")}}`;
-  return JSON.stringify(v);
-}
+const canonical = (v: unknown): string => canonicalJson(v);
 
 /** Why a payment cannot be booked as it stands, or null. */
 export function paymentProblem(p: SettledPayment): string | null {
