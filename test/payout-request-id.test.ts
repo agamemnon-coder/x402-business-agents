@@ -241,4 +241,15 @@ describe("a ledger restored from a backup taken before the plan", () => {
     expect(restored.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
     expect(events(restored, "transfer.ledger_behind")).toEqual([expect.objectContaining({ request_id: first.terms.transfer_request_id, later: second.terms.transfer_request_id })]);
   });
+
+  it("a look-ahead that cannot read Airwallex's list sends nothing (fail closed): no row, no create", async () => {
+    const awx = new LiveLikeAirwallex();
+    const db = await company(awx);
+    const p = await plan(db, awx);
+    approve(db, p);
+    awx.findTransferByRequestIdStrict = async () => { throw new Error("Airwallex's transfer list was not filtered by the request_id"); };
+    await expect(executeInvoicePayment(db, awx, awx, p.proposal.proposal_id, undefined, FAST)).rejects.toThrow("Airwallex's transfer list was not filtered by the request_id");
+    expect(awx.transfers).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
 });

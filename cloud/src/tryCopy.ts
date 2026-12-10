@@ -1222,6 +1222,7 @@ export const LIVE = {
     "transfer.refused_plain": "The bank refused the payment. Nothing was sent.",
     "transfer.ambiguous": "The bank's answer was unclear. The payment was looked up, so it is never sent twice.",
     "transfer.left_open": "It is not clear yet whether the payment was sent. The next run looks first.",
+    "transfer.ledger_behind": "Not sent: the bank already holds a later try of this bill, so the ledger is behind the bank. A person compares the two.",
     "transfer.retry": "Sending the payment did not work. It is tried again while the approved terms allow it.",
     "transfer.retry_stopped": "The payment is not tried again: a check said no.",
     "transfer.held_before_create": "The payment was not sent: a stop set after it began was checked just before sending.",
