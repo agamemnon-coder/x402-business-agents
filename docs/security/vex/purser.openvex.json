@@ -3,9 +3,9 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-12-05T12:00:00Z",
-  "version": 5,
-  "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19 and 2026-12-05); statements generated from its JSON output, then read one by one",
+  "timestamp": "2026-12-10T12:00:00Z",
+  "version": 6,
+  "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19 and 2026-12-05); statements generated from its JSON output, then read one by one; 2026-12-10: cargo tree (features and reverse dependencies) on each Rust lockfile and the api.osv.dev advisories for serde_json, ruint, crypto-bigint and minimatch",
   "statements": [
     {
       "vulnerability": {
@@ -1040,8 +1040,8 @@
         }
       ],
       "status": "affected",
-      "action_statement": "pkg:cargo/crypto-bigint (constant-time operations that can branch on secrets; fixed in 0.7.6). Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock (the MPC tree). Open: 0.5.5 in mpctls/Cargo.lock (p256 0.13 under TLSNotary's pinned tlsn-core) and 0.2.5 in hardware/purser-key/firmware/Cargo.lock (p256 0.9 under p256-cortex-m4 under trussed 0.2.1, the newest release). No release of either parent takes a fixed crypto-bigint; both are research builds off the payment path. Move when TLSNotary and Trussed move to elliptic-curve 0.14; not ignored, because signing code reaches it.",
-      "timestamp": "2026-12-05T12:00:00Z"
+      "action_statement": "pkg:cargo/crypto-bigint (operations meant to be constant-time that can branch on secret data: subtraction, zero counting, division, Montgomery multiplication; fixed in 0.7.6, 0.7.6 to 0.7.8 were yanked, so 0.7.9 or later). Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock. Open, read again on 2026-12-10, two copies. (1) 0.5.5 in mpctls/Cargo.lock, through elliptic-curve 0.13.8 under p256 0.13.2, k256 0.13.4, ecdsa 0.16.9 and primeorder 0.13.6, which TLSNotary's pinned tlsn crates (rev 40a06956, v0.1.0-beta.1) require. Those crates' scalar arithmetic does call crypto-bigint's add_mod, sub_mod, neg_mod, sbb and ct_lt/ct_gt (p256-0.13.2 and k256-0.13.4, src/arithmetic/scalar.rs; elliptic-curve-0.13.8, src/scalar/primitive.rs), on the MPC-TLS prover's and the notary's secret scalars in the research demo; the shipped WebAssembly verifier only checks public presentations and holds no secret, but it links the same code. crypto-bigint 0.5.5 is the last 0.5; elliptic-curve, p256 and k256 0.14 (on crypto-bigint 0.7) exist, but tlsn's main branch (Cargo.toml read on 2026-12-10) still asks for k256 and p256 0.13, so no release of the parent takes a fixed copy. (2) 0.2.5 in hardware/purser-key/firmware/Cargo.lock, through elliptic-curve 0.10.4 and der 0.4.5 under p256 0.9.0 and ecdsa 0.12.4 under p256-cortex-m4 0.1.0-alpha.6 (its newest release, December 2021, requires p256 ^0.9) under trussed 0.2.1 (the newest release; Purser's emulator also pins p256 =0.9.0 to cross-check the ES256 leg). There the crate is a U256 carrier: p256 0.9 does its own scalar and field arithmetic on [u64; 4] limbs, and what elliptic-curve 0.10.4 and der 0.4.5 call on crypto-bigint 0.2.5 is encoding, decoding, constants and one range check (ct_lt on a scalar candidate: a branch-free borrow chain in that version, src/uint/cmp.rs), none of the zero counting, division or Montgomery multiplication the advisory names; the firmware's own ML-DSA (libcrux) never touches it. Both are research builds off the payment path. Not ignored in either lockfile: for (1) the named operations run on secrets in the research demo, and for (2) the advisory's range starts at 0.0.0 and the reading above is the only evidence, not a measurement. Move when TLSNotary moves to elliptic-curve 0.14, or when Trussed or p256-cortex-m4 does.",
+      "timestamp": "2026-12-10T12:00:00Z"
     },
     {
       "vulnerability": {
@@ -1052,9 +1052,65 @@
           "@id": "pkg:github/agamemnon-coder/x402-business-agents"
         }
       ],
-      "status": "affected",
-      "action_statement": "pkg:cargo/ruint@1.17.2 (shift operations with wrong overflow flags; fixed in 1.20.0) in verified/zk/methods/guest/Cargo.lock, the zkVM guest of the zk research prototype, through risc0-binfmt 3.0.6. 1.21.1 is semver-compatible (the host's lockfile already has it), but the guest's lockfile decides the guest ELF and its image id (verified/zk/zk-record.json) and the committed receipt; raising it needs the RISC Zero toolchain to rebuild the guest and a new proof, so it is left until that rebuild.",
-      "timestamp": "2026-12-05T12:00:00Z"
+      "status": "not_affected",
+      "timestamp": "2026-12-10T12:00:00Z",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/ruint@1.17.2 in verified/zk/methods/guest/Cargo.lock, the zkVM guest of the zk research prototype, reached only through risc0-binfmt 3.0.6 <- risc0-zkvm 3.1.0 (`cargo tree -i ruint` on that lockfile, 2026-12-10). The advisory: the overflow flag of Uint::overflowing_shl/shr is wrong (so checked_*, strict_* and saturating_* shifts are too, and the no-alloc to_base_be loop on a non-limb-aligned width such as U160), and wrapping_shl/shr by 2^32 bits or more wrap; shifted values are otherwise correct. risc0-binfmt uses ruint only in src/povw.rs, the proof-of-work nonce (U160, U256): `U256 << 96usize` and `>> 32usize` through the shift operators, which call wrapping_shl and keep no flag, with constant amounts far below 2^32. The guest builds no such nonce (its main.rs reads a ZkIn and commits the journal) and nothing formats a U160. Not updated: 1.21.1 is semver-compatible (the host's lockfile already has it), but the guest's lockfile decides the guest ELF, its image id (ZK_GUARD_IMAGE_ID, verified/zk/zk-record.json) and the committed receipt; raising it needs the RISC Zero toolchain and a new proof (about 30 minutes of proving; the image id is not reproducible across machines), so it waits for that rebuild. Ignored in verified/zk/methods/guest/osv-scanner.toml until 2027-03-10."
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0649"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "pkg:cargo/serde_json (deserializing RawValue from a Map skips JSON validation; fixed in 1.0.157). Both RUSTSEC-2026-0649 and RUSTSEC-2026-0650 are in code that serde_json compiles only with its raw_value feature (cfg(feature = \"raw_value\") in src/value/de.rs and src/raw.rs; the diff of 1.0.154 to 1.0.157 puts the fix, the new Deserializer::ignore_raw_value among it, inside that feature). No lockfile in the repository turns raw_value on: `cargo tree --target all -e features -i serde_json`, run on 2026-12-10 in each of the 13 Rust lockfiles, lists only default, std, alloc and, in verified/zk/host/Cargo.lock, unbounded_depth. So the vulnerable code is not in anything built here. Moved to 1.0.157 anyway, semver-compatible, where nothing committed is built from it: hardware/purser-key/firmware/Cargo.lock, hardware/purser-key/firmware/size-probe/Cargo.lock and hardware/purser-key/firmware/stack-probe/Cargo.lock (serde_json is there only under the hax-lib-macros-types proc macro), the Linux node's key host (node-linux/pq-key-host/, its exact pin and lockfile raised; its tests pass) and the second ML-DSA verifier (wasm/libcrux-ml-dsa/, whose WebAssembly still rebuilds byte for byte). Held, each with an osv-scanner.toml ignore until 2027-03-10: stark/ (1.0.154) and mpctls/Cargo.lock (1.0.154), because 1.0.157 changes the code in the committed WebAssembly verifiers (rebuilt: stark 396d50d6… instead of aa17f728…, mpctls cf992170… instead of 65c09961…; the old lockfiles rebuild the old files byte for byte), whose SHA-256 pins sit in .github/workflows/binary-artifacts.yml, which a person edits; and verified/guard-core/Cargo.lock, verified/guard-wasm/Cargo.lock, verified/zk/host/Cargo.lock, verified/zk/statement/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock (1.0.145), because verified/guard-io pins =1.0.145 for the guard core's WebAssembly and the zkVM guest, whose image id and committed receipt a new serde_json would change.",
+      "timestamp": "2026-12-10T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0650"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "pkg:cargo/serde_json (parsing a Value from untrusted input can overflow the stack through the RawValue key; fixed in 1.0.157). Both RUSTSEC-2026-0649 and RUSTSEC-2026-0650 are in code that serde_json compiles only with its raw_value feature (cfg(feature = \"raw_value\") in src/value/de.rs and src/raw.rs; the diff of 1.0.154 to 1.0.157 puts the fix, the new Deserializer::ignore_raw_value among it, inside that feature). No lockfile in the repository turns raw_value on: `cargo tree --target all -e features -i serde_json`, run on 2026-12-10 in each of the 13 Rust lockfiles, lists only default, std, alloc and, in verified/zk/host/Cargo.lock, unbounded_depth. So the vulnerable code is not in anything built here. Moved to 1.0.157 anyway, semver-compatible, where nothing committed is built from it: hardware/purser-key/firmware/Cargo.lock, hardware/purser-key/firmware/size-probe/Cargo.lock and hardware/purser-key/firmware/stack-probe/Cargo.lock (serde_json is there only under the hax-lib-macros-types proc macro), the Linux node's key host (node-linux/pq-key-host/, its exact pin and lockfile raised; its tests pass) and the second ML-DSA verifier (wasm/libcrux-ml-dsa/, whose WebAssembly still rebuilds byte for byte). Held, each with an osv-scanner.toml ignore until 2027-03-10: stark/ (1.0.154) and mpctls/Cargo.lock (1.0.154), because 1.0.157 changes the code in the committed WebAssembly verifiers (rebuilt: stark 396d50d6… instead of aa17f728…, mpctls cf992170… instead of 65c09961…; the old lockfiles rebuild the old files byte for byte), whose SHA-256 pins sit in .github/workflows/binary-artifacts.yml, which a person edits; and verified/guard-core/Cargo.lock, verified/guard-wasm/Cargo.lock, verified/zk/host/Cargo.lock, verified/zk/statement/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock (1.0.145), because verified/guard-io pins =1.0.145 for the guard core's WebAssembly and the zkVM guest, whose image id and committed receipt a new serde_json would change.",
+      "timestamp": "2026-12-10T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0659"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "pkg:cargo/serde_json (deserializing a bool map key can produce a non-UTF-8 error message; fixed in 1.0.156, so in 1.0.157; published 2026-12-06, after the 5 December scan). It is undefined behaviour only when JSON text is deserialized straight into a typed map whose key type is bool (HashMap<bool, _>) and an object key begins with a non-ASCII character. No crate of Purser's declares such a type (searched stark/, mpctls/verify, mpctls/demo and verified/), and the other users of serde_json in the held lockfiles are the host's build and prove tooling (cargo_metadata, reqwest and risc0-build in verified/zk/host/Cargo.lock), which read cargo's and RISC Zero's own output, not input from a supplier or a person. Moved to 1.0.157, which has the fix, where nothing committed is built from it: hardware/purser-key/firmware/Cargo.lock, hardware/purser-key/firmware/size-probe/Cargo.lock and hardware/purser-key/firmware/stack-probe/Cargo.lock (serde_json is there only under the hax-lib-macros-types proc macro), the Linux node's key host (node-linux/pq-key-host/, its exact pin and lockfile raised; its tests pass) and the second ML-DSA verifier (wasm/libcrux-ml-dsa/, whose WebAssembly still rebuilds byte for byte). Held, each with an osv-scanner.toml ignore until 2027-03-10: stark/ (1.0.154) and mpctls/Cargo.lock (1.0.154), because 1.0.157 changes the code in the committed WebAssembly verifiers (rebuilt: stark 396d50d6… instead of aa17f728…, mpctls cf992170… instead of 65c09961…; the old lockfiles rebuild the old files byte for byte), whose SHA-256 pins sit in .github/workflows/binary-artifacts.yml, which a person edits; and verified/guard-core/Cargo.lock, verified/guard-wasm/Cargo.lock, verified/zk/host/Cargo.lock, verified/zk/statement/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/verify-wasm/Cargo.lock (1.0.145), because verified/guard-io pins =1.0.145 for the guard core's WebAssembly and the zkVM guest, whose image id and committed receipt a new serde_json would change.",
+      "timestamp": "2026-12-10T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-3924-r96c-gp9w"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 10 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: minimatch 11.0.9 -> 11.0.10 (the dev-only copy under nodemon, forced to 11 by an override; the interop job installs with --omit=dev, so it was never installed there). The advisory (a proto key bypasses the key weighting of the shared matcher cache) covers 11.0.6 to 11.0.9.",
+      "timestamp": "2026-12-10T12:00:00Z"
     }
   ]
 }

@@ -40,7 +40,7 @@
   ".github/workflows/release.yml": "cee12812c96173045ab0e471c71b6d714621e2b6ee5a0eb829bad1b5a7f44c9e",
   ".github/workflows/scorecard.yml": "e3c0f7bf59911bbd0c270bb494d7ad02d42beb83f5af9e13f1cf2ed163882155",
   ".github/workflows/security-insights.yml": "0042ca7842889acec85732877ff74924fbe3217262fc4a892659a09e298e561b",
-  ".github/workflows/tap-interop.yml": "5f66821475b8d74216dc6d32c8b897ba55b12c721de5168a12b96fe9c2e4254d",
+  ".github/workflows/tap-interop.yml": "a712fcdeb52a51accb27cbcfa29782eb6c8721729d89320844e336d5f2b043c7",
   ".github/workflows/threat-model.yml": "bd78752c85fac22eebe96c8cf323ac806fc35144dc57a178cedf99bb50548ad2",
   ".github/workflows/uptime-probe.yml": "b8d1ea6c47702fcb03723b5f4f45eb8fdebb8dca61e525199487479cceba4f80",
   ".github/workflows/windows.yml": "16ea049f981833594f8ecc2b6b25a9b3416d4faabc91872129bc4ec5c617d508",

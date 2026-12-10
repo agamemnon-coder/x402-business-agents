@@ -1,7 +1,7 @@
 # OSV-Scanner reads this file for the Cargo.lock beside it (.github/workflows/osv-scanner.yml, the tooling scan, and
 # OpenSSF Scorecard's Vulnerabilities check, which runs OSV-Scanner over every lockfile in the repository).
 # Each entry: no fixed version can be chosen today, and it reaches no runtime path; each has a statement in
-# docs/security/vex/purser.openvex.json (docs/security/vex/README.md). Accepted 5 December 2026, read again on the date.
+# docs/security/vex/purser.openvex.json (docs/security/vex/README.md). Accepted 5 and 10 December 2026, read again on the date.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2024-0388"
@@ -35,3 +35,23 @@ through its fmt layer). It arrives through ark-relations 0.5.1 (risc0-groth16 3.
 releases, which require arkworks 0.5), with default features off: ark-relations uses only its layer and registry \
 traits for a constraint-tracing layer, the fmt and ansi features are not built, and Purser's code installs no \
 subscriber. Re-read on the date above, or when risc0 moves to arkworks 0.6."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0649"
+ignoreUntil = 2027-03-10
+reason = """serde_json 1.0.145 (fixed in 1.0.157, semver-compatible). Both advisories (RawValue deserialized from a Map, and a nesting-depth bypass through the RawValue key) sit in code that serde_json compiles only with its `raw_value` feature (cfg(feature = "raw_value") in src/value/de.rs and src/raw.rs; 1.0.157's fix is inside it). `cargo tree --target all -e features -i serde_json` on this lockfile shows `alloc` only, no `raw_value`: raw_value is off, so the code is not in the build. Not updated here because verified/guard-io pins serde_json =1.0.145 for all of verified/: the guard core's WebAssembly (verified/guard-wasm/purser_guard_core.wasm, SHA-256 pinned in src/verified/guardCore.ts) and the zkVM guest (its ELF and image id ZK_GUARD_IMAGE_ID, the committed receipt and verified/zk/zk-record.json) are built from it. A new version changes both: the guest needs the RISC Zero toolchain and a new proof (about 30 minutes of proving, and its image id is not reproducible across machines), and the guard core's build is not yet byte-for-byte reproducible on a second machine (.github/workflows/binary-artifacts.yml). Re-read on the date above, or when that is rebuilt."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0650"
+ignoreUntil = 2027-03-10
+reason = """serde_json 1.0.145 (fixed in 1.0.157, semver-compatible). Both advisories (RawValue deserialized from a Map, and a nesting-depth bypass through the RawValue key) sit in code that serde_json compiles only with its `raw_value` feature (cfg(feature = "raw_value") in src/value/de.rs and src/raw.rs; 1.0.157's fix is inside it). `cargo tree --target all -e features -i serde_json` on this lockfile shows `alloc` only, no `raw_value`: raw_value is off, so the code is not in the build. Not updated here because verified/guard-io pins serde_json =1.0.145 for all of verified/: the guard core's WebAssembly (verified/guard-wasm/purser_guard_core.wasm, SHA-256 pinned in src/verified/guardCore.ts) and the zkVM guest (its ELF and image id ZK_GUARD_IMAGE_ID, the committed receipt and verified/zk/zk-record.json) are built from it. A new version changes both: the guest needs the RISC Zero toolchain and a new proof (about 30 minutes of proving, and its image id is not reproducible across machines), and the guard core's build is not yet byte-for-byte reproducible on a second machine (.github/workflows/binary-artifacts.yml). Re-read on the date above, or when that is rebuilt."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0659"
+ignoreUntil = 2027-03-10
+reason = """serde_json 1.0.145 (fixed in 1.0.156, so in 1.0.157). Undefined behaviour in the error message when JSON text is deserialized straight into a typed map whose key type is bool (HashMap<bool, _>) and an object key begins with a non-ASCII character. No crate of Purser's declares such a type (searched stark/, mpctls/verify, mpctls/demo and verified/), and serde_json's other users in this lockfile's tree are build or prove tooling reading cargo's and RISC Zero's own output, not input from a supplier or a person. Not updated here because verified/guard-io pins serde_json =1.0.145 for all of verified/: the guard core's WebAssembly (verified/guard-wasm/purser_guard_core.wasm, SHA-256 pinned in src/verified/guardCore.ts) and the zkVM guest (its ELF and image id ZK_GUARD_IMAGE_ID, the committed receipt and verified/zk/zk-record.json) are built from it. A new version changes both: the guest needs the RISC Zero toolchain and a new proof (about 30 minutes of proving, and its image id is not reproducible across machines), and the guard core's build is not yet byte-for-byte reproducible on a second machine (.github/workflows/binary-artifacts.yml). Re-read on the date above, or when that is rebuilt."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0220"
+ignoreUntil = 2027-03-10
+reason = """ruint 1.17.2 (fixed in 1.20.0; the host's lockfile already has 1.21.1): the checked, saturating and overflow-flag shift operations report the wrong overflow flag, and wrapping shifts by 2^32 bits or more wrap. It arrives through risc0-binfmt 3.0.6 <- risc0-zkvm 3.1.0 (the newest releases). risc0-binfmt uses it only in its proof-of-work nonce (src/povw.rs: `U256 << 96usize` and `>> 32usize`, the shift operators, whose results the advisory says are correct; never the flag, never a shift of 2^32 or more); the guest never builds that nonce, and nothing formats a U160 (the no-alloc to_base_be loop). Not updated because the guest's lockfile decides the guest ELF and its image id (ZK_GUARD_IMAGE_ID, the committed receipt, verified/zk/zk-record.json): it needs the RISC Zero toolchain and a new proof. Re-read on the date above, or when the guest is rebuilt."""
