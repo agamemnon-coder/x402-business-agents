@@ -10941,9 +10941,9 @@
   {
    "id": "X-591-089",
    "title": "Repo tidy: review root and folder structure for leftovers",
-   "status": "open_code",
-   "evidence": "repository root (apps, formal, fuzz, stark, verified, wasm, pq-authenticator, node-linux)",
-   "gap": "No structure review recorded; many top-level folders.",
+   "status": "done",
+   "evidence": "repository root (apps, formal, fuzz, stark, verified, wasm, pq-authenticator, node-linux); docs/repo-structure.md (every top-level folder,  its purpose and size; review outcome); test/repo-structure.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
