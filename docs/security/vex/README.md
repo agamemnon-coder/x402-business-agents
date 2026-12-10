@@ -50,10 +50,40 @@ Rust lockfiles off the payment path (none in the product's lockfiles). What chan
   Trussed 0.2.1 in the Purser Key firmware; signing code reaches both, so they are not ignored) and RUSTSEC-2026-0220
   (`ruint` 1.17.2 in the zkVM guest; the update needs the guest rebuilt with RISC Zero's toolchain and a new proof).
 
+## The scan of 10 December 2026
+
+Six advisories were open on main (api.osv.dev, every committed lockfile read): `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650` and
+`RUSTSEC-2026-0659` (serde_json, in 13 Rust lockfiles; the last published on 6 December), `RUSTSEC-2026-0220` (ruint, the zk guest), `RUSTSEC-2026-0387` (crypto-bigint, two
+lockfiles) and `GHSA-3924-r96c-gp9w` (minimatch, the TAP proxy's lockfile). What changed:
+
+- **serde_json 1.0.154 / 1.0.145 -> 1.0.157** (semver-compatible) where nothing committed is built from it: the Purser Key
+  firmware's three lockfiles and `wasm/libcrux-ml-dsa/` (serde_json is only under the `hax-lib-macros-types` proc macro there;
+  `scripts/libcrux-wasm.sh` still rebuilds the committed WebAssembly byte for byte) and `node-linux/pq-key-host/` (its exact pin
+  and lockfile; its tests pass). Both advisories are in code behind serde_json's `raw_value` feature, which no lockfile of the
+  repository turns on (`cargo tree --target all -e features -i serde_json` on each of the 13), so the one statement per
+  advisory is `not_affected` / `vulnerable_code_not_present` for all of them. `RUSTSEC-2026-0659` (a bool-keyed map, fixed in 1.0.156) is
+  `not_affected` / `vulnerable_code_not_in_execute_path`: no crate of Purser's declares such a type.
+- **Held, with an `osv-scanner.toml` ignore until 2027-03-10** (a statement each, as above): `stark/` and `mpctls/`, because
+  1.0.157 changes the code in their committed WebAssembly (rebuilt here from the new lockfiles: stark 396d50d6 instead of aa17f728,
+  mpctls cf992170 instead of 65c09961; the old lockfiles rebuild the old files byte for byte). Raising them means raising their
+  SHA-256 pins together, including the list in `.github/workflows/binary-artifacts.yml`, which only a person edits. And `verified/`
+  (six lockfiles, 1.0.145): `verified/guard-io` pins `=1.0.145` for the guard core's WebAssembly and the zkVM guest, whose image id and
+  committed receipt a new serde_json would change. Remove the ignores when those are rebuilt.
+- **`RUSTSEC-2026-0220` (ruint 1.17.2)** is now `not_affected` / `vulnerable_code_not_in_execute_path`: risc0-binfmt uses ruint only in
+  its proof-of-work nonce, with constant shifts, which the guest never builds; the guest's lockfile stays (image id), ignored in
+  `verified/zk/methods/guest/osv-scanner.toml` until 2027-03-10.
+- **`RUSTSEC-2026-0387` (crypto-bigint) stays `affected`**, re-read: 0.5.5 under TLSNotary's pinned `tlsn` (elliptic-curve 0.13; its
+  `p256` and `k256` scalar code calls the affected subtraction on secrets in the research demo; their 0.14 releases exist but `tlsn`
+  main still asks for 0.13) and 0.2.5 under Trussed 0.2.1 through `p256-cortex-m4` 0.1.0-alpha.6 (both the newest releases; there the
+  crate only carries a U256, encodes and decodes it, and range-checks with one branch-free `ct_lt`). Not ignored.
+- **`GHSA-3924-r96c-gp9w` (minimatch 11.0.9 -> 11.0.10)** in `test/interop/tap-ref-cdn-proxy.package-lock.json`, `fixed`. The
+  tap-interop job's `npm pkg set overrides.minimatch=11.0.9` (`.github/workflows/tap-interop.yml`) must read `11.0.10` with it, or
+  `npm ci` refuses the lockfile.
+
 ## The process
 
 1. CI runs OSV-Scanner daily, on every pull request that changes a lockfile, and on demand (`.github/workflows/osv-scanner.yml`). Results go to code scanning (categories `osv-product` and `osv-tooling`).
-2. A finding in `package-lock.json` or `worker/package-lock.json` fails the job. It is fixed by an update. A VEX `not_affected` statement is written only when a person has read the vulnerable code and shown it is not reachable from Purser's code, with the call path in the `impact_statement`. Otherwise it stays `affected` until fixed. A finding with no fixed version that is not a vulnerability (an informational RustSec notice) may be ignored by an `osv-scanner.toml` beside its lockfile, with a reason and an `ignoreUntil` date, and only with a statement here; `test/vex-document.test.ts` holds each ignore to that. Since 4 December: RUSTSEC-2026-0173 (`proc-macro-error2` unmaintained, a compile-time macro under libcrux-ml-dsa's `core-models`; no release removes it), in `node-linux/pq-key-host/` and `wasm/libcrux-ml-dsa/`, until 4 March 2027.
+2. A finding in `package-lock.json` or `worker/package-lock.json` fails the job. It is fixed by an update. A VEX `not_affected` statement is written only when a person has read the vulnerable code and shown it is not reachable from Purser's code, with the call path in the `impact_statement`. Otherwise it stays `affected` until fixed. A finding with no fixed version that is not a vulnerability (an informational RustSec notice) may be ignored by an `osv-scanner.toml` beside its lockfile, with a reason and an `ignoreUntil` date, and only with a statement here; `test/vex-document.test.ts` holds each ignore to that. Since 10 December the same holds for three serde_json advisories in `stark/Cargo.lock` (the code is behind a feature no build turns on; the committed WebAssembly's pin is raised by a person with the lockfile). Since 4 December: RUSTSEC-2026-0173 (`proc-macro-error2` unmaintained, a compile-time macro under libcrux-ml-dsa's `core-models`; no release removes it), in `node-linux/pq-key-host/` and `wasm/libcrux-ml-dsa/`, until 4 March 2027.
 3. A finding in CI tooling or test fixtures is reported, never blocking. It gets a statement here naming where the package is installed.
 4. Each change to the document raises `version` and `timestamp`. Statements are never deleted; a fixed one changes to `fixed`.
 

@@ -123,7 +123,7 @@ unsealed bytes are wrapped in `Zeroizing` until copied.
   `@noble/post-quantum` 0.7.1 (the server's and the extension's library).
 - **tss-esapi 7.6.0** (tpm2-tss's ESAPI from Rust): one process, one TPM connection, no tpm2-tools, nothing secret in
   argv, a file or a shell.
-- zeroize 1.9.2, sha2 0.10.9, serde 1.0.229, serde_json 1.0.154, base64 0.22.1, getrandom 0.2.17, libc 0.2.191.
+- zeroize 1.9.2, sha2 0.10.9, serde 1.0.229, serde_json 1.0.157, base64 0.22.1, getrandom 0.2.17, libc 0.2.191.
 
 ## Tests
 

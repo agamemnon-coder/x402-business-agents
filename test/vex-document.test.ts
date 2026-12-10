@@ -48,7 +48,9 @@ describe("the OpenVEX document", () => {
 
   // A product lockfile's finding fails the OSV-Scanner job unless an osv-scanner.toml beside the lockfile ignores it
   // (since 4 December, for one informational RustSec notice). Each ignore says why, ends on a date, and has a statement
-  // here, so it is never hidden from this document.
+  // here, so it is never hidden from this document. Since 10 December stark/'s three serde_json advisories are ignored the
+  // same way (the committed WebAssembly's pin is raised by a person with the lockfile; raw_value, the only code they are
+  // in, is off; the third is a bool-keyed map no crate declares), so 2 + 3 ignores.
   it("every advisory a product lockfile's osv-scanner.toml ignores has a reason, an end date and a statement here", () => {
     const workflow = readFileSync(".github/workflows/osv-scanner.yml", "utf8");
     const product = workflow.slice(workflow.indexOf("--output=osv-product.sarif"), workflow.indexOf("--output=osv-tooling.sarif"));
@@ -68,6 +70,6 @@ describe("the OpenVEX document", () => {
           .toEqual({ toml, id, until: true, reason: true, statement: true });
       }
     }
-    expect(ignores).toBe(2);
+    expect(ignores).toBe(5);
   });
 });
