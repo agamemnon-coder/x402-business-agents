@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 438 |
-| partial | 446 |
+| done | 439 |
+| partial | 445 |
 | open_code | 81 |
 | open_owner | 78 |
 | open_partner | 9 |

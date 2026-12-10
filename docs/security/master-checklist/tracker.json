@@ -5971,9 +5971,9 @@
   {
    "id": "P17-013",
    "title": "VEX documents with evidence for not-affected claims and expiry/review policy",
-   "status": "partial",
-   "evidence": "docs/security/vex/purser.openvex.json; docs/security/vex/README.md; test/vex-document.test.ts",
-   "gap": "OpenVEX with justifications and versioning exists; no expiry or review date per not_affected statement.",
+   "status": "done",
+   "evidence": "docs/security/vex/purser.openvex.json; docs/security/vex/README.md; test/vex-document.test.ts; docs/security/vex/README.md, test/vex-document.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

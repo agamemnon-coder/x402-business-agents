@@ -73,3 +73,12 @@ describe("the OpenVEX document", () => {
     expect(ignores).toBe(5);
   });
 });
+
+describe("P17-013: not-affected claims are re-reviewed", () => {
+  it("the VEX document was reviewed within 90 days (its timestamp moves on each review; an old one fails CI)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const d = JSON.parse(readFileSync("docs/security/vex/purser.openvex.json", "utf8")) as { timestamp: string };
+    const ageDays = (Date.now() - Date.parse(d.timestamp)) / 86_400_000;
+    expect(ageDays).toBeLessThan(90);
+  });
+});
