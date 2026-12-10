@@ -5887,6 +5887,53 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/generate":
+    post:
+      operationId: generateSandboxInvoices
+      tags:
+        - Company
+      summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/reset":
+    post:
+      operationId: resetSandbox
+      tags:
+        - Company
+      summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. The sandbox's books start again: the engine forgets its ledger, documents, payments, approval keys and stand-in bank (enrol the approval passkey again), and the cloud's copy of the invoices, payments, transactions, documents, ledger and mail is cleared. Kept: the company, its people and their sign-in passkeys, its keys and settings, this month's quota count and the pilot's test money moved (a reset gives neither back). Every owner is told. Answers { reset: true, cleared }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
       operationId: listConnectorTokens

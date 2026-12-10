@@ -140,6 +140,8 @@ export const OPERATION_IDS: Record<string, string> = {
   // The pilot sandbox (10 Dec 2026, cloud/src/pilot.ts).
   "GET /v1/sandbox": "getSandbox",
   "GET /v1/usage": "getInvoiceUsage",
+  "POST /v1/sandbox/generate": "generateSandboxInvoices",
+  "POST /v1/sandbox/reset": "resetSandbox",
   "GET /v1/airwallex/account": "getAirwallexAccount",
   "POST /v1/airwallex/account": "openAirwallexAccount",
   "GET /v1/airwallex/binding": "getAirwallexBinding",

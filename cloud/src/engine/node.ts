@@ -189,6 +189,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
+      fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
       terms: async (id) => {
         await host();
         const { host: h, fxNote } = await engines.get(tenantId)!;

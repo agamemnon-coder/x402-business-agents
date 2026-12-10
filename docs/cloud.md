@@ -141,6 +141,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). `sandbox: true` makes it a sandbox company, `pilot: true` a pilot company (a sandbox with the pilot's quota and caps); see [Sandbox mode](#sandbox-mode-the-pilot-sandbox). |
 | `POST /v1/admin/tenants/{id}/pilot` | platform admin | The platform owner's settings of a sandbox company: `{ sandbox: true, pilot?, invoice_quota?, invoice_max_eur?, day_eur?, month_eur?, budget_eur? }`. Makes a company a sandbox; never takes one out of it (409). Every owner is told. |
 | `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
+| `POST /v1/sandbox/generate` | ap | A sandbox company only: `{ pack (mixed, fraud_week, month_end), n (1 to 25), seed? }`: realistic test invoices, deterministic from the seed (one is made and returned without it), each rendered to a PDF watermarked SANDBOX · TEST MONEY and mostly carried by its e-mail, filed through the engine's inbox and checked like any invoice; each counts against the monthly quota. Answers `{ pack, seed, filed, not_filed }`. |
+| `POST /v1/sandbox/reset` | admin | A sandbox company only; a signed-in owner with a fresh passkey assertion: `{ confirm: "RESET" }`. The sandbox's books start again (the engine's ledger, documents, payments, approval keys and stand-in bank, and the cloud's copy of them). Kept: people, sign-in passkeys, keys, settings, the quota's count and the test money moved. Every owner is told. |
 | `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
@@ -686,6 +688,21 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
   `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
   75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
+- **Generated invoices.** `POST /v1/sandbox/generate` files a scenario pack (`mixed`, `fraud_week`, `month_end`) into
+  the company's inbox. The generator (`src/sandbox/generator.ts`) is deterministic from a seed, needs no network and no
+  model, and makes fictitious suppliers of six kinds (SaaS, freight, cleaning, hardware, consultants, utilities) in
+  Dutch, German, French and English layouts, with the VAT cases a Dutch company meets (21%, 9%, 0% international
+  transport, reverse-charged services, intra-EU goods, outside the EU), credit notes, several lines, GBP and USD, and
+  fraud mixed in: a changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total and an
+  "urgent, pay today" e-mail from a spoofed sender. The engine renders each one (`src/engine/sandboxDocs.ts`: the PDF
+  with its watermark, and the e-mail with the PDF attached) and files it through the same inbox as any upload or mail,
+  so the same checks decide: the fraud is held (blocked or needs review, never payable). The two suppliers every
+  engine has on file are payable at once; the others arrive as new suppliers, which a person checks and the CFO signs
+  for, as always.
+- **Reset.** `POST /v1/sandbox/reset` (an owner, signed in, a fresh passkey assertion) starts the sandbox's books again.
+  The engine's anchors outside its storage (its audit checkpoint anchor and its key log's anchor) go with the ledger
+  they vouch for, so the engine starts its checkpoints and key log afresh (`first_use`), which every owner is told of.
+  The approval passkey is enrolled again. The quota's count and the pilot's test money moved are kept.
 
 ## Before real customer data
 

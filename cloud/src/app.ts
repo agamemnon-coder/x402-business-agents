@@ -97,6 +97,7 @@ import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, rec
 import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
+import { sandboxRoutes } from "./sandboxRoutes.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -1590,6 +1591,9 @@ export const ROUTES: Route[] = [
 
   // Ask Purser (cloud/src/ask/routes.ts): the public chat, answered from the repository's public docs only; read-only.
   ...askRoutes<Ctx>({ json, err, body }),
+
+  // The pilot sandbox (cloud/src/sandboxRoutes.ts): generated invoices into a sandbox company's inbox, and its reset.
+  ...sandboxRoutes<Ctx>({ json, err, body }),
 
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),

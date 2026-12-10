@@ -64,6 +64,8 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
+import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
+import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
@@ -1940,6 +1942,23 @@ export class EngineHost {
       // The enterprise layout (src/engine/invoicePdf.ts), billed to this test company.
       const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: `${this.deps.company.name} · Purser demo` });
       return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" });
+    });
+  }
+
+  /**
+   * The pilot sandbox (src/sandbox/generator.ts): a generated, typed or AI-submitted invoice rendered to its watermarked
+   * PDF (src/engine/sandboxDocs.ts) and, when it came by e-mail, wrapped in that e-mail with its sender's verdict; then
+   * filed through the inbox exactly as any upload or mail is (read, checked, held or ready). Nothing here trusts what the
+   * invoice says: the inbox reads the document it was given, as it reads every other one.
+   */
+  fileSandbox(inv: SandboxInvoice, inbox?: string): Promise<UploadResult> {
+    return this.act(async () => {
+      const filename = fileNameOf(inv);
+      const pdf = await sandboxPdf(inv, this.deps.company.name);
+      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" });
+      const eml = sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename);
+      const auth = senderAuthOf(inv);
+      return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) });
     });
   }
 

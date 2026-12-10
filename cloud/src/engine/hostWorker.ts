@@ -294,6 +294,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     agreed: async (x, f) => host.agreed(x, f),
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
+    fileSandbox: async (doc, inbox) => host.fileSandbox(doc, inbox),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {
       const t = host.terms(id);

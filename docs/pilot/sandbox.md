@@ -21,6 +21,20 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Fair use.** 100 invoices a month, whatever way they come in (generated, typed, uploaded, mailed or sent by the
   company's own AI). The 101st is refused; `GET /v1/usage` gives the numbers for the meter.
 
+## Invoices to try it with
+
+- **Scenario packs.** `POST /v1/sandbox/generate { pack, n, seed? }` puts realistic test invoices in the company's
+  inbox: `mixed` (a normal week with some fraud), `fraud_week` (every fraud scenario) or `month_end` (many lines,
+  credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.
+- **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
+  Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT
+  cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives
+  as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.
+- **The fraud in them.** A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and
+  an "urgent, pay today" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.
+- **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) empties the sandbox's books to start again.
+  The month's invoice count and the test money already moved are kept.
+
 Everything else is Purser as it is for any company: the agents read and propose, code checks every proposal, and above
 the CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.
 
