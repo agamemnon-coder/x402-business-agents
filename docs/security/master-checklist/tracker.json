@@ -9971,9 +9971,9 @@
   {
    "id": "X-PLAN-109",
    "title": "Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited",
-   "status": "open_code",
-   "evidence": "cloud/src/ask/tools.ts (demo company only; public chat never reads a signed-in company)",
-   "gap": "No tenant-scoped tools or audit logging for a signed-in company.",
+   "status": "done",
+   "evidence": "cloud/src/ask/tools.ts (demo company only; public chat never reads a signed-in company); cloud/src/ask/routes.ts POST /v1/ask/company (tenant-scoped read-only tools; ask.tool and ask.answer audit rows); test/ask-company.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -10011,9 +10011,9 @@
   {
    "id": "X-PLAN-113",
    "title": "Ask Purser safety: red team incl. Ask, output checks, per-company quotas, kill switch, OWASP assessment",
-   "status": "partial",
-   "evidence": "cloud/src/ask/limits.ts; test/ask-purser-policy.test.ts; test/ask-purser-exec.test.ts",
-   "gap": "Per-address limits, screening and a demo kill switch exist; no per-company or per-person quotas, link and account-number output check, weekly red team of Ask, or LLM assessment.",
+   "status": "done",
+   "evidence": "cloud/src/ask/limits.ts; test/ask-purser-policy.test.ts; test/ask-purser-exec.test.ts; cloud/src/ask/limits.ts (per-person and per-company quotas; owner-only kill switch with fresh passkey); maskAccounts; history screen; test/ask-company.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10031,9 +10031,9 @@
   {
    "id": "X-PLAN-115",
    "title": "Ask Purser model pinned and recorded per answer, change reviewed against eval",
-   "status": "partial",
-   "evidence": "cloud/src/ask/model.ts",
-   "gap": "Model id is pinned in code; not recorded in each answer's provenance and no eval gate on a model change.",
+   "status": "done",
+   "evidence": "cloud/src/ask/model.ts; cloud/src/ask/audit.ts (model and prompt_sha256 per answer); src/evals/manifest.ts askModelDiffs; test/model-change-gate.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

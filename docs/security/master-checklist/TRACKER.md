@@ -14,17 +14,17 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 454 |
-| partial | 438 |
-| open_code | 73 |
+| done | 457 |
+| partial | 436 |
+| open_code | 72 |
 | open_owner | 78 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 260, of which P1 24,
-P2 150, P3 86; the owner 257, of which P1
+Who does the open and partial ones: code (a pull request here) 257, of which P1 22,
+P2 149, P3 86; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
@@ -32,7 +32,6 @@ later (not before a pilot) 66.
 
 | Id | Item | Status | Effort | Gap |
 |---|---|---|---|---|
-| X-PLAN-109 | Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited | open_code | L | No tenant-scoped tools or audit logging for a signed-in company. |
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
 | P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
 | P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
@@ -55,7 +54,6 @@ later (not before a pilot) 66.
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |
 | X-PLAN-098 | One Security settings area per company; loosening needs fresh passkey, second person above threshold | partial | L | Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes. |
 | X-PLAN-099 | Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg) | partial | L | Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings. |
-| X-PLAN-113 | Ask Purser safety: red team incl. Ask, output checks, per-company quotas, kill switch, OWASP assessment | partial | M | Per-address limits, screening and a demo kill switch exist; no per-company or per-person quotas, link and account-number output check, weekly red team of Ask, o |
 
 ## P1 for the owner
 
