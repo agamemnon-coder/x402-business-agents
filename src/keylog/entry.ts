@@ -40,7 +40,7 @@ export const KEY_ALGORITHMS = ["ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-D
 /** An operator's word for an enrolment: each is told to every owner and cools off (not_before). */
 export const OPERATOR_ENROLMENTS = ["cosigned", "recovery", "restart", "adopted", "pq_bound"] as const;
 /** An operator's word for a revocation: a revocation only takes power away. */
-export const OPERATOR_REVOCATIONS = ["own", "veto", "erasure"] as const;
+export const OPERATOR_REVOCATIONS = ["own", "veto", "erasure", "recovery"] as const;
 
 export type KeyType = (typeof KEY_TYPES)[number];
 

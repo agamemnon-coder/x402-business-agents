@@ -1022,18 +1022,21 @@ export const ROUTES: Route[] = [
     // P08-030: the lost owner's approval keys live in the engine, not with the sign-in passkeys this enrolment ended: the
     // lost phone could still sign a payment. Every approval key of the owner from before the recovery is revoked (the
     // recovered owner has none yet: one is enrolled after sign-in, and cools off), and what they approved that has not run
-    // goes back for a new signature, as when a person is erased. If the engine cannot be reached the recovery still
-    // stands; the answer and the owners say so, and POST /v1/engine/passkeys/{credential}/revoke finishes it.
+    // goes back for a new signature, recorded in the engine as a recovery's revocation. If the engine cannot be reached
+    // the recovery still stands; approval_key.revoke_pending is recorded with the recovery's time, every owner is told,
+    // and the cloud's cron retries it until it lands (./recovery.ts retryRecoveryRevocations), revoking only keys from
+    // before the recovery.
     if (!c.env.engine) return json(201, r);
+    const recoveredAt = c.now.toISOString();
     try {
-      const gone = await c.env.engine(t.id).forgetPasskey(r.user_id);
-      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: String(gone.revoked) } }, c.now);
+      const gone = await c.env.engine(t.id).forgetPasskey(r.user_id, { why: "recovery", enrolledBefore: recoveredAt });
+      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: String(gone.revoked), recovered_at: recoveredAt } }, c.now);
       if (gone.voided?.length) await tellEveryOwner(c.env, t.id, { kind: "approval.voided", actor: r.user_id, hook: "security.approval_voided", detail: { person: r.user_id, reason: "owner recovery", proposals: gone.voided.join(" ") } }, c.now);
       return json(201, { ...r, approval_keys_revoked: gone.revoked });
     } catch (e) {
       logEvent("error", "recovery_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
-      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: "not yet: the engine could not be reached; revoke the owner's old approval keys in Settings" } }, c.now);
-      return json(201, { ...r, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: revoke them in Settings (POST /v1/engine/passkeys/{credential}/revoke)" });
+      await tellEveryOwner(c.env, t.id, { kind: "approval_key.revoke_pending", actor: r.user_id, hook: "security.approval_key_revoke_pending", detail: { person: r.user_id, reason: "owner recovery", recovered_at: recoveredAt, note: "the engine could not be reached; Purser tries again every five minutes" } }, c.now);
+      return json(201, { ...r, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: Purser tries again every five minutes and tells every owner once they are" });
     }
   } },
   { method: "POST", path: "/v1/auth/invite", summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up.", need: "public", run: async (c) => {

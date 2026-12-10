@@ -10,6 +10,8 @@
 // holds the same statement for D1 (test/cloud-recovery-two-admins.test.ts holds the two equal).
 import { randomToken } from "./crypto.js";
 import type { Sql } from "./store.js";
+import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { TenantDb } from "./tenant.js";
 
 export const RECOVERY_REQUESTS_SCHEMA = "CREATE TABLE IF NOT EXISTS recovery_requests (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, owner_id TEXT NOT NULL, check_method TEXT NOT NULL, requested_by TEXT NOT NULL, requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, approved_by TEXT, approved_at TEXT, recovery_key TEXT)";
 /** How the admin who asks checked, out of band, that the owner is who they say: one of these, never free text. */
@@ -146,4 +148,36 @@ export async function approveRecovery(sql: Sql, a: { tenantId: string; id: strin
     release: async () => { await sql.run("UPDATE recovery_requests SET approved_by = NULL, approved_at = NULL WHERE id = ? AND tenant_id = ? AND recovery_key IS NULL", [a.id, a.tenantId]); },
     issued: async (keyId) => { await sql.run("UPDATE recovery_requests SET recovery_key = ? WHERE id = ? AND tenant_id = ?", [keyId, a.id, a.tenantId]); },
   };
+}
+
+/** An engine able to revoke a recovered owner's earlier approval keys (cloud/src/engine/api.ts forgetPasskey). */
+type RevokingEngine = (tenantId: string) => { forgetPasskey(person: string, o?: { why?: "erasure" | "recovery"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }> };
+
+/**
+ * P08-030: a completed owner recovery revokes the owner's approval keys from before it (cloud/src/app.ts, /v1/auth/enrol).
+ * When the engine could not be reached then, approval_key.revoke_pending was recorded with the recovery's time; this
+ * retries each one not yet done (no approval_key.removed for that recovery), revoking only keys enrolled at or before the
+ * recovery, so a key the recovered owner enrolled since stays, and tells every owner once it lands. Run by the cloud's
+ * cron (cloud/src/worker.ts, every five minutes). Answers how many it tried and how many landed.
+ */
+export async function retryRecoveryRevocations(env: OwnerNoticeEnv & { engine?: RevokingEngine | undefined }, now: Date): Promise<{ tried: number; revoked: number }> {
+  if (!env.engine) return { tried: 0, revoked: 0 };
+  let tried = 0, revoked = 0;
+  const tenants = await env.sql.all<{ tenant_id: string }>("SELECT DISTINCT tenant_id FROM security_events WHERE kind = 'approval_key.revoke_pending'");
+  for (const { tenant_id } of tenants) {
+    const db = new TenantDb(env.sql, tenant_id);
+    const pending = await db.select<{ detail_json: string }>("security_events", { kind: "approval_key.revoke_pending" }, { order: ["at"] });
+    const done = (await db.select<{ detail_json: string }>("security_events", { kind: "approval_key.removed" })).map((r) => JSON.parse(r.detail_json) as { person?: string; recovered_at?: string });
+    for (const p of pending) {
+      const d = JSON.parse(p.detail_json) as { person?: string; recovered_at?: string };
+      if (!d.person || !d.recovered_at || done.some((x) => x.person === d.person && x.recovered_at === d.recovered_at)) continue;
+      tried++;
+      let gone: { revoked: number; voided?: string[] };
+      try { gone = await env.engine(tenant_id).forgetPasskey(d.person, { why: "recovery", enrolledBefore: d.recovered_at }); } catch { continue; }
+      revoked++;
+      await tellEveryOwner(env, tenant_id, { kind: "approval_key.removed", actor: d.person, hook: "security.approval_key_removed", detail: { person: d.person, reason: "owner recovery", revoked: String(gone.revoked), recovered_at: d.recovered_at } }, now);
+      if (gone.voided?.length) await tellEveryOwner(env, tenant_id, { kind: "approval.voided", actor: d.person, hook: "security.approval_voided", detail: { person: d.person, reason: "owner recovery", proposals: gone.voided.join(" ") } }, now);
+    }
+  }
+  return { tried, revoked };
 }

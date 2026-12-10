@@ -11,7 +11,7 @@ import { pruneIdempotency } from "./idempotency.js";
 import { resealAll, useFieldKey } from "./sealedFields.js";
 import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
-import { pruneRecoveryRequests } from "./recovery.js";
+import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
 import { sqlBlobs } from "./blobsSql.js";
@@ -325,7 +325,16 @@ export default {
     const ship = async () => {
       try { await shipSecurityLog(env.sql, { LOG_SINK_URL: b.LOG_SINK_URL, LOG_SINK_TOKEN: b.LOG_SINK_TOKEN }, env.outbound ?? ((u, i) => fetch(u, i)), new Date()); } catch (e) { logEvent("error", "log_shipping_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await ship(); return; }
+    // P08-030: a recovered owner's approval keys the engine could not revoke at the recovery, retried until they are
+    // (./recovery.ts). On every cron; one that fails is logged and keeps nothing else from running.
+    const recoveryRevocations = async () => {
+      try {
+        const r = await retryRecoveryRevocations(env, new Date());
+        if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
+      } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); return; }
+    await recoveryRevocations();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.

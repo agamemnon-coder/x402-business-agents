@@ -10,12 +10,15 @@ import type { EmailProvider } from "../cloud/src/alerts.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
+import type { DB } from "../src/db/open.js";
+import { retryRecoveryRevocations } from "../cloud/src/recovery.js";
 import { issueRecovery, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 const stubEmail: EmailProvider = { name: "stand-in", async send() { return { ok: true, status: 200, retryable: false, providerRef: "em_1" }; } };
 let c: TestCloud, A: TestTenant, counter = 0;
+const ledgers = new Map<string, DB>();
 const lostPhone = new FakeAuthenticator("platform");
 
 /** Redeems the recovery key's enrolment with a new sign-in passkey, as the recovered owner's new phone does. */
@@ -40,7 +43,9 @@ const approveWith = (session: string, p: Proposal, phone: FakeAuthenticator) =>
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-10T09:00:00Z") });
-  c = testCloud({ engine: true, secureDefaults: true });
+  c = testCloud({ engine: true, secureDefaults: true, onLedger: (t, db) => { ledgers.set(t, db); } });
+  // One clock for the cloud, the engine and Date: a key's enrolment and the recovery are compared by time.
+  c.clock.now = new Date("2026-12-10T09:00:00Z");
   c.env.outbound = async () => new Response("ok", { status: 200 });
   c.env.retryDelayMs = 0;
   c.env.alerts = { email: stubEmail, testMoney: true };
@@ -76,19 +81,47 @@ describe("a completed owner recovery ends the lost owner's approval keys", () =>
     // Every owner is told, with the reason.
     const ev = (await c.req("GET", "/v1/security/events", { key: session })).json.items as { kind: string; detail: Record<string, unknown> }[];
     expect(ev.find((x) => x.kind === "approval_key.removed")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery", revoked: "1" });
+    // Recorded in the engine as a recovery's revocation, not an erasure: the key keeps its name, the reason says why.
+    const ledger = ledgers.get(A.id)!;
+    expect(ledger.prepare("SELECT status, label FROM passkeys WHERE credential_id = ?").get(lostPhone.credentialId)).toEqual({ status: "REVOKED", label: "Owner (revoked: owner recovery)" });
+    const revoked = ledger.prepare("SELECT payload_json FROM audit_log WHERE event = 'passkey.revoked' AND subject = ?").all(lostPhone.credentialId) as { payload_json: string }[];
+    expect(revoked.map((r) => JSON.parse(r.payload_json) as unknown)).toEqual([{ reason: "the owner's account was recovered: approval keys from before the recovery are revoked" }]);
   });
 
-  it("when the engine cannot be reached, the recovery stands and the answer and the owners say the old approval keys are not revoked yet", async () => {
+  it("when the engine cannot be reached, the recovery stands; the revocation is retried until it lands, and never takes a key enrolled after the recovery", async () => {
     const engine = c.env.engine!;
     c.env.engine = (id) => new Proxy(engine(id), { get: (t, k) => (k === "forgetPasskey" ? async () => { throw new Error("engine unreachable"); } : (t as unknown as Record<string | symbol, unknown>)[k]) });
     const r = await issueRecovery(c, A.id, A.owner);
     const e = await c.req("POST", `/v1/users/${A.owner}/enrolment`, { key: r.json.recovery_key as string });
     const fresh = await redeem(e.json as { enrolment_id: string; token: string });
     expect(fresh.status).toBe(201);
-    expect(fresh.json).toMatchObject({ recovery: true, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: revoke them in Settings (POST /v1/engine/passkeys/{credential}/revoke)" });
+    expect(fresh.json).toMatchObject({ recovery: true, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: Purser tries again every five minutes and tells every owner once they are" });
+    // Still unreachable at the next cron: nothing lands, and it stays pending.
+    expect(await retryRecoveryRevocations(c.env, c.clock.now)).toEqual({ tried: 1, revoked: 0 });
     c.env.engine = engine;
+    // A minute later the engine answers: the cron's retry revokes the key from before the recovery, and tells every owner.
+    c.clock.now = new Date(c.clock.now.getTime() + 60_000);
+    vi.setSystemTime(c.clock.now);
+    expect(await retryRecoveryRevocations(c.env, c.clock.now)).toEqual({ tried: 1, revoked: 1 });
+    const ledger = ledgers.get(A.id)!;
+    const status = (cred: string) => (ledger.prepare("SELECT status, label FROM passkeys WHERE credential_id = ?").get(cred) as { status: string; label: string });
+    expect(status(lostPhone.credentialId)).toEqual({ status: "REVOKED", label: "Owner (revoked: owner recovery)" });
     const session = await signIn(c, "recovers", fresh);
+    const next = await filed(session);
+    expect((await approveWith(session, next, lostPhone)).json.status).not.toBe("approved");
     const ev = (await c.req("GET", "/v1/security/events", { key: session })).json.items as { kind: string; detail: Record<string, unknown> }[];
-    expect(String(ev.find((x) => x.kind === "approval_key.removed")?.detail.revoked)).toMatch(/^not yet: the engine could not be reached/);
+    expect(ev.find((x) => x.kind === "approval_key.revoke_pending")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery" });
+    expect(ev.find((x) => x.kind === "approval_key.removed")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery", revoked: "1" });
+    // Done once: the next cron has nothing left to do.
+    expect(await retryRecoveryRevocations(c.env, c.clock.now)).toEqual({ tried: 0, revoked: 0 });
+    // A recovery's revocation never takes a key enrolled after the recovery: the recovered owner's new key stays.
+    const newPhone = new FakeAuthenticator("platform");
+    const s = await c.req("POST", "/v1/engine/passkey/start", { key: session });
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: session, body: { code: s.json.code, credential: newPhone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+    const recoveredAt = new Date(c.clock.now.getTime() - 60_000).toISOString();
+    expect(await engine(A.id).forgetPasskey(A.owner, { why: "recovery", enrolledBefore: recoveredAt })).toEqual({ revoked: 0 });
+    expect(status(newPhone.credentialId).status).toBe("ACTIVE");
+    // And a recovery's revocation must name the recovery's time.
+    await expect(engine(A.id).forgetPasskey(A.owner, { why: "recovery" })).rejects.toThrow(/names the recovery's time/);
   });
 });
