@@ -4726,7 +4726,7 @@ paths:
       operationId: startPostQuantumLeg
       tags:
         - Engine (payments)
-      summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to."
+      summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension, or a native ML-DSA-65 passkey of a standard authenticator, RFC 9964) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, the active post-quantum keys that must vouch for a new one (vouch_keys), and the algorithms to ask the authenticator for (pub_key_cred_params: ML-DSA-65, -49, first; then ML-DSA-87, -50). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to."
       security:
         - bearer:
             - approve

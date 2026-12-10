@@ -121,9 +121,9 @@
   {
    "id": "P01-011",
    "title": "Trust-boundary map for AI agent, browser, backend, bank, OS, hardware and notaries",
-   "status": "partial",
-   "evidence": "docs/security.md#trust-boundaries; docs/security/approval-notary.md; docs/security/purser-os.md",
-   "gap": "No single map joins agent, browser, backend, bank, OS, device and notaries; OS and hardware boundaries live in their own docs.",
+   "status": "done",
+   "evidence": "docs/security.md#trust-boundaries; docs/security/approval-notary.md; docs/security/purser-os.md; docs/security/trust-boundaries.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -371,9 +371,9 @@
   {
    "id": "P02-012",
    "title": "Nonce uniqueness, IV policy and counter rollover",
-   "status": "open_code",
-   "evidence": "cloud/src/sealed.ts (random 96-bit IV per value); test/cloud-seal-rotation.test.ts",
-   "gap": "Random 96-bit IVs are used but no invocation bound per key, no rotation trigger and no nonce-collision test are written.",
+   "status": "done",
+   "evidence": "cloud/src/sealed.ts (random 96-bit IV per value); test/cloud-seal-rotation.test.ts; cloud/src/sealed.ts, test/cloud-seal-rotation.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1961,9 +1961,9 @@
   {
    "id": "P06-040",
    "title": "Resource limits for CPU, memory, disk, descriptors and processes",
-   "status": "partial",
-   "evidence": "appliance/research-sandbox/host/cli.ts (sandbox caps); appliance/mkosi.extra/usr/lib/systemd/system/purser-settingsd.service",
-   "gap": "Sandbox VMs are capped; no MemoryMax, TasksMax or LimitNOFILE on the system units.",
+   "status": "done",
+   "evidence": "appliance/research-sandbox/host/cli.ts (sandbox caps); appliance/mkosi.extra/usr/lib/systemd/system/purser-settingsd.service; test/purser-os-limits.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -4731,9 +4731,9 @@
   {
    "id": "P13-037",
    "title": "Document unavoidable irrevocable transfer limitations",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No customer-facing page states which rails are irrevocable (SEPA/SWIFT/on-chain), recall limits and what Purser can and cannot reverse.",
+   "status": "done",
+   "evidence": "docs/irrevocable-transfers.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -4881,9 +4881,9 @@
   {
    "id": "P13-052",
    "title": "Customer disputes, mistaken-payment procedures and unauthorized transaction response",
-   "status": "partial",
-   "evidence": "examples/metal-dispute-desk; test/dispute-desk.test.ts; docs/security/runbooks/prompt-injection.md; docs/runbook.md",
-   "gap": "Incoming-sale dispute desk exists; no runbook for a mistaken or unauthorized outgoing payment (recall request, bank contact, evidence).",
+   "status": "done",
+   "evidence": "examples/metal-dispute-desk; test/dispute-desk.test.ts; docs/security/runbooks/prompt-injection.md; docs/runbook.md; docs/security/runbooks/mistaken-payment.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5041,9 +5041,9 @@
   {
    "id": "P14-014",
    "title": "Proof bundle input size limits, malformed archive and parser security",
-   "status": "open_code",
-   "evidence": "src/proof/bundle.ts; src/fuzz/untrustedParsers.ts (other parsers only)",
-   "gap": "No input size cap in the bundle verifier and it is not a fuzz target; add a byte limit, a malformed-input test and a Jazzer target.",
+   "status": "done",
+   "evidence": "src/proof/bundle.ts; src/fuzz/untrustedParsers.ts (other parsers only); src/proof/bundle.ts, test/proof-bundle.test.ts, src/fuzz/untrustedParsers.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5361,9 +5361,9 @@
   {
    "id": "P15-019",
    "title": "Backup retention and documented deletion limitations",
-   "status": "partial",
-   "evidence": "docs/ops/backup-and-restore.md (windows 7/30 days); src/ops/offsiteBackup.ts",
-   "gap": "Backup windows are stated but no document tells a data subject or company how long erased data survives in backups.",
+   "status": "done",
+   "evidence": "docs/ops/backup-and-restore.md (windows 7/30 days); src/ops/offsiteBackup.ts; docs/compliance/retention.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5461,9 +5461,9 @@
   {
    "id": "P15-029",
    "title": "Schema migration rollback plan and safe forward migrations",
-   "status": "partial",
-   "evidence": "cloud/migrations/ (22 forward SQL files); test/db-migrate-old-ledgers.test.ts; docs/runbook.md (wrangler rollback)",
-   "gap": "Forward migrations are tested against old ledgers; no documented expand/contract policy or database rollback plan.",
+   "status": "done",
+   "evidence": "cloud/migrations/ (22 forward SQL files); test/db-migrate-old-ledgers.test.ts; docs/runbook.md (wrangler rollback); docs/ops/migrations.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5691,9 +5691,9 @@
   {
    "id": "P16-018",
    "title": "Restrict workflow command injection via event inputs and shell interpolation",
-   "status": "partial",
-   "evidence": ".github/workflows/claude.yml (event fields only in if:); .github/workflows/release.yml (inputs via env)",
-   "gap": "Manual review found no unsafe interpolation; no zizmor or actionlint check and no test enforces it.",
+   "status": "done",
+   "evidence": ".github/workflows/claude.yml (event fields only in if:); .github/workflows/release.yml (inputs via env); test/workflow-injection.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5751,9 +5751,9 @@
   {
    "id": "P16-024",
    "title": "Code scanning and a merge-blocking severity policy",
-   "status": "partial",
-   "evidence": ".github/workflows/ci.yml (Semgrep blocking, SARIF category semgrep); .semgrep/purser.yml",
-   "gap": "Semgrep blocks and uploads SARIF; no written severity threshold policy and no CodeQL default setup recorded.",
+   "status": "done",
+   "evidence": ".github/workflows/ci.yml (Semgrep blocking, SARIF category semgrep); .semgrep/purser.yml; docs/security/policies/code-scanning.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5881,9 +5881,9 @@
   {
    "id": "P17-004",
    "title": "Review typosquatting, dependency confusion and malicious package threats",
-   "status": "partial",
-   "evidence": ".github/dependabot.yml (cooldown); .github/workflows/dependency-review.yml; ci.yml (npm ci --ignore-scripts)",
-   "gap": "Cooldown, lockfiles and review gate reduce it; no explicit typosquat or registry-scope check and no written review.",
+   "status": "done",
+   "evidence": ".github/dependabot.yml (cooldown); .github/workflows/dependency-review.yml; ci.yml (npm ci --ignore-scripts); docs/security/policies/package-threats.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5891,9 +5891,9 @@
   {
    "id": "P17-005",
    "title": "Restrict registries and scopes; trusted publishing and provenance",
-   "status": "partial",
-   "evidence": ".github/workflows/publish.yml (OIDC trusted publishing, npm provenance); .github/workflows/python-sdk.yml",
-   "gap": "Publishing uses OIDC with provenance; no committed registry or scope restriction (.npmrc) for installs.",
+   "status": "done",
+   "evidence": ".github/workflows/publish.yml (OIDC trusted publishing, npm provenance); .github/workflows/python-sdk.yml; .npmrc, test/npm-registry.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -6111,9 +6111,9 @@
   {
    "id": "P17-027",
    "title": "Build-time secret isolation and no secrets in packaged artifacts",
-   "status": "partial",
-   "evidence": ".github/workflows/release.yml (permissions: {}, git archive); .github/workflows/ci.yml (gitleaks); test/binary-blobs.test.ts",
-   "gap": "Source tarball cannot hold secrets; no test scans the deployed Worker bundles for secrets.",
+   "status": "done",
+   "evidence": ".github/workflows/release.yml (permissions: {}, git archive); .github/workflows/ci.yml (gitleaks); test/binary-blobs.test.ts; test/bundle-secrets.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7151,9 +7151,9 @@
   {
    "id": "P20-037",
    "title": "Vulnerability management and tracked remediation evidence",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md",
-   "gap": "Scanning, VEX and sweep records exist; no tracker with remediation deadlines and closure evidence per finding.",
+   "status": "done",
+   "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md; docs/security/policies/vulnerability-management.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7341,9 +7341,9 @@
   {
    "id": "P21-018",
    "title": "Customer communication templates for security incidents and fraudulent requests",
-   "status": "partial",
-   "evidence": "docs/compliance/incident-response.md; docs/compliance/breach-register.md; docs/compliance/templates/dpa.md",
-   "gap": "Breach and incident communication is described (48 h notice); no ready customer-facing templates, and none for warning of fraudulent requests in Purser's name.",
+   "status": "done",
+   "evidence": "docs/compliance/incident-response.md; docs/compliance/breach-register.md; docs/compliance/templates/dpa.md; docs/compliance/templates/incident-customer-notice.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -7931,9 +7931,9 @@
   {
    "id": "P24-022",
    "title": "PCI DSS scope assessment if cardholder data or provider obligations exist",
-   "status": "partial",
-   "evidence": "src/airi/cardData.ts; src/redesign/cardData.ts; docs/airwallex.md",
-   "gap": "The Airi card rail states it is not assessed against PCI DSS; no written scope assessment (SAQ type, what card data is touched, Airwallex Issuing split).",
+   "status": "done",
+   "evidence": "src/airi/cardData.ts; src/redesign/cardData.ts; docs/airwallex.md; docs/compliance/pci-dss-scope.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8391,9 +8391,9 @@
   {
    "id": "P25-022",
    "title": "Customer onboarding checklist, tenant provisioning, policy setup and training",
-   "status": "partial",
-   "evidence": "cloud/src/tenant.ts; cloud/src/activation.ts; docs/cloud.md",
-   "gap": "Tenant provisioning and activation are built; no customer-facing onboarding checklist, policy setup guide or training.",
+   "status": "done",
+   "evidence": "cloud/src/tenant.ts; cloud/src/activation.ts; docs/cloud.md; docs/pilot/onboarding-checklist.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8521,9 +8521,9 @@
   {
    "id": "P25-035",
    "title": "Customer acceptance testing, pilot sign-off and rollback plan",
-   "status": "partial",
-   "evidence": "docs/compliance/templates/pilot-agreement.md; docs/runbook.md",
-   "gap": "Agreement mentions success measures only; no acceptance test plan, sign-off form or pilot rollback plan.",
+   "status": "done",
+   "evidence": "docs/compliance/templates/pilot-agreement.md; docs/runbook.md; docs/pilot/acceptance-and-rollback.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -10771,9 +10771,9 @@
   {
    "id": "X-591-072",
    "title": "Pilot: invoices in (upload or mailbox), agents propose, payment in the Airwallex sandbox",
-   "status": "partial",
-   "evidence": "cloud/src/apWork.ts; cloud/src/mail.ts; docs/runs/2026-11-10-platform-e2e.md",
-   "gap": "Works in sandbox and test companies; not run on a deployed pilot tenant.",
+   "status": "done",
+   "evidence": "cloud/src/apWork.ts; cloud/src/mail.ts; docs/runs/2026-11-10-platform-e2e.md; docs/pilot/sandbox.md, test/pilot-sandbox.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

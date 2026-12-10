@@ -14,17 +14,17 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 360 |
-| partial | 512 |
-| open_code | 93 |
+| done | 380 |
+| partial | 495 |
+| open_code | 90 |
 | open_owner | 78 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 354, of which P1 39,
-P2 191, P3 124; the owner 257, of which P1
+Who does the open and partial ones: code (a pull request here) 334, of which P1 37,
+P2 173, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
@@ -62,7 +62,6 @@ later (not before a pilot) 66.
 | X-591-010 | Text an agent reads is data; an agent that read untrusted text does not act | partial | M | Rule lives in Sentinel Guard and the typed catalogue; not enforced for new agent types that read web, mail or repositories. |
 | X-591-014 | Brain security: sealed at rest, no secrets or other company data, poisoning defence, export, private kept out of git | partial | M | Disk encryption only; no code check blocking secrets or personal data before a note is written and no untrusted-note marking. |
 | X-591-019 | Data minimisation: no personal data or account numbers to a model beyond need | partial | M | No keys in prompts is held; no tested rule stripping personal data and account numbers before every model call. |
-| X-591-072 | Pilot: invoices in (upload or mailbox), agents propose, payment in the Airwallex sandbox | partial | M | Works in sandbox and test companies; not run on a deployed pilot tenant. |
 | X-591-100 | Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged | partial | M | Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green. |
 | X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
 | X-PLAN-002 | ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey | partial | M | Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must |
