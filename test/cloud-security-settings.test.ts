@@ -13,6 +13,20 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { isSecurityKey, SECURITY_KEYS } from "../src/policy/securitySettings.js";
 import { ruleFor } from "../src/policy/rules.js";
 import { stepUpHeaders, testCloud } from "./support/cloud.js";
+import { consolePage } from "../cloud/src/console.js";
+import { MESSAGES } from "../src/ui/i18n.js";
+
+describe("the console's page", () => {
+  it("is #/security-settings, linked from Settings, with every group's words in English and Dutch, and adds no rule of its own", () => {
+    const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+    expect(html).toContain("'/security-settings':securitySettingsView");
+    expect(html).toContain("securitySettingsCard(m)");
+    expect(html).toContain("api('/v1/engine/policy/security',{method:'POST',body:{changes}})");
+    const keys = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.ss."));
+    for (const g of Object.keys(SECURITY_KEYS)) expect(keys).toEqual(expect.arrayContaining([`cs.ss.g.${g}`, `cs.ss.h.${g}`]));
+    for (const k of keys) expect(MESSAGES.nl[k as keyof typeof MESSAGES.nl], k).toBeTruthy();
+  });
+});
 
 const RP = "cloud.test", ORIGIN = `https://${RP}`;
 
