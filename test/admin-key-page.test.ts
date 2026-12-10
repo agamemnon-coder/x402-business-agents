@@ -21,10 +21,18 @@ const bytes = () => getRandomValues(new Uint8Array(32));
 const args = (o: { id: string; scopes: string[]; days: number; random: Uint8Array }) => ({ ...o, now: NOW.getTime(), allScopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS });
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000);
+/** The page's one inline script, found without a regex; a second script tag (any case) is refused. */
+const scriptOf = (html: string): string => {
+  const lower = html.toLowerCase();
+  const open = lower.indexOf("<script>");
+  const close = lower.indexOf("</script>", open);
+  if (open < 0 || close < 0 || lower.indexOf("<script", open + 1) >= 0) throw new Error("expected exactly one <script> element");
+  return html.slice(open + "<script>".length, close);
+};
 
 describe("the page's function and the CLI's are one", () => {
   it("the page's script carries adminKeyOf's own text; npm run cloud:admin-key calls newAdminKey, which calls adminKeyOf", () => {
-    const script = /<script>([\s\S]*?)<\/script>/.exec(adminKeyPage())![1]!;
+    const script = scriptOf(adminKeyPage());
     expect(script).toContain(adminKeyOf.toString());
     expect(adminKeyScriptCore()).not.toMatch(/\b__[A-Za-z]+\(/);
     expect(readFileSync("cloud/scripts/adminKey.ts", "utf8")).toMatch(/await newAdminKey\(/);
@@ -102,7 +110,7 @@ describe("/tools/admin-key, the page", () => {
   it("is served at /tools/admin-key under its own hash CSP that allows no connection, not indexed, with no inline handler", async () => {
     const { ADMIN_KEY_CSP, ADMIN_KEY_PAGE } = await import("../src/servers/dashboard.js");
     const { pageResponse } = await import("../worker/src/core.js");
-    const script = /<script>([\s\S]*?)<\/script>/.exec(ADMIN_KEY_PAGE)![1]!;
+    const script = scriptOf(ADMIN_KEY_PAGE);
     expect(ADMIN_KEY_CSP).toContain(`script-src 'sha256-${createHash("sha256").update(script, "utf8").digest("base64")}'`);
     expect(ADMIN_KEY_CSP).toMatch(/(^|; )default-src 'none'(;|$)/);
     expect(ADMIN_KEY_CSP).toContain("connect-src 'none'");
@@ -120,7 +128,7 @@ describe("/tools/admin-key, the page", () => {
 
   it("sends nothing and keeps nothing: no form, no fetch, no storage, no URL; the bytes from crypto.getRandomValues; the key wiped on leaving", () => {
     const html = adminKeyPage();
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+    const script = scriptOf(html);
     expect(html).not.toMatch(/<form\b/i);
     expect(script).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|document\.cookie|location\.|history\.|Math\.random/);
     expect(script).toContain("crypto.getRandomValues(new Uint8Array(32))");
