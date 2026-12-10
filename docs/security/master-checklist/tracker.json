@@ -101,9 +101,9 @@
   {
    "id": "P01-009",
    "title": "Minimal trusted computing base and attack-surface reduction",
-   "status": "partial",
-   "evidence": "docs/security/verified-core.md; docs/security/appliance.md; appliance/mkosi.conf (usr verity, no sshd)",
-   "gap": "No measured TCB size or written TCB statement; the Cloud Worker and the runner still carry a wide dependency surface.",
+   "status": "done",
+   "evidence": "docs/security/verified-core.md; docs/security/appliance.md; appliance/mkosi.conf (usr verity, no sshd); docs/security/tcb.md (the money path's TCB: 17 files and about 5100 lines measured and held to a budget); test/tcb.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "L"
@@ -1121,9 +1121,9 @@
   {
    "id": "P04-023",
    "title": "Hardware RNG / OS CSPRNG validation and approved entropy sources",
-   "status": "partial",
-   "evidence": "src/crypto/random.ts; test/randomness.test.ts; docs/security/post-quantum.md#randomness",
-   "gap": "Code uses the OS CSPRNG only; no entropy health check on the appliance or approved-source policy.",
+   "status": "done",
+   "evidence": "src/crypto/random.ts; test/randomness.test.ts; docs/security/post-quantum.md#randomness; docs/security/policies/entropy.md (one approved source: the OS CSPRNG through WebCrypto; start-up and continuous health checks in src/crypto/random.ts; csprng-failure raised by Sentinel Guard)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
