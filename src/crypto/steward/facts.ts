@@ -91,7 +91,7 @@ export interface LibraryFact {
 }
 
 /** A key of the rotation engine (src/crypto/rotation/), as its inventory lists it: never a key, only its id and dates. */
-export interface RotationKeyFact { keyClass: "approver-pq-leg" | "notary" | "checkpoint" | "byok-data-key"; keyId: string; algorithm: string; createdAt: string; status: "PENDING" | "ACTIVE" | "OVERLAP" | "REVOKED"; overlapUntil: string | null }
+export interface RotationKeyFact { keyClass: "approver-pq-leg" | "notary" | "checkpoint" | "byok-data-key"; keyId: string; algorithm: string; createdAt: string; status: "PENDING" | "ACTIVE" | "OVERLAP" | "SUSPENDED" | "REVOKED" | "DESTROYED"; overlapUntil: string | null }
 
 /** What the v3 readiness rules read (absent: those rules are not run, as for a hand-made set of facts). */
 export interface TransitionFacts {
@@ -412,7 +412,7 @@ export function readReleaseKey(root: string): TransitionFacts["releaseKey"] {
 const RotationRow = z.object({
   key_class: z.enum(Object.keys(ROTATION_RULES) as [keyof typeof ROTATION_RULES, ...(keyof typeof ROTATION_RULES)[]]),
   key_id: z.string().min(1).max(400), algorithm: z.string().max(40), created_at: z.string().max(40),
-  status: z.enum(["PENDING", "ACTIVE", "OVERLAP", "REVOKED"]), overlap_until: z.string().max(40).nullable(),
+  status: z.enum(["PENDING", "ACTIVE", "OVERLAP", "SUSPENDED", "REVOKED", "DESTROYED"]), overlap_until: z.string().max(40).nullable(),
 });
 
 /** The rotation engine's inventory rows (src/crypto/rotation/engine.ts keyInventory, or the ledger's rotation_keys), parsed. */
