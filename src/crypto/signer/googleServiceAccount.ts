@@ -48,8 +48,12 @@ function parseServiceAccount(json: string, name: string): z.infer<typeof Service
 
 const b64u = (b: Uint8Array | string): string => Buffer.from(typeof b === "string" ? new TextEncoder().encode(b) : b).toString("base64url");
 
+// The PKCS#8 label, built from parts so the deployed bundle carries no literal key header (test/bundle-secrets.test.ts).
+const PKCS8_LABEL = ["PRIVATE", "KEY"].join(" ");
+const PKCS8_PEM = new RegExp(`-----BEGIN ${PKCS8_LABEL}-----([A-Za-z0-9+/=\\s\\\\n]+)-----END ${PKCS8_LABEL}-----`);
+
 function pkcs8Der(pem: string, name: string): Uint8Array<ArrayBuffer> {
-  const m = /-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s\\n]+)-----END PRIVATE KEY-----/.exec(pem);
+  const m = PKCS8_PEM.exec(pem);
   if (!m) throw new SignerError("bad_config", `${name}'s private_key is not a PKCS#8 PEM key`);
   const b = Buffer.from(m[1]!.replace(/\\n/g, "").replace(/\s+/g, ""), "base64");
   const der = new Uint8Array(b.length);

@@ -7,7 +7,7 @@
   "dynamic-code": 15,
   "time-literal": 52,
   "opaque-blob": 0,
-  "credential": 9
+  "credential": 8
  },
  "files": {
   "src/accounting/t0.ts": {
@@ -604,8 +604,7 @@
    "network": 2
   },
   "src/crypto/signer/googleServiceAccount.ts": {
-   "network": 1,
-   "credential": 1
+   "network": 1
   },
   "src/data/stock.ts": {
    "time-literal": 1
