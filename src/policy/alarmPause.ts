@@ -27,7 +27,7 @@ import { UNDO_PROOF_TTL_MS, type PasskeyProof } from "../guard/undo.js";
 import type { Rule } from "./rules.js";
 import { ALARM_PAUSE_DAY_MS, ALARM_PAUSE_EVENTS, ALARM_PAUSE_KEY, ALARM_PAUSE_MS, ALARM_PAUSE_TRIGGERS, ALARM_PAUSES_PER_DAY, armedStands, type AlarmTrigger } from "../lib/alarmPauseCore.js";
 
-export { ALARM_PAUSE_DAY_MS, ALARM_PAUSE_EVENTS, ALARM_PAUSE_KEY, ALARM_PAUSE_MS, ALARM_PAUSE_TRIGGERS, ALARM_PAUSES_PER_DAY, armedStands, type AlarmTrigger } from "../lib/alarmPauseCore.js";
+export { ALARM_PAUSE_EVENTS, ALARM_PAUSE_KEY, ALARM_PAUSE_MS, ALARM_PAUSE_TRIGGERS, ALARM_PAUSES_PER_DAY, type AlarmTrigger } from "../lib/alarmPauseCore.js";
 
 /** The lift's rule (src/policy/rules.ts ruleFor): a choice of "off" only; its value is the standing pause's id, or "off". */
 export const ALARM_PAUSE_RULE: Rule = {
@@ -76,7 +76,6 @@ export function activeAlarmPause(db: DB, now = new Date()): AlarmPause | null {
   return null;
 }
 
-export const alarmPaused = (db: DB, now = new Date()): boolean => activeAlarmPause(db, now) !== null;
 
 /** Why nothing is paid while the pause stands, as every asker says it (the code first, as the agents' refusals do). */
 export function alarmPauseWords(p: AlarmPause): string {
