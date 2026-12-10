@@ -124,6 +124,9 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   // Claude's connector first asks /mcp without a token to learn where to sign in: that is the protocol, not a failure.
   if (kind === "auth.failure" && (pattern === "/mcp" || pattern === "/mcp/airwallex") && !req.headers.get("authorization")) return;
   const detail: Record<string, unknown> = { method: req.method, ...(audit.detail ?? {}) };
+  // P20-002: the id the response and the request line carry (./app.ts withRequestId), so one request is found in all three.
+  const requestId = res.headers.get("x-request-id");
+  if (requestId) detail.request_id = requestId.slice(0, 64);
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
     const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);

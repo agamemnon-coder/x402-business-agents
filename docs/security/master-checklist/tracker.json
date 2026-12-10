@@ -6801,9 +6801,9 @@
   {
    "id": "P20-002",
    "title": "Structured event schema with tenant, actor, action, result, timestamp, correlation ID",
-   "status": "partial",
-   "evidence": "src/lib/securityEvents.ts (SECURITY_KINDS); cloud/src/securityLog.ts; cloud/src/securitySignals.ts",
-   "gap": "Schema has tenant, actor, kind, status and time; no correlation id across events and requests.",
+   "status": "done",
+   "evidence": "src/lib/securityEvents.ts (SECURITY_KINDS); cloud/src/securityLog.ts; cloud/src/securitySignals.ts; cloud/src/securityAudit.ts (each security-log row carries the request id the response and the request line carry); test/cloud-security-log.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

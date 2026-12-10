@@ -130,6 +130,20 @@ describe("the request line carries who and from where (V7.1.4)", () => {
   });
 });
 
+describe("one request id across the response, the request line and the security log (P20-002)", () => {
+  it("a refused request's security-log row carries the request id the caller and the request line see", async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, "warn").mockImplementation((l: unknown) => { lines.push(String(l)); });
+    const r = await c.req("GET", "/v1/me", { key: "pck_kAAAAAAAAAAAA_" + "B".repeat(43) });
+    const id = r.res.headers.get("x-request-id");
+    expect(id).toBeTruthy();
+    const line = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === "request")!;
+    expect(line.request_id).toBe(id);
+    const logged = (await rows()).filter((x) => JSON.parse(x.detail_json).request_id === id);
+    expect(logged.length).toBeGreaterThan(0);
+  });
+});
+
 describe("append-only (V7.3.3-style integrity of the log itself)", () => {
   it("refuses an update, and the deletion of a row younger than a year; the daily prune removes only older rows", async () => {
     await c.req("GET", "/v1/me", { key: "pck_kAAAAAAAAAAAA_" + "A".repeat(43) });
