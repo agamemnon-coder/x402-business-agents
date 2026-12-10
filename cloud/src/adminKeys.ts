@@ -5,14 +5,16 @@
 // Now the Worker secret ADMIN_KEYS lists one entry per key, "id:sha256:scopes:last-day", separated by commas, spaces or
 // lines: the key's id names its holder (a person, "max-2026q4"), the SHA-256 is of the whole key (the key itself is never
 // stored), the scopes say what it may do, and it stops working on its last day (at most 90 days after it was made). A
-// key is "pak_<id>_<43 random characters>", shown once by npm run cloud:admin-key. Its hash is compared in constant
+// key is "pak_<id>_<43 random characters>", shown once by npm run cloud:admin-key or the browser page /tools/admin-key
+// (src/ops/adminKeyPage.ts, the same function: adminKeyOf below). Its hash is compared in constant
 // time; every use is an admin.action in the security log under platform:<id>, every refusal an admin.auth_failure (its
 // id, never its secret) that counts toward the auth_failures alarm. No lockout (a flood must not lock the admin out).
 //
 // Rotation: make a new key, add its entry to ADMIN_KEYS (wrangler secret put ADMIN_KEYS), then remove the old entry.
 // Migration: while ADMIN_TOKEN_SHA256 is still set, the old token keeps working with every scope, logged as
 // platform:legacy with a warning on each use; deleting that secret ends it.
-import { randomToken, sameString, sha256Hex } from "./crypto.js";
+import { sameString, sha256Hex } from "./crypto.js";
+import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
@@ -33,12 +35,11 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope> = {
 
 export interface AdminKey { id: string; sha256: string; scopes: Set<AdminScope>; expires: string }
 
-const ID = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const ENTRY = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9]):([0-9a-f]{64}):([a-z]+(?:\+[a-z]+)*):(\d{4}-\d{2}-\d{2})$/;
 const TOKEN = /^pak_([a-z0-9][a-z0-9-]{1,38}[a-z0-9])_([A-Za-z0-9_-]{43})$/;
 
 /** One entry of ADMIN_KEYS. */
-export function adminKeyEntry(k: { id: string; sha256: string; scopes: readonly AdminScope[]; expires: string }): string {
+export function adminKeyEntry(k: { id: string; sha256: string; scopes: readonly string[]; expires: string }): string {
   return `${k.id}:${k.sha256}:${k.scopes.join("+")}:${k.expires}`;
 }
 
@@ -55,15 +56,34 @@ export function parseAdminKeys(text: string | undefined): { keys: AdminKey[]; sk
   return { keys, skipped };
 }
 
-/** A new key and its ADMIN_KEYS entry: the key is shown once and never stored. */
+/**
+ * A new key and its ADMIN_KEYS entry, from 32 random bytes: the one formatting both makers use, npm run cloud:admin-key
+ * (newAdminKey, below) and the browser page /tools/admin-key (src/ops/adminKeyPage.ts), which runs this function's own
+ * text, and adminKeyEntry's, in the owner's browser. So it stands alone: no import and no other name of this module but
+ * adminKeyEntry (the scopes and the longest life come in as arguments), only WebCrypto's digest, TextEncoder and btoa, which Node,
+ * Workers and browsers all have, and no inner function held in a variable (a bundler would wrap it in a helper the page
+ * does not have; the page's build refuses such text). Every check of the shape is here, so neither maker can skip one.
+ */
+export async function adminKeyOf(a: { id: string; scopes: readonly string[]; days: number; now: number; random: Uint8Array; allScopes: readonly string[]; maxDays: number }): Promise<{ key: string; entry: string; expires: string }> {
+  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(a.id)) throw new Error("an admin key's id is 3 to 40 lowercase letters, digits and dashes, naming its holder (e.g. max-2026q4)");
+  if (!a.scopes.length || !a.scopes.every((s) => a.allScopes.includes(s))) throw new Error(`scopes are some of ${a.allScopes.join(", ")}`);
+  if (!Number.isInteger(a.days) || a.days < 1 || a.days > a.maxDays) throw new Error(`an admin key lives 1 to ${a.maxDays} days`);
+  // 32 bytes from the caller's secure source; all one byte repeated is a stub or an unfilled buffer, never a draw.
+  if (a.random.length !== 32 || a.random.every((b) => b === a.random[0])) throw new Error("an admin key needs 32 random bytes from a secure source");
+  let bin = "";
+  for (const b of a.random) bin += String.fromCharCode(b);
+  const key = `pak_${a.id}_${btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  if (!/^pak_[a-z0-9][a-z0-9-]{1,38}[a-z0-9]_[A-Za-z0-9_-]{43}$/.test(key)) throw new Error("internal: the key does not have its own shape");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  let sha256 = "";
+  for (const b of digest) sha256 += b.toString(16).padStart(2, "0");
+  const expires = new Date(a.now + a.days * 86400000).toISOString().slice(0, 10);
+  return { key, entry: adminKeyEntry({ id: a.id, sha256, scopes: [...new Set(a.scopes)], expires }), expires };
+}
+
+/** A new key and its ADMIN_KEYS entry (npm run cloud:admin-key): the key is shown once and never stored. */
 export async function newAdminKey(a: { id: string; scopes: AdminScope[]; days: number; now: Date }): Promise<{ key: string; entry: string; expires: string }> {
-  if (!ID.test(a.id)) throw new Error("an admin key's id is 3 to 40 lowercase letters, digits and dashes, naming its holder (e.g. max-2026q4)");
-  if (!a.scopes.length || !a.scopes.every((s) => (ADMIN_SCOPES as readonly string[]).includes(s))) throw new Error(`scopes are some of ${ADMIN_SCOPES.join(", ")}`);
-  if (!Number.isInteger(a.days) || a.days < 1 || a.days > ADMIN_KEY_MAX_DAYS) throw new Error(`an admin key lives 1 to ${ADMIN_KEY_MAX_DAYS} days`);
-  const key = `pak_${a.id}_${randomToken(32)}`;
-  if (!TOKEN.test(key)) throw new Error("internal: the key does not have its own shape");
-  const expires = new Date(a.now.getTime() + a.days * 86_400_000).toISOString().slice(0, 10);
-  return { key, entry: adminKeyEntry({ id: a.id, sha256: await sha256Hex(key), scopes: [...new Set(a.scopes)], expires }), expires };
+  return adminKeyOf({ id: a.id, scopes: a.scopes, days: a.days, now: a.now.getTime(), random: secureRandomBytes(32), allScopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS });
 }
 
 export type AdminDecision = { ok: true; id: string } | { ok: false; status: 401 | 403; why: string; id: string | null };

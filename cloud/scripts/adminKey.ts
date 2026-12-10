@@ -2,6 +2,8 @@
 // one named person (cloud/src/adminKeys.ts; docs/runbook.md, "Platform admin keys"). The key is printed once, to this
 // terminal only, for its holder to keep in their password manager; its entry (the id, the key's SHA-256, the scopes and
 // the last day, never the key) goes into the Worker secret ADMIN_KEYS. Nothing is written to a file or sent anywhere.
+// Without a terminal: the site's /tools/admin-key makes the same key and entry in the browser, with the same function
+// (cloud/src/adminKeys.ts adminKeyOf; src/ops/adminKeyPage.ts).
 import { parseArgs } from "node:util";
 import { ADMIN_KEY_MAX_DAYS, ADMIN_SCOPES, newAdminKey, type AdminScope } from "../src/adminKeys.js";
 

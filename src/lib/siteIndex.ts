@@ -55,9 +55,9 @@ export const SITEMAP_XML = [
 
 /**
  * The paths no crawler should fetch (RFC 9309): the APIs and webhooks, the CFO's phone pages, /try/sign's test worlds,
- * the installed app, and the old addresses that only redirect. noindex on each answer stays the real guard.
+ * the installed app, the operators' tools (/tools/admin-key), and the old addresses that only redirect. noindex on each answer stays the real guard.
  */
-export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "/approve/", "/enrol", "/policy", "/try/sign", "/try/verify", "/app", "/offline", "/go"];
+export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "/approve/", "/enrol", "/policy", "/try/sign", "/try/verify", "/app", "/offline", "/go", "/tools/"];
 
 /** /robots.txt: every crawler, the private paths disallowed, the sitemap named. */
 export const ROBOTS_TXT = [
