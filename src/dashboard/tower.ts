@@ -6,7 +6,7 @@
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { frozen, paused } from "../policy/rules.js";
+import { halted, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 import { REASON_WORDS } from "../agents/declineAgent.js";
 import { feeKeptSql } from "../payouts/feeKept.js";
@@ -101,7 +101,7 @@ export function towerView(db: DB, inp: TowerInputs): Tower {
     const d = n(db, "SELECT ts, json_extract(payload_json, '$.source') AS source, json_extract(payload_json, '$.summary') AS summary FROM audit_log WHERE event = 'agent.decision' AND actor = ? ORDER BY seq DESC LIMIT 1", agent);
     return {
       agent,
-      status: frozen(db) || stopped(db, agent) ? "stopped" : paused(db, agent) ? "paused" : "active",
+      status: halted(db) || stopped(db, agent) ? "stopped" : paused(db, agent) ? "paused" : "active",
       mandate: b ? { cap: b.cap, budget: b.budget, spent: b.spent, pending: b.pending, remaining: b.remaining, used_pct: pct(cents(b.spent) + cents(b.pending), cents(b.budget)) } : null,
       card: c ? { spent_month: c.spent_month, monthly: c.monthly, used_pct: pct(cents(c.spent_month), cents(c.monthly)), frozen: c.frozen } : null,
       last: d ? { by: d.source === "claude" ? "claude" : d.source === "idle" ? "idle" : "fallback", text: String(d.summary ?? "").slice(0, 600), at: String(d.ts) } : null,

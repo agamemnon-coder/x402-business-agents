@@ -79,6 +79,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
+import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -496,6 +497,8 @@ export class EngineHost {
     cap_micros: number | null;
     /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing is paid; since when, by which approved proposal. */
     emergency_stop: StopState;
+    /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
+    alarm_pause?: AlarmPause;
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
@@ -527,6 +530,8 @@ export class EngineHost {
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
+      // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
+      ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
     };
@@ -950,6 +955,31 @@ export class EngineHost {
       // Lifted: an approved payment is due when its window ends, or now when it has (the alarm asks every check again).
       const until = !a.on && p?.status === "APPROVED" ? (cancelWindowOf(db, a.proposal_id)?.not_before ?? now.toISOString()) : null;
       return { ok: true as const, cooldown_until: until };
+    });
+  }
+
+  /**
+   * The alarm pause inside this company's engine (src/policy/alarmPause.ts, X-PLAN-053). "arm": the Worker's guard, on a
+   * critical finding of a kind that proposes the emergency stop: every payment paused for at most an hour, never
+   * extended, at most ALARM_PAUSES_PER_DAY times a day. "lift": only after an owner's undo with a fresh passkey assertion
+   * (POST /v1/security/guard/{id}/undo, cloud/src/guard.ts), as guardHold's off; it lifts that pause only, never the
+   * CFO's emergency stop. Audited both ways.
+   */
+  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; by: string }):
+    Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const now = this.now();
+      if (a.op === "lift") {
+        const lifted = liftAlarmPauseByOwner(db, { pause_id: a.pause_id, by: a.by }, now);
+        return { ok: true as const, outcome: lifted ? "lifted" as const : "not_standing" as const, pause_id: a.pause_id, until: null };
+      }
+      if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, a.trigger)) return { ok: false as const, reason: "not an alarm that pauses payments" };
+      try {
+        const r = armAlarmPause(db, { trigger: a.trigger as AlarmTrigger, alarm_at: a.alarm_at, finding: a.finding, reason: a.reason, by: "purser-guard" }, now);
+        const p = r.outcome === "armed" || r.outcome === "already_on" ? r.pause : null;
+        return { ok: true as const, outcome: r.outcome, pause_id: p?.id ?? null, until: p?.until ?? null };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 

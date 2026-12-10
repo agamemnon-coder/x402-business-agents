@@ -16,7 +16,7 @@ import { moneyIn, writtenAmount } from "../lib/numbers.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { cardOf, ingestCardTransaction, policyAllowsCard, storeCard } from "../policy/cards.js";
-import { frozen, policyValue } from "../policy/rules.js";
+import { halt, halted, policyValue } from "../policy/rules.js";
 import { attachReview } from "../claude/review.js";
 import type { Actor } from "../audit/log.js";
 import { findInjections } from "../policy/injection.js";
@@ -250,7 +250,11 @@ export async function executeTaskCard(db: DB, rail: IssuingRail, proposalId: str
     if (db.prepare("SELECT 1 FROM task_cards WHERE task_id = ? AND status != 'FAILED'").get(`task:${proposalId}`)) throw new Error(`${proposalId} already has its card`);
     // 27 Nov (red team, runner finding 6): the emergency stop, a pause or stop, a revoked identity: nothing is issued
     // while the policy does not let this card pay. The card is never made live, so no merchant can charge it.
-    if (!policyAllowsCard(db, `task:${proposalId}`)) throw new Error(`${proposalId}: ${frozen(db) ? "the emergency stop is on" : "the CFO policy does not let this card pay now"}; the card is not issued`);
+    // The alarm pause too (src/policy/alarmPause.ts): halt() answers both, the CFO's stop first.
+    if (!policyAllowsCard(db, `task:${proposalId}`, now)) {
+      const h = halt(db, now);
+      throw new Error(`${proposalId}: ${!h ? "the CFO policy does not let this card pay now" : h.by === "freeze" ? "the emergency stop is on" : h.words}; the card is not issued`);
+    }
   }, now);
   try {
     reserveTask(db, proposalId, t, now);
@@ -342,7 +346,7 @@ export async function askPurser(
  * if any, written in the message. Anything else goes to Face ID, where the CFO sees what was read.
  */
 function withinPolicy(db: DB, text: string, reading: TaskReading, t: PlannedTask, now: Date): boolean {
-  if (frozen(db)) return false;
+  if (halted(db, now)) return false;
   if (t.amountCents > toCents(policyValue(db, "approval.task_card_eur") || "0.00")) return false;
   const fourEyes = policyValue(db, "approval.four_eyes_eur");
   if (fourEyes && t.amountCents > toCents(fourEyes)) return false;

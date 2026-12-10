@@ -47,6 +47,7 @@ function fakePort(history: ActionRecord[] = []) {
     alertOwners: async (t, a) => { calls.push({ m: "alert_owners", tenant: t, target: a.target }); },
     openIncident: async (t, a) => { calls.push({ m: "open_incident", tenant: t, target: a.target }); },
     proposeEmergencyStop: async (t) => { calls.push({ m: "propose_emergency_stop", tenant: t, target: t }); },
+    pausePayments: async (t) => { calls.push({ m: "pause_payments", tenant: t, target: t }); return "armed"; },
     log: async (e) => { logs.push(e); return String(logs.length); },
   };
   return { port, calls, logs };
@@ -520,7 +521,9 @@ describe("the guard holds no bank credential and no approval power", () => {
   it("src/guard/ imports no rail, no executor that pays, no signer and no approval", () => {
     const direct = tsFiles("src/guard").flatMap((f) => valueImports(readFileSync(f, "utf8")).filter((s) => s.startsWith(".")).map((s) => resolve(dirname(f), s).slice(resolve(".").length + 1)));
     const outside = [...new Set(direct.filter((p) => !p.startsWith("src/guard/")))].sort();
-    expect(outside).toEqual(["src/audit/log.js", "src/crypto/pqVerify.js", "src/crypto/random.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/rules.js"]);
+    // 10 Dec (X-PLAN-053): the alarm pause (src/policy/alarmPause.ts: audit rows only, never a setting) and the owner's alert
+    // channels (src/ops/alarmNotice.ts): neither pays, approves nor lifts anything.
+    expect(outside).toEqual(["src/audit/log.js", "src/crypto/pqVerify.js", "src/crypto/random.js", "src/crypto/steward/agentInput.js", "src/executors/policyChange.js", "src/ops/alarmNotice.js", "src/policy/alarmPause.js", "src/policy/emergencyStop.js", "src/policy/guardHold.js", "src/policy/rules.js"]);
     for (const f of tsFiles("src/guard")) {
       const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
       expect({ f, hit: /\b(?:decide|approve|createTransfer|beginExecution|executePolicyChange|applyPolicyChanges|execute)\s*\(/.exec(code)?.[0] ?? null }).toEqual({ f, hit: null });

@@ -45,6 +45,7 @@ function asked(company: string, sha: string, terms: Record<string, unknown>): Pa
  * again; otherwise Airwallex is asked (or why not), the note kept and the step written to the audit log.
  * `stopped`: the company's emergency stop (src/policy/emergencyStop.ts), asked last, immediately before Airwallex is
  * asked: while it is on, nothing is sent to the sandbox (reason emergency_stop), whatever the simulated bank did first.
+ * The engine hands in halt() (src/policy/rules.ts), so the alarm pause a critical alarm arms holds it the same way.
  */
 export async function sandboxPayout(o: {
   company: string; proposalId: string; termsSha256: string; terms: Record<string, unknown>;

@@ -116,6 +116,11 @@ export interface EngineApi {
    * owner's undo with a fresh passkey assertion (cloud/src/guard.ts). cooldown_until: when a lifted payment is due.
    */
   guardHold(a: { proposal_id: string; on: boolean; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }>;
+  /**
+   * The alarm pause in the engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): armed by the Worker's guard on a
+   * critical alarm, for at most an hour; lifted early only after an owner's undo with a fresh passkey assertion.
+   */
+  alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; by: string }): Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;
@@ -262,4 +267,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord"] as const);

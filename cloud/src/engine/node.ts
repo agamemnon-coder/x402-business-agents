@@ -27,7 +27,7 @@ import { cloudGuard } from "./awxGuard.js";
 import { wireAirwallex } from "./awxWire.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
-import { frozen } from "../../../src/policy/rules.js";
+import { halted } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
@@ -141,7 +141,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const out = await (await acts()).propose(invoiceId, via);
         const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
-          company: tenantId, proposalId, termsSha256, terms, source: env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => frozen(db),
+          company: tenantId, proposalId, termsSha256, terms, source: env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
           keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
         }));
       },
@@ -159,6 +159,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
       guardHold: async (a) => (await host()).guardHold(a),
+      alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),
@@ -199,7 +200,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const t = h.terms(id);
         if (!t) return out;
         const note = await sandboxPayout({
-          company: tenantId, proposalId: id, termsSha256: t.terms_sha256, terms: t.terms as unknown as Record<string, unknown>, source: env.livePayout.source, allowed: env.livePayout.allowed, db, stopped: () => frozen(db),
+          company: tenantId, proposalId: id, termsSha256: t.terms_sha256, terms: t.terms as unknown as Record<string, unknown>, source: env.livePayout.source, allowed: env.livePayout.allowed, db, stopped: () => halted(db),
           keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
         });
         return { ...out, airwallex_payout: note };

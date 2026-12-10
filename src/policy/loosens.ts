@@ -104,5 +104,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "freeze" || c.key.startsWith("stop.") || c.key.startsWith("pause.")) return c.from === "on" && c.to !== "on";
   // Sentinel Guard's restrictions (src/policy/guardHold.ts): lifting one (on to anything else) loosens; the CFO signs it.
   if (c.key.startsWith("guard.")) return c.from === "on" && c.to !== "on";
+  // The alarm pause (src/policy/alarmPause.ts ALARM_PAUSE_KEY): set only by code on a critical alarm; any change through a
+  // policy change is its lift, a loosening the owner signs with the passkey.
+  if (c.key === "alarm_pause") return true;
   return true;
 }

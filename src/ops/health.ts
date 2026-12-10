@@ -6,6 +6,7 @@
 import type { DB } from "../db/open.js";
 import { heldRefunds, heldThenRefused, lastReconciliation } from "../finance/reconcile.js";
 import { frozen } from "../policy/rules.js";
+import { activeAlarmPause } from "../policy/alarmPause.js";
 import { pausesNotRevoked } from "../policy/pause.js";
 import { HANDOVER_AFTER, legacyUnfinished, openDecisions } from "../agents/disputeDecision.js";
 import { codeMayCarryOut, escalatedUndecided } from "../agents/disputeSource.js";
@@ -58,6 +59,10 @@ export function health(db: DB, now = new Date()): Health {
   // the chain would not; npm run pause -- sync (also run at the runner's start) finishes it.
   for (const a of pausesNotRevoked(db)) alerts.push({ code: "pause_not_revoked", severity: "critical", since: null, words: `The ${a} agent is paused, but its Metal mandate is not revoked on chain yet; run npm run pause -- sync.` });
   if (frozen(db)) alerts.push({ code: "emergency_stop", severity: "critical", since: freeze?.ts ?? null, words: "The CFO pulled the emergency stop: no agent pays until it is lifted with Face ID." });
+  // The alarm pause (src/policy/alarmPause.ts): a critical alarm paused every payment for at most an hour. /health answers
+  // 503 while it stands, so the uptime probe pages the owner too.
+  const alarmPause = activeAlarmPause(db, now);
+  if (alarmPause) alerts.push({ code: "alarm_pause", severity: "critical", since: alarmPause.armed_at, words: `A critical alarm (${alarmPause.trigger}) paused every payment automatically until ${alarmPause.until}; it ends by itself then, or earlier with the owner's passkey.` });
 
   // A dispute decision not fully carried out (a restart cut it off, or a refund was refused at payment): the runner's
   // start finishes it (npm run s2 -- --resume-only); it is never decided again. Not one whose dispute is with the CFO
@@ -159,6 +164,7 @@ export function health(db: DB, now = new Date()): Health {
     holds_open_cents: holdsOpen.cents,
     agents_stopped: stopped.length,
     emergency_stop: frozen(db) ? 1 : 0,
+    alarm_pause: alarmPause ? 1 : 0,
     reconcile_differences: rec?.differences ?? 0,
     airwallex_disagreements_24h: odd.n,
     reconcile_age_seconds: rec ? Math.round((now.getTime() - Date.parse(rec.at)) / 1000) : -1,

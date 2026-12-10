@@ -100,11 +100,12 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
 // --- What it does: the port, tighten-only ----------------------------------------------------------------------------
 
 /**
- * The guard's reach into a company's engine: its own hold on one payment, nothing else (src/engine/host.ts guardHold).
+ * The guard's reach into a company's engine: its own hold on one payment (src/engine/host.ts guardHold) and the alarm pause
+ * (alarmPause: armed on a critical alarm for at most an hour, lifted only on an owner's undo with the passkey), nothing else.
  * With it, a held payment does not run even when it was approved before the hold and waits out its cancel window: the
  * engine's beginExecution refuses it at the window's end, at a retry or a release.
  */
-export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold"> | undefined;
+export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "alarmPause"> | undefined;
 export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string; engine?: GuardEngine | undefined }
 
 async function appendLog(sql: Sql, e: GuardLogEntry, now: Date): Promise<string> {
@@ -167,6 +168,29 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       const inc = tri?.incidents.find((i) => i.finding_ids.includes(f.id));
       await sql.run("INSERT OR IGNORE INTO guard_incidents (tenant_id, id, at, finding, kind, severity, title, explanation, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [t, `gi_${(await sha256Hex(`${t}|${f.id}`)).slice(0, 24)}`, clock.toISOString(), f.id, f.kind, f.severity, (inc?.title ?? f.summary).slice(0, 160), (inc?.explanation ?? f.summary).slice(0, 1200), inc ? "triage" : "detector"]);
+    },
+    async pausePayments(t, f) {
+      // The alarm pause in the company's engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): every payment
+      // paused for at most an hour, never extended, at most three times a day. An active row here is what an owner
+      // undoes with a fresh passkey assertion (undoGuard below); the CFO's emergency stop stays the proposal that follows.
+      const e = env.engine?.(t);
+      if (!e) return "unavailable";
+      const clock = now();
+      const r = await e.alarmPause({ op: "arm", trigger: f.kind, alarm_at: f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`.slice(0, 300) });
+      if (!r.ok || r.outcome === "lifted" || r.outcome === "not_standing") return "unavailable";
+      if (r.outcome === "armed" && r.pause_id) await restrict(t, "alarm_pause" as GuardAction, r.pause_id, { finding: f.id, why: `every payment paused until ${r.until ?? "an hour from now"} (${f.kind})`, from: "detector" }, clock);
+      if (r.outcome === "armed" || r.outcome === "limited") {
+        const text = r.outcome === "armed"
+          ? [`A critical alarm (${f.kind}) paused every payment of your company automatically, until ${r.until ?? "an hour from now"} at the latest.`, f.summary,
+            "It ends by itself. To lift it earlier: Purser Cloud, Security, undo the alarm pause with your passkey. Sentinel Guard also proposes the emergency stop: only your passkey pulls it."].join("\n")
+          : [`A critical alarm (${f.kind}): ${f.summary}`, "Payments were already paused automatically three times in the last 24 hours, the most allowed, so nothing was paused this time.",
+            "The emergency stop is proposed for your decision: Purser Cloud, Security; it takes your passkey."].join("\n");
+        try {
+          await dispatchGuardAlert({ sql, tenantId: t, now: clock, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" },
+            { key: `alarm_pause|${r.outcome}|${f.id}|${f.at}`, finding: f.id, subject: r.outcome === "armed" ? "Purser security: every payment paused by a critical alarm" : "Purser security: critical alarm, payments NOT paused (daily limit)", text });
+        } catch (x) { logEvent("warn", "guard_alert_failed", { tenant: t, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
+      }
+      return r.outcome;
     },
     async proposeEmergencyStop(t, p) {
       await sql.run("INSERT INTO guard_proposals (tenant_id, id, at, kind, finding, why, status) VALUES (?, ?, ?, 'emergency_stop', ?, ?, 'waiting')", [t, newId("gp"), now().toISOString(), p.finding.slice(0, 200), p.why.slice(0, 500)]);
@@ -335,6 +359,12 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);
       const e = hold ? env.engine?.(t) : undefined;
       if (hold && e) { const r = await e.guardHold({ proposal_id: hold.target, on: false, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
+      // The alarm pause (src/policy/alarmPause.ts): lifted in the engine on this owner's fresh passkey assertion; one that
+      // ended by itself meanwhile is only marked undone. Never the CFO's emergency stop.
+      const pause = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'alarm_pause' AND status = 'active'", [t, x]);
+      const pe = pause ? env.engine?.(t) : undefined;
+      if (pause && !pe) throw new Error("the engine is not reachable: the alarm pause is not lifted");
+      if (pause && pe) { const r = await pe.alarmPause({ op: "lift", pause_id: pause.target, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
       const r = await sql.run("UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'", [by, at.toISOString(), t, x]);
       if (!r.changes) await sql.run("UPDATE guard_proposals SET status = 'dismissed', decided_by = ?, decided_at = ? WHERE tenant_id = ? AND id = ? AND status = 'waiting'", [by, at.toISOString(), t, x]);
     },

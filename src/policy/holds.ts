@@ -18,7 +18,7 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { randomUUID } from "node:crypto";
 import type { CardTransaction } from "../airwallex/issuing.js";
-import { capRefusal, frozen, paused } from "./rules.js";
+import { capRefusal, halt, paused } from "./rules.js";
 import { stopped, velocityGate } from "./velocity.js";
 import { policyVersion } from "./versions.js";
 import { authorize, type Payee } from "./principals.js";
@@ -92,10 +92,10 @@ export function reserveSpend(db: DB, r: SpendRequest): string | null {
       if (refused) return refused;
       const after = budgetAndVelocity(db, agent, r.cents, r.ref, now, ours);
       if (after) return after;
-    } else if (frozen(db)) {
+    } else if (halt(db, now)) {
       // The emergency stop holds for a card purchase too, also in the moments before the card is frozen at Airwallex
-      // (or while Airwallex cannot be reached): every other way money leaves asks it before paying.
-      return `frozen_by_cfo: the CFO stopped every agent payment (emergency stop); the ${agent} agent buys nothing until the CFO lifts it with Face ID`;
+      // (or while Airwallex cannot be reached): every other way money leaves asks it before paying. So does the alarm pause.
+      return haltRefusal(db, agent, now)!;
     } else if (paused(db, agent)) {
       return `paused_by_cfo: the ${agent} agent is paused by the CFO; it buys nothing until the CFO resumes it with Face ID`;
     } else if (stopped(db, agent)) {
@@ -123,11 +123,19 @@ export function stopRefusal(db: DB, agent: SpendRequest["agent"], rail: HoldRail
   const denied = authorize(db, agent, { rail, currency: rail === "metal" ? "USDZ" : "EUR", payee }, now);
   if (denied) return denied;
   const ours = (AGENTS as string[]).includes(agent);
-  if (rail === "metal") return ours ? capRefusal(db, agent as Agent, 0) : null;
-  if (frozen(db)) return `frozen_by_cfo: the CFO stopped every agent payment (emergency stop); the ${agent} agent buys nothing until the CFO lifts it with Face ID`;
+  if (rail === "metal") return ours ? capRefusal(db, agent as Agent, 0, now) : null;
+  const held = haltRefusal(db, agent, now);
+  if (held) return held;
   if (paused(db, agent)) return `paused_by_cfo: the ${agent} agent is paused by the CFO; it buys nothing until the CFO resumes it with Face ID`;
   if (stopped(db, agent)) return `stopped_by_velocity: the ${agent} agent was stopped automatically (velocity limit); it buys nothing until the CFO lifts the stop with Face ID`;
   return null;
+}
+
+/** The emergency stop's or the alarm pause's refusal of an agent's card purchase (halt()), or null when neither holds. */
+function haltRefusal(db: DB, agent: string, now: Date): string | null {
+  const h = halt(db, now);
+  if (!h) return null;
+  return h.by === "freeze" ? `frozen_by_cfo: the CFO stopped every agent payment (emergency stop); the ${agent} agent buys nothing until the CFO lifts it with Face ID` : h.words;
 }
 
 /** The mandate's cap per payment, as the last bind or replace on chain set it. */
@@ -144,7 +152,7 @@ function mandateCapRefusal(db: DB, agent: string, cents: number): string | null 
  * when both refuse, the refusal recorded is Purser's. Null when none of these refuses (the budget may still).
  */
 export function purserRefusal(db: DB, agent: Agent, cents: number, now = new Date()): string | null {
-  return capRefusal(db, agent, 0) ?? replaceHoldRefusal(db, agent, now) ?? capRefusal(db, agent, cents) ?? mandateCapRefusal(db, agent, cents);
+  return capRefusal(db, agent, 0, now) ?? replaceHoldRefusal(db, agent, now) ?? capRefusal(db, agent, cents, now) ?? mandateCapRefusal(db, agent, cents);
 }
 
 /** The checks after the caps: the mandate's budget and the shared total (spent and held), then the velocity limits,
@@ -193,7 +201,7 @@ export function holdBeyondCap(db: DB, r: { agent: "sourcing"; cents: number; ref
   return db.transaction((): string | null => {
     if (db.prepare("SELECT 1 FROM holds WHERE ref = ?").get(r.ref)) return `hold_conflict: ${r.ref} is already held`;
     // An open mandate replace holds it too (dry-179): Metal must refuse it, but if it did not, the agent's spend would move.
-    const denied = authorize(db, r.agent, { rail: "metal", currency: "USDZ", payee: r.payee }, now) ?? capRefusal(db, r.agent, 0)
+    const denied = authorize(db, r.agent, { rail: "metal", currency: "USDZ", payee: r.payee }, now) ?? capRefusal(db, r.agent, 0, now)
       ?? replaceHoldRefusal(db, r.agent, now) ?? budgetAndVelocity(db, r.agent, r.cents, r.ref, now, true);
     if (denied) return denied;
     const ts = now.toISOString();

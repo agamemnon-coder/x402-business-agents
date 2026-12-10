@@ -7,7 +7,7 @@ import type { DB } from "../db/open.js";
 import { CONTRACTED_EUR_CENTS } from "../config/policy.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { assessInvoice, type FraudFinding } from "../policy/fraud.js";
-import { counterpartyAllowed, frozen } from "../policy/rules.js";
+import { counterpartyAllowed, halt } from "../policy/rules.js";
 
 export { parseInvoiceFallback, type Invoice } from "../claude/invoiceReading.js";
 import type { Invoice } from "../claude/invoiceReading.js";
@@ -47,7 +47,8 @@ export function checkInvoice(db: DB, inv: Invoice, text = ""): InvoiceCheck {
   const b = fraud.allowlisted!;
   const blocked = payeeBlocked(db, b.name);
   if (blocked) return { ok: false, reason: blocked };
-  if (frozen(db)) return { ok: false, reason: "the CFO pulled the emergency stop" };
+  const h = halt(db);
+  if (h) return { ok: false, reason: h.by === "freeze" ? "the CFO pulled the emergency stop" : h.words };
   const off = offContract(b.name, inv.amount);
   if (off) return { ok: false, reason: `${off}: a person checks the contract first` };
   return { ok: true, beneficiaryId: b.beneficiary_id, name: b.name, ibanLast4: b.iban_last4, bic: b.bic, amountCents: toCents(inv.amount) };

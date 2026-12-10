@@ -14,8 +14,8 @@ import { releasedPayout } from "./releaseGate.js";
 import { describeTransferStatus, inAirwallexApproval } from "../airwallex/approvals.js";
 import { SWIFT_FEE_MAX_EUR_CENTS } from "../config/policy.js";
 import { originJson } from "../provenance/origin.js";
-import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
-import { closeHeldRow, STOP_WORDS } from "../policy/emergencyStop.js";
+import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { stopped } from "../policy/velocity.js";
 import { AIRWALLEX_FEE_CODES, AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
@@ -207,7 +207,8 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
  *  immediately before every create at Airwallex (refuseIfHeld), the conversion and the payout, and after each fee retry's wait. */
 export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | null {
   if (!counterpartyAllowed(db, t.beneficiary_name)) return `${t.beneficiary_name} is blocked by the CFO policy; nothing is paid`;
-  if (frozen(db)) return STOP_WORDS;
+  const halted = haltWords(db, at);
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is paid until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is paid until the CFO resumes it with Face ID";
   // The treasury agent's identity (B5): still active, and allowed to pay a bank beneficiary in euros over Airwallex.

@@ -10,7 +10,7 @@ import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import type { Card, CardLimits, CardTransaction, IssuingRail, IssuingSim, CardControls } from "../airwallex/issuing.js";
-import { cardLimits, frozen, paused, policyValue, ruleFor } from "./rules.js";
+import { cardLimits, halt, halted, paused, policyValue, ruleFor } from "./rules.js";
 import { stopped, velocityObserve } from "./velocity.js";
 import { principalActive } from "./principals.js";
 import { autonomyOn } from "../config/agents.js";
@@ -98,7 +98,13 @@ const taskUsed = (db: DB, agent: string) => agent.startsWith("task:") && !!db.pr
  * Whether the policy lets this card pay at all: not under the emergency stop, its agent's velocity stop or pause, not a
  * used task card, and its agent's identity (B5) is neither revoked nor expired; the other agents' cards stay as they are.
  */
-export const policyAllowsCard = (db: DB, agent: string): boolean => !(frozen(db) || stopped(db, agent) || paused(db, agent) || taskUsed(db, agent) || !principalActive(db, agent));
+export const policyAllowsCard = (db: DB, agent: string, now = new Date()): boolean => !(halted(db, now) || stopped(db, agent) || paused(db, agent) || taskUsed(db, agent) || !principalActive(db, agent));
+
+/** The card's words for a halt (src/policy/rules.ts halt): `stop` for the CFO's emergency stop, the alarm pause's own, or null. */
+const haltCardWords = (db: DB, now: Date, stop: string): string | null => {
+  const h = halt(db, now);
+  return !h ? null : h.by === "freeze" ? stop : "alarm pause (a critical alarm paused every payment, at most an hour)";
+};
 
 /**
  * Freeze by default (19 Nov, red team hidden-payment). An agent's card is INACTIVE at Airwallex except inside a window
@@ -136,7 +142,7 @@ export const outsideCardHours = (db: DB, agent: string, now = new Date()): boole
 
 /** The status the policy wants a card in: an agent's card frozen except inside an open window within its hours; a task card as the policy allows. */
 export const wantCardStatus = (db: DB, agent: string, now = new Date()): "ACTIVE" | "INACTIVE" =>
-  !policyAllowsCard(db, agent) ? "INACTIVE" : agent.startsWith("task:") ? "ACTIVE" : openWindow(db, agent, now) && !outsideCardHours(db, agent, now) ? "ACTIVE" : "INACTIVE";
+  !policyAllowsCard(db, agent, now) ? "INACTIVE" : agent.startsWith("task:") ? "ACTIVE" : openWindow(db, agent, now) && !outsideCardHours(db, agent, now) ? "ACTIVE" : "INACTIVE";
 
 /** What thaws and refreezes a card: Airwallex's status switch (the REST client and the test double both have it). */
 type StatusSwitch = Pick<IssuingRail, "setCardStatus">;
@@ -150,7 +156,7 @@ export async function openCardWindow(db: DB, rail: StatusSwitch, agent: string, 
   const card = cardOf(db, agent);
   if (!card) throw new Error(`the ${agent} agent has no card`);
   // Outside the card's hours no window opens either (Purser's control: Airwallex has no recurring time window).
-  if (agent.startsWith("task:") || card.status === "CLOSED" || !policyAllowsCard(db, agent) || outsideCardHours(db, agent, now)) return null;
+  if (agent.startsWith("task:") || card.status === "CLOSED" || !policyAllowsCard(db, agent, now) || outsideCardHours(db, agent, now)) return null;
   const w: CardWindow = { agent, amount: fromCents(a.amountCents), merchant: a.merchant, until: new Date(now.getTime() + CARD_WINDOW_MS).toISOString(), why: a.why };
   // The policy version the purchase is allowed under: the charge it answers is recorded with it (ingestCardTransaction).
   const version = policyVersion(db, now).version;
@@ -247,11 +253,11 @@ function windowFor(db: DB, agent: string, amountCents: number, at: Date): (CardW
  */
 export function closeBlockedWindow(db: DB, agent: string, now: Date): boolean {
   if (agent.startsWith("task:") || !openWindow(db, agent, now)) return false;
-  const allowed = policyAllowsCard(db, agent);
+  const allowed = policyAllowsCard(db, agent, now);
   // The card's hours ended while a purchase window was open: closed too (Purser's hours; Airwallex has no time window).
   if (allowed && !outsideCardHours(db, agent, now)) return false;
   const card = cardOf(db, agent);
-  const why = !allowed ? (frozen(db) ? "the emergency stop cancelled the purchase" : "a stop on this agent cancelled the purchase")
+  const why = !allowed ? (haltCardWords(db, now, "the emergency stop cancelled the purchase") ?? "a stop on this agent cancelled the purchase")
     : `the card's hours ended (${cardHoursWords(effectiveCardHours(db, agent))}, enforced by Purser)`;
   audit(db, "awx-executor", "card.window_closed", agent, { agent, last4: card?.last4 ?? "", why }, now);
   return true;
@@ -275,8 +281,8 @@ export async function syncOne(db: DB, rail: IssuingRail, agent: string, card: Ca
       throw new Error(`the ${agent} agent's card was not ${status === "INACTIVE" ? "frozen" : "thawed"} at Airwallex: ${(e as Error).message}`, { cause: e });
     }
     if (after.status !== status) throw new Error(`the ${agent} agent's card is ${after.status} at Airwallex, not ${status}`);
-    const why = frozen(db) ? "emergency stop" : !policyAllowsCard(db, agent) ? "velocity limit"
-      : outsideCardHours(db, agent, now) ? `outside its hours (${cardHoursWords(effectiveCardHours(db, agent))}, enforced by Purser)` : "frozen by default between approved purchases";
+    const why = haltCardWords(db, now, "emergency stop") ?? (!policyAllowsCard(db, agent, now) ? "velocity limit"
+      : outsideCardHours(db, agent, now) ? `outside its hours (${cardHoursWords(effectiveCardHours(db, agent))}, enforced by Purser)` : "frozen by default between approved purchases");
     audit(db, "awx-executor", status === "INACTIVE" ? "card.frozen" : "card.thawed", agent, { agent, last4: after.last4, ...(status === "INACTIVE" ? { why } : {}) }, now);
     card = after;
     changed = true;

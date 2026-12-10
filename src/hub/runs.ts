@@ -9,7 +9,7 @@
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
 import { fourEyes } from "../policy/fourEyes.js";
-import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
+import { counterpartyAllowed, halted, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 
 export type Check = "pass" | "fail" | "pending";
@@ -161,7 +161,7 @@ export function proposalCheck(db: DB, p: ProposalLike): { check: Check; rule: st
   // What already ran, or was turned down by a person, keeps the verdict it ran under.
   if (p.status === "EXECUTED" || p.status === "REJECTED") return { check: "pass", rule: base };
   const t = terms(p);
-  if (PAYOUT_KINDS.has(p.kind) && frozen(db)) return { check: "fail", rule: "emergency_stop" };
+  if (PAYOUT_KINDS.has(p.kind) && halted(db)) return { check: "fail", rule: "emergency_stop" };
   if (p.kind === "invoice_payment" || p.kind === "supplier_payment") {
     if (typeof t.beneficiary_name === "string" && !counterpartyAllowed(db, t.beneficiary_name)) return { check: "fail", rule: "payee_blocked" };
     if (paused(db, "treasury") || stopped(db, "treasury")) return { check: "fail", rule: "agent_stopped" };

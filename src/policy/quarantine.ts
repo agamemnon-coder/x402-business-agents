@@ -11,7 +11,7 @@ import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { CHAIN_ID, USDZ } from "../metal/network.js";
 import { receiptId, type Receipt, type ReceivePolicyPort } from "../metal/receivePolicy.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId } from "./approvals.js";
-import { frozen } from "./rules.js";
+import { halt } from "./rules.js";
 
 const CURSOR = "quarantine.next_block";
 /** A held payment's two options wait this long for the CFO; after that they are proposed again on the next poll. */
@@ -95,7 +95,8 @@ export async function pollQuarantine(db: DB, port: ReceivePolicyPort, now = new 
  * so it waits while the stop is on; accepting it into the sweep wallet sends nothing out and is not held.
  */
 function stopRefusal(db: DB, t: Pick<QuarantineReleaseTerms, "action">): string | null {
-  return t.action === "return" && frozen(db) ? "the emergency stop is on: a held payment is not returned on chain until it is lifted; nothing sent" : null;
+  const h = t.action === "return" ? halt(db) : null;
+  return !h ? null : h.by === "freeze" ? "the emergency stop is on: a held payment is not returned on chain until it is lifted; nothing sent" : `${h.words}; nothing sent`;
 }
 
 /** After the CFO's approval: the sweep wallet releases the held payment to the approved address, once. */

@@ -1,7 +1,8 @@
 // Sentinel Guard on the runner: its events from the company's audit log, its restrictions as CFO policy settings
 // (src/policy/guardHold.ts: guard.hold.*, guard.pause.*, guard.freeze.*, switched ON here, OFF only by a policy change the
 // CFO approves with the passkey), its log in the audit chain (actor purser-guard), and the emergency stop PROPOSED as an
-// ordinary policy change that waits for the CFO's passkey like any other. The model is reached through the
+// ordinary policy change that waits for the CFO's passkey like any other; the alarm pause armed for at most an hour on the
+// same critical findings, the owner told at once (src/policy/alarmPause.ts, src/ops/alarmNotice.ts). The model is reached through the
 // repository's agent loop (src/agents/loop.ts), handed in by the caller with its client: no new client here.
 //
 // It holds no bank credential: it imports nothing that reaches a rail, and calls no executor (test/sentinel-guard.test.ts).
@@ -21,6 +22,9 @@ import { onPqDisagreement } from "../crypto/pqVerify.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
 import { guardModel, TRIAGE_TOOL, TriageAnswer, type TriageAsk } from "./triage.js";
 import { toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
+import type { PauseOutcome } from "./guard.js";
+import { ALARM_PAUSE_TRIGGERS, armAlarmPause, recordAlarmPauseExpiries, type AlarmIn, type AlarmTrigger } from "../policy/alarmPause.js";
+import { alarmPauseNotice, notifyOwner, type OwnerNotify } from "../ops/alarmNotice.js";
 
 /** The runner is one company; its guard calls it this. */
 export const RUNNER_TENANT = "t_runner";
@@ -51,8 +55,29 @@ function setOn(db: DB, key: string, now: Date): void {
 const settingOf = (action: GuardAction, target: string): string | null =>
   action === "hold_payment" ? guardKeys.hold(target) : action === "pause_agent" ? guardKeys.pause(target) : action === "freeze_payee" ? guardKeys.freeze(target) : action === "require_step_up" ? guardKeys.stepUp : null;
 
-/** The runner's port: tighten-only, logged in the audit chain. `alert` tells the owners (the CLI's webhook, or nothing). */
-export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string, why: string) => Promise<void> } = { now: () => new Date() }): GuardPort {
+/**
+ * Arms the alarm pause for one critical alarm and tells the owner at once: the pause armed, or not armed for the daily
+ * limit (then the emergency stop is proposed by the guard). Audited either way (src/policy/alarmPause.ts, src/ops/alarmNotice.ts).
+ */
+export async function armAndNotify(db: DB, a: AlarmIn, now: Date, notify?: OwnerNotify): Promise<PauseOutcome> {
+  const r = armAlarmPause(db, a, now);
+  if (r.outcome === "armed") await notifyOwner(db, notify, alarmPauseNotice({ what: "armed", pause: r.pause }), r.pause.id, now);
+  if (r.outcome === "limited") await notifyOwner(db, notify, alarmPauseNotice({ what: "limited", trigger: a.trigger, reason: a.reason, armed_24h: r.armed_24h }), a.trigger, now);
+  return r.outcome;
+}
+
+/** Records the pauses that ended by itself since the last look, and tells the owner payments may run again. */
+export async function settleAlarmPauses(db: DB, now: Date, notify?: OwnerNotify): Promise<number> {
+  const ended = recordAlarmPauseExpiries(db, now);
+  for (const p of ended) await notifyOwner(db, notify, alarmPauseNotice({ what: "expired", pause: p }), p.id, now);
+  return ended.length;
+}
+
+/**
+ * The runner's port: tighten-only, logged in the audit chain. `alert` tells the owners (the CLI's webhook, or nothing);
+ * `notify` tells the owner about the alarm pause through their alert channels (src/ops/alarmNotice.ts ownerChannels).
+ */
+export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string, why: string) => Promise<void>; notify?: OwnerNotify } = { now: () => new Date() }): GuardPort {
   guardTables(db);
   let n = 0;
   const record = (a: { action: GuardAction; target: string; finding: string; why: string; from: string }) => {
@@ -94,6 +119,11 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
       if (frozen(db)) return;
       proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: "on" }], reason: `Sentinel Guard proposes the emergency stop: ${p.why.slice(0, 300)}` }, "purser-guard", o.now());
     },
+    async pausePayments(_t, f) {
+      // The alarm pause (src/policy/alarmPause.ts): at most an hour, never the stop; the owner told at once.
+      if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, f.kind)) return "unavailable";
+      return armAndNotify(db, { trigger: f.kind as AlarmTrigger, alarm_at: f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`, by: "purser-guard" }, o.now(), o.notify);
+    },
     async log(e: GuardLogEntry, now: Date) {
       const row = audit(db, "purser-guard", e.kind, (e.target ?? e.tenant).slice(0, 200), { action: e.action, finding: e.finding, why: e.why.slice(0, 500), from: e.from ?? null }, now);
       return String(row.seq);
@@ -121,10 +151,12 @@ export function loopAsk(run: (spec: AgentSpec) => Promise<AgentRun>): TriageAsk 
 export interface RunnerPassResult { report: PassReport; canary: CanaryResult | null; drift: { missed: boolean; why: string } }
 
 /** One pass on the runner: the canary when due, the drift check, then the guard over the audit log's window. */
-export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void>; recordsPath?: string } = {}): Promise<RunnerPassResult> {
+export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void>; notify?: OwnerNotify; recordsPath?: string } = {}): Promise<RunnerPassResult> {
   const now = o.now ?? new Date();
   guardTables(db);
-  const port = runnerPort(db, { now: () => now, ...(o.alert ? { alert: o.alert } : {}) });
+  const port = runnerPort(db, { now: () => now, ...(o.alert ? { alert: o.alert } : {}), ...(o.notify ? { notify: o.notify } : {}) });
+  // A pause that ended by itself since the last pass: its end into the audit log, and the owner told.
+  await settleAlarmPauses(db, now, o.notify);
   let canary: CanaryResult | null = null;
   const last = (db.prepare("SELECT at FROM guard_canaries ORDER BY at DESC LIMIT 1").get() as { at: string } | undefined)?.at ?? null;
   if (canaryDue(last, now)) {
@@ -147,9 +179,23 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
  * The process-wide alarms into this ledger's audit log, where the guard's detectors read them: a failed CSPRNG health
  * check (csprng.health_failed) and a disagreement or failed self-test of the two ML-DSA verifiers
  * (pq.verify_disagreement, pq.self_test_failed). Codes and algorithm names only. Returns the unsubscribe.
+ *
+ * Each is also a critical alarm that pauses every payment at once (src/policy/alarmPause.ts), without waiting for the
+ * guard's next pass, which then finds the same alarm handled; the owner is told through `notify`.
  */
-export function wireGuardSignals(db: DB): () => void {
-  const offRandom = onRandomnessFailure((e) => { audit(db, "system", e.event, null, { code: e.code }, new Date(e.at)); });
-  const offPq = onPqDisagreement((e) => { audit(db, "system", e.event, null, { code: e.event, alg: e.alg, where: e.where.slice(0, 40) }, new Date(e.at)); });
+export function wireGuardSignals(db: DB, o: { notify?: OwnerNotify } = {}): () => void {
+  const pause = (trigger: AlarmTrigger, at: Date, reason: string) => {
+    armAndNotify(db, { trigger, alarm_at: at.toISOString(), finding: null, reason, by: "system" }, at, o.notify).catch(() => undefined);
+  };
+  const offRandom = onRandomnessFailure((e) => {
+    const at = new Date(e.at);
+    audit(db, "system", e.event, null, { code: e.code }, at);
+    pause("csprng-failure", at, `the operating system's random generator failed its health check (${e.event})`);
+  });
+  const offPq = onPqDisagreement((e) => {
+    const at = new Date(e.at);
+    audit(db, "system", e.event, null, { code: e.event, alg: e.alg, where: e.where.slice(0, 40) }, at);
+    pause("pq-verify-disagreement", at, `the post-quantum verifiers disagreed or failed a self-test (${e.event}, ${e.alg})`);
+  });
   return () => { offRandom(); offPq(); };
 }

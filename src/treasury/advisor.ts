@@ -12,7 +12,7 @@ import { cashByCurrency } from "../ledger/reports.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
-import { frozen, paused, policyValue } from "../policy/rules.js";
+import { halt, paused, policyValue } from "../policy/rules.js";
 import { floorCents } from "../payouts/plan.js";
 import { SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { cashForecast, type Forecast, type ForecastInput, type ForecastItem } from "./forecastCore.js";
@@ -117,7 +117,8 @@ export function proposeFxConversion(db: DB, s: FxSuggestion, f: Forecast, now = 
     audit(db, "treasury", "treasury.fx_refused", `${s.sell_currency}/${s.buy_currency}`, { reason: why, buy: fromCents(s.buy_cents), test_money: true }, now);
     throw new ProposalRefused(why);
   };
-  if (frozen(db)) refuse("the CFO's emergency stop is on: nothing is proposed");
+  const h = halt(db, now);
+  if (h) refuse(h.by === "freeze" ? "the CFO's emergency stop is on: nothing is proposed" : `${h.words}: nothing is proposed`);
   if (paused(db, "treasury")) refuse("the CFO paused the Treasury agent: nothing is proposed");
   if (threshold === null) refuse(`the CFO has set no FX threshold (${FX_THRESHOLD_KEY})`);
   if (s.eur_cents < threshold!) refuse(`about EUR ${fromCents(s.eur_cents)} is below the CFO's threshold of EUR ${fromCents(threshold!)}`);

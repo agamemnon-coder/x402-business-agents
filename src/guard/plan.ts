@@ -5,6 +5,7 @@
 //     severity, names its target. The model's word is never enough (./triage.ts can only rank, explain and suggest;
 //     a suggestion without support is dropped and logged).
 //   - The emergency stop is not an action: proposeFor() may only PROPOSE it to the owners, who confirm with the passkey.
+//     The same findings (stopWorthy) arm the alarm pause, at most an hour and three times a day (src/policy/alarmPause.ts).
 //   - capActions() keeps a company's tightening actions under GUARD_ACTIONS_PER_HOUR; past it only alerts go out, so
 //     an attacker cannot use the guard to freeze a company one payment at a time.
 
@@ -70,11 +71,17 @@ export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boo
   return out;
 }
 
+/**
+ * Whether a finding warrants proposing the emergency stop: not synthetic, of a STOP_SUPPORT kind, critical. The same
+ * findings arm the alarm pause (src/policy/alarmPause.ts ALARM_PAUSE_TRIGGERS, held equal by test/alarm-pause.test.ts).
+ */
+export const stopWorthy = (f: GuardFinding): boolean => !f.synthetic && STOP_SUPPORT.kinds.includes(f.kind) && atLeast(f.severity, STOP_SUPPORT.min);
+
 /** The emergency stop, proposed (never pulled) for each company with a critical finding of a kind that warrants it. */
 export function proposeFor(findings: readonly GuardFinding[]): PlannedProposal[] {
   const out = new Map<string, PlannedProposal>();
   for (const f of findings) {
-    if (f.synthetic || !STOP_SUPPORT.kinds.includes(f.kind) || !atLeast(f.severity, STOP_SUPPORT.min) || out.has(f.tenant)) continue;
+    if (!stopWorthy(f) || out.has(f.tenant)) continue;
     out.set(f.tenant, { kind: "emergency_stop", tenant: f.tenant, finding: f.id, why: `${f.summary}: the guard proposes the emergency stop; an owner confirms it with the passkey, or it does not happen` });
   }
   return [...out.values()];

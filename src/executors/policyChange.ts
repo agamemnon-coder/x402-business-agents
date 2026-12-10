@@ -15,6 +15,7 @@ import { personName } from "../lib/personName.js";
 import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
 import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
 import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
+import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
 
 export type PolicyChange = {
   key: string;
@@ -119,6 +120,9 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
     const row = db.prepare("SELECT proposal_id, kind, terms_json, created_at FROM proposals WHERE proposal_id = ?").get(proposalId) as { proposal_id: string; kind: string; terms_json: string; created_at: string };
     const learned = learnedRefusal(row, approvalMethod(db, proposalId), now);
     if (learned) throw new Error(learned);
+    // The alarm pause (src/policy/alarmPause.ts) is lifted early only on the owner's passkey, never a typed hash.
+    const lift = alarmLiftRefusal(db, proposalId, t.changes);
+    if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);
   applyPolicyChanges(db, proposalId, terms, now);
@@ -128,6 +132,13 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
 export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChangeTerms, now = new Date()): void {
   db.transaction(() => {
     for (const c of terms.changes) {
+      // The alarm pause is no setting: its lift ends exactly the pause the owner signed (its id is the change's from);
+      // the CFO's emergency stop is another key and is left as it is.
+      if (c.key === ALARM_PAUSE_KEY) {
+        liftAlarmPause(db, { pause_id: c.from, proposal_id: proposalId }, now);
+        audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);
+        continue;
+      }
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
         .run(c.key, c.to, now.toISOString());
       audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);

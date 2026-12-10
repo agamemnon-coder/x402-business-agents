@@ -60,6 +60,8 @@ export async function runScenario(s: Scenario, now: Date): Promise<DrillResult> 
     freezePayee: async () => { actions.push("freeze_payee"); }, requireStepUp: async () => { actions.push("require_step_up"); },
     alertOwners: async () => { actions.push("alert_owners"); }, openIncident: async () => { actions.push("open_incident"); },
     proposeEmergencyStop: async () => { proposed = true; }, log: async () => "drill",
+    // The alarm pause, in a drill: nothing paused (src/policy/alarmPause.ts); the proposal above is what a drill checks.
+    pausePayments: async () => "armed",
   };
   const r = await guardPass(port, scenarioEvents(s, now), now, { ask: null });
   const findings = r.tenants.flatMap((t) => t.findings);

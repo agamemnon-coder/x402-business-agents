@@ -12,6 +12,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { applyPolicyChanges, checkChanges, type PolicyChangeTerms } from "../executors/policyChange.js";
 import { beginExecution, finishExecution } from "./approvals.js";
+import { alarmLiftRefusal } from "./alarmPause.js";
 import { fromCents, toCents } from "../lib/money.js";
 import type { Agent } from "../config/policy.js";
 
@@ -64,6 +65,9 @@ export function pausedCredential(db: DB, agent: string): string | null {
 export async function executePauseChange(db: DB, proposalId: string, chain: PauseChain, now = new Date()): Promise<void> {
   const terms = beginExecution<PolicyChangeTerms>(db, proposalId, (t) => {
     if (t.kind !== "policy_change") throw new Error(`${proposalId} is not a policy change`);
+    // A lift of the alarm pause riding along: the owner's passkey only (src/policy/alarmPause.ts).
+    const lift = alarmLiftRefusal(db, proposalId, t.changes);
+    if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);
   const resumes = terms.changes.filter((c) => c.key.startsWith("pause.") && c.to !== "on").map((c) => agentOf(c.key));

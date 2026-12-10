@@ -23,7 +23,7 @@ import { runAgent, type AgentRun } from "./loop.js";
 import { airiPolicy, airiRailOn, merchantById } from "../airi/policy.js";
 import { AIRI_RAIL, decideAiriPurchase, requestAiriPurchase, type AiriDeps, type AiriOutcome, type AiriPurchaseRequest } from "../airi/purchase.js";
 import { fromCents } from "../lib/money.js";
-import { frozen, paused } from "../policy/rules.js";
+import { halt, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 
 /** The Airi rail's name in the agent's tools (src/airi/purchase.ts keeps it with each purchase's rail choice). */
@@ -108,7 +108,8 @@ export function airiRequest(p: Pick<AiriRailPurchase, "merchantId" | "item" | "a
 export function airiRailOffer(db: DB, p: Pick<AiriRailPurchase, "merchantId" | "item" | "amount" | "currency">, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): AiriOffer {
   const merchant = p.merchantId;
   if (!airiRailOn(env)) return { offered: false, merchant, why: "the Airi rail is off (KIT11_AIRI_RAIL is not on)" };
-  if (frozen(db)) return { offered: false, merchant, why: "the emergency stop is on" };
+  const h = halt(db);
+  if (h) return { offered: false, merchant, why: h.by === "freeze" ? "the emergency stop is on" : h.words };
   if (paused(db, "sourcing")) return { offered: false, merchant, why: "the sourcing agent is paused by the CFO" };
   if (stopped(db, "sourcing")) return { offered: false, merchant, why: "the sourcing agent was stopped (velocity limit)" };
   const req = airiRequest(p);

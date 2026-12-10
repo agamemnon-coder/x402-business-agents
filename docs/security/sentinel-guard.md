@@ -84,6 +84,14 @@ for it.
 This keeps the guard from being turned against the company. An attacker who can make findings cannot use the guard to
 stop the company's payments.
 
+**The alarm pause (10 December, X-PLAN-053).** Before it proposes the stop, the same critical finding pauses every
+payment automatically, for at most one hour, and the owner is told at once ([alarm-pause.md](alarm-pause.md)). The port
+does this through `pausePayments`. The pause is not the stop. It never writes the CFO's `freeze` setting. It ends by
+itself after an hour, and an alarm while it stands extends nothing. Lifting it early takes the owner's passkey: on the
+runner a policy change of `alarm_pause` to `off`, in Purser Cloud the guard's undo (below). Past three pauses in 24 hours a
+critical finding pauses nothing; only the alert and the proposal remain. So the guard can hold a company's payments for
+at most three hours a day without the owner deciding, with the passkey, to stop them.
+
 ## What the model sees and does
 
 - **The model.** The model is `claude-opus-5-5` (`GUARD_MODEL_DEFAULT`), the strongest evaluated model, pinned. The
