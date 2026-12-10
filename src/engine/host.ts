@@ -1400,10 +1400,12 @@ export class EngineHost {
 
   notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }> {
     return this.act(async () => {
-      const { feedAttestation } = await import("../notary/deviceFeed.js");
+      const { BOOT_CHANGE_CODES, feedAttestation } = await import("../notary/deviceFeed.js");
       try {
         const v = feedAttestation(this.deps.db, a.device, { nonce: a.nonce, evidence: a.evidence }, this.now());
-        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason }, this.now());
+        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason, code: v.code }, this.now());
+        // P20-013: a boot that is not the one the policy allows (changed or rolled back) is raised on its own.
+        if (!v.ok && BOOT_CHANGE_CODES.has(v.code)) audit(this.deps.db, "system", "notary.device_boot_changed", v.device, { code: v.code }, this.now());
         return v.ok ? v : { ok: false as const, reason: v.reason };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });

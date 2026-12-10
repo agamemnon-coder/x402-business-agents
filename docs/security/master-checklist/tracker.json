@@ -6911,9 +6911,9 @@
   {
    "id": "P20-013",
    "title": "Alert on failed attestations, boot changes, firmware rollback, unexpected key use",
-   "status": "partial",
-   "evidence": "src/guard/detectors.ts (keylog, notary, transparency signals); cloud/src/keyExpiry.ts; test/cloud-device-attest-key.test.ts",
-   "gap": "Key-use and log alarms exist; no detector for boot-measurement change or firmware rollback events.",
+   "status": "done",
+   "evidence": "src/guard/detectors.ts (keylog, notary, transparency signals); cloud/src/keyExpiry.ts; test/cloud-device-attest-key.test.ts; src/notary/deviceFeed.ts BOOT_CHANGE_CODES; src/engine/host.ts audits notary.device_boot_changed; src/guard/detectors.ts device-attestation-failed and device-boot-changed; test/device-attestation-alarm.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
