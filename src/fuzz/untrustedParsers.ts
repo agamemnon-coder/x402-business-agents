@@ -22,6 +22,7 @@ import { verifyMandateChain } from "../ap2/mandates.js";
 import { verifyAttestation } from "../ap2/attestation.js";
 import { publicKeyOf, signAp2, signatureProblem } from "../ap2/sign.js";
 import { verifyCosignature, verifyReceipt } from "../notary/cosignature.js";
+import { verifyProofBundle } from "../proof/bundle.js";
 import type { FuzzProperty } from "./properties.js";
 
 // ── Generators ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -204,6 +205,16 @@ export const UNTRUSTED_PROPERTIES: FuzzProperty[] = [
       const pinned = { ed25519: Buffer.alloc(44).toString("base64"), ml_dsa_65: Buffer.alloc(64).toString("base64"), key_id: "notary-fuzz" };
       if (verifyCosignature(raw as never, pinned, { terms_sha256: terms, request_id: "req-1", policy_sha256: terms }).ok) throw new Error("a co-signature verified");
       if (verifyReceipt(raw as never, pinned, { company: "t_fuzz", policy_sha256: terms }).ok) throw new Error("a receipt verified");
+      return true;
+    }),
+  },
+  {
+    id: "proof-bundle", target: "verifyProofBundle (src/proof/bundle.ts): a proof bundle from anyone (P14-014)",
+    what: "any value (hostile strings, deep or odd shapes) resolves to a result, never throws or rejects, and is never ok: only a real signed bundle passes",
+    runs: 1_000, timeLimitMs: 60_000,
+    make: () => fc.asyncProperty(fc.oneof(fc.anything(), fc.record({ format: fc.constant("purser.proof-bundle/v1"), decision: fc.anything(), ledger: fc.anything(), signature: fc.anything() }), HOSTILE_STRING), async (b) => {
+      const r = await verifyProofBundle(b);
+      if (r.ok) throw new Error("a made-up bundle passed");
       return true;
     }),
   },

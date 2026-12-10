@@ -7,7 +7,7 @@
 
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
-import { PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
+import { PROOF_BUNDLE_MAX_BYTES, PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
 
 /** The line under the heading, word for word. */
 export const VERIFY_BUNDLE_LEAD = "Don't trust our server: check the payment yourself.";
@@ -29,7 +29,7 @@ export function verdictWords(ok: boolean, b: unknown, v: { valid: string; validR
   return d && typeof d === "object" && (d as { outcome?: unknown }).outcome === "refused" ? v.validRefused : v.valid;
 }
 /** The largest file the page reads. */
-export const VERIFY_BUNDLE_MAX = 262_144;
+export const VERIFY_BUNDLE_MAX = PROOF_BUNDLE_MAX_BYTES;
 
 const CSS = `main { padding: 22px 0 28px; }
 .intro { max-width: 820px; margin-bottom: 16px; }

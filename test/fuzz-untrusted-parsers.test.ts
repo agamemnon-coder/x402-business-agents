@@ -9,7 +9,7 @@ const ctx = { bundles: [], receipts: [] };
 
 describe("fuzzing the parsers that take untrusted input", () => {
   it("covers each family the threat model names", () => {
-    expect(UNTRUSTED_PROPERTIES.map((p) => p.id)).toEqual(["quarantine-total", "iban-normalisation", "identifier-canonical", "webhook-malformed", "terms-one-cent", "webauthn-assertion", "cose-decoder", "ap2-signature", "notary-messages"]);
+    expect(UNTRUSTED_PROPERTIES.map((p) => p.id)).toEqual(["quarantine-total", "iban-normalisation", "identifier-canonical", "webhook-malformed", "terms-one-cent", "webauthn-assertion", "cose-decoder", "ap2-signature", "notary-messages", "proof-bundle"]);
   });
 
   for (const p of UNTRUSTED_PROPERTIES) {
