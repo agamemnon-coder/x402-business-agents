@@ -785,7 +785,7 @@
       "title": "Accepted risk: A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's…",
       "evidence": [
         "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that versi…",
-        "Still holds: The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. A restore that forgot a failed payout plans that payout's id again: Airwallex holds it as failed, nothing is sent, the payout stays under way and…",
+        "Still holds: The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. Since 10 December, before the first send of an id the executor looks up the bill's next 3 attempts' ids at Airwallex: a restore that forgot an at…",
         "Source: docs/security.md, accepted risks; src/payouts/requestId.ts, the request id derived"
       ],
       "proposal": {
