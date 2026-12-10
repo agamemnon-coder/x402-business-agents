@@ -301,9 +301,9 @@
   {
    "id": "P02-005",
    "title": "AES-XTS for disk encryption where applicable; no authentication claim for XTS alone",
-   "status": "partial",
-   "evidence": "appliance/KEYS.md; appliance/mkosi.repart/; appliance/mkosi.extra/usr/libexec/purser/purser-firstboot-slots",
-   "gap": "LUKS2 disk encryption is set up; docs do not say XTS gives no authentication (dm-verity covers /usr only).",
+   "status": "done",
+   "evidence": "appliance/KEYS.md; appliance/mkosi.repart/; appliance/mkosi.extra/usr/libexec/purser/purser-firstboot-slots; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -1481,9 +1481,9 @@
   {
    "id": "P05-030",
    "title": "CPU speculative-execution mitigations and microarchitectural risk assessment",
-   "status": "partial",
-   "evidence": "appliance/mkosi.conf (mitigations=auto,nosmt, vsyscall=none); appliance/mkosi.extra/usr/libexec/purser/purser-boot-check",
-   "gap": "Mitigations are on by cmdline; no written microarchitectural risk assessment for the target CPU.",
+   "status": "done",
+   "evidence": "appliance/mkosi.conf (mitigations=auto,nosmt, vsyscall=none); appliance/mkosi.extra/usr/libexec/purser/purser-boot-check; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -1561,9 +1561,9 @@
   {
    "id": "P05-038",
    "title": "Device recycling, secure destruction and cryptographic erasure",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe (TPM2_Clear); appliance/mkosi.uki-profiles/90-factory-reset.conf",
-   "gap": "Erase tooling exists; no written disposal, destruction or recycling procedure.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe (TPM2_Clear); appliance/mkosi.uki-profiles/90-factory-reset.conf; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -1771,9 +1771,9 @@
   {
    "id": "P06-021",
    "title": "Hypervisor hardening, device passthrough restriction and VM image provenance",
-   "status": "partial",
-   "evidence": "appliance/SUPPLY-CHAIN.md (Firecracker and guest kernel by SHA-256); appliance/research-sandbox/",
-   "gap": "Images are pinned and jailer is used; no written hypervisor hardening review or passthrough policy.",
+   "status": "done",
+   "evidence": "appliance/SUPPLY-CHAIN.md (Firecracker and guest kernel by SHA-256); appliance/research-sandbox/; docs/security/os/hypervisor.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -1941,9 +1941,9 @@
   {
    "id": "P06-038",
    "title": "Secure wipe of temporary files and secrets; realistic SSD limitations",
-   "status": "partial",
-   "evidence": "appliance/mkosi.conf (tmp=absent: tmpfs); appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; pq-authenticator/src/core/vault.ts",
-   "gap": "Tmpfs and TPM clear are used; SSD wipe limits and secret-file shredding are not documented.",
+   "status": "done",
+   "evidence": "appliance/mkosi.conf (tmp=absent: tmpfs); appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; pq-authenticator/src/core/vault.ts; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -2161,9 +2161,9 @@
   {
    "id": "P07-014",
    "title": "Hardware compatibility matrix and supported versions",
-   "status": "partial",
-   "evidence": "docs/security/linux-node.md; appliance/INSTALL.md; appliance/workstation/README.md",
-   "gap": "One target laptop is described; no matrix of tested models, firmware and OS versions.",
+   "status": "done",
+   "evidence": "docs/security/linux-node.md; appliance/INSTALL.md; appliance/workstation/README.md; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -2271,9 +2271,9 @@
   {
    "id": "P07-025",
    "title": "Device disposal, secure erase and certificate revocation",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; src/notary/revocation.ts; cloud/src/deviceLost.ts",
-   "gap": "Wipe and revocation are built for a lost laptop; no disposal procedure covering erase proof and certificate revocation.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; src/notary/revocation.ts; cloud/src/deviceLost.ts; docs/security/os/hardware-and-disposal.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -2971,9 +2971,9 @@
   {
    "id": "P09-024",
    "title": "TLS key logging disabled in production; protect session tickets, ticket rotation",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No startup check or test that SSLKEYLOGFILE and NODE_OPTIONS key-log flags are absent on the runner; tickets are Cloudflare's.",
+   "status": "done",
+   "evidence": "test/no-tls-keylog.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -3331,9 +3331,9 @@
   {
    "id": "P10-031",
    "title": "Multi-region or documented single-region risk; failover and consistency tests",
-   "status": "partial",
-   "evidence": "docs/ops/slo.md; docs/runbook.md; cloud/wrangler.jsonc (explicit placement)",
-   "gap": "No document states the single-region risk or failover target, and no failover or consistency test exists.",
+   "status": "done",
+   "evidence": "docs/ops/slo.md; docs/runbook.md; cloud/wrangler.jsonc (explicit placement); docs/security/region-and-failover.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -3371,9 +3371,9 @@
   {
    "id": "P11-002",
    "title": "OWASP Top 10 and API Security Top 10 mapping",
-   "status": "partial",
-   "evidence": "docs/security/requirements.md; docs/security/SECURITY-MAPPING.md (OWASP LLM Top 10 2025)",
-   "gap": "OWASP Top Ten and LLM Top 10 mapped; no explicit API Security Top 10 (API1-API10) table.",
+   "status": "done",
+   "evidence": "docs/security/requirements.md; docs/security/SECURITY-MAPPING.md (OWASP LLM Top 10 2025); docs/security/api-top10.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -4351,9 +4351,9 @@
   {
    "id": "P12-048",
    "title": "MITRE ATLAS, OWASP GenAI Top 10 and Agentic Security control mapping",
-   "status": "partial",
-   "evidence": "docs/security/SECURITY-MAPPING.md (OWASP LLM 2025, ASI01-ASI07); docs/compliance/iso42001-soa.md",
-   "gap": "OWASP LLM and agentic items mapped with tests; no MITRE ATLAS technique mapping.",
+   "status": "done",
+   "evidence": "docs/security/SECURITY-MAPPING.md (OWASP LLM 2025, ASI01-ASI07); docs/compliance/iso42001-soa.md; docs/security/atlas-mapping.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -5071,9 +5071,9 @@
   {
    "id": "P14-017",
    "title": "Reliable timestamping; document local vs signed vs trusted time",
-   "status": "partial",
-   "evidence": "src/time/roughtime.ts, src/time/secureClock.ts; test/roughtime.test.ts",
-   "gap": "Secure clock exists but no document separates local time, signed time and trusted-timestamp time for readers of evidence.",
+   "status": "done",
+   "evidence": "src/time/roughtime.ts, src/time/secureClock.ts; test/roughtime.test.ts; docs/security/time-sources.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -5321,9 +5321,9 @@
   {
    "id": "P15-015",
    "title": "Identity verification for data requests without overcollection",
-   "status": "open_code",
-   "evidence": "docs/compliance/gdpr.md (rights); cloud/src/privacy.ts",
-   "gap": "No written procedure or code step for verifying the requester of an access or erasure request outside a signed-in session.",
+   "status": "done",
+   "evidence": "docs/compliance/gdpr.md (rights); cloud/src/privacy.ts; docs/privacy/data-request-identity.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
