@@ -14,7 +14,8 @@ import type { DB } from "../db/open.js";
 import { issueReplacementCredential } from "../executors/ownerSigner.js";
 import { carriedCents, chainBudgetCents, lifetime, moveTargets } from "../policy/pause.js";
 import { baseUnitsToCents, fromCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { sha256Hex, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { activeMandate, mandateSpent, type LoadedMandate } from "../metal/mandate.js";
 import { createProposal, nextProposalId } from "../policy/approvals.js";
 import { planReplaceSteps, type MandateNow, type MandateTarget } from "../policy/mandates.js";
@@ -137,9 +138,9 @@ export async function proposePriceRise(db: DB, addr: Addresses, sellCents: numbe
   const proposals = design.options.map((o, i) => {
     const id = i === 0 ? firstId : nextProposalId(db);
     const terms: MandateReplaceTerms = {
-      schema: TERMS_SCHEMA, kind: "mandate_replace", proposal_id: id, expires_at: expires,
+      ...termsEnvelopeV3(db), kind: "mandate_replace", proposal_id: id, expires_at: expires,
       option: o.id, query_price: fromCents(o.sellCents), upstream_price: fromCents(ev.liveOfferCents), margin: fromCents(o.sellCents - ev.liveOfferCents),
-      total_budget: fromCents(totalAfter), steps: stepTerms, evidence,
+      currency: "USDZ", total_budget: fromCents(totalAfter), steps: stepTerms, evidence,
     };
     return createProposal(db, { terms, createdBy: "treasury", evidence }, now);
   });
@@ -166,10 +167,10 @@ export async function proposeRebalance(db: DB, addr: Addresses, move: { from: Ag
   const stepTerms = replaceStepTerms(addr, current, steps, id);
   const evidence = [{ type: "cfo_request", ref: reason.slice(0, 200), sha256: sha256Hex(reason) }];
   const terms: MandateReplaceTerms = {
-    schema: TERMS_SCHEMA, kind: "mandate_replace", proposal_id: id,
+    ...termsEnvelopeV3(db), kind: "mandate_replace", proposal_id: id,
     expires_at: new Date(now.getTime() + MANDATE_PROPOSAL_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     option: "A", query_price: fromCents(sellCents), upstream_price: fromCents(upstreamCents), margin: fromCents(sellCents - upstreamCents),
-    total_budget: fromCents(steps.at(-1)!.totalAfterCents), steps: stepTerms, evidence,
+    currency: "USDZ", total_budget: fromCents(steps.at(-1)!.totalAfterCents), steps: stepTerms, evidence,
   };
   return createProposal(db, { terms, createdBy: "treasury", evidence }, now);
 }

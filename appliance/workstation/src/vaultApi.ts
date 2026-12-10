@@ -39,10 +39,10 @@ const termValue = (depth: number): z.ZodType<TermValue> =>
     ? z.union([Text(400), z.boolean(), z.null()])
     : z.lazy(() => z.union([Text(400), z.boolean(), z.null(), z.array(termValue(depth + 1)).max(64), z.record(z.string().max(64), termValue(depth + 1))]));
 
-/** The terms as Purser Cloud stored them: kit11.approval-terms/v1 or v2. The vault hashes exactly these (RFC 8785 JCS). */
+/** The terms as Purser Cloud stored them: kit11.approval-terms/v1, v2 or v3. The vault hashes exactly these (RFC 8785 JCS). */
 export const ApiTerms = z
   .object({
-    schema: z.enum(["kit11.approval-terms/v1", "kit11.approval-terms/v2"]),
+    schema: z.enum(["kit11.approval-terms/v1", "kit11.approval-terms/v2", "kit11.approval-terms/v3"]),
     kind: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/),
     proposal_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/),
     expires_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),

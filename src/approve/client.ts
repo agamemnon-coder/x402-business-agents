@@ -343,7 +343,22 @@ function amountNotInLine(t: Obj, cur: string): string[] {
   return want && numbers.includes(want) ? [] : [`The amount ${cur} ${money(t.amount)} is not written in the invoice's own total line shown above; check the document before you approve`];
 }
 
+/**
+ * What a kind's terms say, and (terms v3, P08-014) what they bind beyond it, as rows the person reads before signing:
+ * the company they are for (tenant), the CFO policy they were filed under, and which payout of the bill this is.
+ */
 export function describeTerms(t: Obj, names: Record<string, string>): Facts {
+  const f = describeKind(t, names);
+  if (str(t.schema) !== "kit11.approval-terms/v3") return f;
+  const rows: [string, string][] = [["Company", `ledger ${str(t.tenant)}`], ["Policy version", `filed under CFO policy ${str(t.policy_version).slice(0, 16)}…`]];
+  if (t.attempt !== undefined) {
+    rows.push(["Attempt", str(t.attempt) === "1" ? "1 (the first payout of this bill)" : `${str(t.attempt)} (an earlier payout of this bill was closed)`]);
+  }
+  const warnings = str(t.attempt) && str(t.attempt) !== "1" ? [...f.warnings, `This is attempt ${str(t.attempt)} of paying this bill: check that the earlier one was not paid`] : f.warnings;
+  return { ...f, rows: [...f.rows, ...rows], warnings };
+}
+
+function describeKind(t: Obj, names: Record<string, string>): Facts {
   const nameOf = (a: string) => names[a.toLowerCase()] ?? null;
   const who = (a: string) => (nameOf(a) ? `${nameOf(a)} ${shortAddr(a)}` : shortAddr(a));
   const whoFull = (a: string) => (nameOf(a) ? `${nameOf(a)} ${a}` : a);
@@ -1005,6 +1020,12 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
     [ph(lang, "ph.conversion"), c ? ph(lang, "ph.conversion_value", { sell: mon(str(c.sell_currency), c.sell_amount), buy: mon(str(c.buy_currency), c.buy_amount), rate: str(c.client_rate) }) : ph(lang, "ph.conversion_none", { cur })],
   ];
   const warnings: string[] = [];
+  // Terms v3 (P08-014): the company and the CFO policy the payment was filed under, and which payout of the bill it is.
+  if (str(t.schema) === "kit11.approval-terms/v3") {
+    details.push([ph(lang, "ph.company"), ph(lang, "ph.company_value", { tenant: str(t.tenant) })], [ph(lang, "ph.policy_version"), ph(lang, "ph.policy_version_value", { sha: str(t.policy_version).slice(0, 16) })]);
+    if (t.attempt !== undefined) details.push([ph(lang, "ph.attempt"), ph(lang, "ph.attempt_value", { n: str(t.attempt) })]);
+  }
+  if (str(t.attempt) && str(t.attempt) !== "1") warnings.push(ph(lang, "ph.w_attempt", { n: str(t.attempt) }));
   if (str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name)) warnings.push(ph(lang, "ph.w_holder", { holder: str(t.beneficiary_name), vendor: str(t.vendor) }));
   if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
   if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: mon(cur, t.amount) }));

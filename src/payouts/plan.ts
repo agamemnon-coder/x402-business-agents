@@ -14,7 +14,8 @@ import { audit } from "../audit/log.js";
 import { INVOICE_PROPOSAL_TTL_MS, QUOTE_SAFETY_MS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { sha256Hex, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type NegotiatedPayment } from "../agents/euroBill.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { counterpartyAllowed, feeReserveDefaultCents, halt, policyValue } from "../policy/rules.js";
@@ -68,7 +69,7 @@ export interface PlatformFields {
   /** The company's own connected account the payout is made from (AIRWALLEX_PLATFORM=on). */
   paying_account?: { id: string; name: string };
   /** Purser's fee for this payout (AIRWALLEX_PLATFORM_FEE=on), shown before Face ID; taken only once the payout is paid. */
-  platform_fee?: { amount: string; currency: string; bps: string; to_account: string; request_id: string };
+  platform_fee?: { amount: string; currency: string; bps: string; to_account: string; request_id: string } | null;
 }
 
 export type SupplierPaymentOutcome =
@@ -287,10 +288,10 @@ export async function proposeSupplierPayment(
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const expires = proposalExpiry(now.getTime(), windowPlan.ttlMs, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
   const terms: SupplierPaymentTerms = {
-    schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(expires),
+    ...termsEnvelopeV3(db), kind: "supplier_payment", proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: fromCents(amount), currency: cur, method, clearing: ben.details.clearing,
     beneficiary_id: ben.beneficiary_id, beneficiary_name: ben.name, account: ben.details.account, fee_reserve: fromCents(reserve),
-    reference: inv.reference, reason: inv.reason ?? "goods_purchased", transfer_request_id: rid.requestId,
+    reference: inv.reference, reason: inv.reason ?? "goods_purchased", transfer_request_id: rid.requestId, attempt: rid.attempt,
     // A conversion's request id stays one per plan (why: src/payouts/requestId.ts).
     conversion: quote && {
       request_id: randomUUID(), quote_id: quote.quoteId, client_rate: quote.clientRate, valid_to: quote.validTo,
@@ -303,7 +304,7 @@ export async function proposeSupplierPayment(
     ...(paying ? { paying_account: paying } : {}),
     // The paying legal entity and its own funding account, signed with the rest (absent for a single-entity company).
     ...(entity.fields ?? {}),
-    ...(platformFee > 0 ? { platform_fee: { amount: fromCents(platformFee), currency: cur, bps: String(feeBps), to_account: feeTo!, request_id: randomUUID() } } : {}),
+    ...(platformFee > 0 ? { platform_fee: { amount: fromCents(platformFee), currency: cur, bps: String(feeBps), to_account: feeTo!, request_id: randomUUID() } } : { platform_fee: null }),
     // The payables inbox: the supplier's own total line, and that this is test money (this build only talks to the
     // Airwallex sandbox, src/airwallex/client.ts), both in the signed terms so the phone shows them first (S6).
     ...(document ? { document_total_line: document.total_line.slice(0, 120), document_currency: document.currency, test_money: true, source: "payables_inbox" } : {}),

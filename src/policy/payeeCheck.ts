@@ -12,7 +12,7 @@
 // whoever planned the payment (a bank's VoP API through a partner, planned); this file checks what was signed.
 
 import type { DB } from "../db/open.js";
-import { TERMS_SCHEMA_V2, payeeCheckProblem } from "../lib/terms.js";
+import { TERMS_SCHEMA_V2, TERMS_SCHEMA_V3, payeeCheckProblem } from "../lib/terms.js";
 import { PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
 
 /** The hours a payee check stays good for execution: the CFO's setting, else the default (unreadable values: the default). */
@@ -24,10 +24,10 @@ export function payeeCheckMaxAgeHours(db: DB): number {
 
 /**
  * Why the payee check signed into these terms does not let them run now, or null when it does (and for v1 terms, which
- * carry none). `terms`: the stored terms as parsed.
+ * carry none). `terms`: the stored terms as parsed. v3 terms that carry a payee_check are held to it as v2 terms are.
  */
 export function payeeCheckRefusal(db: DB, terms: { schema?: unknown; payee_check?: unknown }, now: Date): string | null {
-  if (terms.schema !== TERMS_SCHEMA_V2) return null;
+  if (terms.schema !== TERMS_SCHEMA_V2 && !(terms.schema === TERMS_SCHEMA_V3 && terms.payee_check !== undefined)) return null;
   const bad = payeeCheckProblem(terms.payee_check);
   if (bad) return `payee check: ${bad}; nothing is paid`;
   const c = terms.payee_check as { result: string; checked_at: string; provider_ref: string };

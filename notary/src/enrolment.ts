@@ -24,7 +24,7 @@ import { canonical, cents, HEX64, ISO_UTC, MONEY, parseCanonical, sha256Hex, B64
 import { PASSKEY_ALGS, publicKeyIdentity, spkiProblem, verifyAssertion, type Assertion, type PinnedPasskey } from "./webauthn.js";
 
 export const ENROLMENT_KIND = "notary_enrolment";
-export const TERMS_SCHEMAS = ["kit11.approval-terms/v1", "kit11.approval-terms/v2"] as const;
+export const TERMS_SCHEMAS = ["kit11.approval-terms/v1", "kit11.approval-terms/v2", "kit11.approval-terms/v3"] as const;
 const COMPANY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 export const passkeySchema = z.object({

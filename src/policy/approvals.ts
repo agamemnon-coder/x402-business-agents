@@ -49,6 +49,7 @@ import { VOP_HELD, vopHold } from "./vop.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { mandateChainGate } from "../ap2/gate.js";
+import { executionRefusal as termsV3ExecutionRefusal, filingRefusal as termsV3FilingRefusal } from "./termsV3.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -133,6 +134,9 @@ export function createProposal(
     // 30 Nov: a supplier payment far above what its payee is usually paid carries the requirement of a second person
     // in the terms the passkeys sign (src/policy/usualAmount.ts), read inside this lock, whichever path filed it.
     const terms: Terms = withTwoPeople(db, numbered, now);
+    // P08-014: v3 terms name this ledger and the CFO policy in force now (src/policy/termsV3.ts), or are not filed.
+    const v3 = termsV3FilingRefusal(db, terms);
+    if (v3) throw new ProposalRefused(v3);
     const sha = termsHash(terms);
     const policy = policyVersion(db, now);
     db.prepare(
@@ -712,6 +716,12 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
       if (unkeyed) throw new Error(`${proposalId}: ${unkeyed}`);
       preconditions(terms);
       if (resume) return { terms };
+      // P08-014/P08-015 (src/policy/termsV3.ts), last before the transition, so a named refusal above (the emergency
+      // stop, a pause, a floor) is the one reported: v3 terms run only in the company they name, under the CFO policy
+      // they were filed under or a looser one (a policy change that only tightens excepted), and only when the fee, FX
+      // quote and attempt about to be sent are the ones signed. v1 and v2 terms carry none of these and run as before.
+      const v3 = termsV3ExecutionRefusal(db, terms as unknown as Record<string, unknown>);
+      if (v3) throw new Error(`${proposalId}: ${v3}`);
       transition(db, proposalId, p.status, "EXECUTING");
       audit(db, "system", "proposal.executing", proposalId, { terms_sha256: recomputed }, now);
       return { terms };

@@ -2412,8 +2412,8 @@
    "id": "P08-014",
    "title": "Bind purpose, tenant, payee, bank details, amount, currency, expiry, policy version, rail, nonce",
    "status": "partial",
-   "evidence": "src/lib/terms.ts; src/policy/approvals.ts; test/airwallex-binding-checks.test.ts",
-   "gap": "Terms are per-kind; no single test shows tenant and policy version are in every kind's signed terms (proposal_id and expires_at are).",
+   "evidence": "src/lib/termsBinding.ts (terms v3: every v3 kind binds kind, tenant, policy_version, expiry; money kinds amount, currency, payee, bank details); src/policy/termsV3.ts (filing and execution refuse another tenant or a changed policy); test/terms-v3.test.ts",
+   "gap": "Card purchases (AIRI, ICC), on-chain owner calls, MCP firewall held calls, notary and partner enrolments and quarantine releases still file v1 terms; rail and nonce are bound per kind (method, transfer_request_id, proposal_id), not as uniform v3 fields.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2422,8 +2422,8 @@
    "id": "P08-015",
    "title": "Sign full financial context incl. fee/FX/attempt; avoid ambiguous representation",
    "status": "partial",
-   "evidence": "src/lib/terms.ts; test/swift-fee-reserve.test.ts; test/airwallex-adapter-money.test.ts",
-   "gap": "Fee and FX are checked at execution, but not shown to be inside every signed terms kind; attempt counter not in terms.",
+   "evidence": "src/lib/termsBinding.ts (v3 money kinds carry fee, FX and attempt explicitly, null when none; amounts as decimal strings in the currency exponent); src/policy/termsV3.ts (execution refuses a fee, FX quote or attempt that differs from what is about to be sent); src/payouts/requestId.ts attemptOfRequestId; test/terms-v3.test.ts",
+   "gap": "Card purchases (AIRI, ICC) still file v1 terms without an explicit fee or FX field.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

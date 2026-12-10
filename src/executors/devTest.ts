@@ -3,7 +3,8 @@
 // nothing moved. Never part of the demo story.
 
 import type { DB } from "../db/open.js";
-import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 
 export const DEV_TEST_LABEL = "DEV TEST: moves no money";
@@ -11,7 +12,7 @@ const TTL_MS = 30 * 60 * 1000;
 
 export function proposeDevTest(db: DB, now = new Date()): ProposalRow {
   const terms: Terms = {
-    schema: TERMS_SCHEMA, kind: "dev_test", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "dev_test", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     label: DEV_TEST_LABEL, purpose: "Max checks Face ID approval on his iPhone", amount: "0.00",
   };
