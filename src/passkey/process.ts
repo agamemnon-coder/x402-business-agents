@@ -4,7 +4,7 @@
 
 import { BATCH_KIND, batchRemovalSha256, removeBatchLine } from "../policy/batch.js";
 import { passkeyOwnersOn } from "../config/agents.js";
-import { approvalHashOf, OWNERS_EXECUTE, ownerSignerOf, type OwnersExecuteTerms } from "../metal/ownersExecute.js";
+import { approvalHashOf, coseP256, OWNERS_EXECUTE, ownerSignerOf, type OwnersExecuteTerms } from "../metal/ownersExecute.js";
 import { loosens } from "../policy/rules.js";
 import { z } from "zod";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -366,6 +366,17 @@ export interface RegistrationOutcome {
 }
 
 /** A new passkey: the window must be open, the code right, and the passkey created against the window. */
+const OWNER_NEEDS_ES256 = "on-chain owner signing is on (KIT11_PASSKEY_OWNERS): every passkey is an owner of the account on Alta, which takes an ES256 (P-256) passkey only; this one is another kind";
+/** Whether a new passkey's COSE key is ES256 (P-256), the one kind an Alta account owner can be (src/metal/ownersExecute.ts). */
+function isEs256Key(cosePublicKey: string): boolean {
+  try {
+    coseP256(cosePublicKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function processRegistration(db: DB, item: InboxItem, opts: { label: string }, now = new Date()): Promise<RegistrationOutcome> {
   // Only a submission with the right code is audited (it came from whoever holds the code), in our own words.
   const refuse = (code: FailureCode, reason: string): RegistrationOutcome => { countFailure(db, code, now); return { status: "refused", message: reason, credentialId: null }; };
@@ -388,6 +399,9 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   const v = await verifyEnrolmentResponse(response, w);
   if (!v.ok) return refuseAudited("enrol_verify_failed", "the new passkey did not verify against the enrolment window", v.reason);
   if (v.credentialId !== response.id) return refuseAudited("enrol_credential_mismatch", "the credential id does not match the new passkey");
+  // #578: with on-chain owner signing on, every passkey is an owner of the smart account, which takes ES256 (P-256) only.
+  // A phone may make another kind whatever the page asked for; it is refused here, before anything is kept.
+  if (passkeyOwnersOn() && !isEs256Key(v.publicKey)) return refuseAudited("owner_needs_es256", OWNER_NEEDS_ES256);
   // Device-bound approval keys and the allowlist of authenticator models (30 Nov, finding 5): checked before it is kept.
   const unfit = enrolmentRefusal(db, { backupEligible: v.backupEligible, aaguid: v.aaguid });
   if (unfit) return refuseAudited(unfit.startsWith("this passkey is backup") ? "not_device_bound" : "aaguid_not_allowed", unfit);
