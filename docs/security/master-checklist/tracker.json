@@ -1072,8 +1072,8 @@
    "id": "P04-018",
    "title": "Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups",
    "status": "partial",
-   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts",
-   "gap": "Repo and history are scanned; built images, release artifacts, logs and backups are not.",
+   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts; test/bundle-secrets.test.ts",
+   "gap": "Repo, history and now the built bundles are scanned; release archives, container images, logs and backups are not.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -1081,9 +1081,9 @@
   {
    "id": "P04-019",
    "title": "No hardcoded secrets or credentials in frontend/client SDKs",
-   "status": "partial",
-   "evidence": ".github/workflows/ci.yml (gitleaks); test/quantum-margin.test.ts (scans shipped code); sdk/",
-   "gap": "Pattern scan only; no dedicated check of built browser bundles and SDK packages for secret material.",
+   "status": "done",
+   "evidence": "src/ops/bundleSecrets.ts; test/bundle-secrets.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "S"

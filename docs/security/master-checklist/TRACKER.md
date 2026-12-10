@@ -3,7 +3,7 @@
 The state of every item of the master checklist, as triaged on 10 December 2026 against `main` at `b4dded07`: the 887
 items of [checklist.md](checklist.md), the items added in [PLAN.md](PLAN.md) (`X-PLAN-nnn`) and the extras recorded in
 issue #591 (`X-591-nnn`). One row per item, with its evidence, its gap, who does it, a priority and an effort, in
-[tracker.json](tracker.json).
+[tracker.json](tracker.json). Updated as items land: P04-019 done on 10 December (test/bundle-secrets.test.ts).
 
 **How it was made, and what it is not.** Five read-only agents each triaged one slice from the repository; every
 evidence path they cited was then checked to exist (three were corrected). A status is that triage's judgement, not a
@@ -13,7 +13,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 357 |
+| done | 358 |
 | partial | 514 |
 | open_code | 93 |
 | open_owner | 78 |
@@ -22,7 +22,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 357, of which P1 42,
+Who does the open and partial ones: code (a pull request here) 356, of which P1 41,
 P2 191, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -40,7 +40,6 @@ later (not before a pilot) 66.
 | P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo and history are scanned; built images, release artifacts, logs and backups are not. |
-| P04-019 | No hardcoded secrets or credentials in frontend/client SDKs | partial | S | Pattern scan only; no dedicated check of built browser bundles and SDK packages for secret material. |
 | P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |
 | P06-025 | Dedicated trusted approval UI and secure attention/confirmation mechanism | partial | L | Key-host window is compared by the person; no secure-attention sequence and no trusted display (Purser Key unbuilt). |
 | P06-046 | Accessible approval UI, multilingual canonical display, decimal and Unicode ambiguity tests | partial | M | Web UI is axe-checked and terms rendering is verified; the OS/device approval screen has no multilingual or screen-reader test. |
