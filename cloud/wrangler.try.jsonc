@@ -61,10 +61,11 @@
   // The agents' live sandbox cards (cloud/src/agentCards.ts): kit11's named entrypoint AwxCards, which holds the key and
   // the card allow-list (worker/src/awxCards.ts). No key here. Deploy kit11 with AwxCards first.
   "services": [
+    // First, as in cloud/wrangler.jsonc (10 Dec 2026: the product binds it too, for the pilots), so the two stay aligned.
+    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" },
     { "binding": "AWX_FX", "service": "kit11", "entrypoint": "AwxFx" },
     { "binding": "AWX_READ", "service": "kit11", "entrypoint": "AwxRead" },
     { "binding": "AWX_CARDS", "service": "kit11", "entrypoint": "AwxCards" },
-    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" },
     // The site Worker's own public files: the console's font (/assets/inter.woff2, the same bytes the site serves), so
     // a deploy uploads no new static asset (26 Nov: the asset upload was refused with a 401 from this environment).
     { "binding": "SITE", "service": "kit11" }

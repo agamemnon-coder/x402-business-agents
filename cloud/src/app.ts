@@ -97,6 +97,10 @@ import { centrePosture } from "./securityCentre.js";
 import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, recordLostReport, startLostReport } from "./deviceLost.js";
 import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
+import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
+import { sandboxRoutes } from "./sandboxRoutes.js";
+import { AI_SUBMIT_PATH } from "./claude/submit.js";
+import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -273,6 +277,11 @@ export const err = (status: number, error: string) => {
   return r;
 };
 const notFound = (what: string) => err(404, `no ${what}`);
+/** The caller's company as a sandbox (./pilot.ts), for GET /v1/me: { on, pilot }, or null for an ordinary company. */
+async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{ on: true; pilot: boolean } | null> {
+  const m = c.caller ? await companyMode(c.env.sql, c.caller.tenantId) : null;
+  return m?.sandbox ? { on: true, pilot: m.pilot } : null;
+}
 
 /**
  * The request's body as text, read with a running byte count and stopped past `maxBytes` (red team round 4: without a
@@ -906,8 +915,9 @@ export const ROUTES: Route[] = [
     if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
     return json(200, await probeWorkerTls(c.env.outbound));
   } },
-  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once.", need: "platform", run: async (c) => {
-    const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict() }).strict());
+  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict(),
+      sandbox: z.boolean().optional(), pilot: z.boolean().optional() }).strict());
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -920,6 +930,8 @@ export const ROUTES: Route[] = [
     }
     // Where its engine will live, recorded before it has one: the EU unless the deployment says otherwise (./engine/placement.ts).
     await placeNewEngine(c.env.sql, id, c.env.engineJurisdiction ?? DEFAULT_PLACEMENT, c.now);
+    // The pilot sandbox (./pilot.ts): set here, before the company has a key, and never by the company itself.
+    const mode = b.sandbox || b.pilot ? await setCompanyMode(c.env.sql, id, { sandbox: true, pilot: !!b.pilot }, `platform:${c.audit.admin ?? "legacy"}`, c.now) : null;
     const t = new TenantDb(c.env.sql, id);
     const ownerId = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     await t.apply([t.insert("users", { id: ownerId, display_name: b.owner.display_name, email: b.owner.email ?? null, role: "owner", created_at: iso })]);
@@ -927,7 +939,27 @@ export const ROUTES: Route[] = [
     // Every new company requires the runner's post-quantum sync proof (./syncChannel.ts, 4 Dec 2026).
     await setSyncPqRequired(c.env.sql, id, true, "platform", c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
-    return json(201, { tenant: { id, slug: b.slug, name: b.name }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
+    return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }.", need: "platform", run: async (c) => {
+    const eur = z.number().int().min(0).max(10_000_000).optional();
+    const b = await body(c, z.object({ sandbox: z.literal(true).optional(), pilot: z.boolean().optional(), invoice_quota: z.number().int().min(0).max(100_000).nullable().optional(),
+      invoice_max_eur: eur, day_eur: eur, month_eur: eur, budget_eur: eur }).strict(), 2_000);
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
+    const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!tenant || tenant.closed_at) return notFound("company");
+    const was = await companyMode(c.env.sql, tenantId);
+    // The sandbox is set when the company is made, and only then (money-path review): never turned on for an existing company.
+    if (!was?.sandbox) throw new PilotRefused(409, "not_sandbox", "this company was not made as a sandbox: the sandbox is set only when a company is made (POST /v1/admin/tenants with sandbox or pilot), never later");
+    const cents = (v: number | undefined) => (v === undefined ? {} : { v: v * 100 });
+    const caps = Object.fromEntries(([["invoice_max_cents", b.invoice_max_eur], ["day_cents", b.day_eur], ["month_cents", b.month_eur], ["budget_cents", b.budget_eur]] as const)
+      .flatMap(([k, v]) => { const x = cents(v); return "v" in x ? [[k, x.v]] : []; }));
+    const mode = await setCompanyMode(c.env.sql, tenantId, { sandbox: true, pilot: b.pilot ?? was?.pilot ?? false, ...(b.invoice_quota !== undefined ? { invoice_quota: b.invoice_quota } : {}), caps },
+      `platform:${c.audit.admin ?? "legacy"}`, c.now);
+    await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: `platform:${c.audit.admin ?? "legacy"}`, hook: "pilot.settings_changed",
+      detail: { sandbox: "yes", pilot: mode.pilot ? "yes" : "no", invoice_quota: mode.invoice_quota === null ? "none" : String(mode.invoice_quota), ...Object.fromEntries(Object.entries(mode.caps ?? {}).map(([k, v]) => [k, String(v)])) } }, c.now);
+    return json(200, { mode });
   } },
 
   { method: "POST", path: "/v1/admin/tenants/{id}/recovery", summary: "An owner lost their passkey. The first of two platform admins, after checking out of band who asks: { owner_id, check } (check: video_call, in_person or phone_callback). Answers 202 with the request (a day long, one open per owner); no key is issued until a second, different named admin key approves it. The legacy admin token takes no part. The company's webhook and security events record it.", need: "platform", run: async (c) => {
@@ -1133,6 +1165,14 @@ export const ROUTES: Route[] = [
     c.audit.detail = { session_id: c.params[0]!.slice(0, 40) };
     return json(200, { ended: true });
   } },
+  { method: "GET", path: "/v1/sandbox", summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only.", need: "read", run: async (c) => {
+    const mode = await companyMode(c.env.sql, c.caller!.tenantId);
+    if (!mode?.sandbox) return json(200, { sandbox: false, pilot: false });
+    return json(200, { sandbox: true, pilot: mode.pilot, test_money: true, test_ibans: TEST_IBANS, live_routes_refused: [...SANDBOX_LIVE_ROUTES],
+      invoices: await intakeUsage(c.env.sql, c.caller!.tenantId, c.now), money: await pilotMoney(c.env.sql, c.caller!.tenantId, c.now), defaults: PILOT_DEFAULTS, set_at: mode.set_at });
+  } },
+  { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent) }. Every way in counts; a refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
+    json(200, await intakeUsage(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/me", summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not.", need: "read", run: async (c) => {
     const t = await c.env.sql.first<{ slug: string; name: string; language: string }>("SELECT slug, name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);
     // For the console: the person behind the call, whether an owner has a passkey yet (a new company's first run), and
@@ -1154,7 +1194,9 @@ export const ROUTES: Route[] = [
       language: !isDemoTenant(c.caller!.tenantId) && (person?.language === "en" || person?.language === "nl") ? person.language : companyLanguage,
       owner_has_passkey: ownerPasskey, airwallex: awx ? { account_id: awx.account_id, status: awx.status } : null, inbox: c.env.mailDomain && t && !isDemoTenant(c.caller!.tenantId) ? `${t.slug}@${c.env.mailDomain}` : null,
       // The guest's demo company (Try as guest): demo data, read only; the console labels every page with it.
-      demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null });
+      demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null,
+      // A sandbox or pilot company (./pilot.ts): the console's SANDBOX banner on every page; null for every other company.
+      sandbox: await sandboxOf(c) });
   } },
   { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ name: z.string().trim().min(1).max(200).optional(), language: z.enum(["nl", "en"]).optional() }).strict().refine((x) => x.name !== undefined || x.language !== undefined, "send a name or a language"));
@@ -1583,6 +1625,9 @@ export const ROUTES: Route[] = [
   // Ask Purser (cloud/src/ask/routes.ts): the public chat, answered from the repository's public docs only; read-only.
   ...askRoutes<Ctx>({ json, err, body }),
 
+  // The pilot sandbox (cloud/src/sandboxRoutes.ts): generated invoices into a sandbox company's inbox, and its reset.
+  ...sandboxRoutes<Ctx>({ json, err, body }),
+
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),
 
@@ -1831,6 +1876,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       const attestDevice = deviceOfAttestKey(caller.purpose);
       if ((attestDevice !== null || caller.purpose?.startsWith(DEVICE_ATTEST_PREFIX)) && !(DEVICE_ATTEST_ROUTES.has(`${req.method} ${hit.r.path}`) && hit.p?.[0] === attestDevice)) return err(403, "a device-attest key fetches its own laptop's attestation nonce and posts its quote only (POST /v1/engine/notary/devices/{its device}/nonce and .../attest): it never writes or reads anything else");
       need(caller, hit.r.need);
+      // A sandbox company (./pilot.ts) never binds a live account or key, nor takes a runner's own payments: refused here.
+      await refuseLiveForSandbox(env.sql, caller.tenantId, `${req.method} ${hit.r.path}`);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
       // name, and an enrolment for its own owner.
       // A recovery key (the platform issued it for one owner who lost their passkey): who it is for, and that owner's
@@ -1840,7 +1887,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         if (!ok) return err(403, "a recovery key only enrols the owner it was issued for; sign in with the new passkey to do the rest");
       }
       // A Claude connector token works at /mcp (and /mcp/airwallex) only, and those take only connector tokens (cloud/src/claude/routes.ts).
-      if (isConnector(caller.purpose) !== isMcpPath(hit.r.path)) {
+      // A submit-only token (the pilot sandbox) also posts its one OpenAPI action, and that route takes nothing else.
+      const aiSubmit = req.method === "POST" && hit.r.path === AI_SUBMIT_PATH;
+      if (aiSubmit && caller.purpose !== SUBMIT_PURPOSE) return err(403, "POST /v1/ai/invoices takes a submit-only connector token of a sandbox company (made in Purser Cloud: Connect your AI)");
+      if (!aiSubmit && isConnector(caller.purpose) !== isMcpPath(hit.r.path)) {
         return err(403, isConnector(caller.purpose) ? "a Claude connector token works at /mcp only" : "/mcp takes a Claude connector token (made in Purser Cloud: Connections, Connect your AI)");
       }
       if (caller.purpose === "first-owner") {
@@ -1901,6 +1951,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof BadRequest) return err(400, e.message);
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
+    if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof ExportRefused) return err(e.status, e.message);
     if (e instanceof MonitorRefused) return err(400, e.message);

@@ -63,6 +63,8 @@ import { on, readSwitches } from "../try/switches.js";
 import { halted } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
+import { isTestIban } from "../../../src/config/testIbans.js";
+import { companyMode } from "../pilot.js";
 
 /** What the host needs of the object: its storage. */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
@@ -204,7 +206,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
   const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
+  // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed. Read when the engine opens;
+  // a company never leaves the sandbox, so what was read stays true.
+  const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
+    ...sandbox,
     db, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
@@ -289,6 +295,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     agreed: async (x, f) => host.agreed(x, f),
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
+    fileSandbox: async (doc, inbox) => host.fileSandbox(doc, inbox),
+    // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
+    sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {
       const t = host.terms(id);

@@ -30,7 +30,10 @@ describe("no samples in a production deployment", () => {
   it("the product's config says production and turns on no demo; the test-money deployment does not", () => {
     const prod = config("wrangler.jsonc");
     expect(prod).toMatch(/"DEPLOYMENT": "production"/);
-    expect(prod).not.toMatch(/"HANDS_ON": "on"|"ENGINE_MODE": "test_money"|"ENGINE_CLAUDE": "on"/);
+    // 10 Dec 2026 (owner, the pilot programme): the engine runs on test money in the product too (ENGINE_MODE test_money is
+    // the only mode there is); the hands-on demo and Claude in the engine stay off.
+    expect(prod).not.toMatch(/"HANDS_ON": "on"|"ENGINE_CLAUDE": "on"/);
+    expect(prod).toMatch(/"ENGINE_MODE": "test_money"/);
     expect(config("wrangler.try.jsonc")).not.toMatch(/"DEPLOYMENT": "production"/);
     expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true }');
   });

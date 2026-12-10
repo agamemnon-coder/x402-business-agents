@@ -9,14 +9,17 @@
 //
 // What a money call speaks for is written once per request_id, in one statement that also checks both caps, so two
 // payments at once can never pass a cap together and a retry under the same request_id is never counted twice.
+//
+// A pilot company (10 Dec 2026; ../pilot.ts, docs/pilot/sandbox.md): its own caps on money out to a supplier (the most
+// one payment, a UTC day and a UTC month move, and its whole budget) are checked in that same statement, so over any of
+// them nothing is sent; caps that cannot be read stop the call (fail closed). An ordinary company: as before.
 import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
 import { ActCapReached } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
+import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
 
-export const SPEND_TABLE = `CREATE TABLE IF NOT EXISTS awx_act_spend (
-  key TEXT PRIMARY KEY, tenant TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, currency TEXT NOT NULL, cents INTEGER NOT NULL, at TEXT NOT NULL
-)`;
+export { SPEND_TABLE };
 const ready = new WeakSet<Sql>();
 
 export interface GuardOpts {
@@ -66,26 +69,34 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       return null;
     },
 
-    async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }) {
+    async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean> {
       if (!Number.isSafeInteger(a.cents) || a.cents <= 0) throw new ActCapReached("an amount above zero is needed");
       const s = await switches();
       if (!s) throw new ActCapReached("the caps could not be read; nothing is sent");
       const c = capsOf(s);
       await table();
+      // The pilot's own caps (../pilot.ts): read on every call, never cached; unreadable, nothing is sent.
+      let pilot: PilotCaps | null;
+      try { pilot = (await companyMode(o.sql, o.tenantId))?.caps ?? null; } catch { throw new ActCapReached("the pilot's caps could not be read; nothing is sent"); }
       const key = `${o.tenantId}:${a.key}`;
       const d = day();
       const at = now().toISOString();
+      const extra = pilotSpendSql(pilot, o.tenantId, a.kind, a.cents, now());
       const done = await o.sql.run(
         `INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at)
          SELECT ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COALESCE(SUM(cents), 0) FROM awx_act_spend WHERE day = ? AND tenant = ?) + ? <= ?
            AND (SELECT COALESCE(SUM(cents), 0) FROM awx_act_spend WHERE day = ?) + ? <= ?
-           AND NOT EXISTS (SELECT 1 FROM awx_act_spend WHERE key = ?)`,
-        [key, o.tenantId, d, a.kind, a.currency, a.cents, at, d, o.tenantId, a.cents, c.company, d, a.cents, c.global, key],
+           AND NOT EXISTS (SELECT 1 FROM awx_act_spend WHERE key = ?)${extra.sql}`,
+        [key, o.tenantId, d, a.kind, a.currency, a.cents, at, d, o.tenantId, a.cents, c.company, d, a.cents, c.global, key, ...extra.params],
       );
-      if (done.changes === 1) return;
+      if (done.changes === 1) return true;
       // Spoken for already under this request_id (a retry): counted once, allowed again.
-      if (await o.sql.first("SELECT 1 FROM awx_act_spend WHERE key = ?", [key])) return;
+      if (await o.sql.first("SELECT 1 FROM awx_act_spend WHERE key = ?", [key])) return false;
+      if (pilot && extra.sql) {
+        const why = overCap(pilot, await pilotUse(o.sql, o.tenantId, now()), a.cents);
+        if (why) throw new ActCapReached(`${why}: nothing was sent`);
+      }
       const [mine, all] = [await used(o.tenantId), await used(null)];
       if (mine + a.cents > c.company) throw new ActCapReached(`this company's daily cap for Airwallex actions is ${money(c.company)}; ${money(mine)} is used today and this needs ${money(a.cents)}`);
       throw new ActCapReached(`the daily cap for Airwallex actions across all companies is ${money(c.global)}; ${money(all)} is used today and this needs ${money(a.cents)}`);

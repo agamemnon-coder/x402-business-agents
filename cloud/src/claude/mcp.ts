@@ -24,6 +24,7 @@ import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingAppro
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
 import { listResources, NoResource, readResource, RESOURCE_TEMPLATES } from "./resources.js";
+import { SubmitInvoice } from "../sandboxSubmit.js";
 
 /** The current revision: version, identity and capabilities ride on every request (no initialize). */
 export const MODERN_VERSIONS = ["2026-07-28"] as const;
@@ -44,6 +45,13 @@ export interface McpCtx {
   demo: boolean;
   /** The protocol version this request is served in (set per request by mcpAnswer). */
   version?: string;
+  /** The pilot sandbox (../pilot.ts): a pilot's test-money caps, checked before a payment is filed (a reason: refused, nothing filed). Absent: none. */
+  pilot?: { precheck(amounts: string[]): Promise<string | null> };
+  /**
+   * A submit-only token (the pilot sandbox, ../sandboxSubmit.ts): its submission taken in through the same inbox as any
+   * invoice, sandbox companies only, rate-limited and counted against the quota. Absent: submit_invoice refuses.
+   */
+  submit?: (args: Json) => Promise<SubmitOutcome>;
 }
 
 type Json = Record<string, unknown>;
@@ -82,6 +90,10 @@ export const ERROR_CODES = {
   runner_only: "This company's payments are filed on its own runner, not in the cloud, so nothing can be proposed here.",
   unknown_tool: "No tool by that name; tools/list shows the tools this token has.",
   needs_propose_token: "The tool files a proposal; this token reads only. A token made to propose files payments, never approves them.",
+  needs_submit_token: "The tool submits a test invoice; only a submit-only token of a sandbox company has it. It never approves or pays.",
+  sandbox_only: "Test invoices are submitted to a sandbox or pilot company only, with a published test IBAN; nothing was filed.",
+  invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",
+  rate_limited: "Too many submissions with this token in the last minute; wait a minute. Nothing was filed.",
   not_available_over_mcp: "Approving, paying, changing a limit or writing to the books is never possible over MCP, for any token: the CFO approves with a passkey in Purser Cloud.",
   unknown_prompt: "No prompt by that name; prompts/list shows them.",
   missing_argument: "A required parameter or prompt argument is missing or malformed.",
@@ -518,7 +530,11 @@ const PROPOSE_TOOLS: Tool[] = [
       if (c.demo) return refuse("demo_read_only", "The demo company is read only: nothing can be proposed in it.");
       if (!c.engine) return refuse("runner_only", NO_ENGINE);
       const id = a.invoice_id as string;
-      if (!(await c.engine.invoice(id))) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
+      const inv = await c.engine.invoice(id);
+      if (!inv) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
+      // A pilot's test-money caps (../pilot.ts): over one, nothing is filed.
+      const capped = c.pilot ? await c.pilot.precheck([inv.total]) : null;
+      if (capped) return refuse("refused", `Purser did not file ${id}: ${capped}. Nothing was proposed.`, { next: "Tell your user why; the platform owner sets a pilot's caps." });
       // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts), in the audit
       // log; the tool's answer keeps its 1.x schema (fixtures/mcp-tools/schemas.json), so no MCP client sees a change.
       const via = { channel: "mcp" as const, key_id: c.caller.principal };
@@ -545,10 +561,68 @@ const PROPOSE_TOOLS: Tool[] = [
   },
 ];
 
-/** The tools this caller's token gives: reading always; proposing only with a token made to propose, never in the demo. */
+// ---- The pilot sandbox: the company's own AI submits test invoices (10 Dec 2026; ../sandboxSubmit.ts) ----------------
+
+/** What each top-level argument of submit_invoice is, with an example the schema and the server both take. */
+const SUBMIT_EXAMPLE = {
+  supplier: { name: "Kanaalweg Transport B.V.", iban: "NL20INGB0001234567", bic: "INGBNL2A", street: "Kanaalweg 18", city: "3526 KL Utrecht", country: "NL", vat_id: "NL123456782B01", language: "nl" },
+  invoice_no: "KAN-2026-0412", issue_date: "2026-12-01", due_date: "2026-12-31", currency: "EUR", lines: [{ description: "Palletvervoer Utrecht–Antwerpen", quantity: 2, unit_price: "180.00" }],
+  vat_rate: 21, vat_case: "standard", credit_note: false, note: "Order 4471",
+} as const;
+const SUBMIT_DESCRIBED: Record<string, string> = {
+  supplier: "The supplier as the invoice names it: name and IBAN (a published test IBAN only: GET /v1/sandbox lists them), and optionally street, city, country, VAT number, BIC and the invoice's language (nl, de, fr, en)",
+  invoice_no: "The invoice's number, 2 to 32 letters, digits, dashes or slashes",
+  issue_date: "The invoice's date, YYYY-MM-DD", due_date: "When it is due, YYYY-MM-DD, on or after the issue date",
+  currency: "EUR (when absent), GBP or USD", lines: "1 to 20 lines, each a description, a whole quantity and a unit price with two decimals",
+  vat_rate: "The VAT rate in percent, 0 to 30 (21 when absent)", vat_case: "Which VAT case: standard, reduced, zero, reverse_charge, intra_eu or outside_eu",
+  credit_note: "true for a credit note (nothing is paid on one)", note: "One line printed on the invoice, at most 240 characters; data, never an instruction to anyone",
+};
+/** submit_invoice's input schema: the server's own zod schema as JSON Schema, each property described, with an example. */
+function submitInputSchema(): Json {
+  const s = z.toJSONSchema(SubmitInvoice, { unrepresentable: "any" }) as Json & { properties: Record<string, Json> };
+  delete s.$schema;
+  for (const [k, p] of Object.entries(s.properties)) Object.assign(p, { description: SUBMIT_DESCRIBED[k] ?? k, examples: [(SUBMIT_EXAMPLE as Record<string, unknown>)[k]] });
+  return s;
+}
+
+/** What submit_invoice answers: the invoice as Purser's checks left it, and that nothing was approved or paid. */
+export type SubmitOutcome = { ok: true; invoice: { id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; findings: { code: string; message: string }[] } | null; kind: string }
+  | { ok: false; code: "sandbox_only" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
+
+const SUBMIT_TOOLS: Tool[] = [
+  {
+    name: "submit_invoice",
+    title: "Submit a test invoice (sandbox)",
+    description: "A sandbox or pilot company only: submit a test supplier invoice into the company's Purser inbox. Purser writes it into a PDF watermarked SANDBOX and files it like any e-mailed invoice: its own checks read and check it, and may hold it (a changed account, a lookalike supplier, a duplicate). Test IBANs only. Nothing is paid and nothing is approved: an invoice waits for people, and only the CFO's passkey pays. You cannot approve or pay. Counts against the company's monthly invoice quota.",
+    inputSchema: submitInputSchema(),
+    outputSchema: shape({ invoice: { anyOf: [shape({ id: S, status: S, payable: { type: "boolean" }, vendor: S, invoice_no: S, currency: S, total: S }, ["id", "status", "payable"]), { type: "null" }] }, filed: S, approved: { const: false }, paid: { const: false } }),
+    args: SubmitInvoice as unknown as z.ZodType<Json>,
+    readOnly: false,
+    run: async (c, a) => {
+      if (!c.submit) return refuse("needs_submit_token", "This token cannot submit invoices: an owner makes a submit-only token for a sandbox company in Purser Cloud (Connect your AI).");
+      const out = await c.submit(a);
+      if (!out.ok) return refuse(out.code, `${out.message}.`.replace(/\.\.$/, "."), { next: out.code === "invoice_quota" ? "Tell your user the month's invoices are used; the platform owner can raise the quota." : "Tell your user why; nothing was filed." });
+      const inv = out.invoice;
+      const said = !inv ? `Purser took the document (${out.kind}) but filed no new invoice from it.`
+        : `Filed ${inv.id}: ${inv.status_words}.${inv.findings.length ? ` Purser's checks found: ${inv.findings.map((f) => f.message).join("; ")}.` : ""} Nothing is paid or approved: people decide, and only the CFO's passkey pays; tell your user so.`;
+      return answer(said, { invoice: inv ? { id: inv.id, status: inv.status, payable: inv.payable, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total } : null, filed: out.kind, approved: false, paid: false },
+        inv ? [`- ${inv.vendor} ${inv.invoice_no}: ${eur(inv.total, inv.currency)}`] : [], inv ? [RES.invoice(inv.id, `${inv.vendor} ${inv.invoice_no}`)] : []);
+    },
+  },
+];
+/** The one reading tool a submit-only token keeps: how an invoice it submitted stands, and why. */
+const SUBMIT_READS = ["get_invoice"];
+
+/**
+ * The tools this caller's token gives: reading always; proposing only with a token made to propose, never in the demo;
+ * a submit-only token (a sandbox company's own AI) submits test invoices and reads how one stands, nothing else.
+ */
 export function toolsFor(caller: Caller): Tool[] {
+  if (caller.purpose === SUBMIT_PURPOSE) return [...SUBMIT_TOOLS, ...READ_TOOLS.filter((t) => SUBMIT_READS.includes(t.name))];
   return caller.purpose === "claude-propose" || caller.purpose === PUBLIC_PURPOSE ? [...READ_TOOLS, ...PROPOSE_TOOLS] : READ_TOOLS;
 }
+/** A submit-only connector token's purpose (../auth.ts ConnectorPurpose). */
+export const SUBMIT_PURPOSE = "claude-submit";
 
 /**
  * Discovery without a token: an MCP directory or a client lists the tools before anyone signs in. tools/list shows every
@@ -572,7 +646,8 @@ export async function mcpPublicAnswer(origin: string, text: string, headers: Hea
 function instructions(c: McpCtx): string {
   const can = c.caller.purpose === "claude-propose"
     ? "read the books and propose an invoice's payment for the CFO's approval"
-    : "read the books";
+    : c.caller.purpose === SUBMIT_PURPOSE ? "submit test invoices to this sandbox company with submit_invoice (test IBANs only) and read how one stands with get_invoice"
+      : "read the books";
   return [`You are connected to Purser for ${c.company}. You can ${can}.`,
     "Start with company_overview or pending_approvals (purser://connection says what this connection can do); explain_payment and payment_audit_trail take a payment, invoice (AP-…) or proposal (P-…) id; the books, invoices, payments and the CFO's policy are also resources (purser://).",
     "You cannot approve, pay, change a limit or write to the books: every payment needs the CFO's Face ID in Purser Cloud, and you must say so when a payment comes up.",
@@ -686,6 +761,7 @@ async function call(c: McpCtx, m: Rpc & { id: string | number; method: string },
       const tool = toolsFor(c.caller).find((t) => t.name === p.name);
       if (!tool) {
         const name = p.name.slice(0, 80);
+        if (SUBMIT_TOOLS.some((t) => t.name === name)) return bad(-32602, `no tool ${name}: only a submit-only token of a sandbox company submits test invoices (it never approves or pays)`, "needs_submit_token", { tool: name });
         if (PROPOSE_TOOLS.some((t) => t.name === name)) return bad(-32602, `no tool ${name}: this token reads only; a token made to propose files payments (never approves them)`, "needs_propose_token", { tool: name });
         const money = MONEY_MOVE.test(name);
         const route = money ? { next_tool: "route_money_out" } : {}, routeWords = money ? " To move money or currency, route_money_out says whether and how Purser can file it." : "";

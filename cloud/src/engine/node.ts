@@ -33,6 +33,8 @@ import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
+import { isTestIban } from "../../../src/config/testIbans.js";
+import { companyMode } from "../pilot.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -96,7 +98,10 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const guard = cloudGuard({ sql: env.sql, tenantId, gateway: !!env.awxGateway || !!env.awxStandIn, cacheMs: 0 });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: railStop(db) });
+  // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
+  const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
+    ...sandbox,
     db, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
@@ -185,6 +190,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
+      fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
+      sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();
         const { host: h, fxNote } = await engines.get(tenantId)!;

@@ -24,9 +24,11 @@ export type Scope = "read" | "sync" | "admin" | "propose" | "approve" | "ap";
 /**
  * A Claude connector token (cloud/src/claude/): an API key with the read scope that works at /mcp only. 'claude' reads;
  * 'claude-propose' also files an invoice's payment for the CFO's approval, which only the CFO's passkey (Face ID) can
- * give. 'claude-demo' is the demo company's public token (no key row).
+ * give. 'claude-submit' (the pilot sandbox, 10 Dec 2026): a sandbox company's own AI submits test invoices into its
+ * inbox (submit_invoice at /mcp, or POST /v1/ai/invoices as an OpenAPI action) and reads how one stands; it never
+ * proposes, approves or pays. 'claude-demo' is the demo company's public token (no key row).
  */
-export type ConnectorPurpose = "claude" | "claude-propose";
+export type ConnectorPurpose = "claude" | "claude-propose" | "claude-submit";
 /**
  * A Sentinel posture key (4 Dec): the workstation's Purser Cloud app shows Purser Sentinel's scores with it. An API key
  * with the read scope that reads GET /v1/security/posture/device and nothing else (POSTURE_KEY_ROUTES; cloud/src/app.ts
@@ -60,7 +62,7 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
   const d = purpose.slice(DEVICE_ATTEST_PREFIX.length);
   return DEVICE_NAME.test(d) ? d : null;
 };
-export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-demo";
+export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-submit" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 export const DEMO_CONNECTOR_TENANT = "t_demo_company";

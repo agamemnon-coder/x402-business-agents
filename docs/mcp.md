@@ -177,10 +177,40 @@ names an invoice, a payment or a report links its resource (`resource_link`).
 | `route_money_out` | Before a transfer, payout or FX conversion: the checked invoice it would pay, where that stands, and the next tool. Files nothing ([agentos.md](agentos.md)) | read-only, idempotent | any |
 | `propose_invoice_payment` | Files an invoice's payment for the CFO's approval. **Nothing is paid** | not read-only, not destructive, not idempotent | a token made to propose; never the demo |
 | `payment_proposal` | Where a proposal stands: waiting, approved and paid, refused or expired, with its terms' SHA-256 | read-only, idempotent | a token made to propose |
+| `submit_invoice` | A sandbox company only: submits a test invoice into the company's inbox, where Purser's checks read it. **Nothing is paid or approved** | not read-only, not destructive, not idempotent | a submit-only token (with `get_invoice`, and nothing else) |
 
 Every tool has `destructiveHint: false` and `openWorldHint: false`: none destroys anything, none reaches outside
 Purser. `tools/list` sends each tool's schema and annotations exactly as the code declares them; the descriptions
 are the code's own, so read them there or in `tools/list` rather than here.
+
+### A sandbox company's own AI: `submit_invoice`
+
+(10 Dec 2026; the pilot sandbox, [pilot/sandbox.md](pilot/sandbox.md).) A sandbox or pilot company can let its own AI
+send it test invoices. An owner makes a **submit-only token** in Purser Cloud (Connections, Connect your AI, "Submit
+test invoices only"; or `POST /v1/claude/connectors { "name": "…", "submit": true }`). That token has two tools,
+`submit_invoice` and `get_invoice`, and nothing else: it never proposes, approves or pays, and reads no other part of
+the books. It belongs to its company (a submission lands only there), is limited to 20 submissions a minute, counts
+against the company's monthly invoice quota, and is revoked like any connector token. At `/mcp` it may send only the
+handshake (`initialize`, `ping`, `server/discover`, notifications), `tools/list` and `tools/call` of its two tools: any
+other method (resources, prompts, another tool) is refused with HTTP 403 before the server reads it, a batch with one
+such message whole, and `/mcp/airwallex` refuses it (and every token of a sandbox company: the shared sandbox account
+shows other pilots).
+
+`submit_invoice` takes `{ supplier: { name, iban, … }, invoice_no, issue_date, due_date, currency?, lines: [{ description,
+quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`. The IBAN must be a published test IBAN
+(`GET /v1/sandbox` lists them). What it sends is untrusted data: parsed strictly (an unknown field is refused), written
+into a PDF watermarked SANDBOX and filed through the same inbox as an e-mailed invoice, so Purser's own checks decide
+(a changed account or a lookalike supplier is blocked, a duplicate held; words in the note change nothing). The answer
+says what the checks found, with `approved: false, paid: false`.
+
+- **Claude** (Claude Code, Desktop, claude.ai): add the MCP server `https://<your Purser Cloud>/mcp` with the token as
+  `Authorization: Bearer …`, as in [Connect](#connect) above.
+- **ChatGPT, through MCP:** add `https://<your Purser Cloud>/mcp` as a connector (developer mode), with the token.
+- **ChatGPT, as an OpenAPI action (a custom GPT):** Configure, Actions, Create new action, Import from URL:
+  `https://<your Purser Cloud>/v1/ai/openapi.json`; Authentication: API key, Bearer, the token. The action is
+  `POST /v1/ai/invoices`, the same function as `submit_invoice`.
+- **Any MCP client** (Cursor, VS Code, Gemini CLI, Windsurf, Copilot): the same `/mcp` address and bearer token;
+  `/connect-ai` has the exact configuration per client.
 
 ## Resources and prompts
 
@@ -218,6 +248,10 @@ Every error carries one stable code, so a client can branch on the code and show
 | `runner_only` | tool result | This company files payments on its own runner, not in the cloud |
 | `not_available_over_mcp` | `-32602` | The call would approve, pay, change a limit or write. Never possible over MCP, for any token |
 | `needs_propose_token` | `-32602` | The tool files a proposal; this token reads only |
+| `needs_submit_token` | `-32602`, or tool result | The tool submits a test invoice; only a sandbox company's submit-only token has it |
+| `sandbox_only` | tool result | Test invoices go to a sandbox or pilot company only; nothing was filed |
+| `invoice_quota` | tool result | The company's monthly invoice quota is used; nothing was filed |
+| `rate_limited` | tool result | Too many submissions with this token in the last minute; nothing was filed |
 | `unknown_tool`, `unknown_prompt` | `-32602` | No such tool or prompt; `tools/list` or `prompts/list` shows them |
 | `missing_argument` | `-32602` | A required parameter or prompt argument is missing or malformed |
 | `invalid_cursor` | `-32602` | The cursor is not one this server gave |

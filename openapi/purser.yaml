@@ -293,6 +293,15 @@ components:
           anyOf:
             - type: string
             - type: "null"
+        sandbox:
+          anyOf:
+            - type: object
+              properties:
+                on:
+                  type: boolean
+                pilot:
+                  type: boolean
+            - type: "null"
     Error:
       type: object
       required:
@@ -1504,7 +1513,36 @@ paths:
       operationId: postV1AdminTenants
       tags:
         - Platform
-      summary: "Create a company and its first owner; returns the owner's API key once."
+      summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/pilot":
+    post:
+      operationId: postV1AdminTenantsByIdPilot
+      tags:
+        - Platform
+      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -2079,6 +2117,52 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox":
+    get:
+      operationId: getSandbox
+      tags:
+        - Company
+      summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/usage":
+    get:
+      operationId: getInvoiceUsage
+      tags:
+        - Company
+      summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent) }. Every way in counts; a refused or duplicate document is given back. Reads only."
       security:
         - bearer:
             - read
@@ -6574,6 +6658,76 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/invoices":
+    post:
+      operationId: submitSandboxInvoice
+      tags:
+        - Company
+      summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note? }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/generate":
+    post:
+      operationId: generateSandboxInvoices
+      tags:
+        - Company
+      summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/reset":
+    post:
+      operationId: resetSandbox
+      tags:
+        - Company
+      summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. Never a wipe: refused with 409 sandbox_busy while any payout is submitting, open, inside its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, each audited) and the mail still queued is set aside. Nothing is deleted: payouts and their request ids, documents' hashes (the same bill again is a duplicate), approval keys with their endorsements and cooling-off, the audit chain, the object history, idempotency keys and anchors all stay. Every owner is told. Answers { reset: true, archived }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
       operationId: listConnectorTokens
@@ -6601,12 +6755,56 @@ paths:
       operationId: createConnectorToken
       tags:
         - "AI agents (MCP, OAuth)"
-      summary: "Make a Claude connector token (a signed-in owner): { name, propose?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. Returned once; only its hash is kept."
+      summary: "Make a Claude connector token (a signed-in owner): { name, propose?, submit?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. With submit (a sandbox company only; not with propose) it is a submit-only token for the company's own AI: submit_invoice at /mcp and POST /v1/ai/invoices, and get_invoice; never a proposal, an approval or a payment. Returned once; only its hash is kept."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
       x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/ai/invoices":
+    post:
+      operationId: submitInvoice
+      tags:
+        - Company
+      summary: "For a sandbox company's own AI, as an OpenAPI action (ChatGPT's GPT actions, or any agent that calls HTTP): submit a test invoice, exactly as submit_invoice does at /mcp. A submit-only connector token as Authorization: Bearer, and nothing else. The body is the manual form's ({ supplier: { name, iban (a test IBAN only), ... }, invoice_no, issue_date, due_date, lines, ... }); untrusted data, parsed strictly, filed through the same inbox and the same checks; rate-limited, counted against the monthly quota. Answers { invoice, filed, approved: false, paid: false }. It never proposes, approves or pays."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/ai/openapi.json":
+    get:
+      operationId: getAiSubmitOpenApi
+      tags:
+        - Company
+      summary: "The OpenAPI 3.1 document of POST /v1/ai/invoices alone, for an AI's action (ChatGPT: Configure, Actions, Import from URL; authentication: API key, Bearer, the submit-only token). Public; nothing of any company in it."
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK

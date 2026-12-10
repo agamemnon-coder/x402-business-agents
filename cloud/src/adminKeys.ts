@@ -25,6 +25,7 @@ export const ADMIN_KEY_MAX_DAYS = 90;
 /** Each platform route's scope, by "METHOD path". A platform route not listed here takes every scope (fails closed). */
 export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope> = {
   "POST /v1/admin/tenants": "tenants",
+  "POST /v1/admin/tenants/{id}/pilot": "tenants",
   "POST /v1/admin/tenants/{id}/recovery": "recovery",
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
   "GET /v1/admin/companies": "read",

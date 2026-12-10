@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![308 tables, each once, by protection level](https://img.shields.io/badge/tables-308_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 182 tables](https://img.shields.io/badge/Restricted-182_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 101 tables](https://img.shields.io/badge/Internal-101_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![310 tables, each once, by protection level](https://img.shields.io/badge/tables-310_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 182 tables](https://img.shields.io/badge/Restricted-182_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 103 tables](https://img.shields.io/badge/Internal-103_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 182
-  "Internal" : 101
+  "Internal" : 103
   "Secret" : 25
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 308 tables, each named once; Restricted 182, Internal 101, Secret 25; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 310 tables, each named once; Restricted 182, Internal 103, Secret 25; none Public.</sub>
 
 ### Secret
 
@@ -133,6 +133,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `sync_channel_keys`, `sync_channel_nonces`, `sync_channel_settings` | Restricted | none | Since 4 December: the runner's post-quantum sync proof (cloud/src/syncChannel.ts, cloud/migrations/0020_sync_channel.sql): a runner's public keys pinned to a sync API key, each proof's single-use nonce until it expires, and whether the company requires the proof; public keys and random values only, never a secret; D1 (cloud) |
 | `pending_changes` | Restricted | `body` | Since 5 December (controls A4f): a change an API key proposed (a key, a person, an invite, an erasure), stored as proposed with its SHA-256, until a signed-in owner confirms it with a fresh passkey assertion or refuses it, a day at most (cloud/src/pendingChanges.ts, cloud/migrations/0021_access_hardening.sql). The body can hold a person's name and e-mail; never a key's secret (a confirmed key's secret is answered to the owner who confirmed it and never stored) |
 | `key_ip_allowlist` | Internal |  | Since 5 December (controls A8): the networks a company's API keys may call from, as CIDR ranges, and who set them when (cloud/src/keyNetwork.ts). Set only by a signed-in owner with a fresh passkey assertion |
+| `company_modes`, `intake_counts` | Internal | `invoice_max_cents`, `day_cents`, `month_cents`, `budget_cents` | Since 10 December (the pilot sandbox, cloud/src/pilot.ts): whether a company is a sandbox or a pilot, its monthly invoice quota and its test-money caps (set by the platform only), and how many invoices it took in per month and way in. No personal data; D1 |
 | `payee_cooling` | Restricted | `beneficiary_id`, `bic`, `vendor` | Since 4 December: a payee whose bank details changed, cooling off before it can be paid: the supplier, the new and old beneficiary, the account's SHA-256 and last four digits, the BIC, and the micro-deposit check (its code's SHA-256 only) (src/policy/payeeCooling.ts); runner SQLite |
 | `second_channel_challenges`, `second_channel_confirmations`, `second_channel_enrolments` | Restricted | `person` | Since 4 December: the second-channel confirmation of a payment's exact terms: the nonce, the terms' SHA-256, who confirmed and their signed assertion; and each device enrolment window (who opened it, with which passkey, its nonces and expiry) (src/policy/secondChannel.ts); runner SQLite |
 | `pq_leg_recoveries` | Restricted | none | Since 4 December: the recovery of a lost post-quantum leg: who asked and why, the nonce, the two owners' signed confirmations, the cooling-off and use window (src/passkey/pqLegRecovery.ts); runner SQLite |

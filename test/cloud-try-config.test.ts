@@ -35,14 +35,11 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "vars.ORIGIN": [expect.any(String), "https://purser-try.max-31b.workers.dev"],
       // Its own database, created on 12 November: wrangler d1 create purser-try.
       "d1_databases.0.database_id": [base.get("d1_databases.0.database_id"), expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)],
-      // 14 Nov: Purser Cloud's Airwallex actions, through kit11's named entrypoint (no key in this Worker).
-      "services.3.binding": [undefined, "AWX_GATEWAY"],
-      "services.3.service": [undefined, "kit11"],
-      "services.3.entrypoint": [undefined, "AwxGateway"],
+      // 10 Dec (owner, the pilot programme): the product runs the engine on test money too, with kit11's AwxGateway
+      // (services.0 in both); what differs is only the try deployment's own extra bindings.
       // 26 Nov: the site Worker's public font (/assets/inter.woff2), so a deploy uploads no new static asset.
       "services.4.binding": [undefined, "SITE"],
       "services.4.service": [undefined, "kit11"],
-      "vars.ENGINE_MODE": [undefined, "test_money"],
       // Capabilities only: lane C's switches decide at run time, and a missing switch is off.
       "vars.HANDS_ON": [undefined, "on"],
       // 5 Dec 2026 (ASVS V14.2.2): production refuses the demo and test companies; the test-money deployment does not.
@@ -57,17 +54,17 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "placement.mode": [undefined, "targeted"],
       "placement.region": [undefined, "aws:eu-central-1"],
       // /try's live FX quote (14 Nov): the kit11 Worker's named entrypoint, which holds the Airwallex sandbox key; no key here.
-      "services.0.binding": [undefined, "AWX_FX"],
-      "services.0.service": [undefined, "kit11"],
-      "services.0.entrypoint": [undefined, "AwxFx"],
-      // The live Airwallex tab (14 Nov): the site Worker's read-only sandbox gateway, a named entrypoint; no key here.
-      "services.1.binding": [undefined, "AWX_READ"],
+      "services.1.binding": [undefined, "AWX_FX"],
       "services.1.service": [undefined, "kit11"],
-      "services.1.entrypoint": [undefined, "AwxRead"],
-      // The agents' live sandbox cards (14 Nov): kit11's AwxCards entrypoint, which holds the key and the card allow-list.
-      "services.2.binding": [undefined, "AWX_CARDS"],
+      "services.1.entrypoint": [undefined, "AwxFx"],
+      // The live Airwallex tab (14 Nov): the site Worker's read-only sandbox gateway, a named entrypoint; no key here.
+      "services.2.binding": [undefined, "AWX_READ"],
       "services.2.service": [undefined, "kit11"],
-      "services.2.entrypoint": [undefined, "AwxCards"],
+      "services.2.entrypoint": [undefined, "AwxRead"],
+      // The agents' live sandbox cards (14 Nov): kit11's AwxCards entrypoint, which holds the key and the card allow-list.
+      "services.3.binding": [undefined, "AWX_CARDS"],
+      "services.3.service": [undefined, "kit11"],
+      "services.3.entrypoint": [undefined, "AwxCards"],
     });
     // Its own database, never the product's, and no bucket at all.
     expect(mine.get("d1_databases.0.database_id")).not.toBe(base.get("d1_databases.0.database_id"));
