@@ -1385,18 +1385,21 @@ async function claudeCard(m,owner){
     const ul=el('ul','plain tokens');
     for(const x of live){const rv=btn(t('cs.revoke'),'danger','x');
       rv.onclick=async()=>{if(!confirm(t('cs.claude.revoke_q',{name:x.name})))return;rv.disabled=true;try{await api('/v1/claude/connectors/'+encodeURIComponent(x.id),{method:'DELETE'});out.replaceChildren();await draw();connState(true).catch(()=>{})}catch(e){if(!(e instanceof Expired)){rv.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
-      ul.append(el('li','',[el('b','',data('key',x.name)),' ',el('span','pill'+(x.can_propose?' warn':''),x.can_propose?t('cs.claude.proposes'):t('cs.claude.reads')),el('span','sub',' '+t('cs.expires')+' '+day(x.expires_at)+(x.last_used_at?' · '+t('cs.claude.last_used',{when:stamp(x.last_used_at)}):'')),' ',rv]))}
+      ul.append(el('li','',[el('b','',data('key',x.name)),' ',el('span','pill'+(x.can_propose?' warn':''),x.can_propose?t('cs.claude.proposes'):x.can_submit?t('cs.claude.submits'):t('cs.claude.reads')),el('span','sub',' '+t('cs.expires')+' '+day(x.expires_at)+(x.last_used_at?' · '+t('cs.claude.last_used',{when:stamp(x.last_used_at)}):'')),' ',rv]))}
     list.replaceChildren(ul);
   }
   const name=el('input','field');name.placeholder=t('cs.claude.name_placeholder');name.maxLength=60;name.id='claude-name';
   const prop=el('input','');prop.type='checkbox';prop.id='claude-propose';
   const lab=el('label','check',[prop,' ',t('cs.claude.propose')]);lab.htmlFor='claude-propose';
+  // The pilot sandbox: a submit-only token for the company's own AI (submit_invoice, POST /v1/ai/invoices); never with propose.
+  const sub=el('input','');sub.type='checkbox';sub.id='claude-submit';const subLab=el('label','check',[sub,' ',t('cs.claude.submit')]);subLab.htmlFor='claude-submit';subLab.hidden=!(ME&&ME.sandbox&&ME.sandbox.on);
+  sub.onchange=()=>{if(sub.checked)prop.checked=false};prop.onchange=()=>{if(prop.checked)sub.checked=false};
   const mk=btn(t('cs.claude.make'),'primary','key-round');mk.id='claude-make';
   mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;
-    try{const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked}});name.value='';prop.checked=false;await draw();connState(true).catch(()=>{});
-      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))])]))}
+    try{const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked,...(sub.checked?{submit:true}:{})}});name.value='';prop.checked=false;sub.checked=false;await draw();connState(true).catch(()=>{});
+      out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))]),...(r.openapi_url?[el('b','',t('cs.claude.openapi')),el('code','cmd',r.openapi_url)]:[])]))}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{mk.disabled=false}};
-  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,out,note(t('cs.claude.keeps')));
+  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,subLab,out,note(t('cs.claude.keeps')));
   card.replaceChildren(...kids);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;

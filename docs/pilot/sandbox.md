@@ -38,6 +38,14 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Reset.** One click (`POST /v1/sandbox/reset`, an owner with Face ID) empties the sandbox's books to start again.
   The month's invoice count and the test money already moved are kept.
 
+## Bring your own AI
+
+An owner makes a submit-only token (Connect your AI, "Submit test invoices only"). With it, ChatGPT (as an MCP
+connector, or a custom GPT's OpenAPI action from `/v1/ai/openapi.json`), Claude or any MCP client sends the company
+test invoices with `submit_invoice`, and reads how one stands with `get_invoice`. It goes through the same inbox and
+checks as everything else, counts against the month's invoices, is limited to 20 a minute, and can never propose,
+approve or pay. How to connect each client: [mcp.md](../mcp.md#a-sandbox-companys-own-ai-submit_invoice).
+
 Everything else is Purser as it is for any company: the agents read and propose, code checks every proposal, and above
 the CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.
 

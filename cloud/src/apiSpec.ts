@@ -141,6 +141,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/sandbox": "getSandbox",
   "GET /v1/usage": "getInvoiceUsage",
   "POST /v1/sandbox/invoices": "submitSandboxInvoice",
+  "POST /v1/ai/invoices": "submitInvoice",
+  "GET /v1/ai/openapi.json": "getAiSubmitOpenApi",
   "POST /v1/sandbox/generate": "generateSandboxInvoices",
   "POST /v1/sandbox/reset": "resetSandbox",
   "GET /v1/airwallex/account": "getAirwallexAccount",

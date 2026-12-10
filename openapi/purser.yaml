@@ -6547,12 +6547,56 @@ paths:
       operationId: createConnectorToken
       tags:
         - "AI agents (MCP, OAuth)"
-      summary: "Make a Claude connector token (a signed-in owner): { name, propose?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. Returned once; only its hash is kept."
+      summary: "Make a Claude connector token (a signed-in owner): { name, propose?, submit?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. With submit (a sandbox company only; not with propose) it is a submit-only token for the company's own AI: submit_invoice at /mcp and POST /v1/ai/invoices, and get_invoice; never a proposal, an approval or a payment. Returned once; only its hash is kept."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
       x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/ai/invoices":
+    post:
+      operationId: submitInvoice
+      tags:
+        - Company
+      summary: "For a sandbox company's own AI, as an OpenAPI action (ChatGPT's GPT actions, or any agent that calls HTTP): submit a test invoice, exactly as submit_invoice does at /mcp. A submit-only connector token as Authorization: Bearer, and nothing else. The body is the manual form's ({ supplier: { name, iban (a test IBAN only), ... }, invoice_no, issue_date, due_date, lines, ... }); untrusted data, parsed strictly, filed through the same inbox and the same checks; rate-limited, counted against the monthly quota. Answers { invoice, filed, approved: false, paid: false }. It never proposes, approves or pays."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/ai/openapi.json":
+    get:
+      operationId: getAiSubmitOpenApi
+      tags:
+        - Company
+      summary: "The OpenAPI 3.1 document of POST /v1/ai/invoices alone, for an AI's action (ChatGPT: Configure, Actions, Import from URL; authentication: API key, Bearer, the submit-only token). Public; nothing of any company in it."
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK

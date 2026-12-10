@@ -98,6 +98,8 @@ import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { sandboxRoutes } from "./sandboxRoutes.js";
+import { AI_SUBMIT_PATH } from "./claude/submit.js";
+import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -1854,7 +1856,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         if (!ok) return err(403, "a recovery key only enrols the owner it was issued for; sign in with the new passkey to do the rest");
       }
       // A Claude connector token works at /mcp (and /mcp/airwallex) only, and those take only connector tokens (cloud/src/claude/routes.ts).
-      if (isConnector(caller.purpose) !== isMcpPath(hit.r.path)) {
+      // A submit-only token (the pilot sandbox) also posts its one OpenAPI action, and that route takes nothing else.
+      const aiSubmit = req.method === "POST" && hit.r.path === AI_SUBMIT_PATH;
+      if (aiSubmit && caller.purpose !== SUBMIT_PURPOSE) return err(403, "POST /v1/ai/invoices takes a submit-only connector token of a sandbox company (made in Purser Cloud: Connect your AI)");
+      if (!aiSubmit && isConnector(caller.purpose) !== isMcpPath(hit.r.path)) {
         return err(403, isConnector(caller.purpose) ? "a Claude connector token works at /mcp only" : "/mcp takes a Claude connector token (made in Purser Cloud: Connections, Connect your AI)");
       }
       if (caller.purpose === "first-owner") {

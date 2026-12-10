@@ -51,7 +51,7 @@ export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> 
 }
 
 /** One invoice into the engine's inbox, counted against the quota first and given back when it was not filed as new. */
-export async function intakeOne(c: SandboxCtx, engine: EngineApi, inv: SandboxInvoice, channel: IntakeChannel): Promise<UploadResult> {
+export async function intakeOne(c: { env: { sql: Sql; mailDomain?: string }; caller: Caller | null; now: Date }, engine: EngineApi, inv: SandboxInvoice, channel: IntakeChannel): Promise<UploadResult> {
   const give = await reserveIntake(c.env.sql, c.caller!.tenantId, channel, c.now);
   try {
     const out = await engine.fileSandbox(inv, inboxOf(c));
@@ -65,7 +65,7 @@ export async function intakeOne(c: SandboxCtx, engine: EngineApi, inv: SandboxIn
 }
 
 /** The company's own address, when mail is routed to the cloud (the generated e-mails are to it). */
-function inboxOf(c: SandboxCtx): string | undefined {
+function inboxOf(c: { env: { mailDomain?: string } }): string | undefined {
   return c.env.mailDomain ? `ap@${c.env.mailDomain}` : undefined;
 }
 
@@ -88,7 +88,9 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const inv = submittedInvoice(await kit.body(c, SubmitInvoice, 20_000), "manual");
-      return json(201, await intakeOne(c, engine, inv, "manual"));
+      const out = await intakeOne(c, engine, inv, "manual");
+      await engine.sync().catch(() => undefined);
+      return json(201, out);
     } },
     { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
@@ -114,6 +116,8 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
         }
       }
       if (!filed.length && notFiled.some((x) => x.code === "invoice_quota")) throw new PilotRefused(429, "invoice_quota", notFiled[0]!.reason);
+      // The read model fed once for the batch (the books, the console, an AI reading how one stands).
+      if (filed.length) await engine.sync().catch(() => undefined);
       return json(201, { pack: b.pack, seed, test_money: true, filed, not_filed: notFiled });
     } },
     { method: "POST", path: "/v1/sandbox/reset", summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. The sandbox's books start again: the engine forgets its ledger, documents, payments, approval keys and stand-in bank (enrol the approval passkey again), and the cloud's copy of the invoices, payments, transactions, documents, ledger and mail is cleared. Kept: the company, its people and their sign-in passkeys, its keys and settings, this month's quota count and the pilot's test money moved (a reset gives neither back). Every owner is told. Answers { reset: true, cleared }.", need: "admin", run: async (c) => {

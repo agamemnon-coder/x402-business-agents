@@ -16,7 +16,9 @@ import type { Blobs, Sql } from "../store.js";
 import type { TenantDb } from "../tenant.js";
 import { connectPage } from "./connectPage.js";
 import { pilotPrecheck, PilotRefused } from "../pilot.js";
-import { mcpAnswer } from "./mcp.js";
+import { mcpAnswer, SUBMIT_PURPOSE } from "./mcp.js";
+import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, submitFor } from "./submit.js";
+import { requireSandbox } from "../sandboxRoutes.js";
 import type { AwxReadPort } from "./awxCodemode.js";
 import { awxMcpAnswer } from "./awxCodemodeMcp.js";
 import { ICON_ICO, ICON_PNG_180, ICON_PNG_512, ICON_SVG } from "../../../src/ui/brand/icons.gen.js";
@@ -64,7 +66,7 @@ export { iconsOf } from "../brand.js";
 /** What a 401 at /mcp says, so a client finds where to sign in (RFC 9728 section 5.1). */
 export const mcpChallenge = (origin: string) => `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="purser"`;
 
-const CONNECTOR_PURPOSES = ["claude", "claude-propose"];
+const CONNECTOR_PURPOSES = ["claude", "claude-propose", "claude-submit"];
 /** /mcp/airwallex requests a minute per token (each may run a plan of up to ten reads). */
 export const AWX_MCP_PER_MINUTE = 20;
 const oauthError = (e: OAuthRefused) => new Response(JSON.stringify({ error: e.code, error_description: e.message }), { status: e.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -91,13 +93,26 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
   return [
     { method: "GET", path: "/v1/claude/connectors", summary: "The company's Claude connector tokens (never their secrets): name, whether it may propose payments, when made, when it expires, when last used, whether revoked.", need: "admin", run: async (c) => {
       const rows = await c.db!.select<{ id: string; name: string; purpose: string; created_at: string; expires_at: string | null; revoked_at: string | null; last_used_at: string | null }>("api_keys", { purpose: { in: CONNECTOR_PURPOSES } }, { order: ["created_at"] });
-      return json(200, { mcp_url: `${c.env.origin}/mcp`, items: rows.reverse().map((r) => ({ id: r.id, name: r.name, can_propose: r.purpose === "claude-propose", created_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at })) });
+      return json(200, { mcp_url: `${c.env.origin}/mcp`, items: rows.reverse().map((r) => ({ id: r.id, name: r.name, can_propose: r.purpose === "claude-propose", can_submit: r.purpose === "claude-submit", created_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at })) });
     } },
-    { method: "POST", path: "/v1/claude/connectors", summary: "Make a Claude connector token (a signed-in owner): { name, propose?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. Returned once; only its hash is kept.", need: "admin", run: async (c) => {
+    { method: "POST", path: "/v1/claude/connectors", summary: "Make a Claude connector token (a signed-in owner): { name, propose?, submit?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. With submit (a sandbox company only; not with propose) it is a submit-only token for the company's own AI: submit_invoice at /mcp and POST /v1/ai/invoices, and get_invoice; never a proposal, an approval or a payment. Returned once; only its hash is kept.", need: "admin", run: async (c) => {
       ownerSession(c);
-      const b = await kit.body(c, z.object({ name: z.string().min(1).max(60), propose: z.boolean().optional(), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict());
-      const k = await newApiKey(c.db!, { name: b.name, scopes: ["read"], caller: c.caller!, purpose: b.propose ? "claude-propose" : "claude", ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now });
-      return json(201, { id: k.id, token: k.key, can_propose: !!b.propose, expires_at: k.expires_at, mcp_url: `${c.env.origin}/mcp`, note: "shown once" });
+      const b = await kit.body(c, z.object({ name: z.string().min(1).max(60), propose: z.boolean().optional(), submit: z.boolean().optional(), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict());
+      if (b.propose && b.submit) return err(400, "a token either proposes or submits test invoices, not both");
+      if (b.submit) await requireSandbox(c.env.sql, c.caller!.tenantId);
+      const purpose = b.submit ? SUBMIT_PURPOSE : b.propose ? "claude-propose" : "claude";
+      const k = await newApiKey(c.db!, { name: b.name, scopes: ["read"], caller: c.caller!, purpose, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now });
+      return json(201, { id: k.id, token: k.key, can_propose: !!b.propose, can_submit: !!b.submit, expires_at: k.expires_at, mcp_url: `${c.env.origin}/mcp`, ...(b.submit ? { openapi_url: `${c.env.origin}${AI_OPENAPI_PATH}` } : {}), note: "shown once" });
+    } },
+    { method: "POST", path: AI_SUBMIT_PATH, summary: "For a sandbox company's own AI, as an OpenAPI action (ChatGPT's GPT actions, or any agent that calls HTTP): submit a test invoice, exactly as submit_invoice does at /mcp. A submit-only connector token as Authorization: Bearer, and nothing else. The body is the manual form's ({ supplier: { name, iban (a test IBAN only), ... }, invoice_no, issue_date, due_date, lines, ... }); untrusted data, parsed strictly, filed through the same inbox and the same checks; rate-limited, counted against the monthly quota. Answers { invoice, filed, approved: false, paid: false }. It never proposes, approves or pays.", need: "read", run: async (c) => {
+      const out = await submitFor(c)(await kit.body(c, z.unknown(), 20_000) as Record<string, unknown>);
+      if (!out.ok) return json(out.code === "invoice_quota" || out.code === "rate_limited" ? 429 : out.code === "sandbox_only" ? 403 : 400, { error: out.message, code: out.code });
+      return json(201, { invoice: out.invoice, filed: out.kind, approved: false, paid: false, note: "nothing is approved or paid: people decide, and only the CFO's passkey pays" });
+    } },
+    { method: "GET", path: AI_OPENAPI_PATH, summary: "The OpenAPI 3.1 document of POST /v1/ai/invoices alone, for an AI's action (ChatGPT: Configure, Actions, Import from URL; authentication: API key, Bearer, the submit-only token). Public; nothing of any company in it.", need: "public", run: async (c) => {
+      const r = json(200, aiSubmitOpenApi(c.env.origin));
+      r.headers.set("cache-control", "public, max-age=300");
+      return r;
     } },
     { method: "DELETE", path: "/v1/claude/connectors/{id}", summary: "Revoke a Claude connector token (a signed-in owner): Claude's connection with it, and every access token signed for it, ends at once.", need: "admin", run: async (c) => {
       ownerSession(c);
@@ -117,7 +132,8 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       // that proposes does so through the engine, never this database.
       // A pilot's test-money caps (../pilot.ts), asked before the propose tool files anything.
       const pilot = { precheck: async (amounts: string[]) => { try { await pilotPrecheck(c.env.sql, caller.tenantId, amounts, c.now); return null; } catch (e) { if (e instanceof PilotRefused) return e.message; throw e; } } };
-      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo, pilot }, await kit.text(c, 1_000_000), c.req.headers);
+      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: demo ? new Date(DEMO_END) : c.now, company, engine: demo ? null : (c.env.engine?.(caller.tenantId) ?? null), demo, pilot,
+        ...(caller.purpose === SUBMIT_PURPOSE ? { submit: submitFor(c) } : {}) }, await kit.text(c, 1_000_000), c.req.headers);
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 
