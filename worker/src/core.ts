@@ -182,6 +182,8 @@ export const NON_PAGE_CSP = "default-src 'none'; base-uri 'none'; form-action 'n
 
 export const COMMON_HEADERS: Record<string, string> = {
   "cache-control": "no-store",
+  // P11-011: the baseline on every answer, JSON included; pages that need a capability (the approval page) set their own.
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-robots-tag": "noindex, nofollow",

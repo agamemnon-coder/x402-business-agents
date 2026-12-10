@@ -3461,9 +3461,9 @@
   {
    "id": "P11-011",
    "title": "Permissions Policy and Referrer Policy",
-   "status": "partial",
-   "evidence": "cloud/src/baseHeaders.ts (no-referrer); cloud/src/tryPage.ts; cloud/src/ask/page.ts (Permissions-Policy)",
-   "gap": "Referrer-Policy is on every answer; Permissions-Policy is set only on three pages, not in the baseline headers.",
+   "status": "done",
+   "evidence": "cloud/src/baseHeaders.ts (no-referrer); cloud/src/tryPage.ts; cloud/src/ask/page.ts (Permissions-Policy); worker/src/core.ts, test/permissions-policy-baseline.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
