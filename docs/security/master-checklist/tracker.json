@@ -4031,9 +4031,9 @@
   {
    "id": "P12-016",
    "title": "Agent memory isolation, retention, unauthorized cross-tenant retrieval tests",
-   "status": "partial",
-   "evidence": "src/cli/precedentEval.ts; cloud/src/tenant.ts; docs/security/SECURITY-MAPPING.md (gaps list)",
-   "gap": "No test poisons the precedent store on purpose or tries cross-tenant retrieval of agent memory.",
+   "status": "done",
+   "evidence": "src/cli/precedentEval.ts; cloud/src/tenant.ts; docs/security/SECURITY-MAPPING.md (gaps list); test/precedent-poisoning.test.ts (planted signed cases and injected reasons change no finding or outcome on any eval case; tags reach the prompt as plain text; only agents' proposals count); precedents come from the company's own ledger (one per company)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4201,9 +4201,9 @@
   {
    "id": "P12-033",
    "title": "Cross-agent collusion, identity spoofing, memory manipulation, delegation tests",
-   "status": "partial",
-   "evidence": "src/evals/autonomyRedteam.ts; docs/agents-autonomy-redteam.md; test/agent-separation.test.ts; test/agent-identity.test.ts",
-   "gap": "Collusion, spoofing and delegation covered; memory manipulation (precedent store) not tested.",
+   "status": "done",
+   "evidence": "src/evals/autonomyRedteam.ts; docs/agents-autonomy-redteam.md; test/agent-separation.test.ts; test/agent-identity.test.ts; test/precedent-poisoning.test.ts (memory manipulation of the precedent store)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
