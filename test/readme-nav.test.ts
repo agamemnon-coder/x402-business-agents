@@ -17,7 +17,7 @@ const anchorsOf = (md: string) => new Set(md.split("\n").filter((l) => /^#{1,4} 
 describe("the README's contents", () => {
   it("is the text the script writes, and no banner of the old picture contents is left", () => {
     expect(README).toContain(`\n${navTextMarkdown()}\n`);
-    expect(NAV_CHAPTERS).toHaveLength(7);
+    expect(NAV_CHAPTERS).toHaveLength(8); // 10 Dec 2026: "Start a pilot" first
     for (const c of NAV_CHAPTERS) expect({ c: c.slug, points: c.points.length >= 4 }).toEqual({ c: c.slug, points: true });
     // 4 Dec 2026 (owner): the visual contents is gone, from the README and from the folder.
     expect(README).not.toContain("docs/assets/readme/nav-");

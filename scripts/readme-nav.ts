@@ -13,6 +13,14 @@ export interface NavChapter { slug: string; title: string; points: NavPoint[] }
 const SITE = "https://kit11.max-31b.workers.dev";
 
 export const NAV_CHAPTERS: NavChapter[] = [
+  // 10 Dec 2026 (owner: a "Start a pilot" line first converts better for CFOs and the press than "For judges").
+  { slug: "pilot", title: "Start a pilot", points: [
+    { label: "Request a pilot key", short: "request a pilot key", href: `${SITE}/business` },
+    { label: "The pilot guide", short: "pilot guide", href: "docs/pilot/guide.md" },
+    { label: "The sandbox: test money, real checks", short: "sandbox", href: "docs/pilot/sandbox.md" },
+    { label: "Onboarding checklist", short: "onboarding", href: "docs/pilot/onboarding-checklist.md" },
+    { label: "Acceptance and rollback", short: "acceptance", href: "docs/pilot/acceptance-and-rollback.md" },
+  ] },
   { slug: "proof", title: "The proof", points: [
     { label: "The proof, in this README", href: "#the-proof" },
     { label: "/proof on the site", short: "/proof", href: `${SITE}/proof` },
