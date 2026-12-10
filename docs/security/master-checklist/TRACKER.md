@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | **total** | **1108** |
 
 Who does the open and partial ones: code (a pull request here) 357, of which P1 42,
-P2 190, P3 124; the owner 257, of which P1
+P2 191, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
