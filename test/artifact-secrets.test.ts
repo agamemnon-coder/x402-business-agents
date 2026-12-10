@@ -127,8 +127,16 @@ describe("accepted findings (security/policies/artifact-secrets-allow.json)", ()
     expect(unaccepted(sandbox, allow.rules)).toHaveLength(1);
   });
 
-  it("never accepts what could not be scanned, and only test/ takes any kind", () => {
+  it("never accepts what could not be scanned, nor a wildcard: each rule names one exact file and one kind (review of p1-a)", () => {
     expect(unaccepted([{ where: "a.tgz!/p/test/x", kind: "unscannable: cut", excerpt: "cut" }], allow.rules)).toHaveLength(1);
-    for (const r of allow.rules) if (r.kind === "*") expect(r.path).toBe("^test/");
+    for (const r of allow.rules) {
+      expect(r.kind, r.path).not.toBe("*");
+      expect(r.path, r.path).toMatch(/^\^[A-Za-z0-9_/-]+(\\\.[A-Za-z0-9_-]+)*\$$/);
+    }
+    // A test file not listed, with a credential-shaped value, stays open: the test folder as a whole is not accepted.
+    const other = scanArtifact("r.tgz", gzipSync(tar({ "p/test/new-thing.test.ts": `const k = "${AWS}";` })));
+    expect(unaccepted(other, allow.rules)).toHaveLength(1);
+    // And a wildcard kind in a rule accepts nothing.
+    expect(unaccepted(other, [{ path: "^test/new-thing\\.test\\.ts$", kind: "*", reason: "a rule written as a wildcard" }])).toHaveLength(1);
   });
 });

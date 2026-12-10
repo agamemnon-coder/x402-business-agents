@@ -93,7 +93,7 @@ export function zipEntries(b: Buffer, maxEntryBytes: number = LIMITS.maxEntryByt
 /**
  * An accepted finding: a test value or a placeholder that is no secret, by the path inside the artifact (a regular
  * expression over the entry's path without the archive's top folder, as `git archive --prefix` adds one) and the kind
- * ("*": any credential kind).
+ * (exactly one kind: no wildcard, so a new kind of credential in a listed file stays open).
  * An unscannable finding is never accepted.
  */
 export interface AllowRule { path: string; kind: string; reason: string }
@@ -104,7 +104,7 @@ export function unaccepted(findings: readonly ArtifactFinding[], rules: readonly
   return findings.filter((f) => {
     if (f.kind.startsWith("unscannable")) return true;
     const inner = f.where.split("!/").slice(1).join("!/").replace(/^[^/]+\//, "");
-    return !compiled.some((r) => (r.kind === "*" || r.kind === f.kind) && r.re.test(inner));
+    return !compiled.some((r) => r.kind === f.kind && r.re.test(inner));
   });
 }
 
