@@ -36,7 +36,7 @@ later (not before a pilot) 66.
 | P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
 | P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
-| P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo and history are scanned; built images, release artifacts, logs and backups are not. |
+| P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image and Cloudflare's log store are not.
 | P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
 | P07-017 | Attestation after every update, configuration change and recovery | partial | M | Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image. |

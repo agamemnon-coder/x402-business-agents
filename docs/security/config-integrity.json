@@ -39,7 +39,7 @@
   ".github/workflows/python-sdk.yml": "002b56fe2c3e23c83608920e8eb940cbb2d1351dffec611f75c718291a014ef1",
   ".github/workflows/redteam-weekly.yml": "e99fc41e51e24a256a6004f512a444b903826db921a5a86130e38c82a2d18ec7",
   ".github/workflows/release-verify.yml": "cef5065a31b6a7a35113c6a1712a33dc6bc33f943f145dde253246eebbc72dd5",
-  ".github/workflows/release.yml": "cee12812c96173045ab0e471c71b6d714621e2b6ee5a0eb829bad1b5a7f44c9e",
+  ".github/workflows/release.yml": "31a9b7de683f5e92481afcde8ab8ef965369328b67be6af712a6a2a3d6bc09a6",
   ".github/workflows/scorecard.yml": "e3c0f7bf59911bbd0c270bb494d7ad02d42beb83f5af9e13f1cf2ed163882155",
   ".github/workflows/security-insights.yml": "0042ca7842889acec85732877ff74924fbe3217262fc4a892659a09e298e561b",
   ".github/workflows/tap-interop.yml": "a712fcdeb52a51accb27cbcfa29782eb6c8721729d89320844e336d5f2b043c7",

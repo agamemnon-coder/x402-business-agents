@@ -1072,8 +1072,8 @@
    "id": "P04-018",
    "title": "Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups",
    "status": "partial",
-   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts; test/bundle-secrets.test.ts",
-   "gap": "Repo, history and now the built bundles are scanned; release archives, container images, logs and backups are not.",
+   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts; test/bundle-secrets.test.ts; .github/workflows/release.yml (the release archive scanned before SHA256SUMS); test/artifact-secrets-records.test.ts (docs/runs and docs/evidence scanned); off-site backups are sealed with X-Wing before they leave (src/ops/offsiteBackup.ts)",
+   "gap": "Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image is not (too large for the scanner) and no scan reads Cloudflare's log store.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
