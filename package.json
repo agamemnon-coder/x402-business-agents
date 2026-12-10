@@ -227,6 +227,7 @@
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
+    "kms:pin": "tsx scripts/kms-pin.ts",
     "pq-ca": "tsx scripts/pq-ca.ts",
     "release-attest": "node scripts/release-attest.ts",
     "verify-release": "node scripts/release-attest.ts verify",

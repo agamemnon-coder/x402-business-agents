@@ -145,7 +145,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const outbound = (url: string, init: RequestInit) => fetch(url, init);
   const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
   // 5 Dec (L1, B4): the anchors are signed, by the company's checkpoint key or by Purser's anchor key in AWS KMS when the
-  // owner chose it (PURSER_SIGNER); a KMS that cannot be used makes the ledger fail closed, as a missing secret does.
+  // owner chose it (PURSER_SIGNER); since 10 Dec their ML-DSA-65 half by a key in Google Cloud KMS when
+  // PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are set. A KMS that cannot be used, or stops signing, makes
+  // the ledger fail closed, as a missing secret does; no local key signs in its place.
   const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
