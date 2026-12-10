@@ -177,7 +177,7 @@ describe("the top of the screen: amount and currency, then payee and masked acco
     expect(check.ok).toBe(true);
     if (!check.ok) return;
     expect(sha(canonicalTerms(check.terms))).toBe(p.terms_sha256);
-    const full = { ...JSON.parse(v.canonical) as Record<string, unknown>, account: "DE89 3704 0044 0532 0130 00" };
+    const full: Record<string, unknown> = { ...JSON.parse(v.canonical) as Record<string, unknown>, account: "DE89 3704 0044 0532 0130 00" };
     for (const terms of [check.terms, full]) for (const lang of ["en", "nl"] as const) {
       const m = H.avModel(terms, lang);
       expect(m.shown.map((s) => s.role)).toEqual(["amount", "currency", "payee", "account"]);
