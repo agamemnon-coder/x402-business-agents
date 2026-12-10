@@ -30,10 +30,7 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "name": ["purser-cloud", "purser-try"],
       "workers_dev": [false, true],
       "d1_databases.0.database_name": ["purser-cloud", "purser-try"],
-      // No R2: the owner's decision of 12 November (R2 is not enabled on the account); the documents live in D1.
-      "r2_buckets.0.binding": ["DOCS", undefined],
-      "r2_buckets.0.bucket_name": ["purser-cloud-docs", undefined],
-      "r2_buckets.0.jurisdiction": ["eu", undefined],
+      // No R2 in either (R2 is not enabled on the account, 12 Nov and 10 Dec): the documents live in D1.
       "vars.RP_ID": [expect.any(String), "purser-try.max-31b.workers.dev"],
       "vars.ORIGIN": [expect.any(String), "https://purser-try.max-31b.workers.dev"],
       // Its own database, created on 12 November: wrangler d1 create purser-try.

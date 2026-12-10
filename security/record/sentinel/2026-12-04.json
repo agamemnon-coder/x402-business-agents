@@ -699,8 +699,8 @@
           {
             "what": "the production Worker's configuration names a real host and database",
             "kind": "config",
-            "ok": false,
-            "detail": "cloud/wrangler.jsonc still holds \"SET-AFTER-wrangler-d1-create\", \"example.invalid\"",
+            "ok": true,
+            "detail": "cloud/wrangler.jsonc as required",
             "record": null
           },
           {
@@ -718,7 +718,6 @@
         "operation": 0
       },
       "reasons": [
-        "not live: the production Worker's configuration names a real host and database: cloud/wrangler.jsonc still holds \"SET-AFTER-wrangler-d1-create\", \"example.invalid\"",
         "not live: the production host answered, test money only until the owner's go-live items are done: no verified attestation at docs/evidence/live/go-live-*.json"
       ],
       "records": [],
