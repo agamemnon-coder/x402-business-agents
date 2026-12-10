@@ -98,6 +98,8 @@ export interface Pages {
   proof?: string;
   /** /verify: a /try proof bundle checked in the browser (src/proof/verifyPage.ts). */
   verify?: string;
+  /** /tools/admin-key: a Purser Cloud platform admin key made in the browser (src/ops/adminKeyPage.ts); absent in older bundles. */
+  adminKey?: string;
   /** /verify/samples/<file>: the committed sample proof bundles, byte for byte (docs/proof/), as downloads. */
   proofSamples?: Record<string, string>;
   /** /trace: any payment of the main run, step by step (no script); absent in a bundle built before it. */
@@ -130,7 +132,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -271,6 +273,7 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
   if (path === "/proof" && pages.proof && pages.csp.proof) return page(pages.proof, pages.csp.proof);
   if (path === "/verify" && pages.verify && pages.csp.verify) return page(pages.verify, pages.csp.verify);
+  if (path === "/tools/admin-key" && pages.adminKey && pages.csp.adminKey) return page(pages.adminKey, pages.csp.adminKey);
   if (path === "/trace" && pages.trace && pages.csp.trace) return page(pages.trace, pages.csp.trace);
   if (path === "/runs" && pages.runs && pages.csp.runs) return page(pages.runs, pages.csp.runs);
   // The installed app's files: /manifest.webmanifest, /sw.js, /offline, /app and its script (./pwa.ts).

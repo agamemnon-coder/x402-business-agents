@@ -81,7 +81,10 @@ const CALL_SITES: { file: string; what: string; must: RegExp; times?: number }[]
   { file: "worker/src/trySign.ts", what: "/try session token", must: /const token = toB64u\(random\(32\)\);/ },
   // API keys and agent tokens.
   { file: "cloud/src/auth.ts", what: "cloud API key secrets", must: /const secret = randomToken\(32\);/, times: 2 },
-  { file: "cloud/src/adminKeys.ts", what: "platform admin keys", must: /`pak_\$\{a\.id\}_\$\{randomToken\(32\)\}`/ },
+  // Platform admin keys: npm run cloud:admin-key draws the 32 bytes here; adminKeyOf, which /tools/admin-key runs too, makes
+  // the key of exactly 32 bytes and refuses any other count (test/admin-key-page.test.ts holds the page to crypto.getRandomValues).
+  { file: "cloud/src/adminKeys.ts", what: "platform admin keys", must: /random: secureRandomBytes\(32\),/ },
+  { file: "cloud/src/adminKeys.ts", what: "platform admin keys: 32 bytes, no other count", must: /if \(a\.random\.length !== 32 \|\|/ },
   { file: "src/policy/principals.ts", what: "agent principal keys", must: /`pk_\$\{secureRandomB64u\(24\)\}`/ },
   { file: "src/policy/agentTokens.ts", what: "agent card tokens", must: /`ptok_\$\{secureRandomHex\(20\)\}`/ },
   { file: "src/policy/taskTokens.ts", what: "task tokens", must: /`ptask_\$\{secureRandomB64u\(24\)\}`/ },

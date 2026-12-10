@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:c5cdfa20-30e7-5972-8fae-a9dcd86e787c",
+  "serialNumber": "urn:uuid:7151c807-84a4-56ab-9cb5-f9883861ecb0",
   "version": 1,
   "metadata": {
     "component": {
@@ -586,6 +586,9 @@
           },
           {
             "location": "src/workplace/googleSignIn.ts"
+          },
+          {
+            "location": "cloud/src/adminKeys.ts"
           },
           {
             "location": "cloud/src/awxPlatform.ts"
@@ -3626,6 +3629,9 @@
             "location": "src/openBanking/standIn.ts"
           },
           {
+            "location": "src/ops/adminKeyPage.ts"
+          },
+          {
             "location": "src/ops/backupDrill.ts"
           },
           {
@@ -3741,6 +3747,9 @@
           },
           {
             "location": "src/witness/ots.ts"
+          },
+          {
+            "location": "cloud/src/adminKeys.ts"
           },
           {
             "location": "cloud/src/agentPhoneCard.ts"

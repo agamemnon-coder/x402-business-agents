@@ -40,6 +40,7 @@ import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
 import { tryVerifyPage } from "../try/verify.js";
 import { verifyBundlePage } from "../proof/verifyPage.js";
+import { adminKeyPage } from "../ops/adminKeyPage.js";
 import { PROOF_SAMPLES } from "../proof/bundle.js";
 import { watchPage } from "../redesign/watch.js";
 import { WATCH_VIDEO, filmWatchCsp, filmWatchPage } from "../redesign/filmWatch.js";
@@ -397,6 +398,10 @@ export const TRY_VERIFY_CSP = cspFor(TRY_VERIFY_PAGE).replace("connect-src 'self
 export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Object.values(PROOF_SAMPLES).map((f) => [f, readFileSync(new URL(`../../docs/proof/${f}`, import.meta.url), "utf8")]));
 export const VERIFY_BUNDLE_PAGE = verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) });
 export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+// /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
+// code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
+export const ADMIN_KEY_PAGE = adminKeyPage();
+export const ADMIN_KEY_CSP = cspFor(ADMIN_KEY_PAGE).replace("connect-src 'self'", "connect-src 'none'");
 /** Home with its "Sign with your own Face ID" button: only in a bundle that also carries /try/sign. */
 export function homeWithTrySign(): { page: string; csp: string } {
   const page = homePage(undefined, { trySign: true });

@@ -526,10 +526,22 @@ the security log under `platform:<id>`.
    The holder keeps the key in their password manager. Never paste a key into chat, a ticket, a doc or a commit.
    An owner recovery takes **two** keys with the `recovery` scope, held by two different people: make the second one
    for the second person, on their own computer (`--id <second holder>-<quarter> --scopes recovery`).
+   **Without a terminal (a browser only):** open `/tools/admin-key` on the site (https://kit11.max-31b.workers.dev/tools/admin-key)
+   on the holder's own device. It makes the same key and the same entry as the command, with the same function
+   (`cloud/src/adminKeys.ts` `adminKeyOf`; the page is `src/ops/adminKeyPage.ts`): fill in the id, tick the scopes,
+   set the days, press **Make the key**. The 32 random bytes and the SHA-256 come from the browser's WebCrypto; the page
+   makes no server call (its CSP says `connect-src 'none'`), stores nothing, and clears the key when you press
+   **I saved it** or leave the page. Copy the key into the password manager, then copy the entry for step 2.
 2. **Allow it:** add the printed entry (`id:sha256:scopes:last-day`, no secret in it) to the other entries, one per
    line, and set them: `npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc` (and `-c cloud/wrangler.jsonc`
    for the product cloud). Check it: `GET /v1/admin/companies` with `Authorization: Bearer <key>` answers 200, and
    `GET /v1/admin/security-log?kind=admin.action` shows the call under `platform:<id>`.
+   **From the Cloudflare dashboard instead of wrangler:** Workers & Pages → `purser-cloud` (or `purser-try` for the
+   hands-on deployment) → Settings → Variables and Secrets. No `ADMIN_KEYS` yet: Add, type **Secret**, name
+   `ADMIN_KEYS`, value the entry. Already there: edit it; the dashboard never shows a secret's value, so the value you
+   type replaces it: paste every entry that should keep working and the new one, one per line (entries hold no
+   secret, so keep the current list in your notes). Then Deploy. The check above needs a tool that sends an
+   `Authorization` header (curl, or an API client); the page does not do it.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again. An expired key answers 401 and says so.
 4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every

@@ -57,7 +57,7 @@ describe("relay Worker: security headers on every answer", () => {
   const page = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages)!;
 
   it("every page: its own strict CSP, HSTS, nosniff, no-referrer, same-origin opener, passkeys for this site only", () => {
-    for (const path of ["/", "/home", "/watch", "/proof", "/month", "/film", "/try", "/lab", "/alta", "/visa", "/airwallex", "/claude", "/metal/report", "/approve/P-0001", "/enrol", "/policy"]) {
+    for (const path of ["/", "/home", "/watch", "/proof", "/month", "/film", "/try", "/lab", "/alta", "/visa", "/airwallex", "/claude", "/metal/report", "/tools/admin-key", "/approve/P-0001", "/enrol", "/policy"]) {
       const res = page(path);
       expect(res, path).not.toBeNull();
       expectCommon(res, path);
