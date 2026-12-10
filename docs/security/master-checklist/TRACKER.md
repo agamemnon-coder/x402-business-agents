@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 458 |
-| partial | 435 |
+| done | 463 |
+| partial | 430 |
 | open_code | 72 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 256, of which P1 22,
+Who does the open and partial ones: code (a pull request here) 251, of which P1 17,
 P2 149, P3 85; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -38,7 +38,6 @@ later (not before a pilot) 66.
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo and history are scanned; built images, release artifacts, logs and backups are not. |
 | P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |
-| P06-046 | Accessible approval UI, multilingual canonical display, decimal and Unicode ambiguity tests | partial | M | Web UI is axe-checked and terms rendering is verified; the OS/device approval screen has no multilingual or screen-reader test. |
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
 | P07-017 | Attestation after every update, configuration change and recovery | partial | M | Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image. |
 | P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open. |
@@ -49,11 +48,7 @@ later (not before a pilot) 66.
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
 | P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |
 | P19-012 | Prove money arithmetic, bounds and deterministic request ID properties | partial | M | Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven. |
-| X-591-100 | Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged | partial | M | Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green. |
-| X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |
-| X-PLAN-098 | One Security settings area per company; loosening needs fresh passkey, second person above threshold | partial | L | Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes. |
-| X-PLAN-099 | Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg) | partial | L | Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings. |
 
 ## P1 for the owner
 

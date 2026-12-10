@@ -2021,9 +2021,9 @@
   {
    "id": "P06-046",
    "title": "Accessible approval UI, multilingual canonical display, decimal and Unicode ambiguity tests",
-   "status": "partial",
-   "evidence": "src/policy/confirmText.ts; formal/dafny/Text.dfy; docs/evidence/accessibility-axe.md; fuzz/targets/approval-terms.ts",
-   "gap": "Web UI is axe-checked and terms rendering is verified; the OS/device approval screen has no multilingual or screen-reader test.",
+   "status": "done",
+   "evidence": "src/policy/confirmText.ts; formal/dafny/Text.dfy; docs/evidence/accessibility-axe.md; fuzz/targets/approval-terms.ts; cloud/src/approveView.ts uses src/policy/scripts.ts mixedScriptWord; axe at 360 and 1280 px; English and Dutch words in src/ui/i18n.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -9861,9 +9861,9 @@
   {
    "id": "X-PLAN-098",
    "title": "One Security settings area per company; loosening needs fresh passkey, second person above threshold",
-   "status": "partial",
-   "evidence": "cloud/src/securityCentre.ts; cloud/src/stepUp.ts; cloud/src/pendingChanges.ts",
-   "gap": "Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts; cloud/src/stepUp.ts; cloud/src/pendingChanges.ts; src/policy/securitySettings.ts; GET and POST /v1/engine/policy/security; console #/security-settings; tighten at once,  loosen only through the CFO's signed policy change with a fresh passkey; owners told; test/cloud-security-settings.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -9871,9 +9871,9 @@
   {
    "id": "X-PLAN-099",
    "title": "Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg)",
-   "status": "partial",
-   "evidence": "src/policy/pqPolicyRule.ts; cloud/src/stepUp.ts; cloud/src/consoleSpc.ts",
-   "gap": "Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings.",
+   "status": "done",
+   "evidence": "src/policy/pqPolicyRule.ts; cloud/src/stepUp.ts; cloud/src/consoleSpc.ts; src/policy/securitySettings.ts (agent and card and payee limits; four eyes; cooling-off; PQ leg; call-back; second-person threshold)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -11051,9 +11051,9 @@
   {
    "id": "X-591-100",
    "title": "Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged",
-   "status": "partial",
-   "evidence": "cloud/src/console.ts; cloud/src/consoleSpc.ts",
-   "gap": "Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green.",
+   "status": "done",
+   "evidence": "cloud/src/console.ts; cloud/src/consoleSpc.ts; cloud/src/approveView.ts (amount and currency first then payee and the whole signed account then exact terms; each held to its signed field); test/cloud-approve-view.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -11071,9 +11071,9 @@
   {
    "id": "X-591-102",
    "title": "Mobile-first CFO approval",
-   "status": "partial",
-   "evidence": "docs/phone-approval.md; cloud/src/pwa.ts",
-   "gap": "Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page.",
+   "status": "done",
+   "evidence": "docs/phone-approval.md; cloud/src/pwa.ts; test/browser/approve-view.check.ts (360 and 1280 px; no horizontal scroll; 44 px targets; virtual passkey approval)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
