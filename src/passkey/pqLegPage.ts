@@ -35,7 +35,7 @@ export const PQ_LEG_PAGE_JS = `(() => {
     const st = s.json;
     const made = await navigator.credentials.create({ publicKey: {
       rp: st.rp, user: { id: unb64u(st.user.id), name: st.user.name, displayName: st.user.displayName }, challenge: unb64u(st.challenge),
-      pubKeyCredParams: [{ type: "public-key", alg: -49 }, { type: "public-key", alg: -50 }], excludeCredentials: (st.exclude || []).map((id) => ({ type: "public-key", id: unb64u(id) })),
+      pubKeyCredParams: st.pub_key_cred_params || [{ type: "public-key", alg: -49 }, { type: "public-key", alg: -50 }], excludeCredentials: (st.exclude || []).map((id) => ({ type: "public-key", id: unb64u(id) })),
       authenticatorSelection: { userVerification: "required", residentKey: "discouraged" }, attestation: "none", timeout: 120000,
       extensions: { purserPqLeg: { partner_credential_id: st.partner } } } });
     const spki = hex(await sha(made.response.getPublicKey()));

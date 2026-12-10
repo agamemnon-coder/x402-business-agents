@@ -1216,7 +1216,7 @@ export class EngineHost {
    * window first, then the new ML-DSA credential with both keys' signatures over the binding (and an active leg's vouch
    * while one is active). From then on this company's approvals need both signatures.
    */
-  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }> {
+  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       const partner = this.keysOf(a.person)[0];
       if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };

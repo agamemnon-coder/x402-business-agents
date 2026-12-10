@@ -1062,6 +1062,39 @@ https://developers.yubico.com/WebAuthn/Concepts/PRF_Extension/ · [8] Cloudflare
 https://developers.cloudflare.com/workers/runtime-apis/web-crypto/ · [9] Cloudflare Workers, Node.js crypto,
 https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/
 
+## A native ML-DSA-65 passkey as the leg
+
+*10 December 2026.* A standard authenticator that makes ML-DSA-65 passkeys itself (RFC 9964, COSE alg -49, key type
+AKP), for example a password manager's post-quantum passkeys or a coming security key, is accepted as the post-quantum
+leg with no Purser extension. The binding window advertises it: `startPqLeg` (and `POST /v1/engine/passkey/pq/start`)
+answers `pub_key_cred_params` with ML-DSA-65 (-49) first, then ML-DSA-87 (-50), never a classical algorithm
+(`PQ_LEG_ALGORITHMS`, `src/passkey/pqLeg.ts`); the leg page asks the authenticator for exactly those. Nothing else is
+new: the credential is verified as the extension's leg is (`finishPqLeg`: attestation "none", or a security key's
+packed attestation against the FIDO metadata below; the UV flag required; an AKP key), bound to the hardware passkey
+with the same `pqBindHash` signed by both, held to the same vouch, and re-checked by the same execution guard
+(`pqLegRefusal`) before any transfer. ES256 alone, the leg alone, the leg over other terms and a leg bound to another
+person's passkey are refused exactly as before.
+
+**User verification.** A native authenticator writes no `purser-uv`; its UV flag (required at the binding and at every
+signature) is its word that it verified the person, as for any passkey (`uvRefusal`: an authenticator whose AAGUID is
+not one of Purser's and that says nothing in `purser-uv`). An authenticator that claims one of Purser's own AAGUIDs is
+still held to `purser-uv`. This is what the code already allowed for "another ML-DSA authenticator" since 4 December;
+it is not loosened here, and it is weaker than Purser's own legs in one way: the UV flag does not say *how* the person
+was verified, so a native authenticator that unlocks with a software PIN or a vault password counts where Purser's own
+leg unlocked by a software PIN counts only with `approval.pq_pin_fallback` on. **Proposed rule (not built):**
+`approval.pq_native_leg`, "attested" by default for a real company (a native leg binds only with a verified FIDO
+attestation, `legAttestationRequired`, so the UV method is the certified authenticator's), "any" as a CFO-signed
+loosening.
+
+**Synced passkeys are refused, as before.** A leg that says it can be backed up (BE), as a password manager's synced
+passkey does, is refused at the binding ("the post-quantum leg must stay on this device"): only the console's own worker
+leg, whose seed is wrapped under its passkey's PRF output, may be synced. Accepting a synced native leg would loosen
+that rule; it would need a CFO-signed opt-in of its own (proposed: `approval.pq_synced_leg`, off by default, a
+loosening) and is not built. Tests: `test/pq-native-leg.test.ts` (a native -49 leg made from the repository's NIST ACVP
+ML-DSA-65 key-generation vectors binds and approves with the passkey; ES256 alone refused at the approval and the
+guard; the leg over other terms, bound to another passkey, without the UV flag, synced, or claiming a Purser AAGUID:
+refused).
+
 ## Hardware security keys: a post-quantum leg kind
 
 *4 December 2026.* The CFO's post-quantum leg ([pq-passkey.md](pq-passkey.md), `src/passkey/pqLeg.ts`) is an ML-DSA
