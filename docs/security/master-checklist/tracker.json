@@ -11087,6 +11087,16 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-104",
+   "title": "Sentinel as a working AI agent via the Claude API: watches, explains, proposes on its own",
+   "status": "partial",
+   "evidence": "src/sentinel/advisor.ts; src/sentinel/briefing.ts; src/sentinel/runtime.ts",
+   "gap": "Sentinel scores and briefs from records; no agent loop that runs on its own via the API, with tools, an eval set it is held to and a feedback record.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
   }
  ]
 }

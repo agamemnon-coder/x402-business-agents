@@ -20,7 +20,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
-| **total** | **1107** |
+| **total** | **1108** |
 
 Who does the open and partial ones: code (a pull request here) 356, of which P1 42,
 P2 190, P3 124; the owner 257, of which P1
