@@ -93,7 +93,7 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
-export type { CallbackQueue, CallbackTaskView, CallbackWaiting, ContactView } from "./callbacks.js";
+export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
 import { useNotaryLinkFromEnv } from "../notary/client.js";
