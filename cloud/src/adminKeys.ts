@@ -23,7 +23,11 @@ export type AdminScope = (typeof ADMIN_SCOPES)[number];
 export const ADMIN_KEY_MAX_DAYS = 90;
 
 /** Each platform route's scope, by "METHOD path". A platform route not listed here takes every scope (fails closed). */
-export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope> = {
+/** "any": a route every live named key may call whatever its scopes (its own passkey ceremonies, ./adminPasskeys.ts). */
+export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
+  "POST /v1/admin/passkey/challenge": "any",
+  "POST /v1/admin/passkey": "any",
+  "POST /v1/admin/step-up": "any",
   "POST /v1/admin/tenants": "tenants",
   "POST /v1/admin/tenants/{id}/pilot": "tenants",
   "POST /v1/admin/tenants/{id}/recovery": "recovery",
@@ -105,7 +109,7 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
     const hash = await sha256Hex(token);
     if (!key || !sameString(hash, key.sha256)) return { ok: false, status: 401, why: "platform admin only", id: m[1]! };
     if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
-    const allowed = scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((s) => key.scopes.has(s));
+    const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((s) => key.scopes.has(s)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
     return { ok: true, id: key.id };
   }

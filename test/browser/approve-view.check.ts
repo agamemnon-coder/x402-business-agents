@@ -46,7 +46,7 @@ async function context(o: { width: number; height: number; lang: "en" | "nl"; da
   await ctx.route("**/*", async (route) => {
     const r = route.request();
     if (!r.url().startsWith(ORIGIN)) { other.push(r.url()); return route.abort(); }
-    const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: r.postDataBuffer()! } : {}) });
+    const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
   });
   await ctx.addInitScript(([s, lang]) => { try { sessionStorage.setItem("purser.cloud.session", s); localStorage.setItem("purser.cloud.language", lang); } catch { /* none */ } }, [session, o.lang] as const);

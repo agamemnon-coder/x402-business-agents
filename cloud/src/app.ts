@@ -38,6 +38,7 @@ import { logEvent } from "./log.js";
 import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
+import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
@@ -123,6 +124,12 @@ export interface CloudEnv {
   adminTokenSha256: string;
   /** The platform admin keys (the Worker secret ADMIN_KEYS; ./adminKeys.ts): named, scoped, expiring; only their hashes. */
   adminKeys?: string;
+  /**
+   * Platform admins' passkeys (./adminPasskeys.ts): "required" (the production Worker): every platform action needs
+   * the named admin's own passkey step-up, and the legacy token is refused; otherwise ("registered", the default) an
+   * admin who registered a passkey always needs its step-up, and the legacy token still works.
+   */
+  adminPasskeys?: "required" | "registered";
   /** The Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A Agent Card (./cardSignature.ts); absent: served unsigned. */
   agentCardKey?: string;
   /** The passkey relying party: the cloud's own host and origin. */
@@ -282,6 +289,8 @@ async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{
   const m = c.caller ? await companyMode(c.env.sql, c.caller.tenantId) : null;
   return m?.sandbox ? { on: true, pilot: m.pilot } : null;
 }
+/** A platform admin passkey refusal (./adminPasskeys.ts) as its answer: status, words and code; anything else is thrown on. */
+const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
 
 /**
  * The request's body as text, read with a running byte count and stopped past `maxBytes` (red team round 4: without a
@@ -905,6 +914,29 @@ export const ROUTES: Route[] = [
     json(200, await yourConnections(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, now: c.now, connect: c.env.connect, oidc: c.env.oidc, mailDomain: c.env.mailDomain })) },
   { method: "GET", path: "/v1/connections", summary: "Every connection Purser has to other systems, what each does, its label (live, sandbox, testnet, format export, built and not tested live) and its guide; the payment rails, which move money only under the CFO's limits or Face ID, listed apart.", need: "public", run: async (c) => json(200, connectionsCatalogue(c.env.origin)) },
 
+  // Platform admins by name, each with a passkey (./adminPasskeys.ts, X-PLAN-002): registered once per admin id, then
+  // the step-up every platform action of that admin carries.
+  { method: "POST", path: "/v1/admin/passkey/challenge", summary: "A named platform admin's passkey ceremony (any of the key's scopes): { purpose: register | step-up } answers { challenge_id, challenge, expires_at }; the passkey signs SHA-256(\"purser/signin/v1\" || challenge). register: 409 when this admin already has a passkey (a new one comes with a new admin key). The legacy admin token has no name and gets none.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ purpose: z.enum(["register", "step-up"]) }).strict());
+    try { return json(200, await adminChallenge(c.env.sql, c.audit.admin!, b.purpose, c.now)); } catch (e) { return adminRefusal(e); }
+  } },
+  { method: "POST", path: "/v1/admin/passkey", summary: "Register the named admin's one passkey: { challenge_id, credential_id, x, y, assertion } (a P-256 public key and its assertion over a register challenge, proof it is held). Once per admin id; from then on every platform action of this admin needs this passkey's step-up (x-purser-admin-step-up). A security event, admin.passkey_registered.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().min(16).max(400).regex(/^[A-Za-z0-9_-]+$/), x: z.string().length(43).regex(/^[A-Za-z0-9_-]+$/), y: z.string().length(43).regex(/^[A-Za-z0-9_-]+$/),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+    try {
+      const pk = await registerAdminPasskey(c.env.sql, { adminId: c.audit.admin!, challengeId: b.challenge_id, credentialId: b.credential_id, x: b.x, y: b.y, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+      logEvent("warn", "admin.passkey_registered", { admin: pk.admin_id, credential: pk.credential_id.slice(0, 12) }, c.now);
+      return json(201, { admin: pk.admin_id, credential_id: pk.credential_id, created_at: pk.created_at, step_up: { challenge: "POST /v1/admin/passkey/challenge { purpose: step-up }", finish: "POST /v1/admin/step-up", header: ADMIN_STEP_UP_HEADER } });
+    } catch (e) { return adminRefusal(e); }
+  } },
+  { method: "POST", path: "/v1/admin/step-up", summary: "The named admin's passkey check: { challenge_id, credential_id, assertion } over a step-up challenge, with this admin's own passkey. Answers { step_up, expires_at, header }: five minutes, this admin and this very admin key only; send it as x-purser-admin-step-up on every platform route.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+    try {
+      const up = await adminStepUp(c.env.sql, c.env.sessionSecret, { adminId: c.audit.admin!, authorization: c.req.headers.get("authorization"), challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+      return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
+    } catch (e) { return adminRefusal(e); }
+  } },
   { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql)) },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");
@@ -1818,6 +1850,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         return err(d.status, d.why);
       }
       audit.admin = d.id;
+      // Each named admin's own passkey (./adminPasskeys.ts, X-PLAN-002): a fresh step-up made with this very key.
+      const gate = await adminPasskeyGate(env, req, d.id, `${req.method} ${hit.r.path}`, now);
+      if (gate) return json(gate.status, { error: gate.message, code: gate.code });
     } else {
       // Failed keys and sessions are counted per address; past the limit the request is turned away before any lookup.
       if (await failedAuthBlocked(env.sql, ip, now, rate.failedAuthPerMinute ?? 20)) return err(429, "too many failed sign-ins from this address; wait a minute");

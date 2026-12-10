@@ -2050,8 +2050,28 @@ function platformView(){
   let token='';
   const gate=el('div','pfgate',[el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status]);
   function signOut(){token='';tok.value='';out.replaceChildren();gate.replaceChildren(el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status);tok.focus()}
-  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();
-    try{const r=await fetch('/v1/admin/companies',{headers:{authorization:'Bearer '+token}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);
+  // Each named admin's own passkey (cloud/src/adminPasskeys.ts): registered once, then a fresh step-up with it for this
+  // key, kept in this closure only, like the key. A 403 that asks for one starts its ceremony, once, then asks again.
+  let up=null;
+  const adminCall=async(path,body)=>{const h={authorization:'Bearer '+token};if(body)h['content-type']='application/json';if(up&&up.exp>Date.now())h['x-purser-admin-step-up']=up.token;
+    const r=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});const j=await r.json().catch(()=>({}));return {r,j}};
+  async function adminPasskey(register){
+    if(register){if(!confirm(t('cs.pf.passkey_q')))throw new Error(t('cs.pf.passkey_needed'));
+      const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'register'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
+      const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}});
+      const spki=new Uint8Array(made.response.getPublicKey());const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
+      const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
+      const reg=await adminCall('/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)});if(!reg.r.ok)throw new Error(reg.j.error||reg.r.statusText);
+      status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
+    const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'step-up'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
+    const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+    const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
+    up={token:s.j.step_up,exp:Date.now()+s.j.expires_in*1000-5000}}
+  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
+    try{let {r,j}=await adminCall('/v1/admin/companies');
+      if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
+      if(!r.ok)throw new Error(j.error||r.statusText);
       tok.value='';const so=el('button','linkish',t('cs.pf.sign_out'));so.type='button';so.onclick=signOut;
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
@@ -2068,7 +2088,7 @@ function platformView(){
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
       if(!cs.length)tb.append(el('tr','',[el('td','',t('cs.pf.none')),el('td',''),el('td',''),el('td',''),el('td','')]));
       tbl.append(tb);out.replaceChildren(tiles,el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
-    catch(e){token='';status.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
+    catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',t('cs.pf.title')),el('p','lede',t('cs.pf.lede'))]),el('div','tools',[gate])]),out);
 }

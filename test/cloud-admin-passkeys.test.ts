@@ -1,0 +1,163 @@
+// Platform admins by name, each with a passkey (cloud/src/adminPasskeys.ts; X-PLAN-002, ASVS V2.5.4, V4.3.1, V2.2.4).
+// A named admin key alone is a bearer secret; with the admin's passkey registered, every platform action of that admin
+// needs a fresh step-up made with that passkey and that very key. Where the deployment requires it (the production
+// Worker) the legacy token is refused outright and an admin with no passkey may only register one. Each refusal here:
+// the key alone after registration, another admin's step-up, an expired one, a second passkey for the same admin, a
+// passkey that is not the admin's, a reused challenge, the legacy token, and a recovery's second admin riding on the
+// first's step-up.
+import { readFileSync } from "node:fs";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
+import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS } from "../cloud/src/adminPasskeys.js";
+import { softPasskey } from "../src/metal/softPasskey.js";
+import { ADMIN_TOKEN, signInAssertion, testCloud, type TestCloud } from "./support/cloud.js";
+
+type Pk = { pk: ReturnType<typeof softPasskey>; credential_id: string };
+const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+const newPasskey = (): Pk => ({ pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) });
+const xy = (p: Pk) => ({ x: Buffer.from(p.pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(p.pk.key.qy.slice(2), "hex").toString("base64url") });
+
+let c: TestCloud;
+const clouds: TestCloud[] = [];
+afterAll(() => { for (const x of clouds) x.close(); });
+beforeEach(() => { c = testCloud(); clouds.push(c); });
+
+async function admin(id: string, scopes: ("tenants" | "recovery" | "read" | "try")[] = ["tenants", "read", "recovery"]): Promise<string> {
+  const k = await newAdminKey({ id, scopes, days: 30, now: c.clock.now });
+  c.env.adminKeys = [c.env.adminKeys, k.entry].filter(Boolean).join(",");
+  return k.key;
+}
+async function register(key: string, p: Pk) {
+  const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key, body: { purpose: "register" } });
+  if (ch.status !== 200) return ch;
+  return c.req("POST", "/v1/admin/passkey", { key, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, ...xy(p), assertion: signInAssertion(p, ch.json.challenge as string) } });
+}
+async function stepUp(key: string, p: Pk): Promise<{ status: number; token: string | null; json: Record<string, unknown> }> {
+  const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key, body: { purpose: "step-up" } });
+  if (ch.status !== 200) return { status: ch.status, token: null, json: ch.json };
+  const r = await c.req("POST", "/v1/admin/step-up", { key, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+  return { status: r.status, token: (r.json.step_up as string | undefined) ?? null, json: r.json };
+}
+const companies = (key: string, up?: string | null) => c.req("GET", "/v1/admin/companies", { key, ...(up ? { headers: { [ADMIN_STEP_UP_HEADER]: up } } : {}) });
+
+describe("a named admin with a passkey", () => {
+  it("registers it once; from then on the key alone is refused, and the admin's own fresh step-up lets it act", async () => {
+    const key = await admin("max-2026q4");
+    const p = newPasskey();
+    // Before a passkey (and where the deployment does not require one): the key still acts on its own.
+    expect((await companies(key)).status).toBe(200);
+    const reg = await register(key, p);
+    expect(reg.status, JSON.stringify(reg.json)).toBe(201);
+    expect(reg.json.admin).toBe("max-2026q4");
+    // The key alone: refused, with the code that says what is missing.
+    const alone = await companies(key);
+    expect(alone.status).toBe(403);
+    expect(alone.json.code).toBe("admin_step_up_required");
+    const up = await stepUp(key, p);
+    expect(up.status, JSON.stringify(up.json)).toBe(200);
+    expect(up.json.header).toBe(ADMIN_STEP_UP_HEADER);
+    expect((await companies(key, up.token)).status).toBe(200);
+  });
+
+  it("refuses a second passkey for the same admin: a stolen key cannot swap in its thief's passkey", async () => {
+    const key = await admin("max-2026q4");
+    expect((await register(key, newPasskey())).status).toBe(201);
+    const again = await register(key, newPasskey());
+    expect(again.status).toBe(409);
+    expect(again.json.code).toBe("admin_passkey_exists");
+  });
+
+  it("refuses a registration whose assertion is not by the passkey it names", async () => {
+    const key = await admin("max-2026q4");
+    const p = newPasskey(), thief = newPasskey();
+    const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key, body: { purpose: "register" } });
+    const r = await c.req("POST", "/v1/admin/passkey", { key, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, ...xy(p), assertion: signInAssertion(thief, ch.json.challenge as string) } });
+    expect(r.status).toBe(401);
+    expect((await companies(key)).status).toBe(200); // nothing was registered
+  });
+
+  it("refuses a step-up with a passkey that is not this admin's, a reused challenge, and an expired step-up", async () => {
+    const key = await admin("max-2026q4");
+    const p = newPasskey();
+    await register(key, p);
+    // Another passkey under the admin's credential id: its signature does not verify with the registered key.
+    const fake = await stepUp(key, { pk: softPasskey(), credential_id: p.credential_id });
+    expect(fake.status).toBe(401);
+    // A challenge is taken once.
+    const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key, body: { purpose: "step-up" } });
+    const body = { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) };
+    expect((await c.req("POST", "/v1/admin/step-up", { key, body })).status).toBe(200);
+    expect((await c.req("POST", "/v1/admin/step-up", { key, body })).status).toBe(401);
+    // A step-up lives five minutes.
+    const up = await stepUp(key, p);
+    c.clock.now = new Date(c.clock.now.getTime() + ADMIN_STEP_UP_TTL_MS + 1000);
+    const late = await companies(key, up.token);
+    expect(late.status).toBe(403);
+    expect(late.json.code).toBe("admin_step_up_required");
+  });
+
+  it("refuses one admin's step-up beside another admin's key", async () => {
+    const a = await admin("ops-first"), b = await admin("ops-second");
+    const pa = newPasskey(), pb = newPasskey();
+    await register(a, pa);
+    await register(b, pb);
+    const upA = await stepUp(a, pa);
+    expect((await companies(a, upA.token)).status).toBe(200);
+    const riding = await companies(b, upA.token);
+    expect(riding.status).toBe(403);
+    expect(riding.json.code).toBe("admin_step_up_required");
+  });
+
+  it("the legacy token has no name and registers no passkey", async () => {
+    const r = await c.req("POST", "/v1/admin/passkey/challenge", { key: ADMIN_TOKEN, body: { purpose: "register" } });
+    expect(r.status).toBe(403);
+    expect(r.json.code).toBe("admin_named_key");
+  });
+});
+
+describe("where the deployment requires admin passkeys (the production Worker)", () => {
+  it("refuses the legacy token outright", async () => {
+    c.env.adminPasskeys = "required";
+    const r = await c.req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "acme", name: "Acme", owner: { display_name: "Owner" } } });
+    expect(r.status).toBe(403);
+    expect(r.json.code).toBe("admin_named_key");
+    expect((await c.req("GET", "/v1/admin/companies", { key: ADMIN_TOKEN })).status).toBe(403);
+  });
+
+  it("an admin with no passkey may only register one; with it and a step-up, it makes a company", async () => {
+    c.env.adminPasskeys = "required";
+    const key = await admin("max-2026q4");
+    const p = newPasskey();
+    const before = await c.req("POST", "/v1/admin/tenants", { key, body: { slug: "acme", name: "Acme", owner: { display_name: "Owner" } } });
+    expect(before.status).toBe(403);
+    expect(before.json.code).toBe("admin_passkey_required");
+    expect((await register(key, p)).status).toBe(201);
+    expect((await c.req("POST", "/v1/admin/tenants", { key, body: { slug: "acme", name: "Acme", owner: { display_name: "Owner" } } })).status).toBe(403);
+    const up = await stepUp(key, p);
+    const made = await c.req("POST", "/v1/admin/tenants", { key, headers: { [ADMIN_STEP_UP_HEADER]: up.token! }, body: { slug: "acme", name: "Acme", owner: { display_name: "Owner" } } });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+  });
+
+  it("an owner recovery takes each of the two admins' own passkey: the second cannot act on the first's step-up", async () => {
+    const owner = await c.tenant("northwind");
+    c.env.adminPasskeys = "required";
+    const first = await admin("ops-first"), second = await admin("ops-second", ["recovery"]);
+    const p1 = newPasskey(), p2 = newPasskey();
+    await register(first, p1);
+    await register(second, p2);
+    const up1 = await stepUp(first, p1);
+    const asked = await c.req("POST", `/v1/admin/tenants/${owner.id}/recovery`, { key: first, headers: { [ADMIN_STEP_UP_HEADER]: up1.token! }, body: { owner_id: owner.owner, check: "video_call" } });
+    expect(asked.status, JSON.stringify(asked.json)).toBe(202);
+    const path = `/v1/admin/tenants/${owner.id}/recovery/${asked.json.request_id as string}/approve`;
+    const riding = await c.req("POST", path, { key: second, headers: { [ADMIN_STEP_UP_HEADER]: up1.token! } });
+    expect(riding.status).toBe(403);
+    expect(riding.json.code).toBe("admin_step_up_required");
+    const up2 = await stepUp(second, p2);
+    expect((await c.req("POST", path, { key: second, headers: { [ADMIN_STEP_UP_HEADER]: up2.token! } })).status).toBe(201);
+  });
+
+  it("the production Worker is the one that requires them", () => {
+    expect(readFileSync("cloud/wrangler.jsonc", "utf8")).toMatch(/"DEPLOYMENT": "production"/);
+    expect(readFileSync("cloud/src/worker.ts", "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const }');
+  });
+});

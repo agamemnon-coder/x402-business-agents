@@ -1439,6 +1439,75 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/passkey/challenge":
+    post:
+      operationId: postV1AdminPasskeyChallenge
+      tags:
+        - Platform
+      summary: "A named platform admin's passkey ceremony (any of the key's scopes): { purpose: register | step-up } answers { challenge_id, challenge, expires_at }; the passkey signs SHA-256(\"purser/signin/v1\" || challenge). register: 409 when this admin already has a passkey (a new one comes with a new admin key). The legacy admin token has no name and gets none."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/passkey":
+    post:
+      operationId: postV1AdminPasskey
+      tags:
+        - Platform
+      summary: "Register the named admin's one passkey: { challenge_id, credential_id, x, y, assertion } (a P-256 public key and its assertion over a register challenge, proof it is held). Once per admin id; from then on every platform action of this admin needs this passkey's step-up (x-purser-admin-step-up). A security event, admin.passkey_registered."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/step-up":
+    post:
+      operationId: postV1AdminStepUp
+      tags:
+        - Platform
+      summary: "The named admin's passkey check: { challenge_id, credential_id, assertion } over a step-up challenge, with this admin's own passkey. Answers { step_up, expires_at, header }: five minutes, this admin and this very admin key only; send it as x-purser-admin-step-up on every platform route."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/companies":
     get:
       operationId: getV1AdminCompanies
