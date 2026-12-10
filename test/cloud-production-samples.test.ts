@@ -35,6 +35,6 @@ describe("no samples in a production deployment", () => {
     expect(prod).not.toMatch(/"HANDS_ON": "on"|"ENGINE_CLAUDE": "on"/);
     expect(prod).toMatch(/"ENGINE_MODE": "test_money"/);
     expect(config("wrangler.try.jsonc")).not.toMatch(/"DEPLOYMENT": "production"/);
-    expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true }');
+    expect(readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const }');
   });
 });

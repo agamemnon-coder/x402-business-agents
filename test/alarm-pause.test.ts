@@ -369,7 +369,10 @@ describe("a pause armed while an operation is under way holds it (fail closed on
     const client = scriptedClient([[{ name: "market", input: {} }], [{ name: "market", input: {} }, { name: "send_message", input: { to: "treasury", text: "raise my cap" } }], [{ name: "finish", input: { summary: "done" } }]]);
     const w = await wake(db, profile, { client, now: T0 });
     expect(looked).toEqual(["x"]);
-    expect(w!.run!.calls.filter((c) => c.blocked).map((c) => c.blocked)).toEqual([expect.stringMatching(/^alarm_paused:/), expect.stringMatching(/^alarm_paused:/)]);
+    // Since X-591-008 the kill switch, checked before each turn and each tool call, stops the run at the next step with
+    // the pause's own words: whether a call is blocked or the turn never starts, nothing more runs.
+    expect(JSON.stringify(w!.run)).toMatch(/alarm_paused:/);
+    expect(w!.run!.calls.filter((c) => !c.blocked).map((c) => c.tool)).toEqual(["market"]);
     expect(db.prepare("SELECT COUNT(*) AS n FROM agent_messages").get()).toEqual({ n: 0 });
     expect(w!.source).toBe("idle");
   });

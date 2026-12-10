@@ -7,7 +7,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { runAgent, type AgentTool } from "../src/agents/loop.js";
+import { sentPromptOf, runAgent, type AgentTool } from "../src/agents/loop.js";
 import {
   eraseAuditText, isErasableRef, readAuditText, readablePayload, verifyErasables,
 } from "../src/audit/erasable.js";
@@ -164,7 +164,7 @@ describe("the agent loop seals what Claude said", () => {
     expect(everything(db)).not.toContain(NAME);
     expect(everything(db)).not.toContain("marit@example.test");
     const p = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json) as { replay_prompt: { erasable: string }; request: { prompt_sha256: string } };
-    expect(readAuditText(db, p.replay_prompt)).toBe(prompt);
+    expect(readAuditText(db, p.replay_prompt)).toBe(sentPromptOf(prompt)); // the prompt as sent: minimised (X-591-019)
     expect(p.request.prompt_sha256).toMatch(/^[0-9a-f]{64}$/);
     eraseAuditText(db, { blob: p.replay_prompt.erasable }, { by: "owner", reason: "Art. 17 request" });
     expect(readAuditText(db, p.replay_prompt)).toBe("[erased]");

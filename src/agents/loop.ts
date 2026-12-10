@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
-import { frozen, paused } from "../policy/rules.js";
+import { halt, paused } from "../policy/rules.js";
 import { apiInputSchema } from "./toolSchema.js";
 import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
@@ -152,7 +152,9 @@ export const AGENT_KILLED = "agent.killed";
  * or by Sentinel Guard's hold: src/policy/guardHold.ts). Null when the run may go on.
  */
 export function killSwitch(db: DB, agent: string): string | null {
-  if (frozen(db)) return "kill switch: the emergency stop is on; no agent runs until the CFO lifts it with Face ID";
+  const h = halt(db);
+  if (h?.by === "freeze") return "kill switch: the emergency stop is on; no agent runs until the CFO lifts it with Face ID";
+  if (h) return `alarm_paused: ${h.words}`;
   if (paused(db, agent)) return `kill switch: the ${agent} agent is paused; it runs again when the CFO resumes it with Face ID`;
   return null;
 }
