@@ -82,7 +82,7 @@ AI under control:
 - Older held-out rounds (v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16), superseded by the newest above (each with its figures in the wall's file): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/evidence-wall.json
 
 Attacked and broken on purpose:
-- 128 attacks on the /try API held (test world; 0 errors. Servers on this computer, no live site; 19 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/redteam-api.md
+- 127 attacks on the /try API held (test world; 0 errors. Servers on this computer, no live site; 10 Dec): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/redteam-api.md
 - 0 money invariants broken in 317 chaos scenarios (test world; 5 invariants held, never paid twice and never unsigned among them; 77 process deaths, 490 faults from a simulated Airwallex in the test; all 4 planted bugs caught. In process, test money): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/chaos-money.md
 - 17 fuzzed properties held (test world; 315,305 runs with fast-check, in process): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md
 - 55 attacks on the payment path stopped, money moved in 0 (test world; 6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 10 Dec): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md
