@@ -61,11 +61,12 @@ jobs:
       # a dev dependency never installed here (--omit=dev), uses it, and its range (^10.2.1) does not reach 11, so the
       # lockfile was resolved with an override (npm install --package-lock-only); npm ci needs the same override in the
       # package.json beside it, set below with npm pkg. The proxy's code and its runtime packages are unchanged.
+      # 10 Dec: 11.0.9 -> 11.0.10 (GHSA-3924-r96c-gp9w, #490), as the root package.json has had since v1.8.1.
       - name: Install the proxy's dependencies (its package.json plus the dev-only minimatch override, our lockfile, no dev dependencies, no install scripts)
         run: |
           cp test/interop/tap-ref-cdn-proxy.package-lock.json "$TAP_REF_DIR/cdn-proxy/package-lock.json"
           cd "$TAP_REF_DIR/cdn-proxy"
-          npm pkg set overrides.minimatch=11.0.9
+          npm pkg set overrides.minimatch=11.0.10
           npm ci --omit=dev --no-audit --no-fund --ignore-scripts
       - name: Install what the registry and the reference signer import (hashed, wheels only)
         # Not the reference's requirements files (unpinned, sdists allowed, a UI stack the test does not run): only the

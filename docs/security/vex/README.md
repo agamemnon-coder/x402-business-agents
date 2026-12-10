@@ -77,8 +77,8 @@ lockfiles) and `GHSA-3924-r96c-gp9w` (minimatch, the TAP proxy's lockfile). What
   main still asks for 0.13) and 0.2.5 under Trussed 0.2.1 through `p256-cortex-m4` 0.1.0-alpha.6 (both the newest releases; there the
   crate only carries a U256, encodes and decodes it, and range-checks with one branch-free `ct_lt`). Not ignored.
 - **`GHSA-3924-r96c-gp9w` (minimatch 11.0.9 -> 11.0.10)** in `test/interop/tap-ref-cdn-proxy.package-lock.json`, `fixed`. The
-  tap-interop job's `npm pkg set overrides.minimatch=11.0.9` (`.github/workflows/tap-interop.yml`) must read `11.0.10` with it, or
-  `npm ci` refuses the lockfile.
+  tap-interop job's `npm pkg set overrides.minimatch` (`.github/workflows/tap-interop.yml`) reads `11.0.10` with it, as `npm ci`
+  refuses the lockfile otherwise.
 
 ## The process
 
