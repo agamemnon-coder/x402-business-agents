@@ -3,7 +3,8 @@
 The state of every item of the master checklist, as triaged on 10 December 2026 against `main` at `b4dded07`: the 887
 items of [checklist.md](checklist.md), the items added in [PLAN.md](PLAN.md) (`X-PLAN-nnn`) and the extras recorded in
 issue #591 (`X-591-nnn`). One row per item, with its evidence, its gap, who does it, a priority and an effort, in
-[tracker.json](tracker.json). Updated as items land: P04-019 done on 10 December (test/bundle-secrets.test.ts).
+[tracker.json](tracker.json). Updated as items land: P04-019 done on 10 December (test/bundle-secrets.test.ts); X-PLAN-029 done on 10 December
+(test/pq-required-default.test.ts).
 
 **How it was made, and what it is not.** Five read-only agents each triaged one slice from the repository; every
 evidence path they cited was then checked to exist (three were corrected). A status is that triage's judgement, not a
@@ -65,7 +66,6 @@ later (not before a pilot) 66.
 | X-591-100 | Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged | partial | M | Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green. |
 | X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
 | X-PLAN-002 | ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey | partial | M | Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must |
-| X-PLAN-029 | The post-quantum leg required by default, absence the recorded exception | partial | M | Required for new companies and in force once a leg is bound; existing companies and passkeys without PRF stay optional; refusal exists, a recorded-exception flo |
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |
 | X-PLAN-098 | One Security settings area per company; loosening needs fresh passkey, second person above threshold | partial | L | Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes. |
 | X-PLAN-099 | Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg) | partial | L | Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings. |

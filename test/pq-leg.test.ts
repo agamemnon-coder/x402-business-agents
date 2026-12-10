@@ -273,14 +273,24 @@ describe("removing a leg: only with its own signature, and the requirement stays
   });
 });
 
+/**
+ * A /try visitor's test company keeps the post-quantum requirement off by default (X-PLAN-029, TRY_DEMO_DEFAULTS); this
+ * one switches it on, as the settings row may (an unsigned "on" only tightens: src/passkey/pqLegGuard.ts pqPolicyOn).
+ */
+const requireHybrid = (db: DB) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.pq_required', 'on', '2026-12-10T09:00:00Z') ON CONFLICT(key) DO UPDATE SET value = 'on'").run();
+
 describe("Purser Cloud's routes: bind, approve with both, pay with both", () => {
   let c: TestCloud;
-  beforeAll(() => { c = testCloud({ engine: true, tryIt: {} }); });
+  const ledgers = new Map<string, DB>();
+  beforeAll(() => { c = testCloud({ engine: true, tryIt: {}, onLedger: (tenantId, db) => { ledgers.set(tenantId, db); } }); });
   afterAll(() => c.close());
 
   it("binds over the routes, refuses ES256 alone and ML-DSA alone at approve, and pays the exact terms with both", { timeout: 60_000 }, async () => {
     expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
-    const s = (await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "203.0.113.79" } })).json.session as string;
+    const started = (await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "203.0.113.79" } })).json;
+    const s = started.session as string;
+    expect((await c.req("GET", "/v1/engine", { key: s })).status).toBe(200);
+    requireHybrid(ledgers.get(started.tenant as string)!);
     const invoice = ((await c.req("POST", "/v1/engine/samples/clean", { key: s })).json.invoice as { id: string }).id;
     const hw = new FakeAuthenticator();
     const cc = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP };

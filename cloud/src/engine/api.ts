@@ -154,7 +154,7 @@ export interface EngineApi {
    * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
    */
   /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts) bound to the person's own approval key, removed only by its own signature. */
-  pqLegStart(a: { person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }>;
+  pqLegStart(a: { person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }>;
   /** The person's worker legs (the hybrid default) with their wrapped seeds, and the company id the wrapping names (src/passkey/pqLeg.ts legWraps). */
   pqLegWraps(person: string): Promise<{ company_id: string; legs: { credential_id: string; partner_credential_id: string; company_id: string; alg: number; version: number; wrapped_seed: string; iv: string }[] }>;
   pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<{ ok: true; credential_id: string; partner_credential_id: string; label: string; replaced: string | null } | { ok: false; reason: string }>;

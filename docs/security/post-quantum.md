@@ -877,6 +877,27 @@ approval by a passkey without a leg is refused at the engine and does not run at
 whose devices give no PRF output keeps approving with its classical keys until a leg exists, rather than being locked
 out. The console shows the state; it does not switch it (`src/passkey/pqLegGuard.ts` hybridPolicyOf).
 
+**Required by default for every real company in Purser Cloud** (X-PLAN-029, 10 December 2026). `approval.pq_required`
+"on" is one of Purser Cloud's labelled secure defaults (`src/policy/companyDefaults.ts` CLOUD_COMPANY_DEFAULTS, beside
+the cancel window, four eyes and the call-back), written by a company's engine where it has no value yet and recorded
+as a hash-chained `policy.system_default` row, which `pqPolicyOn` counts as an "on" (it only tightens: deleting the
+settings row lifts nothing). Unlike the other defaults it is written over an unsigned row: only a value the CFO signed
+(`signedPolicyValue`) keeps it from being written, so an "off" planted in the database keeps nothing off. The migration, decided here: **required where a post-quantum key is enrolled**. A company
+made before gets the default at its engine's next start; where it already bound a leg, the requirement is in force at
+once (an approval it gave with the passkey alone and that has not run yet is refused at the execution guard and must
+be approved again with both signatures); where it has no leg at all, nothing changes until its first leg binds, so no
+company is locked out. A company that already holds a value (the CFO's signed "off") keeps it. The public demo (a /try
+visitor's test company, `isDemoCompany`) keeps it off: its engine writes the demo's own "off" and, deciding by the
+tenant id alone (`markDemoLedger`; no row or label in a ledger makes it a demo's), its first passkey does not turn it on
+(`markNewCompanyHybrid`); the runner's own ledgers are unchanged (on for a new company from its
+first passkey; an older ledger keeps its setting). In force, an approver whose passkey has no leg is refused with that
+reason at the approval and at the guard, never a silent fallback to ES256. **The recorded exception** is the CFO's
+signed change of `approval.pq_required` to "off": a loosening from the written "on" (`pqPolicyLoosens`), so it is
+proposed on the runner, never on the phone's tighten-only path, approved with the
+passkey and, while the requirement is in force, the leg too; it is audited as a `policy.changed` row that counts only
+while its signature verifies (`policyChangeRecords`), and the engine's next start writes nothing over it. Tests:
+`test/pq-required-default.test.ts`.
+
 **When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
 so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
 leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,
@@ -1040,6 +1061,39 @@ https://support.microsoft.com/en-us/kb/5077181 · [7] Yubico, "PRF Extension",
 https://developers.yubico.com/WebAuthn/Concepts/PRF_Extension/ · [8] Cloudflare Workers, Web Crypto,
 https://developers.cloudflare.com/workers/runtime-apis/web-crypto/ · [9] Cloudflare Workers, Node.js crypto,
 https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/
+
+## A native ML-DSA-65 passkey as the leg
+
+*10 December 2026.* A standard authenticator that makes ML-DSA-65 passkeys itself (RFC 9964, COSE alg -49, key type
+AKP), for example a password manager's post-quantum passkeys or a coming security key, is accepted as the post-quantum
+leg with no Purser extension. The binding window advertises it: `startPqLeg` (and `POST /v1/engine/passkey/pq/start`)
+answers `pub_key_cred_params` with ML-DSA-65 (-49) first, then ML-DSA-87 (-50), never a classical algorithm
+(`PQ_LEG_ALGORITHMS`, `src/passkey/pqLeg.ts`); the leg page asks the authenticator for exactly those. Nothing else is
+new: the credential is verified as the extension's leg is (`finishPqLeg`: attestation "none", or a security key's
+packed attestation against the FIDO metadata below; the UV flag required; an AKP key), bound to the hardware passkey
+with the same `pqBindHash` signed by both, held to the same vouch, and re-checked by the same execution guard
+(`pqLegRefusal`) before any transfer. ES256 alone, the leg alone, the leg over other terms and a leg bound to another
+person's passkey are refused exactly as before.
+
+**User verification.** A native authenticator writes no `purser-uv`; its UV flag (required at the binding and at every
+signature) is its word that it verified the person, as for any passkey (`uvRefusal`: an authenticator whose AAGUID is
+not one of Purser's and that says nothing in `purser-uv`). An authenticator that claims one of Purser's own AAGUIDs is
+still held to `purser-uv`. This is what the code already allowed for "another ML-DSA authenticator" since 4 December;
+it is not loosened here, and it is weaker than Purser's own legs in one way: the UV flag does not say *how* the person
+was verified, so a native authenticator that unlocks with a software PIN or a vault password counts where Purser's own
+leg unlocked by a software PIN counts only with `approval.pq_pin_fallback` on. **Proposed rule (not built):**
+`approval.pq_native_leg`, "attested" by default for a real company (a native leg binds only with a verified FIDO
+attestation, `legAttestationRequired`, so the UV method is the certified authenticator's), "any" as a CFO-signed
+loosening.
+
+**Synced passkeys are refused, as before.** A leg that says it can be backed up (BE), as a password manager's synced
+passkey does, is refused at the binding ("the post-quantum leg must stay on this device"): only the console's own worker
+leg, whose seed is wrapped under its passkey's PRF output, may be synced. Accepting a synced native leg would loosen
+that rule; it would need a CFO-signed opt-in of its own (proposed: `approval.pq_synced_leg`, off by default, a
+loosening) and is not built. Tests: `test/pq-native-leg.test.ts` (a native -49 leg made from the repository's NIST ACVP
+ML-DSA-65 key-generation vectors binds and approves with the passkey; ES256 alone refused at the approval and the
+guard; the leg over other terms, bound to another passkey, without the UV flag, synced, or claiming a Purser AAGUID:
+refused).
 
 ## Hardware security keys: a post-quantum leg kind
 

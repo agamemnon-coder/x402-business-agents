@@ -182,8 +182,19 @@ function legPartnerRefusal(db: DB, partner: PasskeyRow, now: Date): string | nul
   return why ? `no post-quantum key is bound to a passkey the company's key log does not hold as the CFO's and active: ${why}` : null;
 }
 
+/**
+ * The algorithms a leg is made with, in order of preference, as the window advertises them (pubKeyCredParams): ML-DSA-65
+ * (COSE -49, RFC 9964) first, the one a native authenticator implements (a security key, a password manager's
+ * post-quantum passkey), then ML-DSA-87 (-50). Never a classical one: the leg must be post-quantum (finishPqLeg).
+ * A native authenticator needs no Purser extension: it is verified as every leg is (attestation "none" or, for a
+ * security key, its FIDO metadata; the UV flag; an AKP key), and where it says nothing in "purser-uv", its UV flag is its
+ * user verification (src/passkey/pqLegGuard.ts uvRefusal). It must stay on its device (no BE), as every leg but the
+ * console's own.
+ */
+export const PQ_LEG_ALGORITHMS = [-49, -50] as const;
+
 /** Opens a window to bind a leg to the hardware passkey `partner` (an active approval key). */
-export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[] } {
+export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } {
   ensurePqLegTables(db);
   const pk = passkeyById(db, a.partner);
   if (!pk || pk.status !== "ACTIVE") throw new Error("bind the post-quantum key to an active approval passkey of yours (add your passkey first)");
@@ -200,7 +211,7 @@ export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: s
   const notCfos = keyLogLegNotCfos(db);
   const vouch = (db.prepare("SELECT credential_id, partner_credential_id FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string; partner_credential_id: string }[])
     .filter((r) => !notCfos?.(r.credential_id, r.partner_credential_id)).map((r) => r.credential_id);
-  return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch };
+  return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch, pub_key_cred_params: PQ_LEG_ALGORITHMS.map((alg) => ({ type: "public-key" as const, alg })) };
 }
 
 function isAkpKeyB64(publicKey: string): boolean {
