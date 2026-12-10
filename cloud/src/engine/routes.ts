@@ -58,6 +58,8 @@ export interface EngineKit<C extends EngineCtx> {
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
    */
   tellOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
+  /** The same, answering whether the owners' security event was written: a route that must not go on untold fails closed without it. */
+  toldOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<boolean>;
   /**
    * Sentinel Guard's restrictions (cloud/src/guard.ts guardGate): a hold, a frozen payee, a paused paying agent or a
    * step-up the guard asked for, on the routes that approve, release or pay. It only refuses; null lets the route go on.
@@ -773,17 +775,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal });
       return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
     }) },
-    { method: "GET", path: "/v1/payments/{id}/evidence", summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it. Read only. Test money only.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/payments/{id}/evidence", summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it, or when its signed terms hold an unsalted hash of the payee's account (a bank file payment), which no pack carries. Read only. Test money only.", need: "read", run: on(async (c, e) => {
       const a = await e.evidence(c.params[0]!);
       if (!a) return err(404, "no payment");
       return "refused" in a ? err(409, a.refused) : json(200, { evidence: a.evidence });
     }) },
-    { method: "POST", path: "/v1/payments/{id}/evidence/reveal", summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told. 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased. Answers { evidence }. Test money only.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/payments/{id}/evidence/reveal", summary: "The same dispute evidence pack with each agent run's intent opened: the salt and the prompt exactly as sent to the model (already redacted and minimised), which the verifier checks against the signed commitment. A signed-in owner after a fresh passkey assertion only, never a key or another role; every owner is told first, and when they cannot be told nothing is revealed (503). 404 for a payment the company does not hold; 409 when no agent run committed an intent, or its prompt was erased. Answers { evidence }. Test money only.", need: "admin", run: on(async (c, e) => {
       const user = await revealOwner(c);
       const a = await e.evidenceReveal(c.params[0]!);
       if (!a) return err(404, "no payment");
       if ("refused" in a) return err(409, a.refused);
-      await kit.tellOwners?.(c, "evidence.revealed", { person: user, payment: c.params[0]!.slice(0, 120), runs: a.evidence.reveal?.map((r) => r.run_id).join(",").slice(0, 400) ?? null });
+      // Every owner is told before anything is answered; when they cannot be, nothing is revealed (fail closed).
+      const told = kit.toldOwners ? await kit.toldOwners(c, "evidence.revealed", { person: user, payment: c.params[0]!.slice(0, 120), runs: a.evidence.reveal?.map((r) => r.run_id).join(",").slice(0, 400) ?? null }).catch(() => false) : false;
+      if (!told) return err(503, "every owner is told of a reveal, and they could not be told now: nothing was revealed; try again later");
       return json(200, { evidence: a.evidence });
     }) },
   ];

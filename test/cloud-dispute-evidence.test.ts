@@ -10,16 +10,21 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { runAgent } from "../src/agents/loop.js";
+import type { DB } from "../src/db/open.js";
 
 let fx: CheckpointFixture;
 let c: TestCloud;
 let A: TestTenant;
 let B: TestTenant;
 let reader: string;
+/** Each company's engine ledger, as the engine opens it. */
+const ledgers = new Map<string, DB>();
+const PHRASE = "otter-lantern-77";
 
 beforeAll(async () => {
   fx = useCheckpointKey();
-  c = testCloud({ engine: true });
+  c = testCloud({ engine: true, onLedger: (tenantId, db) => { ledgers.set(tenantId, db); } });
   A = await c.tenant("northwind");
   B = await c.tenant("bravo");
   reader = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
@@ -79,5 +84,36 @@ describe("POST /v1/payments/{id}/evidence/reveal", () => {
     expect(String(own.json.error)).toMatch(/no intent/);
     const other = await c.req("POST", "/v1/payments/P-0001/evidence/reveal", { key: B.session, headers: await stepUpHeaders(c, B.session, B.ownerPasskey) });
     expect(other.status).toBe(404);
+  }, 60_000);
+});
+
+describe("an owner's reveal of an agent run's intent", () => {
+  const reveal = async () => c.req("POST", "/v1/payments/P-0001/evidence/reveal", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
+
+  it("opens the commitment and tells every owner", async () => {
+    // The Payer's run on this invoice, on A's engine ledger (no model: recorded unavailable, its prompt as it would go).
+    await runAgent(ledgers.get(A.id)!, { agent: "payer", task: "AP-0001", model: "claude-test", system: "You are the Payer.", prompt: `Pay AP-0001 today; remember ${PHRASE}.`, tools: [] }, null);
+    const plain = await c.req("GET", "/v1/payments/P-0001/evidence", { key: reader });
+    expect(plain.status).toBe(200);
+    expect(JSON.stringify(plain.json)).not.toContain(PHRASE);
+    const r = await reveal();
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const pack = r.json.evidence as DisputePack;
+    expect(pack.reveal?.[0]?.prompt).toContain(PHRASE);
+    expect(verifyDisputePack(pack, { trusted: [fx.key.publicKey] }).checks.filter((x) => !x.ok).map((x) => x.check)).toEqual(["mandate"]);
+    const told = await c.env.sql.all<{ kind: string }>("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'evidence.revealed'", [A.id]);
+    expect(told).toHaveLength(1);
+  }, 60_000);
+
+  it("reveals nothing when the owners cannot be told (fail closed)", async () => {
+    await c.env.sql.run("CREATE TRIGGER no_reveal_notice BEFORE INSERT ON security_events WHEN NEW.kind = 'evidence.revealed' BEGIN SELECT RAISE(ABORT, 'notice store down'); END", []);
+    try {
+      const r = await reveal();
+      expect(r.status).toBe(503);
+      expect(JSON.stringify(r.json)).not.toContain(PHRASE);
+      expect(r.json.evidence).toBeUndefined();
+    } finally {
+      await c.env.sql.run("DROP TRIGGER no_reveal_notice", []);
+    }
   }, 60_000);
 });

@@ -17,11 +17,13 @@
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { sign as edSign } from "node:crypto";
 import { checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.js";
-import { HYBRID_SCHEMES, levelOf, pqSign, pqSignerFor, type HybridScheme } from "../audit/pq.js";
+import { HYBRID_SCHEMES, levelOf, PQ_CONTEXT, pqSign, pqSignerFor, type HybridScheme } from "../audit/pq.js";
 import { openText } from "../audit/seal.js";
 import type { DB } from "../db/open.js";
 import { checkpointOf, paymentDossier, type DossierReceipt } from "../dossier/dossier.js";
 import { fromCents } from "../lib/money.js";
+import { minimiseForModel } from "../lib/modelMinimise.js";
+import { redactSecrets } from "../lib/redact.js";
 import { WITHIN_LIMIT } from "../policy/signedApproval.js";
 import { policyAt } from "../policy/versions.js";
 import { INTENT_TAG, intentCommitment, isHex32 } from "./intent.js";
@@ -100,15 +102,20 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const lastFour = (v: string | null): string | null => (v ? v.replace(/\s+/g, "").slice(-4) || null : null);
 
-/** A check's verdict in a few words: the decision its payload states, never a model's words or a prompt. */
-const VERDICT_FIELDS = ["outcome", "decision", "verdict", "action", "status", "result", "method", "next", "reason", "why"] as const;
+/**
+ * A check's verdict as a code: the decision its payload states (outcome, decision, status…), only when it is a code (one
+ * token of letters, digits and _.:-, at most 64 characters) that redaction leaves as it is. Free text (a reason, a
+ * why, a model's words) is never copied: such a row's verdict is "recorded", and its row hash points to it.
+ */
+const VERDICT_FIELDS = ["outcome", "decision", "verdict", "action", "status", "result", "method", "next"] as const;
+const CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const isCode = (v: unknown): v is string => typeof v === "string" && CODE.test(v) && redactSecrets(v) === v && minimiseForModel(v) === v;
 function verdictOf(event: string, payload: Record<string, unknown>): string {
-  // An agent run's own words and prompt are sealed beside the chain; its verdict is its status alone.
-  if (event === "agent.run") return str(payload.status) ?? "recorded";
-  for (const k of VERDICT_FIELDS) {
+  const fields = event === "agent.run" ? (["status"] as const) : VERDICT_FIELDS;
+  for (const k of fields) {
     const v = payload[k];
-    if (typeof v === "string" && v) return v.slice(0, 200);
-    if (typeof v === "boolean") return `${k}: ${v}`;
+    if (isCode(v)) return v;
+    if (typeof v === "boolean") return `${k}:${v}`;
   }
   return "recorded";
 }
@@ -161,11 +168,26 @@ const policyRef = (db: DB, version: unknown): PolicyRef | null => {
   return p ? { version: p.version, sha256: p.sha256 } : null;
 };
 
+/**
+ * The paths of the terms' fields that hash an account (creditor.iban_sha256 of a bank file payment, for one). Such a hash
+ * is unsalted (src/agents/invoice.ts ibanSha): beside the last four and the BIC it leaves about a million candidates,
+ * so the full IBAN can be found by trying them. The signed terms must be carried whole for their hash to be checked, so
+ * a pack of such terms is refused until they carry a keyed commitment instead.
+ */
+const ACCOUNT_HASH = /(iban|account|acct)[a-z0-9_]*_sha256$|_sha256_(iban|account)$/i;
+function accountHashPaths(v: unknown, path = "terms", depth = 0): string[] {
+  if (depth > 8 || !v || typeof v !== "object") return [];
+  if (Array.isArray(v)) return v.flatMap((x, i) => accountHashPaths(x, `${path}[${i}]`, depth + 1));
+  return Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => [...(ACCOUNT_HASH.test(k) ? [`${path}.${k}`] : []), ...accountHashPaths(x, `${path}.${k}`, depth + 1)]);
+}
+
 /** An agent's payment (a proposal, its invoice, or its transfer), from its dossier (src/dossier/dossier.ts). */
 function paymentBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"> | null {
   const d = paymentDossier(db, id, now);
   if (!d) return null;
   const terms = d.terms.terms;
+  const hashed = accountHashPaths(terms);
+  if (hashed.length) throw new EvidenceRefusal(`the signed terms of ${d.payment.proposal_id} hold an unsalted hash of the payee's account (${hashed.join(", ")}), from which the full account can be recovered; no dispute evidence pack carries it, and none is made for these terms`);
   const rows: AuditRow[] = d.audit.rows;
   const t = [...d.rail.transfers].reverse().find((x) => x.status !== "CANCELLED") ?? d.rail.transfers.at(-1) ?? null;
   const approved = d.approvals.find((a) => a.decision === "APPROVED");
@@ -225,12 +247,22 @@ function cardBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"> |
   };
 }
 
-/** The body signed: Ed25519 over its canonical JSON, and ML-DSA (the key's own derived half) over the same bytes. */
-export function signEvidence(body: Omit<EvidenceBody, "signer">, s: CheckpointSigner): DisputePack {
+/**
+ * What Ed25519 signs: the context "purser.dispute-evidence/v1", a 0x00 byte, then the body's canonical JSON (PAP-1
+ * 15.2's prefix ‖ 0x00), so a pack's signature never verifies as another record the same key signs over raw JSON (an
+ * agents-night record, src/nightly/agentsNight.ts seal) and none of theirs as a pack's. ML-DSA signs the canonical JSON
+ * under the same string as its FIPS 204 context.
+ */
+export function evidenceEd25519Message(bodyJcs: string): Buffer {
+  return Buffer.concat([Buffer.from(PQ_CONTEXT.disputeEvidence, "utf8"), Buffer.from([0]), Buffer.from(bodyJcs, "utf8")]);
+}
+
+/** The body signed: Ed25519 over its tagged canonical JSON, and ML-DSA (the key's own derived half) under its context. */
+function signEvidence(body: Omit<EvidenceBody, "signer">, s: CheckpointSigner): DisputePack {
   const pq = s.pq ?? pqSignerFor(s.key, 65);
   const full: EvidenceBody = { ...body, signer: { public_key: s.publicKey, key_id: s.keyId, sig_scheme: HYBRID_SCHEMES[levelOf(pq)], pq_public_key: pq.publicKey } };
   const bytes = jcs(full as unknown as Json);
-  return { format: DISPUTE_EVIDENCE_FORMAT, body: full, signature: edSign(null, Buffer.from(bytes, "utf8"), s.key).toString("base64url"), pq_signature: pqSign("disputeEvidence", bytes, pq) };
+  return { format: DISPUTE_EVIDENCE_FORMAT, body: full, signature: edSign(null, evidenceEd25519Message(bytes), s.key).toString("base64url"), pq_signature: pqSign("disputeEvidence", bytes, pq) };
 }
 
 /**

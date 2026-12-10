@@ -31,14 +31,22 @@ when it chooses.
 | --- | --- | --- |
 | `body.mandate` | Above the limit: the exact terms, their `terms_sha256`, the challenge and each WebAuthn assertion the CFO's passkey made over SHA-256("purser/approve/v1" ‖ terms_sha256). Within the limit: the terms and the limit the CFO's policy let the agent pay alone, with its `proposal.within_limit` row. A card purchase: the card's per-purchase and monthly limits in the policy version it was allowed under. Otherwise `none`, with the reason | `proposals`, `approvals`, `passkey_assertions`, `policy_versions`, `card_transactions`, `cards` |
 | `body.payment` | What the agent did: the payee or merchant, the account or card by its last four only, the amount as a two-decimal string, the currency, when, the rail, the request id and the rail's own id, the status | the terms, `transfers`, `card_transactions` |
-| `body.checks` | Every audit row of this payment: its sequence, time, actor, event, verdict (the decision its payload states; an agent run's status only, never its words) and row hash | `audit_log` |
+| `body.checks` | Every audit row of this payment: its sequence, time, actor, event, verdict and row hash. The verdict is a code only (the outcome, decision or status its payload states, one token that redaction leaves unchanged); a row whose decision is free text (a reason, a model's words) says `recorded` | `audit_log` |
 | `body.intent` | Each agent run behind the payment: its run id, the agent, and SHA-256("purser/intent/v1" ‖ salt ‖ prompt as sent), with the `agent.run` row that carries it | `agent.run` rows (`src/agents/loop.ts`) |
 | `body.audit` | The chain position (the payment's last row), the chain's head when the pack was made, and the latest signed checkpoint | `audit_log`, the checkpoint store |
-| `body.signer`, `signature`, `pq_signature` | The company's audit checkpoint key: Ed25519 over the body's canonical JSON (RFC 8785) and ML-DSA beside it under the context `purser.dispute-evidence/v1` | `PURSER_CHECKPOINT_KEY_FILE`; in Purser Cloud the company's key from the Worker secret |
+| `body.signer`, `signature`, `pq_signature` | The company's audit checkpoint key: Ed25519 over "purser.dispute-evidence/v1" ‖ 0x00 ‖ the body's canonical JSON (RFC 8785), so no other record the key signs passes as a pack, and ML-DSA beside it over the canonical JSON under the FIPS 204 context `purser.dispute-evidence/v1` | `PURSER_CHECKPOINT_KEY_FILE`; in Purser Cloud the company's key from the Worker secret |
 | `reveal` (only after a reveal) | Per run: the salt and the prompt exactly as sent to the model (already redacted and minimised) | sealed beside the chain (`audit_blobs`) |
 
 What it never holds without a reveal: the prompt, its salt, a model's words, a secret, an account number beyond the last
 four the ledger keeps. The test holds a prompt with a phrase, a full IBAN and a key-shaped string to that.
+
+No pack is made for a payment whose signed terms hold an unsalted hash of the payee's account (a bank file payment's
+`creditor.iban_sha256`, with its last four and BIC beside it): about a million candidates would recover the full IBAN,
+and the terms must be carried whole for their hash to be checked. Those payments are refused (409 in Purser Cloud) until
+their terms carry a keyed commitment instead.
+
+In Purser Cloud every owner is told of a reveal (`evidence.revealed`) before it is answered; when the owners cannot be
+told, nothing is revealed (503).
 
 ## Selective disclosure of intent
 

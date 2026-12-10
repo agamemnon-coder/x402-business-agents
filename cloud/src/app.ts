@@ -543,9 +543,15 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
+  await toldOwners(c, kind, detail);
+}
+
+/** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
+async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<boolean> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
-  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
+  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
+  return r.recorded === true && r.owners.length > 0;
 }
 
 /**
@@ -1660,7 +1666,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval,
+  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
   ...edgeRoutes<Ctx>({ json, err }),

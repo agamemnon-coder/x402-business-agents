@@ -10,7 +10,7 @@ import { keyIdOf, normalisePublicKey, splitTrusted } from "../audit/checkpoint.j
 import { isMlDsaPublicKey, levelOfScheme, PQ_LIBRARY, pqKeyIdOf, pqVerify } from "../audit/pq.js";
 import { APPROVE_TAG } from "../lib/challengeDomain.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
-import { DISPUTE_EVIDENCE_FORMAT } from "./disputePack.js";
+import { DISPUTE_EVIDENCE_FORMAT, evidenceEd25519Message } from "./disputePack.js";
 import { INTENT_TAG, intentCommitment, isHex32 } from "./intent.js";
 
 export interface EvidenceCheckResult extends ReceiptCheck { not_checked?: true }
@@ -82,7 +82,7 @@ export function verifyDisputePack(input: unknown, o: { trusted?: string[] } = {}
   const level = levelOfScheme(b.signer.sig_scheme);
   const idOk = (() => { try { return keyIdOf(b.signer.public_key) === b.signer.key_id; } catch { return false; } })();
   const edOk = (() => {
-    try { return edVerify(null, Buffer.from(bytes, "utf8"), createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: b.signer.public_key }, format: "jwk" }), Buffer.from(P.signature, "base64url")); } catch { return false; }
+    try { return edVerify(null, evidenceEd25519Message(bytes), createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: b.signer.public_key }, format: "jwk" }), Buffer.from(P.signature, "base64url")); } catch { return false; }
   })();
   const pq = level === null || !isMlDsaPublicKey(b.signer.pq_public_key, level) ? false : pqVerify("disputeEvidence", bytes, P.pq_signature, b.signer.pq_public_key, level);
   const pqId = level !== null && isMlDsaPublicKey(b.signer.pq_public_key, level) ? pqKeyIdOf(b.signer.pq_public_key) : "?";

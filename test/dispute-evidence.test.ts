@@ -7,7 +7,11 @@
 // read, proposed, signed with a software passkey and paid on the fake Airwallex sandbox; a card charge on the in-memory
 // issuing stand-in): test money only, no network.
 import { execFileSync } from "node:child_process";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, verify as edVerify } from "node:crypto";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { audit } from "../src/audit/log.js";
+import { seal } from "../src/nightly/agentsNight.js";
+import { bankFileCompany, filedBankPayout } from "./support/bankFileLedger.js";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,7 +25,7 @@ import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
 import { writeCheckpoint } from "../src/audit/checkpointer.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { buildDisputePack, DISPUTE_EVIDENCE_FORMAT, revealIntent, type DisputePack } from "../src/evidence/disputePack.js";
+import { buildDisputePack, DISPUTE_EVIDENCE_FORMAT, EvidenceRefusal, revealIntent, type DisputePack } from "../src/evidence/disputePack.js";
 import { INTENT_TAG, intentCommitment } from "../src/evidence/intent.js";
 import { verifyDisputePack } from "../src/evidence/verify.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -133,6 +137,43 @@ describe("the dispute evidence pack of a passkey-approved agent payment", () => 
     expect(text).not.toMatch(/DE89\s?3704/);
     expect(text).not.toContain(sentPromptOf(PROMPT));
     expect(text).not.toMatch(/replay_prompt|intent_salt|"salt"/);
+  });
+});
+
+describe("what the pack never carries, and what its signature can never be", () => {
+  it("copies no free text into a check's verdict: a code, or nothing", () => {
+    const free = "Pay it now, the account is DE89 3704 0044 0532 0130 00, sk-ant-api03-NOTAREALKEYNOTAREALKEY";
+    const r = audit(db, "system", "proposal.note", proposalId, { reason: free, why: free });
+    const later = buildDisputePack(db, proposalId, now)!;
+    const check = later.body.checks.find((c) => c.seq === r.seq)!;
+    expect(check.verdict).toBe("recorded");
+    expect(JSON.stringify(later)).not.toContain("Pay it now");
+    // A code-shaped value is kept: the approval's outcome.
+    expect(later.body.checks.find((c) => c.event === "proposal.approved")!.verdict).toMatch(/^[A-Za-z0-9_.:-]{1,64}$/);
+  });
+
+  it("refuses the pack of a payment whose signed terms hold an unsalted hash of the payee's account (a bank file payment)", async () => {
+    const bdb = openDb(":memory:");
+    const at = new Date("2026-12-02T10:00:00Z");
+    const phone = await bankFileCompany(bdb, at);
+    const { proposalId: bank } = await filedBankPayout(bdb, phone, at);
+    const terms = JSON.parse((bdb.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(bank) as { terms_json: string }).terms_json) as { creditor: { iban_sha256: string } };
+    expect(terms.creditor.iban_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(() => buildDisputePack(bdb, bank, at)).toThrow(EvidenceRefusal);
+    expect(() => buildDisputePack(bdb, bank, at)).toThrow(/iban_sha256/);
+  });
+
+  it("is signed under its own domain: its Ed25519 signature is not an agents-night record's, nor one of those a pack's", () => {
+    const body = Buffer.from(jcs(pack.body as unknown as Json), "utf8");
+    const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pack.body.signer.public_key }, format: "jwk" });
+    // A pack's signature does not verify as a sealed agents-night record over the same JSON (raw JCS, no tag).
+    expect(edVerify(null, body, pub, Buffer.from(pack.signature, "base64url"))).toBe(false);
+    // A night record sealed with the same key over the pack's body is no pack signature.
+    const night = seal(pack.body as never) as unknown as { integrity: { sig: string } };
+    expect(night.integrity.sig).toBeTruthy();
+    const forged = copy(pack);
+    forged.signature = night.integrity.sig;
+    expect(failed(forged)).toEqual(["signature"]);
   });
 });
 
