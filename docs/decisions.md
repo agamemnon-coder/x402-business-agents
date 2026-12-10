@@ -758,3 +758,44 @@ out the largest exposure), the task cards are counted in the bold figure; this r
 - **What stays:** every limit, cap, count and default (`src/config/policy.ts`, the rules). No policy changed.
 - **Held by:** `test/exposure.test.ts`: the bold figure is never smaller than the parts its fold reveals, for the
   starting policy, the main run's policy and a `/try/sign` world's policy.
+
+### D31. Approvals carry a post-quantum leg, required by default for real companies (the owner, 4–10 December)
+
+An approval above the limit is signed twice over the same challenge: the passkey (ES256) and a bound ML-DSA-65 leg.
+Since 10 December the leg is required by default for Purser Cloud companies once one is bound; only a CFO-signed
+"off" lifts it ([post-quantum](security/post-quantum.md)).
+
+- **Rejected:** ML-DSA alone (no hardware authenticator signs it yet; a software key alone is weaker than the chip
+  passkey); waiting for platform passkeys to ship ML-DSA (no date from Apple); a hybrid only for checkpoints (leaves the
+  approval, the thing that moves money, classical).
+- **Held by:** `test/pq-required-default.test.ts`, `test/pq-native-leg.test.ts`.
+
+### D32. A critical alarm pauses every payment for at most an hour (the owner, 10 December)
+
+- **Chosen:** an automatic pause, lifted only by the owner's passkey or by time; the full emergency stop stays a
+  passkey-confirmed proposal ([alarm-pause](security/alarm-pause.md)).
+- **Rejected:** an automatic emergency stop (a false alarm would freeze a company until the CFO acts); alerting only
+  (a real attack moves money in the minutes before anyone reads the alert).
+- **Held by:** `test/alarm-pause.test.ts`, `test/alarm-pause-cloud.test.ts`.
+
+### D33. A call-back on a known contact before a new or changed account is paid; on for real companies (the owner, 10 December)
+
+- **Rejected:** Verification of Payee alone (it checks the name, not who asked for the change); e-mail confirmation
+  (the channel an invoice fraudster controls); the call-back opt-in (most companies never turn it on).
+- **Held by:** `test/cloud-callback-routes.test.ts`, `test/callback-default.test.ts`.
+
+### D34. Pilots run in a sandbox company on test money, with caps (the owner, 10 December)
+
+- **Chosen:** a company made as a sandbox (never converted), test IBANs only, per-company caps, a monthly invoice
+  quota, a reset that never deletes request ids, keys or the audit chain ([sandbox](pilot/sandbox.md)).
+- **Rejected:** pilots on the /try demo (shared, public, no tenant isolation of the pilot's own data); real money in a
+  pilot (no licence question settled, no pentest yet); a separate deployment per pilot (cost and drift).
+- **Held by:** `test/pilot-sandbox.test.ts`, `test/pilot-caps.test.ts`, `test/pilot-reset.test.ts`.
+
+### D35. The ML-DSA-65 half of checkpoint anchors can be signed in Google Cloud KMS (10 December)
+
+- **Chosen:** Google Cloud KMS (ML-DSA-65 generally available), the public key pinned in the repository, fail closed
+  when configured and unreachable ([google-kms-signer](security/runbooks/google-kms-signer.md)).
+- **Rejected:** keeping the key in a Worker secret (a Cloudflare compromise signs anything); AWS KMS (it offers ML-DSA too and an
+  adapter exists, `src/crypto/signer/awsKms.ts`; one provider is enough to start); an own HSM (cost and custody for a one-person company).
+- **Held by:** `test/kms-mldsa-signer.test.ts`.

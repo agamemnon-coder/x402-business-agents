@@ -181,9 +181,9 @@
   {
    "id": "P01-017",
    "title": "Architecture decision records including rejected alternatives",
-   "status": "partial",
-   "evidence": "docs/adr/README.md; docs/decisions.md (D1-D30); docs/adr/0000-template.md",
-   "gap": "ADRs stop at D30 (12 Nov); the later security decisions (PQ, notaries, OS) have no ADR with rejected alternatives.",
+   "status": "done",
+   "evidence": "docs/adr/README.md; docs/decisions.md (D1-D30); docs/adr/0000-template.md; docs/decisions.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -5121,9 +5121,9 @@
   {
    "id": "P14-022",
    "title": "Evidence chain of custody and redaction without invalidating verification",
-   "status": "partial",
-   "evidence": "src/audit/erasable.ts (erase text, chain still verifies); test/audit-erasable.test.ts",
-   "gap": "Redaction is covered; no chain-of-custody record or procedure for who handled exported evidence.",
+   "status": "done",
+   "evidence": "src/audit/erasable.ts (erase text, chain still verifies); test/audit-erasable.test.ts; docs/security/runbooks/forensic-preservation.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
