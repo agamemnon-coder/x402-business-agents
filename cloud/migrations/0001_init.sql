@@ -700,3 +700,8 @@ CREATE TABLE IF NOT EXISTS company_modes (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- What came in per company, per UTC month (YYYY-MM) and per way in (mail, upload, generated, manual, ai): counted when
 -- an invoice is taken in, before it is filed, and given back when the inbox refuses it or it is the same file again.
 CREATE TABLE IF NOT EXISTS intake_counts (tenant_id TEXT NOT NULL, month TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('mail', 'upload', 'generated', 'manual', 'ai')), n INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, month, channel));
+
+-- Ask Purser for a signed-in company (10 Dec 2026, X-PLAN-113; cloud/src/ask/limits.ts askCompanyLive): the company's own
+-- kill switch, one row (id 'main'): live 1 (or no row) answers, 0 refuses every question. Set only by an owner; each
+-- change is a security event. Nothing of a question or an answer is kept here.
+CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NULL, live INTEGER NOT NULL CHECK (live IN (0, 1)), updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
