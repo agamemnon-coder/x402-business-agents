@@ -18,7 +18,7 @@ import { anomalyThresholds } from "./anomaly.js";
 import { cardControls } from "./cards.js";
 import { spendLimits } from "./holds.js";
 import { DEFAULT_CAPABILITIES, principal, principalActive, type Capabilities } from "./principals.js";
-import { frozen, paused, policyValue } from "./rules.js";
+import { halt, paused, policyValue } from "./rules.js";
 import { mandateInForce, listTaskMandates, mandateSummary, underMandates } from "./taskMandates.js";
 import { stopped } from "./velocity.js";
 import { policySha, policyValues } from "./versions.js";
@@ -169,15 +169,16 @@ function rowsOf(db: DB, id: string, now: Date, when: string): AuthorityRow[] {
 /** The authority map now. Reads only. */
 export function authorityMap(db: DB, now = new Date()): AuthorityMap {
   const outside = db.prepare("SELECT agent_id, display_name FROM external_agents WHERE status = 'ACTIVE' ORDER BY agent_id").all() as { agent_id: string; display_name: string }[];
+  const h = halt(db, now);
   const agents = [...AGENTS.map((a: Agent) => ({ id: a as string, name: AGENT_DISPLAY[a].name })), ...outside.map((x) => ({ id: x.agent_id, name: `${x.display_name} (outside agent)` }))];
   return {
     generated_at: now.toISOString(),
     policy_sha256: policySha(policyValues(db)),
     agents: agents.map(({ id, name }): AgentAuthority => {
       const ident = identityOf(db, id, now);
-      const status: AgentAuthority["status"] = !ident.active ? "revoked" : frozen(db) ? "frozen" : paused(db, id) ? "paused" : stopped(db, id) ? "stopped" : "working";
+      const status: AgentAuthority["status"] = !ident.active ? "revoked" : h ? "frozen" : paused(db, id) ? "paused" : stopped(db, id) ? "stopped" : "working";
       const when = status !== "working"
-        ? `not now: ${status === "revoked" ? (ident.revoked ? "its identity was revoked" : `its identity expired at ${ident.expires_at}`) : status === "frozen" ? "the emergency stop is on" : status === "paused" ? "paused by the CFO" : "stopped by its velocity limit"}`
+        ? `not now: ${status === "revoked" ? (ident.revoked ? "its identity was revoked" : `its identity expired at ${ident.expires_at}`) : status === "frozen" ? (h?.by === "alarm_pause" ? "a critical alarm paused every payment (at most an hour)" : "the emergency stop is on") : status === "paused" ? "paused by the CFO" : "stopped by its velocity limit"}`
         : ident.expires_at ? `any time until ${ident.expires_at}` : "any time while it is working";
       const { active: _a, revoked: _r, ...identity } = ident;
       return { agent: id, name, status, identity, rows: rowsOf(db, id, now, when) };

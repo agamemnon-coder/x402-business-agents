@@ -16,10 +16,10 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
-import { STOP_WORDS } from "../policy/emergencyStop.js";
+import { haltWords, STOP_WORDS } from "../policy/emergencyStop.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
 import { authorize } from "../policy/principals.js";
-import { frozen, paused } from "../policy/rules.js";
+import { paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 import { freeCents } from "../payouts/plan.js";
 import type { FxConversionTerms } from "../treasury/advisor.js";
@@ -28,7 +28,8 @@ type Rail = Pick<PayoutRail, "balancesAll" | "createQuoteAny" | "createConversio
 
 /** Why this conversion may not run now, or null: the emergency stop, the velocity stop, a pause, the agent's identity. */
 export function fxHoldReason(db: DB, t: Pick<FxConversionTerms, "buy_currency" | "sell_currency">, at: Date): string | null {
-  if (frozen(db)) return STOP_WORDS.replace("nothing is paid", "nothing is converted");
+  const halted = haltWords(db, at, STOP_WORDS.replace("nothing is paid", "nothing is converted"));
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is converted until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is converted until the CFO resumes it with Face ID";
   for (const currency of [t.sell_currency, t.buy_currency]) {

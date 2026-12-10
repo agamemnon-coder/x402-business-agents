@@ -17,7 +17,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type NegotiatedPayment } from "../agents/euroBill.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
-import { counterpartyAllowed, feeReserveDefaultCents, frozen, policyValue } from "../policy/rules.js";
+import { counterpartyAllowed, feeReserveDefaultCents, halt, policyValue } from "../policy/rules.js";
 import { heldPayoutCents, owedPlatformFeeCents } from "../policy/payoutLock.js";
 import { proposalExpiry } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting } from "../world/settings.js";
@@ -183,7 +183,8 @@ export async function proposeSupplierPayment(
   if (!ben) return escalate(`${inv.vendor} has no account on file to pay in ${inv.currency}; it is added through a verified new-supplier request first`);
   if (ben.currency !== inv.currency) return escalate(`${inv.vendor}'s account on file receives ${ben.currency}, but the invoice is in ${inv.currency}: a person checks which account to pay`);
   if (!counterpartyAllowed(db, ben.name)) return escalate(`${ben.name} is blocked by the CFO policy`);
-  if (frozen(db)) return escalate("the CFO pulled the emergency stop");
+  const h = halt(db);
+  if (h) return escalate(h.by === "freeze" ? "the CFO pulled the emergency stop" : h.words);
   const who = { vendor: inv.vendor, accountSha256: ben.details.account_key_sha256 };
   // A negotiated invoice's bill as issued is the same bill (red team round 2, finding D): paid once, as issued or as agreed.
   const dup = invoiceAlreadyHandled(db, inv.invoice_no, now, undefined, who) ?? (negotiated ? invoiceAlreadyHandled(db, negotiated.original_invoice_no, now, undefined, who) : null);

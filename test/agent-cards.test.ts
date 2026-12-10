@@ -151,6 +151,36 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
     expect((await ask("issue")).json.error).toMatch(/emergency stop could not be read/);
   });
 
+  // 10 Dec (X-PLAN-053): the runner's alarm pause, as its synced audit log says it (src/policy/alarmPause.ts): an
+  // alarm_pause.armed row of the last hour that no alarm_pause.lifted row names holds the same card actions as the stop.
+  it("refuses an issue or its signature while the runner's synced alarm pause stands; lifted or ended, it goes; unreadable, it fails closed", async () => {
+    await switchOn();
+    const db = new TenantDb(c.env.sql, t.id);
+    const ago = (m: number) => new Date(c.clock.now.getTime() - m * 60_000).toISOString();
+    const row = (seq: number, event: string, subject: string, ts: string) => db.apply([db.insert("audit_rows", { seq, ts, actor: "purser-guard", event, subject, payload_json: JSON.stringify({ trigger: "csprng-failure" }), prev_hash: "0", row_hash: `p${seq}` })]);
+    // Asked for before the pause: signing it is refused once the pause stands.
+    const before = await ask("issue");
+    expect(before.status).toBe(201);
+    const action = before.json.action as { id: string; challenge: string };
+    await row(10, "alarm_pause.armed", "ap-10", ago(5));
+    const asked = await ask("issue");
+    expect(asked.status, JSON.stringify(asked.json)).toBe(409);
+    expect(asked.json.error).toMatch(/critical alarm paused every payment/);
+    const signed = await sign(action.id, action.challenge);
+    expect(signed.status).toBe(409);
+    expect(signed.json.error).toMatch(/critical alarm paused/);
+    expect(writes(s.calls)).toEqual([]);
+    expect((await ask("freeze")).json.error ?? "").not.toMatch(/critical alarm/);
+    // Lifted with the owner's passkey on the runner (the synced lifted row): the issue is asked again.
+    await row(11, "alarm_pause.lifted", "ap-10", ago(1));
+    expect((await ask("issue")).status).toBe(201);
+    // One armed over an hour ago has ended by itself; one with a time that cannot be read refuses (fails closed).
+    await row(12, "alarm_pause.armed", "ap-12", ago(61));
+    expect((await ask("issue")).status).toBe(201);
+    await row(13, "alarm_pause.armed", "ap-13", "9999-not-a-time");
+    expect((await ask("issue")).json.error).toMatch(/could not be read/);
+  });
+
   it("freezes and unfreezes with Face ID, and shows a decline when the agent tries over its limit", async () => {
     await switchOn();
     await act("issue");

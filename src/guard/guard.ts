@@ -2,21 +2,24 @@
 // cap, executed through a port that can only tighten. One pass per run of the Worker's cron or the runner's loop.
 //
 // The port (GuardPort) is the guard's whole reach. It can hold a payment, pause an agent, freeze a payee, ask for a
-// step-up, alert the owners, open an incident, PROPOSE the emergency stop, and log. It has no method that approves,
+// step-up, alert the owners, open an incident, PROPOSE the emergency stop, pause every payment for at most an hour on a
+// critical alarm (the alarm pause, src/policy/alarmPause.ts: never the stop, never longer), and log. It has no method that approves,
 // pays, releases, lifts, resumes or changes a limit, and no bank credential: an adapter holds none
 // (test/sentinel-guard.test.ts reads the interface). Every action, refusal, cap and proposal is logged through it, to
 // the audit chain and as a security event. Undoing any of them is a person's, with the passkey (./undo.ts).
 
 import { runDetectors } from "./detectors.js";
-import { capActions, playbook, proposeFor, supportFor, TIGHTENING } from "./plan.js";
+import { capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
 import { GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
 
-export type LogKind = "guard.action" | "guard.refused" | "guard.capped" | "guard.proposal" | "guard.undone" | "guard.canary" | "guard.triage";
+export type LogKind = "guard.action" | "guard.refused" | "guard.capped" | "guard.proposal" | "guard.undone" | "guard.canary" | "guard.triage" | "guard.alarm_pause";
+/** What the alarm pause did for a critical finding (src/policy/alarmPause.ts ArmOutcome); "unavailable": the adapter could not reach it. */
+export type PauseOutcome = "armed" | "already_on" | "limited" | "seen" | "unavailable";
 export interface GuardLogEntry {
   tenant: string;
   kind: LogKind;
-  action: GuardAction | "emergency_stop" | null;
+  action: GuardAction | "emergency_stop" | "alarm_pause" | null;
   target: string | null;
   finding: string | null;
   why: string;
@@ -38,6 +41,12 @@ export interface GuardPort {
   openIncident(tenant: string, a: PlannedAction, f: GuardFinding, t: Triage | null): Promise<void>;
   /** Writes a proposal for the owners; never stops anything. */
   proposeEmergencyStop(tenant: string, p: PlannedProposal): Promise<void>;
+  /**
+   * The alarm pause (src/policy/alarmPause.ts, X-PLAN-053) for the critical finding `f` that also proposes the stop:
+   * every payment paused for at most an hour, the owner told at once. Never the emergency stop, never longer, never past
+   * the daily limit ("limited": only the alert and the proposal). It cannot lift or shorten anything.
+   */
+  pausePayments(tenant: string, f: GuardFinding, p: PlannedProposal): Promise<PauseOutcome>;
   /** The audit chain and a security event, for every entry; answers the entry's id. */
   log(e: GuardLogEntry, now: Date): Promise<string>;
 }
@@ -59,11 +68,21 @@ export interface TenantResult {
   capped: PlannedAction[];
   refused: { action: PlannedAction; why: string }[];
   proposals: PlannedProposal[];
+  /** What the alarm pause did this pass (null: no finding that proposes the stop). */
+  pause: PauseOutcome | null;
 }
 
 export interface PassReport { at: string; tenants: TenantResult[]; synthetic: GuardFinding[]; note: string | null }
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
+/** The guard log's words for each alarm-pause outcome. */
+const PAUSE_WORDS: Readonly<Record<PauseOutcome, string>> = {
+  armed: "every payment paused automatically for at most one hour; the owner is told; lifted early only with the owner's passkey",
+  already_on: "a pause stands already: not extended",
+  limited: "the automatic pause's daily limit is reached: nothing paused; the owner is alerted and the emergency stop proposed",
+  seen: "this alarm was handled already",
+  unavailable: "the alarm pause could not be reached: the emergency stop is proposed all the same",
+};
 /** Alerts and incidents are made again for the same finding after a day; a restriction stays until a person undoes it. */
 const sameAs = (r: ActionRecord, a: PlannedAction, now: Date) =>
   r.action === a.action && r.target === a.target && (TIGHTENING.has(a.action) && a.action !== "open_incident" ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now.getTime() - DAY);
@@ -123,13 +142,21 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
     }
 
     const proposals: PlannedProposal[] = [];
+    let pause: PauseOutcome | null = null;
     for (const p of proposeFor(findings)) {
+      // The alarm pause first (X-PLAN-053): every payment paused for at most an hour and the owner told, on the newest of
+      // the findings that propose the stop (an alarm newer than the last pause arms again, the same one never does). The
+      // stop itself stays a proposal below, for an owner's passkey; past the pause's daily limit only it and the alert remain.
+      const when = (f: GuardFinding) => f.alarm_at ?? f.at;
+      const alarm = findings.filter(stopWorthy).sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0))[0]!;
+      try { pause = await port.pausePayments(tenant, alarm, p); } catch { pause = "unavailable"; }
+      if (pause !== "seen") await port.log({ tenant, kind: "guard.alarm_pause", action: "alarm_pause", target: tenant, finding: alarm.id, why: PAUSE_WORDS[pause], from: "detector" }, now);
       if (await port.proposalWaiting(tenant)) continue;
       await port.proposeEmergencyStop(tenant, p);
       await port.log({ tenant, kind: "guard.proposal", action: "emergency_stop", target: tenant, finding: p.finding, why: p.why, from: "detector" }, now);
       proposals.push(p);
     }
-    out.push({ tenant, findings, triage: t, done, skipped, capped, refused, proposals });
+    out.push({ tenant, findings, triage: t, done, skipped, capped, refused, proposals, pause });
   }
   return { at: now.toISOString(), tenants: out, synthetic, note: o.ask ? null : "no API key: detectors alone, no triage" };
 }

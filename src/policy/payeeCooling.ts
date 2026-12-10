@@ -34,9 +34,9 @@ import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
 import { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY } from "./paymentControlsRule.js";
 import { enrolmentSealKey } from "../passkey/seal.js";
-import { counterpartyAllowed, frozen, paused } from "./rules.js";
+import { counterpartyAllowed, paused } from "./rules.js";
 import { stopped } from "./velocity.js";
-import { STOP_WORDS } from "./emergencyStop.js";
+import { haltWords } from "./emergencyStop.js";
 import { canaryOfTerms } from "./canary.js";
 
 export { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY };
@@ -266,7 +266,8 @@ function codeMatches(db: DB, r: CoolingRow, code: string): boolean {
  * the payee blocked by the CFO policy, and a canary account behind the payee.
  */
 function microHoldReason(db: DB, r: CoolingRow): string | null {
-  if (frozen(db)) return STOP_WORDS;
+  const halted = haltWords(db);
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is paid until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is paid until the CFO resumes it with Face ID";
   if (!counterpartyAllowed(db, r.vendor)) return `${r.vendor} is blocked by the CFO policy; nothing is paid`;

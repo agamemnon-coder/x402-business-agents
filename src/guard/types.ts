@@ -97,6 +97,12 @@ export interface GuardFinding {
   severity: GuardSeverity;
   /** The newest event behind it. */
   at: string;
+  /**
+   * The newest event that makes the finding as severe as it is, when that is not simply the newest (an injection
+   * campaign is critical only for its canary trip, not for the cheap flags beside it). What the alarm pause dedupes on
+   * (src/policy/alarmPause.ts). Absent: `at`.
+   */
+  alarm_at?: string;
   /** What it is about; each a plain token. */
   subject: { credential?: string; agent?: string; payee?: string; reason?: string; proposals?: string[] };
   count: number;

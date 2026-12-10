@@ -14,7 +14,7 @@ export const GUARD_WORDS = {
     g_prop_h: "Waiting for you", g_prop_none: "Nothing waits for you.", g_prop_stop: "Proposed: the emergency stop", g_confirm: "Review and confirm with your passkey", g_dismiss: "Dismiss (passkey)",
     g_inc_h: "Live incidents", g_inc_none: "No incident in the last seven days.",
     g_act_h: "What the guard did", g_act_none: "Nothing in the last seven days.", g_undo: "Undo (passkey)", g_undone: "Undone by {who} {when}", g_active: "Stands", g_done: "Done",
-    a_hold_payment: "Held a payment", a_pause_agent: "Paused an agent", a_freeze_payee: "Froze a payee", a_require_step_up: "Asked for a step-up before approvals", a_alert_owners: "Alerted the owners", a_open_incident: "Opened an incident",
+    a_hold_payment: "Held a payment", a_pause_agent: "Paused an agent", a_freeze_payee: "Froze a payee", a_require_step_up: "Asked for a step-up before approvals", a_alert_owners: "Alerted the owners", a_open_incident: "Opened an incident", a_alarm_pause: "Paused every payment for at most an hour (critical alarm)",
     g_from_detector: "detector", g_from_triage: "triage, backed by a detector", g_failed: "Could not do it: {why}",
   },
   nl: {
@@ -24,7 +24,7 @@ export const GUARD_WORDS = {
     g_prop_h: "Wacht op jou", g_prop_none: "Er wacht niets op je.", g_prop_stop: "Voorgesteld: de noodstop", g_confirm: "Bekijk en bevestig met je passkey", g_dismiss: "Afwijzen (passkey)",
     g_inc_h: "Lopende incidenten", g_inc_none: "Geen incident in de laatste zeven dagen.",
     g_act_h: "Wat de guard deed", g_act_none: "Niets in de laatste zeven dagen.", g_undo: "Ongedaan maken (passkey)", g_undone: "Ongedaan door {who} {when}", g_active: "Staat", g_done: "Gedaan",
-    a_hold_payment: "Betaling vastgehouden", a_pause_agent: "Agent gepauzeerd", a_freeze_payee: "Begunstigde bevroren", a_require_step_up: "Extra controle voor goedkeuringen gevraagd", a_alert_owners: "Eigenaren gewaarschuwd", a_open_incident: "Incident geopend",
+    a_hold_payment: "Betaling vastgehouden", a_pause_agent: "Agent gepauzeerd", a_freeze_payee: "Begunstigde bevroren", a_require_step_up: "Extra controle voor goedkeuringen gevraagd", a_alert_owners: "Eigenaren gewaarschuwd", a_open_incident: "Incident geopend", a_alarm_pause: "Alle betalingen hoogstens een uur gepauzeerd (kritiek alarm)",
     g_from_detector: "detector", g_from_triage: "triage, gesteund door een detector", g_failed: "Kon het niet doen: {why}",
   },
 } as const;

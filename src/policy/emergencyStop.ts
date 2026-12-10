@@ -8,9 +8,13 @@
 // Purser Cloud (26 Nov) adds three askers on top, none instead of one: the routed rail right before a create reaches
 // either bank (railStop, src/airwallex/routedRail.ts), the agent's payment within the limit to pay alone (src/ap/pay.ts),
 // and /try's mirror of a paid payment at the Airwallex sandbox (cloud/src/engine/livePayout.ts).
+//
+// 10 Dec (X-PLAN-053): every one of these asks halt() (src/policy/rules.ts), which answers the stop AND the alarm pause a
+// critical alarm arms for at most an hour (src/policy/alarmPause.ts, docs/security/alarm-pause.md). The pause is not
+// the stop: it never writes or lifts STOP_KEY, and stopState below reads the CFO's stop alone.
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { frozen } from "./rules.js";
+import { frozen, halt } from "./rules.js";
 
 /** The CFO policy's key of the emergency stop. */
 export const STOP_KEY = "freeze";
@@ -34,6 +38,16 @@ export function stopState(db: DB): StopState {
 }
 
 /**
+ * Why nothing is paid now, in the executors' words: STOP_WORDS while the CFO's stop is on, else the alarm pause's words
+ * while a critical alarm's pause stands (src/policy/alarmPause.ts), else null. What every executor and the rail ask
+ * (halt(), src/policy/rules.ts). `stop` replaces STOP_WORDS where an asker says it its own way.
+ */
+export function haltWords(db: DB, now = new Date(), stop: string = STOP_WORDS): string | null {
+  const h = halt(db, now);
+  return !h ? null : h.by === "freeze" ? stop : h.words;
+}
+
+/**
  * A payout row written for a first send that the rail then held back (src/airwallex/routedRail.ts HeldBeforeCreate):
  * nothing was sent, so it is closed as CANCELLED, as the executors' refuseIfHeld closes theirs, never left counting as
  * money under way. A row of an earlier run (a resend) is not one: the first send may be at the bank.
@@ -52,8 +66,9 @@ export type CreateKind = "conversion" | "transfer" | "batch";
  */
 export function railStop(db: DB, now: () => Date = () => new Date()): (what: CreateKind, ref: string) => string | null {
   return (what, ref) => {
-    if (!frozen(db)) return null;
-    audit(db, "awx-executor", "transfer.held_before_create", ref || null, { before: what, reason: STOP_WORDS, request_id: ref, checked: "rail" }, now());
-    return STOP_WORDS;
+    const words = haltWords(db, now());
+    if (!words) return null;
+    audit(db, "awx-executor", "transfer.held_before_create", ref || null, { before: what, reason: words, request_id: ref, checked: "rail" }, now());
+    return words;
   };
 }

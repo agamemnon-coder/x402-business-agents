@@ -28,8 +28,8 @@ import type { DB } from "../db/open.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { beginExecution, createProposal, finishExecution, ProposalRefused } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
-import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
-import { STOP_WORDS } from "../policy/emergencyStop.js";
+import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { haltWords } from "../policy/emergencyStop.js";
 import { stopped } from "../policy/velocity.js";
 import { approvalOrigin } from "../executors/index.js";
 import { withOrigin } from "../provenance/origin.js";
@@ -131,7 +131,8 @@ function strings(v: unknown): string[] {
  * the CFO, and a payee the CFO blocked (by any name or id the call carries).
  */
 function holdReason(db: DB, args: Record<string, unknown>): string | null {
-  if (frozen(db)) return STOP_WORDS;
+  const halted = haltWords(db);
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is forwarded until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is forwarded until the CFO resumes it with Face ID";
   const blocked = [...new Set(strings(args).map((x) => x.trim()))].find((x) => x !== "" && !counterpartyAllowed(db, x));

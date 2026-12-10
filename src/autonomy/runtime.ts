@@ -11,7 +11,7 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { redactSecrets } from "../lib/redact.js";
-import { frozen, paused } from "../policy/rules.js";
+import { halt, paused } from "../policy/rules.js";
 import { runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { FINISH_DESCRIPTION, SEND_MESSAGE_DESCRIPTION, systemFor, wakePrompt } from "./sourcingCore.js";
 import { advance, AGENT_NAMES, pending, sendMessage, type AgentMessage, type AgentName, type WorldEvent } from "./bus.js";
@@ -61,7 +61,7 @@ export async function wake(db: DB, profile: AgentProfile, o: { client?: Anthropi
   const ids = { eventId: p.events.at(-1)?.id ?? 0, messageId: p.messages.at(-1)?.id ?? 0 };
 
   // The kill switch and the emergency stop, checked at every wake: nothing is read, nothing is done.
-  const stopped = () => (frozen(db) ? "the emergency stop is on" : paused(db, profile.name) ? "the CFO paused this agent" : null);
+  const stopped = () => { const h = halt(db, now); return h ? (h.by === "freeze" ? "the emergency stop is on" : h.words) : paused(db, profile.name) ? "the CFO paused this agent" : null; };
   if (stopped()) {
     const why = stopped()!;
     if (!db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.idle' AND actor = ? AND ts > ?").get(profile.name, new Date(now.getTime() - 600_000).toISOString())) {

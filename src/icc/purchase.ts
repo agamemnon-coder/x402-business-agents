@@ -35,7 +35,7 @@ import { redactSecrets } from "../lib/redact.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../lib/terms.js";
 import { beginExecution, closeAsStale, createProposal, finishExecution, nextProposalId } from "../policy/approvals.js";
 import { authorize } from "../policy/principals.js";
-import { frozen, paused } from "../policy/rules.js";
+import { halt, paused } from "../policy/rules.js";
 import { finishStep, startStep } from "../policy/saga.js";
 import { stopped } from "../policy/velocity.js";
 import { currentOrigin, withOrigin, type Origin } from "../provenance/origin.js";
@@ -146,7 +146,8 @@ export function decideIccPurchase(req: IccPurchaseRequest): IccDecision {
 
 /** Refusals by the agent's state and identity, before any amount is looked at. */
 function stateRefusal(db: DB, agent: Agent, currency: string, now: Date): IccDecision | null {
-  if (frozen(db)) return { route: "refused", code: "PURSER_EMERGENCY_STOP", reason: "the emergency stop is on" };
+  const h = halt(db, now);
+  if (h) return { route: "refused", code: "PURSER_EMERGENCY_STOP", reason: h.by === "freeze" ? "the emergency stop is on" : h.words };
   if (paused(db, agent)) return { route: "refused", code: "PURSER_AGENT_PAUSED", reason: `the ${agent} agent is paused by the CFO` };
   if (stopped(db, agent)) return { route: "refused", code: "PURSER_AGENT_STOPPED", reason: `the ${agent} agent was stopped (velocity limit)` };
   const denied = authorize(db, agent, { rail: "card", currency, payee: "merchants" }, now);

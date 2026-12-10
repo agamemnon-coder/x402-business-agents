@@ -22,8 +22,8 @@ import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
-import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
-import { closeHeldRow, STOP_WORDS } from "../policy/emergencyStop.js";
+import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
 import { step } from "../policy/saga.js";
@@ -166,7 +166,8 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
  *  Checked when the execution begins and again immediately before every create at Airwallex (refuseIfHeld). */
 export function holdReason(db: DB, t: SupplierPaymentTerms, at: Date): string | null {
   if (!counterpartyAllowed(db, t.beneficiary_name)) return `${t.beneficiary_name} is blocked by the CFO policy; nothing is paid`;
-  if (frozen(db)) return STOP_WORDS;
+  const halted = haltWords(db, at);
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is paid until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is paid until the CFO resumes it with Face ID";
   // The treasury agent's identity (B5), as for Kit 11's payments: still active, and allowed to pay a bank beneficiary in

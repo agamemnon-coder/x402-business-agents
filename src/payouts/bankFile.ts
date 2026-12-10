@@ -36,11 +36,11 @@ import { toCents, fromCents } from "../lib/money.js";
 import { sha256Hex, TERMS_SCHEMA_V2, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
 import { beginExecution, createProposal, finishExecution, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
-import { STOP_WORDS } from "../policy/emergencyStop.js";
+import { haltWords } from "../policy/emergencyStop.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { entityRefusal } from "../policy/entities.js";
 import { authorize } from "../policy/principals.js";
-import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
+import { counterpartyAllowed, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 import { planRequestId } from "./requestId.js";
 
@@ -227,7 +227,8 @@ export function bankFileOf(db: DB, proposalId: string): BankFile | null {
  */
 export function bankFileHoldReason(db: DB, t: BankFileTerms, at: Date): string | null {
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy; nothing is filed`;
-  if (frozen(db)) return STOP_WORDS;
+  const halted = haltWords(db, at);
+  if (halted) return halted;
   if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is filed until the CFO lifts the stop";
   if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is filed until the CFO resumes it with Face ID";
   // The treasury agent's identity (B5): still active, and allowed to pay a bank beneficiary in euros.
