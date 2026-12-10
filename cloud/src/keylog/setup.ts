@@ -17,6 +17,7 @@
 //                  key in the database that the log does not hold, a refused key event) is a critical security event
 //                  (integrity.alarm) told to every owner (keylog.alarm). Telling never fails the action.
 
+import { audit } from "../../../src/audit/log.js";
 import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
 import { headRefusal, keyLogSigner, signTreeHead, type KeyLogSigner } from "../../../src/keylog/head.js";
@@ -124,6 +125,10 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
           republish = false;
           const w = await publishKeyLogHead({ head, public_keys: { ed25519: signer.publicKey, ml_dsa_65: signer.pqPublicKey } });
           if (w.failed) logEvent("warn", "keylog_witness_failed", { tenant: tenantId, size: head.size, failed: w.failed });
+          // P20-015: Sentinel Guard reads these (witness-trouble, witness-split-view); a refusal is a split view.
+          for (const [kind, n] of [["witness.unavailable", w.failed], ["witness.disagreement", w.refused]] as const) {
+            if (n) audit(db, "system", kind, null, { size: head.size, witnesses: n }, now());
+          }
           try {
             await notify(sql, tenantId, "keylog.head", { log: head.log, size: String(head.size), root: head.root, ts: head.ts, key_id: head.key_id, pq_key_id: head.pq_key_id, sig: head.sig }, now(), notice.outbound, notice.retryDelayMs);
           } catch (e) { logEvent("warn", "keylog_head_not_published", { tenant: tenantId, error: (e as Error).message.slice(0, 200) }); }

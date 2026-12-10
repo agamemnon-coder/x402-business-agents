@@ -6931,9 +6931,9 @@
   {
    "id": "P20-015",
    "title": "Monitor witness/notary availability, divergence and quorum health",
-   "status": "partial",
-   "evidence": "src/guard/detectors.ts (notary-trouble: disagreement, outage, bad answer); src/notary/conformance.ts",
-   "gap": "Notaries are monitored; the cosigning witnesses (src/witness) have no availability or divergence monitor.",
+   "status": "done",
+   "evidence": "src/guard/detectors.ts (notary-trouble: disagreement, outage, bad answer); src/notary/conformance.ts; cloud/src/keylog/witness.ts (failed and refused heads counted apart); cloud/src/keylog/setup.ts audits witness.unavailable and witness.disagreement; src/guard/detectors.ts witness-trouble and witness-split-view; test/witness-monitor.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

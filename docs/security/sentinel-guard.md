@@ -46,6 +46,8 @@ Each pass does these five steps.
 | `anomaly-score` | a payment held as an anomaly, or scored 0.7 and above | high; critical at 0.9 |
 | `key-log-event` | the approval key log's alarm, or approval or log keys changed | alarm: critical; one change: medium, more: high |
 | `notary-trouble` | notary bad answers, partner bad answers, disagreement, unavailability | 1: medium, 3: high |
+| `witness-trouble` | a key-log head a cosigning witness did not take (`witness.unavailable`) | 1: medium, 3: high |
+| `witness-split-view` | a head a witness refused as not extending what it saw (`witness.disagreement`) | 1: critical |
 | `code-transparency-mismatch` | served code that does not match the transparency log | critical |
 | `pq-verify-disagreement` | the two ML-DSA verifiers disagreed, or a self-test failed (`pq.verify_disagreement`) | critical |
 | `csprng-failure` | the CSPRNG health check failed | critical |
