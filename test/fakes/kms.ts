@@ -10,6 +10,7 @@ import { sigV4Authorization, type AwsCredentials, type Fetch } from "../../src/c
 import { crc32c } from "../../src/crypto/signer/gcpKms.js";
 import type { Pkcs11Mechanism, Pkcs11PublicKey, Pkcs11Session } from "../../src/crypto/signer/pkcs11.js";
 import { rawFromSpki, spkiFromRaw, type SignatureAlgorithm } from "../../src/crypto/signer/signer.js";
+const CLOUDKMS_SCOPE = "https://www.googleapis.com/auth/cloudkms";
 
 export type Misbehaviour = null | "wrong-key-id" | "wrong-algorithm" | "bad-signature" | "other-key" | "bad-crc" | "short-plaintext";
 
@@ -359,7 +360,7 @@ export function fakeGoogleServiceAccount(gcp: FakeGcpKms, now: () => number = Da
       const t = Math.floor(now() / 1000);
       const iat = Number(claims.iat), exp = Number(claims.exp);
       const fine = signed && header.alg === "RS256" && header.typ === "JWT" && header.kid === keyId && claims.iss === email && claims.aud === "https://oauth2.googleapis.com/token"
-        && String(claims.scope).split(" ").includes("https://www.googleapis.com/auth/cloudkms") && exp > t && exp - iat <= 3600 && iat <= t + 60;
+        && String(claims.scope).split(" ").some((s) => s === CLOUDKMS_SCOPE) && exp > t && exp - iat <= 3600 && iat <= t + 60;
       if (!fine) return reply(400, { error: "invalid_grant", error_description: `Invalid JWT Signature for ${privateKeyPem.slice(40, 80)}` });
       self.tokenRequests.push({ header, claims });
       if (self.misbehave === "refuse") return reply(400, { error: "invalid_grant", error_description: `account disabled; key ${privateKeyPem.slice(40, 80)}` });
