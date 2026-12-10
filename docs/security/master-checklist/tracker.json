@@ -1001,9 +1001,9 @@
   {
    "id": "P04-011",
    "title": "Certificate Transparency monitoring for public TLS certificates",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No CT log monitor (crt.sh or CertSpotter poll) for purseragent.com or the workers.dev hosts exists in workflows or scripts.",
+   "status": "done",
+   "evidence": "src/ops/ctWatch.ts, .github/workflows/ct-watch.yml, test/ct-watch.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -9341,9 +9341,9 @@
   {
    "id": "X-PLAN-046",
    "title": "Certificate Transparency monitoring",
-   "status": "partial",
-   "evidence": "src/domainCheck/ct.ts; src/cli/domainCheck.ts",
-   "gap": "A CT check exists as a CLI; no scheduled run or alert on a new or unexpected certificate.",
+   "status": "done",
+   "evidence": "src/domainCheck/ct.ts; src/cli/domainCheck.ts; .github/workflows/ct-watch.yml",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

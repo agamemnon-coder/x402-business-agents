@@ -1,0 +1,44 @@
+# Certificate Transparency watch (P04-011, X-PLAN-046): asks crt.sh daily for every certificate logged for
+# purseragent.com and its subdomains, and fails when one comes from an issuer Purser does not use (src/ops/ctWatch.ts),
+# so a mis-issued certificate shows as a red run and GitHub's failure notice reaches the owner. No secret; read-only.
+# Every step blocks outbound traffic to anything but the hosts listed (Harden-Runner egress-policy: block).
+name: ct-watch
+on:
+  schedule:
+    - cron: "41 5 * * *" # daily, 05:41 UTC
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  watch:
+    name: certificates for purseragent.com
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the repository, nothing more
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the Node download), npm, and crt.sh (the CT log search).
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            crt.sh:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: The watch (fails on an unexpected issuer, or when crt.sh cannot be read)
+        run: npm run ct-watch
