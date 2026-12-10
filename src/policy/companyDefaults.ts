@@ -21,7 +21,8 @@
 //     and the call-back off (a visitor has no supplier to call), labelled as the demo's own values.
 //
 // Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
-// cloud/src/engine/node.ts): a /try visitor's test company (t_try_) the demo's, every other company Purser Cloud's.
+// cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every
+// other company Purser Cloud's.
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -60,9 +61,17 @@ export const TEST_RUN_DEFAULTS: CompanyDefaults = {
 };
 /** A /try visitor's test company: its id starts with this (cloud/src/try/start.ts TRY_PREFIX), on test money only. */
 export const DEMO_TENANT_PREFIX = "t_try_";
+/**
+ * The exact id /try gives a visitor's test company (cloud/src/try/start.ts TRY_ID: the prefix and 8 random bytes in
+ * hex; test/callback-default.test.ts holds the two to each other). Not imported from there: this module is the engine's.
+ */
+export const DEMO_TENANT_ID = /^t_try_[0-9a-f]{16}$/;
 
-/** Whether a company is the public demo's: a /try visitor's test company. Every other company is a real company. */
-export const isDemoCompany = (tenantId: string): boolean => tenantId.startsWith(DEMO_TENANT_PREFIX);
+/**
+ * Whether a company is the public demo's: a /try visitor's test company, by its exact id. Every other company is a real
+ * company and starts with Purser Cloud's secure defaults (fail closed: an id that only looks like a demo's is real).
+ */
+export const isDemoCompany = (tenantId: string): boolean => DEMO_TENANT_ID.test(tenantId);
 
 /**
  * The policy a company's engine starts it with, decided here and only here (cloud/src/engine/hostWorker.ts and

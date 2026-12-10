@@ -19,7 +19,7 @@ import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, TEST_RUN_DEFAULTS } from "../../../src/policy/companyDefaults.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
@@ -200,6 +200,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const guard = cloudGuard({ sql: d1Sql(env.DB), tenantId, gateway: !!env.AWX_GATEWAY });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
   const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: railStop(db) });
+  // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
+  // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
+  // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
+  const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
   const host = new EngineHost({
     db, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" },
@@ -209,9 +213,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
     // Open item A: a try company's approvals are held for its Pay step (cloud/src/engine/routes.ts), so its resume never begins one.
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, approvalsHeldForPay: true } : {}),
-    // The policy the company starts with (src/policy/companyDefaults.ts companyDefaultsFor): the demo's own values for a
-    // /try test company; Purser Cloud's secure defaults for a real one (among them the call-back on, X-PLAN-062).
-    companyDefaults: companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS),
+    companyDefaults: defaults,
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
@@ -221,10 +223,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   if (state.get("seeded") === null) {
     await host.seed();
     state.set("seeded", new Date().toISOString());
-  } else if (!tenantId.startsWith("t_try_")) {
+  } else if (!isDemoCompany(tenantId)) {
     // A company seeded before a secure default existed gets it at the engine's next start (5 Dec, controls A2: four eyes
-    // above EUR 10,000.00), labelled, only where it has no value yet: a value the CFO signed is never overwritten.
-    applyCompanyDefaults(db, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS, new Date());
+    // above EUR 10,000.00; 10 Dec, X-PLAN-062: the call-back on), labelled, only where it has no value yet: a value the
+    // CFO signed is never overwritten. The same defaults as a fresh seed (companyDefaultsFor, above).
+    applyCompanyDefaults(db, defaults, new Date());
   }
   const acts = airwallexActions({ host, db, rail: awx.routed, guard, store: actStore, caps: () => guard.caps() });
   /** After an action that followed payments: the bank as it stands now is the one kept. */

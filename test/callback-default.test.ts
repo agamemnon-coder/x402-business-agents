@@ -82,13 +82,13 @@ function signed(db: DB, taskId: string, outcome: CallbackOutcome, auth: FakeAuth
 
 describe("which defaults a company starts with (companyDefaultsFor, the one place)", () => {
   it("a /try visitor's test company is the demo's; every other company is a real company with Purser Cloud's", () => {
-    expect(isDemoCompany("t_try_ab12cd34ef")).toBe(true);
+    expect(isDemoCompany("t_try_ab12cd34ef567890")).toBe(true);
     expect(isDemoCompany("t_northwind1")).toBe(false);
-    expect(companyDefaultsFor("t_try_ab12cd34ef")).toBe(TRY_DEMO_DEFAULTS);
+    expect(companyDefaultsFor("t_try_ab12cd34ef567890")).toBe(TRY_DEMO_DEFAULTS);
     expect(companyDefaultsFor("t_northwind1")).toBe(CLOUD_COMPANY_DEFAULTS);
     // A test run's own values (ENGINE_TEST_DEFAULTS=on) replace a real company's only; a /try company stays the demo's.
     expect(companyDefaultsFor("t_northwind1", TEST_RUN_DEFAULTS)).toBe(TEST_RUN_DEFAULTS);
-    expect(companyDefaultsFor("t_try_ab12cd34ef", TEST_RUN_DEFAULTS)).toBe(TRY_DEMO_DEFAULTS);
+    expect(companyDefaultsFor("t_try_ab12cd34ef567890", TEST_RUN_DEFAULTS)).toBe(TRY_DEMO_DEFAULTS);
     expect(CLOUD_COMPANY_DEFAULTS.values[CALLBACK_KEY]).toBe("on");
     expect(TRY_DEMO_DEFAULTS.values[CALLBACK_KEY]).toBe("off");
     expect(TEST_RUN_DEFAULTS.values[CALLBACK_KEY]).toBe("off");
@@ -102,7 +102,7 @@ describe("which defaults a company starts with (companyDefaultsFor, the one plac
     const rec = JSON.parse((real.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").get(SYSTEM_DEFAULT_EVENT, CALLBACK_KEY) as { payload_json: string }).payload_json) as { value: string; label: string };
     expect(rec).toEqual({ key: CALLBACK_KEY, value: "on", label: expect.stringMatching(/Purser Cloud's secure default/) });
     expect(currentPolicy(real).find((e) => e.key === CALLBACK_KEY)).toMatchObject({ value: "on" });
-    const demo = company("t_try_ab12cd34ef");
+    const demo = company("t_try_ab12cd34ef567890");
     expect(policyValue(demo, CALLBACK_KEY)).toBe("off");
     const drec = JSON.parse((demo.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").get(SYSTEM_DEFAULT_EVENT, CALLBACK_KEY) as { payload_json: string }).payload_json) as { label: string };
     expect(drec.label).toMatch(/hands-on demo's own value/);
@@ -131,7 +131,7 @@ describe("a real company's first payment to a new or changed account", () => {
   });
 
   it("in a demo (/try test-money) company runs as before: no call-back is asked", async () => {
-    const db = company("t_try_ab12cd34ef");
+    const db = company("t_try_ab12cd34ef567890");
     const { ben } = await changed(db);
     const id = pay(db, ben);
     beginExecution(db, id, () => {}, RUN_AT);

@@ -15,7 +15,7 @@ The call-back is **on by default for a real company** and off for the public dem
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7 |
+| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 7; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
@@ -70,9 +70,10 @@ where its engine is made (`cloud/src/engine/hostWorker.ts`, `cloud/src/engine/no
   Cloud's secure default (`CLOUD_COMPANY_DEFAULTS`, recorded as `policy.system_default` with that label, not signed by
   the CFO), beside the 10-minute cancel window and four eyes. An existing company gets it at its engine's next start; a
   value the company already has, such as the CFO's "off", is never overwritten.
-- **The public demo**, a /try visitor's test company (`t_try_`, test money on purser-try), starts with it "off",
-  labelled as the demo's own value (`TRY_DEMO_DEFAULTS`): a visitor has no supplier to call. The runner's demo ledger,
-  which no engine seeds, keeps the rule's own fallback, "off".
+- **The public demo**, a /try visitor's test company (test money on purser-try; its id exactly `t_try_` and 16 hex
+  digits, as /try gives it: any other id is a real company), starts with it "off", labelled as the demo's own value
+  (`TRY_DEMO_DEFAULTS`): a visitor has no supplier to call. The runner's demo ledger, which no engine seeds, keeps the
+  rule's own fallback, "off".
 - **Turning it off** is a loosening the CFO approves with the passkey: on to anything else, and an unset value (a real
   company's default) to anything but "on" (`fraudDefenseLoosens`), so the phone's tighten-only path cannot carry it.
 

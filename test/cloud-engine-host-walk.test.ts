@@ -51,7 +51,7 @@ function r2(): R2Like & { keys(): string[] } {
   };
 }
 
-const TENANT = "t_try_walk0001";
+const TENANT = "t_try_a1c0000000000001";
 // The sample invoice is due 16 Nov 2026 and the engine reads the real date: the date is held at a day before it.
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });

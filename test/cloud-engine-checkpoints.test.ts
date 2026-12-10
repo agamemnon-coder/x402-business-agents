@@ -43,7 +43,7 @@ function d1(db: Database.Database): D1Like {
 // Test values only (each at least 43 characters, as a base64 of 32 random bytes is).
 const SECRET = "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef";
 const NEXT_SECRET = "test-only-cloud-checkpoint-secret-rotated-9876543210ZYXW";
-const A = "t_try_ckpa0001", B = "t_try_ckpb0002";
+const A = "t_try_ccaa000000000001", B = "t_try_ccbb000000000002";
 const RP = "cloud.test", ORIGIN = `https://${RP}`;
 const TABLE = "engine_audit_checkpoints", ANCHORS = "engine_checkpoint_anchors";
 

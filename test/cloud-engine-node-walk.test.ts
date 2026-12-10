@@ -134,9 +134,9 @@ describe("the engine in this process", () => {
     const { SEEDED_SUPPLIERS } = await import("../src/engine/tryWorld.js");
     for (const live of [true, false]) {
       const c = await cloud();
-      await c.company("t_try_nodewalk1");
+      await c.company("t_try_abcdefabcdefabcd");
       const s = sources();
-      const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, ...(live ? { livePayout: s.livePayout } : {}) })("t_try_nodewalk1");
+      const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, ...(live ? { livePayout: s.livePayout } : {}) })("t_try_abcdefabcdefabcd");
       const up = await api.compose({ supplier_key: "bergtex", invoice_no: "INV-4321", amount: "321.00", issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
       if ("refused" in up) throw new Error(up.refused.message);
       const p = await api.propose(up.invoice!.id);
