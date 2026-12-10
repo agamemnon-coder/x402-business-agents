@@ -29,8 +29,6 @@ export function approveViewId(pathname: string): string | null {
   return /^\/approve\/([A-Za-z0-9_-]{1,64})$/.exec(pathname)?.[1] ?? null;
 }
 
-/** Where the console links a waiting payment to its approval screen. */
-export const approveViewPath = (proposalId: string) => `/approve/${encodeURIComponent(proposalId)}`;
 
 /**
  * The page's own reading of the terms: plain script with no DOM, carried by the page as it is and run by
