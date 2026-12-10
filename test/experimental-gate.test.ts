@@ -74,7 +74,7 @@ describe("the rule for experimental primitives", () => {
   it("never takes an experimental scheme on the approval path itself, reviewed or not", () => {
     expect(APPROVAL_PATH_KINDS).toEqual(["terms-hash", "passkey-alg", "challenge-version"]);
     const allowList = { ...CRYPTO_ALLOW_LIST, "terms-hash": ["sha256", "mayo-1-r3"] };
-    const original = EXPERIMENTAL_SCHEMES as { kind: string; id: string }[];
+    const original = EXPERIMENTAL_SCHEMES as unknown as { kind: string; id: string }[];
     original.push({ kind: "terms-hash", id: "mayo-1-r3" } as never);
     try {
       expect(experimentalGateProblems({ allowList, coreReaches: [], reviews: [review({ scheme: "terms-hash:mayo-1-r3" })], recordExists })).toContain("terms-hash:mayo-1-r3 is experimental on the payment approval path; never allowed");
