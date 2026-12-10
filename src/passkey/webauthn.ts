@@ -20,6 +20,7 @@ import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, passke
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 import { checkSpcClientData, isSpcAssertion, SPC_TYPE } from "./spc.js";
+import { isCanonicalEcdsaDer } from "./derSignature.js";
 import { countPeople, signerOf } from "../policy/samePeople.js";
 
 /**
@@ -84,6 +85,8 @@ export async function verifyApprovalSignature(
     return { ok: false, reason: reasonOf(e) };
   }
   if (akpPinned(pk.public_key)) return verifyMlDsaAssertion(response, termsSha256, pk, counter, rule);
+  // An EC2 (ES256) passkey's signature only in canonical DER, as the execution guard's re-check reads it (#488).
+  if (coseKty(pk.public_key) === COSE_KTY_EC2 && !isCanonicalEcdsaDer(typeof response.response?.signature === "string" ? bytes(response.response.signature) : new Uint8Array())) return { ok: false, reason: NOT_CANONICAL_DER };
   // Secure Payment Confirmation (src/passkey/spc.ts): what the browser showed must be the signed terms' payee and amount.
   const spc = isSpcAssertion(response);
   if (spc) {
@@ -158,6 +161,18 @@ async function verifyEnrolmentChecks(
 const NO_ML_DSA = "a post-quantum (ML-DSA) passkey cannot be checked here: @noble/post-quantum is not available";
 
 /** Whether the pinned COSE key is an AKP key (kty 7): one the ML-DSA path checks. Unreadable: no (the library refuses it). */
+const COSE_KTY_EC2 = 2;
+const NOT_CANONICAL_DER = "the signature is not in canonical DER (another encoding of an ES256 signature)";
+/** The COSE kty of a pinned public key, or null when it cannot be read (the library then refuses the key as before). */
+function coseKty(publicKey: string): number | null {
+  try {
+    const kty = isoCBOR.decodeFirst<Map<number, unknown>>(bytes(publicKey)).get(1);
+    return typeof kty === "number" ? kty : null;
+  } catch {
+    return null;
+  }
+}
+
 function akpPinned(publicKey: string): boolean {
   try {
     return isAkpKey(isoCBOR.decodeFirst<Map<number, unknown>>(bytes(publicKey)));

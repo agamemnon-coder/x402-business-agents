@@ -910,7 +910,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > relay-forged-assertion: The relay invents an approval that no passkey signed.",
-        "record": "the signature does not verify; End of input reached before message was fully decoded (inconsistent offset and length values); malformed submission",
+        "record": "the signature does not verify; the signature is not in canonical DER (another encoding of an ES256 signature); malformed submission",
         "live": null
       }
     },
@@ -3341,7 +3341,7 @@
     }
   ],
   "generated": {
-    "date": "2026-12-05",
-    "commit": "3202f6f5 with uncommitted changes"
+    "date": "2026-12-10",
+    "commit": "6f50f020 with uncommitted changes"
   }
 }
