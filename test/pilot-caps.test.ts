@@ -130,6 +130,37 @@ async function pilotCompany(sql: Sql, tenantId: string) {
   return { awxFake, sim, acts, host, sign, invoiceId };
 }
 
+describe("caps under pressure", () => {
+  it("two payments racing for the last of the day's cap: exactly one is let through", async () => {
+    const { sql, pilot } = await cloudSql();
+    await pilot("t_pilot_a", { invoice: 500, day: 500, month: 1_000, budget: 1_000 });
+    const g = cloudGuard({ sql, tenantId: "t_pilot_a", gateway: true, cacheMs: 0, now: () => NOW });
+    const out = await Promise.allSettled([g.spend({ key: "race-1", kind: "transfer", currency: "EUR", cents: 30_000 }), g.spend({ key: "race-2", kind: "transfer", currency: "EUR", cents: 30_000 })]);
+    expect(out.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(out.filter((x) => x.status === "rejected")).toHaveLength(1);
+    expect((await pilotUse(sql, "t_pilot_a", NOW)).total_cents).toBe(30_000);
+  });
+
+  it("a batch refused at a cap gives back what its earlier lines spoke for, and nothing is sent", async () => {
+    const { sql, pilot } = await cloudSql();
+    await pilot("t_pilot_a", { invoice: 500, day: 500, month: 1_000, budget: 1_000 });
+    const guard = cloudGuard({ sql, tenantId: "t_pilot_a", gateway: true, cacheMs: 0, now: () => NOW });
+    const store = memoryActStore();
+    store.set("ben:awx-ben-1", { bank: "airwallex", twin: null });
+    const sent: unknown[] = [];
+    const batches = { payingAccount: null, addItems: async (_id: string, items: unknown[]) => { sent.push(...items); return {} as never; } } as never;
+    const rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, new FakeAirwallex() as unknown as Rails3, store, guard, batches);
+    const line = (n: number) => ({ requestId: `batch-line-${n}`, beneficiaryId: "awx-ben-1", amountCents: 30_000, currency: "EUR", sourceCurrency: "EUR", method: "LOCAL" as const, reference: `L${n}`, approvalSha256: "a".repeat(64) });
+    await expect(rail.within("airwallex", () => rail.batches!.addItems("b-1", [line(1), line(2)] as never))).rejects.toThrow(/cap a day/);
+    expect(sent).toHaveLength(0);
+    expect((await pilotUse(sql, "t_pilot_a", NOW)).total_cents).toBe(0);
+    // A line spoken for before (a retry of a batch already sent) is never given back by a later refusal.
+    await guard.spend({ key: "batch-line-9", kind: "batch_item", currency: "EUR", cents: 30_000 });
+    await expect(rail.within("airwallex", () => rail.batches!.addItems("b-2", [line(9), line(10)] as never))).rejects.toThrow(/cap a day/);
+    expect((await pilotUse(sql, "t_pilot_a", NOW)).total_cents).toBe(30_000);
+  });
+});
+
 describe("a pilot company's payment on the (fake) shared sandbox", () => {
   it("under its caps: paid at the sandbox, and counted against its balance", async () => {
     const { sql, pilot } = await cloudSql();

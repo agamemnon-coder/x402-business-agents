@@ -35,7 +35,8 @@ export interface ActGuard {
   /** null: Airwallex may be used now; else why not, in a few words. */
   blocked(): Promise<string | null>;
   /** Speaks for an amount under the company's and the global daily caps, once per key; throws ActCapReached over a cap. */
-  spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<void>;
+  /** true when this call newly spoke for the amount, false (or nothing) when the key was spoken for before (a retry). */
+  spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean | void>;
   /** Airwallex refused the call outright: the key's amount is free again. */
   release(key: string): Promise<void>;
 }
@@ -357,9 +358,17 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
           if (this.bankOfId("ben", i.beneficiaryId) !== "airwallex") throw new ActOff(`the payee ${i.beneficiaryId} is not at the Airwallex sandbox`);
         }
         this.halt("batch", id);
-        for (const i of items) {
-          await guard.spend({ key: i.requestId, kind: "batch_item", currency: i.currency, cents: i.amountCents });
-          routes.set(`req:${i.requestId}`, { bank: "airwallex", twin: null });
+        // A line refused at a cap: nothing of this call is sent, so what its earlier lines newly spoke for is given back
+        // (never a line spoken for before this call: that one may be at Airwallex already).
+        const fresh: string[] = [];
+        try {
+          for (const i of items) {
+            if ((await guard.spend({ key: i.requestId, kind: "batch_item", currency: i.currency, cents: i.amountCents })) === true) fresh.push(i.requestId);
+            routes.set(`req:${i.requestId}`, { bank: "airwallex", twin: null });
+          }
+        } catch (e) {
+          for (const k of fresh) await guard.release(k);
+          throw e;
         }
         try {
           return await b.addItems(id, items);

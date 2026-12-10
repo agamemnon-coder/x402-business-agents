@@ -69,7 +69,7 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       return null;
     },
 
-    async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }) {
+    async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean> {
       if (!Number.isSafeInteger(a.cents) || a.cents <= 0) throw new ActCapReached("an amount above zero is needed");
       const s = await switches();
       if (!s) throw new ActCapReached("the caps could not be read; nothing is sent");
@@ -90,9 +90,9 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
            AND NOT EXISTS (SELECT 1 FROM awx_act_spend WHERE key = ?)${extra.sql}`,
         [key, o.tenantId, d, a.kind, a.currency, a.cents, at, d, o.tenantId, a.cents, c.company, d, a.cents, c.global, key, ...extra.params],
       );
-      if (done.changes === 1) return;
+      if (done.changes === 1) return true;
       // Spoken for already under this request_id (a retry): counted once, allowed again.
-      if (await o.sql.first("SELECT 1 FROM awx_act_spend WHERE key = ?", [key])) return;
+      if (await o.sql.first("SELECT 1 FROM awx_act_spend WHERE key = ?", [key])) return false;
       if (pilot && extra.sql) {
         const why = overCap(pilot, await pilotUse(o.sql, o.tenantId, now()), a.cents);
         if (why) throw new ActCapReached(`${why}: nothing was sent`);

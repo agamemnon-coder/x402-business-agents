@@ -84,7 +84,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", q.message);
       return { outcome: "refused", note: q.message };
     }
-    let out: { kind: string };
+    let out: { kind: string; invoice: unknown };
     try {
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
       out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
@@ -92,6 +92,8 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await intake().catch(() => undefined);
       throw x;
     }
+    // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
+    if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
     const note = `filed by the cloud's engine (${out.kind})`;
     await mark("done", note);
     return { outcome: "filed", note };

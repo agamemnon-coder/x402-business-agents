@@ -8,6 +8,9 @@ import { companyMode, intakeUsage, PILOT_DEFAULTS, reserveIntake, SANDBOX_LIVE_R
 import { ROUTES } from "../cloud/src/app.js";
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { generateBatch } from "../src/sandbox/generator.js";
+import { sandboxEml, sandboxPdf } from "../src/engine/sandboxDocs.js";
+import { fileMail } from "../cloud/src/edge/inbox.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
@@ -129,6 +132,27 @@ describe("a sandbox company", () => {
     // An ordinary company has no quota and is not counted.
     expect(await intakeUsage(c.env.sql, O.id, c.clock.now)).toMatchObject({ used: 0, quota: null, milestones_reached: [] });
   }, 120_000);
+});
+
+describe("mail and the quota", () => {
+  it("a mailed invoice counts once; the same PDF mailed again is a duplicate and is given back", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const P = await c.tenant("mail-pilot", { pilot: true });
+      const [inv] = generateBatch({ seed: "mail", pack: "mixed", n: 1, today: "2026-11-08" });
+      const pdf = await sandboxPdf(inv!, "Pilot Co");
+      const mail = async (id: string, to: string) => {
+        const bytes = sandboxEml(inv!, pdf, to, "a.pdf");
+        await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, bytes);
+        await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, bytes.length, c.clock.now.toISOString()]);
+        return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: id }, 1);
+      };
+      expect((await mail("m_first", "ap@one.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+      expect((await mail("m_again", "ap@two.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+    } finally { c.close(); }
+  }, 60_000);
 });
 
 describe("on a production deployment (no samples)", () => {
