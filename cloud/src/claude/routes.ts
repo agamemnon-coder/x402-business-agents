@@ -26,7 +26,7 @@ import { ICON_VERSION } from "../../../src/ui/brand/mark.js";
 import { type FetchDoc, authorizationServer, authorizeAsk, consent, consentPage, exchange, OAuthRefused, protectedResource, registerClient } from "./oauth.js";
 
 export interface ClaudeCtx {
-  env: { sql: Sql; blobs: Blobs; sessionSecret: string; origin: string; engine?: (tenantId: string) => EngineApi; outbound?: FetchDoc; awxGateway?: AwxReadPort };
+  env: { sql: Sql; blobs: Blobs; sessionSecret: string; origin: string; engine?: (tenantId: string) => EngineApi; outbound?: FetchDoc; awxGateway?: AwxReadPort; noSamples?: boolean };
   req: Request;
   url: URL;
   now: Date;
