@@ -8,7 +8,7 @@
 // move: an OAuth or OpenID provider sends its one-time `code` and `state` to the callback in the query (the protocol's
 // redirect), and a staged export's signed link carries its signature in the query for a browser. The cloud's own request
 // line (cloud/src/app.ts) names the route's pattern, never the URL, so every request is still logged.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testCloud } from "./support/cloud.js";
 import { stripJsonComments } from "./support/wranglerConfig.js";
@@ -44,5 +44,15 @@ describe("Purser Cloud's own request line", () => {
     const requests = lines.filter((l) => l.includes('"event":"request"'));
     expect(requests.length).toBe(3);
     expect(lines.join("\n")).not.toMatch(/NOT-A-SECRET|code=|state=|sig=/);
+  });
+});
+
+describe("the site Worker keeps invocation logs, so its URLs carry no secret (P15-021)", () => {
+  it("reads only the harmless query parameters v and view, and no link token in a path", () => {
+    const src = readdirSync("worker/src").filter((f) => f.endsWith(".ts")).map((f) => readFileSync(`worker/src/${f}`, "utf8")).join("\n");
+    const params = new Set([...src.matchAll(/searchParams\.get\("([^"]+)"\)/g)].map((m) => m[1]));
+    expect([...params].sort()).toEqual(["v", "view"]);
+    // The one id in a path is a proposal id (/approve/<id>): naming it signs nothing, the passkey does.
+    expect(src).not.toMatch(/searchParams\.get\("(code|state|token|sig|t|k|key|secret)"\)/);
   });
 });

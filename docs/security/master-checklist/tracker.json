@@ -5381,9 +5381,9 @@
   {
    "id": "P15-021",
    "title": "Avoid public object storage or sensitive export URLs in logs",
-   "status": "partial",
-   "evidence": "cloud/src/exports.ts; cloud/src/securityLog.ts (never a body); test/cloud-export-links.test.ts",
-   "gap": "Links are single-use and need no key, but no test shows link tokens are stripped from Worker request logs and shipped logs.",
+   "status": "done",
+   "evidence": "cloud/src/exports.ts; cloud/src/securityLog.ts (never a body); test/cloud-export-links.test.ts; test/workers-observability.test.ts (Purser Cloud logs the route never the query; no invocation logs; the site Worker reads no secret from a URL); shipped logs are security_log rows (cloud/src/logShip.ts) not URLs",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
