@@ -2,16 +2,21 @@
 // test company (test money, the stand-in bank) on the cloud's own request handler, its owner signed in, an approval
 // passkey made in the browser's virtual authenticator, a sample invoice filed for approval. Then the screen at a phone
 // (360 px) and a laptop (1280 px), in English and Dutch, light and dark. It checks: the amount and payee are in the first
-// screen, every signed field is listed under its own name and nothing else (the list equals the canonical terms' leaves),
-// nothing is wider than the phone, the button is at least 48 px tall and says the amount, the amount has its spoken form,
-// the page's language is set, no console or CSP error and no request to any other host; then the approval itself, with
-// the virtual passkey over the challenge the page derived, which the engine accepts and pays (test money).
-// npx tsx test/browser/approve-view.check.ts [screenshot dir]
-import { mkdirSync } from "node:fs";
+// screen, every element at the top (amount, currency, payee, the whole signed account) shows the signed field it names (X-591-100),
+// every signed field is listed under its own name and nothing else (the list equals the canonical terms' leaves),
+// nothing is wider than the phone (no horizontal scroll), every link and button is at least 44 px tall and the button
+// at least 48 px and says the amount (X-591-102), the amount has its spoken form, the page's language is set, no console
+// or CSP error and no request to any other host; with axe-core given, no serious or critical axe violation (WCAG 2.0 to
+// 2.2 A and AA and best practices) at either width (P06-046); then the approval itself, with the virtual passkey over
+// the challenge the page derived, which the engine accepts and pays (test money).
+// npx tsx test/browser/approve-view.check.ts [screenshot dir] [axe.min.js from scripts/a11y-axe-fetch.sh]
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { testCloud } from "../support/cloud.js";
+import { smallTaps } from "./tapTargets.js";
 
 const shots = process.argv[2] ?? "";
+const AXE = process.argv[3] ? readFileSync(process.argv[3], "utf8") : "";
 if (shots) mkdirSync(shots, { recursive: true });
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
@@ -32,15 +37,16 @@ const leaves = (v: unknown, path = ""): string[] => {
   }
   return [path];
 };
-const signedPaths = leaves(JSON.parse(terms.canonical));
+const signed = JSON.parse(terms.canonical) as Record<string, unknown>;
+const signedPaths = leaves(signed);
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright") as typeof import("playwright");
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const session = JSON.stringify({ token: A.session, exp: Date.now() + 14 * 60_000, slug: "northwind" });
 
-async function context(o: { width: number; height: number; lang: "en" | "nl"; dark?: boolean }) {
-  const ctx = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: shots ? 2 : 1, colorScheme: o.dark ? "dark" : "light", locale: o.lang === "nl" ? "nl-NL" : "en-GB" });
+async function context(o: { width: number; height: number; lang: "en" | "nl"; dark?: boolean; bypassCSP?: boolean }) {
+  const ctx = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: shots ? 2 : 1, colorScheme: o.dark ? "dark" : "light", locale: o.lang === "nl" ? "nl-NL" : "en-GB", ...(o.bypassCSP ? { bypassCSP: true } : {}) });
   const other: string[] = [];
   // The cloud answers every request to its origin; anything else would be a request to another host.
   await ctx.route("**/*", async (route) => {
@@ -92,12 +98,17 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
       amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.getAttribute("aria-label"),
       paths: [...document.querySelectorAll("#av-terms .row")].map((e) => e.dataset.path), button: { h: r(b).height, w: r(b).width, text: b.textContent },
       order: [...document.querySelectorAll("#av > *")].map((e) => e.className),
+      top: [...document.querySelectorAll("#av .head [data-role]")].map((e) => ({ path: e.dataset.path, role: e.dataset.role, text: e.textContent })),
     };
-  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; button: { h: number; w: number; text: string | null }; order: string[] };
+  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; button: { h: number; w: number; text: string | null }; order: string[]; top: { path: string; role: string; text: string }[] };
   ok(m.lang === o.lang, `${o.name}: the page's language is ${o.lang}`);
   ok(m.wide <= m.inner, `${o.name}: nothing is wider than the screen (${m.wide} <= ${m.inner})`);
   ok(m.amountTop >= 0 && m.payeeBottom <= m.h, `${o.name}: the amount and the payee are in the first screen (payee ends at ${Math.round(m.payeeBottom)} of ${m.h})`);
   ok(m.order[0] === "head" && m.order.indexOf("exact-terms") > 0 && m.order.indexOf("act") > m.order.indexOf("exact-terms"), `${o.name}: amount and payee first, then the exact terms, then the button (${m.order.join(" > ")})`);
+  ok(JSON.stringify(m.top.map((e) => e.role)) === JSON.stringify(["amount", "currency", "payee", "account"]), `${o.name}: the top shows the amount and currency, then the payee and the account (${m.top.map((e) => e.role).join(" > ")})`);
+  for (const e of m.top) ok(showsSigned(e, o.lang), `${o.name}: the ${e.role} at the top (${e.text}) is the signed ${e.path} (${String(signed[e.path])})`);
+  const small = await smallTaps(x.page, ["#av"]);
+  ok(!small.length, `${o.name}: every link and button is at least 44 px tall${small.length ? `: ${small.map((t) => `${t.what} ${t.height} px`).join(", ")}` : ""}`);
   ok(JSON.stringify(m.paths) === JSON.stringify(signedPaths), `${o.name}: every signed field is listed under its own name, in canonical order, and nothing else (${m.paths.length} of ${signedPaths.length})`);
   ok(o.lang === "nl" ? /^EUR \d{1,3}(\.\d{3})*,\d{2}$/.test(m.amountText ?? "") : /^EUR \d{1,3}(,\d{3})*\.\d{2}$/.test(m.amountText ?? ""), `${o.name}: the amount in ${o.lang === "nl" ? "Dutch" : "English"} form (${m.amountText})`);
   ok(o.lang === "nl" ? / euro( en \d+ cent)?$/.test(m.spoken ?? "") : / euro( and \d+ cents)?$/.test(m.spoken ?? ""), `${o.name}: the amount's spoken form for a screen reader (${m.spoken})`);
@@ -111,11 +122,45 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
   return x;
 }
 
+/** What the top shows against the signed field it names, read here on its own (see test/cloud-approve-view.test.ts). */
+function showsSigned(e: { path: string; role: string; text: string }, lang: "en" | "nl"): boolean {
+  const f = String(signed[e.path]);
+  if (e.role === "currency" || e.role === "payee") return e.text === f;
+  if (e.role === "amount") {
+    const [g, d] = lang === "nl" ? [".", ","] : [",", "."];
+    const cur = `${String(signed.currency)} `;
+    return e.text.startsWith(cur) && e.text.slice(cur.length).split(g).join("").replace(d, ".") === f;
+  }
+  const raw = f.replace(/ /g, "");
+  if (e.path === "iban_last4") return e.text === `•••• ${raw}`;
+  return e.text.split(" ").join("") === raw;
+}
+
+/** axe-core on the screen (P06-046), as scripts/a11y-axe.ts runs it: serious and critical violations fail. */
+async function axe(o: { width: number; height: number; lang: "en" | "nl"; dark?: boolean; name: string }) {
+  // The page's Trusted Types refuse axe's own DOM writes: axe runs in a context that bypasses the page's policy.
+  const x = await context({ ...o, bypassCSP: true });
+  await x.page.goto(`${ORIGIN}/approve/${proposal.id}`);
+  await x.page.waitForSelector("#av-approve", { timeout: 20_000 });
+  await x.page.evaluate(AXE);
+  const r = await x.page.evaluate(`axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] }, resultTypes: ["violations"] })`) as { violations: { id: string; impact: string | null; nodes: { target: string[] }[] }[] };
+  const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  const minor = r.violations.filter((v) => !bad.includes(v));
+  ok(!bad.length, `${o.name}: axe finds no serious or critical violation${bad.length ? `: ${bad.map((v) => `${v.id} (${v.impact}) at ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`).join("; ")}` : ""}${minor.length ? ` (moderate or minor: ${minor.map((v) => v.id).join(", ")})` : ""}`);
+  await x.ctx.close();
+}
+
 await look({ width: 360, height: 780, lang: "en", name: "phone-en" });
 await look({ width: 360, height: 780, lang: "nl", name: "phone-nl" });
 await look({ width: 360, height: 780, lang: "en", dark: true, name: "phone-en-dark" });
 const laptop = await look({ width: 1280, height: 860, lang: "en", name: "laptop-en" });
 await look({ width: 1280, height: 860, lang: "nl", dark: true, name: "laptop-nl-dark" });
+
+if (AXE) {
+  await axe({ width: 360, height: 780, lang: "en", name: "axe phone-en" });
+  await axe({ width: 360, height: 780, lang: "nl", dark: true, name: "axe phone-nl-dark" });
+  await axe({ width: 1280, height: 860, lang: "en", name: "axe laptop-en" });
+} else console.log("(no axe-core given: scripts/a11y-axe-fetch.sh <dir>, then pass <dir>/axe.min.js)");
 
 // The approval: the virtual passkey signs the challenge the page derived; the engine verifies it and pays (test money).
 await laptop.page.click("#av-approve");

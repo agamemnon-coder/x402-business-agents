@@ -49,6 +49,7 @@ import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybr
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
+import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
@@ -900,6 +901,24 @@ export class EngineHost {
     });
   }
 
+  /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
+  securitySettings(): Promise<SecurityArea> {
+    return this.act(async () => securityArea(this.deps.db));
+  }
+
+  /**
+   * A change in the Security settings area (src/policy/securitySettings.ts): what tightens is written at once and
+   * audited; what loosens is refused without `freshPasskey`, and with it goes as a policy change the CFO signs with the
+   * passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
+   */
+  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
+    return this.act(async () => {
+      const out = changeSecuritySettings(this.deps.db, changes, a, this.now());
+      if (!out.ok) return out;
+      return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
+    });
+  }
+
   /**
    * The CFO's cancel window (src/policy/cooldown.ts, 30 Nov) as a policy change of approval.cooldown_minutes alone,
    * which changes nothing until the CFO approves it with the passkey. `by` as for proposeSecondKey.
@@ -1381,10 +1400,12 @@ export class EngineHost {
 
   notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }> {
     return this.act(async () => {
-      const { feedAttestation } = await import("../notary/deviceFeed.js");
+      const { BOOT_CHANGE_CODES, feedAttestation } = await import("../notary/deviceFeed.js");
       try {
         const v = feedAttestation(this.deps.db, a.device, { nonce: a.nonce, evidence: a.evidence }, this.now());
-        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason }, this.now());
+        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason, code: v.code }, this.now());
+        // P20-013: a boot that is not the one the policy allows (changed or rolled back) is raised on its own.
+        if (!v.ok && BOOT_CHANGE_CODES.has(v.code)) audit(this.deps.db, "system", "notary.device_boot_changed", v.device, { code: v.code }, this.now());
         return v.ok ? v : { ok: false as const, reason: v.reason };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });

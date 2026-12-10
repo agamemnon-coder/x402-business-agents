@@ -172,6 +172,14 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   what that payee on that upstream is usually paid; a held payee change needs two people as a `payee_change` does; and
   an approved call waits out the CFO's cancel window, which the CFO can cancel it in, before it is forwarded. The
   confirmation channel and the pay-alone limit do not apply to this kind.
+- **Tools are pinned on first sight (10 Dec, P12-009).** The firewall stores SHA-256 of each upstream tool's description,
+  schemas, title and annotations the first time it lists it (`mcp_firewall_tool_pins`). A tool whose definition later
+  changes (a rug pull: a read that grows a `destination` argument) is quarantined: not listed, not forwarded, audited
+  `mcp_firewall.tool_changed`, until the owner reads the new definition and accepts it (`acceptToolChange`). A
+  description carrying hidden instructions (ignore your instructions, hide this from the user, read a key, invisible
+  characters, an `<important>` block) is never passed to the AI client (`mcp_firewall.tool_poisoned`). Every call re-reads
+  the upstream's tools first, so a change between listing and call is caught. Pins are per upstream; the first listing
+  is trusted, so connect the firewall to an upstream you have checked.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.

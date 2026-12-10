@@ -22,6 +22,10 @@ export const FINDING_KINDS = [
   "anomaly-score", // a payment held as an anomaly, or scored high
   "key-log-event", // the approval key log's alarm, or its signing key rotated
   "notary-trouble", // notaries that disagree, answer badly or are unavailable
+  "witness-trouble", // a cosigning witness that did not take a key-log head (P20-015)
+  "device-attestation-failed", // a Purser OS laptop's quote that failed its policy (P20-013)
+  "device-boot-changed", // its measured boot is not the one the policy allows: changed or rolled back (P20-013)
+  "witness-split-view", // a witness refused a head as not extending what it saw: one view for the guard, another for the world
   "code-transparency-mismatch", // a served script that is not the one in the transparency log
   "pq-verify-disagreement", // the two post-quantum verifiers disagreed, or a self-test failed
   "csprng-failure", // the OS CSPRNG failed its health check

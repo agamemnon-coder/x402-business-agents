@@ -83,6 +83,7 @@
         "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1"
       ],
       "sealed-format": [
+        "v4",
         "v3",
         "v2",
         "v1"
@@ -170,6 +171,7 @@
         "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"
       ],
       "sealed-format": [
+        "v4",
         "v3",
         "v2",
         "v1"

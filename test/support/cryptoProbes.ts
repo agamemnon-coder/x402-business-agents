@@ -30,6 +30,8 @@ import { pqProofVerify, signProofBundle } from "../../src/proof/bundleSignature.
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { sha256Hex } from "../../src/lib/terms.js";
 import { seal, sealKeyring, sealWith, unsealWith } from "../../cloud/src/sealed.js";
+import { sqliteSql } from "../../cloud/src/node.js";
+import { openUnderDek, sealUnderDek } from "../../cloud/src/tenantDek.js";
 import { parseTrace, verdict } from "../../scripts/pq-tls-check.js";
 import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../cloud/src/envelope.js";
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
@@ -167,6 +169,22 @@ const sealed = (format: "v1" | "v2") => async (): Promise<ProbeResult> => {
     return { ok: (await unsealWith(ring, "oauth", value, aad)) === "drill", reason: "opened" };
   } catch (e) {
     return { ok: false, reason: (e as Error).message };
+  }
+};
+
+/** A value under a company's data key (cloud/src/tenantDek.ts), the data key kept in an in-memory database. */
+const v4 = async (): Promise<ProbeResult> => {
+  const sql = sqliteSql(":memory:");
+  try {
+    await sql.exec(readFileSync("cloud/migrations/0024_tenant_deks.sql", "utf8"));
+    const ring = await sealKeyring(Buffer.alloc(32, 7).toString("base64"));
+    const aad = "purser-field|alert_targets|target|t_probeAAAAAAAA|at_1";
+    const value = await sealUnderDek(sql, ring, "t_probeAAAAAAAA", "fields", "drill", aad);
+    return { ok: (await openUnderDek(sql, ring, "t_probeAAAAAAAA", "fields", value, aad)) === "drill", reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  } finally {
+    sql.close();
   }
 };
 
@@ -382,6 +400,7 @@ export const PROBES: Probe[] = [
   { scheme: "sealed-format:v1", where: "cloud/src/sealed.ts (a value sealed before 30 Nov)", genuine: true, run: sealed("v1") },
   { scheme: "sealed-format:v2", where: "cloud/src/sealed.ts (a value sealed now)", genuine: true, run: sealed("v2") },
   { scheme: "sealed-format:v3", where: "cloud/src/envelope.ts (a value under a company's own key, BYOK/HYOK)", genuine: true, run: v3 },
+  { scheme: "sealed-format:v4", where: "cloud/src/tenantDek.ts (a value under a company's data key, wrapped by Purser's key)", genuine: true, run: v4 },
   { scheme: "tls-group:X25519MLKEM768", where: "scripts/pq-tls-check.ts (our hosts' key exchange)", genuine: true, run: tls },
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },

@@ -758,3 +758,58 @@ out the largest exposure), the task cards are counted in the bold figure; this r
 - **What stays:** every limit, cap, count and default (`src/config/policy.ts`, the rules). No policy changed.
 - **Held by:** `test/exposure.test.ts`: the bold figure is never smaller than the parts its fold reveals, for the
   starting policy, the main run's policy and a `/try/sign` world's policy.
+
+### D31. Approvals carry a post-quantum leg, required by default for real companies (the owner, 4–10 December)
+
+An approval above the limit is signed twice over the same challenge: the passkey (ES256) and a bound ML-DSA-65 leg.
+Since 10 December the leg is required by default for Purser Cloud companies once one is bound; only a CFO-signed
+"off" lifts it ([post-quantum](security/post-quantum.md)).
+
+- **Rejected:** ML-DSA alone (no hardware authenticator signs it yet; a software key alone is weaker than the chip
+  passkey); waiting for platform passkeys to ship ML-DSA (no date from Apple); a hybrid only for checkpoints (leaves the
+  approval, the thing that moves money, classical).
+- **Held by:** `test/pq-required-default.test.ts`, `test/pq-native-leg.test.ts`.
+
+### D32. A critical alarm pauses every payment for at most an hour (the owner, 10 December)
+
+- **Chosen:** an automatic pause, lifted only by the owner's passkey or by time; the full emergency stop stays a
+  passkey-confirmed proposal ([alarm-pause](security/alarm-pause.md)).
+- **Rejected:** an automatic emergency stop (a false alarm would freeze a company until the CFO acts); alerting only
+  (a real attack moves money in the minutes before anyone reads the alert).
+- **Held by:** `test/alarm-pause.test.ts`, `test/alarm-pause-cloud.test.ts`.
+
+### D33. A call-back on a known contact before a new or changed account is paid; on for real companies (the owner, 10 December)
+
+- **Rejected:** Verification of Payee alone (it checks the name, not who asked for the change); e-mail confirmation
+  (the channel an invoice fraudster controls); the call-back opt-in (most companies never turn it on).
+- **Held by:** `test/cloud-callback-routes.test.ts`, `test/callback-default.test.ts`.
+
+### D34. Pilots run in a sandbox company on test money, with caps (the owner, 10 December)
+
+- **Chosen:** a company made as a sandbox (never converted), test IBANs only, per-company caps, a monthly invoice
+  quota, a reset that never deletes request ids, keys or the audit chain ([sandbox](pilot/sandbox.md)).
+- **Rejected:** pilots on the /try demo (shared, public, no tenant isolation of the pilot's own data); real money in a
+  pilot (no licence question settled, no pentest yet); a separate deployment per pilot (cost and drift).
+- **Held by:** `test/pilot-sandbox.test.ts`, `test/pilot-caps.test.ts`, `test/pilot-reset.test.ts`.
+
+### D35. The ML-DSA-65 half of checkpoint anchors can be signed in Google Cloud KMS (10 December)
+
+- **Chosen:** Google Cloud KMS (ML-DSA-65 generally available), the public key pinned in the repository, fail closed
+  when configured and unreachable ([google-kms-signer](security/runbooks/google-kms-signer.md)).
+- **Rejected:** keeping the key in a Worker secret (a Cloudflare compromise signs anything); AWS KMS (it offers ML-DSA too and an
+  adapter exists, `src/crypto/signer/awsKms.ts`; one provider is enough to start); an own HSM (cost and custody for a one-person company).
+- **Held by:** `test/kms-mldsa-signer.test.ts`.
+
+### D36. OpenID Connect sign-in keeps client secrets until a provider certificate is registered (10 December)
+
+- **Chosen:** Google and Microsoft by client secret, Apple by its signed ES256 client assertion (`cloud/src/oidc.ts`),
+  each over TLS that checks the provider's certificate; provider sign-in is off unless configured, and never enough on
+  its own to approve (a passkey signs). `private_key_jwt` is used where the provider offers it **and** a certificate is
+  registered: Microsoft Entra offers it (a certificate credential on the app registration, an owner step); Google's
+  OpenID Connect does not. Until the owner registers that certificate, Microsoft stays on a client secret rotated with
+  the other secrets ([key-management](security/key-management.md)).
+- **Rejected:** turning OIDC off entirely (sign-in by passkey works without it, but a company's own identity provider
+  is the usual way in for its staff); a client secret with no rotation date.
+- **Revisit:** when the Microsoft certificate is registered (then `private_key_jwt` for Microsoft, ASVS V2.2.5 row
+  updated), or when Google offers it.
+- **Held by:** `test/cloud-oidc.test.ts`, `test/cloud-oidc-token-refusals.test.ts`; ASVS L3 V2.2.5 row ([asvs-l3](security/asvs-l3.md)).

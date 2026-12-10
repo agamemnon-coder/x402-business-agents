@@ -19,6 +19,9 @@ export interface KeyLogHeadForWitness {
 
 export type KeyLogWitness = (h: KeyLogHeadForWitness) => Promise<void> | void;
 
+/** What a witness throws when a head does not extend the last it cosigned: a split view, not an outage (P20-015). */
+export class WitnessRefusedHead extends Error {}
+
 const witnesses = new Set<KeyLogWitness>();
 
 /** Registers a witness for every new head; answers the function that unregisters it. */
@@ -27,11 +30,11 @@ export function onKeyLogHead(w: KeyLogWitness): () => void {
   return () => { witnesses.delete(w); };
 }
 
-/** Hands one head to every registered witness; answers how many took it and how many failed (never throws). */
-export async function publishKeyLogHead(h: KeyLogHeadForWitness): Promise<{ handed: number; failed: number }> {
-  let handed = 0, failed = 0;
+/** Hands one head to every registered witness; answers how many took it, failed, or refused it (never throws). */
+export async function publishKeyLogHead(h: KeyLogHeadForWitness): Promise<{ handed: number; failed: number; refused: number }> {
+  let handed = 0, failed = 0, refused = 0;
   for (const w of [...witnesses]) {
-    try { await w({ head: { ...h.head }, public_keys: { ...h.public_keys } }); handed++; } catch { failed++; }
+    try { await w({ head: { ...h.head }, public_keys: { ...h.public_keys } }); handed++; } catch (e) { if (e instanceof WitnessRefusedHead) refused++; else failed++; }
   }
-  return { handed, failed };
+  return { handed, failed, refused };
 }

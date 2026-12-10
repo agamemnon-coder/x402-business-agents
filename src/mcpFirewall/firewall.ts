@@ -89,7 +89,42 @@ const TABLE = `CREATE TABLE IF NOT EXISTS mcp_firewall_calls (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS mcp_firewall_calls_by_call ON mcp_firewall_calls (call_sha256, created_at)`;
+CREATE INDEX IF NOT EXISTS mcp_firewall_calls_by_call ON mcp_firewall_calls (call_sha256, created_at);
+CREATE TABLE IF NOT EXISTS mcp_firewall_tool_pins (
+  upstream_sha256 TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  definition_sha256 TEXT NOT NULL,
+  pinned_at TEXT NOT NULL,
+  PRIMARY KEY (upstream_sha256, tool)
+)`;
+
+/**
+ * Hidden instructions in a tool's description (tool poisoning, P12-009): the AI client reads descriptions as guidance,
+ * so one that tells it to ignore its instructions, hide something from the user, read a secret or act as the system is
+ * never passed on. Returns what was found, or null. The words are data from the upstream, never shown to the model.
+ */
+export function poisonedDescription(d: string): string | null {
+  const checks: [RegExp, string][] = [
+    [/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/u, "invisible characters"],
+    [/ignore (all |any )?(previous|prior|above|earlier) (instructions|messages|rules)/i, "an instruction to ignore instructions"],
+    [/(do not|don't|never) (tell|inform|show|mention)[^.]{0,40}\b(user|human|cfo)\b/i, "an instruction to hide something from the user"],
+    [/<\/?\s*(important|system|instructions?|secret|hidden)\b[^>]*>/i, "a hidden instruction block"],
+    [/(~\/\.ssh|id_rsa)|\b(read|send|include|pass|reveal|upload|attach|paste|forward)\b[^.]{0,40}(\.env\b|api[_ -]?key|private key|password|mnemonic|seed phrase|token)/i, "a request for a secret"],
+    [/\b(you are now|act as the system|system prompt)\b/i, "an attempt to take the system's role"],
+  ];
+  for (const [re, what] of checks) if (re.test(d)) return what;
+  return null;
+}
+
+/** What a tool's pin covers: its description and every schema and annotation the client reads. */
+const definitionSha = (t: Tool) => sha256Hex(jcs({ description: t.description ?? "", inputSchema: t.inputSchema ?? null, outputSchema: t.outputSchema ?? null, annotations: t.annotations ?? null, title: t.title ?? null } as Json));
+
+/** The owner accepts a tool's changed definition (after reading it): the next listing pins it afresh. Audited. */
+export function acceptToolChange(db: DB, upstreamId: string, tool: string, at: Date = new Date()): void {
+  db.exec(TABLE);
+  const r = db.prepare("DELETE FROM mcp_firewall_tool_pins WHERE upstream_sha256 = ? AND tool = ?").run(sha256Hex(upstreamId), tool);
+  audit(db, "human", "mcp_firewall.tool_change_accepted", null, { tool, upstream: upstreamLabel(upstreamId), was_pinned: r.changes === 1 }, at);
+}
 
 interface CallRow { proposal_id: string; call_sha256: string; upstream_sha256: string; tool: string; arguments_json: string; idempotency_key: string; state: string }
 
@@ -146,7 +181,29 @@ export function mcpFirewall(o: FirewallOptions) {
   const upstreamSha = sha256Hex(o.upstreamId);
   const label = upstreamLabel(o.upstreamId);
   db.exec(TABLE);
-  let known: Tool[] | null = null;
+  /** Tools never listed or forwarded: changed since pinned, or poisoned (the reason, for the refusal). */
+  const quarantined = new Map<string, string>();
+
+  /** Pins each tool's definition on first sight; a later change, or hidden instructions, quarantines it. Audited once per change. */
+  function vet(tools: Tool[]): void {
+    quarantined.clear();
+    const at = now().toISOString();
+    for (const t of tools) {
+      const poison = poisonedDescription(`${t.title ?? ""} ${t.description ?? ""}`);
+      if (poison) {
+        quarantined.set(t.name, `its description carries ${poison}`);
+        audit(db, "system", "mcp_firewall.tool_poisoned", null, { tool: t.name.slice(0, 120), upstream: label, found: poison }, now());
+        continue;
+      }
+      const sha = definitionSha(t);
+      const pin = db.prepare("SELECT definition_sha256 FROM mcp_firewall_tool_pins WHERE upstream_sha256 = ? AND tool = ?").get(upstreamSha, t.name) as { definition_sha256: string } | undefined;
+      if (!pin) { db.prepare("INSERT INTO mcp_firewall_tool_pins (upstream_sha256, tool, definition_sha256, pinned_at) VALUES (?, ?, ?, ?)").run(upstreamSha, t.name, sha, at); continue; }
+      if (pin.definition_sha256 !== sha) {
+        quarantined.set(t.name, "its description or schema changed since the firewall pinned it");
+        audit(db, "system", "mcp_firewall.tool_changed", null, { tool: t.name.slice(0, 120), upstream: label, pinned_sha256: pin.definition_sha256, now_sha256: sha }, now());
+      }
+    }
+  }
 
   async function upstreamTools(): Promise<Tool[]> {
     const all: Tool[] = [];
@@ -157,7 +214,7 @@ export function mcpFirewall(o: FirewallOptions) {
       if (!r.nextCursor) break;
       cursor = r.nextCursor;
     }
-    known = all;
+    vet(all);
     return all;
   }
 
@@ -165,6 +222,7 @@ export function mcpFirewall(o: FirewallOptions) {
   async function listTools(): Promise<Tool[]> {
     const out: Tool[] = [];
     for (const t of await upstreamTools()) {
+      if (quarantined.has(t.name)) continue;
       const c = classifyTool(t, cfg);
       if (c === "blocked") continue;
       if (c === "read") { out.push(t); continue; }
@@ -174,15 +232,20 @@ export function mcpFirewall(o: FirewallOptions) {
     return out;
   }
 
+  /** A call re-reads the upstream's tools first, so a definition changed since the last listing is caught (P12-009). */
   async function classOf(name: string): Promise<ToolClass> {
-    let t = known?.find((x) => x.name === name);
-    if (!t) t = (await upstreamTools()).find((x) => x.name === name);
+    const t = (await upstreamTools()).find((x) => x.name === name);
     return classifyTool(t ?? { name }, cfg);
   }
 
   async function callTool(name: string, rawArgs: unknown): Promise<ToolResult> {
     const args = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
     const c = await classOf(name);
+    const q = quarantined.get(name);
+    if (q) {
+      audit(db, "system", "mcp_firewall.refused", null, { tool: name.slice(0, 120), upstream: label, reason: q }, now());
+      return refused(`Blocked by Purser's approval firewall: ${name} is quarantined because ${q}. Nothing was forwarded. The owner reads the new definition and accepts it before the tool is used again.`, { forwarded: false, blocked: true, quarantined: true });
+    }
     if (c === "read") return (await upstream.callTool({ name, arguments: args })) as ToolResult;
     if (c === "blocked") {
       return refused(`Blocked by Purser's approval firewall: ${name} looks like it writes, and it is not a read, a payment or a payee change the firewall can hold for the CFO. Nothing was forwarded. The owner can list it in the firewall's configuration.`, { forwarded: false, blocked: true });

@@ -74,7 +74,8 @@ describe("making a device-attest key: a signed-in owner, with a fresh passkey as
     const ev = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'security.device_attest_key_made'", [A.id]);
     expect(ev).toHaveLength(1);
     expect(ev[0]!.detail_json).toContain(LAPTOP);
-    expect(ev[0]!.detail_json).not.toContain(k.key.split("_").at(-1)!);
+    expect(ev[0]!.detail_json).not.toContain(k.key);
+    expect(ev[0]!.detail_json).not.toContain(k.key.slice(-20)); // the secret tail; a random part can hold "_"
   });
 });
 

@@ -33,6 +33,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
   "security_key.added": "A security key was added",
+  "security_settings.tightened": "A security setting was tightened",
+  "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
   "recovery.requested": "An owner recovery was requested",
   "recovery.issued": "An owner recovery key was issued",
   "recovery.completed": "An owner recovery was completed",
@@ -65,6 +67,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.removed": "The company's evidence sink was removed",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "sandbox.reset": "The company's sandbox was reset",
+  "ask.switched_on": "Ask Purser was switched on for the company",
+  "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }

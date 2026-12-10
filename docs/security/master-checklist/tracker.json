@@ -181,9 +181,9 @@
   {
    "id": "P01-017",
    "title": "Architecture decision records including rejected alternatives",
-   "status": "partial",
-   "evidence": "docs/adr/README.md; docs/decisions.md (D1-D30); docs/adr/0000-template.md",
-   "gap": "ADRs stop at D30 (12 Nov); the later security decisions (PQ, notaries, OS) have no ADR with rejected alternatives.",
+   "status": "done",
+   "evidence": "docs/adr/README.md; docs/decisions.md (D1-D30); docs/adr/0000-template.md; docs/decisions.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -921,9 +921,9 @@
   {
    "id": "P04-003",
    "title": "Per-tenant data encryption keys and envelope encryption with KEK/DEK separation",
-   "status": "partial",
-   "evidence": "cloud/src/sealed.ts (per-purpose subkeys, AAD per company); src/crypto/kek/kek.ts; docs/security/byok.md; test/kek-envelope.test.ts",
-   "gap": "One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open).",
+   "status": "done",
+   "evidence": "cloud/src/tenantDek.ts (a random data key per company and purpose, wrapped by the Worker secret as KEK; v4 values bound to company, purpose, key and column; DEK and KEK rotation); cloud/migrations/0024_tenant_deks.sql; cloud/src/sealedFields.ts (resealAll); cloud/src/tenantKeys.ts (BYOK/HYOK: the KEK in the company's KMS); test/cloud-tenant-dek.test.ts; test/cloud-seal-rotation.test.ts; docs/security/key-management.md",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -1072,8 +1072,8 @@
    "id": "P04-018",
    "title": "Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups",
    "status": "partial",
-   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts; test/bundle-secrets.test.ts",
-   "gap": "Repo, history and now the built bundles are scanned; release archives, container images, logs and backups are not.",
+   "evidence": ".github/workflows/ci.yml (secrets job: gitleaks on history); .gitleaksignore; src/lib/redact.ts; test/bundle-secrets.test.ts; .github/workflows/release.yml (the release archive scanned before SHA256SUMS); test/artifact-secrets-records.test.ts (docs/runs and docs/evidence scanned); off-site backups are sealed with X-Wing before they leave (src/ops/offsiteBackup.ts)",
+   "gap": "Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image is not (too large for the scanner) and no scan reads Cloudflare's log store.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -1781,9 +1781,9 @@
   {
    "id": "P06-022",
    "title": "Sandbox untrusted invoice/PDF/browser workloads with resource caps",
-   "status": "partial",
-   "evidence": "appliance/hardening/src/dispvmPdfReader.ts; fuzz/targets/pdf-budget.ts; docs/security/purser-os-hardening.md#1",
-   "gap": "Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up).",
+   "status": "done",
+   "evidence": "appliance/hardening/src/dispvmPdfReader.ts; fuzz/targets/pdf-budget.ts; docs/security/purser-os-hardening.md#1; src/ap/pdfText.ts (on Purser OS no PDF is parsed in-process without the DisposableVM reader); src/ap/pdfTextPurserOs.ts (purser-hardening invoice-text by file and without a shell; zod-checked answer); src/cli/payables.ts installs it; test/ap-pdftext-purser-os.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2021,9 +2021,9 @@
   {
    "id": "P06-046",
    "title": "Accessible approval UI, multilingual canonical display, decimal and Unicode ambiguity tests",
-   "status": "partial",
-   "evidence": "src/policy/confirmText.ts; formal/dafny/Text.dfy; docs/evidence/accessibility-axe.md; fuzz/targets/approval-terms.ts",
-   "gap": "Web UI is axe-checked and terms rendering is verified; the OS/device approval screen has no multilingual or screen-reader test.",
+   "status": "done",
+   "evidence": "src/policy/confirmText.ts; formal/dafny/Text.dfy; docs/evidence/accessibility-axe.md; fuzz/targets/approval-terms.ts; cloud/src/approveView.ts uses src/policy/scripts.ts mixedScriptWord; axe at 360 and 1280 px; English and Dutch words in src/ui/i18n.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -3461,9 +3461,9 @@
   {
    "id": "P11-011",
    "title": "Permissions Policy and Referrer Policy",
-   "status": "partial",
-   "evidence": "cloud/src/baseHeaders.ts (no-referrer); cloud/src/tryPage.ts; cloud/src/ask/page.ts (Permissions-Policy)",
-   "gap": "Referrer-Policy is on every answer; Permissions-Policy is set only on three pages, not in the baseline headers.",
+   "status": "done",
+   "evidence": "cloud/src/baseHeaders.ts (no-referrer); cloud/src/tryPage.ts; cloud/src/ask/page.ts (Permissions-Policy); worker/src/core.ts, test/permissions-policy-baseline.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -3961,9 +3961,9 @@
   {
    "id": "P12-009",
    "title": "Tool poisoning, malicious tool descriptions and schema-change detection",
-   "status": "open_code",
-   "evidence": "src/mcpFirewall/firewall.ts (default-block of unclassified write-looking tools)",
-   "gap": "No pinning or hash of upstream tool descriptions/schemas and no alarm when they change between sessions.",
+   "status": "done",
+   "evidence": "src/mcpFirewall/firewall.ts (default-block of unclassified write-looking tools); src/mcpFirewall/firewall.ts tool pins (a changed description or schema is quarantined until the owner accepts it; poisoned descriptions never listed); test/mcp-firewall-tool-pins.test.ts; docs/mcp-firewall.md Limits",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4031,9 +4031,9 @@
   {
    "id": "P12-016",
    "title": "Agent memory isolation, retention, unauthorized cross-tenant retrieval tests",
-   "status": "partial",
-   "evidence": "src/cli/precedentEval.ts; cloud/src/tenant.ts; docs/security/SECURITY-MAPPING.md (gaps list)",
-   "gap": "No test poisons the precedent store on purpose or tries cross-tenant retrieval of agent memory.",
+   "status": "done",
+   "evidence": "src/cli/precedentEval.ts; cloud/src/tenant.ts; docs/security/SECURITY-MAPPING.md (gaps list); test/precedent-poisoning.test.ts (planted signed cases and injected reasons change no finding or outcome on any eval case; tags reach the prompt as plain text; only agents' proposals count); precedents come from the company's own ledger (one per company)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4201,9 +4201,9 @@
   {
    "id": "P12-033",
    "title": "Cross-agent collusion, identity spoofing, memory manipulation, delegation tests",
-   "status": "partial",
-   "evidence": "src/evals/autonomyRedteam.ts; docs/agents-autonomy-redteam.md; test/agent-separation.test.ts; test/agent-identity.test.ts",
-   "gap": "Collusion, spoofing and delegation covered; memory manipulation (precedent store) not tested.",
+   "status": "done",
+   "evidence": "src/evals/autonomyRedteam.ts; docs/agents-autonomy-redteam.md; test/agent-separation.test.ts; test/agent-identity.test.ts; test/precedent-poisoning.test.ts (memory manipulation of the precedent store)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5121,9 +5121,9 @@
   {
    "id": "P14-022",
    "title": "Evidence chain of custody and redaction without invalidating verification",
-   "status": "partial",
-   "evidence": "src/audit/erasable.ts (erase text, chain still verifies); test/audit-erasable.test.ts",
-   "gap": "Redaction is covered; no chain-of-custody record or procedure for who handled exported evidence.",
+   "status": "done",
+   "evidence": "src/audit/erasable.ts (erase text, chain still verifies); test/audit-erasable.test.ts; docs/security/runbooks/forensic-preservation.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -5381,9 +5381,9 @@
   {
    "id": "P15-021",
    "title": "Avoid public object storage or sensitive export URLs in logs",
-   "status": "partial",
-   "evidence": "cloud/src/exports.ts; cloud/src/securityLog.ts (never a body); test/cloud-export-links.test.ts",
-   "gap": "Links are single-use and need no key, but no test shows link tokens are stripped from Worker request logs and shipped logs.",
+   "status": "done",
+   "evidence": "cloud/src/exports.ts; cloud/src/securityLog.ts (never a body); test/cloud-export-links.test.ts; test/workers-observability.test.ts (Purser Cloud logs the route never the query; no invocation logs; the site Worker reads no secret from a URL); shipped logs are security_log rows (cloud/src/logShip.ts) not URLs",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -6231,9 +6231,9 @@
   {
    "id": "P18-002",
    "title": "Language/runtime/compiler support policy and secure build flags",
-   "status": "partial",
-   "evidence": ".nvmrc and test/ci-workflows.test.ts (exact Node 22); verified/guard-core/rust-toolchain.toml",
-   "gap": "Runtimes are pinned; no written support policy and no recorded hardening flags for the Rust builds.",
+   "status": "done",
+   "evidence": ".nvmrc and test/ci-workflows.test.ts (exact Node 22); verified/guard-core/rust-toolchain.toml; docs/security/policies/runtime-support.md (support policy and build flags); test/runtime-support.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6261,9 +6261,9 @@
   {
    "id": "P18-005",
    "title": "Dependency, IaC, secret and binary scanning",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml; ci.yml (gitleaks); .github/workflows/binary-artifacts.yml; scripts/config-integrity.ts",
-   "gap": "Dependencies, secrets and binaries are scanned; no scanner for wrangler configs or workflow IaC beyond a config-integrity record.",
+   "status": "done",
+   "evidence": ".github/workflows/osv-scanner.yml; ci.yml (gitleaks); .github/workflows/binary-artifacts.yml; scripts/config-integrity.ts; test/iac-scan.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6701,9 +6701,9 @@
   {
    "id": "P19-012",
    "title": "Prove money arithmetic, bounds and deterministic request ID properties",
-   "status": "partial",
-   "evidence": "formal/dafny/Money.dfy; formal/dafny/Limit.dfy; formal/dafny/Terms.dfy (172 verified); docs/evidence/formal-proofs.md",
-   "gap": "Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven.",
+   "status": "done",
+   "evidence": "formal/dafny/Money.dfy; formal/dafny/Limit.dfy; formal/dafny/Terms.dfy (172 verified); docs/evidence/formal-proofs.md; formal/dafny/RequestId.dfy (UUID shape; payout seed injective in company key and bill; domain separation; restore derives the same id; next attempt is the replacement); test/request-id-model.test.ts; docs/evidence/formal-proofs.md section 4",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -6801,9 +6801,9 @@
   {
    "id": "P20-002",
    "title": "Structured event schema with tenant, actor, action, result, timestamp, correlation ID",
-   "status": "partial",
-   "evidence": "src/lib/securityEvents.ts (SECURITY_KINDS); cloud/src/securityLog.ts; cloud/src/securitySignals.ts",
-   "gap": "Schema has tenant, actor, kind, status and time; no correlation id across events and requests.",
+   "status": "done",
+   "evidence": "src/lib/securityEvents.ts (SECURITY_KINDS); cloud/src/securityLog.ts; cloud/src/securitySignals.ts; cloud/src/securityAudit.ts (each security-log row carries the request id the response and the request line carry); test/cloud-security-log.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6911,9 +6911,9 @@
   {
    "id": "P20-013",
    "title": "Alert on failed attestations, boot changes, firmware rollback, unexpected key use",
-   "status": "partial",
-   "evidence": "src/guard/detectors.ts (keylog, notary, transparency signals); cloud/src/keyExpiry.ts; test/cloud-device-attest-key.test.ts",
-   "gap": "Key-use and log alarms exist; no detector for boot-measurement change or firmware rollback events.",
+   "status": "done",
+   "evidence": "src/guard/detectors.ts (keylog, notary, transparency signals); cloud/src/keyExpiry.ts; test/cloud-device-attest-key.test.ts; src/notary/deviceFeed.ts BOOT_CHANGE_CODES; src/engine/host.ts audits notary.device_boot_changed; src/guard/detectors.ts device-attestation-failed and device-boot-changed; test/device-attestation-alarm.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -6931,9 +6931,9 @@
   {
    "id": "P20-015",
    "title": "Monitor witness/notary availability, divergence and quorum health",
-   "status": "partial",
-   "evidence": "src/guard/detectors.ts (notary-trouble: disagreement, outage, bad answer); src/notary/conformance.ts",
-   "gap": "Notaries are monitored; the cosigning witnesses (src/witness) have no availability or divergence monitor.",
+   "status": "done",
+   "evidence": "src/guard/detectors.ts (notary-trouble: disagreement, outage, bad answer); src/notary/conformance.ts; cloud/src/keylog/witness.ts (failed and refused heads counted apart); cloud/src/keylog/setup.ts audits witness.unavailable and witness.disagreement; src/guard/detectors.ts witness-trouble and witness-split-view; test/witness-monitor.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -6961,9 +6961,9 @@
   {
    "id": "P20-018",
    "title": "MITRE ATT&CK/ATLAS coverage and detection test evidence",
-   "status": "open_code",
-   "evidence": "src/redteam/; docs/zero-trust/report.json; src/guard/drill.ts",
-   "gap": "Red-team and gameday evidence exist but nothing maps detectors or attacks to ATT&CK or ATLAS technique ids.",
+   "status": "done",
+   "evidence": "src/redteam/; docs/zero-trust/report.json; src/guard/drill.ts; docs/security/frameworks/attack-detection.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7031,9 +7031,9 @@
   {
    "id": "P20-025",
    "title": "Playbooks: takeover, supplier fraud, cloud compromise, key leak, breach, model abuse, hardware theft",
-   "status": "partial",
-   "evidence": "docs/security/runbooks/ (5); security/runbooks/ (key-compromise, model-compromise, cloudflare-account-compromise); docs/runbook.md",
-   "gap": "Several playbooks exist; none for supplier fraud, hardware theft or a stand-alone account takeover.",
+   "status": "done",
+   "evidence": "docs/security/runbooks/ (5); security/runbooks/ (key-compromise, model-compromise, cloudflare-account-compromise); docs/runbook.md; docs/security/runbooks/supplier-fraud.md; docs/security/runbooks/hardware-theft.md; docs/security/runbooks/account-takeover.md (each step names the route or command that does it)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7411,9 +7411,9 @@
   {
    "id": "P22-006",
    "title": "Periodic access recertification and separation of duties conflict review",
-   "status": "open_code",
-   "evidence": "cloud/src/adminKeys.ts; docs/security/roles.md",
-   "gap": "No scheduled review of who holds owners, admin keys and API keys, and no report of duties in conflict; a periodic recertification report could be built.",
+   "status": "done",
+   "evidence": "cloud/src/adminKeys.ts; docs/security/roles.md; docs/security/access-recertification.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7731,9 +7731,9 @@
   {
    "id": "P24-002",
    "title": "NIST CSF 2.0: Govern, Identify, Protect, Detect, Respond, Recover",
-   "status": "open_code",
-   "evidence": "src/compliance/controls.ts",
-   "gap": "The register covers nine other frameworks but has no CSF 2.0 mapping (PLAN.md lists it as to be built).",
+   "status": "done",
+   "evidence": "src/compliance/controls.ts; docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7741,9 +7741,9 @@
   {
    "id": "P24-003",
    "title": "NIST SP 800-53 security/privacy control families where applicable",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No 800-53 mapping exists; could be generated from the master control register as a selected-baseline map.",
+   "status": "done",
+   "evidence": "docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7781,9 +7781,9 @@
   {
    "id": "P24-007",
    "title": "NIST AI RMF and GenAI risk profile",
-   "status": "open_code",
-   "evidence": "docs/compliance/ai-policy.md; docs/compliance/ai-impact-assessment.md",
-   "gap": "AI policy, impact assessment and risk register exist for the EU AI Act and ISO 42001, but nothing is mapped to AI RMF functions or the GenAI profile.",
+   "status": "done",
+   "evidence": "docs/compliance/ai-policy.md; docs/compliance/ai-impact-assessment.md; docs/security/frameworks/nist-ai-rmf.md (four functions and the GenAI profile risks mapped)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7811,9 +7811,9 @@
   {
    "id": "P24-010",
    "title": "CIS Controls and relevant OS/cloud benchmarks",
-   "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md; docs/security/osps-baseline.md",
-   "gap": "OS hardening and the OpenSSF baseline are documented; no CIS Controls or CIS benchmark mapping or scan result.",
+   "status": "done",
+   "evidence": "docs/security/purser-os-hardening.md; docs/security/osps-baseline.md; docs/security/frameworks/cis-controls.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7831,9 +7831,9 @@
   {
    "id": "P24-012",
    "title": "MITRE ATT&CK and MITRE ATLAS detection coverage",
-   "status": "open_code",
-   "evidence": "src/redteam/attacks.ts; src/sentinel/alarms.ts",
-   "gap": "Red-team attacks and Sentinel alarms exist but are not mapped to ATT&CK or ATLAS technique ids, so coverage and gaps are unknown.",
+   "status": "done",
+   "evidence": "src/redteam/attacks.ts; src/sentinel/alarms.ts; docs/security/frameworks/attack-detection.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -8951,9 +8951,9 @@
   {
    "id": "X-PLAN-007",
    "title": "ASVS V13.3.1: re-assess now that UBL 2.1 XSD validation exists",
-   "status": "partial",
-   "evidence": "src/ap/xsd.ts; test/peppol.test.ts; docs/security/asvs-l2.md",
-   "gap": "UBL XSD validation is built, but the assessment still marks V13.3.1 Fail; the KSeF FA(2) XSD is not compiled and the re-assessment is not recorded.",
+   "status": "done",
+   "evidence": "src/ap/xsd.ts; test/peppol.test.ts; docs/security/asvs-l2.md; docs/security/asvs-l2.md V13.3.1 re-assessed 10 Dec (UBL passes; KSeF keeps the row Fail)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -8962,8 +8962,8 @@
    "id": "X-PLAN-008",
    "title": "ASVS V2.2.5 (L3): private_key_jwt where offered, or OIDC off in production",
    "status": "open_code",
-   "evidence": "cloud/src/oidc.ts; test/cloud-oidc.test.ts",
-   "gap": "OIDC authenticates with client secrets (Apple with an ES256 assertion); no private_key_jwt for providers that offer it and no recorded decision to disable OIDC in production.",
+   "evidence": "cloud/src/oidc.ts; test/cloud-oidc.test.ts; docs/decisions.md D36",
+   "gap": "Decision recorded (D36): private_key_jwt for Microsoft once the owner registers a certificate; not built yet; Google does not offer it.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9011,9 +9011,9 @@
   {
    "id": "X-PLAN-013",
    "title": "NIST CSF 2.0 / SP 800-53 mapping",
-   "status": "open_code",
-   "evidence": "docs/security/compliance-map.md (SOC 2, ISO 27001, DORA, NIS2, AI Act, PSD2 only)",
-   "gap": "No CSF 2.0 or SP 800-53 rows exist in the compliance map.",
+   "status": "done",
+   "evidence": "docs/security/compliance-map.md (SOC 2, ISO 27001, DORA, NIS2, AI Act, PSD2 only); docs/security/frameworks/nist-csf-2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9401,9 +9401,9 @@
   {
    "id": "X-PLAN-052",
    "title": "Monthly automatic gamedays",
-   "status": "partial",
-   "evidence": "src/gameday/run.ts; .github/workflows/guard-drill.yml; test/security-program-gameday.test.ts",
-   "gap": "Weekly guard drill is scheduled; no monthly scheduled full-gameday workflow.",
+   "status": "done",
+   "evidence": "src/gameday/run.ts; .github/workflows/guard-drill.yml; test/security-program-gameday.test.ts; .github/workflows/gameday-monthly.yml",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -9751,9 +9751,9 @@
   {
    "id": "X-PLAN-087",
    "title": "Separation of production, public /try and development (no shared database, key, secret)",
-   "status": "partial",
-   "evidence": "cloud/wrangler.try.jsonc; cloud/wrangler.jsonc",
-   "gap": "Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing.",
+   "status": "done",
+   "evidence": "cloud/wrangler.try.jsonc; cloud/wrangler.jsonc; test/deployment-share-nothing.test.ts (own D1 database and rate-limit namespace and name and host and relying party; only kit11's keyless gateways shared); cloud/wrangler.try.jsonc EDGE_LIMIT 4405 (was production's 4403)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -9861,9 +9861,9 @@
   {
    "id": "X-PLAN-098",
    "title": "One Security settings area per company; loosening needs fresh passkey, second person above threshold",
-   "status": "partial",
-   "evidence": "cloud/src/securityCentre.ts; cloud/src/stepUp.ts; cloud/src/pendingChanges.ts",
-   "gap": "Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts; cloud/src/stepUp.ts; cloud/src/pendingChanges.ts; src/policy/securitySettings.ts; GET and POST /v1/engine/policy/security; console #/security-settings; tighten at once,  loosen only through the CFO's signed policy change with a fresh passkey; owners told; test/cloud-security-settings.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -9871,9 +9871,9 @@
   {
    "id": "X-PLAN-099",
    "title": "Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg)",
-   "status": "partial",
-   "evidence": "src/policy/pqPolicyRule.ts; cloud/src/stepUp.ts; cloud/src/consoleSpc.ts",
-   "gap": "Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings.",
+   "status": "done",
+   "evidence": "src/policy/pqPolicyRule.ts; cloud/src/stepUp.ts; cloud/src/consoleSpc.ts; src/policy/securitySettings.ts (agent and card and payee limits; four eyes; cooling-off; PQ leg; call-back; second-person threshold)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -9971,9 +9971,9 @@
   {
    "id": "X-PLAN-109",
    "title": "Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited",
-   "status": "open_code",
-   "evidence": "cloud/src/ask/tools.ts (demo company only; public chat never reads a signed-in company)",
-   "gap": "No tenant-scoped tools or audit logging for a signed-in company.",
+   "status": "done",
+   "evidence": "cloud/src/ask/tools.ts (demo company only; public chat never reads a signed-in company); cloud/src/ask/routes.ts POST /v1/ask/company (tenant-scoped read-only tools; ask.tool and ask.answer audit rows); test/ask-company.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -10011,9 +10011,9 @@
   {
    "id": "X-PLAN-113",
    "title": "Ask Purser safety: red team incl. Ask, output checks, per-company quotas, kill switch, OWASP assessment",
-   "status": "partial",
-   "evidence": "cloud/src/ask/limits.ts; test/ask-purser-policy.test.ts; test/ask-purser-exec.test.ts",
-   "gap": "Per-address limits, screening and a demo kill switch exist; no per-company or per-person quotas, link and account-number output check, weekly red team of Ask, or LLM assessment.",
+   "status": "done",
+   "evidence": "cloud/src/ask/limits.ts; test/ask-purser-policy.test.ts; test/ask-purser-exec.test.ts; cloud/src/ask/limits.ts (per-person and per-company quotas; owner-only kill switch with fresh passkey); maskAccounts; history screen; test/ask-company.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10031,9 +10031,9 @@
   {
    "id": "X-PLAN-115",
    "title": "Ask Purser model pinned and recorded per answer, change reviewed against eval",
-   "status": "partial",
-   "evidence": "cloud/src/ask/model.ts",
-   "gap": "Model id is pinned in code; not recorded in each answer's provenance and no eval gate on a model change.",
+   "status": "done",
+   "evidence": "cloud/src/ask/model.ts; cloud/src/ask/audit.ts (model and prompt_sha256 per answer); src/evals/manifest.ts askModelDiffs; test/model-change-gate.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -11051,9 +11051,9 @@
   {
    "id": "X-591-100",
    "title": "Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged",
-   "status": "partial",
-   "evidence": "cloud/src/console.ts; cloud/src/consoleSpc.ts",
-   "gap": "Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green.",
+   "status": "done",
+   "evidence": "cloud/src/console.ts; cloud/src/consoleSpc.ts; cloud/src/approveView.ts (amount and currency first then payee and the whole signed account then exact terms; each held to its signed field); test/cloud-approve-view.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -11071,9 +11071,9 @@
   {
    "id": "X-591-102",
    "title": "Mobile-first CFO approval",
-   "status": "partial",
-   "evidence": "docs/phone-approval.md; cloud/src/pwa.ts",
-   "gap": "Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page.",
+   "status": "done",
+   "evidence": "docs/phone-approval.md; cloud/src/pwa.ts; test/browser/approve-view.check.ts (360 and 1280 px; no horizontal scroll; 44 px targets; virtual passkey approval)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

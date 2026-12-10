@@ -260,8 +260,11 @@ the PCR values themselves and the photo.
   a unit in the image: the steps are in 7, run by hand or by the owner's own timer until then. (N1's **link**
   attestation is wired: N2 answers the hub's nonce through `purser-attest-quote.socket`, and N1's installer sets the
   link-attestation variables with `-LinkDevicePolicy`, `-AttestVerifier` and `-Company`.)
-- Install the DispVM PDF reader with `usePdfReader` in whichever appliance process reads invoices (the workstation's
-  apps); a `dispvmPdfReader` adapter around `convert`.
+- Done 10 December (P06-022): on Purser OS, `pdfText` refuses to parse a PDF in-process when no reader is installed
+  (`src/ap/pdfText.ts`, the image's `/usr/libexec/purser/purser-hardening` marks Purser OS), and the payables runner
+  installs `purserOsPdfReader` (`src/ap/pdfTextPurserOs.ts`), which hands the bytes by file to `purser-hardening
+  invoice-text` (the DisposableVM) and takes back only its checked JSON (`test/ap-pdftext-purser-os.test.ts`). Still to
+  do: run it on the ThinkPad, and give the runner's user the right to start `purser-dispvm@` (until then it fails closed).
 - Run every image-level item on the ThinkPad: the DispVM boot, the initrd agent and TOTP panel, hardened_malloc
   compatibility, passkeyd, the rescue image, a first reproducibility comparison.
 - SELinux enforcing (purser-os-next.md #9) to replace the systemd-only userns policy with secureblue's.

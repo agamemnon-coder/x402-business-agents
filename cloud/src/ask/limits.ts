@@ -10,6 +10,8 @@
 //     max_inflight. A missing cap is 0: nothing is spent until the owner sets it. Settled at its real cost.
 // What is kept: hourly counts by kind (ask_tally), nothing else. No question, answer or address is stored or logged.
 import { bump, withinRate } from "../auth.js";
+import { randomToken } from "../crypto.js";
+import { TenantDb } from "../tenant.js";
 import { expireStale } from "../engine/spend.js";
 import { addressKey, addressPrefix48 } from "../try/start.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
@@ -49,6 +51,50 @@ export async function askRate(sql: Sql, ip: string, s: Switches, now: Date): Pro
   const wide = addressPrefix48(ip);
   if (wide && !(await withinRate(sql, `ask-hour48:${await addressKey(sql, wide, now)}`, now, { windowSec: 3600, max: hourMax * 5 }))) return { limited: true, message: "You've reached this hour's questions. Come back in an hour, or read the docs linked here." };
   return null;
+}
+
+/**
+ * A signed-in company's Ask Purser (X-PLAN-113): one person's questions an hour and a UTC day, then the company's, on
+ * top of askRate's address limits. Each counter is named by the session's tenant id (and the person's id), never by
+ * anything in the request.
+ */
+export async function askQuota(sql: Sql, s: Switches, tenantId: string, person: string, now: Date): Promise<(LimitRefusal & { scope: "person" | "company" }) | null> {
+  const HOUR = 3600, DAY = 86_400;
+  const checks: [string, number, string, "person" | "company"][] = [
+    [`ask-person-hour:${tenantId}:${person}`, HOUR, "ask_person_hour", "person"],
+    [`ask-person-day:${tenantId}:${person}`, DAY, "ask_person_day", "person"],
+    [`ask-company-hour:${tenantId}`, HOUR, "ask_company_hour", "company"],
+    [`ask-company-day:${tenantId}`, DAY, "ask_company_day", "company"],
+  ];
+  for (const [bucket, windowSec, key, scope] of checks) {
+    if (!(await withinRate(sql, bucket, now, { windowSec, max: num(s, key) }))) {
+      const when = windowSec === HOUR ? "this hour" : "today";
+      return { limited: true, scope, message: scope === "person" ? `You've reached your questions for ${when}. Ask again later.` : `Your company has reached its questions for ${when}. Ask again later.` };
+    }
+  }
+  return null;
+}
+
+/**
+ * The company's own kill switch for Ask Purser (X-PLAN-113), set by an owner: ask_settings, one row (id 'main'), read
+ * and written through TenantDb (the session's tenant). No row: on. A table that cannot be read: off (fail closed).
+ */
+export async function askCompanyLive(sql: Sql, tenantId: string): Promise<boolean> {
+  try {
+    const r = await new TenantDb(sql, tenantId).one<{ live: number }>("ask_settings", { id: "main" });
+    return !r || r.live === 1;
+  } catch { return false; }
+}
+
+/** Switches the company's Ask Purser on or off, with a security event saying who and when (never a question or answer). */
+export async function setAskCompanyLive(sql: Sql, tenantId: string, live: boolean, by: string, now: Date): Promise<void> {
+  const db = new TenantDb(sql, tenantId);
+  const iso = now.toISOString();
+  const had = await db.one("ask_settings", { id: "main" });
+  await db.apply([
+    had ? db.update("ask_settings", { id: "main" }, { live: live ? 1 : 0, updated_at: iso, updated_by: by }) : db.insert("ask_settings", { id: "main", live: live ? 1 : 0, updated_at: iso, updated_by: by }),
+    db.insert("security_events", { id: `se_ask_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: live ? "ask.switched_on" : "ask.switched_off", actor: by, detail_json: JSON.stringify({ setting: "Ask Purser", live }) }),
+  ]);
 }
 
 /** The day's questions for everyone, counted; over the switch's number the answer comes from the docs alone. */

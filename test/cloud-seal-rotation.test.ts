@@ -5,10 +5,13 @@
 // AES key); v1 values still open; with the new key as OAUTH_TOKEN_KEY and the old one as OAUTH_TOKEN_KEY_PREVIOUS
 // everything keeps working, the daily job seals every value (fields and tokens) again under the new key and says none is
 // left, and then the previous key can go; a value that opens with no key is a security event of its company
-// (sealed.unopenable) and is reported by the daily job, never silently skipped.
+// (sealed.unopenable) and is reported by the daily job, never silently skipped. Since 10 Dec (P04-003) the key is the
+// KEK of each company's data key (cloud/src/tenantDek.ts, test/cloud-tenant-dek.test.ts): the daily job wraps the data
+// keys again under the new key, and seals again only what was under the single key before (v1, v2).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aadOf, needsReseal, seal, SEAL_INVOCATION_LIMIT, SealError, sealedKeyId, sealKey, sealKeyring, sealWith, unsealWith } from "../cloud/src/sealed.js";
 import { fieldAad, openField, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
+import { isDekSealed, openUnderDek } from "../cloud/src/tenantDek.js";
 import { testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 // Made-up keys for this test (32 bytes each, base64): never a real secret.
@@ -81,13 +84,17 @@ describe("a full rotation in Purser Cloud", () => {
     expect(await targetsShown()).toEqual(["c***@example.com", "l***@example.com"]);
     const ringB = await sealKeyring(KEY_B, KEY_A);
     const report = await resealAll(c.env.sql, c.clock.now);
-    expect(report).toEqual({ fields: { webhooks: 1, alert_targets: 2, chat_hooks: 0, evidence_sinks: 0 }, tokens: 1, unopenable: 0, left: 0, customerKey: 0 });
+    // The company's data key for its fields is wrapped again under B (no value under it sealed again); the v1 target
+    // and the v2 token are sealed again under the company's data keys.
+    expect(report).toEqual({ fields: { webhooks: 0, alert_targets: 1, chat_hooks: 0, evidence_sinks: 0 }, tokens: 1, unopenable: 0, left: 0, customerKey: 0, rewrapped: 1, rotated: 0, destroyed: 0 });
     const after = await stored();
-    for (const v of [after.webhook, after.target.target, after.legacy, after.token]) expect(sealedKeyId(v)).toBe(ringB.current.id);
-    expect(after.webhook).not.toBe(before.webhook);
-    expect(await unsealWith(ringB, "oauth", after.token, aadOf(t.id, "moneybird", "access"))).toBe("access-token-test");
+    for (const v of [after.webhook, after.target.target, after.legacy, after.token]) expect(isDekSealed(v)).toBe(true);
+    const keks = await c.env.sql.all<{ kek_id: string }>("SELECT kek_id FROM tenant_deks WHERE tenant_id = ?", [t.id]);
+    expect(keks.map((k) => k.kek_id)).toEqual([ringB.current.id, ringB.current.id]);
+    expect(after.webhook).toBe(before.webhook);
+    expect(await openUnderDek(c.env.sql, ringB, t.id, "oauth", after.token, aadOf(t.id, "moneybird", "access"))).toBe("access-token-test");
     // A second run finds nothing left.
-    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0 });
+    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 });
 
     // The previous key deleted: everything opens with B alone, and the signed webhook still signs.
     useFieldKey(KEY_B);

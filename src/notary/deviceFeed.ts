@@ -74,7 +74,10 @@ export function attestationNonce(db: DB, device: string, now: Date): { nonce: st
 }
 
 /** Step 3: the laptop's quote over the engine's nonce, checked here and recorded for the guard. */
-export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; device: string; reason: string } {
+/** The refusals that mean the measured boot is not the one the policy allows: a changed or rolled-back kernel, firmware or UKI (P20-013). */
+export const BOOT_CHANGE_CODES: ReadonlySet<string> = new Set(["pcr_not_allowed", "pcr11_not_blessed", "ima_mismatch"]);
+
+export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; device: string; reason: string; code: string } {
   const d = Device.parse(device);
   const a = AttestInput.parse(input);
   // A laptop reported lost (by any report, whatever keys it named) attests nothing: refused before anything is recorded.
@@ -87,5 +90,5 @@ export function feedAttestation(db: DB, device: string, input: unknown, now: Dat
   if (took !== 1) throw new Error("this attestation answers no open nonce of this device (used, expired or another device's): nothing is recorded");
   const v = attestDevice(a.evidence, policy, new Uint8Array(Buffer.from(a.nonce, "base64url")), now);
   recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
-  return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds } : { ok: false, device: d, reason: v.reason.slice(0, 300) };
+  return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds } : { ok: false, device: d, reason: v.reason.slice(0, 300), code: v.code };
 }

@@ -19,10 +19,12 @@
 // npm run payables -- export journal|invoices [--out <file>]
 // Test money only: the Airwallex sandbox. Every payment and every new supplier needs the CFO's Face ID.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { basename } from "node:path";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
+import { PURSER_OS_MARKER, usePdfReader } from "../ap/pdfText.js";
+import { purserOsPdfReader } from "../ap/pdfTextPurserOs.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
 import { clearPossibleDuplicate, ingestDocument, recheck, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
@@ -34,6 +36,9 @@ import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { payablesApp } from "../servers/payables.js";
 import { fileIntoLocalVault } from "../vault/build.js";
+
+// Purser OS (P06-022): this process reads invoices, so a PDF is read in the DisposableVM, never parsed here.
+if (existsSync(PURSER_OS_MARKER)) usePdfReader(purserOsPdfReader());
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };

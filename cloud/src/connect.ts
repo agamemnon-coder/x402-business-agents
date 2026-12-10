@@ -16,7 +16,8 @@ import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
-import { aadOf, SealError, sealKeyring, sealWith, unsealWith, type SealKeyring } from "./sealed.js";
+import { aadOf, SealError, sealKeyring, type SealKeyring } from "./sealed.js";
+import { openPlatform, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyUnavailable, openForTenant, sealForTenant } from "./tenantKeys.js";
 import type { Sql } from "./store.js";
 
@@ -72,25 +73,30 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
   return c;
 }
 
-/** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts). */
+/** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts); the KEK of the data keys. */
 const ringOf = (env: ConnectEnv): Promise<SealKeyring> => sealKeyring(env.tokenKey, env.tokenKeyPrevious ?? null);
 /**
- * Sealed under the company's own key when it has one (./tenantKeys.ts, v3), else under the current key's subkey for
- * OAuth tokens. The company's key refusing (revoked, access removed): nothing is stored, and the owner is told why.
+ * Sealed under the company's own key when it has one (./tenantKeys.ts, v3), else under the company's data key for
+ * OAuth tokens, wrapped by the current key (./tenantDek.ts, v4). The company's key refusing (revoked, access removed),
+ * or its data key unusable: nothing is stored, and the owner is told why.
  */
-async function seal(ring: SealKeyring, tenantId: string, plain: string, aad: string): Promise<string> {
+async function seal(sql: Sql, ring: SealKeyring, tenantId: string, plain: string, aad: string): Promise<string> {
   try {
-    return await sealForTenant(tenantId, "oauth", plain, aad, () => sealWith(ring, "oauth", plain, aad));
+    return await sealForTenant(tenantId, "oauth", plain, aad, () => sealUnderDek(sql, ring, tenantId, "oauth", plain, aad));
   } catch (e) {
     if (e instanceof CustomerKeyUnavailable) throw new ConnectRefused(409, `the company's own key refuses Purser, so the connection cannot be kept: ${e.message}`);
+    if (e instanceof SealError) throw new ConnectRefused(409, `the company's data key cannot be used, so the connection cannot be kept: ${e.message}`);
     throw e;
   }
 }
 
-/** A sealed value that does not open for this company (another company's, tampered, or an old key) ends nothing silently. */
-async function unseal(key: SealKeyring, tenantId: string, sealed: string, aad: string): Promise<string> {
+/**
+ * A sealed value that does not open for this company (another company's, tampered, an old key, or a data key that is
+ * gone) ends nothing silently. v1/v2 values, sealed under the single key before the data keys, still open.
+ */
+async function unseal(sql: Sql, key: SealKeyring, tenantId: string, sealed: string, aad: string): Promise<string> {
   try {
-    return await openForTenant(tenantId, "oauth", sealed, aad, () => unsealWith(key, "oauth", sealed, aad));
+    return await openForTenant(tenantId, "oauth", sealed, aad, () => openPlatform(sql, key, tenantId, "oauth", sealed, aad));
   } catch (e) {
     if (e instanceof CustomerKeyUnavailable) throw new ConnectRefused(409, `the stored connection is sealed under the company's own key, which refuses Purser now (revoked or access removed): ${e.message}`);
     if (e instanceof SealError) throw new ConnectRefused(409, "the stored connection does not open for this company; an owner connects it again");
@@ -138,7 +144,7 @@ export async function startConnect(sql: Sql, tenantId: string, userId: string, p
   await sql.run("DELETE FROM oauth_states WHERE tenant_id = ? AND provider = ? AND user_id = ?", [tenantId, provider, userId]);
   const hash = await sha256Hex(state);
   await sql.run("INSERT INTO oauth_states (state_sha256, tenant_id, provider, user_id, verifier_sealed, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-    [hash, tenantId, provider, userId, pkce ? await seal(key, tenantId, pkce.verifier, aadOf(tenantId, provider, `verifier:${hash}`)) : null, now.getTime() + STATE_TTL_MS]);
+    [hash, tenantId, provider, userId, pkce ? await seal(sql, key, tenantId, pkce.verifier, aadOf(tenantId, provider, `verifier:${hash}`)) : null, now.getTime() + STATE_TTL_MS]);
   return { url: authorizeUrl(p, client, { state, ...(pkce ? { challenge: pkce.challenge } : {}) }), expires_at: new Date(now.getTime() + STATE_TTL_MS).toISOString() };
 }
 
@@ -158,7 +164,7 @@ export async function finishConnect(sql: Sql, tenantId: string, userId: string, 
   if (!st || spent !== 1 || st.tenant_id !== tenantId || st.provider !== provider || st.user_id !== userId || st.expires_at < now.getTime()) {
     throw new ConnectRefused(400, "this connection request is not one you started here, or it expired; start again from Settings");
   }
-  const verifier = st.verifier_sealed ? await unseal(key, tenantId, st.verifier_sealed, aadOf(tenantId, provider, `verifier:${hash}`)) : undefined;
+  const verifier = st.verifier_sealed ? await unseal(sql, key, tenantId, st.verifier_sealed, aadOf(tenantId, provider, `verifier:${hash}`)) : undefined;
   let t: TokenSet;
   try {
     t = await exchangeCode(env.fetch, p, client, a.code, verifier);
@@ -186,8 +192,8 @@ export async function finishConnect(sql: Sql, tenantId: string, userId: string, 
     account = a.realmId;
   }
   const iso = now.toISOString();
-  const access = await seal(key, tenantId, t.accessToken, aadOf(tenantId, provider, "access"));
-  const refresh = t.refreshToken ? await seal(key, tenantId, t.refreshToken, aadOf(tenantId, provider, "refresh")) : null;
+  const access = await seal(sql, key, tenantId, t.accessToken, aadOf(tenantId, provider, "access"));
+  const refresh = t.refreshToken ? await seal(sql, key, tenantId, t.refreshToken, aadOf(tenantId, provider, "refresh")) : null;
   try {
     await sql.run(`INSERT INTO ${tableOf(provider)} (tenant_id, provider, status, account_ref, scope, access_sealed, access_expires_at, refresh_sealed, refresh_expires_at, refreshing_until, connected_by, connected_at, updated_at, ended_reason)
       VALUES (?, ?, 'connected', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL)
@@ -221,7 +227,7 @@ export async function accessToken(sql: Sql, tenantId: string, provider: OAuthPro
   const r = await rowOf(sql, tenantId, provider);
   if (!r || r.status !== "connected" || !r.access_sealed) throw new ConnectRefused(404, `${provider} is not connected for this company; an owner connects it in Settings`);
   if (r.access_expires_at === null || r.access_expires_at - now.getTime() > (OAUTH_PROVIDERS[provider].freshMs ?? FRESH_MS)) {
-    return { access_token: await unseal(key, tenantId, r.access_sealed, aadOf(tenantId, provider, "access")), expires_at: r.access_expires_at ? new Date(r.access_expires_at).toISOString() : null, account: r.account_ref };
+    return { access_token: await unseal(sql, key, tenantId, r.access_sealed, aadOf(tenantId, provider, "access")), expires_at: r.access_expires_at ? new Date(r.access_expires_at).toISOString() : null, account: r.account_ref };
   }
   if (!r.refresh_sealed) throw new ConnectRefused(409, `the ${provider} access token ran out and there is no refresh token; an owner connects it again`);
   // The lock is this request's own value: only the request holding it may write the refreshed pair or release it, so a
@@ -233,7 +239,7 @@ export async function accessToken(sql: Sql, tenantId: string, provider: OAuthPro
   const release = () => sql.run(`UPDATE ${tableOf(provider)} SET refreshing_until = 0 WHERE tenant_id = ? AND provider = ? AND refreshing_until = ?`, [tenantId, provider, mine]);
   let t: TokenSet;
   try {
-    const refresh = await unseal(key, tenantId, r.refresh_sealed, aadOf(tenantId, provider, "refresh"));
+    const refresh = await unseal(sql, key, tenantId, r.refresh_sealed, aadOf(tenantId, provider, "refresh"));
     t = await refreshTokens(env.fetch, OAUTH_PROVIDERS[provider], client, refresh);
   } catch (e) {
     await release();
@@ -260,8 +266,8 @@ export async function accessToken(sql: Sql, tenantId: string, provider: OAuthPro
   }
   const iso = now.toISOString();
   const saved = await sql.run(`UPDATE ${tableOf(provider)} SET access_sealed = ?, access_expires_at = ?, refresh_sealed = ?, refresh_expires_at = ?, scope = ?, refreshing_until = 0, updated_at = ? WHERE tenant_id = ? AND provider = ? AND status = 'connected' AND refreshing_until = ?`,
-    [await seal(key, tenantId, t.accessToken, aadOf(tenantId, provider, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null,
-      t.refreshToken ? await seal(key, tenantId, t.refreshToken, aadOf(tenantId, provider, "refresh")) : r.refresh_sealed,
+    [await seal(sql, key, tenantId, t.accessToken, aadOf(tenantId, provider, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null,
+      t.refreshToken ? await seal(sql, key, tenantId, t.refreshToken, aadOf(tenantId, provider, "refresh")) : r.refresh_sealed,
       t.refreshExpiresIn ? now.getTime() + t.refreshExpiresIn * 1000 : r.refresh_expires_at, t.scope || r.scope, iso, tenantId, provider, mine]);
   if (saved.changes !== 1) {
     // The connection changed while this refresh ran (disconnected, reconnected, or the lock ran out): nothing is handed out.
@@ -286,7 +292,7 @@ export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProv
   if (client && OAUTH_PROVIDERS[provider].revokeUrl && sealedToken) {
     try {
       const key = await ringOf(env);
-      const token = await unseal(key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"));
+      const token = await unseal(sql, key, tenantId, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"));
       revoked = await revokeToken(env.fetch, OAUTH_PROVIDERS[provider], client, token);
     } catch {
       revoked = false;

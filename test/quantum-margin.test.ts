@@ -95,6 +95,9 @@ const ALLOWED: Allowed[] = [
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
+  { file: "cloud/src/tenantDek.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV for a wrapped data key or a sealed value, 96 bits as SP 800-38D recommends" },
+  { file: "cloud/src/tenantDek.ts", rule: "short-random", line: /id: toB64u\(secureRandomBytes\(6\)\)/, reason: "a data key's id (8 characters), unique per company by the table's key, never a secret" },
+  { file: "src/ap/pdfTextPurserOs.ts", rule: "short-random", line: /randomBytes\(12\)\.toString\("hex"\)\}\.pdf/, reason: "a temporary file's name in a private directory (mkdtemp), never a secret" },
   { file: "src/fraudintel/client.ts", rule: "short-random", line: /const nonce = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV of a fraud report (96 bits, SP 800-38D), under a key derived from the account's own PRF output" },
   { file: "src/icc/auth.ts", rule: "short-random", line: /contentKey = Buffer\.from\(secureRandomBytes\(32\)\.buffer\), iv = Buffer\.from\(secureRandomBytes\(12\)/, reason: "AES-256-GCM IV (96 bits) beside a 256-bit content key" },
   { file: "scripts/sealed-findings.mjs", rule: "short-random", line: /const iv = randomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },

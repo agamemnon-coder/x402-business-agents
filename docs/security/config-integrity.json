@@ -1,8 +1,8 @@
 {
  "note": "npm run config-integrity -- --write (scripts/config-integrity.ts)",
  "files": {
-  "cloud/wrangler.jsonc": "40563781837183907525f2264faf3faa2da050a02a0405a4c643bcc9b38e466d",
-  "cloud/wrangler.try.jsonc": "dfa3f298496bd671ccae825e3a709214a8950881c0d9f51199effbc25a2cb942",
+  "cloud/wrangler.jsonc": "03b54e9374b2be6534a894abdda49d1fdf1f68d5ebbe26cf4809dbd076cff6c9",
+  "cloud/wrangler.try.jsonc": "70f45fc40756f96f7adc61468c65af684cc8411e029eb8f9a7eae69a44cdc001",
   "worker/wrangler.jsonc": "d0f4d0fb8473262d0baf9ae70726ad7b06c21b2f1e7bea8b07d1bb49c44bfaae",
   "cloud/public/_headers": "ce01464a54ac39ed9add320d506bfb742359448fb85e059ed425f97c6c6aea1d",
   ".github/workflows/accessibility.yml": "2f66fdfff841ecd8929e936072ac534b3c8eda8624283ce4ae5b8ab91e7aa0dd",
@@ -23,6 +23,7 @@
   ".github/workflows/dependency-review.yml": "be010a7c87fe2c34b2321bae17b5cfa410bfcec90c81c5590c91c6b6c79bb602",
   ".github/workflows/deploy.yml": "4b04b12c179578bac36670918e326d8552407604b2507d0543ed2b1f5779d8fb",
   ".github/workflows/fuzz.yml": "e20f39215ec8b054984b9c8814aaeefa7aed31dbd5e92a2de51b4d9896e6c9ed",
+  ".github/workflows/gameday-monthly.yml": "d8deeba38b437bdac27955eee6dc9a0499f4ea8406da7a72711a26f05b5ddc2c",
   ".github/workflows/guard-drill.yml": "6dc2499d329e7fd95127be418b5f824cac30e25502c3d82cd4b7d73e6f81a0a2",
   ".github/workflows/heldout-weekly.yml": "6c94c846d6654563178c0460e5b9810b867ddb5fda0db44373d239acda5a1807",
   ".github/workflows/knip.yml": "4b3b3291db54fbccdefc83ab7538b5a75575f0839f16419234a56d1342f0ae9f",
@@ -38,7 +39,7 @@
   ".github/workflows/python-sdk.yml": "002b56fe2c3e23c83608920e8eb940cbb2d1351dffec611f75c718291a014ef1",
   ".github/workflows/redteam-weekly.yml": "e99fc41e51e24a256a6004f512a444b903826db921a5a86130e38c82a2d18ec7",
   ".github/workflows/release-verify.yml": "cef5065a31b6a7a35113c6a1712a33dc6bc33f943f145dde253246eebbc72dd5",
-  ".github/workflows/release.yml": "cee12812c96173045ab0e471c71b6d714621e2b6ee5a0eb829bad1b5a7f44c9e",
+  ".github/workflows/release.yml": "31a9b7de683f5e92481afcde8ab8ef965369328b67be6af712a6a2a3d6bc09a6",
   ".github/workflows/scorecard.yml": "e3c0f7bf59911bbd0c270bb494d7ad02d42beb83f5af9e13f1cf2ed163882155",
   ".github/workflows/security-insights.yml": "0042ca7842889acec85732877ff74924fbe3217262fc4a892659a09e298e561b",
   ".github/workflows/tap-interop.yml": "a712fcdeb52a51accb27cbcfa29782eb6c8721729d89320844e336d5f2b043c7",
@@ -50,11 +51,11 @@
   ".github/dependabot.yml": "6516ba9bac0ebfe8a1d79fa18b341ac37337e6f1a4870efc48564c354fcbf779",
   ".semgrep/purser.yml": "c00d3ddbc9d4017f2d49762e58a78b52fae8944e0203a3af0b30d423b9207594",
   "src/config/policy.ts": "24a5cf0e177461759010f4b6d7d7538afde3dfbe2e51edd88071222731a71595",
-  "src/config/cryptoAgility.ts": "090e2b7c91616e7bed51c4134fc6523b70f658f31f58dca3ae5c4624f7ecbde5",
+  "src/config/cryptoAgility.ts": "390e4d0539963ca3fd46e2b85004c0b077006760be545b7f681cf9cea8454fde",
   "src/config/agents.ts": "bfabbff2c2f6a10d0df73b111f6e02c731715a06d336a69031c338fa07bbba4b",
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
   "scripts/pr-change-ticket.ts": "51e1beb8e5f7781fb72cdab9da48cdd38577b97aa96c2c7f5a0c96cb69a37cd2",
   "scripts/deploy.ts": "6fa65a093747aa547c046192c48adb9af676806a2115577a3d006de437736abe",
-  "docs/security/code-scan.json": "e705e0733f86fd4fec4ad7f9676683d4fd3144217100c7886ec6cab880d9148c"
+  "docs/security/code-scan.json": "649d2916e5db27ff95bd1d8798c522d00408b7dd54e082174185b4ea93468aa1"
  }
 }

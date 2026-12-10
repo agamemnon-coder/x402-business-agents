@@ -38,6 +38,12 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   cap_ask_addr_micros: { ceiling: 200_000, fallback: 0 },
   ask_per_address_hour: { ceiling: 300, fallback: 30 },
   ask_per_day: { ceiling: 50_000, fallback: 3_000 },
+  // A signed-in company's Ask Purser (POST /v1/ask/company, X-PLAN-113): questions per person and per company, an hour
+  // and a UTC day, on top of the address limits (defaults; they only narrow).
+  ask_person_hour: { ceiling: 500, fallback: 30 },
+  ask_person_day: { ceiling: 5_000, fallback: 150 },
+  ask_company_hour: { ceiling: 2_000, fallback: 120 },
+  ask_company_day: { ceiling: 20_000, fallback: 600 },
   // Starts.
   starts_per_address_hour: { ceiling: 50, fallback: 5 },
   // An IPv6 /48 holds 65,536 /64s: its starts in an hour are counted together too (security sweep 2, 15 Nov).

@@ -185,6 +185,11 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm sbom --sbom-format cyclonedx --omit dev > "dist/x402-business-agents-$TAG.sbom.cdx.json"
           node -e 'const d=require(process.argv[1]); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' "$PWD/dist/x402-business-agents-$TAG.sbom.cdx.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      # P04-018 (10 Dec): the release archive is scanned for credentials before anything is signed or published
+      # (src/ops/artifactSecrets.ts); the test suite's fake values are accepted by exact file and kind only
+      # (security/policies/artifact-secrets-allow.json). Any other finding stops the release.
+      - name: Secret scan of the release archive
+        run: npx tsx scripts/secret-scan-artifacts.ts --allow security/policies/artifact-secrets-allow.json "dist/x402-business-agents-$TAG.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
       # SHA256SUMS is sha256sum's output for the tarball and the bill of materials, so its base64 is exactly the subject
       # list the SLSA generator takes (base64-subjects, job slsa-provenance).
       - name: SHA256SUMS

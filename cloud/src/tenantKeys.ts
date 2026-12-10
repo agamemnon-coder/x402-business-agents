@@ -70,6 +70,14 @@ export function useTenantKeys(sql: Sql | null, access: KmsAccess = {}): void {
   store = sql ? { sql, access } : null;
 }
 
+/**
+ * The database this isolate keeps companies' keys in: the setting here, and each company's data keys (./tenantDek.ts,
+ * which ./sealedFields.ts seals under). Null without a database.
+ */
+export function tenantKeySql(): Sql | null {
+  return store?.sql ?? null;
+}
+
 const TENANT = /^t_[A-Za-z0-9_-]{6,64}$/;
 
 async function rowOf(tenantId: string): Promise<CustomerKeyRow | null> {

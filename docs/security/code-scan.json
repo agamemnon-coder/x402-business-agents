@@ -2,8 +2,8 @@
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
   "network": 198,
-  "process": 141,
-  "file-write": 463,
+  "process": 143,
+  "file-write": 466,
   "dynamic-code": 15,
   "time-literal": 52,
   "opaque-blob": 0,
@@ -63,6 +63,10 @@
   },
   "src/ap/pdfText.ts": {
    "process": 2
+  },
+  "src/ap/pdfTextPurserOs.ts": {
+   "process": 2,
+   "file-write": 3
   },
   "src/ap/scan.ts": {
    "time-literal": 1

@@ -23,6 +23,8 @@ drills whose defence is weakened on purpose and must then read "not contained":
 | `lost-passkey` | whoever holds the CFO's lost key can sign with it | replacement confirmed at the runner revokes it; its signatures are refused; the new key approves; two of three shares recover the checkpoint key, one share recovers nothing | [lost-passkey.md](runbooks/lost-passkey.md) |
 | `quantum-break` | Ed25519 broken; then (hypothetically) SHA-2/SLH-DSA too | forged Ed25519 legs refused under both seal suites; an Ed25519-only checkpoint after a hybrid chain refused (`downgrade`); the fallen suite detected, cut over, then refused as `suite_disabled`; the full suite still verifies | [quantum-break.md](runbooks/quantum-break.md) |
 
+Runbooks with no drill yet (10 December, P20-025): [supplier-fraud.md](runbooks/supplier-fraud.md), [hardware-theft.md](runbooks/hardware-theft.md), [account-takeover.md](runbooks/account-takeover.md).
+
 ## The record
 
 `purser.gameday/v1`, one file per scenario and day in `docs/evidence/`:

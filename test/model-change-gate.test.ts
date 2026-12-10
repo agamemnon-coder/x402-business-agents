@@ -13,7 +13,8 @@ import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { eraseAuditText, isErasableRef, readAuditText } from "../src/audit/erasable.js";
 import { openDb } from "../src/db/open.js";
-import { CONTRACT_FIELDS, contractOf, gateDiffs, GATED, MANIFEST, readManifest, type Manifest } from "../src/evals/manifest.js";
+import { askModelDiffs, CONTRACT_FIELDS, contractOf, gateDiffs, GATED, MANIFEST, readManifest, type Manifest } from "../src/evals/manifest.js";
+import { ASK_MODEL } from "../cloud/src/ask/model.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { replayDecision } from "../src/evals/replay.js";
 
@@ -51,6 +52,23 @@ describe("the change gate", () => {
     const g = GATED.find((x) => x.agent === "payer")!;
     expect(await contractOf(g)).toEqual(await contractOf(g));
   }, 120_000);
+});
+
+// X-PLAN-115: Ask Purser (cloud/src/ask/model.ts ASK_MODEL) runs on the classifier's model, whose eval is the model
+// benchmark (the manifest's reader.classify entry). A change of Ask's model lands only with that eval: the gate below
+// refuses a model the manifest's reader.classify entry did not measure, or one modelRefused() would not send.
+describe("Ask Purser's model, gated by the eval (X-PLAN-115)", () => {
+  it("is the model the manifest's reader.classify eval measured", () => {
+    expect(askModelDiffs(manifest, ASK_MODEL)).toEqual([]);
+    expect(manifest.agents["reader.classify"]!.model).toBe(ASK_MODEL);
+  });
+
+  it("refuses a model change the eval did not measure, and a model Purser would not send", () => {
+    expect(askModelDiffs(manifest, "claude-sonnet-5-5").join("\n")).toContain("ask: model is claude-sonnet-5-5 in the code, claude-haiku-5-5 in docs/evals/manifest.json (reader.classify; run npm run model-bench)");
+    expect(askModelDiffs(manifest, "claude-3-haiku-20240307").join("\n")).toMatch(/ask: claude-3-haiku-20240307 may not be sent/);
+    const unmeasured: Manifest = { ...manifest, agents: Object.fromEntries(Object.entries(manifest.agents).filter(([k]) => k !== "reader.classify")) };
+    expect(askModelDiffs(unmeasured, ASK_MODEL)).toEqual([`ask: reader.classify is not in ${MANIFEST} (run npm run model-bench)`]);
+  });
 });
 
 describe("the request's hashes in the audit rows (Art. 12)", () => {

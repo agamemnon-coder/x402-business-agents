@@ -45,7 +45,8 @@ describe("what the switch can name is what the code implements", () => {
     // 4 Dec (integration): post-quantum encryption's suites and the v3 format of a company's own key are on the one switch.
     expect([...KNOWN_SCHEMES["pq-encryption-suite"]].sort()).toEqual(Object.keys(PQENC_SUITES).sort());
     expect(CRYPTO_ALLOW_LIST["pq-encryption-suite"]).toEqual(PQ_ENCRYPTION_ALLOWED_SUITES);
-    expect(KNOWN_SCHEMES["sealed-format"]).toEqual(["v3", "v2", "v1"]);
+    // 10 Dec (P04-003): v4, a value under a company's data key (cloud/src/tenantDek.ts), is on it too.
+    expect(KNOWN_SCHEMES["sealed-format"]).toEqual(["v4", "v3", "v2", "v1"]);
     // 4 Dec: shared fraud intelligence's one suite (src/fraudintel/suite.ts).
     expect(KNOWN_SCHEMES["psi-suite"]).toEqual([PSI_SUITE]);
     // 4 Dec (AP2): the agent identity suites a capability statement or a mandate is signed under (src/ap2/sign.ts).
@@ -81,11 +82,11 @@ describe("what the switch can name is what the code implements", () => {
     expect(() => parseDisable("nonsense")).toThrow(/kind:id/);
     expect(() => parsePolicyFile({ allow: { "record-suite": ["ed25519+falcon-512"] } })).toThrow(/not a scheme this code knows/);
     expect(() => parsePolicyFile({ allow: {}, extra: true })).toThrow(/one field/);
-    expect(() => setCryptoOverride({ allow: { "sealed-format": ["v4"] } })).toThrow(/not a scheme this code knows/);
+    expect(() => setCryptoOverride({ allow: { "sealed-format": ["v9"] } })).toThrow(/not a scheme this code knows/);
     // Asking about an unknown id is a refusal, never a pass.
     expect(cryptoAllowed("passkey-alg", "-8")).toBe(false);
     expect(cryptoRefusal("record-suite", "ed25519+ml-dsa-44")).toMatch(/not a scheme this code knows/);
-    expect(cryptoRefusal("sealed-format", "v4")).toMatch(/crypto-agility switch/);
+    expect(cryptoRefusal("sealed-format", "v9")).toMatch(/crypto-agility switch/);
   });
 
   it("an override only narrows: a policy file cannot add what the committed list left out", () => {
