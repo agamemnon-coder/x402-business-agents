@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 393 |
-| partial | 483 |
+| done | 404 |
+| partial | 472 |
 | open_code | 89 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,7 +23,7 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 321, of which P1 36,
+Who does the open and partial ones: code (a pull request here) 313, of which P1 28,
 P2 161, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
@@ -33,15 +33,12 @@ later (not before a pilot) 66.
 | Id | Item | Status | Effort | Gap |
 |---|---|---|---|---|
 | X-PLAN-109 | Ask Purser reads the company's own data, read-only, tenant-scoped, each call audited | open_code | L | No tenant-scoped tools or audit logging for a signed-in company. |
-| P02-014 | Canonical encoding: deterministic CBOR/COSE or standardised JSON canonicalisation | partial | M | Several separate canonicalisers exist (keylog, approve, redteam); RFC 8785 is verified in Dafny but not one shared module. |
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
 | P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
-| P04-001 | Full key lifecycle: generation, registration, activation, use, rotation, suspension, revocation, destruction | partial | M | Policy covers all stages; suspension and destruction are not enforced in code or logged for most root keys. |
 | P04-003 | Per-tenant data encryption keys and envelope encryption with KEK/DEK separation | partial | L | One Worker secret seals all companies' fields; per-tenant KEK/BYOK is built but not wired (ASVS V6.4.2 open). |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo and history are scanned; built images, release artifacts, logs and backups are not. |
 | P06-022 | Sandbox untrusted invoice/PDF/browser workloads with resource caps | partial | M | Disposable-VM PDF adapter exists but is not installed in the process that reads invoices (listed follow-up). |
-| P06-025 | Dedicated trusted approval UI and secure attention/confirmation mechanism | partial | L | Key-host window is compared by the person; no secure-attention sequence and no trusted display (Purser Key unbuilt). |
 | P06-046 | Accessible approval UI, multilingual canonical display, decimal and Unicode ambiguity tests | partial | M | Web UI is axe-checked and terms rendering is verified; the OS/device approval screen has no multilingual or screen-reader test. |
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
 | P07-017 | Attestation after every update, configuration change and recovery | partial | M | Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image. |
@@ -49,21 +46,16 @@ later (not before a pilot) 66.
 | P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. |
 | P08-014 | Bind purpose, tenant, payee, bank details, amount, currency, expiry, policy version, rail, nonce | partial | M | Terms are per-kind; no single test shows tenant and policy version are in every kind's signed terms (proposal_id and expires_at are). |
 | P08-015 | Sign full financial context incl. fee/FX/attempt; avoid ambiguous representation | partial | M | Fee and FX are checked at execution, but not shown to be inside every signed terms kind; attempt counter not in terms. |
-| P08-030 | Revoke old sessions, credentials, invites, API keys, delegations after recovery | partial | M | No test shows a completed recovery also revokes the lost owner's other passkeys, derived API keys, pending invites and delegations. |
 | P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings. |
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
-| P10-010 | Test cross-tenant isolation across every route, role, export, backup, recovery path | partial | M | Route matrix exists; no matrix covering each role, staged export, backup/restore and recovery path. |
-| P13-006 | Currency exponent validation and FX quote expiry, rate, slippage limits | partial | M | Single-use quote and expiry handled; payouts assume two decimals (no zero/three-decimal currencies) and no explicit slippage limit. |
 | P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |
 | P19-012 | Prove money arithmetic, bounds and deterministic request ID properties | partial | M | Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven. |
-| P23-019 | Independent review before introducing experimental primitives into money-moving path | partial | S | Experimental primitives are off by default and off the money path with kill switches; the rule that an independent review must precede enabling one is not writt |
 | X-591-008 | Each agent sandboxed with granted tools and folders, time and token budget, kill switch | partial | L | Firecracker sandbox covers defense research only; no per-agent budgets or kill switch for the other agents. |
 | X-591-010 | Text an agent reads is data; an agent that read untrusted text does not act | partial | M | Rule lives in Sentinel Guard and the typed catalogue; not enforced for new agent types that read web, mail or repositories. |
 | X-591-014 | Brain security: sealed at rest, no secrets or other company data, poisoning defence, export, private kept out of git | partial | M | Disk encryption only; no code check blocking secrets or personal data before a note is written and no untrusted-note marking. |
 | X-591-019 | Data minimisation: no personal data or account numbers to a model beyond need | partial | M | No keys in prompts is held; no tested rule stripping personal data and account numbers before every model call. |
 | X-591-100 | Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged | partial | M | Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green. |
 | X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
-| X-PLAN-002 | ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey | partial | M | Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must |
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |
 | X-PLAN-098 | One Security settings area per company; loosening needs fresh passkey, second person above threshold | partial | L | Posture page is read-only; settings are scattered; the second-person rule and owner notice cover only some changes. |
 | X-PLAN-099 | Security settings: approvals (limits per agent/card/payee, four eyes, cooling-off, SPC, PQ leg) | partial | L | Limits live in the runner's CFO policy, not in Cloud settings; cooling-off, device-bound-only and SPC threshold are not per-company Cloud settings. |

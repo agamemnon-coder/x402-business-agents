@@ -391,9 +391,9 @@
   {
    "id": "P02-014",
    "title": "Canonical encoding: deterministic CBOR/COSE or standardised JSON canonicalisation",
-   "status": "partial",
-   "evidence": "formal/dafny/Jcs.dfy; src/negotiate/rails.ts (jcs); src/keylog/entry.ts:canonicalJson; src/approve/client.ts:canonicalize",
-   "gap": "Several separate canonicalisers exist (keylog, approve, redteam); RFC 8785 is verified in Dafny but not one shared module.",
+   "status": "done",
+   "evidence": "formal/dafny/Jcs.dfy; src/negotiate/rails.ts (jcs); src/keylog/entry.ts:canonicalJson; src/approve/client.ts:canonicalize; src/lib/canonicalJson.ts, test/canonical-json.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -431,9 +431,9 @@
   {
    "id": "P02-018",
    "title": "Constant-time operations, secret-independent branches and timing review",
-   "status": "partial",
-   "evidence": "scripts/pq-timing.ts; docs/evidence/pq-timing-2026-12-04.json; src/anchor/rootSeal.ts (timingSafeEqual)",
-   "gap": "Timing is measured for ML-DSA-65 signing only (dudect-style, noisy VM); no review of the JS libraries or other secret comparisons.",
+   "status": "done",
+   "evidence": "scripts/pq-timing.ts; docs/evidence/pq-timing-2026-12-04.json; src/anchor/rootSeal.ts (timingSafeEqual); docs/security/timing-review.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -651,9 +651,9 @@
   {
    "id": "P03-013",
    "title": "Review shared-seed derivation, common-mode failures and key-compromise assumptions",
-   "status": "partial",
-   "evidence": "docs/security/key-custody.md (ML-DSA half derived by HKDF); docs/security/key-management.md; test/pq-leg-keylog.test.ts",
-   "gap": "Derivation is documented but no common-mode failure review; one seed leak breaks both legs of the checkpoint.",
+   "status": "done",
+   "evidence": "docs/security/key-custody.md (ML-DSA half derived by HKDF); docs/security/key-management.md; test/pq-leg-keylog.test.ts; docs/security/common-mode-review.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -901,9 +901,9 @@
   {
    "id": "P04-001",
    "title": "Full key lifecycle: generation, registration, activation, use, rotation, suspension, revocation, destruction",
-   "status": "partial",
-   "evidence": "docs/security/key-management.md; src/crypto/rotation/engine.ts; src/keylog/; cloud/src/keyExpiry.ts",
-   "gap": "Policy covers all stages; suspension and destruction are not enforced in code or logged for most root keys.",
+   "status": "done",
+   "evidence": "docs/security/key-management.md; src/crypto/rotation/engine.ts; src/keylog/; cloud/src/keyExpiry.ts; test/key-lifecycle.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -1101,9 +1101,9 @@
   {
    "id": "P04-021",
    "title": "Rotation on compromise, automated expiry and inventory reconciliation",
-   "status": "partial",
-   "evidence": "cloud/src/keyExpiry.ts; security/runbooks/key-compromise.md; src/crypto/steward/policy.ts (KEY_RULES)",
-   "gap": "Expiry findings and runbooks exist; no reconciliation of the secret inventory against what is deployed.",
+   "status": "done",
+   "evidence": "cloud/src/keyExpiry.ts; security/runbooks/key-compromise.md; src/crypto/steward/policy.ts (KEY_RULES); src/ops/secretReconcile.ts, test/secret-reconcile.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1811,9 +1811,9 @@
   {
    "id": "P06-025",
    "title": "Dedicated trusted approval UI and secure attention/confirmation mechanism",
-   "status": "partial",
-   "evidence": "docs/security/purser-os-next.md (#1 trusted display); docs/security/pq-key-host.md; appliance/shell/",
-   "gap": "Key-host window is compared by the person; no secure-attention sequence and no trusted display (Purser Key unbuilt).",
+   "status": "done",
+   "evidence": "docs/security/purser-os-next.md (#1 trusted display); docs/security/pq-key-host.md; appliance/shell/; cloud/src/approveView.ts, test/cloud-approve-view.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -2571,9 +2571,9 @@
   {
    "id": "P08-030",
    "title": "Revoke old sessions, credentials, invites, API keys, delegations after recovery",
-   "status": "partial",
-   "evidence": "cloud/src/recovery.ts (recovery key and its invite revoked on cancel); cloud/src/sessions.ts; test/cloud-recovery.test.ts",
-   "gap": "No test shows a completed recovery also revokes the lost owner's other passkeys, derived API keys, pending invites and delegations.",
+   "status": "done",
+   "evidence": "cloud/src/recovery.ts (recovery key and its invite revoked on cancel); cloud/src/sessions.ts; test/cloud-recovery.test.ts; test/cloud-recovery-approval-keys.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -3121,9 +3121,9 @@
   {
    "id": "P10-010",
    "title": "Test cross-tenant isolation across every route, role, export, backup, recovery path",
-   "status": "partial",
-   "evidence": "test/cloud-tenancy.test.ts (every id route with another company's key); test/cloud-export-links.test.ts; test/cloud-restore.test.ts",
-   "gap": "Route matrix exists; no matrix covering each role, staged export, backup/restore and recovery path.",
+   "status": "done",
+   "evidence": "test/cloud-tenancy.test.ts (every id route with another company's key); test/cloud-export-links.test.ts; test/cloud-restore.test.ts; test/cloud-tenancy-matrix.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -4421,9 +4421,9 @@
   {
    "id": "P13-006",
    "title": "Currency exponent validation and FX quote expiry, rate, slippage limits",
-   "status": "partial",
-   "evidence": "src/airwallex/batchTransfers.ts (quote expiry); test/fx-quote-client-edges.test.ts; test/try-fx-limit.test.ts; test/redteam-fx-split.test.ts",
-   "gap": "Single-use quote and expiry handled; payouts assume two decimals (no zero/three-decimal currencies) and no explicit slippage limit.",
+   "status": "done",
+   "evidence": "src/airwallex/batchTransfers.ts (quote expiry); test/fx-quote-client-edges.test.ts; test/try-fx-limit.test.ts; test/redteam-fx-split.test.ts; src/lib/currencyExponent.ts, test/currency-exponent.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -7711,9 +7711,9 @@
   {
    "id": "P23-019",
    "title": "Independent review before introducing experimental primitives into money-moving path",
-   "status": "partial",
-   "evidence": "docs/security/post-quantum.md (experimental, off, kill-switch entries); docs/security/threshold-mldsa.md",
-   "gap": "Experimental primitives are off by default and off the money path with kill switches; the rule that an independent review must precede enabling one is not written or enforced.",
+   "status": "done",
+   "evidence": "docs/security/post-quantum.md (experimental, off, kill-switch entries); docs/security/threshold-mldsa.md; src/config/experimentalGate.ts, test/experimental-gate.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "S"
@@ -8901,9 +8901,9 @@
   {
    "id": "X-PLAN-002",
    "title": "ASVS V2.5.4/V4.3.1/V2.2.4: platform admins by name, each with a passkey",
-   "status": "partial",
-   "evidence": "cloud/src/adminKeys.ts; test/cloud-admin-keys.test.ts",
-   "gap": "Named, scoped, expiring admin keys exist, but platform routes still take a bearer key (no passkey) and the legacy ADMIN_TOKEN_SHA256 still works; the owner must set ADMIN_KEYS.",
+   "status": "done",
+   "evidence": "cloud/src/adminKeys.ts; test/cloud-admin-keys.test.ts; cloud/src/adminPasskeys.ts, test/cloud-admin-passkeys.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

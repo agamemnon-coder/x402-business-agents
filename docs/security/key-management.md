@@ -173,6 +173,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |
+| `AIRWALLEX_CLIENT_ID` | The Airwallex sandbox client id paired with AIRWALLEX_API_KEY (an identifier, kept as a secret so it is not in config) | Worker secret (kit11) | maintainer | with AIRWALLEX_API_KEY |
+| `AWX_CARDS_WRITE` | The switch that lets kit11's gateway issue and change sandbox cards ("on" or unset); not a key | Worker secret (kit11) | maintainer | on change |
+| `METAL_RPC_URL` | The Alta (formerly Metal) testnet RPC endpoint, which can carry the provider's access key in its path | Worker secret (kit11) | maintainer | 90 days |
 | `AIRWALLEX_WEBHOOK_SECRET` | Checks Airwallex webhooks' signatures at the relay | Worker secret | maintainer | 1 year, with Airwallex |
 | `ANTHROPIC_API_KEY` | Claude at the relay (capped) and in scripts | Worker secret; owner's environment | maintainer | 90 days |
 | `VAPID_PRIVATE_KEY` | Signs web push messages (P-256) | Worker secret | maintainer | 2 years (rotating re-subscribes every device) |
