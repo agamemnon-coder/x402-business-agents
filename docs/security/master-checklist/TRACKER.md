@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 404 |
-| partial | 472 |
+| done | 408 |
+| partial | 468 |
 | open_code | 89 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,8 +23,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 313, of which P1 28,
-P2 161, P3 124; the owner 257, of which P1
+Who does the open and partial ones: code (a pull request here) 306, of which P1 24,
+P2 158, P3 124; the owner 257, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
@@ -50,10 +50,6 @@ later (not before a pilot) 66.
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
 | P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |
 | P19-012 | Prove money arithmetic, bounds and deterministic request ID properties | partial | M | Money, limit and terms proven in Dafny; request-id derivation (src/payouts/requestId.ts) is modelled abstractly, not proven. |
-| X-591-008 | Each agent sandboxed with granted tools and folders, time and token budget, kill switch | partial | L | Firecracker sandbox covers defense research only; no per-agent budgets or kill switch for the other agents. |
-| X-591-010 | Text an agent reads is data; an agent that read untrusted text does not act | partial | M | Rule lives in Sentinel Guard and the typed catalogue; not enforced for new agent types that read web, mail or repositories. |
-| X-591-014 | Brain security: sealed at rest, no secrets or other company data, poisoning defence, export, private kept out of git | partial | M | Disk encryption only; no code check blocking secrets or personal data before a note is written and no untrusted-note marking. |
-| X-591-019 | Data minimisation: no personal data or account numbers to a model beyond need | partial | M | No keys in prompts is held; no tested rule stripping personal data and account numbers before every model call. |
 | X-591-100 | Approval screen hierarchy: amount, payee and exact terms first, signed terms unchanged | partial | M | Approval page shows and signs the terms; the redesign for hierarchy is not done and its integrity test must stay green. |
 | X-591-102 | Mobile-first CFO approval | partial | M | Phone approval and a PWA exist; no mobile-first redesign or phone-width review of the approval page. |
 | X-PLAN-087 | Separation of production, public /try and development (no shared database, key, secret) | partial | M | Try and production configs are separate files with separate D1 ids, but production does not exist and no test proves the three share nothing. |

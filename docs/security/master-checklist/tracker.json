@@ -10131,9 +10131,9 @@
   {
    "id": "X-591-008",
    "title": "Each agent sandboxed with granted tools and folders, time and token budget, kill switch",
-   "status": "partial",
-   "evidence": "appliance/research-sandbox/; test/appliance-sandbox.test.ts",
-   "gap": "Firecracker sandbox covers defense research only; no per-agent budgets or kill switch for the other agents.",
+   "status": "done",
+   "evidence": "appliance/research-sandbox/; test/appliance-sandbox.test.ts; src/agents/loop.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -10151,9 +10151,9 @@
   {
    "id": "X-591-010",
    "title": "Text an agent reads is data; an agent that read untrusted text does not act",
-   "status": "partial",
-   "evidence": "docs/security/sentinel-guard.md; test/sentinel-guard.test.ts; appliance/workstation/src/hub.ts",
-   "gap": "Rule lives in Sentinel Guard and the typed catalogue; not enforced for new agent types that read web, mail or repositories.",
+   "status": "done",
+   "evidence": "docs/security/sentinel-guard.md; test/sentinel-guard.test.ts; appliance/workstation/src/hub.ts; src/agentSeparation/capabilities.ts, test/agent-separation.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10191,9 +10191,9 @@
   {
    "id": "X-591-014",
    "title": "Brain security: sealed at rest, no secrets or other company data, poisoning defence, export, private kept out of git",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts (LUKS2 + TPM2 home)",
-   "gap": "Disk encryption only; no code check blocking secrets or personal data before a note is written and no untrusted-note marking.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/kb.ts (LUKS2 + TPM2 home); appliance/workstation/src/live.ts, test/purser-os-brain.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -10241,9 +10241,9 @@
   {
    "id": "X-591-019",
    "title": "Data minimisation: no personal data or account numbers to a model beyond need",
-   "status": "partial",
-   "evidence": "cloud/src/ask/context.ts; SECURITY.md",
-   "gap": "No keys in prompts is held; no tested rule stripping personal data and account numbers before every model call.",
+   "status": "done",
+   "evidence": "cloud/src/ask/context.ts; SECURITY.md; src/lib/modelMinimise.ts, test/model-minimise.test.ts, test/agent-prompt-hash.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
