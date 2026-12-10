@@ -9,7 +9,8 @@ import { atLeast, type FindingKind, type GuardEvent, type GuardFinding, type Gua
 /** The event kinds each detector reads (as each source names them). */
 export const SIGNALS = {
   signature: ["passkey.failure", "passkey.refused", "approval.signature_refused", "approval.refused", "admin.auth_failure"],
-  refusal: ["transfer.refused", "proposal.rejected", "execution.blocked", "transfer.held_before_create", "proposal.failed", "transfer.payee_unconfirmed", "payment.structuring_held", "approval.refused_cooling_off"],
+  // P20-016: reconciliation mismatches, a ledger behind the bank, and the rail unavailable or disagreeing count as refusals.
+  refusal: ["reconcile.difference", "transfer.ledger_behind", "airwallex.unavailable", "airwallex.disagrees", "transfer.refused", "proposal.rejected", "execution.blocked", "transfer.held_before_create", "proposal.failed", "transfer.payee_unconfirmed", "payment.structuring_held", "approval.refused_cooling_off"],
   newPayee: ["payee.add_requested", "payee.added", "payee.adopted"],
   bankChange: ["payee.change_requested", "payee.changed", "ap.account_changed", "bank_details_changed"],
   payment: ["proposal.created", "payment.proposed", "proposal.filed", "supplier_payment.proposed"],

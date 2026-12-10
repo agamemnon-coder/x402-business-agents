@@ -6941,9 +6941,9 @@
   {
    "id": "P20-016",
    "title": "Monitor reconciliation failures, held funds, duplicate requests and provider outages",
-   "status": "partial",
-   "evidence": "src/guard/detectors.ts (refusal, held signals); src/ops/uptime.ts; src/finance/reconcile.ts",
-   "gap": "Refusals and holds are detected; no detector for reconciliation mismatches, duplicate-request spikes or Airwallex/Alta outages.",
+   "status": "done",
+   "evidence": "src/guard/detectors.ts (refusal, held signals); src/ops/uptime.ts; src/finance/reconcile.ts; src/guard/detectors.ts, test/guard-recon-signals.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
