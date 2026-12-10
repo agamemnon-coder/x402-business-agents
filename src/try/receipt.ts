@@ -57,7 +57,12 @@ const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest();
 
 /** Canonical JSON (RFC 8785 for terms without numbers: money is a decimal string), as the page and the server hash it. */
 export function canonicalTerms(v: unknown): string {
-  return canonicalJson(v, "no-numbers");
+  try {
+    return canonicalJson(v, "no-numbers");
+  } catch {
+    // The receipt's own words, which the verification page shows (the shared encoder's say where, not what).
+    throw new Error("the terms carry a number or another type the terms never have (money is a decimal string)");
+  }
 }
 
 /**
