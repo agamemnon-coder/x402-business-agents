@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ASSETS } from "../scripts/cbom.js";
 import { CRYPTO_ALLOW_LIST, KNOWN_SCHEMES } from "../src/config/cryptoAgility.js";
-import { APPROVAL_PATH_KINDS, EXPERIMENTAL_SCHEMES, REACHED_WHILE_OFF, ExperimentalReviews, experimentalGateProblems, type ExperimentalReview } from "../src/config/experimentalGate.js";
+import { APPROVAL_PATH_KINDS, APPROVAL_PATH_KNOWN_GOOD, EXPERIMENTAL_SCHEMES, REACHED_WHILE_OFF, ExperimentalReviews, experimentalGateProblems, type ExperimentalReview } from "../src/config/experimentalGate.js";
 import { moneyCoreGraph } from "./support/moneyCoreGraph.js";
 
 const reviews = ExperimentalReviews.parse(JSON.parse(readFileSync("docs/security/experimental-reviews.json", "utf8"))).reviews;
@@ -69,6 +69,15 @@ describe("the rule for experimental primitives", () => {
       `${MAYO} (experimental) is reached from the money path's core (src/crypto/pqzoo/families.ts, src/crypto/pqzoo/wasm.ts) without an independent review`,
     ]);
     expect(experimentalGateProblems({ allowList: withMayo, coreReaches: reached, reviews: [review({ steps: ["allow-list", "money-path"] })], recordExists })).toEqual([]);
+  });
+
+  it("takes on the approval path only its fixed known-good ids, whatever the registry says (review of p1-a)", () => {
+    expect(APPROVAL_PATH_KNOWN_GOOD).toEqual({ "terms-hash": ["sha256"], "passkey-alg": ["-50", "-49", "-48", "-7", "-257"], "challenge-version": ["v1", "v0"] });
+    // Not in the experimental registry at all, and still refused: a new id there is a new approval scheme, not a listing.
+    for (const [kind, id] of [["terms-hash", "sha3-256"], ["passkey-alg", "-8"], ["challenge-version", "v2"]] as const) {
+      const allowList = { ...CRYPTO_ALLOW_LIST, [kind]: [...CRYPTO_ALLOW_LIST[kind], id] };
+      expect(experimentalGateProblems({ allowList, coreReaches: [], reviews: [review({ scheme: `${kind}:${id}` })], recordExists })).toContain(`${kind}:${id} is not one of the approval path's known-good ids (${APPROVAL_PATH_KNOWN_GOOD[kind].join(", ")}); never allowed by a listing`);
+    }
   });
 
   it("never takes an experimental scheme on the approval path itself, reviewed or not", () => {

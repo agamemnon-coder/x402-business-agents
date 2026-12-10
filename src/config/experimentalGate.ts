@@ -41,7 +41,15 @@ export const EXPERIMENTAL_SCHEMES: readonly { kind: SchemeKind; id: string; stat
 ];
 
 /** The scheme kinds the payment approval rests on: no experimental scheme, ever. */
-export const APPROVAL_PATH_KINDS: readonly SchemeKind[] = ["terms-hash", "passkey-alg", "challenge-version"];
+export const APPROVAL_PATH_KINDS = ["terms-hash", "passkey-alg", "challenge-version"] as const satisfies readonly SchemeKind[];
+/**
+ * The only ids those kinds may ever list (10 Dec, review of p1-a): SHA-256 for the terms; ML-DSA-87/65/44, ES256 and RS256
+ * for a passkey (COSE -50, -49, -48, -7, -257); the challenge's v1 and the legacy v0. Anything else on the approval path
+ * is a new version of the approval scheme, made in its own reviewed change to this list, never by listing it.
+ */
+export const APPROVAL_PATH_KNOWN_GOOD: Readonly<Record<(typeof APPROVAL_PATH_KINDS)[number], readonly string[]>> = {
+  "terms-hash": ["sha256"], "passkey-alg": ["-50", "-49", "-48", "-7", "-257"], "challenge-version": ["v1", "v0"],
+};
 
 /**
  * Prototypes listed in the switch before this rule (4 December 2026), each behind its own opt-in that is off by default
@@ -108,7 +116,11 @@ export function experimentalGateProblems(a: {
     if (reached.length && !reviewed(scheme, "money-path")) out.push(`${scheme} (${s.status}) is reached from the money path's core (${reached.join(", ")}) without an independent review`);
   }
   for (const kind of APPROVAL_PATH_KINDS) {
-    for (const id of a.allowList[kind] ?? []) if (EXPERIMENTAL_SCHEMES.some((s) => s.kind === kind && s.id === id)) out.push(`${kind}:${id} is experimental on the payment approval path; never allowed`);
+    for (const id of a.allowList[kind] ?? []) {
+      if (EXPERIMENTAL_SCHEMES.some((s) => s.kind === kind && s.id === id)) out.push(`${kind}:${id} is experimental on the payment approval path; never allowed`);
+      // Review of p1-a: not only what the registry calls experimental; any id outside the fixed known-good set.
+      if (!APPROVAL_PATH_KNOWN_GOOD[kind].includes(id)) out.push(`${kind}:${id} is not one of the approval path's known-good ids (${APPROVAL_PATH_KNOWN_GOOD[kind].join(", ")}); never allowed by a listing`);
+    }
   }
   return [...new Set(out)];
 }
