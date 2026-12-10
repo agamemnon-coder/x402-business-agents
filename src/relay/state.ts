@@ -3,6 +3,7 @@
 // passkey, and an open enrolment window. Nothing in it can approve or move money: no key, no code, no token.
 
 import { deviceBoundOn } from "../policy/deviceBound.js";
+import { passkeyOwnersOn } from "../config/agents.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { signedTwoPeople, twoPeopleWhy } from "../policy/usualAmount.js";
 import { createHash, createHmac } from "node:crypto";
@@ -63,6 +64,12 @@ export interface RelayEnrolment {
   code_mac: string;
   rp_id: string;
   expires_at: string;
+  /**
+   * On-chain owner signing is on (KIT11_PASSKEY_OWNERS): every passkey is an owner of the company's smart account, which
+   * takes ES256 (P-256) keys only, so the enrolment page asks for ES256 alone (#578). The runner refuses any other key
+   * itself; this only keeps a phone from making one it cannot use.
+   */
+  es256_only?: true;
 }
 
 export interface RelayState {
@@ -203,7 +210,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
       language: companyLanguage(db),
     },
     enrolment: w && w.rp_id === cfg.rpId
-      ? { window_id: w.window_id, challenge: w.challenge, user_id: w.user_id, user_name: cfg.label ?? "max", code_mac: createHmac("sha256", cfg.relayToken).update(w.code_sha256).digest("hex"), rp_id: w.rp_id, expires_at: w.expires_at }
+      ? { window_id: w.window_id, challenge: w.challenge, user_id: w.user_id, user_name: cfg.label ?? "max", code_mac: createHmac("sha256", cfg.relayToken).update(w.code_sha256).digest("hex"), rp_id: w.rp_id, expires_at: w.expires_at, ...(passkeyOwnersOn() ? { es256_only: true as const } : {}) }
       : null,
   };
 }

@@ -13,6 +13,7 @@ import { sha256Hex } from "../lib/terms.js";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
 import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
+import { passkeyOwnersOn } from "../config/agents.js";
 import { markNewCompanyHybrid } from "./pqLegGuard.js";
 import { revokeLegsOfPasskey } from "./pqLegRevoke.js";
 
@@ -242,6 +243,20 @@ export function pendingPasskeys(db: DB, now = new Date()): PendingPasskey[] {
 }
 
 /**
+ * Whether a COSE public key is ES256 (P-256): kty 2, alg -7, crv 1, as src/metal/ownersExecute.ts coseP256 requires of
+ * an account owner on Alta (#578). Unreadable: no.
+ */
+export function isEs256CoseKey(cosePublicKey: string): boolean {
+  try {
+    const cose = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+    return cose.get(1) === 2 && cose.get(3) === -7 && cose.get(-1) === 1;
+  } catch {
+    return false;
+  }
+}
+export const OWNER_NEEDS_ES256 = "on-chain owner signing is on (KIT11_PASSKEY_OWNERS): every passkey is an owner of the account on Alta, which takes an ES256 (P-256) passkey only; this one is another kind";
+
+/**
  * The person on the runner confirms the fingerprint the phone shows; only then is the passkey pinned (and a passkey
  * it replaces revoked). The window must still be open.
  */
@@ -250,6 +265,8 @@ export function confirmPasskey(db: DB, fingerprint: string, now = new Date()): s
   const row = db.prepare("SELECT * FROM passkey_pending WHERE fingerprint = ?").get(fp) as
     { credential_id: string; window_id: string; public_key: string; counter: number; transports: string | null; aaguid: string | null; registration_json: string; label: string } | undefined;
   if (!row) throw new Error(`no pending passkey with fingerprint ${fp}`);
+  // #578: a passkey that waited while owner signing was off is checked again now; with it on, it must be ES256.
+  if (passkeyOwnersOn() && !isEs256CoseKey(row.public_key)) throw new Error(OWNER_NEEDS_ES256);
   const window = db.prepare("SELECT * FROM passkey_enrolments WHERE window_id = ?").get(row.window_id) as EnrolmentWindow;
   recordPasskey(db, {
     window, credentialId: row.credential_id, publicKey: row.public_key, counter: row.counter, transports: row.transports ? (JSON.parse(row.transports) as string[]) : null,
