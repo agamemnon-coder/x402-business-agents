@@ -146,6 +146,9 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       // The shared sandbox account shows other pilots: never a submit-only token's (money-path review).
       if (caller.purpose === SUBMIT_PURPOSE) return err(403, SUBMIT_ONLY_REFUSED);
       if (await isSandbox(c.env.sql, caller.tenantId)) return json(403, { error: LIVE_REFUSED, code: "sandbox_live_refused" });
+      // Production (money-path review): the one shared Airwallex sandbox account holds every pilot's payments and
+      // payees, so no company reads it there, sandbox or not (invariant 4).
+      if (c.env.noSamples) return json(403, { error: "the shared Airwallex sandbox account holds other companies' data; it is not read on this deployment", code: "shared_account_refused" });
       if (!(await withinRate(c.env.sql, `awx-mcp:${caller.tenantId}:${caller.principal}`, c.now, { windowSec: 60, max: AWX_MCP_PER_MINUTE }))) return err(429, "too many Airwallex reads; wait a minute");
       const out = await awxMcpAnswer({ port: c.env.awxGateway ?? null }, await kit.text(c, 100_000));
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);

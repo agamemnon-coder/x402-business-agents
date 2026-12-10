@@ -159,6 +159,20 @@ describe("a submit-only token", () => {
     expect(awx.json.code).toBe("sandbox_live_refused");
   });
 
+  it("on a production deployment no company reads /mcp/airwallex, an ordinary one included, and the shared account is never called", async () => {
+    const calls: unknown[] = [];
+    const before = { noSamples: c.env.noSamples, awxGateway: c.env.awxGateway };
+    c.env.noSamples = true;
+    c.env.awxGateway = new Proxy({}, { get: (_t, k) => (...a: unknown[]) => { calls.push([k, a]); return Promise.resolve({}); } }) as never;
+    try {
+      const token = (await c.req("POST", "/v1/claude/connectors", { key: O.session, body: { name: "ordinary reader" } })).json.token as string;
+      const r = await c.req("POST", "/mcp/airwallex", { key: token, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "execute", arguments: { plan: [{ op: "listTransfers" }] } } }, headers: { accept: "application/json", origin: "null-omit" } });
+      expect(r.status).toBe(403);
+      expect(r.json.code).toBe("shared_account_refused");
+      expect(calls).toEqual([]);
+    } finally { c.env.noSamples = before.noSamples; c.env.awxGateway = before.awxGateway; }
+  });
+
   it("is rate-limited per token and refused past the monthly quota", async () => {
     await c.req("POST", `/v1/admin/tenants/${A.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: (await intakeUsage(c.env.sql, A.id, c.clock.now)).used } });
     const q = (await call(tokenA, "submit_invoice", invoice("STO-2026-0401"))).result as Result;
