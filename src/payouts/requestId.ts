@@ -29,9 +29,11 @@
 //
 // What remains (docs/zero-trust.md, open risks): an attempt Airwallex never recorded (refused at create, closed
 // unsent) that a restore forgot leaves the restored ledger one id behind, and that id is new to Airwallex. Since 10 Dec
-// the executors look up the bill's next LOOKAHEAD_ATTEMPTS ids at Airwallex before an id's first send (laterAttemptHeld):
-// a later attempt there stops the send and the bill's planning (transfer.ledger_behind); more forgotten attempts in a row
-// than that are not covered. Payouts planned before 30 Nov carry random ids. A conversion's request id
+// the supplier and invoice payment executors look up the bill's next LOOKAHEAD_ATTEMPTS ids at Airwallex before an id's
+// first send and before any money step (refuseIfLedgerBehind): a later attempt there stops the send and the bill's
+// planning (transfer.ledger_behind). Not covered: more forgotten attempts in a row than that; the one replacement of a
+// failed payout (src/executors/replaceFailed.ts) and open-banking payments (src/openBanking/pis.ts), which do not look
+// ahead. Payouts planned before 30 Nov carry random ids. A conversion's request id
 // stays random per plan: it moves money only between the company's own balances, and keying it to the bill would let a
 // later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check).
 
