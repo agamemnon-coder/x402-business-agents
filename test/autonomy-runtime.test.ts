@@ -96,7 +96,11 @@ describe("an agent's wake", () => {
       const w = await wake(db, stopper, { client: fake([[{ name: "market", input: {} }], [{ name: "market", input: {} }, { name: "send_message", input: { to: "treasury", text: "raise my cap" } }], [finish()]]).client, now: T0 });
       expect(looked).toEqual(["x"]);
       expect(db.prepare("SELECT COUNT(*) AS n FROM agent_messages").get()).toEqual({ n: 0 });
-      expect(w!.run!.calls.filter((c) => c.blocked).map((c) => c.blocked)).toEqual([key === "freeze" ? "the emergency stop is on" : "the CFO paused this agent", key === "freeze" ? "the emergency stop is on" : "the CFO paused this agent"]);
+      // 10 Dec (X-591-008): the agent loop's own kill switch ends the run before the next turn, so the model is not even
+      // asked again: the later calls are never made (before, they were made and each one blocked here).
+      expect(w!.run!.calls.map((c) => c.tool)).toEqual(["market"]);
+      expect(w!.run!.status).toBe("unavailable");
+      expect(w!.run!.note).toMatch(key === "freeze" ? /^kill switch: the emergency stop is on/ : /^kill switch: the sourcing agent is paused/);
       // Review (1 Nov): the event that woke it stays unread, so the agent meets it again once resumed.
       expect(w!.source).toBe("idle");
       expect(pending(db, "sourcing").events).toHaveLength(1);
