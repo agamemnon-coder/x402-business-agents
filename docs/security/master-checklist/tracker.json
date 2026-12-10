@@ -10111,9 +10111,9 @@
   {
    "id": "X-591-006",
    "title": "Pin, review and record each adopted open-source agent project in the tracker",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No tracker or record of agent projects adopted or rejected.",
+   "status": "done",
+   "evidence": "docs/agent-projects.md (adopted agent projects pinned with their review; those not taken and why); test/agent-projects.test.ts holds the pins to the lockfile and workflows",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
