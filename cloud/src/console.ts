@@ -53,6 +53,7 @@ import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
+import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { SESSION_JS } from "./sessionWarn.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
@@ -1198,7 +1199,10 @@ function payCard(o){
     if(mine)act(b,()=>approve(p));
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     draw([...terms(p),o.ownerApproves?note(t('cs.eng.owner_approves')):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,
-      el('p','fine',t('cs.eng.signs')),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b]),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+      el('p','fine',t('cs.eng.signs')),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+  // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
+  // hashes the exact terms itself and shows the amount, the payee and every signed field first.
+  function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
   async function approve(p){
     let c;
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
@@ -2489,6 +2493,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
+  const approveId = env.engine ? approveViewId(url.pathname) : null;
+  if (approveId !== null) {
+    const n = nonce();
+    return new Response(approveViewPage(n, { origin: env.origin, rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": approveViewCsp(n) } });
+  }
   // The hybrid post-quantum approval's dedicated worker (./pqHybridUi.ts, src/passkey/pqWorker.ts), from this origin
   // only. Its own CSP: no network, no other script, no eval; it answers the page by postMessage alone.
   if (url.pathname === PQ_WORKER_PATH) return new Response(PQ_WORKER_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8",

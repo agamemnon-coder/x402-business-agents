@@ -2,6 +2,7 @@
 // (nav.invoices, ov.tile.open, test.label) because its script asked for keys its catalogue filter left out; this
 // collects the keys each page's script and HTML refer to and checks both.
 import { describe, expect, it } from "vitest";
+import { approveViewPage } from "../cloud/src/approveView.js";
 import { consolePage } from "../cloud/src/console.js";
 import { detailPage, overviewPage } from "../src/servers/payablesPage.js";
 import { transactionsPage } from "../src/servers/transactionsPage.js";
@@ -21,6 +22,7 @@ const PAGES: [string, string][] = [
   ["payables overview", overviewPage("c", "n", null, "nl")],
   ["invoice detail", detailPage("c", "n", "AP-0001", "nl")],
   ["transactions", transactionsPage("c", "n", "nl")],
+  ["approval screen", approveViewPage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example" })],
 ];
 
 describe("word keys in use", () => {
