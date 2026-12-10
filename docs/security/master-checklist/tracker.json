@@ -6161,9 +6161,9 @@
   {
    "id": "P17-032",
    "title": "Deprecation policy, migrations, end-of-life and vulnerability support windows",
-   "status": "partial",
-   "evidence": "docs/releasing.md (Deprecating an interface, line 311); SECURITY.md (Supported versions)",
-   "gap": "Policy says a minimum deprecation time and machine-readable signal are 'not yet promised'.",
+   "status": "done",
+   "evidence": "docs/releasing.md (Deprecating an interface, line 311); SECURITY.md (Supported versions); docs/security/policies/engineering.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6211,9 +6211,9 @@
   {
    "id": "P17-037",
    "title": "Open-source dependency fork policy; avoid unnecessary forks and abandoned tooling",
-   "status": "open_code",
-   "evidence": "docs/dependencies.md (overrides table); GOVERNANCE.md",
-   "gap": "No written fork policy or check for abandoned tooling; overrides are tracked but forks are not addressed.",
+   "status": "done",
+   "evidence": "docs/dependencies.md (overrides table); GOVERNANCE.md; docs/security/policies/engineering.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6571,9 +6571,9 @@
   {
    "id": "P18-036",
    "title": "Track residual findings with owner, scope, acceptance and expiry",
-   "status": "partial",
-   "evidence": "docs/security.md (accepted risks); docs/audit/security-sweep-2026-11-15.md; docs/security/vex/",
-   "gap": "Accepted risks listed; no register with owner, acceptance date and expiry per finding.",
+   "status": "done",
+   "evidence": "docs/security.md (accepted risks); docs/audit/security-sweep-2026-11-15.md; docs/security/vex/; docs/security/exceptions/register.json",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6781,9 +6781,9 @@
   {
    "id": "P19-020",
    "title": "Maintain proof obligation register and map changes to re-verification requirements",
-   "status": "open_code",
-   "evidence": ".github/workflows/ci.yml (formal, formal-dafny jobs); .github/CODEOWNERS",
-   "gap": "No register of proof obligations mapping each source file or change to the proof it must re-run.",
+   "status": "done",
+   "evidence": ".github/workflows/ci.yml (formal, formal-dafny jobs); .github/CODEOWNERS; docs/security/proof-obligations.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -7041,9 +7041,9 @@
   {
    "id": "P20-026",
    "title": "Preserve forensic evidence, chain of custody and trusted timestamps",
-   "status": "partial",
-   "evidence": "src/audit/checkpoint.ts; src/ers/ers.ts; docs/security/long-term-evidence.md",
-   "gap": "Tamper-evident chains and timestamping exist; no forensic preservation or chain-of-custody procedure for incident evidence.",
+   "status": "done",
+   "evidence": "src/audit/checkpoint.ts; src/ers/ers.ts; docs/security/long-term-evidence.md; docs/security/runbooks/forensic-preservation.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -7321,9 +7321,9 @@
   {
    "id": "P21-016",
    "title": "Official domain and social-account inventory, impersonation reporting process",
-   "status": "partial",
-   "evidence": "docs/security/owner-accounts.md; docs/security/disclosure-policy.md",
-   "gap": "Accounts that can change Purser are listed; no public inventory of official domains and social accounts and no impersonation-reporting process.",
+   "status": "done",
+   "evidence": "docs/security/owner-accounts.md; docs/security/disclosure-policy.md; docs/official-channels.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -7751,9 +7751,9 @@
   {
    "id": "P24-004",
    "title": "NIST SP 800-63 digital identity assurance and authentication lifecycle",
-   "status": "open_code",
-   "evidence": "docs/security/roles.md; docs/compliance/psd2-sca.md",
-   "gap": "Passkey enrolment, recovery and sessions are built, but no assessment against 800-63 AAL/IAL/FAL exists.",
+   "status": "done",
+   "evidence": "docs/security/roles.md; docs/compliance/psd2-sca.md; docs/security/frameworks/nist-800-63.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -7761,9 +7761,9 @@
   {
    "id": "P24-005",
    "title": "NIST SP 800-207 Zero Trust architecture",
-   "status": "partial",
-   "evidence": "docs/zero-trust.md; src/zerotrust/model.ts; docs/zero-trust/report.json",
-   "gap": "A zero-trust layer matrix is generated from attack runs; it is not mapped to 800-207's tenets or components.",
+   "status": "done",
+   "evidence": "docs/zero-trust.md; src/zerotrust/model.ts; docs/zero-trust/report.json; docs/security/frameworks/nist-800-207.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -7891,9 +7891,9 @@
   {
    "id": "P24-018",
    "title": "ISO/IEC 42001 AI management and ISO/IEC 23894 AI risk guidance",
-   "status": "partial",
-   "evidence": "docs/compliance/iso42001-soa.md; src/compliance/iso42001Soa.ts; docs/compliance/ai-impact-assessment.md",
-   "gap": "42001 Statement of Applicability and AI impact assessment exist; no 23894 mapping, and some Annex A rows remain gaps (training record empty).",
+   "status": "done",
+   "evidence": "docs/compliance/iso42001-soa.md; src/compliance/iso42001Soa.ts; docs/compliance/ai-impact-assessment.md; docs/security/frameworks/iso-23894.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -8411,9 +8411,9 @@
   {
    "id": "P25-024",
    "title": "Role-based customer admin documentation and approval workflow training",
-   "status": "partial",
-   "evidence": "docs/security/roles.md; docs/compliance/instructions-for-use.md",
-   "gap": "Role and oversight documents exist; no admin guide for customers and no approver training material.",
+   "status": "done",
+   "evidence": "docs/security/roles.md; docs/compliance/instructions-for-use.md; docs/pilot/admin-guide.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -9061,9 +9061,9 @@
   {
    "id": "X-PLAN-018",
    "title": "CNSA 2.0 timeline",
-   "status": "open_code",
-   "evidence": "docs/security/post-quantum.md (ML-DSA-87 leg)",
-   "gap": "No CNSA 2.0 date table or per-algorithm mapping is recorded anywhere.",
+   "status": "done",
+   "evidence": "docs/security/post-quantum.md (ML-DSA-87 leg); docs/security/frameworks/cnsa2.md",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
