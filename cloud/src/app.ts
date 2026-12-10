@@ -30,7 +30,7 @@ import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BOD
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
-import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
+import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
@@ -1715,6 +1715,9 @@ export function ensureSchema(sql: Sql): Promise<void> {
 /** The API and the console, with one structured log line per request (the route's pattern, never a token or a body). */
 export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   const started = Date.now();
+  // The companies' data keys live in this cloud's database (./tenantDek.ts). The Worker sets it on start (./worker.ts);
+  // a Node server or a browser check that did not (it handed only env.sql) gets the same database here, not a refusal.
+  if (!tenantKeySql()) useTenantKeys(env.sql);
   const audit: Audit = {};
   // One id per request (HTTP basics, 30 Nov): Cloudflare's cf-ray when the edge sent one, else a random id. On every
   // answer (X-Request-Id), in every JSON error body (request_id) and in the request's log lines.
