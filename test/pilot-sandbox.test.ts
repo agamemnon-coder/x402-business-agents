@@ -63,6 +63,20 @@ describe("a sandbox company", () => {
     }
   });
 
+  it("is set only when the company is made: an existing ordinary company is never turned into a sandbox (409)", async () => {
+    for (const body of [{ sandbox: true }, { sandbox: true, pilot: true, invoice_quota: 50 }, { invoice_quota: 50 }]) {
+      const r = await c.req("POST", `/v1/admin/tenants/${O.id}/pilot`, { key: ADMIN_TOKEN, body });
+      expect(r.status, JSON.stringify(body)).toBe(409);
+      expect(r.json.code).toBe("not_sandbox");
+    }
+    expect(await companyMode(c.env.sql, O.id)).toBeNull();
+    // A sandbox company's quota and caps still change, with or without saying sandbox.
+    const q = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 120 } });
+    expect(q.status).toBe(200);
+    expect(q.json.mode).toMatchObject({ sandbox: true, invoice_quota: 120 });
+    await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 100 } });
+  });
+
   it("can never be taken out of the sandbox, and only the platform changes its settings", async () => {
     const out = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: false } });
     expect(out.status).toBe(400);

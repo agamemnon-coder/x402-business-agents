@@ -914,15 +914,17 @@ export const ROUTES: Route[] = [
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
     return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. A company can be made a sandbox here; a sandbox company is never taken out of it (409). Answers { mode }.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }.", need: "platform", run: async (c) => {
     const eur = z.number().int().min(0).max(10_000_000).optional();
-    const b = await body(c, z.object({ sandbox: z.literal(true), pilot: z.boolean().optional(), invoice_quota: z.number().int().min(0).max(100_000).nullable().optional(),
+    const b = await body(c, z.object({ sandbox: z.literal(true).optional(), pilot: z.boolean().optional(), invoice_quota: z.number().int().min(0).max(100_000).nullable().optional(),
       invoice_max_eur: eur, day_eur: eur, month_eur: eur, budget_eur: eur }).strict(), 2_000);
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!tenant || tenant.closed_at) return notFound("company");
     const was = await companyMode(c.env.sql, tenantId);
+    // The sandbox is set when the company is made, and only then (money-path review): never turned on for an existing company.
+    if (!was?.sandbox) throw new PilotRefused(409, "not_sandbox", "this company was not made as a sandbox: the sandbox is set only when a company is made (POST /v1/admin/tenants with sandbox or pilot), never later");
     const cents = (v: number | undefined) => (v === undefined ? {} : { v: v * 100 });
     const caps = Object.fromEntries(([["invoice_max_cents", b.invoice_max_eur], ["day_cents", b.day_eur], ["month_cents", b.month_eur], ["budget_cents", b.budget_eur]] as const)
       .flatMap(([k, v]) => { const x = cents(v); return "v" in x ? [[k, x.v]] : []; }));

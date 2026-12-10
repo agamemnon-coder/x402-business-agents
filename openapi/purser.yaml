@@ -1536,7 +1536,7 @@ paths:
       operationId: postV1AdminTenantsByIdPilot
       tags:
         - Platform
-      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. A company can be made a sandbox here; a sandbox company is never taken out of it (409). Answers { mode }."
+      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }."
       parameters:
         - name: id
           in: path
