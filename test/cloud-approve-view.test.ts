@@ -230,9 +230,9 @@ describe("the terms route and the page", () => {
     expect(csp).toContain("require-trusted-types-for 'script'");
     expect(r.res.headers.get("x-frame-options")).toBe("DENY");
     const html = await r.res.text();
-    expect(html).not.toMatch(/<script[^>]*\bsrc=/);
-    expect(html).not.toMatch(/<iframe|<form|<link rel="stylesheet"|<img/);
-    for (const m of html.matchAll(/<(script|style)\b[^>]*>/g)) expect(m[0]).toContain(`nonce="${n}"`);
+    expect(html).not.toMatch(/<script[^>]*\bsrc=/i);
+    expect(html).not.toMatch(/<iframe|<form|<link rel="stylesheet"|<img/i);
+    for (const m of html.matchAll(/<(script|style)\b[^>]*>/gi)) expect(m[0]).toContain(`nonce="${n}"`);
     // None of the console's other screens or helpers travel with it: no navigation, no assistant, no sign-in.
     expect(html).not.toMatch(/data-nav|#\/overview|ask-button|#\/sign-in|signIn\(|cs\.nav\./);
     expect(html).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
