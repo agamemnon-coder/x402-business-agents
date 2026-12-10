@@ -696,8 +696,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
         // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
-        // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, off by default),
-        // and never while a supplier's denial on its known contact stands.
+        // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, on by default for
+        // a real company and off for the public demo, src/policy/companyDefaults.ts), and never while a supplier's
+        // denial on its known contact stands.
         const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
         if (callback) throw new Error(`${proposalId}: ${callback}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
