@@ -99,6 +99,7 @@
       "pq-encryption-suite": [
         "purser.pqenc/x-wing-aes256gcm/v1",
         "purser.pqenc/local-aes256gcm/v1",
+        "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1",
         "purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
         "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1",
         "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1",

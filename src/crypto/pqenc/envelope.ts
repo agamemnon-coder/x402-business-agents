@@ -123,7 +123,7 @@ function sealHeaderAndBody(suite: ResolvedSuite, h: EnvelopeHeader, sharedSecret
   const header = canonicalHeader(h);
   if (header.length > MAX_HEADER_BYTES) throw new PqEncError("malformed", "the header is too large");
   const framed = frame(header);
-  const ks = keySchedule(suite.suiteId, sharedSecret, info(h, encAll, recipientKey));
+  const ks = keySchedule(suite.suiteId, sharedSecret, info(h, encAll, recipientKey), suite.kind === "kem" ? suite.kdf : "sha256");
   return concatBytes(framed, aeadSeal(ks.key, ks.baseNonce, framed, plaintext));
 }
 
@@ -243,7 +243,7 @@ function precheck(p: Parsed, expect: OpenExpect, o: SuiteOptions): ResolvedSuite
 }
 
 function decrypt(p: Parsed, suite: ResolvedSuite, secret: Uint8Array, encAll: Uint8Array, recipientKey: Uint8Array): Uint8Array {
-  const ks = keySchedule(suite.suiteId, secret, info(p.header, encAll, recipientKey));
+  const ks = keySchedule(suite.suiteId, secret, info(p.header, encAll, recipientKey), suite.kind === "kem" ? suite.kdf : "sha256");
   const plain = aeadOpen(ks.key, ks.baseNonce, p.framed, p.body);
   if (!plain) throw new PqEncError("decrypt_failed", "the envelope does not open with this key (changed in transit, or sealed to another key): refused");
   if (plain.length !== p.header.plaintext_bytes) throw new PqEncError("decrypt_failed", "the plaintext is not the length the header says");

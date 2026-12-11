@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Plants the decoy credentials once (X-PLAN-051); the audit rules watch them, purser-guard acts on a read.
+[Unit]
+Description=Purser honeyfiles: decoy credentials, planted once
+ConditionPathExists=!/etc/purser/honey/.planted
+Before=purser-guard.timer
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-honey-plant
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

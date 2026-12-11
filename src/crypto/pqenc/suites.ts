@@ -32,7 +32,8 @@
 //                         only: Grover leaves about 128 bits.
 
 import { cryptoRefusal } from "../../config/cryptoAgility.js";
-import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING } from "./hpke.js";
+import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KDF_HKDF_SHA384, KEM_ML_KEM_1024, KEM_X_WING, type KdfHash } from "./hpke.js";
+import { ML_KEM_1024 } from "./mlkem1024.js";
 import { FRODOKEM_976_SHAKE } from "./frodokem.js";
 import { HQC_256_V5_1 } from "./hqc.js";
 import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type AnyKem } from "./kems.js";
@@ -41,6 +42,8 @@ import { CLASSIC_MCELIECE_6688128F } from "./mceliece.js";
 export const SUITE_X_WING = "purser.pqenc/x-wing-aes256gcm/v1";
 export const SUITE_TWO_FAMILY = "purser.pqenc/x-wing+hqc-256-aes256gcm/v1";
 export const SUITE_LOCAL = "purser.pqenc/local-aes256gcm/v1";
+/** CNSA 2.0 (X-PLAN-022), off by default: ML-KEM-1024 alone, HKDF-SHA384, AES-256-GCM, RFC 9180 with registered ids. */
+export const SUITE_ML_KEM_1024 = "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1";
 /** Experimental, off by default (src/config/cryptoAgility.ts): X-Wing AND FrodoKEM-976-SHAKE. */
 export const SUITE_X_WING_FRODO = "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1";
 /** Pre-standard, off by default (src/config/cryptoAgility.ts): X-Wing AND HQC-5 of the HQC specification v5.1. */
@@ -68,6 +71,8 @@ interface SuiteDef {
   experimental?: string;
   /** What the suite implements before its standard exists, when it does: off by default in the kill switch. */
   preStandard?: string;
+  /** The key schedule's hash: SHA-256 unless named (the CNSA 2.0 suite: SHA-384). */
+  kdf?: KdfHash;
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -94,11 +99,17 @@ export const SUITES: Readonly<Record<string, SuiteDef>> = {
     suiteId: utf8(SUITE_X_WING_MCELIECE),
     experimental: "Classic McEliece is an ISO standard (ISO/IEC 18033-2:2006/Amd 2:2026), not a NIST one; the BSI advises against it in new developments (29 September 2026) after structural cryptanalysis of Goppa codes; liboqs 0.17.0-rc1 in WebAssembly, held to the official KATs, not independently audited",
   },
+  [SUITE_ML_KEM_1024]: {
+    kems: [ML_KEM_1024.id],
+    rests_on: "ML-KEM-1024 (module lattice, FIPS 203 category 5) alone, as CNSA 2.0 asks; no classical leg",
+    suiteId: hpkeSuiteId(KEM_ML_KEM_1024, KDF_HKDF_SHA384, AEAD_AES_256_GCM),
+    kdf: "sha384",
+  },
   [SUITE_LOCAL]: { kems: [], rests_on: "the owner's 256-bit key (symmetric: AES-256-GCM, HKDF-SHA256)", suiteId: utf8(SUITE_LOCAL) },
 };
 
 export type ResolvedSuite =
-  | { id: string; kind: "kem"; kems: readonly string[]; kem: AnyKem; parts: readonly AnyKem[]; suiteId: Uint8Array; restsOn: string; experimental?: string; preStandard?: string }
+  | { id: string; kind: "kem"; kems: readonly string[]; kem: AnyKem; parts: readonly AnyKem[]; suiteId: Uint8Array; restsOn: string; kdf: KdfHash; experimental?: string; preStandard?: string }
   | { id: string; kind: "local"; kems: readonly []; suiteId: Uint8Array; restsOn: string };
 
 export interface SuiteOptions {
@@ -109,7 +120,7 @@ export interface SuiteOptions {
 }
 
 /** The KEMs this code ships, by id: X-Wing, FrodoKEM-976-SHAKE and Classic McEliece (experimental), HQC-5 v5.1 (pre-standard). */
-const BUILT_IN_KEMS: Readonly<Record<string, AnyKem>> = { [X_WING.id]: X_WING, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE, [HQC_256_V5_1.id]: HQC_256_V5_1, [CLASSIC_MCELIECE_6688128F.id]: CLASSIC_MCELIECE_6688128F };
+const BUILT_IN_KEMS: Readonly<Record<string, AnyKem>> = { [X_WING.id]: X_WING, [ML_KEM_1024.id]: ML_KEM_1024, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE, [HQC_256_V5_1.id]: HQC_256_V5_1, [CLASSIC_MCELIECE_6688128F.id]: CLASSIC_MCELIECE_6688128F };
 
 /** The suite by id, or a refusal: unknown, disabled by the kill switch, or a KEM that is not available. */
 export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
@@ -139,5 +150,5 @@ export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
     return kem;
   });
   const kem = parts.length === 1 ? parts[0]! : combineFamilies(parts[0]!, parts[1]!);
-  return { id, kind: "kem", kems: def.kems, kem, parts, suiteId: def.suiteId, restsOn: def.rests_on, ...(def.experimental ? { experimental: def.experimental } : {}), ...(def.preStandard ? { preStandard: def.preStandard } : {}) };
+  return { id, kind: "kem", kems: def.kems, kem, parts, suiteId: def.suiteId, restsOn: def.rests_on, kdf: def.kdf ?? "sha256", ...(def.experimental ? { experimental: def.experimental } : {}), ...(def.preStandard ? { preStandard: def.preStandard } : {}) };
 }

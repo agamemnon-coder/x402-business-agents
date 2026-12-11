@@ -11,12 +11,15 @@
 import { createHash } from "node:crypto";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import * as slh from "@noble/post-quantum/slh-dsa.js";
+import { ml_kem1024, ml_kem512, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 
 type MlDsa = typeof ml_dsa65;
 type SlhDsa = typeof slh.slh_dsa_sha2_192s;
 type PrehashFn = Parameters<MlDsa["prehash"]>[0];
 
 export const ML_DSA: Readonly<Record<string, MlDsa>> = { "ML-DSA-44": ml_dsa44, "ML-DSA-65": ml_dsa65, "ML-DSA-87": ml_dsa87 };
+/** FIPS 203's three parameter sets; ML-KEM-1024 is the one CNSA 2.0 asks for (X-PLAN-022). */
+export const ML_KEM: Readonly<Record<string, typeof ml_kem768>> = { "ML-KEM-512": ml_kem512, "ML-KEM-768": ml_kem768, "ML-KEM-1024": ml_kem1024 };
 
 /** FIPS 205's twelve parameter sets (ACVP names) and noble's object for each. */
 export const SLH_DSA: Readonly<Record<string, SlhDsa>> = {
@@ -108,6 +111,42 @@ export function acvpMlDsaKeyGen(g: AcvpGroup, t: AcvpTest): Outcome {
   const { publicKey, secretKey } = lib(ML_DSA, g.parameterSet).keygen(hex(t.seed, "seed"));
   if (!same(publicKey, t.pk as string)) return fail("public key differs");
   return same(secretKey, t.sk as string) ? ok : fail("secret key differs");
+}
+
+/** FIPS 203 ML-KEM.KeyGen_internal(d, z): the seed is d || z. */
+export function acvpMlKemKeyGen(g: AcvpGroup, t: AcvpTest): Outcome {
+  const seed = new Uint8Array([...hex(t.d, "d"), ...hex(t.z, "z")]);
+  const { publicKey, secretKey } = lib(ML_KEM, g.parameterSet).keygen(seed);
+  if (!same(publicKey, t.ek as string)) return fail("encapsulation key differs");
+  return same(secretKey, t.dk as string) ? ok : fail("decapsulation key differs");
+}
+
+/**
+ * FIPS 203 encapsulation (with ACVP's m), decapsulation (the shared secret, or the implicit-rejection value for a
+ * modified ciphertext: either way exactly k), and the two key checks of section 7 (an invalid key is refused).
+ */
+export function acvpMlKemEncapDecap(g: AcvpGroup & { function?: string }, t: AcvpTest): Outcome {
+  const l = lib(ML_KEM, g.parameterSet);
+  switch (g.function) {
+    case "encapsulation": {
+      const { cipherText, sharedSecret } = l.encapsulate(hex(t.ek, "ek"), hex(t.m, "m"));
+      if (!same(cipherText, t.c as string)) return fail("ciphertext differs");
+      return same(sharedSecret, t.k as string) ? ok : fail("shared secret differs");
+    }
+    case "decapsulation":
+      return same(l.decapsulate(hex(t.c, "c"), hex(t.dk, "dk")), t.k as string) ? ok : fail("shared secret differs");
+    case "encapsulationKeyCheck":
+    case "decapsulationKeyCheck": {
+      let refused = false;
+      try {
+        if (g.function === "encapsulationKeyCheck") l.encapsulate(hex(t.ek, "ek"), new Uint8Array(32));
+        else l.decapsulate(new Uint8Array(l.lengths.cipherText!), hex(t.dk, "dk"));
+      } catch { refused = true; }
+      if (t.testPassed === true) return refused ? fail("a valid key was refused") : ok;
+      return refused ? { pass: true, threw: true } : fail(`an invalid key was accepted (${String(t.reason)})`);
+    }
+    default: return fail(`unknown ML-KEM function ${String(g.function)}`);
+  }
 }
 
 export function acvpMlDsaSigGen(g: AcvpGroup, t: AcvpTest): Outcome {
@@ -210,6 +249,7 @@ export interface VectorFile<G> { source: string; kind: VectorKind; parameterSet?
 export type VectorKind =
   | "acvp-ml-dsa-keygen" | "acvp-ml-dsa-siggen" | "acvp-ml-dsa-sigver"
   | "acvp-slh-dsa-keygen" | "acvp-slh-dsa-siggen" | "acvp-slh-dsa-sigver"
+  | "acvp-ml-kem-keygen" | "acvp-ml-kem-encapdecap"
   | "wycheproof-ml-dsa-verify" | "wycheproof-ml-dsa-sign";
 
 /** Runs one case of a fixture of the given kind. */
@@ -221,6 +261,8 @@ export function runCase(kind: VectorKind, parameterSet: string | undefined, g: A
     case "acvp-slh-dsa-keygen": return acvpSlhDsaKeyGen(g as AcvpGroup, t as AcvpTest);
     case "acvp-slh-dsa-siggen": return acvpSlhDsaSigGen(g as AcvpGroup, t as AcvpTest);
     case "acvp-slh-dsa-sigver": return acvpSlhDsaSigVer(g as AcvpGroup, t as AcvpTest);
+    case "acvp-ml-kem-keygen": return acvpMlKemKeyGen(g as AcvpGroup, t as AcvpTest);
+    case "acvp-ml-kem-encapdecap": return acvpMlKemEncapDecap(g as AcvpGroup, t as AcvpTest);
     case "wycheproof-ml-dsa-verify": return wyVerify(parameterSet!, g as WyGroup, t as WyTest);
     case "wycheproof-ml-dsa-sign": return wySign(parameterSet!, g as WyGroup, t as WyTest);
   }

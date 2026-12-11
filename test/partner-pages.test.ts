@@ -17,6 +17,7 @@ import { AWX_PAGE_LABEL, CONNECTED_KEY, PLATFORM_FACTS_FILE, PLATFORM_FOLD_ID, T
 import { liveRuns } from "../src/redesign/runs.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { buildPages } from "../src/relay/assets.js";
+import { ttDefaultJs } from "../src/ui/trustedTypes.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const AGENT_RUN = loadRecord().file;
@@ -119,10 +120,11 @@ describe("the partner pages", () => {
       // 12 Nov (wire-in): the partner marks are images on the owner's stated permission (docs/evidence/logo-permissions.md);
       // only the official file, never another picture of Visa.
       expect([...page.matchAll(/<img[^>]*visa[^>]*>/gi)].map((m) => m[0])).toEqual(page.includes("logo-visa.png") ? ['<img src="assets/logo-visa.png" alt="Visa" width="46" height="15">'] : []);
-      expect(page).not.toMatch(/\b(null|undefined|NaN)\b/);
+      // The words a reader sees: scripts are code (the Trusted Types policy returns null by design).
+      expect(page.split(/<\/script\s*>/i).map((part) => part.split(/<script\b/i)[0]).join(" ")).not.toMatch(/\b(null|undefined|NaN)\b/);
       // No script on /claude; /airwallex has one, the shared OPEN_TARGET_JS (a link into its cards' fold opens it).
       // Since 12 Nov /airwallex's figures count up too (src/redesign/stats.ts COUNT_JS), in that same one script.
-      expect(scriptBlocks(page)).toEqual(page === AIRWALLEX_PAGE ? [`<script>\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards, live from its own origin */ : []);
+      expect(scriptBlocks(page)).toEqual(page === AIRWALLEX_PAGE ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards, live from its own origin */ : []);
     }
     expect(scriptBlocks(CLAUDE_PAGE)).toEqual([]);
     for (const f of airwallexData().features) for (const d of f.docs) expect(d.href.startsWith("https://www.airwallex.com/docs/")).toBe(true);
@@ -166,7 +168,7 @@ describe("the partner pages", () => {
     expect(pages.claude).toBe(CLAUDE_PAGE);
     expect(pages.csp.claude).toMatch(/^default-src 'none'; style-src 'sha256-/);
     // /airwallex: its one script, hashed like its style; since 15 Nov it reads the agents' cards from its own origin only.
-    expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+    expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     // Live QA (7 Nov, Lighthouse): on the jury's pages no heading skips a level (/airwallex went h1 to h3), Proof's
     // "More" links each name their partner for screen readers, /metal's tx links are at least 24 px tall, and the
     // stage never fades its words below readable contrast (it greys them instead).

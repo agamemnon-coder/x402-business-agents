@@ -1,6 +1,6 @@
 {
   "schema": "purser.security-summary/v1",
-  "as_of": "2026-12-04",
+  "as_of": "2026-12-11",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "overall": {
     "score": 40,
@@ -13,7 +13,7 @@
       "name": "Money path",
       "status": "watch",
       "score": 84,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/zero-trust/report.json",
       "sensors": "1 of 1"
     },
@@ -22,43 +22,115 @@
       "name": "Approvals and passkeys",
       "status": "ok",
       "score": 90,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/security/approval-resilience.md",
       "sensors": "2 of 2"
+    },
+    {
+      "id": "pay-once",
+      "name": "Never pay twice",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "sensors": "1 of 1"
+    },
+    {
+      "id": "fraud",
+      "name": "Fraud and payees",
+      "status": "ok",
+      "score": 96,
+      "checked": "2026-12-11",
+      "evidence": "docs/security/anomaly-model-eval.json",
+      "sensors": "1 of 1"
+    },
+    {
+      "id": "identity",
+      "name": "Identity and access",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "sensors": "1 of 1"
+    },
+    {
+      "id": "data",
+      "name": "Tenant isolation and data",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/privacy/data-inventory.md",
+      "sensors": "1 of 1"
     },
     {
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
       "score": 40,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/evidence/crypto-steward.json",
       "sensors": "5 of 5"
     },
     {
       "id": "ai-defences",
       "name": "AI-model defences",
-      "status": "watch",
-      "score": 90,
-      "checked": "2026-12-04",
+      "status": "ok",
+      "score": 98,
+      "checked": "2026-12-11",
       "evidence": "docs/evals/manifest.json",
       "sensors": "3 of 4"
+    },
+    {
+      "id": "redteam",
+      "name": "Red team",
+      "status": "ok",
+      "score": 98,
+      "checked": "2026-12-11",
+      "evidence": "docs/redteam/report.json",
+      "sensors": "1 of 1"
+    },
+    {
+      "id": "detection",
+      "name": "Detection and response",
+      "status": "watch",
+      "score": 90,
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "sensors": "1 of 1"
     },
     {
       "id": "supply-chain",
       "name": "Supply chain",
       "status": "ok",
       "score": 98,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/security/sbom.cdx.json",
       "sensors": "2 of 3"
+    },
+    {
+      "id": "code-integrity",
+      "name": "Code integrity",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/security/config-integrity.json",
+      "sensors": "1 of 1"
+    },
+    {
+      "id": "purser-os",
+      "name": "Purser OS",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/security/os/cis-mapping.md",
+      "sensors": "1 of 1"
     },
     {
       "id": "infrastructure",
       "name": "Infrastructure, notary and witness",
       "status": "ok",
       "score": 90,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/transparency/README.md",
       "sensors": "2 of 2"
     },
@@ -67,7 +139,7 @@
       "name": "Purser Cloud at runtime",
       "status": "unmeasured",
       "score": null,
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "security/runbooks/README.md",
       "sensors": "0 of 1"
     }
@@ -76,14 +148,14 @@
     "critical": 0,
     "high": 0,
     "medium": 6,
-    "low": 30,
-    "info": 16
+    "low": 34,
+    "info": 18
   },
   "pq_coverage": {
-    "percent": 63,
-    "pq": 7,
+    "percent": 65,
+    "pq": 8,
     "hybrid": 5,
-    "counted": 19,
+    "counted": 20,
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted"
   },
   "note": "Scores, statuses and counts only, computed by code from the repository's committed records (npm run purser-security). No finding's detail and no company's runtime signal is published; the owner reads those in Purser Cloud's command centre and in code scanning."

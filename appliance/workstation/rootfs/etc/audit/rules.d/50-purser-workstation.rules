@@ -37,3 +37,6 @@
 ## Kernel modules and kexec (lockdown refuses unsigned ones; this records the attempt), and the clock.
 -a always,exit -F arch=b64 -S init_module,finit_module,delete_module,kexec_load,kexec_file_load -k purser-kernel
 -a always,exit -F arch=b64 -S clock_settime,settimeofday,adjtimex -k purser-time
+
+## Honeyfiles (X-PLAN-051): decoy credentials planted at first start (purser-honey-plant); nothing honest reads them.
+-w /etc/purser/honey/ -p r -k purser-honey

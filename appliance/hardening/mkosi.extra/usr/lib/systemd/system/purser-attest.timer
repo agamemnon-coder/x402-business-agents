@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# P07-017: a fresh quote at every boot (so after every update and every recovery, which both end in a reboot into a new
+# or rescued image) and once a day; purser-attest-config.path adds one after every configuration change.
+[Unit]
+Description=Purser OS: remote attestation at boot and daily
+
+[Timer]
+OnBootSec=2min
+OnCalendar=daily
+RandomizedDelaySec=15min
+Persistent=true
+Unit=purser-attest.service
+
+[Install]
+WantedBy=timers.target

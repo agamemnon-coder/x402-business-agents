@@ -30,6 +30,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 11 Dec 2026, later (X-PLAN-042, and its security review: an allow-list of icon attributes): pageSha256 renewed: the page's script starts with the Trusted Types policy
+    // (src/ui/trustedTypes.ts); the header, More, nav and their CSS are byte for byte as before.
     // 11 Dec 2026 (the owner): header and every hash renewed: no "Built on Airwallex" badge in the header (nor its
     // phone line), the feather drawn with a second barb, navy and light blue tokens, light type.
     // 2 Dec (site audit): header, More, nav and every hash renewed: Try left the tabs for a button of its own after the
@@ -131,4 +133,4 @@ const HEADER_CSS_MARK = '/* Header: brand, four tabs and "More" (a <details>, no
 /** The console's policy (cloud/src/console.ts consoleCsp) as it was before the header came (12 Nov), with NONCE for the nonce. */
 // 14 Nov: images from the site's origin too, for the "Built on Airwallex" badge's logo (src/ui/builtOn.ts), served by the site.
 // 19 Nov: the installed app's manifest and service worker (cloud/src/pwa.ts), from this origin only.
-const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default";

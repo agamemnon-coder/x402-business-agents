@@ -16,6 +16,7 @@ import { FACEID_SEPARATE_RUN, HOLD_NOT_FINISHED, INSPECTOR_URL, MAIN_RUN_TRACE, 
 import { loadRecord } from "../src/redesign/run.js";
 import { ownersRun } from "../src/redesign/metalOnchain.js";
 import { METAL_CSP, METAL_PAGE } from "../src/servers/dashboard.js";
+import { ttDefaultJs } from "../src/ui/trustedTypes.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const MAIN = "docs/demo/main-run.json";
@@ -158,7 +159,7 @@ describe("the four mandates, one table", () => {
   it("says live only what the chain answered: the page's script asks its own origin and writes text, never markup", () => {
     // The page's one script: the live read, then the count-up of its figures (src/redesign/stats.ts, 12 Nov).
     // 21 Nov: and the links into the folds open them (src/redesign/ui.ts OPEN_TARGET_JS).
-    expect(METAL_PAGE).toContain(`<script>\n${METAL_INSPECT_JS + COUNT_JS + OPEN_TARGET_JS}\n${tourJs()}</script>`);
+    expect(METAL_PAGE).toContain(`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS + COUNT_JS + OPEN_TARGET_JS}\n${tourJs()}</script>`);
     expect(METAL_INSPECT_JS).toContain('fetch("api/metal/mandates"');
     expect(METAL_INSPECT_JS).toContain('a.source === "chain"');
     expect(METAL_INSPECT_JS).toContain("Spent: read live from Alta testnet at ");
@@ -166,7 +167,7 @@ describe("the four mandates, one table", () => {
     // Every place an agent's spend shows (its card, its bars, the table) is updated; a bar's length only as an attribute.
     expect(METAL_INSPECT_JS).toContain(`all('[data-spent="' + m.agent + '"]')`);
     expect(METAL_INSPECT_JS).toContain(`r.setAttribute("width"`);
-    expect(METAL_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+    expect(METAL_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
   });
 });
 

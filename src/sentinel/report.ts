@@ -18,6 +18,9 @@ import type { RunVerdict } from "./scope.js";
 import { pqCoverage, stewardSensors, type PqCoverage } from "./sensors/steward.js";
 import { killSwitchSensor, transparencySensor } from "./sensors/transparency.js";
 import { zeroTrustSensor } from "./sensors/zeroTrust.js";
+import { fraudSensor } from "./sensors/fraud.js";
+import { osSensor } from "./sensors/os.js";
+import { accessSensor, detectionSensor, integritySensor, payOnceSensor, redteamSensor, tenancySensor } from "./sensors/depth.js";
 import { resolve } from "node:path";
 import { SENSOR_IDS, SEVERITIES, type Fact, type Finding, type SensorId, type SensorResult, type Severity } from "./types.js";
 
@@ -81,6 +84,7 @@ export function readSensors(o: GatherOptions, now: Date): { results: SensorResul
     killSwitchSensor(),
     ciSensor(root),
     runtimeSensor(root, o.signals ? resolve(o.signals) : null),
+    accessSensor(root), tenancySensor(root), detectionSensor(root), redteamSensor(root, now), payOnceSensor(root), integritySensor(root), osSensor(root), fraudSensor(root),
   ];
   return { results: SENSOR_IDS.map((id) => results.find((r) => r.sensor === id)!), coverage: pqCoverage(facts.cbom), runs: scope.verdicts };
 }

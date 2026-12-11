@@ -52,6 +52,8 @@ interface Asset {
    * kill-switch entry that uses it (each off by default; one purser:kill-switch property each).
    */
   preStandard?: { why: string; killSwitch: { kind: SchemeKind; id: string }[] };
+  /** Set for a standard algorithm Purser ships off, for a company to turn on (purser:status "opt-in: ..."). */
+  optIn?: { why: string; killSwitch: { kind: SchemeKind; id: string } };
 }
 
 // A pattern names a string literal with double quotes; it matches any quote style (single quotes and backticks too: a
@@ -215,6 +217,15 @@ export const ASSETS: Asset[] = [
     usedFor: "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts); since 4 Dec 2026 the approval channel to Purser's app: HPKE with X-Wing to open it, a fresh X-Wing encapsulation at every round trip and every 8 messages after (src/approve/pqchannel/ratchet.ts, suite purser.pqchannel/x-wing-ratchet/v1); since 4 Dec also every request to an approval notary and its answer, end to end (src/notary/link.ts, notary/src/link.ts)",
     quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family for 10-year archives exists pre-standard and off (HQC-256 v5.1, beside X-Wing, never instead); its FIPS 207 slot waits for the standard (docs/security/pq-encryption.md).",
     implementation: "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)",
+  },
+  {
+    name: "ML-KEM-1024", ref: "crypto/algorithm/ml-kem-1024", oid: "2.16.840.1.101.3.4.4.3",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "1024", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/@noble\/post-quantum\/ml-kem\.js/, /\bML_KEM_1024\.(?:keygen|encap|decap)\(/),
+    usedFor: "the CNSA 2.0 suite of post-quantum encryption (purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, src/crypto/pqenc/mlkem1024.ts; X-PLAN-022), off by default; and the official-vector checks of FIPS 203 (scripts/pq-vectors.ts)",
+    quantum: "Post-quantum (FIPS 203, module lattice), NIST category 5, the KEM CNSA 2.0 names; alone, with no classical leg, as CNSA 2.0 asks; held to NIST's ACVP vectors (240 of 240)",
+    implementation: "@noble/post-quantum 0.7.1 ml_kem1024 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    optIn: { why: "a NIST standard (FIPS 203) shipped off: a company that must meet CNSA 2.0 lists the suite in the kill switch", killSwitch: { kind: "pq-encryption-suite", id: "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1" } },
   },
   {
     name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
@@ -548,6 +559,12 @@ export function buildCbom(): Record<string, unknown> {
         ? [
           { name: "purser:status", value: `experimental: ${a.experimental.why}` },
           { name: "purser:kill-switch", value: `${a.experimental.killSwitch.kind}:${a.experimental.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.experimental.killSwitch.kind].includes(a.experimental.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
+        ]
+        : []),
+      ...(a.optIn
+        ? [
+          { name: "purser:status", value: `opt-in: ${a.optIn.why}` },
+          { name: "purser:kill-switch", value: `${a.optIn.killSwitch.kind}:${a.optIn.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.optIn.killSwitch.kind].includes(a.optIn.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
         ]
         : []),
       ...(a.preStandard

@@ -93,7 +93,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "sealed-format": ["v4", "v3", "v2", "v1"],
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
-  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1", "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1"],
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1", "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1", "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1"],
   "psi-suite": ["purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"],
   "agent-suite": ["purser.agent-id/ed25519+ml-dsa-65/v1", "purser.agent-id/ed25519+ml-dsa-87/v1", "purser.agent-id/ed25519/v1"],
   "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
@@ -180,6 +180,8 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["
 // sealed, and the list can only narrow what src/crypto/pqenc/suites.ts knows and can run.
 //   purser.pqenc/x-wing-aes256gcm/v1            RFC 9180 HPKE with X-Wing (ML-KEM-768 + X25519): stands while lattices OR X25519 hold
 //   purser.pqenc/local-aes256gcm/v1             a 256-bit key the owner holds (env or a TPM-sealed file): symmetric only
+// Known but NOT listed (off by default, a company that must meet CNSA 2.0 turns it on): purser.pqenc/ml-kem-1024-hkdf-
+// sha384-aes256gcm/v1, ML-KEM-1024 alone with HKDF-SHA384 and AES-256-GCM (src/crypto/pqenc/mlkem1024.ts; X-PLAN-022).
 // Known but NOT listed (disabled): purser.pqenc/x-wing+hqc-256-aes256gcm/v1, the two-family archive suite (X-Wing AND
 // HQC-256, code-based), because no HQC implementation for JavaScript can be trusted yet (src/crypto/pqenc/kems.ts,
 // UNAVAILABLE). Were ML-KEM to fall, remove the first line; X25519 alone would not keep a recorded archive secret.

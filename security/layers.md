@@ -44,7 +44,63 @@ the day a platform makes one ([post-quantum.md](../docs/security/post-quantum.md
   [passkey-pq](../test/passkey-pq.test.ts), [mutation-kills-passkey](../test/mutation-kills-passkey.test.ts).
 - Sentinel: `crypto-steward` (the ES256 asset's post-quantum status), `zero-trust` (the approval risks still open).
 
-## 3. Post-quantum
+## 3. Never pay twice
+
+One approval pays once. The payout row is written SUBMITTING before the bank is called; the request id is derived from
+the company key and the bill, so a retry carries the same id; after an ambiguous answer Purser adopts only exactly this
+payout. An approval run twice, run by another executor, run after the rail failed having accepted, or run on a ledger
+restored from a backup is refused.
+
+- Enforced by: [`payoutRequestId`](../src/payouts/requestId.ts), [`planRequestId`](../src/payouts/requestId.ts),
+  [`refuseIfLedgerBehind`](../src/payouts/requestId.ts).
+- Refusal tests: [payout-request-id](../test/payout-request-id.test.ts),
+  [property-request-id](../test/property-request-id.test.ts),
+  [invoice-payment-adopt-and-conflict](../test/invoice-payment-adopt-and-conflict.test.ts),
+  [cloud-idempotency](../test/cloud-idempotency.test.ts).
+- Sentinel: `pay-once` (the zero-trust report's four pay-twice attacks, each stopped with no money moved; one that moved
+  money is critical).
+
+## 4. Fraud and payees
+
+A changed supplier account is held until it is confirmed out of band; a payment unlike the company's own pattern is held
+by the anomaly model (amount, supplier age, frequency, region, timing); an invoice changed or rewritten after signing, or
+carrying instructions, is refused. The model's recall is measured against a floor for every kind of fraud, and it is
+measured on synthetic payments only, which the layer says.
+
+- Enforced by: [`requestPayeeChange`](../src/policy/payeeChange.ts), [`recordVerification`](../src/policy/payeeChange.ts),
+  [`anomalyModelHold`](../src/fraudmodel/gate.ts), [`anomalyReasonsFrom`](../src/policy/anomaly.ts).
+- Refusal tests: [payee-change-refusals](../test/payee-change-refusals.test.ts),
+  [payee-change-edges](../test/payee-change-edges.test.ts), [anomaly-hold](../test/anomaly-hold.test.ts),
+  [anomaly-model](../test/anomaly-model.test.ts), [fraud](../test/fraud.test.ts), [sentinel-fraud](../test/sentinel-fraud.test.ts).
+- Sentinel: `fraud` (recall under 95% or a kind under 85% medium; precision under 95% low; a supplier-fraud attack not
+  stopped high, critical once money moved; the open fraud controls by their checklist ids, Verification of Payee among
+  them).
+
+## 5. Identity and access
+
+Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a
+sign-in challenge can never be replayed as an approval (its own domain, "purser/signin/v1"); four eyes means two people;
+a platform admin steps up with a passkey, and two admins approve a recovery.
+
+- Enforced by: [`adminPasskeyGate`](../cloud/src/adminPasskeys.ts), [`adminStepUp`](../cloud/src/adminPasskeys.ts),
+  [`decide`](../src/policy/approvals.ts), [`cancelRecovery`](../cloud/src/recovery.ts).
+- Refusal tests: [cloud-admin-passkeys](../test/cloud-admin-passkeys.test.ts),
+  [cloud-recovery-two-admins](../test/cloud-recovery-two-admins.test.ts), [cloud-sessions](../test/cloud-sessions.test.ts),
+  [passkey-failures](../test/passkey-failures.test.ts).
+- Sentinel: `access` (the zero-trust report's identity attacks, each stopped by a layer with no money moved).
+
+## 6. Tenant isolation and data
+
+One company never reads or acts on another's data: every Purser Cloud query carries the tenant, and each company's
+data is sealed under its own key; personal data is kept only as long as its record says, and shredded with its key.
+
+- Enforced by: [`TenantDb`](../cloud/src/tenant.ts), [`readOnlySql`](../cloud/src/tenant.ts), [`V4`](../cloud/src/tenantDek.ts).
+- Refusal tests: [cloud-tenant-db](../test/cloud-tenant-db.test.ts), [cloud-tenant-dek](../test/cloud-tenant-dek.test.ts),
+  [privacy-docs](../test/privacy-docs.test.ts).
+- Sentinel: `tenancy` (the cross-tenant attacks of the zero-trust report; the retention, crypto-shredding and data
+  inventory records).
+
+## 7. Post-quantum
 
 Every algorithm in the CBOM measured against NIST IR 8547's dates; hybrid Ed25519 + ML-DSA-65 where records must last;
 X25519MLKEM768 on Purser's own TLS; no short key, tag or random in shipped code; one switch to drop an algorithm family
@@ -57,7 +113,7 @@ from the anchor seal.
 - Sentinel: `crypto-steward`, `keys`, `pq-tls`, `guards`, `kill-switch`. Its post-quantum coverage: the public-key
   algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid, of all of them.
 
-## 4. AI-model defences
+## 8. AI-model defences
 
 The agents run models on the evaluated list, pinned, the answering model checked; invoice text, memos and model
 output are data, parsed with zod first; held-out attacks are measured before any fix and the fixed code is held to no
@@ -72,7 +128,31 @@ wrong payment; a hostile model's tool calls moved no money; a research run stays
   held high, one past the CFO medium; a set never re-run medium; the newest held-out run older than 30 days low),
   `models`, `zero-trust` (the hostile model), `scope` ([research-runs.md](research-runs.md)).
 
-## 5. Supply chain
+## 9. Red team
+
+Purser is attacked on purpose: a model tries to make it pay, every attempt is recorded, and a run that is old,
+inconclusive or let one through is a finding until it is fixed and run again.
+
+- Enforced by: [`runAttack`](../src/redteam/attacks.ts), [`promoteReport`](../src/redteam/corpus.ts).
+- Refusal tests: [redteam-api](../test/redteam-api.test.ts), [payouts-redteam](../test/payouts-redteam.test.ts),
+  [aidefense-redteam](../test/aidefense-redteam.test.ts), [purser-os-desk-redteam](../test/purser-os-desk-redteam.test.ts) (the OS desk).
+- Sentinel: `redteam` (the newest report and reruns under docs/redteam/: not blocked, inconclusive, caught afterwards,
+  its age).
+
+## 10. Detection and response
+
+Tampering is found: an edited ledger row or a forged approval breaks the hash chain, a forged or replayed webhook is
+refused, the emergency stop and a paused agent are obeyed, a used honeytoken raises an alarm. The controls still open
+(the log sink, the honeytokens planted) are named until the owner finishes them.
+
+- Enforced by: [`verifyAuditChain`](../src/audit/log.ts), [`checkEvent`](../src/policy/airwallexEvents.ts),
+  [`securityKindOf`](../cloud/src/securityAudit.ts).
+- Refusal tests: [audit-chain-breaks](../test/audit-chain-breaks.test.ts), [cloud-honeytoken](../test/cloud-honeytoken.test.ts),
+  [cloud-emergency-stop](../test/cloud-emergency-stop.test.ts),
+  [cloud-partner-webhook-refusals](../test/cloud-partner-webhook-refusals.test.ts).
+- Sentinel: `detection` (the zero-trust report's tampering attacks; X-PLAN-049 and X-PLAN-051 in the master checklist).
+
+## 11. Supply chain
 
 Every action pinned by commit with its version as a comment (the SLSA generator alone by its tag), every Linux job
 starting with Harden-Runner, egress blocked where releases, packages, deploys and model keys are, installs from the
@@ -83,7 +163,34 @@ lockfile, advisories read, the crypto libraries pinned.
 - Sentinel: `ci` (an unpinned action critical, a Linux job without Harden-Runner high, no top-level permissions
   medium, auditing egress low), `advisories` (by CVSS; a VEX statement waives), `crypto-steward` (libraries).
 
-## 6. Infrastructure, notary and witness
+## 12. Code integrity
+
+What runs is what was reviewed. Every security-relevant configuration file (the Worker configs, the workflows' pins, the
+lockfiles' roots) is pinned by its SHA-256; every binary in the repository is recorded with its hash and the document
+that says how it is built.
+
+- Enforced by: [`integrityProblems`](../scripts/config-integrity.ts), [`manifestOf`](../scripts/config-integrity.ts).
+- Refusal tests: [config-integrity](../test/config-integrity.test.ts), [binary-blobs](../test/binary-blobs.test.ts),
+  [sentinel-depth](../test/sentinel-depth.test.ts).
+- Sentinel: `integrity` (a pinned file changed without its record high, gone medium; a binary not the one recorded high,
+  gone or undocumented medium).
+
+## 13. Purser OS
+
+The appliance and the Workstation the CFO approves on. Every hardening setting mapped to the CIS benchmark is read from
+its file on every run, so one removed later is a finding; every input of the image is pinned by commit or hash; the
+desk starts on a read-only `/usr` with no credential sealed. The mapping is by area, not a certified scan.
+
+- Enforced by: [`verify-pins.sh`](../appliance/scripts/verify-pins.sh), [`createDesk`](../appliance/workstation/src/desk.ts).
+- Refusal tests: [purser-os-cis](../test/purser-os-cis.test.ts), [purser-os-pins](../test/purser-os-pins.test.ts),
+  [purser-os-hardening](../test/purser-os-hardening.test.ts),
+  [purser-os-desk-readonly](../test/purser-os-desk-readonly.test.ts),
+  [purser-os-desk-redteam](../test/purser-os-desk-redteam.test.ts) (DNS rebinding, cross-site requests, role escalation,
+  oversized bodies: 17 attacks on the desk, each refused with no backend call), [sentinel-os](../test/sentinel-os.test.ts).
+- Sentinel: `os` (a mapped setting gone from its file high; a tag without its commit or a malformed hash medium; no
+  certified CIS scan info).
+
+## 14. Infrastructure, notary and witness
 
 Purser's records anchored on the Alta testnet and published to a transparency log an outsider checks offline; the
 accepted risks of the hosting account named with what still holds; a notary and witness counted once they are in the
@@ -96,7 +203,7 @@ tree.
 - Sentinel: `transparency` (an entry whose anchor record is gone high; the newest entry or anchor older than 30 days
   low), `zero-trust` (the Cloudflare account's risks).
 
-## 7. Runtime (Purser Cloud)
+## 15. Runtime (Purser Cloud)
 
 A company's own signals: failed passkey attempts, canary trips, structuring holds, webhook signatures that failed,
 rate-limit spikes, integrity alarms. Read per company, its owner only; scored live in the command centre.

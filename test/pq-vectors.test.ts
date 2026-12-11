@@ -83,6 +83,33 @@ describe("the committed vectors are the ones provenance.json names", () => {
   });
 });
 
+describe("ML-KEM (FIPS 203), ML-KEM-1024 included: the CNSA 2.0 parameter set (X-PLAN-022)", () => {
+  const KEM = ["ML-KEM-1024", "ML-KEM-512", "ML-KEM-768"];
+  it("covers every parameter set, encapsulation, decapsulation and both key checks, each ACVP reason", () => {
+    const kg = load("acvp-ml-kem-keygen").testGroups, ed = load("acvp-ml-kem-encapdecap").testGroups as unknown as (AcvpGroup & { function: string })[];
+    expect([...new Set(kg.map((g) => g.parameterSet))].sort()).toEqual(KEM);
+    for (const fn of ["encapsulation", "decapsulation"]) expect(ed.filter((g) => g.function === fn).map((g) => g.parameterSet).sort()).toEqual(KEM);
+    for (const fn of ["encapsulationKeyCheck", "decapsulationKeyCheck"]) expect(ed.filter((g) => g.function === fn).map((g) => g.parameterSet).sort()).toEqual(KEM);
+    const reasons = new Set(ed.filter((g) => g.function !== "encapsulation").flatMap((g) => g.tests.map((t) => String(t.reason))));
+    expect([...reasons].some((r) => /modified ciphertext/.test(r))).toBe(true);
+    expect([...reasons].some((r) => /modified H/.test(r))).toBe(true);
+    expect([...reasons].some((r) => /noisy linear/.test(r))).toBe(true);
+  });
+
+  it("refuse: a ciphertext one bit off, a key check answered wrongly, are caught", () => {
+    const ed = load("acvp-ml-kem-encapdecap").testGroups as unknown as (AcvpGroup & { function: string })[];
+    const enc = ed.find((g) => g.function === "encapsulation" && g.parameterSet === "ML-KEM-1024")!;
+    const t = enc.tests[0]!;
+    const flipped = (h: string) => (h.slice(0, -1) + (h.at(-1) === "0" ? "1" : "0"));
+    expect(runCase("acvp-ml-kem-encapdecap", undefined, enc, { ...t, c: flipped(String(t.c)) }).pass).toBe(false);
+    expect(runCase("acvp-ml-kem-encapdecap", undefined, enc, { ...t, k: flipped(String(t.k)) }).pass).toBe(false);
+    const bad = ed.flatMap((g) => g.tests.map((x) => ({ g, x }))).find(({ g, x }) => g.parameterSet === "ML-KEM-1024" && /KeyCheck$/.test(g.function) && x.testPassed === false);
+    expect(bad).toBeDefined();
+    expect(runCase("acvp-ml-kem-encapdecap", undefined, bad!.g, bad!.x).pass).toBe(true);
+    expect(runCase("acvp-ml-kem-encapdecap", undefined, bad!.g, { ...bad!.x, testPassed: true }).pass).toBe(false);
+  });
+});
+
 describe("noble gives exactly the vectors' bytes and verdicts", () => {
   for (const s of SOURCES.filter((x) => !x.id.startsWith("acvp-slh-dsa-"))) {
     it(`${s.id}: every committed case`, () => {

@@ -100,7 +100,7 @@ describe("the page on the site, and the one that went", () => {
       expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
       expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sx-net" aria-hidden="true">']);
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
-      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/) });
+      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/) });
       expect(pages.csp[name]).toBe(csp);
       const res = pageResponse(new Request(`https://x.test/${name}`), pages)!;
       expect({ name, status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ name, status: 200, type: "text/html; charset=utf-8", csp });

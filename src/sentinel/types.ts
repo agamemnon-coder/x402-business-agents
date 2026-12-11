@@ -8,12 +8,14 @@ export const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "l
 export const RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 
 /** The defence layers, from the money path out to the infrastructure (security/layers.md). */
-export const LAYER_IDS = ["money-path", "approvals", "post-quantum", "ai-defences", "supply-chain", "infrastructure", "runtime"] as const;
+// 11 Dec 2026 (the owner: "more layers"): identity and access, tenant isolation and data, detection and response, the red team.
+export const LAYER_IDS = ["money-path", "approvals", "pay-once", "fraud", "identity", "data", "post-quantum", "ai-defences", "redteam", "detection", "supply-chain", "code-integrity", "purser-os", "infrastructure", "runtime"] as const;
 export type LayerId = (typeof LAYER_IDS)[number];
 
 /** The sensors: each a module under src/sentinel/sensors/ that reads committed records or a file a person gives it. */
 export const SENSOR_IDS = [
   "crypto-steward", "advisories", "guards", "pq-tls", "keys", "zero-trust", "evals", "models", "scope", "transparency", "kill-switch", "ci", "runtime",
+  "access", "tenancy", "detection", "redteam", "pay-once", "integrity", "os", "fraud",
 ] as const;
 export type SensorId = (typeof SENSOR_IDS)[number];
 

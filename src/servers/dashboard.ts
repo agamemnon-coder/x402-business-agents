@@ -63,6 +63,8 @@ import { buildLiveTimeline } from "../live/timeline.js";
 import { health, prometheus } from "../ops/health.js";
 import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
+import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { pilotScopePage } from "../redesign/pilotScope.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
 const AGENTS_JSON = JSON.stringify(Object.fromEntries(Object.entries(AGENT_DISPLAY).map(([id, a]) => [id, a.name])));
@@ -79,7 +81,8 @@ const REDTEAM_JSON = (() => {
   }
 })();
 
-const PAGE_TEMPLATE = withNav(readFileSync(new URL("../dashboard/page.html", import.meta.url), "utf8"), "overview");
+// Trusted Types (X-PLAN-042): the policy is the script's first statement; the page registers its service worker.
+const PAGE_TEMPLATE = withNav(readFileSync(new URL("../dashboard/page.html", import.meta.url), "utf8").replace("<script>\n", () => `<script>\n${ttDefaultJs(["/sw.js"])}`), "overview");
 const RECORDED_FILE = new URL("../../docs/demo/snapshot.json", import.meta.url);
 // The agent run (the main run, 3 Nov; src/redesign/run.ts), recorded with npm run autonomy-record, for /?autonomy, with
 // its label, the world set-up and who the second approver was. Replayed with its figures counted as Home, Watch and
@@ -158,6 +161,7 @@ const inlineHash = (page: string, tag: "script" | "style") => {
 const cspFor = (page: string, app = false) => [
   "default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "connect-src 'self'",
   "font-src 'self'", "img-src 'self'", ...(app ? ["manifest-src 'self'", "worker-src 'self'"] : []), "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  TT_CSP,
 ].join("; ");
 
 /** "30 October": a recording's day, in words (UTC), the same on every device. */
@@ -317,7 +321,7 @@ export const CLAUDE_PAGE = claudePage();
 // /airwallex has one inline script (OPEN_TARGET_JS: a link into its cards' fold opens it), hashed like its style. Since
 // 15 Nov it also reads the agents' cards live from this origin (GET /api/awx/agent-cards, src/redesign/cardCent.ts), so
 // its policy allows requests to the site itself only (connect-src 'self'), as /metal's and /status's do.
-const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_CSP].join("; ");
 export const VISA_CSP = VISA_PAGE.includes("<script>") ? styleAndScriptCsp(VISA_PAGE) : styleOnlyCsp(VISA_PAGE);
 export const AIRWALLEX_CSP = AIRWALLEX_PAGE.includes("<script>") ? cspFor(AIRWALLEX_PAGE) : styleOnlyCsp(AIRWALLEX_PAGE);
 export const CLAUDE_CSP = styleOnlyCsp(CLAUDE_PAGE);
@@ -351,6 +355,9 @@ export const BUSINESS_CSP = businessCsp(BUSINESS_PAGE);
 /** /one-pager, the printable sales sheet linked from /business: one script, the print button. */
 export const ONE_PAGER_PAGE = onePagerPage();
 export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
+/** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
+export const PILOT_SCOPE_PAGE = pilotScopePage();
+export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
 /**
  * /status (12 Nov), under "More" too (src/redesign/status.ts). Its one small script reads the site's own /health, so its
  * policy names that script and the style by hash and allows requests to the site itself only (connect-src 'self').
@@ -572,6 +579,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/business", (_req, res) => {
     res.setHeader("Content-Security-Policy", BUSINESS_CSP);
     res.type("html").send(BUSINESS_PAGE);
+  });
+  app.get("/pilot-scope", (_req, res) => {
+    res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
+    res.type("html").send(PILOT_SCOPE_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);

@@ -22,7 +22,7 @@ approval. This page is what we do so that it would not go unnoticed, and so that
 
 | | Result | Where |
 |---|---|---|
-| NIST ACVP and C2SP Wycheproof vectors, committed subset | **642** cases from 15 source files at pinned commits; noble gives every one exactly (bytes and verdicts) | `test/pq-vectors.test.ts`, `test/pq-vectors-slh.test.ts` (CI) |
+| NIST ACVP and C2SP Wycheproof vectors, committed subset | **678** cases from 17 source files at pinned commits (ML-KEM of FIPS 203 since 11 Dec 2026, ML-KEM-1024 included); noble gives every one exactly (bytes and verdicts) | `test/pq-vectors.test.ts`, `test/pq-vectors-slh.test.ts` (CI) |
 | The same, every case of the full source files | **3,001** of 3,001, all pass: ML-DSA 615 of 615 ACVP and 1,138 of 1,138 Wycheproof; SLH-DSA key generation 120 of 120, signing 624 of 624 and verification 504 of 504 ([the full source files](#the-full-source-files); the run's output: [docs/runs/2026-12-04-pq-vectors-full.log](../runs/2026-12-04-pq-vectors-full.log)) | `npm run pq:vectors -- --all` (opt-in, slow) |
 | noble against OpenSSL 3.5 (property-based, fast-check) | noble signs, OpenSSL verifies; OpenSSL signs, noble verifies (Node 24); both refuse every mutation; every committed Wycheproof verification case gives OpenSSL the expected verdict | `test/pq-differential.test.ts` |
 | Dual verification of ML-DSA | On by default where both implementations are available: the runner's passkey checks today (Node 22), every ML-DSA check on Node 24; Purser Cloud's passkey checks on a December 2026 workerd | `src/crypto/pqVerify.ts`, `test/pq-verify-dual.test.ts` |

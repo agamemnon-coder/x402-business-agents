@@ -203,13 +203,14 @@ describe("the Crypto Steward as sensors", () => {
   // The integrated CBOM (4 Dec 2026): ML-DSA-44, ML-DSA-87 and X-Wing are post-quantum too (HQC-256 is known but no file uses it), FROST is hybrid
   // with ML-DSA-65 (its steward rule), and the SEV-SNP verifier's ECDSA P-384 and RSASSA-PSS are classical.
   // pq-families (4 Dec): HSS/LMS is in use (a 7th post-quantum asset); FN-DSA-512 and HQC-256, which no file uses, are not counted.
-  it("post-quantum coverage of the repository's CBOM: 7 post-quantum and 5 hybrid of 19 public-key assets (63%)", () => {
+  it("post-quantum coverage of the repository's CBOM: 8 post-quantum and 5 hybrid of 20 public-key assets (65%)", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
     // 4 Dec (pq-own-channels): TLS 1.3 with ML-DSA-65 certificates on Purser's own channels is a 19th public-key asset, hybrid.
     // 4 Dec: SHAKE128 (FrodoKEM's matrix A) is a 17th symmetric asset; FrodoKEM itself, experimental and off, is not counted.
     // and psi-fraud-intel's VOPRF(ristretto255, SHA-512), CycloneDX primitive "other", is outside the public-key count too.
     // stark-proofs' Rescue-Prime hash and STARK proofs (hash-based, primitive hash and "other") are outside it as well.
-    expect(cov).toMatchObject({ percent: 63, pq: 7, hybrid: 5, classical: 7, counted: 19, symmetric: 20 });
+    // 11 Dec 2026: ML-KEM-1024, the CNSA 2.0 suite's KEM (src/crypto/pqenc/mlkem1024.ts), is a 20th, post-quantum.
+    expect(cov).toMatchObject({ percent: 65, pq: 8, hybrid: 5, classical: 7, counted: 20, symmetric: 20 });
     expect(cov.assets.map((a) => a.name)).not.toContain("FrodoKEM-976-SHAKE");
     expect(cov.assets.map((a) => a.name)).not.toContain("FN-DSA-512 (Falcon)");
     expect(cov.assets.map((a) => a.name)).not.toContain("HQC-256");
@@ -372,7 +373,7 @@ const tsFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => { con
 describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => {
   const files = tsFiles("src/sentinel");
 
-  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list (with its retirement dates), the crypto-agility switch, zod, yaml, node:fs and node:path", () => {
+  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list (with its retirement dates), the crypto-agility switch, zod, yaml, node:fs, node:path and createHash from node:crypto", () => {
     const seen = new Set<string>(), outside = new Set<string>();
     const queue = files.map((f) => resolve(f));
     while (queue.length) {
@@ -390,7 +391,10 @@ describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => 
     // 4 Dec (AI-threat hardening): the model list reads the recorded retirement dates (src/claude/deprecations.ts, data
     // and no import of its own).
     expect(reached).toEqual(["src/claude/deprecations.ts", "src/claude/models.ts", "src/config/cryptoAgility.ts"]);
-    expect([...outside].sort()).toEqual(["node:fs", "node:path", "yaml", "zod"]);
+    // 11 Dec: the code-integrity sensor hashes the pinned files; node:crypto is reached for createHash and nothing else
+    // (the next test forbids every call that signs or makes a key).
+    expect([...outside].sort()).toEqual(["node:crypto", "node:fs", "node:path", "yaml", "zod"]);
+    for (const f of seen) for (const m of readFileSync(f, "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"node:crypto"/g)) expect(m[1]!.split(",").map((x) => x.trim()).filter(Boolean)).toEqual(["createHash"]);
   });
 
   it("its code calls nothing that signs, pays, approves, rotates, writes or uses the network", () => {
@@ -440,7 +444,7 @@ describe("the map in the repository (security/)", () => {
   it("is linked from docs/security/README.md and the root README, and names the layers in the code's order", () => {
     expect(readFileSync("docs/security/README.md", "utf8")).toContain("](../../security/README.md)");
     expect(readFileSync("README.md", "utf8")).toContain("](security/README.md)");
-    const heads = readFileSync("security/layers.md", "utf8").split("\n").filter((l) => /^## \d\. /.test(l));
+    const heads = readFileSync("security/layers.md", "utf8").split("\n").filter((l) => /^## \d+\. /.test(l));
     expect(heads).toHaveLength(LAYERS.length);
     for (const l of LAYERS) expect(heads.some((h) => h.includes(l.name.replace("Purser Cloud at runtime", "Runtime (Purser Cloud)")))).toBe(true);
   });

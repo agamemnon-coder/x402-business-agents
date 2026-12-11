@@ -271,7 +271,7 @@ ${BUSINESS_SKY_HTML}
 <div class="wrap"><div class="bzg">
 <div class="bzl">
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
-<p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button></p>
+<p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button> <a class="bz-scope" href="/pilot-scope">${esc("Draft the scope")}</a></p>
 </div>
 <div class="bzr" id="pilot" popover>
 <section class="bzf" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>

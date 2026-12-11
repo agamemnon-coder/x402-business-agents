@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { derivedHybridAdapter, derivedHybridKey, kmsDataKeyAdapter } from "../src/crypto/rotation/adapters.js";
-import { completeRotation, dueKeys, keyInventory, keyRefusal, prepareRotation, registerKey, resumeRotations, rotate, runSchedule, sweep, type ClassAdapter } from "../src/crypto/rotation/engine.js";
+import { completeRotation, dueKeys, dueKeysIn, keyInventory, keyRefusal, prepareRotation, registerKey, resumeRotations, rotate, runSchedule, sweep, type ClassAdapter } from "../src/crypto/rotation/engine.js";
 import { hybridKeyFromSeed, hybridProof, rotationChallenge, rotationHash, RotationEvent, type HybridKey } from "../src/crypto/rotation/event.js";
 import { entriesOf, headRefusal, latestHead, witnessedRefusal } from "../src/crypto/rotation/log.js";
 import { algorithmRefusal, POLICIES, type KeyClass } from "../src/crypto/rotation/policy.js";
@@ -231,6 +231,11 @@ describe("idempotent and crash-safe (SUBMITTING before the key is asked for)", (
   it("the schedule rotates a key before its crypto-period ends, and only then", async () => {
     const c = await checkpointCompany();
     expect(dueKeys(c.ctx, at(300))).toEqual([]);
+    // npm run keys:due reads the same, with no signer: due inside the lead time, not before.
+    expect(dueKeysIn(c.db, "t_acme", at(300))).toEqual([]);
+    expect(dueKeysIn(c.db, "t_acme", at(340))).toEqual(dueKeys(c.ctx, at(340)));
+    expect(dueKeysIn(c.db, "t_acme", at(340))).toHaveLength(1);
+    expect(dueKeysIn(c.db, "t_other", at(340))).toEqual([]);
     const s = await runSchedule(c.ctx, at(340));
     expect(s.rotated).toHaveLength(1);
     expect(s.rotated[0]!.status).toBe("ACTIVE");

@@ -254,7 +254,7 @@ describe("/docs on the site", () => {
     expect(scriptBlocks(DOCS_PAGE).length).toBe(1);
     expect(scriptBlocks(DOCS_PAGE)[0]).toContain(COPY_JS);
     expect((DOCS_PAGE.match(/<style>/g) ?? []).length).toBe(1);
-    expect(DOCS_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+    expect(DOCS_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     expect(pages.csp.docs).toBe(DOCS_CSP);
     const res = pageResponse(new Request("https://x.test/docs"), pages)!;
     expect({ status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ status: 200, type: "text/html; charset=utf-8", csp: DOCS_CSP });
@@ -395,7 +395,7 @@ describe("/status against the local relay (src/relay/local.ts): the quiet state 
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toBe(STATUS_CSP);
     const hash = (tag: "script" | "style") => `'sha256-${createHash("sha256").update(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)![1]!, "utf8").digest("base64")}'`;
-    expect(csp).toBe(`default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+    expect(csp).toBe(`default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default`);
     expect(scriptBlocks(html).length).toBe(1);
     expect((html.match(/<style>/g) ?? []).length).toBe(1);
   });

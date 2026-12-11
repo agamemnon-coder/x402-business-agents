@@ -40,5 +40,8 @@
 # The research sandbox: its CLI, the kill switch, the transcripts.
 -w /usr/bin/purser-sandbox -p x -k purser-sandbox
 -w /var/lib/purser-sandbox/ -p wa -k purser-sandbox-logs
+# Honeyfiles (X-PLAN-051): decoy credentials planted at first start (purser-honey-plant); nothing honest reads them.
+-w /etc/purser/honey/ -p r -k purser-honey
+
 # Lock the rules until the next boot.
 -e 2

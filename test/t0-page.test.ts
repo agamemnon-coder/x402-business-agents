@@ -104,7 +104,7 @@ describe("T:0 on /books", () => {
   });
 
   it("is served at /books with its scripts' hashes and connect-src 'self'; /t0 answers 301 to /books", () => {
-    expect(BOOKS_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+    expect(BOOKS_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     const pages = buildPages() as unknown as Pages;
     expect(pages.books).toBe(BOOKS_PAGE);
     expect((pages as { t0?: string }).t0).toBeUndefined();

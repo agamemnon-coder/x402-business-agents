@@ -18,6 +18,7 @@ import { WATCH_IN_MENU } from "../config/film.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import { versioned } from "../ui/assetVersions.js";
 import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
+import { ttDefaultJs } from "../ui/trustedTypes.js";
 
 const EXTRA: Record<string, Icon> = {
   // /privacy (21 Nov): where data lives, erasure, leaving, the company.
@@ -593,7 +594,7 @@ export function page(o: { title: string; description: string; /** The page's one
   const js = tour ? `${o.js ?? ""}\n${tourJs()}` : o.js;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
-  const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${stage === false ? "" : STAGE_JS}
+  const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
 <html lang="en" data-theme="dark">

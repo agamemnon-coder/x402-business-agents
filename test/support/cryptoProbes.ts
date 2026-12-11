@@ -37,7 +37,7 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, SUITE_X_WING_HQC_V51, SUITE_X_WING_MCELIECE, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, SUITE_X_WING_HQC_V51, SUITE_X_WING_MCELIECE, resolveSuite, SUITE_ML_KEM_1024 } from "../../src/crypto/pqenc/suites.js";
 import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
 import { publicKeyOf } from "../../src/ap2/sign.js";
 import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
@@ -404,6 +404,7 @@ export const PROBES: Probe[] = [
   { scheme: "tls-group:X25519MLKEM768", where: "scripts/pq-tls-check.ts (our hosts' key exchange)", genuine: true, run: tls },
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
+  { scheme: `pq-encryption-suite:${SUITE_ML_KEM_1024}`, where: "src/crypto/pqenc/ (the CNSA 2.0 suite: ML-KEM-1024, HKDF-SHA384)", genuine: false, committedOff: true, run: pqenc(SUITE_ML_KEM_1024) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
   { scheme: `psi-suite:${PSI_SUITE}`, where: "src/fraudintel/ (a contribution and a check, client, evaluator and store)", genuine: true, needs: [`pq-encryption-suite:${SUITE_X_WING}`], run: psi },
   { scheme: `agent-suite:${SUITE_HYBRID_65}`, where: "src/ap2/attestation.ts (an agent's capability statement)", genuine: true, run: attestation(SUITE_HYBRID_65) },

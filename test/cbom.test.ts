@@ -19,7 +19,7 @@ function files(dir: string): string[] {
 }
 
 /** @noble/post-quantum's modules: the asset each import means (ml-dsa.js: none by itself, the parameter set's name does). */
-const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"]]);
+const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"], ["/ml-kem.js", "ML-KEM-1024"]]);
 
 /**
  * Token (regex over the source) → the asset it means, or a function of the match; null: the token alone names no asset

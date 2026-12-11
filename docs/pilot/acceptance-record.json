@@ -1,0 +1,91 @@
+{
+  "schema": "purser.pilot-acceptance/v1",
+  "commit": "9043d2571b04b4ec18f59b99d6fadb9458105123",
+  "ran_at": "2026-12-11T15:13:02.061Z",
+  "note": "The product's half: each acceptance test held by automated tests on test money. The company's own run on its sandbox, recorded in its audit log, is what the sign-off names.",
+  "rows": [
+    {
+      "id": "A1",
+      "test": "An invoice under the limit is proposed and paid on the sandbox",
+      "passes_when": "PAID, one transfer, proof bundle verifies",
+      "held_by": [
+        "test/ap-pay.test.ts",
+        "test/alone-limit-signed.test.ts"
+      ],
+      "tests": 18,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A2",
+      "test": "An invoice above the limit waits for the CFO's passkey",
+      "passes_when": "Not paid until signed; paid once after",
+      "held_by": [
+        "test/approvals.test.ts",
+        "test/approvals-alone-and-decide-edges.test.ts"
+      ],
+      "tests": 16,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A3",
+      "test": "One cent changed after signing",
+      "passes_when": "Refused at the execution guard",
+      "held_by": [
+        "test/one-cent-three-locks.test.ts"
+      ],
+      "tests": 3,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A4",
+      "test": "A new or changed supplier account",
+      "passes_when": "Held until a call-back is recorded",
+      "held_by": [
+        "test/payee-change-refusals.test.ts",
+        "test/payee-change-edges.test.ts"
+      ],
+      "tests": 12,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A5",
+      "test": "The emergency stop",
+      "passes_when": "No payment leaves until lifted with the passkey",
+      "held_by": [
+        "test/cloud-emergency-stop.test.ts"
+      ],
+      "tests": 5,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A6",
+      "test": "A fraud scenario pack",
+      "passes_when": "Every scenario held or refused",
+      "held_by": [
+        "test/fraud.test.ts",
+        "test/eval-v5-announced-split.test.ts"
+      ],
+      "tests": 20,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "A7",
+      "test": "Two approvers above EUR 10,000",
+      "passes_when": "Needs both, each with their own key",
+      "held_by": [
+        "test/four-eyes-default.test.ts",
+        "test/four-eyes.test.ts"
+      ],
+      "tests": 11,
+      "failed": 0,
+      "verdict": "PASS"
+    }
+  ],
+  "verdict": "PASS"
+}

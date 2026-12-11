@@ -49,6 +49,34 @@
       "selection": "every group (3 parameter sets x external pure / external HashML-DSA / internal / internal external-mu): one case of each kind (ACVP reason: valid; modified message; modified signature z, hint, commitment), the shortest message for each"
     },
     {
+      "id": "acvp-ml-kem-keygen",
+      "repository": "https://github.com/usnistgov/ACVP-Server",
+      "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+      "path": "gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json",
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json",
+      "sha256": "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713",
+      "bytes": 558841,
+      "cases_in_source": 75,
+      "cases_selected": 9,
+      "fixture": "test/fixtures/pq-vectors/acvp-ml-kem-keygen.json",
+      "fixture_sha256": "a5f27017a2c2e60f7d52704533255723d0af400e156dbf4552a144761053d5b6",
+      "selection": "every group (ML-KEM-512, -768, -1024): the first 3 cases by tcId"
+    },
+    {
+      "id": "acvp-ml-kem-encapdecap",
+      "repository": "https://github.com/usnistgov/ACVP-Server",
+      "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+      "path": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+      "sha256": "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055",
+      "bytes": 1466549,
+      "cases_in_source": 165,
+      "cases_selected": 27,
+      "fixture": "test/fixtures/pq-vectors/acvp-ml-kem-encapdecap.json",
+      "fixture_sha256": "f059a9d0ee225bacbcfdb8b7ec8038429f99781904c1b3d22d276cee2bb3a37f",
+      "selection": "every group (3 parameter sets x encapsulation, decapsulation and both key checks): encapsulation the first 3 cases by tcId; the others one case for each ACVP reason (valid, modified ciphertext, modified H, noisy linear system, ...)"
+    },
+    {
       "id": "acvp-slh-dsa-keygen",
       "repository": "https://github.com/usnistgov/ACVP-Server",
       "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
@@ -218,7 +246,7 @@
     }
   ],
   "totals": {
-    "cases_in_sources": 3001,
-    "cases_selected": 642
+    "cases_in_sources": 3241,
+    "cases_selected": 678
   }
 }
