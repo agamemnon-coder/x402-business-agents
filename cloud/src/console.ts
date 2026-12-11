@@ -483,6 +483,9 @@ const btn=(label,cls,icon)=>{const b=el('button','btn'+(cls?' '+cls:''),[icon?ic
 let today=new Date().toISOString().slice(0,10);
 const view=()=>$('#view');
 const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
+// 11 Dec 2026 (X-591-101, empty and error states): one shape for "nothing here yet" and "this did not load": an icon, a
+// title, one line, and the way on (a button or a link). Kept the class "empty" so the views' own checks still find it.
+const stateBox=(kind,icon,title,sub,actions)=>el('div','empty state '+kind,[el('span','st-i',[ic(icon)]),el('b','',title),el('span','st-s',sub),actions&&actions.length?el('div','st-a',actions):null]);
 const ST_IC={paid:'circle-check',ready:'circle-check',waiting_cfo:'scan-face',needs_vendor:'clock',needs_review:'triangle-alert',blocked:'octagon-x',rejected:'circle-minus'};
 const chip=(status,words)=>el('span','st '+String(status||'').replace(/[^a-z_]/g,''),[ST_IC[status]?ic(ST_IC[status]):null,statusWords(status,words)]);
 // A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none).
@@ -997,10 +1000,10 @@ async function invoicesView(q,embed){
     bar.querySelectorAll('.chip').forEach(c=>c.remove());
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;if(k!=='all'&&!n&&k!=='act')continue;const b=el('button','chip',[label,' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(el('div','empty',[el('b','',t('no_invoices_yet')),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')]));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const shown=all.filter(FILTERS.find(f=>f[0]===filter)[2]).slice().reverse();
-    list.append(rowHead());if(!shown.length)list.append(el('div','empty',[el('b','',t('nothing_here')),t('no_invoice_in_state')]));
+    list.append(rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
     for(const i of shown)list.append(invoiceRow(i));
   }
   let gen=0;
@@ -1303,7 +1306,7 @@ async function transactionsView(q0){
       tile(t('tx.tile.unreconciled'),'shield-check',String(s.check.unreconciled),s.check.unreconciled?t('cs.x.look'):t('cs.x.all_match'),s.check.unreconciled?'alert':'calm'),
       tile(t('tx.tile.no_approval'),'octagon-x',String(s.check.without_approval.length),s.check.without_approval.length?t('cs.x.look'):t('cs.x.all_approved'),s.check.without_approval.length?'alert':'calm'));
     list.replaceChildren(el('div','trow th',[el('span','',t('date')),el('span','',t('what')),el('span','',t('rail')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('books')),el('span','')]));
-    if(!p.items.length)list.append(el('div','empty',[el('b','',t('cs.no_movements')),t('cs.nothing_matches')]));
+    if(!p.items.length)list.append(stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')));
     for(const r of p.items){const b=el('div','trow '+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
       const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),'\u00a0'+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
       b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
@@ -2159,7 +2162,10 @@ async function route(){
     await pages[path](q);shell();
   // A session that ended while the page loaded (another request met the 401 first) has gone to the sign-in already:
   // its page is not overwritten by this one's failure.
-  }catch(e){if(e instanceof Expired||!S)return;view().replaceChildren(note(t('cs.load_failed',{error:e.message}),'bad'))}
+  }catch(e){if(e instanceof Expired||!S)return;
+    const again=btn(t('cs.state.retry'),'primary','arrow-right');again.onclick=()=>route();
+    const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
+    view().replaceChildren(stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home]))}
 }
 // A session at its end: the page is kept for the next sign-in (keepPage), then the sign-in opens.
 function endSession(){keepPage();sessBarOff();forget();S=null;ME=null;notice=t('cs.session_ended');go('#/sign-in')}

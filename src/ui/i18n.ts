@@ -1301,6 +1301,7 @@ const EN = {
   "cs.not_here": "Not here",
   "cs.back_overview": "Back to the overview",
   "cs.load_failed": "Could not load this page: {error}",
+  "cs.state.err_h": "This page did not load", "cs.state.retry": "Try again", "cs.state.home": "Back to the overview",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.eng.chip": "Engine: test money",
   "cs.eng.chip_title": "The engine in this cloud pays with test money on a stand-in bank inside Purser: no real money moves and nothing is sent to Airwallex.",
@@ -3564,6 +3565,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.not_here": "Niet hier",
   "cs.back_overview": "Terug naar het overzicht",
   "cs.load_failed": "Deze pagina kon niet worden geladen: {error}",
+  "cs.state.err_h": "Deze pagina laadde niet", "cs.state.retry": "Opnieuw", "cs.state.home": "Terug naar het overzicht",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.eng.chip": "Engine: testgeld",
   "cs.eng.chip_title": "De engine in deze cloud betaalt met testgeld op een nagebootste bank binnen Purser: er beweegt geen echt geld en er gaat niets naar Airwallex.",

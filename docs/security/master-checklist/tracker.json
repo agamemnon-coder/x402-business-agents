@@ -11061,9 +11061,9 @@
   {
    "id": "X-591-101",
    "title": "Purser Cloud empty and error states",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No consistent empty and error states designed or tested.",
+   "status": "done",
+   "evidence": "cloud/src/console.ts stateBox (11 Dec 2026): every empty list (invoices,  a filter with nothing in it,  transactions) and a page that fails to load share one shape,  an icon,  a title,  one line and the way on; a failed page offers Try again and Back to the overview,  in English and Dutch; test/console-states.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
