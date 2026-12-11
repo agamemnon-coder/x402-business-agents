@@ -25,7 +25,6 @@ import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
 import { metalStory, REPO_BLOB } from "./metalStory.js";
 import { heroDemoFacts } from "./heroDemo.js";
-import { VAT_THEN } from "./heroFlow.js";
 import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js";
 import { esc, icon, MAIN_RUN_REAL, page, TRY_URL } from "./ui.js";
 import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
@@ -33,7 +32,7 @@ import { NEGOTIATE_URL, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { LOGO_BAND_CSS, LOGO_BAND_JS, logoBandHtml } from "./integrations.js";
 import { TOUR_ID, TOUR_MAP_CSS, TOUR_START_HREF, tourMapHtml } from "./tour.js";
-import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, WORKFLOW_JS, WORKFLOW_RECORD, heroStatsHtml, workflowHtml } from "./heroWave.js";
+import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml } from "./heroWave.js";
 
 /** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
 export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
@@ -53,18 +52,19 @@ ul.agents > li, ul.prow a, ol.steps3 > li:not(.pilot), .af-n:not(.af-purser) { b
 .btn.big { height: 54px; font-size: 16.5px; padding: 0 24px; gap: 8px; }
 .btn.ghost:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-line)); }
 
-/* 1. The hero: the words, three figures and three buttons on the left; the Workflow card on the right; the product card
-   from one /try run under both; the blue wave behind (src/redesign/heroWave.ts). */
+/* 1. The hero (11 Dec 2026, the owner: "take the example away; the demo and /try show what happens; it is our business
+   card"): the words, three figures and three buttons on the left; the network over a dotted Earth on the right
+   (src/ui/netGlobe.ts, mounted by src/redesign/heroWave.ts). */
 main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hidden; }
-.e-hero .h-hero span + span { filter: drop-shadow(0 6px 28px color-mix(in srgb, var(--accent) 35%, transparent)); }
 /* The product card in a frame of its own: a pane of glass, lit from below. */
 .e-hero .wrap { position: relative; display: grid; gap: 40px; align-items: center; }
 .e-hero .wf { width: 100%; max-width: 500px; justify-self: center; }
-@media (min-width: 1040px) { .e-hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); column-gap: 56px; } .e-hero .wf { justify-self: end; } main.ent section.e-hero { padding: 56px 0 72px; } }
+@media (min-width: 1040px) { .e-hero .wrap { grid-template-columns: minmax(0, 660px); } main.ent section.e-hero { padding: 72px 0 96px; min-height: min(88vh, 860px); display: flex; align-items: center; } main.ent section.e-hero > .wrap { width: 100%; } }
 .e-biz { align-items: center; } .e-partner a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
-.e-hero p.cloud { margin: 0 0 24px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--glass); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); box-shadow: 0 0 28px -8px var(--glow); letter-spacing: .16em; }
-.e-hero p.cloud::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-.e-hero .h-hero { font-size: clamp(42px, 5.6vw, 64px); line-height: 1.02; letter-spacing: -.04em; font-weight: 790; } .e-hero .h-hero span { display: block; }
+.e-hero p.cloud { margin: 0 0 22px; display: inline-flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 13px/1.3 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: var(--muted); }
+.e-hero p.cloud::before { content: ""; width: 28px; height: 1px; border-radius: 0; background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: none; }
+.e-hero p.pqline { margin: 14px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); } .e-hero p.pqline svg { color: var(--accent); flex: none; }
+.e-hero .h-hero { font-size: clamp(42px, 5.6vw, 64px); line-height: 1.06; letter-spacing: -.04em; font-weight: 790; } .e-hero .h-hero span { display: block; padding-bottom: .1em; margin-bottom: -.06em; }
 @media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
 .e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
@@ -275,7 +275,9 @@ export const HOME_SUB = IDEA;
  * The one sentence under the heading, on every screen (30 Nov, the owner, on phones; 2 Dec, site audit: on a wide screen
  * too, the clearer sentence, and it says test money above the fold). HOME_SUB stays the README's opening sentence.
  */
-export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID. Test money only.";
+// 11 Dec 2026 (the owner: "take Test money only out of the description"): test money is said on the cent's tile and in the
+// footer's "What's real?".
+export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID.";
 /**
  * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
  * endorsement, no ranking beyond "finalist".
@@ -285,7 +287,12 @@ export const FINALIST_LINE = "Finalist · Airwallex Agentic Banking Hackathon";
 export const HOME_TITLE = "Purser · AI agents pay supplier invoices, the CFO signs above their limit";
 /** Purser Cloud first (the owner, 20 Nov); 21 Nov (Max: "it's for companies in general"), not only finance teams; the
  * owner's concept (21 Nov): "PURSER CLOUD · FOR COMPANIES", in capitals by its style. */
-export const CLOUD_EYEBROW = "Purser Cloud · for companies";
+// 11 Dec 2026 (the owner: "agentic banking and post-quantum must be clearly in it"; then: "not a blue tag over the
+// title"): what Purser is, said first, as plain small type; post-quantum has its own line under the buttons (PQ_LINE).
+/** The post-quantum line under the buttons: what /v1/engine/passkey/pq/start enforces (cloud/src/engine/routes.ts): once
+ * a company binds an ML-DSA-65 key, every approval needs both signatures over the same terms. */
+export const PQ_LINE = "Post-quantum ready: bind an ML-DSA-65 key and every approval needs it as well as Face ID.";
+export const CLOUD_EYEBROW = "Agentic banking for companies";
 /**
  * The hero's three buttons (the owner's concept, 21 Nov: "clear Try / Demo / Pilot actions"): the hands-on demo
  * (TRY_URL, the one primary), the film, and the three steps to a pilot on this page. The judge tour's button
@@ -546,10 +553,21 @@ export function askHtml(url: string = ASK_URL): string {
 }
 
 /** Home's structured data: the organisation and the application, each only what is true of it. */
+/** Home's questions and answers for answer engines (FAQPage JSON-LD), each backed by a page or a record. */
+export const HOME_FAQ: readonly (readonly [string, string])[] = [
+  ["What is Purser?", "Agentic banking for a company's money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the agent's limit the CFO signs the exact terms with Face ID. Test money only: the Airwallex sandbox and the Alta testnet."],
+  ["Can an AI agent move money on its own?", "Only within the limit the CFO sets. Above it, the payment waits for the CFO's passkey signature over the exact terms (terms_sha256); no model, agent, tool or API approves, and one cent changed after the signature is refused."],
+  ["Is Purser post-quantum?", PQ_LINE + " In hybrid mode the ledger's checkpoints are signed with Ed25519 and ML-DSA-65 (FIPS 204)."],
+  ["Does Purser pay twice after a timeout?", "No. The payout is written as SUBMITTING before the bank is called, its request id comes from the company's key and the bill, and after an ambiguous answer Purser adopts only exactly that payout."],
+  ["Which banks and rails does Purser use?", "The Airwallex sandbox and the Alta (formerly Metal) testnet, with test money only and no real settlement."],
+];
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_SUB_PHONE },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_SUB_PHONE, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
+    // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
   ];
 }
 
@@ -572,9 +590,9 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="what">${esc(HOME_SUB_PHONE)}</p>
     ${heroStatsHtml()}
     <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
-    <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a></p>
+    <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
+    <p class="pqline">${icon("shield-check", 16)}<span>${esc(PQ_LINE)}</span></p>
   </div>
-  ${workflowHtml()}
 </div></section>
 <section class="e-band" aria-label="Integrations"><div class="wrap">
   ${logoBandHtml()}
@@ -608,8 +626,6 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   const refusedAt = run.events.find((e) => e.k === "money")?.at ?? run.record.snapshot.flows[0]?.at ?? "";
   const real = [
     "Purser Cloud's public deployment (purser-try.max-31b.workers.dev) runs on test money. As a guest its console shows a demo company made from demo data, read only; a pilot company is created by Purser and set up with the starter key it hands over. No customer uses it yet.",
-    `The Workflow card: /try's sample invoice (Bergtex Textil GmbH, BTX-2026-21). Its supplier, amount, due date, account, Claude's reading and the three booking lines: one /try run of its sample invoice on the live demo, 13 November, with Claude on: Claude Haiku 5.5 read that invoice, and the Checker, Coder and Payer agents ran on it, each request id in the record (docs/runs/2026-11-13-try-sample.json). Test money, a simulated bank, a test passkey.${VAT_THEN ? ` ${VAT_THEN}` : ""}`,
-    `The Workflow card's hold, signature, payment and refusal: run 1 of ${WORKFLOW_RECORD} (the live /try on an iPhone profile, 21 November, a software test passkey): its EUR 120.00 invoice paid within the agent's limit, the EUR 1,850.00 one held for the CFO, signed, and paid through the Airwallex sandbox (SCHEDULED, then PAID, the signed hash in Airwallex's transfer record); then the signed amount changed to EUR 1,850.01, refused, no transfer added. Test money.`,
     ...(mf?.cent ? [`The changed cent: /try's two proof files (${MONEY_FLOW_RECORDS.join(", ")}), from the live /try of 15 November: ${mf.amount} to ${mf.vendor}, signed with a passkey and paid on /try's simulated bank; then the same terms one cent higher (${mf.cent.currency} ${mf.cent.asked}), refused because the signature is over other terms, and nothing paid. A test company, test money.`] : []),
     ...(awx && facts ? [`The Airwallex figure: the Airwallex-only run (${awx.run}) of ${facts.date}. ${CAVEAT_LINE} ${awx.note}`] : []),
     `The Alta figure: the main run${refusedAt ? ` of ${dayMonth(refusedAt)}` : ""}. ${CHAIN_TEST}`,
@@ -621,7 +637,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + WORKFLOW_JS + LOGO_BAND_JS, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + LOGO_BAND_JS, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,

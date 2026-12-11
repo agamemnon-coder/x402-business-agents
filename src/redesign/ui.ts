@@ -17,7 +17,7 @@ import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { WATCH_IN_MENU } from "../config/film.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import { versioned } from "../ui/assetVersions.js";
-import { AIRWALLEX_LOGO_SRC, BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL, builtOnBadge } from "../ui/builtOn.js";
+import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
 
 const EXTRA: Record<string, Icon> = {
   // /privacy (21 Nov): where data lives, erasure, leaving, the company.
@@ -312,15 +312,15 @@ export function header(current: PageKey | null, links?: HeaderLinks): string {
   // The logo from the page's own origin, wherever the header is served: the site and Purser Cloud's hosts both serve it
   // (cloud/src/console.ts). From the site's address it made a Cloud page's load wait on another host (17 Nov).
   // The file's address carries its content version (src/ui/assetVersions.ts), so the Worker may cache it for a year.
-  const awx = (cls: string) => builtOnBadge({ href: to("airwallex", "airwallex"), cls, src: AIRWALLEX_LOGO_SRC });
+  // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): the header carries no badge; the footer's "Built on"
+  // list still names Airwallex.
   // Site audit (19 Nov, docs/evidence/site-quality.md finding 2): the phone's badge line sat outside every landmark
   // (axe "region"). It is a labelled landmark of its own, an <aside> (a block, as the <div> was): it looks the same and
   // does not join the sticky header.
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
-  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>${awx("awx-h")}
-<nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav><a class="hdr-try" href="${to("try", TRY_URL)}"${item === "try" ? ' aria-current="page"' : ""}>Try it</a></div></header>
-<aside class="awx-row" aria-label="${AWX_ROW_LABEL}">${awx("awx-m")}</aside>`;
+  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>
+<nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav><a class="hdr-try" href="${to("try", TRY_URL)}"${item === "try" ? ' aria-current="page"' : ""}>Try it</a></div></header>`;
 }
 
 /** What is real in the main run, the run the public pages play: test money, sandbox, what is simulated, the world set-up, the second approver. */
@@ -596,7 +596,7 @@ export function page(o: { title: string; description: string; /** The page's one
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

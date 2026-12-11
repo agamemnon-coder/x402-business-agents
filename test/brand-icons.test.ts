@@ -81,7 +81,7 @@ describe("Purser's mark: the header's, in every icon", () => {
   });
 
   it("every page links the icon with the version query: the site's pages, and Purser Cloud's console, demo, sign-in and owner's view", async () => {
-    expect(ICON_VERSION).toBe("1113b");
+    expect(ICON_VERSION).toBe("1211a");
     let linked = 0;
     for (const pages of [ON, OFF]) {
       for (const [name, html] of Object.entries(pages)) {

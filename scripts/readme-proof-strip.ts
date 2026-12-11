@@ -132,7 +132,7 @@ export function proofStripSvg(theme: Theme, f = stripFigures()): string {
 
   // The brand: the site header's mark (docs/assets/brand/purser-mark.svg, drawn at 44 px), the name, what this is.
   const mark = `<g class="in" style="animation-delay:0s"><rect x="${M + 8}" y="${M + 12}" width="44" height="44" rx="13.2" fill="${c.markBg}"/>
-<g transform="translate(${M + 8 + 10.27} ${M + 12 + 10.27}) scale(0.978)" fill="none" stroke="${c.markInk}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></g>
+<g transform="translate(${M + 8 + 10.27} ${M + 12 + 10.27}) scale(0.978)" fill="none" stroke="${c.markInk}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g>
 <text x="${M + 8}" y="${M + 86}" font-size="19" font-weight="650" letter-spacing="-0.2" fill="${c.ink}">Purser</text>
 <text x="${M + 8}" y="${M + 106}" font-size="11.5" fill="${c.ink2}">Proof from the records</text>
 <text x="${M + 8}" y="${M + 122}" font-size="11.5" font-weight="600" fill="${c.warn}">Test money only</text></g>`;

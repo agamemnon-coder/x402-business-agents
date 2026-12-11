@@ -110,7 +110,7 @@ function mark(doc: PDFKit.PDFDocument, x: number, y: number, size: number): void
   doc.save().roundedRect(x, y, size, size, 9 * s).fill(INK);
   doc.translate(x + 7 * s, y + 7 * s).scale(0.6666667 * s).lineWidth(2).lineCap("round").lineJoin("round").strokeColor("#ffffff");
   doc.path("M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z").stroke();
-  doc.path("M16 8 2 22").stroke().path("M17.5 15H9").stroke();
+  doc.path("M16 8 2 22").stroke().path("M17.5 15H9M20.2 10.5h-6.7").stroke();
   doc.restore();
 }
 

@@ -155,7 +155,7 @@ export const ASK_MARK: El[] = [
   // the header's tile, in the theme's mark colours (classes, so the page's CSP needs no style attribute).
   ["rect", { class: "mk-bg", width: "32", height: "32", rx: "9", fill: "#000000" }],
   ...[
-    "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9",
+    "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7",
   ].map((d): El => ["path", { class: "mk-ink", d, transform: "translate(5.6 5.6) scale(.86)", fill: "none", stroke: "#ffffff", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round" }]),
 ];
 /** The mark's colours from the theme (the site header's --mk-bg and --mk-ink), on every page that draws it. */
@@ -192,7 +192,7 @@ const ICON: Record<string, string[]> = {
   down: ["m6 9 6 6 6-6"],
   ext: ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
   // Purser's feather alone (the mark's strokes without its tile), monochrome in currentColor (21 Nov, Max: "Claude-modern").
-  feather: ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9"],
+  feather: ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"],
   arrow: ["M5 12h14", "m12 5 7 7-7 7"],
   term: ["m4 17 6-6-6-6", "M12 19h8"],
 };

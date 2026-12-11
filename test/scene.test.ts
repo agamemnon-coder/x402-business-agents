@@ -49,10 +49,12 @@ describe("the scene", () => {
     const page = consolePage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example", mailDomain: "" });
     expect(page).not.toContain(svg);
     expect(page).not.toContain(SCENE_CSS);
-    expect(page).toMatch(/<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">Purser Cloud<\/h2>/);
-    // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does.
-    expect(page).toContain('<html lang="en">');
-    expect(page).toContain('<meta name="color-scheme" content="light dark">');
+    // 11 Dec 2026 (the owner: "just Purser Cloud, that's it"): the name alone.
+    expect(page).toMatch(/<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">Purser Cloud<\/h2><\/div>/);
+    // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does. 11 Dec 2026 (the owner: "it is
+    // light, it must be dark"): dark always.
+    expect(page).toContain('<html lang="en" data-theme="dark">');
+    expect(page).toContain('<meta name="color-scheme" content="dark">');
     expect(page).not.toMatch(/class="mk">P</);
   });
 });

@@ -325,7 +325,7 @@ export const SOCIAL_SENTENCE = "AI agents spend company money only within limits
 /** The one line on the link preview (21 Nov, Max: "the banner looks dated"; the new direction's line). */
 export const SOCIAL_LINE = ["Payment operations", "for AI agents."] as const;
 /** Purser's mark (a feather, the favicon's), as 24-unit paths. */
-const MARK_PATHS = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9"];
+const MARK_PATHS = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"];
 
 /** The small line under it: what Purser does, as docs/security.md says it ("nothing above the limits is paid"). */
 export const SOCIAL_SUB = ["Agents pay suppliers within your rules.", "The CFO signs with Face ID."] as const;

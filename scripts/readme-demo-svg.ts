@@ -122,7 +122,7 @@ const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monos
 // GitHub's neutrals; Purser's violet as the one accent (the mark, the thumbnail); green for paid, red for refused.
 const PAL = {
   light: { bg: "#ffffff", card: "#f6f8fa", line: "#d1d9e0", ink: "#1f2328", ink2: "#59636e", muted: "#656d76", accent: "#4d86e2", accentBg: "#eff5ff", good: "#1a7f37", goodBg: "#dafbe1", bad: "#cf222e", badBg: "#ffebe9", warn: "#9a6700", track: "#e6eaef", markBg: "#0b1220", markInk: "#ffffff" },
-  dark: { bg: "#0d1117", card: "#151b23", line: "#3d444d", ink: "#e6edf3", ink2: "#9198a1", muted: "#8b949e", accent: "#6ea4fa", accentBg: "#1b283d", good: "#3fb950", goodBg: "#12261b", bad: "#f85149", badBg: "#2c1216", warn: "#d29922", track: "#262c36", markBg: "#f0f3f6", markInk: "#0b1220" },
+  dark: { bg: "#020814", card: "#081530", line: "#1b2e52", ink: "#e6edf3", ink2: "#a8b7d4", muted: "#8494b8", accent: "#7cc4ff", accentBg: "#0f2647", good: "#3fb950", goodBg: "#12261b", bad: "#f85149", badBg: "#2c1216", warn: "#d29922", track: "#262c36", markBg: "#f0f3f6", markInk: "#0b1220" },
 } as const;
 
 // Width of a line of text, estimated (the layout throws rather than let a line spill out of its card).
@@ -133,7 +133,7 @@ const fit = (s: string, size: number, room: number, bold = false) => {
 };
 
 /** The feather of the site header's mark (src/ui/nav.ts), on its rounded square. */
-const markSvg = (x: number, y: number, size: number, bg: string, ink: string) => `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${r1(size * 0.3)}" fill="${bg}"/><g transform="translate(${r1(x + size * 0.2333)} ${r1(y + size * 0.2333)}) scale(${r1(size / 45)})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></g>`;
+const markSvg = (x: number, y: number, size: number, bg: string, ink: string) => `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${r1(size * 0.3)}" fill="${bg}"/><g transform="translate(${r1(x + size * 0.2333)} ${r1(y + size * 0.2333)}) scale(${r1(size / 45)})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g>`;
 
 interface Step { title: string; lines: { t: string; cls?: "big" | "mono" | "ok" | "warn" | "good" }[]; tone?: "good" }
 

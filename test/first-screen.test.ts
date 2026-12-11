@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, PROMO_LINK, PROMO_URL, TRY_IT, TRY_SIGN_URL, UNDER_THE_HOOD_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
 import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, PILOT_CTA, REASSURE, START, WATCH_BUTTON, homePage } from "../src/redesign/home.js";
-import { WORKFLOW_HEAD, heroStats } from "../src/redesign/heroWave.js";
+import { heroStats } from "../src/redesign/heroWave.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
 import { buildPages } from "../src/relay/assets.js";
 import { metalStory } from "../src/redesign/metalStory.js";
@@ -142,7 +142,11 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[alert]).toBe("> [!IMPORTANT]");
     const money = nextNonBlank(lines, alert);
     expect(lines[money]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
-    const is = nextNonBlank(lines, money);
+    // 11 Dec 2026 (the owner: "the README is far too busy"): what it is, the words, the judges' line and what is not
+    // finished in one fold under the test-money note.
+    const isFold = nextNonBlank(lines, money);
+    expect(lines[isFold]).toBe("<details><summary><b>What it is, the words used, for judges, and what is not finished</b></summary>");
+    const is = nextNonBlank(lines, isFold);
     for (const f of README_IS_FACTS) expect({ fact: String(f), says: f.test(lines[is]!) }).toEqual({ fact: String(f), says: true });
     const fold = nextNonBlank(lines, is);
     expect(lines[fold]).toBe("<details><summary><b>Words used here</b></summary>");
@@ -209,7 +213,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README).not.toContain("Text names only");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(346 + navTextMarkdown().split("\n").length); // 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(349 + navTextMarkdown().split("\n").length); // 349 since 11 Dec 2026 (owner: "the README is far too busy": two folds cost their summary lines). 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {
@@ -220,7 +224,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // 30 Nov (the owner): the phone's one line under the idea (shown on phones only) and the finalist line under the buttons.
     // 2 Dec (site audit): one sentence on every screen (the phone's), then the stats, the buttons, the finalist line and
     // the link to what is not finished.
-    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`)).toBe(true);
+    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished`)).toBe(true);
     // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
     // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
     expect(hero(HOME)).not.toContain(REASSURE.sign);
@@ -235,7 +239,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // Without /try/sign in the bundle the button leads to /try, never to a dead link, and the line under it says what /try is.
     expect(homePage()).not.toContain('href="try/sign"');
     expect(hero(homePage())).toContain('<a class="btn primary big start" href="/try">');
-    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
+    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished`); // the finalist line since 30 Nov (the owner); the Workflow card left the hero 11 Dec 2026
     // No link to Pricing or /judge, both gone (13 Nov, evening).
     expect(homePage()).not.toMatch(/href="\/?(tour|pricing)"/);
     expect(homePage()).not.toMatch(/href="\/?judge"/);

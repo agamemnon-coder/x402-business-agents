@@ -6,16 +6,27 @@
 // SHA-256("purser/signin/v1" || challenge) like every sign-in, never an approval's. Its own strict CSP: one nonce, this
 // origin only, nothing framed, Trusted Types (the page writes text only).
 
+import { securityMarkSvg } from "../../src/ui/brand/securityMark.js";
+
 export const ADMIN_PASSKEY_PATH = "/tools/admin-passkey";
 
 export const adminPasskeyCsp = (n: string) =>
   `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`;
 
-const CSS = `body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:560px;margin-inline:auto;color:#111;background:#fff}
-@media (prefers-color-scheme:dark){body{color:#eee;background:#111}input{background:#1b1b1b;color:#eee}}
-h1{font-size:1.4rem}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:1px solid #888;border-radius:8px}
-button{margin-top:16px;width:100%;min-height:48px;font:inherit;font-weight:600;border:0;border-radius:8px;background:#1f2937;color:#fff}
-#out{margin-top:16px;white-space:pre-wrap}.muted{color:#666}`;
+// 11 Dec 2026 (the owner: "a tighter screen; there seems to be no security on it"; then: "all security is Purser Security": its mark on top): the site's navy, one card, and what
+// guards the step said on it: the key is never kept, the passkey never leaves the device, every admin action asks it.
+const CSS = `:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;color:#edf3ff;background:radial-gradient(60% 50% at 80% 0%,rgba(124,196,255,.12),transparent 70%),#020814;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:linear-gradient(180deg,rgba(10,22,48,.92),rgba(5,13,30,.92));border:1px solid rgba(124,196,255,.18);box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}.brand svg{flex:none;filter:drop-shadow(0 10px 24px rgba(110,160,255,.35))}.brand span{display:flex;align-items:baseline;gap:10px}.brand b{font-size:20px;font-weight:600;letter-spacing:-.01em}.brand em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:.32em;color:#7cc4ff}
+h1{font-size:24px;font-weight:400;letter-spacing:-.02em;margin:0 0 6px}.muted{color:#a8b7d4;font-size:14.5px;margin:0}
+ul{list-style:none;margin:18px 0 4px;padding:0;display:grid;gap:8px}li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:#c6d6f0}
+li i{flex:none;width:8px;height:8px;border-radius:50%;background:#5ee3a0;box-shadow:0 0 8px #5ee3a0}
+label{display:block;margin:20px 0 6px;font-size:13px;font-weight:500;color:#a8b7d4}
+input{width:100%;padding:13px 14px;font:inherit;color:#edf3ff;background:#030b1c;border:1px solid rgba(124,196,255,.22);border-radius:12px;outline:none}
+input:focus{border-color:#7cc4ff;box-shadow:0 0 0 4px rgba(124,196,255,.16)}
+button{margin-top:16px;width:100%;min-height:52px;font:inherit;font-weight:500;border:0;border-radius:14px;color:#04112a;background:linear-gradient(112deg,#c3e2ff,#8ccbff 60%,#5fb1ff);box-shadow:0 12px 30px -12px rgba(80,160,255,.6);cursor:pointer}
+#out{margin:16px 0 0;white-space:pre-wrap;font-size:14px;color:#c6d6f0}#out:empty{display:none}`;
 
 const JS = `const b64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
@@ -46,13 +57,15 @@ export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="purser-rp" content="${rp}">
-<title>Admin passkey · Purser</title><style nonce="${n}">${CSS}</style></head><body>
+<title>Admin passkey · Purser</title><style nonce="${n}">${CSS}</style></head><body><main>
+<div class="brand">${securityMarkSvg("dark", 52).trim()}<span><b>Purser</b><em>SECURITY</em></span></div>
 <h1>Register your admin passkey</h1>
-<p class="muted">Once per admin. Your admin key is used for two calls to this site and is not kept. The passkey stays on this device; Face ID unlocks it.</p>
+<p class="muted">Once per admin, on the device you will approve platform actions with.</p>
+<ul><li><i></i>Your admin key is used for two calls to this site and is never kept.</li><li><i></i>The passkey is made on this device and never leaves it; Face ID unlocks it.</li><li><i></i>From then on every platform action asks this passkey.</li></ul>
 <label for="key">Admin key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="pck_…">
 <button id="go" type="button">Register with Face ID</button>
 <p id="out" role="status" aria-live="polite"></p>
 <noscript><p>This page needs JavaScript to make the passkey.</p></noscript>
 <script type="module" nonce="${n}">${JS}</script>
-</body></html>`;
+</main></body></html>`;
 }

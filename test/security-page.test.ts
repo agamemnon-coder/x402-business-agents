@@ -33,14 +33,15 @@ describe("/security: served, one h1, every link reaches something that exists", 
   const html = pages.security!;
 
   // 21 Nov (Max: "security page is still not upgraded"): one script, the site's wave behind the heading, hashed.
-  it("responds 200 with its own policy (the style, by hash; no script since 4 Dec 2026), and has exactly one h1", async () => {
+  // 11 Dec 2026: one script again, the network behind the hero (src/ui/netGlobe.ts), by its hash.
+  it("responds 200 with its own policy (the script and the style, by hash), and has exactly one h1", async () => {
     const res = pageResponse(new Request("https://x.test/security"), pages)!;
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("content-security-policy")).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
+    expect(res.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
     const body = await res.text();
     expect((body.match(/<h1\b/g) ?? []).length).toBe(1);
-    expect(scriptBlocks(body)).toHaveLength(0);
+    expect(scriptBlocks(body)).toHaveLength(1);
     expect(body).not.toMatch(/\sstyle="/);
   });
 
@@ -333,8 +334,9 @@ describe("/security's visuals: the globe, the seven layers, the six cards, the P
   const html = pages.security!;
   const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
 
-  it("puts the globe first, then the hero, then the layers, the cards and the PDF before the defences", () => {
-    const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="trust-layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
+  // 11 Dec 2026 (the owner: "the shield and a different flow at the top"): the hero first, over the network, then the globe.
+  it("puts the hero first, then the globe, the layers, the cards and the PDF before the defences", () => {
+    const order = ['class="sxh"', 'class="sxv sxv-globe"', 'id="trust-layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // 4 Dec 2026, later (owner: the globe "looks blurry or soft on a large screen"): 1x and 2x of each shape.
@@ -389,7 +391,9 @@ describe("/security's own hero background and a sharp globe", () => {
     expect(svg).not.toMatch(/<text|<image|<foreignObject|href=|<script/);
     expect(svg).toContain(`patternTransform="matrix(${BASIS.b1[0]} ${BASIS.b1[1]} ${BASIS.b2[0]} ${BASIS.b2[1]} `);
     expect((svg.match(/class="sxb-blk/g) ?? []).length).toBe(CHAIN.length);
-    expect(main).not.toMatch(/<canvas|sx-wave/);
+    // The one canvas is the network behind the hero (11 Dec 2026); still no wave.
+    expect(main.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sx-net" aria-hidden="true">']);
+    expect(main).not.toMatch(/sx-wave/);
   });
 
   it("stands still for a reader who asks for reduced motion, and has its colours for light and dark", () => {

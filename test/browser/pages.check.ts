@@ -306,13 +306,13 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // Home as one story (home-story, 12 Nov; enterprise pass and jury pass): two buttons, the product card with its
     // record's values, the stat row from the records, no request, the sizes, the screens (test/browser/homeStory.ts).
     // The CFO's view is linked from Proof's head (checked below), not from Home.
-    await checkHome(page, { url: `${base}/`, name: `/ (Home) ${tag}`, width: w, height: h, touch: w < 500, tryHref: "/try", fail, shot: async (n) => { await page.locator("main .e-hero .wf").screenshot({ path: join(shots, `home-${n}-${tag}.png`) }); } });
+    await checkHome(page, { url: `${base}/`, name: `/ (Home) ${tag}`, width: w, height: h, touch: w < 500, tryHref: "/try", fail, shot: async (n) => { await page.locator("main .e-hero").screenshot({ path: join(shots, `home-${n}-${tag}.png`) }); } });
     await page.goto(`${base}/home`, { waitUntil: "load" });
     await page.screenshot({ path: join(shots, `home-${tag}.png`), fullPage: true });
     // At phone width: nothing in the hero or its card overlaps or is cut off (judges #12).
     if (w <= 430) {
-      // The Workflow card (Max, 21 Nov) animates on a phone too, its steps folded to one line each, nothing overlapping.
-      await noOverlap(page, `/ (Home) ${tag}`, ["main .e-hero .copy", "main .e-hero .ctas", "main .wf", "main .wf-inv", "main .wf-s > details > summary"]);
+      // 11 Dec 2026: the hero's words, buttons, figures and post-quantum line, nothing overlapping.
+      await noOverlap(page, `/ (Home) ${tag}`, ["main .e-hero .copy", "main .e-hero .ctas", "main .e-hero ul.hstats", "main .e-hero p.pqline"]);
     }
 
     // Tap targets on a phone (jury review, 12 Nov: menu links 37 px): every link, button and fold header of the shared
@@ -992,10 +992,14 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         // Dec two, name and work e-mail, the only inputs a person sees) to
         // the site's own Worker; on the local relay (the Worker's code) it is sent once and arrives (below). The judge's
         // server has no pilot desk, so it is not sent there.
+        // 11 Dec 2026 (the owner: "one simple button, then the form opens"): the form is hidden until the button opens it.
+        if (await page.isVisible("#pilot-form")) fail(`/business ${tag}: the form shows before its button is pressed`);
+        await page.click("#pilot-open");
+        await page.waitForSelector("#pilot-form", { state: "visible" });
         if (await page.evaluate(`document.getElementById("pilot-form").checkValidity()`)) fail(`/business ${tag}: the empty pilot form passes validation`);
         const visible = await page.evaluate(`[...document.querySelectorAll("#pilot-form input, #pilot-form textarea, #pilot-form select")].filter((e) => e.offsetParent && e.type !== "hidden" && !e.closest(".hp")).map((e) => e.name)`) as string[];
         if (visible.join(",") !== "name,email") fail(`/business ${tag}: the form shows ${visible.join(", ")}, not just name and email`);
-        // 10 Dec (the owner: one screen): the form's button is in sight without scrolling.
+        // 10 Dec (the owner: one screen): the form's button is in sight without scrolling, the form open.
         const btnBottom = await page.evaluate(`document.querySelector('#pilot-form button[type="submit"]').getBoundingClientRect().bottom`) as number;
         if (w >= 1000 && btnBottom > (page.viewportSize()?.height ?? 0)) fail(`/business ${tag}: the form's button is below the fold (${Math.round(btnBottom)} px)`);
         const f = { name: "Ada Jansen", email: "ada@northwind.example" };
@@ -1008,6 +1012,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         if (judgeBase && relay && !pilotArrived) {
           pilotArrived = true;
           await page.goto(`${judgeBase}/business`, { waitUntil: "load" });
+          await page.click("#pilot-open");
+          await page.waitForSelector("#pilot-form", { state: "visible" });
           for (const k of ["name", "email"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
           await page.locator('#pilot-form button[type="submit"]').dblclick();
           await page.waitForSelector("#pilot-status.ok", { timeout: 5000 }).catch(() => undefined);

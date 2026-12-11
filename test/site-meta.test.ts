@@ -69,7 +69,7 @@ describe("every page's head (Q5)", () => {
       expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://kit11.max-31b.workers.dev${path}` });
       const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as unknown;
       const types = (Array.isArray(ld) ? ld : [ld]).map((x) => (x as { "@type": string })["@type"]);
-      expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "SoftwareApplication"] : ["WebPage"] });
+      expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "SoftwareApplication", "FAQPage"] : ["WebPage"] });
       expect(JSON.stringify(ld)).not.toMatch(/aggregateRating|review|offers|price|customer|award/i);
     }
     // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line.
@@ -125,7 +125,7 @@ describe("every page's head (Q5)", () => {
   it("links the favicon wherever the page's CSP allows an image, and never where it refuses one (img-src 'none')", () => {
     for (const [name, page] of html) {
       const none = /img-src 'none'/.test(csp[name] ?? "");
-      expect({ name, icon: /<link rel="icon" href="[^"]*assets\/favicon\.svg\?v=1113b"/.test(head(page)) }).toEqual({ name, icon: !none });
+      expect({ name, icon: /<link rel="icon" href="[^"]*assets\/favicon\.svg\?v=1211a"/.test(head(page)) }).toEqual({ name, icon: !none });
     }
   });
 

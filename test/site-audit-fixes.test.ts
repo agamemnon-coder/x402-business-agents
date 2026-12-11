@@ -28,15 +28,19 @@ const pngSize = (b: Buffer) => ({ width: b.readUInt32BE(16), height: b.readUInt3
 
 describe("6.3: a short sandbox disclosure beside the primary demo button", () => {
   // Max, 21 Nov: "drop the line under the CTAs": the disclosure moved into the Workflow card beside the buttons.
-  it("Home: the Workflow card beside the hero's buttons says sandbox and test money; the line under them is gone", () => {
+  it("Home: no Workflow card, no test money in the hero's line; the finalist line under the buttons, no sandbox line", () => {
     expect(SANDBOX_NOTE).toBe("Sandbox demo: test money, no real settlement.");
     for (const html of [homePage(), homePage(undefined, { trySign: true })]) {
       const m = mainOf(html);
       // 21 Nov: the hero's primary button starts the judge tour; the sandbox line, after its shield icon, is right under both.
       // 21 Nov, later (owner: say what competitors advertise): the Workflow label says "Sandbox · no account needed".
       expect(m).not.toContain(SANDBOX_NOTE);
-      // 30 Nov (the owner): the finalist line sits under the buttons, before the Workflow card.
-      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon · <a href="security#not-finished">What is not finished<\/a><\/p>\s*<\/div>\s*<div class="wf"[\s\S]*?Sandbox · no account needed[\s\S]*?Paid · Airwallex sandbox, test money/);
+      // 30 Nov (the owner): the finalist line sits under the buttons. 11 Dec 2026 (the owner: "take the example away"):
+      // the Workflow card is gone; the line also opens the "What's real?" fold, and the hero's own line says test money.
+      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon · <a href="security#not-finished">What is not finished<\/a> · <a href="#real" data-real>What's real\?<\/a><\/p>\s*<p class="pqline">[\s\S]*?<\/p>\s*<\/div>\s*<\/div><\/section>/);
+      expect(m).not.toContain('<div class="wf"');
+      // 11 Dec 2026, later (the owner): the hero's line no longer says test money; the cent's tile and the fold do.
+      expect(m).not.toMatch(/<p class="what">[^<]*[Tt]est money/);
       expect(REASSURE).toEqual({ sign: SANDBOX_NOTE, world: SANDBOX_NOTE });
     }
   });
@@ -66,13 +70,12 @@ describe("6.5: accessibility", () => {
     expect(motion).toMatch(/\.hf \.hf-reader \{ animation: hf-hfreader/);
   });
 
-  it("the phone's \"Built on Airwallex\" line is a labelled landmark of its own, outside the sticky header, on every page", () => {
+  // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): the phone's line left with the header's badge.
+  it("the phone's \"Built on Airwallex\" line is gone from every page, with the header's badge", () => {
     expect(AWX_ROW_LABEL).toBe("Built on Airwallex");
-    const h = header("home");
-    expect(h).toMatch(/<\/header>\n<aside class="awx-row" aria-label="Built on Airwallex"><a class="awx-badge awx-m"[^]*<\/aside>$/);
-    expect(h).not.toContain('<div class="awx-row">');
+    expect(header("home")).not.toContain("awx-row");
     const pages = buildPages();
-    for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!]) expect(html).toContain('<aside class="awx-row" aria-label="Built on Airwallex">');
+    for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!]) expect(html).not.toContain('<aside class="awx-row"');
   });
 });
 
@@ -111,7 +114,8 @@ describe("6.6: images and caching", () => {
     expect(AIRWALLEX_LOGO_SRC).toBe(`${AIRWALLEX_LOGO_PATH}?v=${ASSET_VERSIONS["logo-airwallex.png"]}`);
     expect(TOKENS).toContain(`url(assets/inter.woff2?v=${ASSET_VERSIONS["inter.woff2"]})`);
     expect(pages.home).toContain(`src="assets/logo-claude-slate.svg?v=${ASSET_VERSIONS["logo-claude-slate.svg"]}"`);
-    expect(pages.home).toContain(`src="${AIRWALLEX_LOGO_SRC}"`);
+    // 11 Dec 2026: no header shows the Airwallex badge any more; the file is still served at its versioned address.
+    expect(pages.images["logo-airwallex.png"]).toBeTruthy();
   });
 
   it("the Worker caches a versioned static file for a year, immutable; unversioned or stale for a day; pages and JSON never", () => {

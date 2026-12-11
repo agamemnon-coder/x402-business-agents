@@ -54,7 +54,8 @@ describe("/ for a guest", () => {
     // 2 Dec (site audit): the phone's clear sentence on every screen, test money said above the fold; one line, no twin.
     expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB_PHONE)}</p>\n    <ul class="hstats">`);
     expect(pages.home).not.toContain('class="what-m"');
-    expect(HOME_SUB_PHONE).toMatch(/Test money only\.$/);
+    // 11 Dec 2026 (the owner): the line no longer ends "Test money only."; the cent's tile and the fold say it.
+    expect(HOME_SUB_PHONE).not.toMatch(/test money/i);
     void HOME_SUB;
     expect(pages.home).toContain('<div class="ctas"><a class="btn primary big start" href="/try">');
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);

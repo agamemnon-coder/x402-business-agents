@@ -51,4 +51,11 @@ body.signed-in { background:
 .wg-size button { min-width: 30px; min-height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 650 12px/1 Inter, system-ui, sans-serif; cursor: pointer; }
 .wg-size button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(11, 16, 32, .12); }
 @media (prefers-reduced-motion: reduce) { .signed-in .table tbody tr, .signed-in .btn, .signed-in input, .signed-in select, .signed-in textarea { transition: none; } }
+/* 11 Dec 2026 (X-591-101): empty and error states, one shape: an icon in a soft ring, the title, one line, the way on. */
+.signed-in .empty.state { display: grid; justify-items: center; gap: 8px; padding: 40px 20px; text-align: center; border: 1px dashed var(--hair); border-radius: 18px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.signed-in .empty.state .st-i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); }
+.signed-in .empty.state .st-i svg { width: 22px; height: 22px; }
+.signed-in .empty.state.bad .st-i { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 28%, transparent); }
+.signed-in .empty.state b { font-size: 16px; } .signed-in .empty.state .st-s { max-width: 38em; color: var(--muted); font-size: 14px; }
+.signed-in .empty.state .st-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
 `;

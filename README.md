@@ -16,7 +16,7 @@
 
 **1 · [Watch the demo (3:15)](https://youtu.be/gEUm8RlhZac)** &nbsp;·&nbsp; **2 · [Try it live on /try](https://kit11.max-31b.workers.dev/try)** (2 min, test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://kit11.max-31b.workers.dev/proof)**
 
-<div align="left">
+<details><summary><b>Contents</b></summary><div align="left">
 
 ## Contents
 
@@ -29,7 +29,7 @@
 7. **[Security](SECURITY.md)**: [threat model](docs/security.md), [post-quantum](docs/security/post-quantum.md), [red team](docs/redteam/learning-loop.md), [ASVS L2](docs/security/asvs-l2.md), [go-live](docs/go-live.md)
 8. **[The project](#the-business-hypothesis)**: [built with](#built-with), [enterprise](docs/enterprise.md), [roadmap](ROADMAP.md), [changelog](CHANGELOG.md), [more](#more)
 
-</div>
+</div></details>
 
 <!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->
 
@@ -58,6 +58,8 @@
 > [!IMPORTANT]
 > **Test money only.** Live: calls to the Airwallex sandbox, Alta testnet, Visa via Airi (sandbox), the T:0 sandbox ledger and Claude. Simulated: the customer, the supplier, the merchants' charges, the settlement and the second approver.
 
+<details><summary><b>What it is, the words used, for judges, and what is not finished</b></summary>
+
 **What it is:** the control layer between a company's AI agents and its money on Airwallex and Alta (formerly Metal): one engine runs agents that pay supplier invoices and agents that buy and sell data over x402, hence the repository's name, x402-business-agents, after Starter Kit 11 ("x402 Business Agents"), the hackathon brief it was built for.
 
 <details><summary><b>Words used here</b></summary>
@@ -77,6 +79,7 @@
 - No second human approver yet: one CFO passkey signs; where a run shows a second approver, it is simulated (a labelled test passkey).
 - No customers: no pilots and no revenue yet.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
+</details>
 
 ## Security and post-quantum
 

@@ -5,31 +5,31 @@
       "name": "approve",
       "path": "/approve/*",
       "served_by": "relay",
-      "sha256": "94d0fc50c3a3506c39e53b4e7aec9d84b549e7df0070d2b74e11c594a411bbdd",
+      "sha256": "5d6ef1a3fcd0b11a88c8a317cf5945a2f4298229e62be01f146142319f0a5c86",
       "csp": "default-src 'none'; script-src 'sha256-8YA9tgZmsT1rr7lgDauAgA8ySTvy7gqd2cJKlPU8V7Q='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "51CC-0804-EDE2"
+      "build": "B177-2E5E-28CA"
     },
     {
       "name": "enrol",
       "path": "/enrol",
       "served_by": "relay",
-      "sha256": "7f672e3091d248bfe55cee692615606ad675a03a53d2f1be0558cbedbea75fd8",
+      "sha256": "061d8a2f13805c122de53b74139c6b6ae506762a0230ca8da693fc9d89cacfbc",
       "csp": "default-src 'none'; script-src 'sha256-8YA9tgZmsT1rr7lgDauAgA8ySTvy7gqd2cJKlPU8V7Q='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "D910-D2FA-A5B4"
+      "build": "941C-B882-22EC"
     },
     {
       "name": "policy",
       "path": "/policy",
       "served_by": "relay",
-      "sha256": "26460f8e03cbabcc922919c876425c6df6636bb83c407b5bd1aec109041904c8",
+      "sha256": "86e45609b7621e3a4bcf009c5e237a6a706eb426f23c15819d2dc000e5d73202",
       "csp": "default-src 'none'; script-src 'sha256-8YA9tgZmsT1rr7lgDauAgA8ySTvy7gqd2cJKlPU8V7Q='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "878D-CC23-3469"
+      "build": "8330-0CC8-711C"
     },
     {
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "ffbe2dd4e5e000252ddd0aee523174201e1648456285d280ef3ce8bb64dbe3f5",
+      "sha256": "e7205ea75dd72500e4d24ecf405b681ea8c8e217b52ad3b3d72e2fde768c35d3",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
     }
   ]

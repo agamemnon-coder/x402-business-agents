@@ -175,7 +175,7 @@ describe("relay Worker: the headers per kind of answer (A3; test/security-header
     expect(Buffer.from(await ico.arrayBuffer()).toString("base64")).toBe(pages.images["favicon.ico"]!.data);
     for (const path of ["/approve/P-0001", "/enrol", "/policy", "/metal/report"]) {
       const res = page200(path);
-      expect(await res.text(), path).toMatch(/<link rel="icon" href="\/assets\/favicon\.svg\?v=1113b" type="image\/svg\+xml">/);
+      expect(await res.text(), path).toMatch(/<link rel="icon" href="\/assets\/favicon\.svg\?v=1211a" type="image\/svg\+xml">/);
       expect(res.headers.get("content-security-policy"), path).toMatch(/img-src 'self'/);
     }
   });

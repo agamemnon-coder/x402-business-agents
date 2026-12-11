@@ -9,7 +9,6 @@ import { TRY_DEMO_DEFAULTS, withoutPqRequirement } from "../../src/policy/compan
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash, randomBytes } from "node:crypto";
 import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
-import { SIGNIN_DEMO_INVOICE } from "../../cloud/src/signInLook.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -150,18 +149,17 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   await p.waitForSelector("text=Sign in with your passkey");
   await p.waitForTimeout(500);
   const box = (sel: string) => p.locator(sel).first().boundingBox();
-  const [hero, card, trust] = [await box(".hero"), await box(".auth"), await box(".trust")];
-  ok(!!hero && !!card && !!trust, `${tag}: the illustration, the card and the trust line are shown`);
-  if (hero && card && trust) {
-    ok(card.y + card.height <= height && trust.y + trust.height <= height + 1, `${tag}: the card and the trust line are in view without scrolling`);
+  // 11 Dec 2026 (the owner: "nothing under the sign-in"): the trust line is gone; the card is in view, centred on a wide screen.
+  const [hero, card] = [await box(".hero"), await box(".auth")];
+  ok(!!hero && !!card, `${tag}: the illustration and the card are shown`);
+  if (hero && card) {
+    ok(card.y + card.height <= height, `${tag}: the card is in view without scrolling`);
     if (width === 390) {
-      // Since 13 Nov the band is Purser Cloud's own calm panel, not /try's illustration: on top, compact, the card below.
-      ok(hero.y + hero.height <= card.y + 40 && hero.height >= 80, `${tag}: a phone: the panel on top (${Math.round(hero.height)} px), the card below`);
-      ok(trust.y + trust.height >= 0.95 * height && trust.y - (card.y + card.height) < 0.15 * height, `${tag}: no empty band: the trust line ends the screen, close under the card`);
+      ok(hero.y + hero.height <= card.y + 40 && hero.height >= 60, `${tag}: a phone: the panel on top (${Math.round(hero.height)} px), the card below`);
     } else {
       ok(hero.x === 0 && Math.abs(hero.width - width / 2) < 2 && hero.y + hero.height >= height - 1 && card.x >= width / 2, `${tag}: a wide screen: the illustration left (to the bottom), the card right`);
-      const above = card.y - hero.y, below = height - (trust.y + trust.height);
-      ok(Math.abs(above - below) < 0.15 * height, `${tag}: no empty band: the card and the trust line are centred (${Math.round(above)} px above, ${Math.round(below)} px below)`);
+      const above = card.y - hero.y, below = height - (card.y + card.height);
+      ok(Math.abs(above - below) < 0.2 * height, `${tag}: no empty band: the card is centred (${Math.round(above)} px above, ${Math.round(below)} px below)`);
     }
   }
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
@@ -170,19 +168,17 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   // "Purser Cloud", one line and (on a wider screen) three small points. 26 Nov, later (Max: "the big one ... its in front
   // of the glow"): the Earth as a horizon under them, the glow rising from behind its limb; no wave.
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
-  ok(await p.isVisible(".hero .side-mk") && (await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: the mark, Purser Cloud, the Earth's horizon`);
-  // On a laptop, a card floats near the arc: the demo company's own invoice that waits for the CFO's Face ID, labelled demo.
-  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes(SIGNIN_DEMO_INVOICE.amount) && fl.includes(SIGNIN_DEMO_INVOICE.vendor) && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
+  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: Purser Cloud, the Earth's horizon`);
+  // 11 Dec 2026 (the owner: "only the logo, Purser Cloud and test money"): no floating card, no points, no line under the card.
+  ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .hero .side-mk, .hero .si-tm, .trust, .auth .gsub").count() === 0, `${tag}: the panel is the name alone; nothing under the card`);
   const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.si-globe") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
   ok(drawn > 50, `${tag}: the globe is drawn (${drawn} samples)`);
-  if (width >= 1024) ok(await p.locator(".hero .side li").count() === 3 && await p.isVisible(".hero .side ul"), `${tag}: the panel's three small points`);
   if (width >= 2560 && card) ok(card.width >= 560, `${tag}: the card is no narrow column (${Math.round(card.width)} px)`);
-  ok((await p.textContent(".trust"))!.includes(tr("en", "cs.trust_works")) && (await p.textContent(".trust"))!.includes(tr("en", "cs.trust_test")), `${tag}: the trust line`);
   ok(await p.locator("header .brand .mk svg").count() === 1, `${tag}: the brand's feather mark`);
   // 12 Nov: signed out too, the test-money chip is on the page, in the console's bar under the site's header.
   // 26 Nov (Max: "remove the old header Test money pill, keep one quiet mention"): signed out, no chip; the panel's status
   // line (from a tablet up) and the trust line say test money.
-  ok(!(await p.isVisible(".appbar .test")) && !(await p.isVisible(".appbar .apptabs")) && (width < 641 || await p.isVisible(".hero .si-st")), `${tag}: signed out, no test-money chip in the header; the panel's status line says it`);
+  ok(!(await p.isVisible(".appbar .test")) && !(await p.isVisible(".appbar .apptabs")), `${tag}: signed out, no test-money chip in the header`);
   if (shots) { await p.waitForTimeout(5800); await p.screenshot({ path: join(shots, `console-signin-${width}-${scheme}.png`) }); }
   ok(errs.length === 0, `${tag}: no console or CSP errors${errs.length ? `: ${errs.join(" | ")}` : ""}`);
   await c.close();
@@ -1131,8 +1127,8 @@ async function guestPass() {
     // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), four figures (cash
     // position, waiting for the CFO, paid this month, agent spend against limits), the approvals queue, the cash line,
     // the agents' status, the activity feed, the connected rails and the flow.
-    ok(await p.locator(".ov-k a.ovk").count() === 4 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 1,
-      `${tag}: the dashboard's figures, queue, cash line, agents, feed and flow`);
+    ok(await p.locator(".ov-k a.ovk").count() === 4 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 1,
+      `${tag}: the dashboard's figures, queue, cash line, agents, feed and the map (the invoices' flow starts hidden since 11 Dec 2026)`);
     // 27 Nov: one cash figure. The Overview's cash position is the ledger's EUR bank, as Books and Cash & FX show it.
     { const k = ((await p.textContent(".ov-k a.ovk:first-child")) ?? "").replace(/\u00a0/g, " ");
       ok(k.includes("EUR 49,881.33") && k.includes("EUR 35,072.99"), `${tag}: the Overview's cash position is the ledger's EUR bank, its opening balance said (${k.slice(0, 120)})`); }

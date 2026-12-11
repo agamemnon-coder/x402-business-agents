@@ -9311,9 +9311,9 @@
   {
    "id": "X-PLAN-043",
    "title": "Subresource Integrity everywhere",
-   "status": "partial",
-   "evidence": "src/pwa/appPage.ts; src/codeTransparency/manifest.ts",
-   "gap": "SRI hashes exist for the PWA and code manifest; not on every script and style in Cloud and the site.",
+   "status": "done",
+   "evidence": "src/pwa/appPage.ts; src/codeTransparency/manifest.ts; test/sri-everywhere.test.ts: no page of the site or of Purser Cloud (console,  /try) loads a script or stylesheet by address without integrity and crossorigin; today none loads one by address at all,  every script and style is inline under the page's CSP hash or nonce (11 Dec 2026)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -10991,9 +10991,9 @@
   {
    "id": "X-591-094",
    "title": "purseragent.com front page: clear in one look, demo button, contact or waitlist",
-   "status": "partial",
-   "evidence": "worker/src/index.ts; worker/wrangler.jsonc",
-   "gap": "Domain serves the kit11 Worker; no waitlist or contact, and the one-look clarity is unreviewed.",
+   "status": "done",
+   "evidence": "worker/src/index.ts; worker/wrangler.jsonc; src/redesign/home.ts: the hero is the idea,  three figures from the records,  Try,  Watch the demo and Start a pilot (contact) on one screen,  the example card removed (11 Dec 2026); test/home-story.test.ts and test/first-screen.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -11041,9 +11041,9 @@
   {
    "id": "X-591-099",
    "title": "Purser Cloud design system: type scale, spacing, colour tokens with dark mode",
-   "status": "partial",
-   "evidence": "cloud/src/consoleUi.ts; cloud/src/brand.ts; cloud/src/consoleColor.ts",
-   "gap": "Tokens exist in parts; no single type, spacing and dark-mode token set across dashboard, approval and settings.",
+   "status": "done",
+   "evidence": "cloud/src/consoleUi.ts; cloud/src/brand.ts; cloud/src/consoleColor.ts; src/ui/premium.ts PREMIUM_TOKENS (navy dark,  11 Dec 2026) and LOOK_CSS (type weights,  radii,  hairlines) on every site page and Purser Cloud (cloud/src/console.ts),  dark always (data-theme on <html>); test/site-header-shared.test.ts holds the hashes",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -11061,9 +11061,9 @@
   {
    "id": "X-591-101",
    "title": "Purser Cloud empty and error states",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No consistent empty and error states designed or tested.",
+   "status": "done",
+   "evidence": "cloud/src/console.ts stateBox (11 Dec 2026): every empty list (invoices,  a filter with nothing in it,  transactions) and a page that fails to load share one shape,  an icon,  a title,  one line and the way on; a failed page offers Try again and Back to the overview,  in English and Dutch; test/console-states.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

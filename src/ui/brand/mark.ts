@@ -11,7 +11,7 @@ export const MARK_INK = "#0b1220";
 const SQUARE = 30, CORNER = 9, FEATHER = 16;
 
 /** The query on every icon link, so a browser that kept the old icon fetches this one (13 Nov). */
-export const ICON_VERSION = "1113b";
+export const ICON_VERSION = "1211a";
 
 const paths = ICONS.feather!.map(([tag, a]) => `<${tag} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("");
 

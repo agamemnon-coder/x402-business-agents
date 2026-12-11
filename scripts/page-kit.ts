@@ -1,4 +1,5 @@
-// Shared drawing kit for the documentation's pictures (2 December 2026, owner: every page in the README's contents
+// Shared drawing kit for the documentation's pictures (11 Dec 2026: the dark palette navy with light blue, as the site;
+// 2 December 2026, owner: every page in the README's contents
 // "strakker, betere visuals, architectuur, animerend", with badges). One palette (the site's colours, dark and light),
 // one frame, one set of line icons, one animation stylesheet that prefers-reduced-motion stops, and the centred page
 // header (mark, title, one sentence, badges, jump links) that docs/mcp.md opened with. GitHub shows the pictures in an
@@ -8,7 +9,7 @@ import { posix } from "node:path";
 
 export type Theme = "dark" | "light";
 export const C = {
-  dark: { bg: "#070910", bg2: "#0e1322", card: "#0f1628", card2: "#131d36", line: "rgba(168,201,255,.14)", title: "#f5f7ff", sub: "#a9b3c9", faint: "#7d879e", accent: "#98bfff", ok: "#3ccf82", okSoft: "rgba(60,207,130,.12)", bad: "#ff6b70", badSoft: "rgba(255,107,112,.10)", glow: "#68a1fd", glowOp: ".30", chip: "rgba(152,191,255,.10)", chipLine: "rgba(152,191,255,.28)", grid: "rgba(152,191,255,.06)", shadow: ".45" },
+  dark: { bg: "#020814", bg2: "#061128", card: "#081530", card2: "#0c1c3c", line: "rgba(124,196,255,.16)", title: "#edf3ff", sub: "#a8b7d4", faint: "#8494b8", accent: "#7cc4ff", ok: "#3ccf82", okSoft: "rgba(60,207,130,.12)", bad: "#ff6b70", badSoft: "rgba(255,107,112,.10)", glow: "#5fb1ff", glowOp: ".30", chip: "rgba(124,196,255,.10)", chipLine: "rgba(124,196,255,.28)", grid: "rgba(124,196,255,.07)", shadow: ".45" },
   light: { bg: "#f8f9fc", bg2: "#eef3ff", card: "#ffffff", card2: "#f6f9ff", line: "rgba(14,11,26,.10)", title: "#0b1020", sub: "#4d5670", faint: "#7a8299", accent: "#2469db", ok: "#0b7d43", okSoft: "rgba(11,125,67,.08)", bad: "#c5363c", badSoft: "rgba(197,54,60,.07)", glow: "#2469db", glowOp: ".14", chip: "rgba(36,105,219,.07)", chipLine: "rgba(36,105,219,.25)", grid: "rgba(36,105,219,.05)", shadow: ".10" },
 } as const;
 export type Pal = (typeof C)[Theme];

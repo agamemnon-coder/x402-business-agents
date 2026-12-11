@@ -103,7 +103,7 @@ export function withAppHead(html: string, origin: AppOrigin): string {
 
 /** The offline page's one style: no script, no image file (the mark is inline), so it needs nothing the network gives. */
 const OFFLINE_STYLE = `:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;min-height:100%}body{min-height:100vh;display:grid;place-items:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));background:${APP_THEME};color:#eef1f6;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}main{max-width:26rem;text-align:center}svg{width:56px;height:56px}h1{font-size:1.4rem;line-height:1.3;margin:20px 0 8px}p{margin:0 0 12px;color:#c4cad6}a{color:#fff;font-weight:600}`;
-const FEATHER = '<svg viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#1a2336"/><g transform="translate(7 7) scale(0.6666667)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></g></svg>';
+const FEATHER = '<svg viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#1a2336"/><g transform="translate(7 7) scale(0.6666667)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g></svg>';
 
 /** What the offline page says, word for word (test/pwa.test.ts). */
 export const OFFLINE_LINE = "Offline: nothing can be approved without a connection.";

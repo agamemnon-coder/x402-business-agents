@@ -10,7 +10,6 @@
 // 10 Dec (the owner: "The companies page already gives the prices: remove that and make the page tighter. E-mail is a big
 // step, so rather people just fill in their e-mail and name and then boom, sent to me"): no price on /business or
 // /one-pager; /business is the headline, one line and a form of two fields, name and work e-mail.
-import { existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
@@ -20,7 +19,7 @@ import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_A
 import { PILOT_FORM_FIELDS, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_TONES, ROUTES } from "../src/redesign/businessVisuals.js";
-import { DPA_TEMPLATE_URL, MAINTAINER_URL, PAGE_CSS, REVIEW_LINKS, WHO_RUNS } from "../src/redesign/business.js";
+import { PAGE_CSS } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
@@ -64,19 +63,18 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
   const m = main(BUSINESS_PAGE), t = text(m);
 
-  it("says the pilot's outcome in the one h1, what the pilot is in one line, and keeps the label", () => {
+  it("says the pilot's outcome in the one h1, then one button that opens the form", () => {
     expect(BUSINESS_PAGE.match(/<h1\b/g)).toHaveLength(1);
     // 30 Nov, the owner: "See which supplier invoices your team can safely automate." (was "Ready for the next step?", 26 Nov).
     expect(BUSINESS_HEAD).toBe("See which supplier invoices your team can safely automate.");
     expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">See which supplier invoices your team can <span>safely automate.</span></h1>`);
-    // Under it: 30 days in the sandbox, and the team measures its manual checks and the time they take.
-    expect(BUSINESS_LINE).toBe("A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.");
-    expect(t).toContain(BUSINESS_LINE);
-    expect(t).toContain("Founding Partner Pilot · test money only");
+    // 11 Dec 2026 (the owner: "far too much text: one simple button, then the form opens"): under the headline one button
+    // that opens the form as a popover; the line, the label and the three points are gone; the card says sandbox and test money.
+    expect(t).not.toContain(BUSINESS_LINE);
+    expect(m).toContain('<button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">');
+    expect(m).toContain('<div class="bzr" id="pilot" popover>');
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
     expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
-    // Under the card the three points (10 Dec: the three steps beside it are gone).
-    for (const p of ["Test money only", "No card, no billing", "Written agreement"]) expect(t).toContain(p);
     expect(t).toContain(PILOT_CARD_LINE);
     // 2 Dec (site audit): the card says the key is a sandbox company's, test money.
     expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");
@@ -109,7 +107,6 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toContain(`<a id="pilot-contact" href="${PILOT_CONTACT}">${PILOT_CONTACT_LABEL}</a>`);
     expect(PILOT_CONTACT).toBe("privacy#contact");
     expect(form).not.toMatch(/mailto:/);
-    expect(m).toContain('href="one-pager"');
   });
 
   it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
@@ -214,18 +211,13 @@ describe("who runs it and the review links, in one line under the form (10 Dec; 
     expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
   });
 
-  it("puts who runs it, GitHub, Security, Privacy and the DPA template in one line under the form", () => {
-    expect(REVIEW_LINKS.map(([, l]) => l)).toEqual(["Security", "Privacy", "DPA template"]);
-    expect(DPA_TEMPLATE_URL).toBe(repoHref("docs/compliance/templates/dpa.md"));
-    expect(existsSync("docs/compliance/templates/dpa.md")).toBe(true);
-    const who = /<p class="bz-who">[\s\S]*?<\/p>/.exec(BUSINESS_PAGE)![0];
-    expect(BUSINESS_PAGE.indexOf('class="bz-who"')).toBeGreaterThan(BUSINESS_PAGE.indexOf('id="pilot-form"'));
-    expect(text(who)).toContain(WHO_RUNS);
-    expect(who).toContain(`<a href="${MAINTAINER_URL}" target="_blank" rel="noopener">GitHub<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`);
-    expect(who).toContain('<a href="security">Security</a>');
-    expect(who).toContain('<a href="privacy">Privacy</a>');
-    expect(who).toContain(`<a href="${DPA_TEMPLATE_URL}" target="_blank" rel="noopener">DPA template<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`);
+  // 11 Dec 2026 (the owner: "far less text; a company is registered"): the line under the form (who runs it, the review
+  // links) is gone; Security and Privacy stay in the header's menu and the footer.
+  it("has no line under the form any more: the hero is the words, the form and its three points", () => {
+    expect(BUSINESS_PAGE).not.toContain('class="bz-who"');
+    expect(PAGE_CSS).not.toContain("p.bz-who");
   });
+
 });
 
 describe("what the pages claim", () => {
