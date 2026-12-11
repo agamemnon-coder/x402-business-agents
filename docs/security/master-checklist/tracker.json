@@ -9392,9 +9392,9 @@
    "id": "X-PLAN-051",
    "title": "Honeytokens and canaries",
    "status": "partial",
-   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and are answered as any unknown key and recorded as honeytoken.used under their own alarm, with the address and the id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before",
-   "gap": "Cloud detection is built; planting them is the owner's, and the OS has no honeyfiles yet.",
-   "owner": "code",
+   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and are answered as any unknown key and recorded as honeytoken.used under their own alarm, with the address and the id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before; Purser OS honeyfiles (11 Dec 2026): purser-honey-plant makes decoy credentials on the device at first start (each a fresh pck_kHONEY token, none in the repository), the audit rules watch /etc/purser/honey/ for reads (purser-honey), and purser-guard turns a read into a critical finding that locks every session and proposes dropping the notary link (appliance/shell/src/guard.ts; test/purser-os-honey.test.ts)",
+   "gap": "Planting Purser Cloud's honeytokens (where an intruder would look: a decoy connector, a decoy key in an export) is the owner's.",
+   "owner": "owner",
    "priority": "P3",
    "effort": "M"
   },
