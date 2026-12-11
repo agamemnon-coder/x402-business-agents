@@ -6,17 +6,19 @@
 // SHA-256("purser/signin/v1" || challenge) like every sign-in, never an approval's. Its own strict CSP: one nonce, this
 // origin only, nothing framed, Trusted Types (the page writes text only).
 
+import { securityMarkSvg } from "../../src/redesign/securityHero.js";
+
 export const ADMIN_PASSKEY_PATH = "/tools/admin-passkey";
 
 export const adminPasskeyCsp = (n: string) =>
   `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`;
 
-// 11 Dec 2026 (the owner: "a tighter screen; there seems to be no security on it"): the site's navy, one card, and what
+// 11 Dec 2026 (the owner: "a tighter screen; there seems to be no security on it"; then: "all security is Purser Security": its mark on top): the site's navy, one card, and what
 // guards the step said on it: the key is never kept, the passkey never leaves the device, every admin action asks it.
 const CSS = `:root{color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;color:#edf3ff;background:radial-gradient(60% 50% at 80% 0%,rgba(124,196,255,.12),transparent 70%),#020814;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:linear-gradient(180deg,rgba(10,22,48,.92),rgba(5,13,30,.92));border:1px solid rgba(124,196,255,.18);box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
-.mk{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#7cc4ff;background:rgba(124,196,255,.1);box-shadow:inset 0 0 0 1px rgba(124,196,255,.28);margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}.brand svg{flex:none;filter:drop-shadow(0 10px 24px rgba(110,160,255,.35))}.brand span{display:flex;align-items:baseline;gap:10px}.brand b{font-size:20px;font-weight:600;letter-spacing:-.01em}.brand em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:.32em;color:#7cc4ff}
 h1{font-size:24px;font-weight:400;letter-spacing:-.02em;margin:0 0 6px}.muted{color:#a8b7d4;font-size:14.5px;margin:0}
 ul{list-style:none;margin:18px 0 4px;padding:0;display:grid;gap:8px}li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:#c6d6f0}
 li i{flex:none;width:8px;height:8px;border-radius:50%;background:#5ee3a0;box-shadow:0 0 8px #5ee3a0}
@@ -56,7 +58,7 @@ export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="purser-rp" content="${rp}">
 <title>Admin passkey · Purser</title><style nonce="${n}">${CSS}</style></head><body><main>
-<div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+<div class="brand">${securityMarkSvg("dark", 52).trim()}<span><b>Purser</b><em>SECURITY</em></span></div>
 <h1>Register your admin passkey</h1>
 <p class="muted">Once per admin, on the device you will approve platform actions with.</p>
 <ul><li><i></i>Your admin key is used for two calls to this site and is never kept.</li><li><i></i>The passkey is made on this device and never leaves it; Face ID unlocks it.</li><li><i></i>From then on every platform action asks this passkey.</li></ul>
