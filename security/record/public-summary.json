@@ -110,8 +110,8 @@
     {
       "id": "code-integrity",
       "name": "Code integrity",
-      "status": "attention",
-      "score": 80,
+      "status": "ok",
+      "score": 100,
       "checked": "2026-12-11",
       "evidence": "docs/security/config-integrity.json",
       "sensors": "1 of 1"
@@ -146,7 +146,7 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 1,
+    "high": 0,
     "medium": 6,
     "low": 34,
     "info": 18

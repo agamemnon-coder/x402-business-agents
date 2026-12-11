@@ -52,6 +52,8 @@ interface Asset {
    * kill-switch entry that uses it (each off by default; one purser:kill-switch property each).
    */
   preStandard?: { why: string; killSwitch: { kind: SchemeKind; id: string }[] };
+  /** Set for a standard algorithm Purser ships off, for a company to turn on (purser:status "opt-in: ..."). */
+  optIn?: { why: string; killSwitch: { kind: SchemeKind; id: string } };
 }
 
 // A pattern names a string literal with double quotes; it matches any quote style (single quotes and backticks too: a
@@ -223,6 +225,7 @@ export const ASSETS: Asset[] = [
     usedFor: "the CNSA 2.0 suite of post-quantum encryption (purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, src/crypto/pqenc/mlkem1024.ts; X-PLAN-022), off by default; and the official-vector checks of FIPS 203 (scripts/pq-vectors.ts)",
     quantum: "Post-quantum (FIPS 203, module lattice), NIST category 5, the KEM CNSA 2.0 names; alone, with no classical leg, as CNSA 2.0 asks; held to NIST's ACVP vectors (240 of 240)",
     implementation: "@noble/post-quantum 0.7.1 ml_kem1024 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    optIn: { why: "a NIST standard (FIPS 203) shipped off: a company that must meet CNSA 2.0 lists the suite in the kill switch", killSwitch: { kind: "pq-encryption-suite", id: "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1" } },
   },
   {
     name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
@@ -556,6 +559,12 @@ export function buildCbom(): Record<string, unknown> {
         ? [
           { name: "purser:status", value: `experimental: ${a.experimental.why}` },
           { name: "purser:kill-switch", value: `${a.experimental.killSwitch.kind}:${a.experimental.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.experimental.killSwitch.kind].includes(a.experimental.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
+        ]
+        : []),
+      ...(a.optIn
+        ? [
+          { name: "purser:status", value: `opt-in: ${a.optIn.why}` },
+          { name: "purser:kill-switch", value: `${a.optIn.killSwitch.kind}:${a.optIn.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.optIn.killSwitch.kind].includes(a.optIn.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
         ]
         : []),
       ...(a.preStandard

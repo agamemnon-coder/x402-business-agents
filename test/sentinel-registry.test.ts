@@ -141,10 +141,11 @@ describe("drift alarms", () => {
       expect({ kind, id, mapped: (SCHEME_ASSETS[kind][id] ?? []).length > 0 }).toEqual({ kind, id, mapped: true });
       for (const ref of SCHEME_ASSETS[kind][id]!) expect({ ref, inCbom: refs.has(ref) }).toEqual({ ref, inCbom: true });
     }
+    // 11 Dec 2026: ML-KEM-1024, the CNSA 2.0 suite's KEM, is disabled by default and marked opt-in in the CBOM: no drift.
     // Today (after the 4 Dec rounds): FN-DSA-512 and HQC-256 are disabled and nothing uses them; FrodoKEM-976 is disabled
     // and its code is there, kept off on purpose: the CBOM marks it experimental, so it is no drift. The pre-standard
     // (Falcon round 3, HQC v5.1) and experimental families (src/crypto/pqzoo/) likewise: implemented, off, marked, no drift.
-    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/classic-mceliece-6688128f", "crypto/algorithm/faest-128s-r3", "crypto/algorithm/falcon-512-round3", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/mayo-1-r3", "crypto/algorithm/sqisign-p324-3-r3", "crypto/algorithm/uov-is-pkc-skc-r3"]);
+    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/classic-mceliece-6688128f", "crypto/algorithm/faest-128s-r3", "crypto/algorithm/falcon-512-round3", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/mayo-1-r3", "crypto/algorithm/ml-kem-1024", "crypto/algorithm/sqisign-p324-3-r3", "crypto/algorithm/uov-is-pkc-skc-r3"]);
     expect(killSwitchDrift(fsTree("."))).toEqual([]);
     const frodo = (props: { name: string; value: string }[]) => memTree({ "docs/security/cbom.cdx.json": JSON.stringify({ components: [{ "bom-ref": "crypto/algorithm/frodokem-976-shake", name: "FrodoKEM-976-SHAKE", properties: props, evidence: { occurrences: [{ location: "src/crypto/pqenc/frodokem.ts" }] } }] }), "src/crypto/pqenc/frodokem.ts": "frodo" });
     expect(killSwitchDrift(frodo([{ name: "purser:status", value: "experimental: off" }, { name: "purser:kill-switch", value: "pq-encryption-suite:x" }]))).toEqual([]);

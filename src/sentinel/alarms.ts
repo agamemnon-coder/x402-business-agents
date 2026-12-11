@@ -98,6 +98,7 @@ export const SCHEME_ASSETS: Readonly<Record<SchemeKind, Readonly<Record<string, 
   "pq-encryption-suite": {
     "purser.pqenc/x-wing-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/local-aes256gcm/v1": ["crypto/algorithm/aes-256-gcm"],
+    "purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1": ["crypto/algorithm/ml-kem-1024", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+hqc-256-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/aes-256-gcm"],
     "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1": ["crypto/algorithm/x-wing", "crypto/algorithm/hqc-256-v5.1", "crypto/algorithm/aes-256-gcm"],
@@ -156,11 +157,11 @@ export function disabledAssets(allow: AllowList = CRYPTO_ALLOW_LIST): Map<string
 
 interface CbomComponent { "bom-ref"?: string; name?: string; evidence?: { occurrences?: { location?: string }[] }; properties?: { name?: string; value?: string }[] }
 
-/** A CBOM entry marked experimental or pre-standard and tied to the switch (scripts/cbom.ts `experimental`,
+/** A CBOM entry marked experimental, pre-standard or opt-in (a standard suite a company turns on) and tied to the switch (scripts/cbom.ts `experimental`,
  * `preStandard`): its code is there and kept off on purpose until a person enables it (the Crypto Steward reports it,
  * experimental-asset or pre-standard-asset), so it is no drift. */
 const experimentalOff = (c: CbomComponent): boolean =>
-  (c.properties ?? []).some((p) => p.name === "purser:status" && /^(?:experimental|pre-standard)/.test(p.value ?? "")) &&
+  (c.properties ?? []).some((p) => p.name === "purser:status" && /^(?:experimental|pre-standard|opt-in)/.test(p.value ?? "")) &&
   (c.properties ?? []).some((p) => p.name === "purser:kill-switch");
 
 export function killSwitchDrift(tree: Tree, cbomPath = "docs/security/cbom.cdx.json", allow: AllowList = CRYPTO_ALLOW_LIST): Alarm[] {

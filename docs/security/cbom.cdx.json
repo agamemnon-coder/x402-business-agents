@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:4514aeb8-f8f0-54e8-9c4c-ee0d188a8f6c",
+  "serialNumber": "urn:uuid:b141ad55-793d-5894-8369-d702247a487e",
   "version": 1,
   "metadata": {
     "component": {
@@ -2169,6 +2169,14 @@
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 ml_kem1024 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+        },
+        {
+          "name": "purser:status",
+          "value": "opt-in: a NIST standard (FIPS 203) shipped off: a company that must meet CNSA 2.0 lists the suite in the kill switch"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "pq-encryption-suite:purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1 (not listed: off; src/config/cryptoAgility.ts)"
         }
       ]
     },
