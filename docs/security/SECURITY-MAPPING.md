@@ -55,14 +55,14 @@ Frameworks and versions used (ids and names checked on 19 November 2026 against 
 ```mermaid
 %%{init: {"themeVariables": {"pie1": "#10b981", "pie2": "#f59e0b", "pie3": "#f43f5e", "pie4": "#0ea5e9"}}}%%
 pie showData
-  title The three frameworks' rows by status
-  "mapped" : 29
+  title The four frameworks' rows by status
+  "mapped" : 39
   "partial" : 9
   "gap" : 3
   "not applicable" : 1
 ```
 
-<sub>Record: [the three framework tables below](SECURITY-MAPPING.md#nist-sp-800-218-ssdf-11), counted by `test/docs-charts.test.ts` from their Status column: 42 rows; mapped 29, partial 9, gap 3, not applicable 1.</sub>
+<sub>Record: [the four framework tables below](SECURITY-MAPPING.md#nist-sp-800-218-ssdf-11), counted by `test/docs-charts.test.ts` from their Status column: 52 rows; mapped 39, partial 9, gap 3, not applicable 1.</sub>
 
 ## NIST SP 800-218 (SSDF 1.1)
 
@@ -102,6 +102,32 @@ pie showData
 | LLM08:2025 Vector and Embedding Weaknesses | Not applicable: Purser has no vector store or embeddings | not applicable |
 | LLM09:2025 Misinformation | Every reading is checked by code against the ledger and the document; the deterministic parser decides when the model is unsure; evals in [agent-evals.md](../agent-evals.md) | mapped |
 | LLM10:2025 Unbounded Consumption | C7 (model spend ceilings that fail closed), C6 (rate limits on `/try`), timeouts on every external call ([security.md](../security.md#limits-on-every-external-call)) | mapped |
+
+## OWASP Top 10 for Agentic Applications 2026
+
+Source: [genai.owasp.org](https://genai.owasp.org/) (the Agentic Security Initiative, ASI01 to ASI10). Assessed on 11
+December 2026 for three sets of agents: the money-path agents (Reader, Checker, Coder, Payer under `src/ap/`), Ask
+Purser (`cloud/src/ask/`) and the Purser OS assistant (`appliance/`). Every test named exists
+(`test/agentic-top10.test.ts`).
+
+| Risk | What stops it | Test | Status |
+|---|---|---|---|
+| ASI01 Agent Goal Hijack | Invoice text, memos and model output are data, parsed with zod; no agent can approve or change signed terms; Ask Purser reads and never acts | `test/adversarial-v18.test.ts`, `test/redteam.test.ts` | mapped |
+| ASI02 Tool Misuse and Exploitation | Each agent holds only its own tools; the MCP firewall classifies and limits upstream tools; Ask Purser's tools are read-only | `test/mcp-firewall-policy.test.ts`, `test/ask-purser-exec.test.ts` | mapped |
+| ASI03 Identity and Privilege Abuse | Agents are separate identities with separate mandates; a task token pays one bill only; above the limit only the CFO's passkey approves | `test/agent-separation.test.ts`, `test/task-mandates.test.ts` | mapped |
+| ASI04 Agentic Supply Chain Vulnerabilities | Upstream MCP tools are pinned by their description's hash; Purser's own tool list is a reviewed snapshot; the model id is pinned per call | `test/mcp-firewall-tool-pins.test.ts`, `test/mcp-tools-snapshot.test.ts` | mapped |
+| ASI05 Unexpected Code Execution | No agent runs code or a shell: model output is parsed into fixed shapes and checked by code before it reaches terms | `test/adversarial-v18.test.ts`, `test/ledger-agents-tool-answers.test.ts` | mapped |
+| ASI06 Memory and Context Poisoning | No long-term model memory: precedents are read from the ledger and checked by code; Ask Purser builds its context per question from the company's own records | `test/ask-purser-context.test.ts`, `test/redteam-corpus.test.ts` | mapped |
+| ASI07 Insecure Inter-Agent Communication | Agents hand over through the ledger and typed records, not free text; each step is checked by code, never trusted from the previous agent | `test/agent-separation.test.ts`, `test/autonomy-recorded.test.ts` | mapped |
+| ASI08 Cascading Failures | Canaries and tripwires stop a run; a blocked step holds the payment instead of retrying it elsewhere; spend ceilings fail closed | `test/canary-tripwire.test.ts`, `test/autonomy-blocked.test.ts` | mapped |
+| ASI09 Human-Agent Trust Exploitation | The approval screen shows the exact terms the passkey signs; an answer carries its provenance and citations; Ask Purser says when it does not know | `test/ai-provenance.test.ts`, `test/ask-citations-order.test.ts` | mapped |
+| ASI10 Rogue Agents | A quarantine stop and the kill switch halt every agent; an agent's run is recorded and replayable; nothing an agent does moves money without the guard | `test/redteam-quarantine-stop.test.ts`, `test/canary-batch.test.ts` | mapped |
+
+**Ask Purser, assessed:** reads one company's records through read-only tools, under the asking person's session (it
+stops when the session ends, P09-025), with cost and rate caps; it never approves, pays or changes a setting.
+**Purser OS assistant, assessed:** its actions are audited on the device; open gaps are model-answer provenance on its
+output (X-591-009), a spend alert for the OS agents (X-591-018) and attack cases against the brain (X-591-017), tracked
+in the master checklist.
 
 ## AI-model threats: attacks and the refusals that stop them
 

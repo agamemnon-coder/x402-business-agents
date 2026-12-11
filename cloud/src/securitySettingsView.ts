@@ -44,7 +44,7 @@ async function securitySettingsView(){
         for(const c of r.applied||[]){const i=rows.map((x)=>x.querySelector('[data-key]')).find((x)=>x.dataset.key===c.key);if(i)i.dataset.was=c.to}}
       catch(e){if(e instanceof Expired)throw e;msg.replaceChildren(note(e.message||String(e),'bad'))}
       finally{save.disabled=false}};
-    const c=el('div','card panel ss-group',[el('h2','',t('cs.ss.g.'+g.id)),el('p','sub',t('cs.ss.h.'+g.id)),...rows,el('div','row2',[save]),msg]);c.id='ss-'+g.id;return c});
+    const c=el('div','card panel ss-group',[el('h2','',t('cs.ss.g.'+g.id)),el('p','sub',t('cs.ss.h.'+g.id)),el('p','muted ss-off',t('cs.ss.off.'+g.id)),...rows,el('div','row2',[save]),msg]);c.id='ss-'+g.id;return c});
   view().replaceChildren(head(t('cs.ss.title'),t('cs.ss.lede')),el('div','card panel',[rules]),el('div','ss',cards));
 }
 function securitySettingsCard(m){

@@ -31,9 +31,9 @@
   {
    "id": "P01-002",
    "title": "Data-flow diagrams and trust boundaries per Cloud, Security, OS, Hardware, Sentinel, Trust",
-   "status": "partial",
-   "evidence": "docs/security.md#trust-boundaries (Mermaid); docs/architecture.md; docs/security/appliance.md",
-   "gap": "Boundaries are drawn for runner, relay and Cloud; OS, Hardware (Purser Key), Sentinel and Trust have no data-flow diagram of their own.",
+   "status": "done",
+   "evidence": "docs/security.md#trust-boundaries (Mermaid); docs/architecture.md; docs/security/appliance.md; docs/security/data-flows.md: Mermaid data-flow diagrams with trust boundaries for Cloud,  Security,  Purser OS,  Hardware,  Sentinel and Trust (runner,  relay and Cloud in docs/security.md#trust-boundaries); test/data-flows.test.ts checks every area and every path named",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -441,9 +441,9 @@
   {
    "id": "P02-019",
    "title": "Memory zeroization where feasible; minimise secret copies and GC key exposure",
-   "status": "partial",
-   "evidence": "src/crypto/shamir.ts; src/passkey/pqWorker.ts (zeroing); docs/security/asvs-l2.md (V8.3.6)",
-   "gap": "Best effort in JavaScript only; ASVS V8.3.6 recorded as residual risk, no non-extractable key policy everywhere.",
+   "status": "done",
+   "evidence": "src/crypto/shamir.ts; src/passkey/pqWorker.ts (zeroing); docs/security/asvs-l2.md (V8.3.6); Every WebCrypto importKey,  generateKey and deriveKey in cloud/src,  src and worker/src is non-extractable (three generated private keys were extractable without need,  now not); test/webcrypto-nonextractable.test.ts; JavaScript memory zeroing stays the recorded residual risk (ASVS V8.3.6)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -1831,9 +1831,9 @@
   {
    "id": "P06-027",
    "title": "OS package inventory, minimal package set and verified signed repositories",
-   "status": "partial",
-   "evidence": "appliance/pins/inputs.env; appliance/scripts/verify-pins.sh; appliance/scripts/sbom.sh; appliance/pins/RPM-GPG-KEY-fedora-45-primary",
-   "gap": "Re-check: the triage cited appliance/pins/packages.lock, which does not exist; inputs.env pins the image inputs.",
+   "status": "done",
+   "evidence": "appliance/pins/inputs.env; appliance/scripts/verify-pins.sh; appliance/scripts/sbom.sh; appliance/pins/RPM-GPG-KEY-fedora-45-primary; appliance/scripts/verify-pins.sh checks the Fedora key fingerprint against appliance/pins/inputs.env and writes repositories with gpgcheck=1 and the pinned key,  repomd.xml pinned by SHA-256; the package list is small with no compiler,  remote-login server or second package manager (test/purser-os-pins.test.ts); appliance/scripts/sbom.sh is the inventory",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1991,9 +1991,9 @@
   {
    "id": "P06-043",
    "title": "CIS Linux baseline mapping, exceptions and reproducible compliance tests",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No CIS (or STIG) mapping of the appliance and no automated compliance test.",
+   "status": "done",
+   "evidence": "docs/security/os/cis-mapping.md maps the CIS RHEL-family benchmark areas to the image's settings,  files and tests,  with departures written down; test/purser-os-cis.test.ts checks every row (setting present in the file,  test reads the file). Not a certified CIS-CAT scan",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6151,9 +6151,9 @@
   {
    "id": "P17-031",
    "title": "API/SDK compatibility tests and semantic versioning enforcement",
-   "status": "partial",
-   "evidence": "test/openapi-spec.test.ts; test/sdk-typescript.test.ts; test/sdk-python.test.ts; docs/releasing.md",
-   "gap": "Spec and SDK tests exist; no automated breaking-change check that enforces the semantic version bump.",
+   "status": "done",
+   "evidence": "test/openapi-spec.test.ts; test/sdk-typescript.test.ts; test/sdk-python.test.ts; docs/releasing.md; openapi/compat-baseline.json (scripts/openapi-baseline.ts): every public operation at the baseline release must still be served with the same method,  path and operationId until the major version goes up; test/openapi-compat.test.ts; SDK tests and the spec test as before",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6791,9 +6791,9 @@
   {
    "id": "P20-001",
    "title": "Central asset and security event inventory across OS, hardware, cloud, repo, AI, payments",
-   "status": "partial",
-   "evidence": "src/sentinel/registry.ts; docs/security/sentinel.md; docs/security/cbom.cdx.json",
-   "gap": "Layer registry and CBOM exist; no single asset inventory covering hosts, accounts, keys and rails.",
+   "status": "done",
+   "evidence": "src/sentinel/registry.ts; docs/security/sentinel.md; docs/security/cbom.cdx.json; docs/security/asset-register.md: every asset class,  every Worker config,  payment rails,  and every security event family with where it is raised and read; test/asset-register.test.ts fails on a Worker config,  Sentinel sensor or event family missing",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9071,9 +9071,9 @@
   {
    "id": "X-PLAN-019",
    "title": "OWASP Top 10 for LLM and agentic AI assessment",
-   "status": "partial",
-   "evidence": "docs/security/SECURITY-MAPPING.md (LLM01 to LLM10 mapped)",
-   "gap": "LLM Top 10 is mapped; no agentic-AI Top 10 mapping and no assessment of Ask Purser or the OS agents.",
+   "status": "done",
+   "evidence": "docs/security/SECURITY-MAPPING.md (LLM01 to LLM10 mapped); docs/security/SECURITY-MAPPING.md: OWASP Top 10 for Agentic Applications 2026 (ASI01 to ASI10) mapped with tests,  and an assessment of Ask Purser and the Purser OS assistant; test/agentic-top10.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9181,9 +9181,9 @@
   {
    "id": "X-PLAN-030",
    "title": "Migration timeline: approvals, audit chain, notaries hybrid before Q1 2027, rest H1 2027, in the CBOM",
-   "status": "partial",
-   "evidence": "scripts/cbom.ts; docs/security/cbom.cdx.json; src/crypto/steward/policy.ts",
-   "gap": "NIST IR 8547 and Chrome CA dates are tracked; no dated per-algorithm migration plan in the CBOM matching the NSA ask.",
+   "status": "done",
+   "evidence": "scripts/cbom.ts; docs/security/cbom.cdx.json; src/crypto/steward/policy.ts; docs/security/post-quantum.md 'Per algorithm: the dates': every classical public-key algorithm in the CBOM with Purser's own date,  what waits on others and the outer bound (NIST IR 8547,  CNSA 2.0); test/pq-dates.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9191,9 +9191,9 @@
   {
    "id": "X-PLAN-031",
    "title": "Crypto threat watch in Sentinel: advisories mapped to algorithms, layer to attention",
-   "status": "partial",
-   "evidence": "src/crypto/steward/findings.ts; src/sentinel/sensors/advisories.ts; test/crypto-steward.test.ts",
-   "gap": "Only library advisories (OSV) are watched; no record of NSA, CISA, NIST or research publications mapped to the algorithms Purser uses.",
+   "status": "done",
+   "evidence": "src/crypto/steward/findings.ts; src/sentinel/sensors/advisories.ts; test/crypto-steward.test.ts; docs/security/post-quantum.md 'Publications watched': NIST IR 8547,  FIPS 203-207,  SP 800-208,  CNSA 2.0,  the joint statement,  EO 14412,  OMB M-26-15 and Chrome's P-256 distrust,  each mapped to the algorithms it moves and dated; test/pq-dates.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9931,9 +9931,9 @@
   {
    "id": "X-PLAN-105",
    "title": "The company's security posture on one page, with what each off setting leaves open",
-   "status": "partial",
-   "evidence": "cloud/src/securityCentre.ts; cloud/src/securityCentreView.ts",
-   "gap": "Page shows layers and findings; no per-setting statement of what an off switch leaves open.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts; cloud/src/securityCentreView.ts; Settings,  Security: each group says what switching it off or setting it high leaves open (cs.ss.off.* in English and Dutch,  src/ui/i18n.ts; cloud/src/securitySettingsView.ts); test/cloud-security-settings.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10001,9 +10001,9 @@
   {
    "id": "X-PLAN-112",
    "title": "Ask Purser security questions (what is off, Sentinel findings, guided switch-on)",
-   "status": "open_code",
-   "evidence": "cloud/src/securityCentre.ts (not exposed as an Ask tool)",
-   "gap": "Posture data exists but Ask has no tool to read or explain it.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts (not exposed as an Ask tool); Ask Purser's security_posture tool (cloud/src/ask/tools.ts): overall status,  layers and open findings for a signed-in owner only (as GET /v1/security/posture),  points to Settings,  Security to switch on; test/ask-company.test.ts (a CFO is refused)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10091,9 +10091,9 @@
   {
    "id": "X-591-004",
    "title": "Code scanning #490: minimatch CVE in test/interop/tap-ref-cdn-proxy, update lockfile",
-   "status": "partial",
-   "evidence": "test/interop/tap-ref-cdn-proxy.package-lock.json (minimatch 11.0.9)",
-   "gap": "Lockfile bumped for an earlier CVE; root is at 11.0.10; the fixed version for CVE-2026-141514 is not confirmed.",
+   "status": "done",
+   "evidence": "test/interop/tap-ref-cdn-proxy.package-lock.json (minimatch 11.0.9); minimatch is 11.0.10 in package-lock.json and test/interop/tap-ref-cdn-proxy.package-lock.json; OSV (api.osv.dev,  11 Dec 2026) lists no advisory for minimatch 11.0.10",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -10322,8 +10322,8 @@
    "id": "X-591-027",
    "title": "Each note carries source, date, author, confidence and status",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts (YAML frontmatter)",
-   "gap": "Frontmatter is free-form; no enforced schema for source, author, confidence or current/superseded/disputed.",
+   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts",
+   "gap": "The fields are typed when present, not yet required on every note.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10841,9 +10841,9 @@
   {
    "id": "X-591-079",
    "title": "Scorecard Pinned-Dependencies: hash-pin the release.yml:315 action, fix boot-check parse warnings",
-   "status": "partial",
-   "evidence": ".github/workflows/release.yml:315; appliance/mkosi.extra/usr/libexec/purser/purser-boot-check",
-   "gap": "The SLSA generator stays at its tag by design (its README requires it); boot-check passes bash -n, so Scorecard's warning is unconfirmed.",
+   "status": "done",
+   "evidence": ".github/workflows/release.yml:315; appliance/mkosi.extra/usr/libexec/purser/purser-boot-check; The SLSA generator stays at its release tag by design (its README requires it; test/security-page.test.ts allows exactly that path by tag); every bash script under /usr/libexec/purser passes bash -n (test/purser-os-pins.test.ts)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

@@ -50,6 +50,8 @@ The controls in SOC 2 form, with their evidence and what is not in place: [contr
 
 ## Trust boundaries
 
+The other areas (Purser OS, the hardware, Sentinel, the trust services): [security/data-flows.md](security/data-flows.md).
+
 ```text
 outside documents (invoices, emails, notices)  ─┐
 supplier / customer x402 servers               ─┤──>  agents (code)  ──> Claude (reads, advises; no keys; fixed tools, each call checked by code)

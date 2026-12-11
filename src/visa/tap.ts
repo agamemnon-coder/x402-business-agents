@@ -22,7 +22,7 @@ export interface TapAgentKey { agent: string; keyid: string; privateKey: CryptoK
 
 /** A fresh Ed25519 key for an agent; the keyid names the agent and part of its public key. */
 export async function newAgentKey(agent: string): Promise<TapAgentKey> {
-  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
   const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const keyid = `${agent}-${Buffer.from(publicJwk.x ?? "", "base64url").subarray(0, 9).toString("base64url")}`;
   return { agent, keyid, privateKey: pair.privateKey, publicJwk };

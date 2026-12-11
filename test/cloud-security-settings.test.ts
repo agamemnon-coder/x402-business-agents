@@ -23,7 +23,10 @@ describe("the console's page", () => {
     expect(html).toContain("securitySettingsCard(m)");
     expect(html).toContain("api('/v1/engine/policy/security',{method:'POST',body:{changes}})");
     const keys = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.ss."));
-    for (const g of Object.keys(SECURITY_KEYS)) expect(keys).toEqual(expect.arrayContaining([`cs.ss.g.${g}`, `cs.ss.h.${g}`]));
+    // Each group also says what switching it off (or setting it high) leaves open (X-PLAN-105), shown under its heading.
+    for (const g of Object.keys(SECURITY_KEYS)) expect(keys).toEqual(expect.arrayContaining([`cs.ss.g.${g}`, `cs.ss.h.${g}`, `cs.ss.off.${g}`]));
+    for (const g of Object.keys(SECURITY_KEYS)) expect(MESSAGES.en[`cs.ss.off.${g}` as keyof typeof MESSAGES.en]).toMatch(/^Off/);
+    expect(html).toContain("el('p','muted ss-off',t('cs.ss.off.'+g.id))");
     for (const k of keys) expect(MESSAGES.nl[k as keyof typeof MESSAGES.nl], k).toBeTruthy();
   });
 });
