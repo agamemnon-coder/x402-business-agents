@@ -2112,8 +2112,8 @@
    "id": "P07-009",
    "title": "Explicit recovery exception protocol with audit trail; never silently bypass trust checks",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf",
-   "gap": "Rescue and factory reset are explicit; no logged exception record or signed recovery event.",
+   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf; appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record with purser-recovery-record.service and purser-recovery-check.service (a factory reset is counted in a TPM NV counter and written to a record on the ESP; every boot checks each count has its line), test/purser-os-recovery-record.test.ts",
+   "gap": "A factory reset is counted and recorded; the rescue USB's rollback is not recorded yet, and the record is not signed or sent off the machine.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# P07-009: on every boot, check that each recovery event the TPM counted has its line in the record on the ESP; a
+# missing line means the record was edited. The result is in the journal (and purser-status); it does not stop boot.
+[Unit]
+Description=Purser recovery record: every counted event is recorded
+ConditionSecurity=tpm2
+After=local-fs.target tpm2.target purser-recovery-record.service
+RequiresMountsFor=/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-recovery-record check
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

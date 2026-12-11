@@ -4,6 +4,8 @@
 enable nftables.service
 enable purser-honey-plant.service
 enable purser-tpm-lockout.service
+enable purser-recovery-record.service
+enable purser-recovery-check.service
 enable systemd-networkd.service
 enable systemd-resolved.service
 enable chronyd.service

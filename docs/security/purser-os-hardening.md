@@ -238,6 +238,12 @@ offline `purser-hardening rescue-sign`; before `dd`, `purser-hardening rescue-ve
 SHA256SUMS.rescue.sig --key appliance/pins/appliance-release-key.pub`. Its context `purser.appliance-rescue/v1` means a
 rescue signature never passes as a release, nor the other way (tested).
 
+**A factory reset leaves a record (P07-009).** The wipe takes every log on the machine with it, so the record sits where
+it does not reach: `purser-recovery-record.service` runs on the factory-reset boot only, counts the reset in the TPM's
+NV counter `0x1500100` (a TPM counter only goes up) and adds a line with that count to `/efi/purser/recovery.log`. On
+every boot `purser-recovery-check.service` compares the two: fewer lines than counts means a line was taken away, and
+says so in the journal. The rescue USB's `rollback` does not write to this record yet.
+
 ## 12. Platform passkeys
 
 passkeyd (pinned v1.9.3, built from source in profile `platform-passkeys`) presents a TPM-backed FIDO2 authenticator over

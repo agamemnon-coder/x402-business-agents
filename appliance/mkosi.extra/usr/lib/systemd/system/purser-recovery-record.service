@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# P07-009: on the factory-reset boot (the UKI's factory-reset profile), count the reset in the TPM and add its line to
+# the record on the ESP, which the wipe does not touch (/usr/libexec/purser/purser-recovery-record).
+[Unit]
+Description=Purser recovery record: count this factory reset
+ConditionKernelCommandLine=systemd.factory_reset=1
+ConditionSecurity=tpm2
+After=local-fs.target tpm2.target
+RequiresMountsFor=/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-recovery-record factory-reset
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
