@@ -204,7 +204,8 @@ function wgRead(k){if(!k)return null;try{const v=JSON.parse(localStorage.getItem
 function wgWrite(k,v){if(!k)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function wgState(m){const v=wgRead(wgKey(m))||{};const ok=(a)=>Array.isArray(a)?a.filter((x)=>WG_IDS.includes(x)):null;
   const uses={};if(v.uses&&typeof v.uses==='object')for(const k of Object.keys(v.uses).slice(0,60))if(/^[wp]:[a-z/-]{1,38}$/.test(k)&&Number.isFinite(v.uses[k]))uses[k]=Math.min(1e6,Math.max(0,v.uses[k]));
-  return {order:ok(v.order),hidden:ok(v.hidden)||[],uses}}
+  const size={};if(v.size&&typeof v.size==='object')for(const id of WG_IDS)if(['s','m','l'].includes(v.size[id]))size[id]=v.size[id];
+  return {order:ok(v.order),hidden:ok(v.hidden)||[],uses,size}}
 // One use of a widget or a page, counted on this device; older uses weigh less (each new day halves what came before).
 function wgUse(m,what){const k=wgKey(m);if(!k||!/^[wp]:[a-z/-]{1,38}$/.test(what))return;const s=wgState(m);const day=Math.floor(Date.now()/864e5);const v=wgRead(k)||{};
   if(v.day!==undefined&&v.day!==day){const f=Math.pow(.5,Math.min(30,day-v.day));for(const x of Object.keys(s.uses))s.uses[x]=Math.round(s.uses[x]*f*100)/100}
@@ -222,22 +223,24 @@ function wgMount(dash,m,W){
     return links.length?el('div','wg-freq',[el('span','wg-fl',[ic('sparkles'),t('cs.wg.for_you')]),...links]):null};
   const draw=(editing)=>{
     const order=wgOrder(s);
-    const tiles=order.filter((id)=>map.has(id)&&(editing||!s.hidden.includes(id))).map((id)=>{const n=map.get(id);n.dataset.w=id;n.classList.add('wg');n.classList.toggle('wg-off',s.hidden.includes(id));
+    const tiles=order.filter((id)=>map.has(id)&&(editing||!s.hidden.includes(id))).map((id)=>{const n=map.get(id);n.dataset.w=id;n.dataset.size=s.size[id]||'m';n.classList.add('wg');n.classList.toggle('wg-off',s.hidden.includes(id));
       if(!editing)return n;
       const i=order.indexOf(id);const up=btn('','wg-mv wg-up','chevron-down'),dn=btn('','wg-mv','chevron-down'),tg=btn(s.hidden.includes(id)?t('cs.wg.show'):t('cs.wg.hide'),'wg-tg',s.hidden.includes(id)?'circle-check':'circle-minus');
       up.setAttribute('aria-label',t('cs.wg.up',{w:t('cs.wg.n.'+id)}));dn.setAttribute('aria-label',t('cs.wg.down',{w:t('cs.wg.n.'+id)}));up.disabled=i===0;dn.disabled=i===order.length-1;
       const move=(d)=>{const o=wgOrder(s);const j=o.indexOf(id);o.splice(j,1);o.splice(j+d,0,id);s.order=o;save();redraw(true)};
       up.onclick=()=>move(-1);dn.onclick=()=>move(1);
       tg.onclick=()=>{s.hidden=s.hidden.includes(id)?s.hidden.filter((x)=>x!==id):[...s.hidden,id];if(!s.order)s.order=wgOrder(s);save();redraw(true)};
-      return el('div','wg-edit',[el('div','wg-eh',[el('b','',t('cs.wg.n.'+id)),el('span','wg-acts',[up,dn,tg])]),n])});
+      // S, M or L, as a widget's size on a phone's home screen: S the figures only, L the page's width.
+      const sz=el('span','wg-size',['s','m','l'].map((z)=>{const b=el('button','',z.toUpperCase());b.type='button';b.setAttribute('aria-pressed',String((s.size[id]||'m')===z));b.setAttribute('aria-label',t('cs.wg.size',{w:t('cs.wg.n.'+id),z:t('cs.wg.z.'+z)}));b.onclick=()=>{s.size=Object.assign({},s.size,{[id]:z});save();redraw(true)};return b}));sz.setAttribute('role','group');
+      return el('div','wg-edit',[el('div','wg-eh',[el('b','',t('cs.wg.n.'+id)),el('span','wg-acts',[sz,up,dn,tg])]),n])});
     box.replaceChildren(...tiles);
     const auto=!s.order;
     const edit=btn(editing?t('cs.wg.done'):t('cs.wg.edit'),editing?'primary wg-ed':'quiet wg-ed',editing?'check':'layout-dashboard');edit.onclick=()=>redraw(!editing);
-    const reset=btn(t('cs.wg.reset'),'linkbtn','arrow-left');reset.onclick=()=>{s={order:null,hidden:[],uses:{}};wgWrite(k,{});redraw(false)};
+    const reset=btn(t('cs.wg.reset'),'linkbtn','arrow-left');reset.onclick=()=>{s={order:null,hidden:[],uses:{},size:{}};wgWrite(k,{});redraw(false)};
     bar.replaceChildren(el('span','wg-note',[ic(auto?'sparkles':'layout-dashboard'),auto?t('cs.wg.auto'):t('cs.wg.yours')]),edit,...(editing?[reset]:[]));
     dash.classList.toggle('wg-editing',editing);
     const f=freq();const old=dash.querySelector('.wg-freq');if(old)old.remove();if(f&&!editing)bar.after(f)};
-  const save=()=>wgWrite(k,Object.assign(wgRead(k)||{},{order:s.order,hidden:s.hidden}));
+  const save=()=>wgWrite(k,Object.assign(wgRead(k)||{},{order:s.order,hidden:s.hidden,size:s.size}));
   const redraw=(e)=>{if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(()=>draw(e));else draw(e)};
   if(!k){dash.append(...W.map((w)=>w[1]));return}
   dash.append(bar,box);draw(false);

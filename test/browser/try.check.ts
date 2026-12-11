@@ -889,6 +889,8 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   // The text's own right edge (a range over the cell's text) against the heading's (plain loops: no named functions in
   // the page, which tsx would wrap in a helper the page does not have).
   await page.waitForTimeout(900);
+  // 11 Dec: measured once the rows' entrance (slidein) and every other finite animation has ended, never mid-move.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => undefined))));
   const edges = await page.locator(".did-lines").evaluate((t) => {
     const ths = t.querySelectorAll("thead th");
     const out: number[][] = [];

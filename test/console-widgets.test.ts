@@ -37,8 +37,11 @@ describe("Overview widgets", () => {
     expect(s.order).toEqual(["more", "work"]);
     expect(s.hidden).toEqual(["figures"]);
     expect(s.uses).toEqual({ "w:money": 2 });
+    expect(s.size).toEqual({});
+    const sized = load({ "purser.cloud.wg.t_abc.u_1": JSON.stringify({ size: { work: "s", money: "l", flow: "xxl", evil: "s" } }) });
+    expect(sized.wgState(ME).size).toEqual({ work: "s", money: "l" });
     expect(w.wgOrder(s)).toEqual(["more", "work", "figures", "money", "activity", "flow"]);
     const broken = load({ "purser.cloud.wg.t_abc.u_1": "{not json" });
-    expect(broken.wgState(ME)).toEqual({ order: null, hidden: [], uses: {} });
+    expect(broken.wgState(ME)).toEqual({ order: null, hidden: [], uses: {}, size: {} });
   });
 });
