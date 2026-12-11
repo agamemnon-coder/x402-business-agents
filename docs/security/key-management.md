@@ -172,6 +172,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | Name | Purpose | Where it lives | Owner | Crypto-period |
 |---|---|---|---|---|
 | `RELAY_TOKEN` | The bearer the runner reaches the relay with (derived from the Cloudflare token unless set) | Worker secret; runner environment | maintainer | with `CLOUDFLARE_API_TOKEN`, 1 year |
+| `RELAY_TOKEN_NEXT` | The next relay token during a rotation: the relay takes a sync signed under it or `RELAY_TOKEN`; set only while rotating | Worker secret | maintainer | deleted once `RELAY_TOKEN` holds the new value |
 | `UPTIME_EMAIL_WEBHOOK_URL` | The uptime alerts' e-mail sending webhook (src/ops/uptime.ts); a webhook URL is its own credential; the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `UPTIME_EMAIL_WEBHOOK_TOKEN` | Its bearer token; the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `UPTIME_NTFY_URL` | The uptime alerts' ntfy topic URL (the topic name is the credential on a public server); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
