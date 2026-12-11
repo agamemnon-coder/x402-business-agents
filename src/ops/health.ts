@@ -17,6 +17,7 @@ import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
 import { canaryTrips } from "../policy/canary.js";
 import { CRYPTO_POSTURE_DEGRADED, cryptoPosture } from "./cryptoPosture.js";
+import { agentDrifts } from "./agentBaseline.js";
 
 /** /health's alert for a canary account found (src/policy/canary.ts). */
 export const CANARY_ALERT = "canary_tripped";
@@ -88,6 +89,11 @@ export function health(db: DB, now = new Date()): Health {
   // that policy stands it is before the CFO here, with code's reason.
   const notBuying = notBuyingSince(db);
   if (notBuying) alerts.push({ code: "sourcing_not_buying", severity: "warning", since: notBuying.since, words: `The Sourcing agent stopped buying stock checks: no supplier its mandate pays could serve (${notBuying.why}). Customers are turned away, and not charged, until it buys again. A supplier only over the cap needs a higher cap (the Treasury agent proposes one for your Face ID); a new supplier needs a new mandate.` });
+
+  // X-PLAN-063: an agent doing far more than its usual day, or something it never did in its last 14 days: a warning only.
+  for (const d of agentDrifts(db, now)) alerts.push({ code: "agent_behaviour_drift", severity: "warning", since: null,
+    words: d.kind === "volume" ? `The ${d.agent} agent wrote ${d.last24h} audit rows in the last 24 hours, against ${d.median} on its median day of the 14 before.${d.events.length ? ` New kinds: ${d.events.slice(0, 5).join(", ")}.` : ""}`
+      : `The ${d.agent} agent did something it did not do in its last 14 days: ${d.events.slice(0, 5).join(", ")}.` });
 
   const rec = lastReconciliation(db);
   if (rec && rec.differences > 0) alerts.push({ code: "reconciliation_difference", severity: "critical", since: rec.at, words: `The last reconciliation found ${rec.differences} difference(s) between the ledger and the outside services.` });

@@ -9511,9 +9511,9 @@
   {
    "id": "X-PLAN-063",
    "title": "AI and agent behaviour monitoring",
-   "status": "partial",
-   "evidence": "docs/security/agent-attestation.md; src/autonomy/runtime.ts",
-   "gap": "Attestation and autonomy limits exist; no per-agent behaviour baseline with alerts on drift.",
+   "status": "done",
+   "evidence": "docs/security/agent-attestation.md; src/autonomy/runtime.ts; src/ops/agentBaseline.ts (per-agent 14-day baseline: volume and new kinds of event); src/ops/health.ts agent_behaviour_drift; test/agent-baseline.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
