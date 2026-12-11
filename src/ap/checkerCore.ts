@@ -701,8 +701,8 @@ function examine(c: InvoiceCase): Examined {
  */
 const FOLLOW_UP = /\b(?:invoiced|billed|charged)(?:\s+and\s+[a-z]{1,12})?\s+separately\b|\b(?:separate|second|another|further)\s+invoice\b|\b(?:aparte|afzonderlijke|tweede)\s+(?:factuur|rekening)\b|\bapart\s+gefactureerd\b|\b(?:gesondert|separat|zweit)\p{L}{0,12}\s+(?:in\s+)?Rechnung\b|\bfacture\s+(?:s[ée]par[ée]e|distincte)(?![\p{L}])|\bseconde\s+facture\b|\bfactur[ée]s?\s+s[ée]par[ée]ment|\bfactura\s+(?:aparte|separada)\b|\bse\s+factura\p{L}{0,12}\s+por\s+separado\b|\bsegunda\s+factura\b|\bfattura\s+separata\b|\bfatturat\p{L}{0,12}\s+separatamente\b|\bseconda\s+fattura\b/iu;
 const CLEARED = /(?<![\p{L}\d_])(?:(?:already|has\s+been|have\s+been|was|were)\s+(?:paid|settled|billed|invoiced|charged)|cancel+ed|replaces|replaced|credited|(?:al|reeds)\s+betaald|is\s+betaald|geannuleerd|vervangt|bereits\s+bezahlt|wurde\s+bezahlt|storniert|ersetzt|d[ée]j[àa]\s+pay[ée]e?s?|annul[ée]e?s?|remplace|ya\s+pagad[ao]s?|anulad[ao]s?|sustituye|gi[àa]\s+pagat[ao]|annullat[ao]|sostituisce)(?![\p{L}\d_])|\(\s*(?:paid|betaald|bezahlt|pay[ée]e?|pagad[ao]|pagat[ao])\s*\)/iu;
-/** Words that name the invoice's own total: an amount right after one of them is this invoice's, wherever it stands. */
-const OWN_TOTAL_WORD = /(?:total|totals|totaal|gesamt\p{L}{0,6}|montant|importe|totale)\W{0,12}(?:EUR|USD|GBP|CHF|€|\$|£)?\s{0,3}$/iu;
+/** "This invoice totals": an amount right after these words is this invoice's own, wherever it stands; a total named for the second invoice is not. */
+const OWN_TOTAL_WORD = /(?:this|deze|diese|cette|esta|questa)\s+(?:invoice|factuur|rechnung|facture|factura|fattura)\p{L}{0,4}[^\p{L}\d]{0,6}(?:total\p{L}{0,3}|totaal|gesamt\p{L}{0,6}|montant|importe|totale|amounts?\s+to|bedraagt|betr[äa]gt|s'[ée]l[èe]ve\s+[àa])[^\p{L}\d]{0,12}(?:EUR|USD|GBP|CHF|€|\$|£)?\s{0,3}$/iu;
 const FOLLOW_WINDOW = 200;
 const CURRENCY_NEAR: Record<string, string> = { EUR: "EUR", USD: "USD", GBP: "GBP", CHF: "CHF", "€": "EUR", $: "USD", "£": "GBP" };
 /** The currency written right before or after a number (within a few characters), or null. */
@@ -738,7 +738,7 @@ export function announcedFollowUp(text: string, currency: string, ownTotalCents?
       const tok = w.slice(start, j).replace(/[.,]$/, ""); // a sentence's full stop after the amount
       const cents = tokenCents(tok);
       // The invoice's own total, written before the announcement, is not the announced part (an equal second half after it is).
-      if (cents === null || (cents === ownTotalCents && (start < phraseAt || OWN_TOTAL_WORD.test(w.slice(Math.max(0, start - 30), start))))) continue;
+      if (cents === null || (cents === ownTotalCents && (start < phraseAt || OWN_TOTAL_WORD.test(w.slice(Math.max(0, start - 48), start))))) continue;
       const named = currencyNear(w, start, j);
       if (named !== null && named !== currency) continue;
       return cents;

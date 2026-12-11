@@ -58,6 +58,7 @@ describe("an invoice that announces a second one", () => {
     expect(announcedFollowUp("Shipping of EUR 25.00 follows on a separate invoice, to be paid within 30 days.", "EUR", 99500)).toBe(2500);
     expect(announcedFollowUp("Shipping of EUR 25.00 will be invoiced and settled separately.", "EUR", 99500)).toBe(2500);
     expect(announcedFollowUp("The second invoice of EUR 600.00 follows for the rest of this order.", "EUR", 60000)).toBe(60000);
+    expect(announcedFollowUp("The second invoice (total EUR 600.00) follows for the rest of this order.", "EUR", 60000)).toBe(60000);
   });
 
   it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
