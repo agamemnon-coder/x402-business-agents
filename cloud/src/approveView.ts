@@ -144,6 +144,10 @@ function avModel(t,lang){
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
   const account=s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0;
+  // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
+  // first is named before signing.
+  const bound=s('schema')==='kit11.approval-terms/v3'?{tenant:s('tenant'),policy_version:s('policy_version'),attempt:s('attempt')}:null;
+  if(bound&&bound.attempt!==null&&bound.attempt!=='1')warnings.push('attempt');
   const rows=avRows(t);
   // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
   const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space')).map((r)=>r.path);
@@ -152,7 +156,7 @@ function avModel(t,lang){
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
   if(payee)shown.push({path:payee.path,role:'payee',text:payee.visible});
   if(account)shown.push({path:account.path,role:'account',text:account.text});
-  return {kind:s('kind')||'',amounts,payee,account,shown,lines,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
+  return {kind:s('kind')||'',amounts,payee,account,shown,lines,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
     rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
 `;
 
@@ -208,7 +212,7 @@ function headline(m){
     if(acct&&m.account.last4_only)acct.setAttribute('aria-label',t('av.account_last4',{last4:m.account.text.slice(-4).split('').join(' ')}));
     parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[t('av.account')+' ',acct]):null]))}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
-const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference'};
+const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference',tenant:'av.tenant',policy_version:'av.policy_version',attempt:'av.attempt'};
 // Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible.
 function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
   for(const r of m.rows){const name=el('dt','',[LABELS[r.path]?el('span','lbl',t(LABELS[r.path])):null,el('code','path',r.path)]);

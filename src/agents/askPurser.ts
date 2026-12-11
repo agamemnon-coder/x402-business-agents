@@ -13,7 +13,8 @@ import { ASK_AGENT_PER_HOUR, TASK_DEFAULT_DAYS, TASK_KINDS, TASK_LINK_PENDING_MA
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { moneyIn, writtenAmount } from "../lib/numbers.js";
-import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { sha256Hex, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { cardOf, ingestCardTransaction, policyAllowsCard, storeCard } from "../policy/cards.js";
 import { halt, halted, policyValue } from "../policy/rules.js";
@@ -160,7 +161,7 @@ export type AskedBy = "cfo-at-runner" | "dashboard-link" | `ext:${string}` | `ag
 /** The Treasury agent proposes the card; nothing is issued before the CFO approves it with Face ID. */
 export function proposeTaskCard(db: DB, task: PlannedTask, message: string, now = new Date(), asker?: Actor, askedBy: AskedBy = asker?.startsWith("ext:") ? asker as AskedBy : "dashboard-link"): ProposalRow {
   const terms: TaskCardTerms = {
-    schema: TERMS_SCHEMA, kind: "task_card", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "task_card", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + TASK_PROPOSAL_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     task: task.kind, label: task.label, purpose: task.purpose, merchant_categories: task.mccs,
     amount: fromCents(task.amountCents), currency: "EUR", valid_until: task.validUntil, single_use: true,

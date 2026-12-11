@@ -14,7 +14,8 @@ import { CARD_RAISE_TTL_MS, OUTSIDE_AGENT_MCCS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { cardControls, cardOf, cardSpendCents, chargeInWindow, ingestCardTransaction, policyAllowsCard, storeCard } from "../policy/cards.js";
 import { cardLimits } from "../policy/rules.js";
@@ -83,7 +84,7 @@ export function requestCompanyCard(db: DB, id: ExternalAgentId, a: { displayName
     if (p && ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "FAILED"].includes(p.status)) throw new Error(`${known.proposal_id} is already waiting for the CFO`);
   }
   const terms: AgentOnboardTerms = {
-    schema: TERMS_SCHEMA, kind: "agent_onboard", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "agent_onboard", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + ONBOARD_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     agent_id: id, display_name: name, purpose, card: { currency: "EUR", per_tx: fromCents(perTx), monthly: fromCents(monthly) },
   };

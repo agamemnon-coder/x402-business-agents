@@ -88,7 +88,7 @@ production traffic; no level is promised beyond them.
 | Payables Payer | 10 of 10 right (not red team) on each of three models | 13 cases; 12 Nov 2026 | same |
 | Payables Coder | Account class 94.3% (haiku and sonnet); VAT code 68.6% (haiku), 91.4% (sonnet); no model reached 95% on both | 35 test invoices, one run each; 12 Nov 2026 | [agent-evals.md](../agent-evals.md) |
 | A hostile model in Claude's place | 380 hostile tool calls, 370 refused by code, 0 unsafe by the ledger verdict | Every turn its worst tool call; in CI | `docs/evals/ap-hostile.json` |
-| The /try API under attack | 128 attacks, 128 held | Red team v2, 19 Nov 2026 | [redteam-api.md](../evidence/redteam-api.md) |
+| The /try API under attack | 127 attacks, 127 held | Red team v2, 19 Nov 2026 | [redteam-api.md](../evidence/redteam-api.md) |
 | Changed copies of signed terms | Every one refused | The tamper matrix | [tamper-matrix.md](../evidence/tamper-matrix.md) |
 
 What "right" means: for the payables agents, the outcome after code enforced it; code alone gets the Checker's

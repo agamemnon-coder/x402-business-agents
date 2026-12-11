@@ -33,7 +33,8 @@ import { invoiceAlreadyHandled, otherPayoutForBill, PROPOSAL_ID_PENDING } from "
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
 import { ibanValid } from "../lib/iban.js";
 import { toCents, fromCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA_V2, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
+import { sha256Hex, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { haltWords } from "../policy/emergencyStop.js";
@@ -146,13 +147,13 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const ttl = planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS).ttlMs;
   const terms: BankFileTerms = {
-    schema: TERMS_SCHEMA_V2, kind: BANK_FILE_KIND, proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(now.getTime() + ttl),
+    ...termsEnvelopeV3(db), kind: BANK_FILE_KIND, proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(now.getTime() + ttl),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: fromCents(cents), currency: "EUR",
     creditor: { name: ben.name, iban_last4: iban.slice(-4), iban_sha256: ben.iban_sha256, bic: ben.bic, beneficiary_id: ben.beneficiary_id },
     debtor: debtor.debtor,
     reference: sepaText(typeof read.reference === "string" && read.reference.trim() ? read.reference : inv.invoice_no, 68),
     requested_execution_date: /^\d{4}-\d{2}-\d{2}$/.test(inv.due_date) && inv.due_date > today ? inv.due_date : today,
-    transfer_request_id: rid.requestId, rail: "bank_file", format: BANK_FILE_FORMAT,
+    transfer_request_id: rid.requestId, attempt: rid.attempt, rail: "bank_file", format: BANK_FILE_FORMAT,
     payee_check: { ...a.payeeCheck },
     evidence: [{ type: "invoice", ref: inv.invoice_no, sha256: inv.doc_sha256 }],
     test_money: true,

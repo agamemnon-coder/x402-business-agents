@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 import type { Json, JsonObject } from "@metalntwx/metal-pay/mandates";
 import { canonicalJson } from "./canonicalJson.js";
+import { termsV3Problem } from "./termsBinding.js";
 
 export const TERMS_SCHEMA = "kit11.approval-terms/v1";
 /**
@@ -14,13 +15,22 @@ export const TERMS_SCHEMA = "kit11.approval-terms/v1";
  * signed under it canonicalise, hash and verify exactly as before. v2 terms without a well-formed payee_check are refused.
  */
 export const TERMS_SCHEMA_V2 = "kit11.approval-terms/v2";
+/**
+ * Terms v3 (P08-014, P08-015): v2 plus, for every kind, `tenant` (the company's ledger identity) and `policy_version` (the
+ * SHA-256 of the CFO policy in force at filing), and for a kind that moves money its amount, currency, payee, bank
+ * details, fee, FX and attempt at fixed paths, each explicit (src/lib/termsBinding.ts). A payee_check, where present, is
+ * the v2 one. v1 and v2 are unchanged: terms filed and receipts signed under them canonicalise, hash and verify exactly
+ * as before. The execution guard (src/policy/termsV3.ts) refuses v3 terms of another company, under another policy, or
+ * whose fee, FX or attempt differ from what is about to be sent.
+ */
+export const TERMS_SCHEMA_V3 = "kit11.approval-terms/v3";
 export const PAYEE_CHECK_RESULTS = ["match", "close_match", "no_match", "not_checked"] as const;
 export type PayeeCheckResult = (typeof PAYEE_CHECK_RESULTS)[number];
 /** What a Verification of Payee provider answered for the payee's name and account, signed into v2 terms. */
 export type PayeeCheck = { result: PayeeCheckResult; checked_at: string; provider_ref: string; name_returned?: string };
 
 export type Terms = JsonObject & {
-  schema: typeof TERMS_SCHEMA | typeof TERMS_SCHEMA_V2;
+  schema: typeof TERMS_SCHEMA | typeof TERMS_SCHEMA_V2 | typeof TERMS_SCHEMA_V3;
   kind: string;
   proposal_id: string;
   expires_at: string;
@@ -55,9 +65,13 @@ export function payeeCheckProblem(v: unknown): string | null {
 }
 
 export function canonicalTerms(terms: Terms): string {
-  if (terms.schema !== TERMS_SCHEMA && terms.schema !== TERMS_SCHEMA_V2) throw new Error(`unknown terms schema: ${terms.schema}`);
-  if (terms.schema === TERMS_SCHEMA_V2) {
+  if (terms.schema !== TERMS_SCHEMA && terms.schema !== TERMS_SCHEMA_V2 && terms.schema !== TERMS_SCHEMA_V3) throw new Error(`unknown terms schema: ${terms.schema}`);
+  if (terms.schema === TERMS_SCHEMA_V2 || (terms.schema === TERMS_SCHEMA_V3 && Object.hasOwn(terms, "payee_check"))) {
     const why = payeeCheckProblem((terms as JsonObject).payee_check);
+    if (why) throw new Error(why);
+  }
+  if (terms.schema === TERMS_SCHEMA_V3) {
+    const why = termsV3Problem(terms);
     if (why) throw new Error(why);
   }
   // A string, not anything that coerces to one: RegExp.test(["2026-11-19T10:00:00Z"]) is true (found while modelling

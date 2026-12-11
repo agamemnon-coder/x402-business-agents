@@ -542,6 +542,11 @@ the security log under `platform:<id>`.
    type replaces it: paste every entry that should keep working and the new one, one per line (entries hold no
    secret, so keep the current list in your notes). Then Deploy. The check above needs a tool that sends an
    `Authorization` header (curl, or an API client); the page does not do it.
+2b. **Register the admin's passkey** (production requires it for every platform action): on the phone or laptop that
+   will hold it, open https://app.purseragent.com/tools/admin-passkey (the cloud's own page,
+   `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice. The key is
+   used for two calls to that site and not kept; the passkey stays on the device. Once per admin id: a second one is
+   refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again. An expired key answers 401 and says so.
 4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every

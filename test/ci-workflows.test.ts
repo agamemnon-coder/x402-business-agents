@@ -525,7 +525,7 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     // Each check in exactly one group, the group named in its step's if.
     for (const s of checks) expect({ run: s.run, if: s.if }).toEqual({ run: s.run, if: expect.stringMatching(new RegExp(`^matrix\\.group == '(${groups.join("|")})'$`)) });
     const ran = checks.flatMap((s) => [...s.run!.matchAll(/test\/browser\/([a-z-]+)\.check\.ts/g)].map((m) => m[1]!));
-    expect(ran.sort()).toEqual(["approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "try-nav", "try-passkey", "try-rail", "trysign"]);
+    expect(ran.sort()).toEqual(["admin-passkey", "approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "try-nav", "try-passkey", "try-rail", "trysign"]);
     for (const g of groups) expect({ g, steps: checks.filter((s) => s.if === `matrix.group == '${g}'`).length > 0 }).toEqual({ g, steps: true });
     const cli = jb.steps!.find((s) => s.run === "npm run judge -- --check")!;
     expect(cli.if).toBe(`matrix.group == '${groups[0]}'`);

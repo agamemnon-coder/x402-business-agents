@@ -14,7 +14,8 @@ import type { DB } from "../db/open.js";
 import type { RefundBatchTerms } from "../executors/refundBatch.js";
 import { refundSale, type RefundResult } from "../executors/refunds.js";
 import { fromCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA } from "../lib/terms.js";
+import { sha256Hex } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, nextProposalId } from "../policy/approvals.js";
 import { routeRefundBatch } from "../policy/refunds.js";
 import { refundThresholds } from "../policy/rules.js";
@@ -128,11 +129,11 @@ export async function openDisputeCase(
     } else {
       route = "approval";
       const terms: RefundBatchTerms = {
-        schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: nextProposalId(db),
+        ...termsEnvelopeV3(db), kind: "refund_batch", proposal_id: nextProposalId(db),
         expires_at: new Date(now.getTime() + PROPOSAL_TTL_MS * 6).toISOString().replace(/\.\d{3}Z$/, "Z"),
         dispute_id: caseId, customer: decision.refund_to.toLowerCase(),
         refunds: refundsDue.map((s) => ({ sale_id: String(s.sale_id), payment_id: `refund-${s.sale_id}`, to: decision.refund_to.toLowerCase(), amount: fromCents(s.refund_cents) })),
-        total: fromCents(decision.refund_cents), reason: `Dispute desk ${caseId}: ${CLAIM_WORDS[input.claim]}; refunds the evidence supports, above the automatic limits`, evidence,
+        currency: "USDZ", total: fromCents(decision.refund_cents), reason: `Dispute desk ${caseId}: ${CLAIM_WORDS[input.claim]}; refunds the evidence supports, above the automatic limits`, evidence,
       };
       const p = createProposal(db, { terms, createdBy: "support", evidence }, now);
       proposalId = p.proposal_id;

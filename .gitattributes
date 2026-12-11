@@ -27,6 +27,7 @@ formal/dafny/out/reference.js linguist-generated=true
 *.gen.ts linguist-generated=true
 openapi/purser.yaml linguist-generated=true
 docs/security/sbom.cdx.json linguist-generated=true
+docs/security/sbom.spdx.json linguist-generated=true
 .semgrep/requirements.txt linguist-generated=true
 test/interop/tap-ref-requirements.txt linguist-generated=true
 test/interop/tap-ref-cdn-proxy.package-lock.json linguist-generated=true

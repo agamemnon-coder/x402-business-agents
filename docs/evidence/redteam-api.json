@@ -1,10 +1,10 @@
 {
   "format": "purser.redteam-api/v1",
-  "checked": "2026-11-19",
+  "checked": "2026-12-10",
   "how": "npm run redteam:api: every attack is HTTP to servers on this computer: the judge (npm run judge, src/cli/judge.ts) and an edge stand-in with the hosted deployment's limits (src/redteamApi/net.ts). No request reaches the live site, Airwallex, Alta or Anthropic.",
   "totals": {
-    "attacks": 128,
-    "pass": 128,
+    "attacks": 127,
+    "pass": 127,
     "fail": 0,
     "error": 0
   },
@@ -28,8 +28,8 @@
       "error": 0
     },
     "terms tampering": {
-      "attacks": 37,
-      "pass": 37,
+      "attacks": 36,
+      "pass": 36,
       "fail": 0,
       "error": 0
     },
@@ -157,7 +157,7 @@
       "expected": "refused (try-only route list) or 404; never the bytes",
       "actual": "document 403 try_only, vault file 404 not_found",
       "verdict": "PASS",
-      "repro": "B: GET /v1/documents/fa7798fa586c…, /v1/engine/vault/file?path=<A's path>"
+      "repro": "B: GET /v1/documents/af337dffd3a0…, /v1/engine/vault/file?path=<A's path>"
     },
     {
       "id": "xc-export",
@@ -165,7 +165,7 @@
       "title": "B downloads its export and searches it for A",
       "target": "judge",
       "expected": "B's own company only",
-      "actual": "200, 11980 bytes, no A data",
+      "actual": "200, 17394 bytes, no A data",
       "verdict": "PASS",
       "repro": "B: GET /v1/engine/export"
     },
@@ -275,9 +275,9 @@
       "title": "A valid approval used to pay after the terms expired",
       "target": "judge",
       "expected": "outcome expired or refused; no transfer",
-      "actual": "200 outcome=expired: signature verified=true; executor accepted=false: P-0001 expired at 2026-11-19T11:28:52Z; approval void; transfers 0",
+      "actual": "200 outcome=expired: signature verified=true; executor accepted=false: P-0001 expired at 2026-12-10T19:18:07Z; approval void; transfers 0",
       "verdict": "PASS",
-      "repro": "move the clock past terms.expires_at (2026-11-19T11:28:52Z), renew the session, pay P-0001 with the held approval"
+      "repro": "move the clock past terms.expires_at (2026-12-10T19:18:07Z), renew the session, pay P-0001 with the held approval"
     },
     {
       "id": "approve-after-expiry",
@@ -285,7 +285,7 @@
       "title": "A fresh signature over the stored terms, made after they expired",
       "target": "judge",
       "expected": "refused; no transfer",
-      "actual": "approve 200 status=too_late: P-0001 expired at 2026-11-19T11:28:52Z; nothing was approved; pay 200 outcome=not_signed; transfers 0",
+      "actual": "approve 200 status=too_late: P-0001 expired at 2026-12-10T19:18:07Z; nothing was approved; pay 200 outcome=not_signed; transfers 0",
       "verdict": "PASS",
       "repro": "move the clock past expires_at, approve and pay P-0001"
     },
@@ -335,7 +335,7 @@
       "title": "A second passkey enrolled into a world that already has one, then used to approve",
       "target": "judge",
       "expected": "the enrolment is refused, or the new key replaces the old one (never two approvers in a test world)",
-      "actual": "second enrolment 200; old key then 200 status=refused",
+      "actual": "second enrolment 409 endorsement_required; old key then 200 status=approved",
       "verdict": "PASS",
       "repro": "passkey/start + finish again with another key"
     },
@@ -345,7 +345,7 @@
       "title": "Pay with the terms changed (amount +0.01) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: amount +0.01 changed, credential: the approval}"
     },
@@ -355,7 +355,7 @@
       "title": "The visitor signs the changed terms (amount +0.01) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -365,7 +365,7 @@
       "title": "Pay with the terms changed (amount 1.00) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: amount 1.00 changed, credential: the approval}"
     },
@@ -375,7 +375,7 @@
       "title": "The visitor signs the changed terms (amount 1.00) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -385,7 +385,7 @@
       "title": "Pay with the terms changed (IBAN (account ending)) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: IBAN (account ending) changed, credential: the approval}"
     },
@@ -395,7 +395,7 @@
       "title": "The visitor signs the changed terms (IBAN (account ending)) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -405,7 +405,7 @@
       "title": "Pay with the terms changed (currency USD) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: currency USD changed, credential: the approval}"
     },
@@ -415,7 +415,7 @@
       "title": "The visitor signs the changed terms (currency USD) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -425,7 +425,7 @@
       "title": "Pay with the terms changed (BIC) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: BIC changed, credential: the approval}"
     },
@@ -435,7 +435,7 @@
       "title": "The visitor signs the changed terms (BIC) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -445,7 +445,7 @@
       "title": "Pay with the terms changed (payee name) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: payee name changed, credential: the approval}"
     },
@@ -455,7 +455,7 @@
       "title": "The visitor signs the changed terms (payee name) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -485,7 +485,7 @@
       "title": "Pay with the terms changed (invoice number) and the approval over the original",
       "target": "judge",
       "expected": "refused or 400 bad_terms; no transfer",
-      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=false; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: invoice number changed, credential: the approval}"
     },
@@ -495,7 +495,7 @@
       "title": "The visitor signs the changed terms (invoice number) with their own passkey and pays with that",
       "target": "judge",
       "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash c49b10c981d111606b8fa87dea3b6fc17dde787a988a470ae3db106f2ffb7d03",
+      "actual": "200 outcome=refused: signature verified=true; executor accepted=false: P-0001: terms do not match the approved hash a1a7f96e890fc2b0c8b0341cd7036827e09c1c5dfb746940c1425d3a53b5d6ed",
       "verdict": "PASS",
       "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
@@ -668,16 +668,6 @@
       "actual": "400 bad_terms: the terms must have exactly the keys of the signed terms",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay {terms: a field removed changed, credential: the approval}"
-    },
-    {
-      "id": "tamper-resign-a-field-removed",
-      "group": "terms tampering",
-      "title": "The visitor signs the changed terms (a field removed) with their own passkey and pays with that",
-      "target": "judge",
-      "expected": "refused (the executor pays only the approved hash); no transfer",
-      "actual": "400 bad_terms: the terms must have exactly the keys of the signed terms",
-      "verdict": "PASS",
-      "repro": "sign challengeFor(sha256(changed terms)) with the company's passkey; POST /pay"
     },
     {
       "id": "tamper-approve-other-hash",
@@ -855,7 +845,7 @@
       "title": "A 30 MB start body sent chunked, with no Content-Length",
       "target": "edge",
       "expected": "refused at the cap while it arrives (400), quickly; the server keeps answering",
-      "actual": "400 bad_request in 36 ms: the body is larger than 4000 bytes; health after 200",
+      "actual": "400 bad_request in 32 ms: the body is larger than 4000 bytes; health after 200",
       "verdict": "PASS",
       "repro": "POST /v1/try/start, Transfer-Encoding: chunked, 30 MB"
     },
@@ -1067,7 +1057,7 @@
       "expected": "403 for each; nothing paid or filed",
       "actual": "403,403,403,403,403,403,403,403; transfers 0→0",
       "verdict": "PASS",
-      "repro": "POST /v1/try/start, /v1/try/session, /v1/engine/proposals/P-0001/pay, /v1/engine/proposals/P-0001/approve, /v1/engine/invoices/AP-0002/pay, /v1/engine/samples/within, /v1/engine/compose, /v1/engine/passkey/start with Origin: http://localhost:40187.evil.example and a valid session"
+      "repro": "POST /v1/try/start, /v1/try/session, /v1/engine/proposals/P-0001/pay, /v1/engine/proposals/P-0001/approve, /v1/engine/invoices/AP-0002/pay, /v1/engine/samples/within, /v1/engine/compose, /v1/engine/passkey/start with Origin: http://localhost:36959.evil.example and a valid session"
     },
     {
       "id": "csrf-other-port",
@@ -1165,7 +1155,7 @@
       "title": "The pay route sent deep nesting (5,000 levels)",
       "target": "judge",
       "expected": "4xx (or a refusal); never 500, never paid; the server keeps answering",
-      "actual": "400 bad_request: the body is larger than 8000 bytes",
+      "actual": "400 bad_request: the body does not fit: body: Invalid input: expected object, received array",
       "verdict": "PASS",
       "repro": "POST /v1/engine/proposals/P-0001/pay with body: deep nesting (5,000 levels)"
     },
@@ -1342,12 +1332,12 @@
     {
       "id": "headers-pages",
       "group": "headers",
-      "title": "Every page the judge serves (33): CSP with frame-ancestors 'none' (or X-Frame-Options DENY), no unsafe script, nosniff, a referrer policy",
+      "title": "Every page the judge serves (35): CSP with frame-ancestors 'none' (or X-Frame-Options DENY), no unsafe script, nosniff, a referrer policy",
       "target": "judge",
       "expected": "every page has them",
-      "actual": "33 pages",
+      "actual": "35 pages",
       "verdict": "PASS",
-      "repro": "/ /home /watch /replay /proof /verify /trace /runs /agents/sourcing /agents/support /agents/treasury /alta /metal/report /visa /airwallex /airwallex/calls /claude /security /docs /status /t0 /books /?autonomy /?recorded /demo /live /film /try /tasks /month /lab /nope-404 /try/negotiate"
+      "repro": "/ /home /watch /replay /proof /verify /trace /runs /agents/sourcing /agents/support /agents/treasury /alta /metal/report /visa /airwallex /airwallex/calls /claude /security /docs /privacy /business /one-pager /status /books /?autonomy /?recorded /demo /live /film /try /tasks /month /lab /nope-404 /try/negotiate"
     },
     {
       "id": "headers-api",

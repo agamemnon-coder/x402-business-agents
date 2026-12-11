@@ -11,7 +11,7 @@
   ".github/workflows/badges.yml": "1bbb7bd1b5b05e972775252c6646e30748964dce974fa6f624ba320dd6c5ddd4",
   ".github/workflows/binary-artifacts.yml": "db8f8d09a31a69cc83ae09952affc9788b9cf7e91cfc2a42c52a3f8819362e0d",
   ".github/workflows/change-ticket.yml": "3e3c2a73d72980d0648a60cb22dfd42d4a64a594700924dd486a8492868f6637",
-  ".github/workflows/ci.yml": "ec8ea7b1130c0d6a60eeb09222cab9c61de2ff32c94b48cab0246f973d928e85",
+  ".github/workflows/ci.yml": "a3a21f6067ff1a59355c6c8d72bf2e10bedebb0df68dd796d35543757444e15e",
   ".github/workflows/claude-security-audit.yml": "44ffbbac0ab1e01b4fb9597a8042cc86e9013bde3ce506ee5ee1d454620d7a93",
   ".github/workflows/claude-security-review.yml": "f8c52f41639ffd7d1f9ea90efb682424c9dcb7e3f9dd95d311f03e3e8210701a",
   ".github/workflows/claude.yml": "a42c93040e2241dfe41785aeda48bd59ceadec0c416d52a7d3dfa71a39021b1d",
@@ -56,6 +56,6 @@
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
   "scripts/pr-change-ticket.ts": "51e1beb8e5f7781fb72cdab9da48cdd38577b97aa96c2c7f5a0c96cb69a37cd2",
   "scripts/deploy.ts": "6fa65a093747aa547c046192c48adb9af676806a2115577a3d006de437736abe",
-  "docs/security/code-scan.json": "649d2916e5db27ff95bd1d8798c522d00408b7dd54e082174185b4ea93468aa1"
+  "docs/security/code-scan.json": "a0e47049ce04fcc49272c1951851d023118bc622b3343d7c7979a2e6f1b18586"
  }
 }

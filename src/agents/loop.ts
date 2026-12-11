@@ -24,6 +24,7 @@ import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary
 import { toolRefusal } from "../policy/principals.js";
 import { halt, paused } from "../policy/rules.js";
 import { apiInputSchema } from "./toolSchema.js";
+import { INTENT_TAG, intentCommitment, newIntentSalt } from "../evidence/intent.js";
 import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
 export interface ToolResult {
@@ -222,6 +223,11 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   // rebuild the exact first request offline. The audit log masks a full account number in the stored prompt
   // (src/audit/log.ts); prompt_sha256 is of the prompt as sent. The prompt itself (replay_prompt) is sealed beside the
   // chain like `said` (2 Dec, should-fix 5: the support agent's names the customer), erasable; its hash stays on it.
+  // The intent commitment (src/evidence/intent.ts): SHA-256("purser/intent/v1" || a fresh salt || the prompt as sent),
+  // on the chain in the run's row; the salt is sealed beside it like the prompt, so only the company can open it, and a
+  // dispute evidence pack carries the commitment alone until its owner reveals it (src/evidence/disputePack.ts).
+  const intentSalt = newIntentSalt();
+  const intent = { scheme: INTENT_TAG, commitment: intentCommitment(intentSalt, prompt) };
   const request = tools ? { ...requestFingerprint({ model: spec.model, effort, maxTurns, maxTokens, system: spec.system, tools }), prompt_sha256: sha256Hex(prompt), commit: runningCommit() } : null;
   if (request && tools) for (const o of requestObservers) o({ agent: String(spec.agent), task: spec.task, request, system: spec.system, tools, prompt });
   const finish = (status: AgentRun["status"], note?: string): AgentRun => {
@@ -233,8 +239,8 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
       said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
-      request: request as never, replay_prompt: prompt,
-    }, undefined, { offChain: ["said", "replay_prompt"] });
+      request: request as never, replay_prompt: prompt, intent, intent_salt: intentSalt,
+    }, undefined, { offChain: ["said", "replay_prompt", "intent_salt"] });
     return run;
   };
   if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");

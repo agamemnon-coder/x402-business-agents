@@ -135,7 +135,7 @@ function receiptOf(row: { credential_id: string; assertion_json: string; verifie
 }
 
 /** The last signed checkpoint of this ledger, with what it says about these rows; null when checkpoints are off. */
-function checkpointOf(db: DB, maxSeq: number): PaymentDossier["audit"]["checkpoint"] {
+export function checkpointOf(db: DB, maxSeq: number): PaymentDossier["audit"]["checkpoint"] {
   let text: string;
   try { text = checkpointStore(db).read(); } catch { return null; }
   const cps = splitCheckpointFile(text).map(parseCheckpoint).filter((x): x is Checkpoint => typeof x !== "string" && !isIntent(x));

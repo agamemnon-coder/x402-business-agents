@@ -5,7 +5,8 @@
 import { audit, type Actor } from "../audit/log.js";
 import { PROPOSAL_TTL_MS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
-import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { sodChanges } from "../policy/policySod.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
@@ -97,7 +98,7 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
     throw new Error(`segregation of duties applies (${sod.map((c) => `${c.key}: ${c.why}`).join("; ")}): name who proposes it, who then cannot approve it (--by <person> on the command line; in Purser Cloud, the signed-in person)`);
   }
   const terms: PolicyChangeTerms = {
-    schema: TERMS_SCHEMA, kind: "policy_change", proposal_id: nextProposalId(db),
+    ...termsEnvelopeV3(db), kind: "policy_change", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + (req.ttlMs ?? PROPOSAL_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
     changes, reason: req.reason, ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
   };

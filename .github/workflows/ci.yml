@@ -336,6 +336,9 @@ jobs:
       - name: Purser Cloud's console in Chromium (first run and sign-in with a virtual passkey, every page at 1440 and 390 px)
         if: matrix.group == 'console'
         run: npx tsx test/browser/console.check.ts test-results/console
+      - name: The admin passkey page in Chromium (a named admin key, a virtual passkey, registered once, a second refused)
+        if: matrix.group == 'console'
+        run: npx tsx test/browser/admin-passkey.check.ts
       - name: Live with Airwallex in Chromium (/proof's badge and events, Home's badge, the Cloud tab's events card; 1440 and 390 px)
         if: matrix.group == 'console'
         run: npx tsx test/browser/awx-proof.check.ts test-results/awx-proof && npx tsx test/browser/awx-live.check.ts test-results/awx-live

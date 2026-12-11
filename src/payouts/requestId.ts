@@ -128,17 +128,36 @@ export function closedAttempts(db: DB, b: PayoutBill): number {
 
 /** The request id of this bill's next payout in this company's ledger (see the header). */
 export function payoutRequestId(db: DB, b: PayoutBill): string {
+  return requestIdOfAttempt(db, b, closedAttempts(db, b) + 1);
+}
+
+/** The request id of this bill's payout attempt `attempt` (1 the first) in this company's ledger. */
+function requestIdOfAttempt(db: DB, b: PayoutBill, attempt: number): string {
   let id = uuidOf(`purser:payout:1:${companyKey(db)}\n${billKey(b)}`);
-  for (let k = closedAttempts(db, b); k > 0; k--) id = replacementRequestId(id);
+  for (let k = attempt - 1; k > 0; k--) id = replacementRequestId(id);
   return id;
 }
 
 /**
- * The request id for a new plan of this bill, or why there is none: a payout row under it in the ledger already (a
- * ledger written by hand, or the ids out of step) is never planned over; a person checks it.
+ * Which attempt of this bill `requestId` is in this company's ledger (1 the first), or null when it is none of the
+ * attempts up to the next one and LOOKAHEAD_ATTEMPTS after it. Terms v3 sign the attempt; the execution guard asks this
+ * of the request id about to be sent (src/policy/termsV3.ts). Moves no money.
  */
-export function planRequestId(db: DB, b: PayoutBill): { ok: true; requestId: string } | { ok: false; reason: string } {
-  const requestId = payoutRequestId(db, b);
+export function attemptOfRequestId(db: DB, b: PayoutBill, requestId: string): number | null {
+  const last = closedAttempts(db, b) + 1 + LOOKAHEAD_ATTEMPTS;
+  let id = requestIdOfAttempt(db, b, 1);
+  for (let k = 1; k <= last; k++, id = replacementRequestId(id)) if (id === requestId) return k;
+  return null;
+}
+
+/**
+ * The request id for a new plan of this bill, or why there is none: a payout row under it in the ledger already (a
+ * ledger written by hand, or the ids out of step) is never planned over; a person checks it. `attempt`: which payout
+ * of this bill it is ("1" the first), signed into v3 terms.
+ */
+export function planRequestId(db: DB, b: PayoutBill): { ok: true; requestId: string; attempt: string } | { ok: false; reason: string } {
+  const attempt = closedAttempts(db, b) + 1;
+  const requestId = requestIdOfAttempt(db, b, attempt);
   const row = db.prepare("SELECT invoice_no, status FROM transfers WHERE request_id = ?").get(requestId) as { invoice_no: string; status: string } | undefined;
   if (row) return { ok: false, reason: `the ledger already holds a payout (${row.status}, invoice ${row.invoice_no}) under the request id ${requestId} this plan would use; nothing is planned until a person checks it (npm run reconcile)` };
   // P07-023: an executor found a later attempt of this bill at Airwallex before sending this id (transfer.ledger_behind,
@@ -146,5 +165,5 @@ export function planRequestId(db: DB, b: PayoutBill): { ok: true; requestId: str
   if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ? LIMIT 1").get(requestId)) {
     return { ok: false, reason: `Airwallex already holds a later attempt of this bill than this ledger knows (transfer.ledger_behind under ${requestId}); nothing is planned until a person compares the ledger with Airwallex (npm run reconcile)` };
   }
-  return { ok: true, requestId };
+  return { ok: true, requestId, attempt: String(attempt) };
 }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:210b3c22-04ad-5667-8bfd-7cc641541ce0",
+  "serialNumber": "urn:uuid:c183c4cf-0ee0-5108-9973-cf160638663e",
   "version": 1,
   "metadata": {
     "component": {
@@ -274,6 +274,12 @@
           },
           {
             "location": "src/evals/simRails.ts"
+          },
+          {
+            "location": "src/evidence/intent.ts"
+          },
+          {
+            "location": "src/evidence/verify.ts"
           },
           {
             "location": "src/fhe/envelope.ts"
@@ -595,6 +601,9 @@
           },
           {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/adminPasskeyPage.ts"
           },
           {
             "location": "cloud/src/approveView.ts"
@@ -1597,6 +1606,9 @@
           },
           {
             "location": "src/e2e/retry.ts"
+          },
+          {
+            "location": "src/evidence/verify.ts"
           },
           {
             "location": "src/fhe/envelope.ts"
@@ -3605,6 +3617,9 @@
             "location": "src/evals/heldout/seal.ts"
           },
           {
+            "location": "src/evidence/intent.ts"
+          },
+          {
             "location": "src/fhe/envelope.ts"
           },
           {
@@ -3783,6 +3798,9 @@
           },
           {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/adminPasskeyPage.ts"
           },
           {
             "location": "cloud/src/adminPasskeys.ts"

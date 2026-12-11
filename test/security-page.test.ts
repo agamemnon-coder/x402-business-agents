@@ -144,7 +144,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
       expect(i.note.startsWith(t.note)).toBe(true);
     }
     // The owner's list, as the wall states it.
-    expect(byId["e-redteam"]!.fig).toBe("128"); // 2 Dec: no "All N"
+    expect(byId["e-redteam"]!.fig).toBe("127"); // 10 Dec: 127 (terms v3: a re-signed copy missing a field cannot be hashed). 2 Dec: no "All N"
     expect(byId["e-chaos"]!.fig).toBe("0");
     expect(byId["e-chaos"]!.label).toBe("money invariants broken in 317 chaos scenarios");
     expect(byId["e-fuzz"]!.fig).toBe("17"); // 2 Dec: no "All N"

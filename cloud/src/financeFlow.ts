@@ -14,6 +14,7 @@
 import type { DB } from "../../src/db/open.js";
 import { fromCents } from "../../src/lib/money.js";
 import { termsHash, TERMS_SCHEMA, type Terms } from "../../src/lib/terms.js";
+import { termsEnvelopeV3 } from "../../src/policy/termsV3.js";
 import { financingTerms, SIMULATED_FINANCIER } from "../../src/ledger/financing.js";
 import { beginExecution, createProposal, finishExecution, type ProposalRow } from "../../src/policy/approvals.js";
 import type { TokenStatus } from "./tokenStatus.js";
@@ -95,7 +96,8 @@ export function proposeFinancing(db: DB, inv: TokenizedInvoice, status: TokenSta
   const offer = source.offer(inv);
   if (offer.credit_check.done && !offer.credit_check.ok) throw new FinanceRefused(`${inv.invoice_no}: the credit check said no (${offer.credit_check.note})`);
   const expires = new Date(Math.floor((now.getTime() + ttlMs) / 1000) * 1000).toISOString().replace(".000Z", "Z");
-  const terms = financeTerms(inv, source, "P-0000", expires);
+  // Terms v3 (P08-014): the company and the CFO policy in force are signed with the financing.
+  const terms: FinanceTerms = { ...financeTerms(inv, source, "P-0000", expires), ...termsEnvelopeV3(db) };
   const proposal = createProposal(db, { terms, createdBy: "treasury", assignId: true, explanation: `Finance ${inv.invoice_no} with the ${SIMULATED_FINANCIER.toLowerCase()}` }, now);
   return { proposal, terms: JSON.parse(proposal.terms_json) as FinanceTerms, terms_sha256: proposal.terms_sha256 };
 }

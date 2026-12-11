@@ -11,7 +11,8 @@ import { audit } from "../audit/log.js";
 import { EUR_FLOOR_CENTS, INVOICE_PROPOSAL_TTL_MS, QUOTE_SAFETY_MS, TARGET_FREE_EUR_CENTS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { sha256Hex, type Terms } from "../lib/terms.js";
+import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { planRequestId } from "../payouts/requestId.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
@@ -437,12 +438,12 @@ export async function proposeInvoicePayment(
   const expires = proposalExpiry(now.getTime(), windowPlan.ttlMs, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const terms: InvoicePaymentTerms = {
-    schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: iso(expires),
+    ...termsEnvelopeV3(db), kind: "invoice_payment", proposal_id: id, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: inv.amount, currency: "EUR", fee_max: fromCents(feeReserve),
     beneficiary_id: check.beneficiaryId, beneficiary_name: check.name, iban_last4: check.ibanLast4, bic: check.bic, method: route.method,
     // SEPA terms name their clearing; SWIFT terms carry no field more (their hash as before).
     ...(route.method === "LOCAL" ? { clearing: route.clearing ?? "SEPA" } : {}),
-    reference: inv.reference, reason: document?.reason ?? "professional_business_services", transfer_request_id: rid.requestId,
+    reference: inv.reference, reason: document?.reason ?? "professional_business_services", transfer_request_id: rid.requestId, attempt: rid.attempt,
     // A conversion's request id stays one per plan (why: src/payouts/requestId.ts).
     conversion: quote && {
       request_id: randomUUID(), quote_id: quote.quoteId, client_rate: quote.clientRate, valid_to: quote.validTo,

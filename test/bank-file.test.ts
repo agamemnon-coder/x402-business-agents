@@ -85,7 +85,7 @@ describe("the bank file: one SEPA credit transfer file, only after the CFO's pas
     const { db, phone } = await ledger();
     const p = propose(db);
     expect(p.terms.kind).toBe(BANK_FILE_KIND);
-    expect(p.terms.schema).toBe("kit11.approval-terms/v2");
+    expect(p.terms.schema).toBe("kit11.approval-terms/v3"); // v3 (P08-014) keeps the v2 payee_check
     expect(p.terms.creditor).toEqual({ name: "Bergtex Textil GmbH", iban_last4: "3000", iban_sha256: ibanSha(SUPPLIER_IBAN), bic: "COBADEFFXXX", beneficiary_id: "ben-1" });
     await sign(db, phone, p.id, p.hash);
     const f = await executeBankFile(db, p.id, NOW);
