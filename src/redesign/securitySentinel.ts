@@ -37,6 +37,6 @@ const SENTINEL_BASE_CSS = `.sn{padding:clamp(20px,3vw,36px)}.sn .eyebrow{display
 .sn-l{display:grid;grid-template-columns:1fr 64px auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
 .sn-n{color:var(--text);font-weight:400}
 .sn-b{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--c,var(--accent)) calc(var(--s,0)*1%),var(--border) 0)}
-.sn-v{font-variant-numeric:tabular-nums;color:var(--text);min-width:5.5em;text-align:right}.sn-v small{color:var(--faint)}
+.sn-v{font-variant-numeric:tabular-nums;color:var(--text);min-width:5.5em;text-align:right;font-size:14px}.sn-v small{color:var(--faint);font-size:14px}
 .sn-l[data-status="ok"]{--c:var(--ok)}.sn-l[data-status="watch"]{--c:var(--accent)}.sn-l[data-status="attention"]{--c:#f5b544}.sn-l[data-status="critical"]{--c:#ff5d6c}
 .sn-l[data-status="unmeasured"] .sn-v{color:var(--faint)}`;

@@ -121,7 +121,7 @@ describe("the partner pages", () => {
       // only the official file, never another picture of Visa.
       expect([...page.matchAll(/<img[^>]*visa[^>]*>/gi)].map((m) => m[0])).toEqual(page.includes("logo-visa.png") ? ['<img src="assets/logo-visa.png" alt="Visa" width="46" height="15">'] : []);
       // The words a reader sees: scripts are code (the Trusted Types policy returns null by design).
-      expect(page.replace(/<script>[\s\S]*?<\/script>/g, "")).not.toMatch(/\b(null|undefined|NaN)\b/);
+      expect(page.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")).not.toMatch(/\b(null|undefined|NaN)\b/);
       // No script on /claude; /airwallex has one, the shared OPEN_TARGET_JS (a link into its cards' fold opens it).
       // Since 12 Nov /airwallex's figures count up too (src/redesign/stats.ts COUNT_JS), in that same one script.
       expect(scriptBlocks(page)).toEqual(page === AIRWALLEX_PAGE ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards, live from its own origin */ : []);

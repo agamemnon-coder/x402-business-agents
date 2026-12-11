@@ -48,7 +48,7 @@ describe("/pilot-scope", () => {
   });
 
   it("the page's own copy of the annex writer gives the same text as the module's", () => {
-    const js = /<script>([\s\S]*?)<\/script>/.exec(PILOT_SCOPE_PAGE)![1]!;
+    const js = /<script>([\s\S]*?)<\/script\s*>/i.exec(PILOT_SCOPE_PAGE)![1]!;
     const ctx: Record<string, unknown> = { window: {}, document: { querySelector: () => null, addEventListener: () => undefined } };
     runInNewContext(js, ctx);
     const fromPage = (ctx.window as { purserAnnex?: (a: AnnexAnswers) => string }).purserAnnex!;
