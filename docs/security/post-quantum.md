@@ -1837,11 +1837,12 @@ PQ TLS check would need no new secret; it is left for a later change.
 The library is not independently audited, so Purser checks it itself, and does not let it decide alone where it does
 not have to:
 
-- **Official vectors.** 642 cases selected from NIST's ACVP vectors (FIPS 204 ML-DSA, FIPS 205 SLH-DSA; usnistgov/ACVP-Server
+- **Official vectors.** 678 cases selected from NIST's ACVP vectors (FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA; usnistgov/ACVP-Server
   at `c719d09b`) and C2SP Wycheproof's ML-DSA vectors (at `c0cfeee0`), committed with the source URL, commit and
   SHA-256 of every file (`test/fixtures/pq-vectors/provenance.json`, `npm run pq:vectors`); the library gives each one
   exactly, in CI. Every case of the full files passes too (3,001 of 3,001, 4 Dec 2026:
-  [the run's log](../runs/2026-12-04-pq-vectors-full.log)); the cases of a HashML-DSA or HashSLH-DSA prehash weaker
+  [the run's log](../runs/2026-12-04-pq-vectors-full.log); ML-KEM's 240 of 240, 11 Dec 2026:
+  [its log](../runs/2026-12-11-ml-kem-vectors-full.log)); the cases of a HashML-DSA or HashSLH-DSA prehash weaker
   than the parameter set expect the library's refusal, and get it (Purser never uses a prehash variant).
 - **A second implementation.** Property-based differential tests against OpenSSL 3.5 through `node:crypto`: one signs,
   the other verifies, both refuse every mutation (`test/pq-differential.test.ts`).
