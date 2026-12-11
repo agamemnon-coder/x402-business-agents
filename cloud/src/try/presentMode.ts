@@ -104,6 +104,31 @@ export const V2_COPY = {
       cloudNote: `Opens ${DEMO_NAME}: made-up data, read only, no sign-up. Not your test company: that one is deleted automatically within 24 hours.`,
       cloudOwn: "Have a starter key? Set up your company",
       hood: "Under the hood: how every step is verified",
+      /**
+       * 11 Dec 2026 (Max: "after the try people should be taken to the pilot or Purser Cloud, in a smooth animated screen
+       * that feels like a demo"): the journey from this run to a company's own, drawn as three stops with the path lit
+       * as it plays, then the two ways on, then what is new since this page was made. Motion stops for reduced motion.
+       */
+      journey: {
+        eyebrow: "Your next step",
+        heading: "From this demo to your own company.",
+        stops: [
+          { icon: "check", h: "The demo", p: "You just ran it: read, signed, paid, one cent refused." },
+          { icon: "users", h: "A pilot", p: "Your own sandbox company: your invoices, test money, your team." },
+          { icon: "shield-check", h: "Purser Cloud", p: "Every supplier invoice, every day, under your limits and your passkey." },
+        ],
+        pilotH: "Start a pilot", pilotP: "A sandbox company of your own: real invoices, test IBANs, your AI submits them, nothing can pay out for real.", pilotGo: "Ask for a pilot",
+        cloudH: "Explore Purser Cloud", cloudP: "A full company, read only, no sign-up: the console your finance team would use.", cloudGo: "Open the demo company",
+        newH: "New in Purser",
+        news: [
+          { icon: "bot", h: "Ask Purser", p: "Questions about your own books, answered from your records with sources." },
+          { icon: "shield-check", h: "Security centre", p: "Every layer's status, and what each switched-off setting leaves open." },
+          { icon: "key-round", h: "Post-quantum approvals", p: "An ML-DSA leg beside the passkey, hybrid signatures on the audit chain." },
+          { icon: "file-check", h: "Dispute evidence pack", p: "A signed, offline-verifiable file of exactly what was approved and paid." },
+          { icon: "users", h: "External auditor key", p: "Read-only access for your auditor that ends by itself." },
+          { icon: "lock", h: "Legal hold", p: "Records kept as they are while a court or regulator asks." },
+        ],
+      },
     },
   },
   pay: {

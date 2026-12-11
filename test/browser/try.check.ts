@@ -964,9 +964,13 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   // 15 Nov (owner: "I'm stuck at the end"): one primary way on, the live sandbox runs; the 5-min film, Purser Cloud and
   // the code as secondary buttons; the proof band. 15 Nov: then /try/negotiate, in the same tab (it finds this company).
   const outs = await page.locator(".acts.more a.btn").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.textContent]));
-  ok(await page.locator("a.btn.primary.proofl").getAttribute("href") === PROOF_URL && (await page.locator("a.btn.primary.proofl").textContent()) === COMPANY.rails
+  // 11 Dec (Max): the journey's pilot is the one primary way on; the live sandbox runs stay, quiet, right after it.
+  const jn = await page.locator("section.jn a.jn-go").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.classList.contains("primary")]));
+  ok(JSON.stringify(jn) === JSON.stringify([["https://kit11.max-31b.workers.dev/business#pilot", true], ["https://purser-try.max-31b.workers.dev/#/guest", false]]) && await page.locator("section.jn .jn-stop").count() === 3 && await page.locator("section.jn .jn-news li").count() === 6,
+    `${tag}: the journey: three stops, the pilot as the one primary way on, the demo company beside it, six new features (${JSON.stringify(jn)})`);
+  ok(await page.locator("a.btn.quiet.proofl").getAttribute("href") === PROOF_URL && (await page.locator("a.btn.quiet.proofl").textContent()) === COMPANY.rails
     && JSON.stringify(outs) === JSON.stringify([[VERIFY_URL, VERIFY_YOURSELF.verify], [FILM_URL, COMPANY.film], ["https://purser-try.max-31b.workers.dev/#/guest", COMPANY.cloud] /* judge panel 15 Nov: the guest route */, ["https://github.com/agamemnon-coder/x402-business-agents", COMPANY.star], [`${ORIGIN}${FINISH_LINKS.negotiate.href}`, FINISH_LINKS.negotiate.label]])
-    && await page.locator("main form, main input[type=email]").count() === 0, `${tag}: one primary way on to the live sandbox runs, five secondary buttons ("Verify this payment yourself" first, "Watch agents negotiate" last, same tab), no form`);
+    && await page.locator("main form, main input[type=email]").count() === 0, `${tag}: the live sandbox runs one tap away, five secondary buttons ("Verify this payment yourself" first, "Watch agents negotiate" last, same tab), no form`);
   const band6 = await page.locator(".screen.company .proofband li:not(.wide) a").evaluateAll((as) => as.map((a) => [a.querySelector(".pv")?.textContent, (a as HTMLAnchorElement).href.startsWith("https://github.com/agamemnon-coder/x402-business-agents/blob/main/")]));
   ok(band6.length === 5 && band6.every(([v, linked]) => /^[\d,]+$/.test(String(v)) && linked), `${tag}: the finish's proof band: five measured figures, each linked to its record (${band6.map((b) => b[0]).join(", ")})`);
   ok(await page.locator('.screen.company .proofband li.wide a[href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/worst-case-ai.md"]').count() === 1, `${tag}: the band's worst-case line, linked to its record`);

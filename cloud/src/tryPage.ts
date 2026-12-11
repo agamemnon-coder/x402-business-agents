@@ -566,6 +566,39 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
   body:not(:has(.screen.start)) h1 { font-size: 24px; margin: 12px 0 12px; }
   .receipt .amount, .blk .amount { font-size: 34px; }
 }
+/* 11 Dec: the journey from the demo to a pilot or Purser Cloud (cloud/src/tryPage.ts journey). The path lights stop by
+   stop, the cards and the new features rise in; all of it still, at once, under prefers-reduced-motion. */
+.jn { margin: 22px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(180deg, var(--accent-soft), transparent 70%); }
+.jn-eb { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.jn h2 { margin: 6px 0 18px; font: 760 24px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.jn-stops { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0 0 20px; padding: 0; }
+.jn-stops::before { content: ""; position: absolute; top: 21px; left: 16%; right: 16%; height: 2px; background: var(--border); }
+.jn-stops::after { content: ""; position: absolute; top: 21px; left: 16%; height: 2px; width: 0; background: var(--accent); transition: width 1.6s cubic-bezier(.4, 0, .2, 1) .2s; }
+.jn.play .jn-stops::after { width: 68%; }
+.jn-stop { position: relative; display: grid; justify-items: center; gap: 4px; text-align: center; opacity: .35; transform: translateY(6px); transition: opacity .5s ease, transform .5s ease; transition-delay: calc(var(--i) * .6s + .2s); }
+.jn.play .jn-stop { opacity: 1; transform: none; }
+.jn-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); color: var(--muted); transition: border-color .4s ease, color .4s ease, box-shadow .4s ease; transition-delay: calc(var(--i) * .6s + .2s); }
+.jn.play .jn-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
+.jn-p { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.jn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.jn-card { display: grid; gap: 6px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); opacity: 0; transform: translateY(10px); transition: opacity .5s ease 1.8s, transform .5s ease 1.8s, box-shadow .2s ease; }
+.jn-card.jn-cloud { transition-delay: 2s, 2s, 0s; }
+.jn.play .jn-card { opacity: 1; transform: none; }
+.jn-card:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
+.jn-pilot { border-color: var(--accent); }
+.jn-cic { color: var(--accent); }
+.jn-card h3 { margin: 0; font-size: 17px; }
+.jn-card p { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.jn-go { justify-self: start; }
+.jn-newh { margin: 22px 0 10px; font-size: 15px; }
+.jn-news { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.jn-news li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--sunken); opacity: 0; transform: translateY(8px); transition: opacity .4s ease, transform .4s ease; transition-delay: calc(var(--i) * .08s + 2.3s); }
+.jn.play .jn-news li { opacity: 1; transform: none; }
+.jn-news li > span:last-child { display: grid; gap: 2px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.jn-news b { color: var(--text); font-size: 14px; }
+.jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 620px) { .jn-stops { grid-template-columns: 1fr; } .jn-stops::before, .jn-stops::after { display: none; } .jn-cards { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .jn-stop, .jn-card, .jn-news li { opacity: 1; transform: none; transition: none; } .jn-stops::after { width: 68%; transition: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 `;
 
@@ -2018,7 +2051,8 @@ screen('company',{heading:C.company.heading,draw(box){
   const did=el('ul','did',[['file-check',Y.didFiled],['scan-face',Y.didSigned],['circle-check',Y.didPaid]].map(([n,w])=>el('li','',[el('span','dic',icon(n,22)),el('span','',w)])));did.setAttribute('aria-label',Y.did);
   const out=(cls,label,href)=>{const a=el('a',cls,label);a.href=href;a.rel='noopener';a.target='_blank';return a};
   // 15 Nov (owner: "I'm stuck at the end"): one primary way on, the live sandbox runs on /proof; three secondary ones.
-  const rails=out('btn primary big proofl',[el('span','',Y.rails),icon('arrow-right',18)],PROOF);
+  // 11 Dec (Max): the journey's pilot is the one main way on now; the live sandbox runs stay one tap away, quiet.
+  const rails=out(C.journey?'btn quiet proofl':'btn primary big proofl',[el('span','',Y.rails),icon('arrow-right',18)],PROOF);
   const more=el('div','acts more',[out('btn quiet verifyl',[el('span','',C.verifyYourself.verify),icon('external-link',14)],C.verifyYourself.url),out('btn quiet',[icon('play',14),el('span','',Y.film)],C.film),out('btn quiet',[el('span','',Y.cloud),icon('external-link',14)],C.finish.cloud),out('btn quiet',[el('span','',Y.star),icon('external-link',14)],C.finish.repo)]);
   {const n=C.finish.negotiate;if(n){const a=el('a','btn quiet negl',[el('span','',n.label),icon('arrow-right',14)]);a.href=n.href;more.append(a)}}
   // 16 Nov (Max: "after the run we receive an option to download the json and put it in the terminal"): this run's proof
@@ -2041,7 +2075,7 @@ screen('company',{heading:C.company.heading,draw(box){
   // 21 Nov (owner, judges on Monday): the product frame's finish (V2_COPY's company.fin): what this run paid and refused,
   // each row from the engine's own records with its proof file, then the way into Purser Cloud; the rest folded.
   if(Y.fin){finishV2(box,{fin,rails,more,records:el('div','records',[line,el('div','acts',[dl,json])]),again,ask,runs});return}
-  box.append(done,...(costLine?[costLine]:[]),did,runScore(),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
+  box.append(done,...(costLine?[costLine]:[]),did,runScore(),journey(C.journey),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
   // Early access (hook, 14 Nov): no such link until the owner names the contact channel; then one more quiet link in
   // "more", never a form, and nothing collected on this page.
   async function download(asJson){
@@ -2060,6 +2094,22 @@ screen('company',{heading:C.company.heading,draw(box){
 // signed payment and the refusal each with its proof file; then Purser Cloud (its demo company, read only); then the
 // details, folded. Nothing is assumed: a payment above the limit was signed (the engine pays nothing above it without the
 // passkey); one within it is called the agent's only when the engine's own event says so.
+// 11 Dec (Max): the way on after the run, as a short animation: three stops (this demo, a pilot, Purser Cloud) with the
+// path lit stop by stop, then the two ways on, then what is new. Built from elements, no markup strings; the motion is
+// CSS only and stops under prefers-reduced-motion. It starts when the section comes into view.
+function journey(J){
+  if(!J)return el('div','');
+  const stops=el('ol','jn-stops',J.stops.map((x,i)=>{const li=el('li','jn-stop',[el('span','jn-dot',icon(x.icon,20)),el('b','',x.h),el('span','jn-p',x.p)]);li.style.setProperty('--i',String(i));return li}));
+  const card=(cls,ic,h,p,label,href)=>{const a=el('a','btn '+(cls==='pilot'?'primary':'quiet')+' jn-go',[el('span','',label),icon('arrow-up-right',16)]);a.href=href;a.target='_blank';a.rel='noopener';
+    return el('div','jn-card jn-'+cls,[el('span','jn-cic',icon(ic,22)),el('h3','',h),el('p','',p),a])};
+  const cards=el('div','jn-cards',[card('pilot','users',J.pilotH,J.pilotP,J.pilotGo,C.finish.pilot),card('cloud','shield-check',J.cloudH,J.cloudP,J.cloudGo,C.finish.cloud)]);
+  const news=el('ul','jn-news',J.news.map((x,i)=>{const li=el('li','',[el('span','jn-nic',icon(x.icon,18)),el('span','',[el('b','',x.h),el('span','',x.p)])]);li.style.setProperty('--i',String(i));return li}));
+  const sec=el('section','jn',[el('p','jn-eb',[icon('sparkles',14),el('span','',J.eyebrow)]),el('h2','',J.heading),stops,cards,el('h3','jn-newh',J.newH),news]);
+  sec.setAttribute('aria-label',J.heading);
+  const play=()=>sec.classList.add('play');
+  if('IntersectionObserver' in window){const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){play();io.disconnect()}},{threshold:0.25});io.observe(sec)}else play();
+  return sec;
+}
 function finishV2(box,P){
   const F=C.company.fin;const B=booksKit;
   const total=el('p','fin-total',el('span','sk-line'));total.setAttribute('aria-busy','true');
@@ -2073,7 +2123,7 @@ function finishV2(box,P){
     el('div','fc-acts',[go,own]),el('p','fc-note',F.cloudNote)]);
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
-  box.append(sum,...(sc?[sc]:[]),cloud,hood,el('p','againl',P.again),P.ask);
+  box.append(sum,...(sc?[sc]:[]),journey(C.journey),cloud,hood,el('p','againl',P.again),P.ask);
   const small=(bundle,cls)=>{const b=proofDl(bundle);if(!b)return null;b.replaceChildren(icon('download',14),el('span','',F.proof));b.classList.add('fin-proof');if(cls)b.classList.add(cls);return b};
   const row=(kind,ic,title,who,amount,note,proof)=>{const li=el('li','fin-row '+kind,[el('span','fin-ic',icon(ic,18)),el('div','fin-what',[el('b','',title),el('span','fin-who',who),note?el('span','fin-note',note):null]),el('div','fin-amt',[el('span','fin-money',amount),proof])]);li.style.setProperty('--i',String(rows.childElementCount));return li};
   // Every proposal.within_limit event of this company (a few pages at most); null when the events cannot be read.
@@ -2240,9 +2290,9 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 export const TRY_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
-  const copy = { limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
+  const copy = { journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
-  const icons = { "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
+  const icons = { bot: ICONS.bot, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"] };
