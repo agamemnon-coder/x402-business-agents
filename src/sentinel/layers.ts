@@ -54,6 +54,14 @@ export const LAYERS: readonly LayerDef[] = [
     evidence: "docs/security/approval-resilience.md",
   },
   {
+    id: "pay-once", name: "Never pay twice",
+    defends: "One approval pays once: the payout row is written before the bank is called, the request id comes from the company key and the bill, and after an ambiguous answer Purser adopts only exactly this payout; a run on another executor or on a ledger restored from a backup is refused.",
+    sensors: ["pay-once"],
+    enforcedBy: ["src/payouts/requestId.ts#payoutRequestId", "src/payouts/requestId.ts#refuseIfLedgerBehind", "src/payouts/requestId.ts#planRequestId"],
+    refusalTests: ["test/payout-request-id.test.ts", "test/property-request-id.test.ts", "test/invoice-payment-adopt-and-conflict.test.ts", "test/cloud-idempotency.test.ts"],
+    evidence: "docs/zero-trust/report.json",
+  },
+  {
     id: "identity", name: "Identity and access",
     defends: "Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a sign-in can never be replayed as an approval; four eyes means two people; platform admins step up with a passkey and two admins approve a recovery.",
     sensors: ["access"],
@@ -108,6 +116,14 @@ export const LAYERS: readonly LayerDef[] = [
     enforcedBy: [".github/workflows/", "src/redesign/securityEvidence.ts#supplyChain"],
     refusalTests: ["test/ci-workflows.test.ts", "test/model-ids.test.ts"],
     evidence: "docs/security/sbom.cdx.json",
+  },
+  {
+    id: "code-integrity", name: "Code integrity",
+    defends: "What runs is what was reviewed: every security-relevant configuration file is pinned by its SHA-256, every binary in the repository is recorded with its hash and the document that says how it is built; a change without its record is a finding.",
+    sensors: ["integrity"],
+    enforcedBy: ["scripts/config-integrity.ts#integrityProblems", "scripts/config-integrity.ts#manifestOf"],
+    refusalTests: ["test/config-integrity.test.ts", "test/binary-blobs.test.ts", "test/sentinel-depth.test.ts"],
+    evidence: "docs/security/config-integrity.json",
   },
   {
     id: "infrastructure", name: "Infrastructure, notary and witness",

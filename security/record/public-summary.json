@@ -27,6 +27,15 @@
       "sensors": "2 of 2"
     },
     {
+      "id": "pay-once",
+      "name": "Never pay twice",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "sensors": "1 of 1"
+    },
+    {
       "id": "identity",
       "name": "Identity and access",
       "status": "ok",
@@ -88,6 +97,15 @@
       "checked": "2026-12-11",
       "evidence": "docs/security/sbom.cdx.json",
       "sensors": "2 of 3"
+    },
+    {
+      "id": "code-integrity",
+      "name": "Code integrity",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/security/config-integrity.json",
+      "sensors": "1 of 1"
     },
     {
       "id": "infrastructure",

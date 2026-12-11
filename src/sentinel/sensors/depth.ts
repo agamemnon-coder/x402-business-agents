@@ -10,7 +10,8 @@
 //     only caught afterwards, and how old the newest run is.
 // Deterministic: no clock but `now`, no network, no model (invariant 6: the scores are code's).
 
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Finding, LayerId, SensorId, SensorResult } from "../types.js";
@@ -117,4 +118,50 @@ export function redteamSensor(root: string, now: Date): SensorResult {
   const age = daysSince(newest.r.ran_at, now);
   if (age === null || age > REDTEAM_MAX_AGE_DAYS) at("stale", "low", age === null ? "The newest red team run has no date" : `The newest red team run is ${age} days old (more than ${REDTEAM_MAX_AGE_DAYS})`, [`${newest.p}: ran_at ${newest.r.ran_at}`]);
   return { sensor: "redteam", measured: true, sources: runs.map((x) => x.p), facts: { runs: runs.length, newest_attempts: newest.r.attempts, newest_blocked: newest.r.blocked, newest_not_blocked: nb, newest_age_days: age }, findings: f, note: null };
+}
+
+/** Never pay twice (invariant 3): the zero-trust attacks that try to run one approval twice, on another executor, after a
+ *  rail failed having accepted, or on a ledger restored from a backup. */
+export const PAY_ONCE_ATTACKS = ["one-approval-two-executions", "approval-run-by-another-executor", "rail-fails-after-accepting", "ledger-restored-from-backup"] as const;
+export const payOnceSensor = (root: string): SensorResult => attackSensor("pay-once", "pay-once", PAY_ONCE_ATTACKS, root);
+
+export const CONFIG_INTEGRITY = "docs/security/config-integrity.json";
+export const BINARY_BLOBS = "docs/security/binary-blobs.json";
+const ConfigIntegrity = z.object({ files: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)) }).passthrough();
+const BinaryBlobs = z.object({ files: z.array(z.object({ path: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/), documented_in: z.string() }).passthrough()) }).passthrough();
+/** The same normalisation as scripts/config-integrity.ts#withoutPins: a workflow is hashed with each action's commit pin
+ *  reduced to "@pinned", so a Dependabot pin bump is not drift (test/sentinel-depth.test.ts holds the two equal). */
+export const workflowWithoutPins = (text: string): string => text.replace(/(uses:\s*[\w./-]+)@[0-9a-f]{40}(\s*#[^\n]*)?/g, "$1@pinned");
+const fileSha = (root: string, p: string): string => {
+  const b = readFileSync(join(root, p));
+  return createHash("sha256").update(p.startsWith(".github/workflows/") ? workflowWithoutPins(b.toString("utf8")) : b).digest("hex");
+};
+
+/** Code integrity: every pinned configuration file and every binary in the repository is exactly what its record says;
+ *  a change without its record, a pinned file gone, or a binary nobody documents is a finding. */
+export function integritySensor(root: string): SensorResult {
+  const c = ConfigIntegrity.safeParse(readJson(join(root, CONFIG_INTEGRITY)));
+  const b = BinaryBlobs.safeParse(readJson(join(root, BINARY_BLOBS)));
+  if (!c.success || !b.success) return unmeasured("integrity", `${!c.success ? CONFIG_INTEGRITY : BINARY_BLOBS} is missing or does not parse`);
+  const f: Finding[] = [];
+  const add = (kind: string, severity: Finding["severity"], subject: string, title: string, evidence: string, summary: string, steps: string[]) =>
+    f.push({ id: `integrity:${kind}:${subject}`, layer: "code-integrity", sensor: "integrity", kind, severity, subject, title, evidence: [evidence], proposal: { action: "review-change", summary, steps, approvedBy: APPROVED_BY.pr } });
+  let configsOk = 0;
+  for (const [p, want] of Object.entries(c.data.files)) {
+    const abs = join(root, p);
+    if (!existsSync(abs)) { add("config-missing", "medium", p, `The pinned configuration ${p} is gone`, `${CONFIG_INTEGRITY}: ${p} pinned, not in the repository`, `Restore ${p}, or remove its pin in a reviewed change`, ["Find the commit that removed it", "npm run config-integrity -- --write once the removal is reviewed"]); continue; }
+    const have = fileSha(root, p);
+    if (have !== want) { add("config-drift", "high", p, `${p} changed without its integrity record`, `${CONFIG_INTEGRITY}: ${p} pinned ${want.slice(0, 12)}…, now ${have.slice(0, 12)}…`, `Review the change to ${p}, then re-pin it`, ["git log -p on the file: who changed it and why", "Revert it, or npm run config-integrity -- --write in a reviewed pull request"]); continue; }
+    configsOk += 1;
+  }
+  let binOk = 0;
+  for (const x of b.data.files) {
+    const abs = join(root, x.path);
+    if (!existsSync(abs)) { add("binary-missing", "medium", x.path, `The recorded binary ${x.path} is gone`, `${BINARY_BLOBS}: ${x.path} recorded, not in the repository`, `Restore ${x.path} or drop its record`, ["Rebuild it from its documented source", "Update the record in a reviewed pull request"]); continue; }
+    const have = fileSha(root, x.path);
+    if (have !== x.sha256) { add("binary-changed", "high", x.path, `The binary ${x.path} is not the one recorded`, `${BINARY_BLOBS}: ${x.sha256.slice(0, 12)}…, now ${have.slice(0, 12)}…`, `Rebuild ${x.path} from source and compare`, [`Rebuild it as ${x.documented_in} says`, "Record the new hash only if the rebuild matches, in a reviewed pull request"]); continue; }
+    if (!existsSync(join(root, x.documented_in))) { add("binary-undocumented", "medium", x.path, `The binary ${x.path} points to a document that is gone (${x.documented_in})`, `${BINARY_BLOBS}: documented_in ${x.documented_in}, not in the repository`, `Document ${x.path} again`, ["Write what it is and how it is built", "Point the record at it in a reviewed pull request"]); continue; }
+    binOk += 1;
+  }
+  return { sensor: "integrity", measured: true, sources: [CONFIG_INTEGRITY, BINARY_BLOBS], facts: { configs_pinned: Object.keys(c.data.files).length, configs_matching: configsOk, binaries: b.data.files.length, binaries_matching: binOk }, findings: f, note: null };
 }

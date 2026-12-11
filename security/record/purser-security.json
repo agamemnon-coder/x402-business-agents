@@ -50,6 +50,26 @@
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
+      "id": "pay-once",
+      "name": "Never pay twice",
+      "status": "ok",
+      "score": 100,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
       "id": "identity",
       "name": "Identity and access",
       "status": "ok",
@@ -187,6 +207,26 @@
       },
       "checked": "2026-12-11",
       "evidence": "docs/security/sbom.cdx.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "code-integrity",
+      "name": "Code integrity",
+      "status": "ok",
+      "score": 100,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/security/config-integrity.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
@@ -775,6 +815,35 @@
       },
       "note": null,
       "findings": 1
+    },
+    {
+      "sensor": "pay-once",
+      "measured": true,
+      "sources": [
+        "docs/zero-trust/report.json"
+      ],
+      "facts": {
+        "attacks_held": 4,
+        "attacks_stopped": 4
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "integrity",
+      "measured": true,
+      "sources": [
+        "docs/security/config-integrity.json",
+        "docs/security/binary-blobs.json"
+      ],
+      "facts": {
+        "configs_pinned": 56,
+        "configs_matching": 56,
+        "binaries": 16,
+        "binaries_matching": 16
+      },
+      "note": null,
+      "findings": 0
     }
   ],
   "counts": {

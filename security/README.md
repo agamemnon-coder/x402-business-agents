@@ -31,20 +31,25 @@ explains and proposes, and a person decides.
 
 ```mermaid
 flowchart LR
-  A["AI agents propose<br/>(untrusted)"] --> M["1 Money path<br/>Purser's checks, exact terms,<br/>never pay twice"]
-  M --> P["2 Approvals and passkeys<br/>the CFO's signature over<br/>SHA-256 of the terms"]
-  P --> R["Rails' own controls<br/>card limits, mandates"]
-  Q["3 Post-quantum<br/>CBOM, hybrid signatures,<br/>ML-KEM TLS, kill-switch"] -.-> P
-  Q -.-> I
-  AI["4 AI-model defences<br/>evaluated models, held-out evals,<br/>scope monitor"] -.-> A
-  S["5 Supply chain<br/>pinned actions, Harden-Runner,<br/>advisories"] -.-> M
-  I["6 Infrastructure<br/>anchors, transparency log,<br/>notary and witness"] -.-> M
-  RT["7 Runtime<br/>a company's signals<br/>in Purser Cloud"] -.-> P
-  SEN(["Purser Sentinel<br/>scores every layer, nightly"]) --- M & P & Q & AI & S & I & RT
-  classDef layer fill:#5996f9,stroke:#246bdd,color:#ffffff
+  A["AI agents propose<br/>(untrusted)"] --> M["1 Money path<br/>Purser's checks, exact terms"]
+  M --> P["2 Approvals and passkeys<br/>the CFO signs SHA-256 of the terms"]
+  P --> O["3 Never pay twice<br/>row before the bank, derived ids"]
+  O --> R["Rails' own controls<br/>card limits, mandates"]
+  ID["4 Identity and access"] -.-> P
+  D["5 Tenant isolation and data"] -.-> M
+  Q["6 Post-quantum"] -.-> P
+  AI["7 AI-model defences"] -.-> A
+  RT["8 Red team"] -.-> A
+  DE["9 Detection and response"] -.-> O
+  S["10 Supply chain"] -.-> CI["11 Code integrity"]
+  CI -.-> M
+  I["12 Infrastructure, notary, witness"] -.-> M
+  RU["13 Runtime (Purser Cloud)"] -.-> P
+  SEN(["Purser Sentinel<br/>scores all 13, nightly"]) --- M & P & O & ID & D & Q & AI & RT & DE & S & CI & I & RU
+  classDef layer fill:#0f2647,stroke:#7cc4ff,color:#edf3ff
   classDef agent fill:#10b981,stroke:#047857,color:#111827
   classDef untrusted fill:#f43f5e,stroke:#be123c,color:#111827
-  class M,P,Q,AI,S,I,RT layer
+  class M,P,O,ID,D,Q,AI,RT,DE,S,CI,I,RU layer
   class SEN agent
   class A untrusted
 ```

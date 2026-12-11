@@ -372,7 +372,7 @@ const tsFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => { con
 describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => {
   const files = tsFiles("src/sentinel");
 
-  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list (with its retirement dates), the crypto-agility switch, zod, yaml, node:fs and node:path", () => {
+  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list (with its retirement dates), the crypto-agility switch, zod, yaml, node:fs, node:path and createHash from node:crypto", () => {
     const seen = new Set<string>(), outside = new Set<string>();
     const queue = files.map((f) => resolve(f));
     while (queue.length) {
@@ -390,7 +390,10 @@ describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => 
     // 4 Dec (AI-threat hardening): the model list reads the recorded retirement dates (src/claude/deprecations.ts, data
     // and no import of its own).
     expect(reached).toEqual(["src/claude/deprecations.ts", "src/claude/models.ts", "src/config/cryptoAgility.ts"]);
-    expect([...outside].sort()).toEqual(["node:fs", "node:path", "yaml", "zod"]);
+    // 11 Dec: the code-integrity sensor hashes the pinned files; node:crypto is reached for createHash and nothing else
+    // (the next test forbids every call that signs or makes a key).
+    expect([...outside].sort()).toEqual(["node:crypto", "node:fs", "node:path", "yaml", "zod"]);
+    for (const f of seen) for (const m of readFileSync(f, "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"node:crypto"/g)) expect(m[1]!.split(",").map((x) => x.trim()).filter(Boolean)).toEqual(["createHash"]);
   });
 
   it("its code calls nothing that signs, pays, approves, rotates, writes or uses the network", () => {

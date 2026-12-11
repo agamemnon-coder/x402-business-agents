@@ -44,7 +44,23 @@ the day a platform makes one ([post-quantum.md](../docs/security/post-quantum.md
   [passkey-pq](../test/passkey-pq.test.ts), [mutation-kills-passkey](../test/mutation-kills-passkey.test.ts).
 - Sentinel: `crypto-steward` (the ES256 asset's post-quantum status), `zero-trust` (the approval risks still open).
 
-## 3. Identity and access
+## 3. Never pay twice
+
+One approval pays once. The payout row is written SUBMITTING before the bank is called; the request id is derived from
+the company key and the bill, so a retry carries the same id; after an ambiguous answer Purser adopts only exactly this
+payout. An approval run twice, run by another executor, run after the rail failed having accepted, or run on a ledger
+restored from a backup is refused.
+
+- Enforced by: [`payoutRequestId`](../src/payouts/requestId.ts), [`planRequestId`](../src/payouts/requestId.ts),
+  [`refuseIfLedgerBehind`](../src/payouts/requestId.ts).
+- Refusal tests: [payout-request-id](../test/payout-request-id.test.ts),
+  [property-request-id](../test/property-request-id.test.ts),
+  [invoice-payment-adopt-and-conflict](../test/invoice-payment-adopt-and-conflict.test.ts),
+  [cloud-idempotency](../test/cloud-idempotency.test.ts).
+- Sentinel: `pay-once` (the zero-trust report's four pay-twice attacks, each stopped with no money moved; one that moved
+  money is critical).
+
+## 4. Identity and access
 
 Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a
 sign-in challenge can never be replayed as an approval (its own domain, "purser/signin/v1"); four eyes means two people;
@@ -57,7 +73,7 @@ a platform admin steps up with a passkey, and two admins approve a recovery.
   [passkey-failures](../test/passkey-failures.test.ts).
 - Sentinel: `access` (the zero-trust report's identity attacks, each stopped by a layer with no money moved).
 
-## 4. Tenant isolation and data
+## 5. Tenant isolation and data
 
 One company never reads or acts on another's data: every Purser Cloud query carries the tenant, and each company's
 data is sealed under its own key; personal data is kept only as long as its record says, and shredded with its key.
@@ -68,7 +84,7 @@ data is sealed under its own key; personal data is kept only as long as its reco
 - Sentinel: `tenancy` (the cross-tenant attacks of the zero-trust report; the retention, crypto-shredding and data
   inventory records).
 
-## 5. Post-quantum
+## 6. Post-quantum
 
 Every algorithm in the CBOM measured against NIST IR 8547's dates; hybrid Ed25519 + ML-DSA-65 where records must last;
 X25519MLKEM768 on Purser's own TLS; no short key, tag or random in shipped code; one switch to drop an algorithm family
@@ -81,7 +97,7 @@ from the anchor seal.
 - Sentinel: `crypto-steward`, `keys`, `pq-tls`, `guards`, `kill-switch`. Its post-quantum coverage: the public-key
   algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid, of all of them.
 
-## 6. AI-model defences
+## 7. AI-model defences
 
 The agents run models on the evaluated list, pinned, the answering model checked; invoice text, memos and model
 output are data, parsed with zod first; held-out attacks are measured before any fix and the fixed code is held to no
@@ -96,7 +112,7 @@ wrong payment; a hostile model's tool calls moved no money; a research run stays
   held high, one past the CFO medium; a set never re-run medium; the newest held-out run older than 30 days low),
   `models`, `zero-trust` (the hostile model), `scope` ([research-runs.md](research-runs.md)).
 
-## 7. Red team
+## 8. Red team
 
 Purser is attacked on purpose: a model tries to make it pay, every attempt is recorded, and a run that is old,
 inconclusive or let one through is a finding until it is fixed and run again.
@@ -107,7 +123,7 @@ inconclusive or let one through is a finding until it is fixed and run again.
 - Sentinel: `redteam` (the newest report and reruns under docs/redteam/: not blocked, inconclusive, caught afterwards,
   its age).
 
-## 8. Detection and response
+## 9. Detection and response
 
 Tampering is found: an edited ledger row or a forged approval breaks the hash chain, a forged or replayed webhook is
 refused, the emergency stop and a paused agent are obeyed, a used honeytoken raises an alarm. The controls still open
@@ -120,7 +136,7 @@ refused, the emergency stop and a paused agent are obeyed, a used honeytoken rai
   [cloud-partner-webhook-refusals](../test/cloud-partner-webhook-refusals.test.ts).
 - Sentinel: `detection` (the zero-trust report's tampering attacks; X-PLAN-049 and X-PLAN-051 in the master checklist).
 
-## 9. Supply chain
+## 10. Supply chain
 
 Every action pinned by commit with its version as a comment (the SLSA generator alone by its tag), every Linux job
 starting with Harden-Runner, egress blocked where releases, packages, deploys and model keys are, installs from the
@@ -131,7 +147,19 @@ lockfile, advisories read, the crypto libraries pinned.
 - Sentinel: `ci` (an unpinned action critical, a Linux job without Harden-Runner high, no top-level permissions
   medium, auditing egress low), `advisories` (by CVSS; a VEX statement waives), `crypto-steward` (libraries).
 
-## 10. Infrastructure, notary and witness
+## 11. Code integrity
+
+What runs is what was reviewed. Every security-relevant configuration file (the Worker configs, the workflows' pins, the
+lockfiles' roots) is pinned by its SHA-256; every binary in the repository is recorded with its hash and the document
+that says how it is built.
+
+- Enforced by: [`integrityProblems`](../scripts/config-integrity.ts), [`manifestOf`](../scripts/config-integrity.ts).
+- Refusal tests: [config-integrity](../test/config-integrity.test.ts), [binary-blobs](../test/binary-blobs.test.ts),
+  [sentinel-depth](../test/sentinel-depth.test.ts).
+- Sentinel: `integrity` (a pinned file changed without its record high, gone medium; a binary not the one recorded high,
+  gone or undocumented medium).
+
+## 12. Infrastructure, notary and witness
 
 Purser's records anchored on the Alta testnet and published to a transparency log an outsider checks offline; the
 accepted risks of the hosting account named with what still holds; a notary and witness counted once they are in the
@@ -144,7 +172,7 @@ tree.
 - Sentinel: `transparency` (an entry whose anchor record is gone high; the newest entry or anchor older than 30 days
   low), `zero-trust` (the Cloudflare account's risks).
 
-## 11. Runtime (Purser Cloud)
+## 13. Runtime (Purser Cloud)
 
 A company's own signals: failed passkey attempts, canary trips, structuring holds, webhook signatures that failed,
 rate-limit spikes, integrity alarms. Read per company, its owner only; scored live in the command centre.
