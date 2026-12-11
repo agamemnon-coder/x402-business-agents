@@ -76,6 +76,20 @@ From a bundle, what the file cannot hold is printed NOT CHECKED, never a pass: t
 given; the bundle holds its hash, not its text), the company's whole chain and the audit rows. The bundle's own
 signature is `npm run verify-bundle`'s check, and is what makes the keys it carries the company's.
 
+## The AI bill of materials
+
+`npm run ai-bom` writes [`ai-bom.json`](ai-bom.json) (X-591-016). It lists:
+
+- every Claude model Purser may name, the evaluated ones and which role runs on which;
+- the model behind Ask Purser;
+- the SHA-256 of the evaluation manifest those were measured in;
+- the recorded retirements;
+- every AI package in the lockfiles (`@anthropic-ai/*`, `@modelcontextprotocol/sdk`), with its version, its registry URL and the registry's sha512 integrity.
+
+`test/ai-bom.test.ts` holds the committed file to the code and the lockfiles, so a model or a package that changes without a new record fails CI.
+
+Not done: npm's registry signatures (`npm audit signatures`) are not checked here, because that needs the network. The integrity hash pins the bytes; it does not prove who published them.
+
 ## Threat model
 
 **What it gives.** After the fact, anyone with the ledger (or the bundle and the document) can tell which agent's key,

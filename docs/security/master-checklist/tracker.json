@@ -10212,8 +10212,8 @@
    "id": "X-591-016",
    "title": "Pin and record every model version and agent package; verify signatures",
    "status": "partial",
-   "evidence": "cloud/src/ask/model.ts; docs/security/cbom.cdx.json",
-   "gap": "Ask model is pinned; no inventory of all model versions and agent packages with signature checks.",
+   "evidence": "cloud/src/ask/model.ts; docs/security/cbom.cdx.json; scripts/ai-bom.ts (npm run ai-bom); docs/security/ai-bom.json; test/ai-bom.test.ts; src/claude/models.ts (modelRefused before every request)",
+   "gap": "Every model and AI package is inventoried and pinned (sha512); npm registry signatures are not verified (needs the network).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
