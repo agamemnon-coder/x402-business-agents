@@ -8,9 +8,8 @@ import { OVERVIEW_PLUS_JS } from "../cloud/src/consoleOverviewPlus.js";
 const src = OVERVIEW_PLUS_JS.slice(OVERVIEW_PLUS_JS.indexOf("const WG_IDS="), OVERVIEW_PLUS_JS.indexOf("function wgMount("));
 function load(store: Record<string, string> = {}) {
   const localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } };
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const f = new Function("localStorage", `${src}; return { WG_IDS, wgKey, wgState, wgUse, wgOrder };`);
-  return { ...(f(localStorage) as { WG_IDS: string[]; wgKey: (m: unknown) => string | null; wgState: (m: unknown) => { order: string[] | null; hidden: string[]; uses: Record<string, number> }; wgUse: (m: unknown, w: string) => void; wgOrder: (s: unknown) => string[] }), store };
+  return { ...(f(localStorage) as { WG_IDS: string[]; wgKey: (m: unknown) => string | null; wgState: (m: unknown) => { order: string[] | null; hidden: string[]; uses: Record<string, number>; size: Record<string, string> }; wgUse: (m: unknown, w: string) => void; wgOrder: (s: unknown) => string[] }), store };
 }
 const ME = { tenant: { id: "t_abc" }, user: { id: "u_1" } };
 

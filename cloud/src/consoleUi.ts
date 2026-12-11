@@ -162,7 +162,8 @@ async function agentsView(q){
   view().replaceChildren(head(t('cs.nav.agents'),dw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn]),
     deckStats(deck.items,D&&D.agents?D.agents.decisions:null),ticker(deck.items)||el('span',''),
     deck.items.length?deck.grid:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    negoBand(),note(t('cs.agents.controls')),sbx||el('span',''),
+    // 11 Dec: the negotiation agent right under the cards at work, then the agents without a card of their own.
+    negoBand(),deck.rest,note(t('cs.agents.controls')),sbx||el('span',''),
     // 14 Nov: the agents' cards as the Airwallex sandbox holds them now, with their limits and authorizations.
     el('p','links',[(()=>{const a=el('a','ext',[ic('credit-card'),' '+t('cs.awl.agents_link'),' ',ic('chevron-right')]);a.href='#/airwallex';return a})()]));
   // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
