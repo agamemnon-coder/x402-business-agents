@@ -8862,8 +8862,8 @@
    "id": "P26-021",
    "title": "Controlled pilot acceptance criteria satisfied before broad production rollout",
    "status": "open_owner",
-   "evidence": "",
-   "gap": "No pilot exists and no acceptance criteria are defined (see P25-034 and P25-035).",
+   "evidence": "the acceptance criteria written and automated (11 Dec 2026): A1-A7 in docs/pilot/acceptance-and-rollback.md, each held by named tests (src/pilot/acceptance.ts), npm run pilot:acceptance writes docs/pilot/acceptance-record.json (all seven PASS, 85 tests); /pilot-scope drafts Annex A naming them",
+   "gap": "The agreement reviewed by a lawyer and signed with a company, and the company's own run of A1-A7 on its sandbox: the owner's.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -9722,8 +9722,8 @@
    "id": "X-PLAN-084",
    "title": "Signed pilot agreement naming flows and limits, plus acceptance criteria",
    "status": "partial",
-   "evidence": "docs/compliance/templates/pilot-agreement.md",
-   "gap": "Template only; not reviewed or signed; acceptance criteria not written.",
+   "evidence": "docs/compliance/templates/pilot-agreement.md; the acceptance criteria written and automated (11 Dec 2026): A1-A7 in docs/pilot/acceptance-and-rollback.md, each held by named tests (src/pilot/acceptance.ts), npm run pilot:acceptance writes docs/pilot/acceptance-record.json (all seven PASS, 85 tests); /pilot-scope drafts Annex A naming them",
+   "gap": "The agreement reviewed by a lawyer and signed with a company, and the company's own run of A1-A7 on its sandbox: the owner's.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"

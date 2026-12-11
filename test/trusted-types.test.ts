@@ -30,7 +30,7 @@ describe("the icon test", () => {
 
   it("refuses markup that could run, link or style", () => {
     for (const bad of [
-      '<img src=x onerror="alert(1)">', '<svg onload="alert(1)"></svg>', "<svg><script>alert(1)</script></svg>",
+      '<img src=x onerror="alert(1)">', '<svg onload="alert(1)"></svg>', "<svg><script>alert(1)</script></svg>", "<svg/onload=alert(1)></svg>", "<svg><path/onclick=alert(1)></svg>", "<svg><g/onfocus=x tabindex=1 autofocus></svg>", '<svg><path d="M0 0" onclick=x></svg>', '<svg><path d="M0" foo="1"/></svg>',
       '<svg><a href="javascript:alert(1)"><path d="M0 0"/></a></svg>', '<svg><path d="M0 0" onclick="x()"/></svg>',
       "<svg><foreignObject><div>x</div></foreignObject></svg>", '<svg><path style="x:url(//e)"/></svg>', "<svg><use href=\"#a\"/></svg>",
       "<b>Acme Ltd</b>", "Pay 1 EUR", '<svg><path d="M0 0"/></svg><img src=x>',
