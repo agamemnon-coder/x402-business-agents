@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b141ad55-793d-5894-8369-d702247a487e",
+  "serialNumber": "urn:uuid:82caf4d7-1893-5d54-9240-e823304267d1",
   "version": 1,
   "metadata": {
     "component": {
@@ -675,6 +675,9 @@
             "location": "worker/src/pilotDesk.ts"
           },
           {
+            "location": "worker/src/relaySig.ts"
+          },
+          {
             "location": "worker/src/talkRound.ts"
           },
           {
@@ -1202,6 +1205,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/relaySig.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -3936,6 +3942,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/relaySig.ts"
           },
           {
             "location": "worker/src/trySign.ts"
