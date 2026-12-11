@@ -58,6 +58,9 @@ Each pass does these five steps.
 | `sentinel-drift` | Sentinel drift alarms, including the guard's own missed canary | the alarm's own (high) |
 | `supply-chain-alert` | supply-chain advisories present in records (`supply_chain.alert`, `advisory.open`) | the record's own, medium if none |
 | `injection-campaign` | documents flagged for prompt injection, suspected invoice fraud, canary trips | 1: medium, 3: high; any canary trip: critical |
+| `account-takeover` | an owner recovery, or an approval key added or removed, then within a day a payee whose bank details changed or a new payee (11 Dec) | alone: low; with the payee change: high; with payments to that payee: critical |
+| `alert-silencing` | an alert target or chat hook removed, then within a day a payee change (11 Dec) | alone: medium; with the payee change: high; with payments to it: critical |
+| `tamper-alarm` | the audit chain's tamper alarm; the engine's audit checkpoints started afresh (11 Dec) | tamper: critical; checkpoints afresh: high |
 
 The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed pull request.
 
@@ -65,10 +68,10 @@ The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed 
 
 | Action | Supported only by | At least | Target |
 | --- | --- | --- | --- |
-| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals | high | a payment the finding names |
+| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing | high | a payment the finding names |
 | `pause_agent` | velocity-spike, injection-campaign, anomaly-score | high | the agent the finding names |
-| `freeze_payee` | new-payee, bank-details-change | high | the payee the finding names |
-| `require_step_up` | signature-burst, api-abuse, key-log-event | high | the company |
+| `freeze_payee` | new-payee, bank-details-change, account-takeover, alert-silencing | high | the payee the finding names |
+| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover | high | the company |
 | `alert_owners` | any | medium | the company |
 | `open_incident` | any | medium | the finding |
 
@@ -76,7 +79,7 @@ Code runs an action only when a deterministic finding of **this company, of a ma
 target** supports it. A finding made by the daily canary supports nothing.
 
 **The emergency stop is not an action.** The guard can only propose it, when a critical finding of the kinds
-`pq-verify-disagreement`, `csprng-failure`, `code-transparency-mismatch`, `key-log-event` or `injection-campaign` calls
+`pq-verify-disagreement`, `csprng-failure`, `code-transparency-mismatch`, `key-log-event`, `injection-campaign` or `tamper-alarm` calls
 for it.
 
 - **In Purser Cloud,** the proposal is a row the owner sees under Security. "Review and confirm with your passkey"

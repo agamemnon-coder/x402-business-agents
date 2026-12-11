@@ -32,6 +32,11 @@ export const SIGNALS = {
   drift: ["sentinel.drift_alarm", "guard.canary_missed"],
   supply: ["supply_chain.alert", "advisory.open"],
   injection: ["document.injection_flagged", "invoice.fraud_suspected", "canary.tripped", "canary_tripped"],
+  // 11 Dec: who controls the account, who hears about it, and whether the record holds (cloud/src/ownerNotice.ts names them).
+  takeover: ["recovery.completed", "approval_key.added", "approval_key.removed", "approval_key.revoke_pending"],
+  silencing: ["alert.target_removed", "chat_hook.removed"],
+  tamper: ["tamper.alarm"],
+  checkpointReset: ["audit.checkpoint_reset"],
 } as const;
 
 const MIN = 60_000;
@@ -177,6 +182,26 @@ const recordRule = (kind: FindingKind, kinds: readonly string[], fallback: Guard
   return [finding(kind, tenant, "all", s, xs, {}, `${xs.length} ${words}`)];
 };
 
+/**
+ * A control change (`kinds`), then within a day a payee whose bank details changed or a new payee, and payments to it.
+ * One finding per change: its severity is the follow-up's (`withPay` with payments, `withChange` with the change alone,
+ * `alone` with neither); the payee and the payments are its subject, so the playbook can hold and freeze them.
+ */
+const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev: { alone: GuardSeverity; withChange: GuardSeverity; withPay: GuardSeverity }, words: string, payeeKinds: readonly string[]): Detector => (tenant, all) => {
+  const out: GuardFinding[] = [];
+  for (const c of all.filter((e) => has(kinds, e.kind))) {
+    const after = (e: GuardEvent) => e.at >= c.at && Date.parse(e.at) - Date.parse(c.at) <= FOLLOW_MS;
+    const changes = all.filter((e) => has(payeeKinds, e.kind) && e.payee && after(e));
+    const payees = uniq(changes.map((e) => e.payee));
+    const pays = payees.flatMap((p) => paymentsAfter(all, p, c.at));
+    const s = pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone;
+    const subject: GuardFinding["subject"] = payees.length ? { payee: payees[0]!, ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
+    out.push(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
+      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`));
+  }
+  return out;
+};
+
 const injection: Detector = (tenant, all) => {
   const xs = all.filter((e) => has(SIGNALS.injection, e.kind));
   if (!xs.length) return [];
@@ -210,6 +235,12 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
   "sentinel-drift": recordRule("sentinel-drift", SIGNALS.drift, "high", "Sentinel drift alarm(s)"),
   "supply-chain-alert": recordRule("supply-chain-alert", SIGNALS.supply, "medium", "supply-chain alert(s)"),
   "injection-campaign": injection,
+  "account-takeover": followedByPayeeChange("account-takeover", SIGNALS.takeover, { alone: "low", withChange: "high", withPay: "critical" }, "who controls the account changed before a payee did", [...SIGNALS.bankChange, ...SIGNALS.newPayee]),
+  "alert-silencing": followedByPayeeChange("alert-silencing", SIGNALS.silencing, { alone: "medium", withChange: "high", withPay: "critical" }, "the owners' alerts were cut before a payee changed", [...SIGNALS.bankChange, ...SIGNALS.newPayee]),
+  "tamper-alarm": (tenant, all, now) => [
+    ...countRule("tamper-alarm", SIGNALS.tamper, [[1, "critical"]], "tamper alarm(s) on the audit chain")(tenant, all, now),
+    ...(all.some((e) => has(SIGNALS.tamper, e.kind)) ? [] : countRule("tamper-alarm", SIGNALS.checkpointReset, [[1, "high"]], "audit checkpoint chain(s) started afresh")(tenant, all, now)),
+  ],
 };
 
 /**

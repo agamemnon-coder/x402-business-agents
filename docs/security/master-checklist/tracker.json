@@ -9382,8 +9382,8 @@
    "id": "X-PLAN-050",
    "title": "Detection rules",
    "status": "partial",
-   "evidence": "src/sentinel/layers.ts; src/sentinel/sensors/",
-   "gap": "Sentinel scores layers and sensors; no tuned detection rules over shipped logs.",
+   "evidence": "src/sentinel/layers.ts; src/sentinel/sensors/; Sentinel Guard's correlation rules over the company's own events (src/guard/detectors.ts): 11 Dec account-takeover (a recovery or approval-key change, then a payee change and payments within a day), alert-silencing (alert target or chat hook removed, then a payee change) and tamper-alarm, each tied to the playbook's hold, freeze and step-up (test/guard-takeover.test.ts)",
+   "gap": "Correlation rules run on Purser Cloud's own events; none is tuned on a real company's history yet, and shipped logs outside Purser are not ruled on.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

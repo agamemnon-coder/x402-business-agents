@@ -15,17 +15,17 @@ type Target = "proposal" | "agent" | "payee" | "tenant" | "finding";
 export interface SupportRule { kinds: readonly FindingKind[] | "any"; min: GuardSeverity; target: Target }
 
 export const SUPPORT: Readonly<Record<GuardAction, SupportRule>> = {
-  hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals"], min: "high", target: "proposal" },
+  hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals", "account-takeover", "alert-silencing"], min: "high", target: "proposal" },
   pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score"], min: "high", target: "agent" },
-  freeze_payee: { kinds: ["new-payee", "bank-details-change"], min: "high", target: "payee" },
-  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event"], min: "high", target: "tenant" },
+  freeze_payee: { kinds: ["new-payee", "bank-details-change", "account-takeover", "alert-silencing"], min: "high", target: "payee" },
+  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover"], min: "high", target: "tenant" },
   alert_owners: { kinds: "any", min: "medium", target: "tenant" },
   open_incident: { kinds: "any", min: "medium", target: "finding" },
 };
 
 /** Findings that may lead the guard to PROPOSE the emergency stop (never to pull it). */
 export const STOP_SUPPORT: { kinds: readonly FindingKind[]; min: GuardSeverity } = {
-  kinds: ["pq-verify-disagreement", "csprng-failure", "code-transparency-mismatch", "key-log-event", "injection-campaign"], min: "critical",
+  kinds: ["pq-verify-disagreement", "csprng-failure", "code-transparency-mismatch", "key-log-event", "injection-campaign", "tamper-alarm"], min: "critical",
 };
 
 function targetsOf(f: GuardFinding, t: Target): string[] {
