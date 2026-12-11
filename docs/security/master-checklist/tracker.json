@@ -1872,8 +1872,8 @@
    "id": "P06-031",
    "title": "Endpoint protection, file integrity checks and baseline drift alerts",
    "status": "partial",
-   "evidence": "appliance/workstation/Containerfile (AIDE); test/purser-os-ws-hardening.test.ts; appliance/mkosi.extra/usr/lib/systemd/system/purser-guard.timer",
-   "gap": "AIDE is on the Workstation only; the main appliance has verity and Guard but no drift alert to the owner.",
+   "evidence": "appliance/workstation/Containerfile (AIDE); test/purser-os-ws-hardening.test.ts; appliance/mkosi.extra/usr/lib/systemd/system/purser-guard.timer; the guard compares every file Settings decides with what settingsd's render() writes for settings.json (content, mode, presence) each minute; a difference is a config-drift finding that alerts the owner (appliance/shell/src/settingsd.ts configDrift, purser-settingsd --drift read by appliance/shell/src/guard.ts, which imports nothing of the settings; test/purser-os-guard-drift.test.ts)",
+   "gap": "Settings-managed files are checked for drift on the appliance; other files under /etc are not baselined, and the alert stays on the device (no off-device pipeline).",
    "owner": "code",
    "priority": "P3",
    "effort": "M"

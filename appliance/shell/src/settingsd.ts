@@ -85,6 +85,28 @@ export const deviceEnv = (): Env => ({
 
 const fail = (code: string, message: string, extra: Record<string, unknown> = {}): Reply => ({ ok: false, code, message, ...extra });
 
+/**
+ * P06-031: every file the settings decide, compared with what settingsd's render() writes for the settings.json on
+ * disk: content, mode, and presence (a file render() removes must be absent). The paths that differ, sorted; null when
+ * settings.json is missing or unreadable (unknown, not clean).
+ */
+export function configDrift(root: string): string[] | null {
+  let settings: Settings;
+  try {
+    const r = Settings.safeParse(JSON.parse(readFileSync(join(root, "/etc/purser/settings/settings.json"), "utf8")));
+    if (!r.success) return null;
+    settings = r.data;
+  } catch { return null; }
+  const out: string[] = [];
+  for (const f of render(settings)) {
+    const at = join(root, f.path);
+    let text: string | null = null, mode = 0;
+    try { text = readFileSync(at, "utf8"); mode = statSync(at).mode & 0o777; } catch { /* absent */ }
+    if (f.content === null ? text !== null : text !== f.content || mode !== f.mode) out.push(f.path);
+  }
+  return out.sort();
+}
+
 export function settingsd(env: Env) {
   const p = (path: string) => join(env.root, path);
   const write = (path: string, content: string | null, mode: number) => {
@@ -531,6 +553,8 @@ export function main(argv = process.argv.slice(2)): void {
     return;
   }
   // The appliance's own guard, every minute (purser-guard.timer): local signals, detectors, tighten-only actions.
+  // P06-031: the managed files that differ from what Settings writes, for the guard (read-only); exit 3 when unknown.
+  if (argv[0] === "--drift") { const d = configDrift("/"); if (d === null) process.exit(3); process.stdout.write(`${JSON.stringify(d)}\n`); return; }
   if (argv[0] === "--guard") { const e = deviceEnv(); guardPass({ root: "", run: (c) => e.run(c), now: e.now, log: (x) => process.stdout.write(`PURSER_GUARD_EVENT=${JSON.stringify(x)}\n`) }); return; }
   // The auditor's own credential (read-only role: the exports), enrolled by the operator: a PIN on stdin twice, then a touch.
   if (argv[0] === "--enrol-role" && argv[1] === "auditor") {

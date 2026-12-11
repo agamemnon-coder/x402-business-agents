@@ -136,7 +136,10 @@ says exactly that.
 **This appliance** (`appliance/shell/src/guard.ts`, `purser-guard.timer`, every minute, as settingsd's sandbox): the
 same detector pattern on local signals: USBGuard blocks, wrong settings PINs and the lockout, `journalctl --verify`,
 a self-test check that passed and now fails, a burst of firewall drops against its own baseline, the link to N1
-dropping, and the Defense console's findings. **It only tightens**: its whole vocabulary is `alert`, `lock_screen`
+dropping, the Defense console's findings, a read of a decoy credential, a recovery the TPM counted with no line in
+the record or an image below the TPM's security version (critical: alert, lock, propose dropping the link), and
+configuration drift: every file Settings decides compared with what settingsd writes for `settings.json` (content, mode,
+presence; an alert). **It only tightens**: its whole vocabulary is `alert`, `lock_screen`
 (`loginctl terminate-user approver`), `block_usb` (`usbguard set-parameter InsertedDevicePolicy reject` and
 `ImplicitPolicyTarget reject`) and `drop_link` (`networkctl down wg0`). Alert and lock act at once; rejecting USB and
 dropping the link stop the keyboard or the notary, so they are proposals a person confirms with the operator's PIN and
