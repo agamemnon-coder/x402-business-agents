@@ -76,6 +76,12 @@ matches, the NV index has no owner read, an extended PCR 7 shows no code.
 - **hardened_malloc** (GrapheneOS, tag 2026113000, commit `c5b1ae0b…`) built in the image and preloaded by
   `/etc/ld.so.preload` (made by tmpfiles at boot, so the build never runs with it), with `vm.max_map_count = 1048576`.
   Statically linked programs (Firecracker) are unaffected. **ThinkPad only:** compatibility of every program with it.
+- **CPU control-flow protection** (P05-031): the Security Center reads, never sets, whether every CPU has Intel CET
+  shadow stack (`user_shstk`) and indirect branch tracking (`ibt`), or Arm pointer authentication (`paca`) and branch
+  target identification (`bti`), from `/proc/cpuinfo`, and lists each vulnerability
+  `/sys/devices/system/cpu/vulnerabilities/` reports as still vulnerable (`appliance/hardening/src/cpu.ts`,
+  `test/purser-os-cpu-protections.test.ts`). A laptop without them shows Off, never counted as protected. Not done: the
+  userspace shadow stack is the kernel's and glibc's to turn on per program; no image setting forces it yet.
 
 ## 4. Lockdown Mode
 

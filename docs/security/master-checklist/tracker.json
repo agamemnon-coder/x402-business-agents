@@ -1491,9 +1491,9 @@
   {
    "id": "P05-031",
    "title": "Intel CET / ARM PAC / BTI / MTE where supported",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No check or enablement of CET shadow stack/IBT for the kernel or userspace in the image or boot-check; no doc.",
+   "status": "partial",
+   "evidence": "appliance/hardening/src/cpu.ts; appliance/hardening/src/service.ts (read: cpu); appliance/shell/ui/security.js; test/purser-os-cpu-protections.test.ts; docs/security/purser-os-hardening.md#3-grapheneos-style-controls",
+   "gap": "Checked and shown in the Security Center; userspace shadow stack is not forced on in the image (glibc tunable), not run on the ThinkPad yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

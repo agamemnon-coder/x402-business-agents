@@ -20,7 +20,7 @@
       files: "Untrusted files", filesD: "Invoices, PDFs, attachments and downloads open only in a throwaway microVM with no network, no vault, no keys and no home folder; what comes out is pictures and plain text, rebuilt into a clean PDF.", waiting: "Waiting in the inbox", openSafely: "Open safely",
       firmware: "Firmware", firmwareD: "From fwupd's host security report, offline. Firmware installs come as signed cabinet files on a stick.", hsi: "Host Security ID", install: "Install (PIN + key)", noCabs: "No cabinet file on the firmware stick.",
       freshness2: "Update freshness", attest: "Attestation to N1", attestNow: "Attest now", backup: "Encrypted backup", backupNow: "Back up now", npu: "Local triage model", kernel: "Kernel and memory",
-      malloc: "hardened_malloc preloaded", never: "Never", none2: "None", device: "NPU device", model: "Model pinned",
+      malloc: "hardened_malloc preloaded", cpuFlow: "CPU control-flow protection (CET, PAC/BTI)", cpuVuln: "CPU vulnerabilities unmitigated", never: "Never", none2: "None", device: "NPU device", model: "Model pinned",
       k_shared: "Shared", k_sockets: "Socket", k_devices: "Device", k_filesystems: "Files", k_talk: "Talks to", overridden: "Changed here (override)",
     },
     nl: {
@@ -36,7 +36,7 @@
       files: "Onvertrouwde bestanden", filesD: "Facturen, pdf's, bijlagen en downloads openen alleen in een wegwerp-microVM zonder netwerk, kluis, sleutels of thuismap; eruit komen alleen beelden en platte tekst, herbouwd tot een schone pdf.", waiting: "Wachtend in de inbox", openSafely: "Veilig openen",
       firmware: "Firmware", firmwareD: "Uit het beveiligingsrapport van fwupd, offline. Firmware komt als ondertekende cabinet-bestanden op een stick.", hsi: "Host Security ID", install: "Installeren (pincode + sleutel)", noCabs: "Geen cabinet-bestand op de firmwarestick.",
       freshness2: "Versheid van updates", attest: "Attestatie aan N1", attestNow: "Nu attesteren", backup: "Versleutelde back-up", backupNow: "Nu back-uppen", npu: "Lokaal triagemodel", kernel: "Kernel en geheugen",
-      malloc: "hardened_malloc vooraf geladen", never: "Nooit", none2: "Geen", device: "NPU-apparaat", model: "Model vastgepind",
+      malloc: "hardened_malloc vooraf geladen", cpuFlow: "CPU-bescherming van de programmaloop (CET, PAC/BTI)", cpuVuln: "CPU-kwetsbaarheden zonder mitigatie", never: "Nooit", none2: "Geen", device: "NPU-apparaat", model: "Model vastgepind",
       k_shared: "Gedeeld", k_sockets: "Socket", k_devices: "Apparaat", k_filesystems: "Bestanden", k_talk: "Praat met", overridden: "Hier gewijzigd (override)",
     },
   };
@@ -112,6 +112,8 @@
       h("button", { class: "btn", on: { click: function () { api.act({ action: "backup.run" }, t("backupNow")); } } }, t("backupNow")));
     var kernel = card(t("kernel"), null, api.kvs([[t("malloc"), (d.malloc || {}).hardened ? t("isOn") : t("isOff"), (d.malloc || {}).hardened ? "ok" : "bad"]]
       .concat((d.kernel || []).map(function (k) { return [k.arg, k.on ? t("isOn") : t("isOff"), k.on ? "ok" : "bad"]; }))
+      .concat([[t("cpuFlow"), (d.cpu || {}).control_flow === "protected" ? t("isOn") : t("isOff"), (d.cpu || {}).control_flow === "protected" ? "ok" : "bad"],
+        [t("cpuVuln"), ((d.cpu || {}).vulnerable || []).length ? (d.cpu.vulnerable).join(", ") : t("none2"), ((d.cpu || {}).vulnerable || []).length ? "bad" : "ok"]])
       .concat([[t("npu") + " · " + t("device"), npu.device ? t("isOn") : t("none2")], [t("npu") + " · " + t("model"), npu.model ? npu.model.slice(0, 16) + "…" : t("none2")]])));
 
     return h("div", null, h("h1", { class: "h1", text: t("security") }), h("p", { class: "lede", text: t("secLede") }),

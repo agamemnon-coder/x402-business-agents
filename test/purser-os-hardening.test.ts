@@ -648,6 +648,8 @@ describe("The Security Center", () => {
     const m = machine({ run: (cmd) => (cmd.join(" ") === "flatpak list --app --columns=application" ? { status: 0, stdout: "org.example.App\n" } : cmd[0] === "flatpak" ? { status: 0, stdout: "[Context]\nsockets=x11;\n" } : { status: 1, stdout: "" }) });
     const r = m.d.handle({ op: "read", what: "hardening" }) as Record<string, unknown>;
     expect(r).toMatchObject({ ok: true, totp: { enrolled: false }, malloc: { hardened: false }, apps: [{ app: "org.example.App", network: false }] });
+    // P05-031: no /proc/cpuinfo in the test machine, so the CPU's control-flow protection is unknown, never "protected".
+    expect(r.cpu).toMatchObject({ control_flow: "unknown", vulnerable: [] });
     expect(m.d.handle({ op: "read", what: "firmware" })).toMatchObject({ ok: true, hsi: "unknown" });
   });
 });

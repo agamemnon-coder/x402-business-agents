@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { verifyPin } from "../../shell/src/auth.js";
 import type { Settings } from "../../shell/src/settings.js";
+import { cpuProtections } from "./cpu.js";
 import { CAB, FIRMWARE_STICK, panel } from "./firmware.js";
 import { checkDuressPin, DURESS_NV_BYTES, DURESS_NV_INDEX, duressFile, duressRecord } from "./graphene.js";
 import { APP_ID, commands, defaults, Hardening, HPATHS, propose, render } from "./settings.js";
@@ -162,6 +163,11 @@ export function hardening(c: HardeningCtx) {
       totp: { enrolled: totp },
       malloc: { hardened: preload },
       kernel: KERNEL_ARGS.map((a) => ({ arg: a, on: cmdline.split(/\s+/).includes(a) })),
+      // P05-031: the CPU's control-flow protections and the vulnerabilities the kernel reports unmitigated (read only).
+      cpu: cpuProtections(readText("/proc/cpuinfo") ?? "", (() => {
+        const dir = "/sys/devices/system/cpu/vulnerabilities";
+        try { return Object.fromEntries(readdirSync(c.p(dir)).slice(0, 64).map((n) => [n, (readText(`${dir}/${n}`) ?? "").slice(0, 200)])); } catch { return {}; }
+      })()),
       apps: flat.slice(0, 64).map((app) => ({ app, network: !h.lockdown && h.apps.network[app] === true,
         perms: rows(parsePermissions(c.run(["flatpak", "info", "--system", "--show-permissions", app]).stdout), h.apps.perms[app] ?? Overrides.parse({})) })),
       freshness: json(readText("/var/lib/purser/update-check/freshness.json")),
