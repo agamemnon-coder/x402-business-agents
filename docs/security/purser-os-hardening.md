@@ -99,7 +99,12 @@ steps in order: it stops every agent (`purser-assistant@*`), takes down the link
 co-signed), and ends the approver's session. Each step runs even if the one before it failed, and the answer names any
 step that did not happen. The time is written to `/var/lib/purser/panic/last.json`. It only takes things away, so it
 needs no PIN. Undoing it is the operator's job (PIN and security key) or a reboot. Tests are in
-`test/purser-os-hardening.test.ts`. Travel mode is not built yet.
+`test/purser-os-hardening.test.ts`.
+
+**Travel mode** (`travel.start`, a button in the Security Center) turns on Lockdown Mode and sets the automatic reboot
+to within 6 hours (unless a shorter one is already set), so keys go back to rest. It then pulls the panic lock. What
+was set before is kept in `/var/lib/purser/travel.json` for the operator. Ending it (`travel.end`) needs the PIN and
+the security key, and Lockdown is then turned off separately, in Settings.
 
 ## 5. secureblue, merged
 
