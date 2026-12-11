@@ -73,6 +73,18 @@ describe("reasons not to plan a supplier payment, each an escalation with nothin
     expect(filed()).toBe(0);
   });
 
+  it("a bank country, currency or rail the CFO policy does not allow (P13-024)", async () => {
+    awx.bal.USD = { availableCents: 1_000_000, pendingCents: 0, reservedCents: 0 };
+    setPolicy("payout.countries", "DE,NL");
+    expect(await plan()).toMatchObject({ kind: "escalated", reason: "the CFO policy pays suppliers' banks only in DE, NL, not in US" });
+    setPolicy("payout.countries", "US");
+    setPolicy("payout.currencies", "EUR");
+    expect(await plan()).toMatchObject({ kind: "escalated", reason: "the CFO policy pays suppliers only in EUR, not in USD" });
+    setPolicy("payout.currencies", "USD");
+    expect(filed()).toBe(0);
+    expect((await plan()).kind).toBe("proposed");
+  });
+
   it("a supplier the CFO blocked, and the emergency stop", async () => {
     const name = payoutBeneficiary(db, inv.vendor)!.name;
     setPolicy(`counterparty:${name}`, "blocked");

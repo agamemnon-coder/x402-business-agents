@@ -14,7 +14,8 @@ import { releasedPayout } from "./releaseGate.js";
 import { describeTransferStatus, inAirwallexApproval } from "../airwallex/approvals.js";
 import { SWIFT_FEE_MAX_EUR_CENTS } from "../config/policy.js";
 import { originJson } from "../provenance/origin.js";
-import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
+import { bankCountries } from "../policy/corridorRule.js";
 import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { stopped } from "../policy/velocity.js";
@@ -30,6 +31,7 @@ import { entityRefusal } from "../policy/entities.js";
 import { applicationFeeOf, noteApplicationFee, takePlatformFee } from "./supplierPayment.js";
 import type { PlatformFields, SupplierPaymentTerms } from "../payouts/plan.js";
 import { negotiationOf, otherPayoutForBill, snapshot, treasuryState, type InvoicePaymentTerms } from "../agents/euroBill.js";
+import { ibanSha } from "../agents/invoice.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { exclusive, heldPayoutCents, holdPayout, releasePayout } from "../policy/payoutLock.js";
 import { checkpoint, step } from "../policy/saga.js";
@@ -223,7 +225,14 @@ export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | n
   // The paying legal entity (src/policy/entities.ts): still one the CFO lets this agent pay from, funded from its own
   // account; a company without entities passes untouched.
   const entity = entityRefusal(db, t, "treasury");
-  return entity ? `${entity}; nothing is paid` : null;
+  if (entity) return `${entity}; nothing is paid`;
+  // Where payouts may go (P13-024): the countries of the account paid, the IBAN's (where the money lands, from the
+  // invoice as read, when it hashes to the approved account) and the BIC's; terms from before the rail was named pay by SWIFT.
+  const read = db.prepare("SELECT iban_sha256, extracted_json FROM invoices WHERE invoice_no = ?").get(t.invoice_no) as { iban_sha256: string; extracted_json: string | null } | undefined;
+  let iban: string | null;
+  try { const v = (JSON.parse(read?.extracted_json ?? "{}") as { iban?: unknown }).iban; iban = typeof v === "string" && ibanSha(v) === read?.iban_sha256 ? v : null; } catch { iban = null; }
+  const corridor = corridorRefusalFor(db, bankCountries(iban, t.bic), t.currency, t.method ?? "SWIFT");
+  return corridor ? `${corridor}; nothing is paid` : null;
 }
 
 /**

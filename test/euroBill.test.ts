@@ -124,6 +124,26 @@ describe("euro bill (S3) against the Airwallex port", () => {
     expect(awx.transfers).toEqual([]);
   });
 
+  it("P13-024: a bank country, currency or rail the CFO policy does not allow is escalated when planned, nothing filed", async () => {
+    const { db, awx } = await world();
+    setSetting(db, "human", "payout.countries", "XX");
+    const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
+    expect(out).toMatchObject({ kind: "escalated", reason: expect.stringMatching(/^the CFO policy pays suppliers' banks only in XX, not in [A-Z]{2}$/) });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'invoice_payment'").get()).toEqual({ n: 0 });
+  });
+
+  it("P13-024: a bank country the CFO policy no longer allows after approval is not paid, and Airwallex is not called", async () => {
+    const { db, awx } = await world();
+    const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    approve(db, out.proposal.proposal_id, out.proposal.terms_sha256);
+    setSetting(db, "human", "payout.countries", "XX");
+    const before = awx.calls.length;
+    await expect(executeInvoicePayment(db, awx, awx, out.proposal.proposal_id)).rejects.toThrow(/^the CFO policy pays suppliers' banks only in XX, not in [A-Z]{2}; nothing is paid$/);
+    expect(awx.calls.slice(before).filter((c) => c !== "balances")).toEqual([]);
+    expect(awx.transfers).toEqual([]);
+  });
+
   it("F1: an expired quote voids the approval before Airwallex is called", async () => {
     const { db, awx } = await world();
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

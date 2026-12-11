@@ -11,6 +11,7 @@ import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
 import { activeAlarmPause, ALARM_PAUSE_KEY, ALARM_PAUSE_RULE, alarmPauseWords, type AlarmPause } from "./alarmPause.js";
 import { agentsOn } from "../config/agents.js";
 import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
+import { CORRIDOR_KEYS, corridorListProblem, corridorRefusal, PAYOUT_COUNTRIES_KEY, PAYOUT_CURRENCIES_KEY, PAYOUT_METHODS_KEY } from "./corridorRule.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
 import { airiRailOn, airiRuleDefs } from "../airi/policy.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
@@ -43,7 +44,8 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | `guard.${string}`
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
   | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
-  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY;
+  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY
+  | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -141,6 +143,7 @@ const STATIC: Rule[] = [
 /** Why `to` cannot be the value of a text setting (a card's hours, merchant categories, currencies), or null. */
 function textProblem(r: Rule, to: string): string | null {
   if (r.key === "approval.aaguids") { const p = aaguidListProblem(to); return p ? `${r.label}: ${p}` : null; }
+  if ((CORRIDOR_KEYS as readonly string[]).includes(r.key)) { const p = corridorListProblem(r.key, to); return p ? `${r.label}: ${p}` : null; }
   const c = cardControlOf(r.key);
   if (!c) return `${r.label}: no rule reads this setting`;
   const problem = c.control === "hours" ? cardHoursProblem(to) : c.control === "mccs" ? mccListProblem(to) : currencyListProblem(to);
@@ -240,6 +243,10 @@ export const SOD_RULE: Rule = {
  * and the payee cooling-off. Each is shown once set, like the SoD rule, so a policy that never set one keeps its hash.
  */
 export const PAYMENT_CONTROL_RULES: Rule[] = [
+  // Where supplier payouts may go (src/policy/corridorRule.ts, P13-024): empty is no limit; wider needs the passkey.
+  { key: PAYOUT_COUNTRIES_KEY, label: "Supplier payouts only to banks in these countries (ISO codes, comma-separated; empty: any)", unit: "", kind: "text", fallback: "" },
+  { key: PAYOUT_CURRENCIES_KEY, label: "Supplier payouts only in these currencies (comma-separated; empty: any)", unit: "", kind: "text", fallback: "" },
+  { key: PAYOUT_METHODS_KEY, label: "Supplier payouts only by these rails (LOCAL, SWIFT; empty: both)", unit: "", kind: "text", fallback: "" },
   { key: SECURE_TIME_REQUIRED, label: "Nothing runs without a time a quorum of Roughtime servers agreed on (secure time)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   { key: SECURE_TIME_MAX_AGE, label: "Secure time: a measurement counts for this many seconds", unit: "", kind: "choice", choices: [...SECURE_TIME_MAX_AGE_CHOICES], fallback: "600" },
   { key: SECOND_CHANNEL_KEY, label: "Payments at or above this also need a confirmation on a second device or by a second approver", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
@@ -475,6 +482,16 @@ export function refundThresholds(db: DB): { eachCents: number; perDisputeCents: 
 
 export function counterpartyAllowed(db: DB, name: string): boolean {
   return policyValue(db, `counterparty:${name}`) !== "blocked";
+}
+
+/** Why the CFO policy refuses a supplier payout on this corridor (P13-024), or null: the bank's country, currency, rail. */
+export function corridorRefusalOf(db: DB, p: { country: string; currency: string; method: string }): string | null {
+  return corridorRefusal({ countries: policyValue(db, PAYOUT_COUNTRIES_KEY), currencies: policyValue(db, PAYOUT_CURRENCIES_KEY), methods: policyValue(db, PAYOUT_METHODS_KEY) }, p);
+}
+/** corridorRefusalOf for an account that names more than one country (an IBAN's and a BIC's): each must be allowed. */
+export function corridorRefusalFor(db: DB, countries: readonly string[], currency: string, method: string): string | null {
+  for (const country of countries) { const r = corridorRefusalOf(db, { country, currency, method }); if (r) return r; }
+  return null;
 }
 
 /** Whether a change loosens the policy (src/policy/loosens.ts, shared with /try/sign's policy step). */

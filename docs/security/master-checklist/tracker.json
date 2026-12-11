@@ -4601,9 +4601,9 @@
   {
    "id": "P13-024",
    "title": "Beneficiary allowlists, currency/rail restrictions and geographic rules",
-   "status": "partial",
-   "evidence": "src/policy/payeeCheck.ts; test/payee-check-terms.test.ts; src/policy/cards.ts (currency per card)",
-   "gap": "Payee allowlist and card currency rules exist; no country/corridor or per-rail restriction rules for payouts.",
+   "status": "done",
+   "evidence": "src/policy/payeeCheck.ts; test/payee-check-terms.test.ts; src/policy/cards.ts (currency per card); src/policy/corridorRule.ts (payout.countries, payout.currencies, payout.methods); src/payouts/plan.ts; src/agents/euroBill.ts; src/payouts/bankFile.ts; src/executors/supplierPayment.ts and invoicePayment.ts holdReason; test/payout-corridor.test.ts, test/payouts-plan-refusals.test.ts, test/supplier-payment-holds.test.ts, test/euroBill.test.ts, test/bank-file-policy.test.ts; docs/security/payment-controls.md#4-where-payouts-may-go-corridors (scope: the runner's three payout routes; the /try demo payout in Cloud's engine, which pays only the visitor's own sandbox company, does not read these keys)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

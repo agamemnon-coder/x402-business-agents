@@ -20,6 +20,8 @@ import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { freeEurTargetCents } from "../world/options.js";
 import type { FraudFinding } from "../policy/fraud.js";
 import { checkInvoice, ibanSha, type Invoice } from "./invoice.js";
+import { bankCountries } from "../policy/corridorRule.js";
+import { corridorRefusalFor } from "../policy/rules.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { checkpoint } from "../policy/saga.js";
 import { referenceProblem } from "../payouts/routes.js";
@@ -303,6 +305,12 @@ export async function proposeInvoicePayment(
   if (!route.ok) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: route.reason }, now);
     return { kind: "escalated", reason: route.reason };
+  }
+  // Where payouts may go (P13-024): the account's countries (the IBAN's and the BIC's), the currency and the rail.
+  const corridor = corridorRefusalFor(db, bankCountries(inv.iban, inv.bic), inv.currency, route.method);
+  if (corridor) {
+    audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: corridor }, now);
+    return { kind: "escalated", reason: corridor };
   }
   // Which legal entity pays, and from which account (src/policy/entities.ts): named, open to this agent by the CFO's
   // signed policy, and funded from its own account, the one this rail acts for. Checked before any call to Airwallex; a
