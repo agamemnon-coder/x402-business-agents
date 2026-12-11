@@ -329,10 +329,16 @@ export async function resumeRotations(c: RotationContext, now: Date): Promise<Ro
 
 /** Keys whose crypto-period ends within the class's lead time, with no rotation already open for them. */
 export function dueKeys(c: RotationContext, now: Date): { cls: KeyClass; key_id: string; age_days: number }[] {
+  return dueKeysIn(c.db, c.tenant, now, c.policies);
+}
+
+/** dueKeys with no signer or adapter: what `npm run keys:due` lists, reading the ledger only. */
+export function dueKeysIn(db: DB, tenant: string, now: Date, policies?: Partial<Record<KeyClass, RotationPolicy>>): { cls: KeyClass; key_id: string; age_days: number }[] {
+  const c = { db, tenant, policies } as Pick<RotationContext, "db" | "tenant" | "policies">;
   ensureRotationTables(c.db);
   const rows = c.db.prepare("SELECT * FROM rotation_keys WHERE tenant_id = ? AND status = 'ACTIVE' ORDER BY key_class, key_id").all(c.tenant) as KeyRow[];
   return rows.flatMap((k) => {
-    const p = policyOf(c, k.key_class);
+    const p = c.policies?.[k.key_class] ?? POLICIES[k.key_class];
     const age = (now.getTime() - Date.parse(k.created_at)) / DAY_MS;
     if (age < p.maxAgeDays - p.leadDays) return [];
     const open = c.db.prepare("SELECT 1 FROM rotations WHERE tenant_id = ? AND key_class = ? AND old_key_id = ? AND status IN ('SUBMITTING', 'PREPARED', 'LOGGED')").get(c.tenant, k.key_class, k.key_id);

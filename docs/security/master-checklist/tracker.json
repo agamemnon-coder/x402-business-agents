@@ -702,8 +702,8 @@
    "id": "P03-018",
    "title": "PQC key enrollment, rotation, revocation and recovery without a classical bypass",
    "status": "partial",
-   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts",
-   "gap": "Recovery of a lost leg is built and wired; automatic rotation and a live key log are not.",
+   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts; npm run keys:due (11 Dec 2026, src/cli/keysDue.ts): the ledger's keys inside their rotation lead time, read only, exit 1 when one is due, for a timer or CI (test/key-rotation.test.ts)",
+   "gap": "The rotation engine's schedule (runSchedule) is built and tested but no host runs it yet: wiring it needs the owner's rotation-log key and witnesses; keys:due lists what is due meanwhile.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

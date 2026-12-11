@@ -264,6 +264,7 @@
     "notary": "tsx src/cli/notary.ts",
     "notary:conformance": "tsx src/cli/notaryConformance.ts",
     "export-sealed": "tsx src/cli/exportSealed.ts",
+    "keys:due": "tsx src/cli/keysDue.ts",
     "pilot:acceptance": "tsx scripts/pilot-acceptance.ts",
     "ledger-backup": "tsx src/cli/ledgerBackup.ts",
     "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",
