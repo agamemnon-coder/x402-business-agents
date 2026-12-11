@@ -92,7 +92,8 @@ export function navTextMarkdown(): string {
     const home = navHome(ch), pts = ch.points.filter((p) => p.short && p.href !== home);
     return `${i + 1}. **[${ch.title}](${home})**: ${pts.map((p) => `[${p.short}](${p.href})`).join(", ")}`;
   });
-  return ['<div align="left">', "", "## Contents", "", ...lines, "", "</div>"].join("\n");
+  // 11 Dec 2026 (the owner: "the README is far too busy"): the contents folded, one line until it is opened.
+  return ['<details><summary><b>Contents</b></summary><div align="left">', "", "## Contents", "", ...lines, "", "</div></details>"].join("\n");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.stdout.write(`${navTextMarkdown()}\n`);

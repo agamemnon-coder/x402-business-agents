@@ -142,7 +142,11 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[alert]).toBe("> [!IMPORTANT]");
     const money = nextNonBlank(lines, alert);
     expect(lines[money]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
-    const is = nextNonBlank(lines, money);
+    // 11 Dec 2026 (the owner: "the README is far too busy"): what it is, the words, the judges' line and what is not
+    // finished in one fold under the test-money note.
+    const isFold = nextNonBlank(lines, money);
+    expect(lines[isFold]).toBe("<details><summary><b>What it is, the words used, for judges, and what is not finished</b></summary>");
+    const is = nextNonBlank(lines, isFold);
     for (const f of README_IS_FACTS) expect({ fact: String(f), says: f.test(lines[is]!) }).toEqual({ fact: String(f), says: true });
     const fold = nextNonBlank(lines, is);
     expect(lines[fold]).toBe("<details><summary><b>Words used here</b></summary>");
@@ -209,7 +213,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README).not.toContain("Text names only");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(346 + navTextMarkdown().split("\n").length); // 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(349 + navTextMarkdown().split("\n").length); // 349 since 11 Dec 2026 (owner: "the README is far too busy": two folds cost their summary lines). 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {

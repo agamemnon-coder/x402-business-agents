@@ -29,8 +29,9 @@ describe("the README's contents", () => {
   // Outline lists it) and one numbered line per chapter, linked to its place, with a few of its points by short name.
   it("has text contents, one line per chapter", () => {
     const text = navTextMarkdown().split("\n");
-    expect(text.slice(0, 4)).toEqual(['<div align="left">', "", "## Contents", ""]);
-    expect(text.at(-1)).toBe("</div>");
+    // 11 Dec 2026 (the owner: "the README is far too busy"): folded, one line until opened.
+    expect(text.slice(0, 4)).toEqual(['<details><summary><b>Contents</b></summary><div align="left">', "", "## Contents", ""]);
+    expect(text.at(-1)).toBe("</div></details>");
     const items = text.filter((l) => /^\d+\. /.test(l));
     expect(items).toHaveLength(NAV_CHAPTERS.length);
     NAV_CHAPTERS.forEach((c, i) => {
