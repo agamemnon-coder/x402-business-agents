@@ -94,12 +94,13 @@ describe("the page on the site, and the one that went", () => {
   // 21 Nov (Max: "security page is still not upgraded"): one script, the site's wave behind the heading. 4 Dec 2026, later
   // (owner: the hero's own background in place of the main page's): no script at all, the background CSS and inline
   // SVG, so a policy with the style's hash and nothing else (no script-src, no connect-src).
-  it("carries no script and is served under a policy of its own that hashes its style", () => {
+  // 11 Dec 2026 (the owner: "the shield and a different flow at the top"): one script again, the network behind the hero.
+  it("carries one script, the network behind its hero, and is served under a policy of its own that hashes it and its style", () => {
     for (const [name, html, csp] of [["security", SECURITY_PAGE, SECURITY_CSP]] as const) {
-      expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 0 });
-      expect(html).not.toContain("<canvas");
+      expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
+      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sx-net" aria-hidden="true">']);
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
-      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/) });
+      expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/) });
       expect(pages.csp[name]).toBe(csp);
       const res = pageResponse(new Request(`https://x.test/${name}`), pages)!;
       expect({ name, status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ name, status: 200, type: "text/html; charset=utf-8", csp });

@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="505" height="438" viewBox="0 0 505 438" role="img" aria-labelledby="vt-title">
 <title id="vt-title">The vault's folders: company, year, quarter, then Inkoopfacturen, Betalingen and Rapporten (computed from src/vault/layout.ts)</title>
 <style>
-.bg { fill: #111522; stroke: #2b2e44; }
-.g line, .g path { stroke: #2b2e44; stroke-width: 1.2; fill: none; }
-.f { fill: #23324b; stroke: #98bfff; stroke-width: 1.2; }
-.d { fill: #111522; stroke: #b6bed0; stroke-width: 1.2; }
+.bg { fill: #071226; stroke: #172a4a; }
+.g line, .g path { stroke: #172a4a; stroke-width: 1.2; fill: none; }
+.f { fill: #0f2647; stroke: #7cc4ff; stroke-width: 1.2; }
+.d { fill: #071226; stroke: #a8b7d4; stroke-width: 1.2; }
 .t { font: 13px Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.fo { fill: #f5f4ff; font-weight: 600; } .k { fill: #98bfff; font-weight: 650; } .fi { fill: #b6bed0; }
+.fo { fill: #edf3ff; font-weight: 600; } .k { fill: #7cc4ff; font-weight: 650; } .fi { fill: #a8b7d4; }
 </style>
 <rect class="bg" x=".5" y=".5" width="504" height="437" rx="12"/>
 <g class="g"></g><path class="f" d="M24 31h5l2 2h7v9h-14z"/><text class="t fo" x="46" y="41.5">Northwind Outdoor</text>

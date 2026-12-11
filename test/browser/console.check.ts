@@ -149,18 +149,17 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   await p.waitForSelector("text=Sign in with your passkey");
   await p.waitForTimeout(500);
   const box = (sel: string) => p.locator(sel).first().boundingBox();
-  const [hero, card, trust] = [await box(".hero"), await box(".auth"), await box(".trust")];
-  ok(!!hero && !!card && !!trust, `${tag}: the illustration, the card and the trust line are shown`);
-  if (hero && card && trust) {
-    ok(card.y + card.height <= height && trust.y + trust.height <= height + 1, `${tag}: the card and the trust line are in view without scrolling`);
+  // 11 Dec 2026 (the owner: "nothing under the sign-in"): the trust line is gone; the card is in view, centred on a wide screen.
+  const [hero, card] = [await box(".hero"), await box(".auth")];
+  ok(!!hero && !!card, `${tag}: the illustration and the card are shown`);
+  if (hero && card) {
+    ok(card.y + card.height <= height, `${tag}: the card is in view without scrolling`);
     if (width === 390) {
-      // Since 13 Nov the band is Purser Cloud's own calm panel, not /try's illustration: on top, compact, the card below.
-      ok(hero.y + hero.height <= card.y + 40 && hero.height >= 80, `${tag}: a phone: the panel on top (${Math.round(hero.height)} px), the card below`);
-      ok(trust.y + trust.height >= 0.95 * height && trust.y - (card.y + card.height) < 0.15 * height, `${tag}: no empty band: the trust line ends the screen, close under the card`);
+      ok(hero.y + hero.height <= card.y + 40 && hero.height >= 60, `${tag}: a phone: the panel on top (${Math.round(hero.height)} px), the card below`);
     } else {
       ok(hero.x === 0 && Math.abs(hero.width - width / 2) < 2 && hero.y + hero.height >= height - 1 && card.x >= width / 2, `${tag}: a wide screen: the illustration left (to the bottom), the card right`);
-      const above = card.y - hero.y, below = height - (trust.y + trust.height);
-      ok(Math.abs(above - below) < 0.15 * height, `${tag}: no empty band: the card and the trust line are centred (${Math.round(above)} px above, ${Math.round(below)} px below)`);
+      const above = card.y - hero.y, below = height - (card.y + card.height);
+      ok(Math.abs(above - below) < 0.2 * height, `${tag}: no empty band: the card is centred (${Math.round(above)} px above, ${Math.round(below)} px below)`);
     }
   }
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);

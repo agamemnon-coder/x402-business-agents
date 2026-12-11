@@ -14,8 +14,8 @@
 // phone the first two screens show one date, the card's due date, and say "test money". On a wide screen the heading's
 // two sentences are two lines. Every expected value is read from the records, not typed here.
 import type { Page } from "playwright";
-import { FLOW, READER_CHIP, TRY_SAMPLE_RECORD } from "../../src/redesign/heroFlow.js";
-import { heroStats, RUN_DAY, WORKFLOW_RECORD, workflowFacts } from "../../src/redesign/heroWave.js";
+import { FLOW } from "../../src/redesign/heroFlow.js";
+import { heroStats, RUN_DAY } from "../../src/redesign/heroWave.js";
 import { agentRoster, agentTiles, BUSINESS_HREF, PILOT_CTA, proofTiles, START, TOUR_BUTTON, WATCH_BUTTON, WHATS_REAL } from "../../src/redesign/home.js";
 import { FILM_URL } from "../../src/config/brand.js";
 import { BAND } from "../../src/redesign/integrations.js";
@@ -55,35 +55,19 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (!first || first.y + first.height > o.height) fail("the first button is not in the first screen");
   if (await page.locator('main a[href="watch"], [data-stage]').count()) fail("a Watch link or a replay stage is in Home's main part");
 
-  // The card: once, named by its record, its five steps, and every value the record holds.
-  // The Workflow card (Max, 21 Nov: one demo): /try's sample invoice and each step's state, from both records.
-  const card = page.locator("main .e-hero .wf");
-  if ((await card.count()) !== 1) fail(`Home shows ${await card.count()} Workflow cards, not one`);
-  if ((await card.getAttribute("data-rec")) !== `${TRY_SAMPLE_RECORD} ${WORKFLOW_RECORD}`) fail(`the card does not name its records ${TRY_SAMPLE_RECORD} ${WORKFLOW_RECORD}`);
-  if (await page.locator("main figure.hf, main .e-start").count()) fail("the old product card or How to start is still on Home");
-  const f = workflowFacts()!;
-  const shown = squash(await card.textContent() ?? "");
-  // 2 Dec (site audit, the demo month): the card names its recorded run first and the due date as it was in that run, in
-  // words ("Recorded run of 13 Nov · BTX-2026-21, due 30 Nov 2026 in that run"); still read from the same record.
-  const want = [FLOW.supplier, `Recorded run of ${RUN_DAY}`, FLOW.number, FLOW.amount, `due ${dueWords(FLOW.due)} in that run`, READER_CHIP, ...f.steps.map((st) => st.chip), f.refused!.chip, ...FLOW.ledger.flatMap((l) => [l.code, l.name, l.debit || l.credit])];
-  for (const v of want) if (!shown.includes(v)) fail(`the card does not show "${v}" from its records`);
-  if (await card.evaluate((e) => getComputedStyle(e).display) === "none") fail("the card is not shown");
-  const box = async () => { const b = await card.boundingBox(); return b ? `${Math.round(b.width)}x${Math.round(b.height)}@${Math.round(b.x)}` : "none"; };
-  await page.waitForTimeout(1200);
-  const s0 = await box();
-  if (await card.evaluate((e) => e.getBoundingClientRect().right > window.innerWidth + 1 || e.getBoundingClientRect().left < -1)) fail("the card runs off the screen");
-  await page.waitForTimeout(o.quick ? 1500 : 6000);
-  const s1 = await box();
-  if (s1 !== s0) fail(`the card changes size or place while it plays (${s0} → ${s1})`);
+  // 11 Dec 2026 (the owner: "take the example away; the demo and /try show what happens"): no Workflow card in the hero;
+  // the three figures in their strip, and the post-quantum line under the buttons.
+  if (await page.locator("main .e-hero .wf, main figure.hf, main .e-start").count()) fail("the Workflow card, the old product card or How to start is still on Home");
+  if ((await page.locator("main .e-hero ul.hstats > li").count()) !== 3) fail("the hero does not show its three figures");
+  if (!(await page.locator("main .e-hero p.pqline").isVisible())) fail("the hero's post-quantum line is not shown");
   await o.shot?.("card");
 
   // "What's real?" opens the footer's fold of the same name.
   const real = page.locator("main a[data-real]").first();
-  if ((await real.innerText()).trim() !== WHATS_REAL) fail(`the card's note does not link "${WHATS_REAL}"`);
+  if ((await real.innerText()).trim() !== WHATS_REAL) fail(`the finalist line does not link "${WHATS_REAL}"`);
   await (o.touch ? real.tap() : real.click());
   await page.waitForTimeout(300);
   if (!(await page.locator("details#real").evaluate((d) => (d as HTMLDetailsElement).open))) fail(`"${WHATS_REAL}" does not open the footer's fold`);
-  if (!squash(await page.locator("details#real").innerText()).includes(TRY_SAMPLE_RECORD)) fail(`the open fold does not name ${TRY_SAMPLE_RECORD}`);
 
   // From here on Home asks nothing of any server.
   const asked: string[] = [];
