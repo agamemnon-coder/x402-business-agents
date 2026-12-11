@@ -3,6 +3,7 @@
 # so a package that brings a service does not bring a listening socket with it.
 enable nftables.service
 enable purser-honey-plant.service
+enable purser-tpm-lockout.service
 enable systemd-networkd.service
 enable systemd-resolved.service
 enable chronyd.service

@@ -1251,9 +1251,9 @@
   {
    "id": "P05-007",
    "title": "TPM dictionary-attack lockout and safe recovery",
-   "status": "partial",
-   "evidence": "appliance/KEYS.md; appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; docs/security/linux-node.md",
-   "gap": "PIN is the guard and TPM2_Clear exists for lost reports; DA lockout parameters and a recovery path are not set or tested.",
+   "status": "done",
+   "evidence": "appliance/KEYS.md; appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; docs/security/linux-node.md; appliance/mkosi.extra/usr/libexec/purser/purser-tpm-lockout (32 tries, 600 s, 86400 s); purser-tpm-lockout.service; test/purser-os-tpm-lockout.test.ts; docs/security/purser-os-hardening.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1392,8 +1392,8 @@
    "id": "P05-021",
    "title": "Cold-boot, suspend/hibernate, RAM exposure and power-state security review",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#3 (auto reboot after 18 h); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; docs/security/purser-os-next.md (#2)",
-   "gap": "Hibernate is off and auto reboot exists; lid-close power-off is a setting, not the default; no cold-boot test.",
+   "evidence": "docs/security/purser-os-hardening.md#3 (auto reboot after 18 h); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; docs/security/purser-os-next.md (#2); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf (lid powers off by default); appliance/shell/src/settings.ts defaults",
+   "gap": "Lid-close powers off by default and hibernate is off; no cold-boot test on hardware.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
