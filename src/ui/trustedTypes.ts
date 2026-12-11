@@ -11,10 +11,15 @@
 /** The CSP directives every page with a script carries. */
 export const TT_CSP = "require-trusted-types-for 'script'; trusted-types default";
 
-/** One of Purser's icons: an <svg> holding only shape elements. Used by the policy and by the tests. */
-export const ICON_HTML = /^(?:<svg\b[^<>]*>(?:<\/?(?:path|circle|rect|line|polyline|polygon|ellipse|g)\b[^<>]*>)*<\/svg>)?$/;
-/** What an icon may never carry, even inside its tags: an event handler, a link, a script URL, a style. */
-export const ICON_FORBIDDEN = /\son[a-z]+\s*=|href|javascript:|data:|url\(|style\s*=/i;
+/**
+ * One of Purser's icons: an <svg> holding only shape elements, each attribute one of a fixed list of names, separated by
+ * whitespace and quoted (security review, 11 Dec 2026: "<svg/onload=…>" used "/" as the separator and passed a test that
+ * looked for a space before "on"). Linear: every attribute is a known name, =, and a quoted value with no quote in it.
+ */
+const ICON_ATTR = '\\s+(?:class|viewBox|width|height|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|aria-hidden|role|d|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|points|transform|opacity|xmlns|focusable)="[^"<>]*"';
+export const ICON_HTML = new RegExp(`^(?:<svg(?:${ICON_ATTR})*\\s*>(?:<(?:path|circle|rect|line|polyline|polygon|ellipse|g)(?:${ICON_ATTR})*\\s*/?>|</g>)*</svg>)?$`);
+/** What an icon may never carry, even inside an allowed attribute's value: a link, a script URL, a style. */
+export const ICON_FORBIDDEN = /href|javascript:|data:|url\(|style\s*=/i;
 
 /** Whether a string is HTML the policy lets through. */
 export const isIconHtml = (s: string): boolean => ICON_HTML.test(s) && !ICON_FORBIDDEN.test(s);

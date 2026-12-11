@@ -30,7 +30,7 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
-    // 11 Dec 2026, later (X-PLAN-042): pageSha256 renewed: the page's script starts with the Trusted Types policy
+    // 11 Dec 2026, later (X-PLAN-042, and its security review: an allow-list of icon attributes): pageSha256 renewed: the page's script starts with the Trusted Types policy
     // (src/ui/trustedTypes.ts); the header, More, nav and their CSS are byte for byte as before.
     // 11 Dec 2026 (the owner): header and every hash renewed: no "Built on Airwallex" badge in the header (nor its
     // phone line), the feather drawn with a second barb, navy and light blue tokens, light type.
