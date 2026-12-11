@@ -372,4 +372,29 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 #tabs a[data-n]::after { content: attr(data-n); margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 #tabs a[data-on]::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 .dash.ov2 > .startc { margin: 0; }
+
+/* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
+   every card, a hairline highlight, tighter type, a frosted top bar, the current page as a lit pill, rows that answer the
+   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */
+.card { border-radius: 18px; border-color: color-mix(in srgb, var(--border) 85%, transparent);
+  box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 10px 30px -14px color-mix(in srgb, #0b1020 22%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent); }
+:root[data-theme="dark"] .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); } }
+.card.dcard { transition: border-color .2s ease, box-shadow .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
+.card.dcard:hover { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 22px 44px -18px color-mix(in srgb, var(--accent) 26%, transparent); }
+.dh h2 { font-weight: 680; letter-spacing: -.015em; }
+.dh p { color: var(--muted); }
+.ov-head h1, .vhead h1 { font-size: clamp(28px, 2.6vw, 36px); letter-spacing: -.03em; font-weight: 760; }
+header.top, .appbar { background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+#tabs a[aria-current="page"] { position: relative; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+#tabs a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); }
+#tabs a { transition: background-color .15s ease, color .15s ease; }
+a.ovk { border-radius: 18px; transition: border-color .2s ease, transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease; }
+a.ovk:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); box-shadow: 0 20px 40px -22px color-mix(in srgb, var(--accent) 35%, transparent); }
+.ovk-v { font-size: clamp(22px, 2vw, 30px); font-weight: 720; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ovk-i { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
+a.ov-tr { transition: background-color .15s ease; border-radius: 12px; }
+a.ov-tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rise { transition: opacity .5s ease, transform .5s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) { .card.dcard, a.ovk, .rise { transition: none; } a.ovk:hover { transform: none; } }
 `;

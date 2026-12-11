@@ -471,8 +471,9 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await page.hover(`text=${START.button}`);
   await page.waitForTimeout(300);
   ok(asked.length === 0, `${tag}: no request on load or hover (${asked.join(", ") || "none"})`);
-  // At 1440 the suppliers' answer is held 800 ms: write your own's button stays off until it is in.
-  stand.suppliersDelay = width === 1440 ? 800 : 0;
+  // At 1440 the suppliers' answer is held 1600 ms: write your own's button stays off until it is in.
+  // 11 Dec: 1600 ms (was 800): the screens now arrive in layers, and the click waits for them to settle first.
+  stand.suppliersDelay = width === 1440 ? 1600 : 0;
   const startReq = page.waitForRequest((r) => r.url().endsWith("/v1/try/start"));
   await page.click(`text=${START.button}`);
   ok(JSON.parse((await startReq).postData() ?? "{}").token === "jury-token-123", `${tag}: the token goes in the start request's body`);

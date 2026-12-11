@@ -605,27 +605,19 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 8%, transparent); } }
 @keyframes sheen { 0% { background-position: -160% 0; } 60%, 100% { background-position: 260% 0; } }
 @keyframes glow { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 16%, transparent); } }
-.prog li.on::before { animation: breathe 2.4s ease-in-out infinite; }
+.prog li.on::before { animation: breathe 2.4s ease-in-out 3; }
 .prog li.done::before { animation: pop .35s cubic-bezier(.2,.7,.2,1) both; }
-.result ul li, .result .tick { animation: rise .4s cubic-bezier(.2,.7,.2,1) both; }
-.result ul li:nth-child(2) { animation-delay: .08s; } .result ul li:nth-child(3) { animation-delay: .16s; } .result ul li:nth-child(4) { animation-delay: .24s; } .result ul li:nth-child(5) { animation-delay: .32s; } .result ul li:nth-child(n+6) { animation-delay: .4s; }
-.activity .steps > * { animation: slidein .35s ease-out both; }
 .card, .samples .btn, .inv, .receipt { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
 .samples .btn:hover { transform: translateY(-1px); }
-.btn.primary { position: relative; overflow: hidden; background-image: linear-gradient(100deg, transparent 0 40%, color-mix(in srgb, #fff 26%, transparent) 50%, transparent 60% 100%); background-size: 220% 100%; background-repeat: no-repeat; animation: sheen 4.5s ease-in-out 1.2s infinite; }
-.btn.primary:hover { transform: translateY(-1px); box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent); }
-.btn { transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease; }
-.screen.start .card { animation: rise .5s cubic-bezier(.2,.7,.2,1) .1s both, glow 6s ease-in-out 1s infinite; }
+.screen.start .btn.primary { position: relative; overflow: hidden; background-image: linear-gradient(100deg, transparent 0 40%, color-mix(in srgb, #fff 26%, transparent) 50%, transparent 60% 100%); background-size: 220% 100%; background-repeat: no-repeat; animation: sheen 4.5s ease-in-out 1.2s 2; }
+.btn.primary:hover { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn { transition: box-shadow .2s ease, background-color .2s ease; }
+.screen.start .card { animation: rise .5s cubic-bezier(.2,.7,.2,1) .1s both, glow 6s ease-in-out 1s 2; }
 
-/* Screen to screen (11 Dec, Max: "a beautiful transition between the steps"): the heading sharpens in, then the screen's
-   own blocks arrive one after the other, as one continuous move; the step bar's line fills as it is drawn. */
-@keyframes headin { from { opacity: .01; transform: translateY(8px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes fill { from { background-size: 0 2px; } }
-#main > h1 { animation: headin .45s cubic-bezier(.2,.7,.2,1) both; }
-.screen > * { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
-.screen > *:nth-child(1) { animation-delay: .06s; } .screen > *:nth-child(2) { animation-delay: .12s; } .screen > *:nth-child(3) { animation-delay: .18s; }
-.screen > *:nth-child(4) { animation-delay: .24s; } .screen > *:nth-child(5) { animation-delay: .3s; } .screen > *:nth-child(n+6) { animation-delay: .36s; }
-.prog li.done:not(:first-child):not(:last-child) { animation: fill .5s ease-out both; }
+/* Screen to screen (11 Dec): the heading sharpens in as the screen slides; the blocks themselves do not move, so what
+   a person reads or taps is where it stays. */
+@keyframes headin { from { opacity: .01; filter: blur(4px); } to { opacity: 1; filter: none; } }
+#main > h1 { animation: headin .4s ease-out both; }
 /* The two locks (11 Dec): open on the approval; on the paid screen each shackle drops in turn, the lock turns green and
    rings once; the second (the post-quantum seal) glows in the accent. */
 @keyframes lkdrop { 0% { transform: translateY(-3px); } 60% { transform: translateY(1.5px); } 100% { transform: none; } }
