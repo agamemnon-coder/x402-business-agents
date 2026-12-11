@@ -24,6 +24,7 @@
 // company's questions an hour and a day (./limits.ts askQuota), and the same screen. Each tool call and each answer is a
 // row in the company's security events (./audit.ts): who, which tool, when, the question's SHA-256, the model and the
 // prompt's SHA-256; never the question's or the answer's text.
+import { callerOf } from "../auth.js";
 import { z } from "zod";
 import type { AskChunk } from "../../../src/ask/pack.js";
 import type { Blobs, Sql } from "../store.js";
@@ -69,7 +70,7 @@ const CompanyBody = z.object({
 const SettingsBody = z.object({ live: z.boolean() }).strict();
 
 /** caller: the authenticated caller the router set (a signed-in company's routes); its tenant is the only one they read. */
-export interface AskCtx { env: { sql: Sql; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null } | null }
+export interface AskCtx { env: { sql: Sql; sessionSecret?: string; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null } | null }
 
 type Mode = "live" | "docs" | "records" | "refused";
 interface Src { n: number; title: string; url: string; kind: "doc" | "data" }
@@ -107,6 +108,8 @@ interface LiveOpts {
   c: AskCtx; model: AskModel; chunks: AskChunk[]; history: Turn[]; question: string; lastUser: string; context: AskContext | null;
   fileOk: (Checked & { ok: true }) | null; fileTokens: number; reservation: AskReservation; toolCtx: ToolCtx;
   system: string; tools: readonly ToolDef[];
+  /** P09-025: whether the caller is still signed in, asked before every round after the first; false ends the stream. */
+  stillSignedIn?: () => Promise<boolean>;
   /** The model and prompt the answer runs on, carried on its done event (X-PLAN-115). */
   provenance: AskProvenance;
   /** Called after each tool call (a signed-in company's audit row, ./audit.ts); a throw ends the answer as failed. */
@@ -133,11 +136,12 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${o.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text" });
     const messages: ApiMessage[] = promptMessages(history, o.question, chunks, fileOk?.block ?? null, ctxLine) as ApiMessage[];
     const rounds = fileOk ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS;
-    let said = "", spent = 0, calls = 0, steps = 0, outOfBudget = false;
+    let said = "", spent = 0, calls = 0, steps = 0, outOfBudget = false, sessionEnded = false;
     // The prompt's size without the file's bytes (counted apart, in fileTokens).
     const promptTokens = () => fixedTokens + fileTokens + tokensOf(JSON.stringify(messages, (k, v: unknown) => (k === "data" && typeof v === "string" && v.length > 2_000 ? "" : v)));
     try {
       for (let round = 1; round <= rounds; round++) {
+        if (round > 1 && o.stillSignedIn && !(await o.stillSignedIn().catch(() => false))) { sessionEnded = true; break; }
         const last = round === rounds || calls >= TOOLS_PER_QUESTION;
         if (spent + roundWorstMicros(promptTokens()) > reservation.micros) { outOfBudget = true; break; }
         const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto" });
@@ -199,6 +203,13 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
       line({ type: "reset", text: chunks.length ? docsText("failed", chunks) : `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
       if (!(await recorded("failed", steps))) await askTally(sql, "stopped", c.now);
       line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
+      return;
+    }
+    if (sessionEnded) {
+      // P09-025: signed out while the answer was being made: nothing more is read or said, and the stream ends.
+      if (said) line({ type: "reset", text: "" });
+      if (!(await recorded("failed", steps))) await askTally(sql, "stopped", c.now);
+      line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: "signed out", ended: "session_ended", steps });
       return;
     }
     if (gate.stopped) {
@@ -366,6 +377,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       // browser sends and could carry another company's figures or a full account number).
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
         system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance,
+        stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
         onDone: (mode, steps) => auditAskAnswer(who, { mode, tools: steps, provenance }) }), true);
     },
