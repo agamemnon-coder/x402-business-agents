@@ -2170,10 +2170,10 @@ screen('company',{heading:C.company.heading,draw(box){
 // 11 Dec (Max): the way on after the run, as a short animation: three stops (this demo, a pilot, Purser Cloud) with the
 // path lit stop by stop, then the two ways on, then what is new. Built from elements, no markup strings; the motion is
 // CSS only and stops under prefers-reduced-motion. It starts when the section comes into view.
-function journey(J){
+function journey(J,quiet){
   if(!J)return el('div','');
   const stops=el('ol','jn-stops',J.stops.map((x,i)=>{const li=el('li','jn-stop',[el('span','jn-dot',icon(x.icon,20)),el('b','',x.h),el('span','jn-p',x.p)]);li.style.setProperty('--i',String(i));return li}));
-  const card=(cls,ic,h,p,label,href)=>{const a=el('a','btn '+(cls==='pilot'?'primary':'quiet')+' jn-go',[el('span','',label),icon('arrow-up-right',16)]);a.href=href;a.target='_blank';a.rel='noopener';
+  const card=(cls,ic,h,p,label,href)=>{const a=el('a','btn '+(cls==='pilot'&&!quiet?'primary':'quiet')+' jn-go',[el('span','',label),icon('arrow-up-right',16)]);a.href=href;a.target='_blank';a.rel='noopener';
     return el('div','jn-card jn-'+cls,[el('span','jn-cic',icon(ic,22)),el('h3','',h),el('p','',p),a])};
   const cards=el('div','jn-cards',[card('pilot','users',J.pilotH,J.pilotP,J.pilotGo,C.finish.pilot),card('cloud','shield-check',J.cloudH,J.cloudP,J.cloudGo,C.finish.cloud)]);
   const news=el('ul','jn-news',J.news.map((x,i)=>{const li=el('li','',[el('span','jn-nic',icon(x.icon,18)),el('span','',[el('b','',x.h),el('span','',x.p)])]);li.style.setProperty('--i',String(i));return li}));
@@ -2196,7 +2196,7 @@ function finishV2(box,P){
     el('div','fc-acts',[go,own]),el('p','fc-note',F.cloudNote)]);
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
-  box.append(sum,...(sc?[sc]:[]),journey(C.journey),cloud,hood,el('p','againl',P.again),P.ask);
+  box.append(sum,...(sc?[sc]:[]),journey(C.journey,true),cloud,hood,el('p','againl',P.again),P.ask);
   const small=(bundle,cls)=>{const b=proofDl(bundle);if(!b)return null;b.replaceChildren(icon('download',14),el('span','',F.proof));b.classList.add('fin-proof');if(cls)b.classList.add(cls);return b};
   const row=(kind,ic,title,who,amount,note,proof)=>{const li=el('li','fin-row '+kind,[el('span','fin-ic',icon(ic,18)),el('div','fin-what',[el('b','',title),el('span','fin-who',who),note?el('span','fin-note',note):null]),el('div','fin-amt',[el('span','fin-money',amount),proof])]);li.style.setProperty('--i',String(rows.childElementCount));return li};
   // Every proposal.within_limit event of this company (a few pages at most); null when the events cannot be read.
