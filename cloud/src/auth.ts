@@ -41,6 +41,15 @@ export const POSTURE_KEY_ROUTES: ReadonlySet<string> = new Set(["GET /v1/securit
 /** A posture key lives at most this long: the device asks its owner for a new one. */
 export const POSTURE_KEY_MAX_DAYS = 90;
 /**
+ * An external auditor key (P14-023, 11 Dec 2026): an owner gives an outside reviewer read-only access that ends by
+ * itself. The read scope; the /v1 read API's GETs only (cloud/src/app.ts refuses it every other route before the
+ * route's own check), for its own company only; at most AUDITOR_KEY_MAX_DAYS. Made only by a signed-in owner after a
+ * fresh passkey assertion, every owner told; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const AUDITOR_KEY_PURPOSE = "auditor";
+/** An auditor key lives at most this long: the owner makes the reviewer a new one. */
+export const AUDITOR_KEY_MAX_DAYS = 30;
+/**
  * A device-attest key (4 Dec, money-path review finding 4): the key a Purser OS laptop's attestation timer runs with.
  * Bound to ONE device (its purpose is "device-attest:<device>"), with the read scope, it calls only that device's
  * attest-nonce and attest routes (DEVICE_ATTEST_ROUTES; cloud/src/app.ts refuses it every other route, and every other
@@ -135,10 +144,12 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
+  // An auditor key reads, ends within 30 days, and only a signed-in owner makes one (never a key, never a key's key).
+  if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;

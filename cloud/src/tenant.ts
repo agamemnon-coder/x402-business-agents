@@ -268,3 +268,6 @@ export class TenantDb {
     };
   }
 }
+
+/** The tables and their columns, read-only (a copy: the allowlist col() checks is never handed out; test/cloud-list-caps.test.ts). */
+export const tableColumns = (): Record<string, string[]> => Object.fromEntries(Object.entries(COLUMNS).map(([t, cols]) => [t, [...cols]]));

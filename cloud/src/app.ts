@@ -10,7 +10,7 @@ import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -1437,9 +1437,14 @@ export const ROUTES: Route[] = [
     const anchor = await c.env.sql.first<{ key_id: string; n: number }>("SELECT key_id, n FROM engine_checkpoint_anchors WHERE tenant_id = ?", [c.caller!.tenantId]).catch(() => null);
     return json(200, { algorithm: `Ed25519 + ${pqNow}`, sig_scheme: `ed25519+${pqNow.toLowerCase()}`, keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
   } },
-  { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last).", need: "admin", run: async (c) => {
-    const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", {}, { order: ["at", "id"] });
-    return json(200, { items: rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: JSON.parse(r.detail_json) as unknown })) });
+  { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads; the newest 200 at most (limit, up to 200), newest last; more: true when older ones were left out, read them with before (the at of the oldest one held).", need: "admin", run: async (c) => {
+    // A hard cap (P11-036, test/cloud-list-caps.test.ts): the newest ones, whatever limit is asked.
+    const limit = Math.max(1, Math.min(200, Number(c.url.searchParams.get("limit") ?? 200) || 200));
+    const before = c.url.searchParams.get("before");
+    if (before !== null && !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(before)) return err(400, "before is a time like 2026-12-11T09:00:00.000Z (the at of the oldest event you hold)");
+    const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", before ? { at: { op: "<", v: before } } : {}, { order: ["at", "id"], desc: true, limit: limit + 1 });
+    const page = rows.slice(0, limit).reverse();
+    return json(200, { items: page.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: JSON.parse(r.detail_json) as unknown })), more: rows.length > limit });
   } },
   { method: "GET", path: "/v1/security/posture", summary: "Purser Security's command centre: Purser Sentinel's design score (built and tested) and operation score (switched on and verified live), each security layer's status as its evidence gives it, the drift alarms and the advisor's advice (security/record/sentinel.json, advice only); each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing.", need: "admin", run: async (c) => {
     securityOwner(c);
@@ -1456,6 +1461,14 @@ export const ROUTES: Route[] = [
     // In the security events and told to every owner (the event's detail: the key's id, name and end; never its secret).
     await tellWhoHears(c, "security.posture_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
     return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: POSTURE_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
+  } },
+  { method: "POST", path: "/v1/security/auditor-keys", summary: "Make an external auditor key (P14-023): { name, expires_in_days? (at most 30, the default) }. The key has the read scope and reads the company's /v1 read API (GETs) only: it never writes, proposes, pays, exports everything or makes a key, and it ends by itself. A signed-in owner's, with a fresh passkey assertion; every owner told. The key is shown once.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const b = await body(c, z.object({ name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(AUDITOR_KEY_MAX_DAYS).optional() }).strict(), 2_000);
+    const k = await newApiKey(db(c), { name: b.name, scopes: ["read"], caller: c.caller!, expiresInDays: b.expires_in_days ?? AUDITOR_KEY_MAX_DAYS, purpose: AUDITOR_KEY_PURPOSE, now: c.now });
+    // In the security events and told to every owner (the key's id, name and end; never its secret).
+    await tellWhoHears(c, "security.auditor_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
+    return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: AUDITOR_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
   } },
   { method: "POST", path: "/v1/security/device-attest-keys", summary: "Make a device-attest key for one Purser OS laptop's attestation timer: { device, name, expires_in_days? (at most 90) }. The key is bound to that device: it calls POST /v1/engine/notary/devices/{device}/nonce and .../attest for that device only, and those two routes take no other caller (not an admin key, not a session); it never writes, pays, approves or reads anything else, for this company only. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; refused (409) for a device a lost-laptop report named; every owner is told. A lost-laptop report for the device revokes it. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner makes a device-attest key, with their passkey; a key cannot");
@@ -1946,6 +1959,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
       // other route before the route's own scope check.
       if (caller.purpose === POSTURE_KEY_PURPOSE && !POSTURE_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a Sentinel posture key reads Purser Sentinel's posture only (GET /v1/security/posture/device): it never writes or reads anything else");
+      // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE) reads the /v1 read API and nothing else: refused every
+      // write and every route beyond it before the route's own check.
+      if (caller.purpose === AUDITOR_KEY_PURPOSE && (req.method !== "GET" || !isReadRoute(hit.r))) return err(403, "an auditor key reads the company's /v1 read API only (GET): it never writes, proposes, pays or makes a key");
       // A device-attest key (./auth.ts DEVICE_ATTEST_PREFIX) fetches its own laptop's attestation nonces and posts its
       // quotes, nothing else: refused every other route, and the same routes for any other device, before the route's own check.
       const attestDevice = deviceOfAttestKey(caller.purpose);

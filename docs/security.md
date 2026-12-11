@@ -657,6 +657,12 @@ Rate limits, where the docs say them (each asserted in the same test or the test
 | Relay sync | 20 s | the next sync | verdicts are kept and sent with the next sync |
 | metal-agent CLI | 180 s | none | an `error:` line is an error, never a refusal |
 
+**Post-quantum checks per request (P03-031):** a request on Purser's own channels carries one proof, one Ed25519 and
+one ML-DSA-65 signature of fixed length (`RequestProof`, strict), so it costs at most one hybrid verification. The
+proof header is capped at 8,192 characters before it is decoded, and the role, the pinned key and the time are checked
+before any signature (`src/crypto/pqChannelAuth.ts` `MAX_PROOF_HEADER`; `test/pq-verify-bound.test.ts`). No request
+makes Purser Cloud verify a certificate chain.
+
 **Idempotency keys:**
 - x402 settlement ids;
 - refund payment ids (`refund-<sale>`);

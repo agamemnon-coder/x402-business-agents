@@ -831,9 +831,9 @@
   {
    "id": "P03-031",
    "title": "DoS resistance for large PQ signatures/certificates, request limits, bounded verification cost",
-   "status": "partial",
-   "evidence": "test/pq-robustness.test.ts (oversize); cloud-sync PQ proof (test/cloud-sync-pq.test.ts); docs/security.md#limits-on-every-external-call",
-   "gap": "Wrong-length input is refused early; no tested per-request bound on PQ verifications or certificate chain size.",
+   "status": "done",
+   "evidence": "test/pq-robustness.test.ts (oversize); cloud-sync PQ proof (test/cloud-sync-pq.test.ts); docs/security.md#limits-on-every-external-call; src/crypto/pqChannelAuth.ts MAX_PROOF_HEADER (8, 192,  before decoding),  one proof per request (strict schema: one signature per leg),  cheap checks before any verification; test/pq-verify-bound.test.ts; docs/security.md (Limits on every external call)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -3711,9 +3711,9 @@
   {
    "id": "P11-036",
    "title": "Pagination and query bounds, request budget, per-object access enforcement",
-   "status": "partial",
-   "evidence": "cloud/src/app.ts; docs/cloud.md (Limits on what comes in); test/cloud-tenancy.test.ts",
-   "gap": "Per-object access is tested; no test asserts every list route has a hard page and size cap.",
+   "status": "done",
+   "evidence": "cloud/src/app.ts; docs/cloud.md (Limits on what comes in); test/cloud-tenancy.test.ts; test/cloud-list-caps.test.ts fills every table past the cap and asks every GET route with limit=100000: no answer over 200 items (two whole by design,  named); GET /v1/security/events capped at the newest 200; docs/cloud.md (Limits on what comes in)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5131,9 +5131,9 @@
   {
    "id": "P14-023",
    "title": "External reviewer read-only access and export with tenant scope",
-   "status": "partial",
-   "evidence": "cloud/src/auth.ts (read scope; accountant, viewer roles); docs/security/roles.md; src/audit/pack.ts",
-   "gap": "Read-only roles and audit packs exist, but no time-limited external-auditor role or scoped, expiring review export.",
+   "status": "done",
+   "evidence": "cloud/src/auth.ts (read scope; accountant, viewer roles); docs/security/roles.md; src/audit/pack.ts; cloud/src/app.ts POST /v1/security/auditor-keys and cloud/src/auth.ts AUDITOR_KEY_PURPOSE (read scope,  /v1 read API GETs only,  own company,  at most 30 days,  owner with fresh passkey,  every owner told); docs/security/roles.md; test/cloud-auditor-key.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

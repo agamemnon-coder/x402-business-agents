@@ -3481,7 +3481,7 @@ paths:
       operationId: listSecurityEvents
       tags:
         - Access
-      summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last)."
+      summary: "What happened to the company's access: owner recoveries, staged exports and their downloads; the newest 200 at most (limit, up to 200), newest last; more: true when older ones were left out, read them with before (the at of the oldest one held)."
       security:
         - bearer:
             - admin
@@ -3551,6 +3551,30 @@ paths:
       tags:
         - Access
       summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/auditor-keys":
+    post:
+      operationId: createAuditorKey
+      tags:
+        - Access
+      summary: "Make an external auditor key (P14-023): { name, expires_in_days? (at most 30, the default) }. The key has the read scope and reads the company's /v1 read API (GETs) only: it never writes, proposes, pays, exports everything or makes a key, and it ends by itself. A signed-in owner's, with a fresh passkey assertion; every owner told. The key is shown once."
       security:
         - bearer:
             - admin
