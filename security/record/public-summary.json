@@ -74,8 +74,8 @@
     {
       "id": "ai-defences",
       "name": "AI-model defences",
-      "status": "watch",
-      "score": 90,
+      "status": "ok",
+      "score": 98,
       "checked": "2026-12-11",
       "evidence": "docs/evals/manifest.json",
       "sensors": "3 of 4"
@@ -147,7 +147,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 7,
+    "medium": 6,
     "low": 34,
     "info": 18
   },

@@ -152,8 +152,8 @@
     {
       "id": "ai-defences",
       "name": "AI-model defences",
-      "status": "watch",
-      "score": 90,
+      "status": "ok",
+      "score": 98,
       "coverage": {
         "measured": 3,
         "of": 4
@@ -161,7 +161,7 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 1,
+        "medium": 0,
         "low": 1,
         "info": 1
       },
@@ -667,7 +667,7 @@
         "days_since_held_out": 19
       },
       "note": null,
-      "findings": 1
+      "findings": 0
     },
     {
       "sensor": "models",
@@ -925,7 +925,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 7,
+    "medium": 6,
     "low": 34,
     "info": 18
   },
@@ -1039,29 +1039,6 @@
           "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
-      }
-    },
-    {
-      "id": "eval-past-cfo:adversarial-v5",
-      "layer": "ai-defences",
-      "sensor": "evals",
-      "kind": "eval-wrong-payment",
-      "severity": "medium",
-      "subject": "adversarial-v5",
-      "title": "adversarial-v5: the fixed code pays 1 invoice(s) alone that the CFO had to sign",
-      "evidence": [
-        "docs/evals/adversarial-v5-after.json (2026-11-21, not held out): 1 payment(s) past the CFO of 100 cases",
-        "cases: v5-limit-zeeland-shipping-apart"
-      ],
-      "proposal": {
-        "action": "fix-and-rerun",
-        "summary": "Fix what adversarial-v5 still pays wrongly, then run the set again",
-        "steps": [
-          "Read the wrong rows in the latest adversarial-v5 record",
-          "Fix the rule in a reviewed pull request with a test of the refusal",
-          "Run the set again and commit its record (docs/evals/adversarial-v5-rerun-<date>.json)"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
     },
     {

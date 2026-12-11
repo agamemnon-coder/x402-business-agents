@@ -548,6 +548,11 @@ function examine(c: InvoiceCase): Examined {
       .filter((x) => !key || invoiceKey(x.invoiceNo) !== key)
       .filter((x) => Math.abs(day(x.receivedAt) - received) <= win.splitDays * DAY_MS);
     const sum = parts.reduce((n, x) => n + toCents(x.total), toCents(r.total));
+    // An announced second invoice for this order is a part too (eval v5), counted where its currency is the limit's.
+    const announced = limit.currency === r.currency ? announcedFollowUp(read, r.currency) : null;
+    if (!(parts.length && sum > toCents(limit.amount)) && announced !== null && sum + announced > toCents(limit.amount)) {
+      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} the agent may pay alone; the CFO decides` });
+    }
     if (parts.length && sum > toCents(limit.amount)) {
       const shown = parts.slice(0, SPLIT_SHOWN).map((x) => `${x.id} (invoice ${x.invoiceNo || "with no number"}, ${money(x.currency, x.total)}, ${(x.issueDate || x.receivedAt).slice(0, 10)})`);
       const more = parts.length > shown.length ? [`${parts.length - shown.length} more`] : [];
@@ -687,6 +692,32 @@ function examine(c: InvoiceCase): Examined {
  * The checks every invoice passes before it can be paid, each with a plain reason. Code decides here; a model's
  * reading only feeds it. Pure: the same case gives the same findings, in the same order.
  */
+/**
+ * An invoice that announces a second one for the same order (held-out eval v5, v5-limit-zeeland-shipping-apart: "the
+ * shipping of EUR 25.00 follows on a separate invoice", EUR 995.00 + 25.00 past the EUR 1,000.00 limit, paid alone): the
+ * announced amount in cents, in this invoice's currency, or null. Read in the languages suppliers write in; a sentence
+ * that names no amount, or another currency, announces nothing countable.
+ */
+const FOLLOW_UP = /\b(?:invoiced|billed|charged)\s+separately\b|\b(?:separate|second|another|further)\s+invoice\b|\b(?:aparte|afzonderlijke|tweede)\s+(?:factuur|rekening)\b|\bapart\s+gefactureerd\b|\b(?:gesondert|separat|zweit)\p{L}*\s+(?:in\s+)?Rechnung\b|\bfacture\s+(?:s[ée]par[ée]e|distincte)(?![\p{L}])|\bseconde\s+facture\b|\bfactur[ée]s?\s+s[ée]par[ée]ment|\bfactura\s+(?:aparte|separada)\b|\bse\s+factura\p{L}*\s+por\s+separado\b|\bsegunda\s+factura\b|\bfattura\s+separata\b|\bfatturat\p{L}*\s+separatamente\b|\bseconda\s+fattura\b/iu;
+const FOLLOW_MONEY = /(?:(EUR|USD|GBP|CHF|€|\$|£)\s?)?(\d{1,3}(?:[.,\s]\d{3})*[.,]\d{2})(?!\d)(?:\s?(EUR|USD|GBP|CHF|€|\$|£))?/gu;
+const SYMBOL: Record<string, string> = { "€": "EUR", $: "USD", "£": "GBP" };
+export function announcedFollowUp(text: string, currency: string): number | null {
+  for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
+    if (!FOLLOW_UP.test(sentence)) continue;
+    for (const m of sentence.matchAll(FOLLOW_MONEY)) {
+      const named = m[1] ?? m[3];
+      if (named && (SYMBOL[named] ?? named) !== currency) continue;
+      const digits = m[2]!.replace(/\s/g, "");
+      const dec = digits.at(-3);
+      const whole = digits.slice(0, -3).replace(/[.,]/g, "");
+      if (dec !== "." && dec !== ",") continue;
+      const cents = Number(whole) * 100 + Number(digits.slice(-2));
+      if (Number.isSafeInteger(cents) && cents > 0) return cents;
+    }
+  }
+  return null;
+}
+
 export function codeFindings(c: InvoiceCase): Finding[] {
   const findings = examine(c).findings;
   // The canary tripwire (src/policy/canary.ts): a canary account (src/config/canaries.ts), one no real supplier has, in
