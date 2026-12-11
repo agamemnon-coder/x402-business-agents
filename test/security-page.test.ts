@@ -156,7 +156,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
   it("reads every other figure from its own record", () => {
     const fm = read("docs/evidence/formal-model.md");
     expect(byId["e-formal"]!.fig).toBe(/\*\*([\d,]+) distinct states\*\*/.exec(fm)![1]);
-    expect(formalModel()).toEqual({ states: "1,102,845", caught: 3, planted: 3 });
+    expect(formalModel()).toEqual({ states: "6,183,464", caught: 4, planted: 4 });
     expect(() => formalModel(fm.replace("**No error.**", "**Error.**"))).toThrow(/No error/);
     // 30 Nov audit: the headline is the whole run, every group of the record (detected by the run + caught by a named
     // test, of the mutants that can change what the code does; equivalent and unreachable ones apart), computed here

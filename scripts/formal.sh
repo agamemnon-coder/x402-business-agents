@@ -112,7 +112,8 @@ fi
 # Each planted bug of the payment model and the violation TLC must report for it.
 for pair in "no_idem_key:Invariant NeverPaidTwice is violated" \
             "no_hash_check:Invariant OnlySignedTermsPaid is violated" \
-            "webhook_trusted:Action property WebhooksMoveNoMoney is violated"; do
+            "webhook_trusted:Action property WebhooksMoveNoMoney is violated" \
+            "no_hold_check:Action property NothingSentWhenHeldOrCancelled is violated"; do
   caught "Bug_${pair%%:*}.cfg" PurserPayment.tla "${pair#*:}"
 done
 for pair in "${APPROVAL_CAUGHT[@]}"; do caught "${pair%%:*}.cfg" PurserApproval.tla "${pair#*:}"; done

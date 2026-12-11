@@ -6601,9 +6601,9 @@
   {
    "id": "P19-002",
    "title": "Model approval, cancellation, retry, reconciliation, recovery and policy changes",
-   "status": "partial",
-   "evidence": "formal/PurserPayment.tla (Approve, Timeout, Lookup, Reconcile, CloseUnsent, Crash, Expire); docs/evidence/formal-model.md",
-   "gap": "Approval, retry, reconcile, recovery and expiry are modelled; cancellation and policy-change actions are not.",
+   "status": "done",
+   "evidence": "formal/PurserPayment.tla (Approve, Timeout, Lookup, Reconcile, CloseUnsent, Crash, Expire); docs/evidence/formal-model.md; formal/PurserPayment.tla (PolicyHold, Cancel; NothingSentWhenHeldOrCancelled; planted bug no_hold_check caught); docs/evidence/formal-model.md (6,183,464 states, no error)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

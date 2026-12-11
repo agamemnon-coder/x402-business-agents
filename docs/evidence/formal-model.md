@@ -6,13 +6,13 @@
 
 **TLA+ models of paying an invoice over Airwallex and of approving and executing it under hybrid passkeys, notaries and key transparency, checked by TLC in every interleaving within stated bounds, and what they leave out.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![TLA+ model: 1,102,845 distinct states, 0 errors](https://img.shields.io/badge/TLA%2B_model-1%2C102%2C845_states%2C_0_errors-15803d?style=flat-square&labelColor=1f2937)](#result)&nbsp;[![4 invariants and 2 temporal properties hold](https://img.shields.io/badge/checked-4_invariants_%C2%B7_2_properties-15803d?style=flat-square&labelColor=1f2937)](#the-properties)&nbsp;[![Planted bugs: 3 of 3 caught](https://img.shields.io/badge/planted_bugs-3_of_3_caught-15803d?style=flat-square&labelColor=1f2937)](#planted-bugs-the-model-can-fail)&nbsp;[![Approval model: 9 properties hold; 13 of 13 controls removed are caught](https://img.shields.io/badge/approval_model-13_of_13_controls_removed_caught-15803d?style=flat-square&labelColor=1f2937)](#the-approval-model-4-december-2026)&nbsp;[![TLC 2.19 from tlaplus v1.7.4, its SHA-256 pinned in scripts/formal.sh](https://img.shields.io/badge/TLC-2.19_%C2%B7_tlaplus_v1.7.4%2C_SHA--256_pinned-2563eb?style=flat-square&labelColor=1f2937)](../../scripts/formal.sh)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![TLA+ model: 6,183,464 distinct states, 0 errors](https://img.shields.io/badge/TLA%2B_model-6%2C183%2C464_states%2C_0_errors-15803d?style=flat-square&labelColor=1f2937)](#result)&nbsp;[![4 invariants and 3 temporal properties hold](https://img.shields.io/badge/checked-4_invariants_%C2%B7_3_properties-15803d?style=flat-square&labelColor=1f2937)](#the-properties)&nbsp;[![Planted bugs: 4 of 4 caught](https://img.shields.io/badge/planted_bugs-4_of_4_caught-15803d?style=flat-square&labelColor=1f2937)](#planted-bugs-the-model-can-fail)&nbsp;[![Approval model: 9 properties hold; 13 of 13 controls removed are caught](https://img.shields.io/badge/approval_model-13_of_13_controls_removed_caught-15803d?style=flat-square&labelColor=1f2937)](#the-approval-model-4-december-2026)&nbsp;[![TLC 2.19 from tlaplus v1.7.4, its SHA-256 pinned in scripts/formal.sh](https://img.shields.io/badge/TLC-2.19_%C2%B7_tlaplus_v1.7.4%2C_SHA--256_pinned-2563eb?style=flat-square&labelColor=1f2937)](../../scripts/formal.sh)
 
 [Result](#result) · [Properties](#the-properties) · [Actions and code](#each-action-and-the-code-it-models) · [What it leaves out](#what-the-model-leaves-out-and-its-assumptions) · [Planted bugs](#planted-bugs-the-model-can-fail) · [Approval model](#the-approval-model-4-december-2026) · [Run it](#run-it)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-formal-model-dark.svg"><img src="../assets/pages/evidence-formal-model-light.svg" alt="The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, 1,102,845 distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught; and the approval model formal/PurserApproval.tla: 9 properties hold, 13 of 13 controls removed are caught, 376 vectors replayed against the real guard (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-formal-model-dark.svg"><img src="../assets/pages/evidence-formal-model-light.svg" alt="The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, 6,183,464 distinct states, no error; four invariants and three properties must hold; four planted bugs must be caught; and the approval model formal/PurserApproval.tla: 9 properties hold, 13 of 13 controls removed are caught, 376 vectors replayed against the real guard (animated)" width="100%"></picture>
 
 A model of how Purser pays an invoice over Airwallex, checked exhaustively by TLC for a stated bound. Run on
 19 November 2026 on a Linux machine, offline after the download of the model checker; run again on 4 December 2026 on
@@ -33,13 +33,13 @@ commit `282975a1` (the figures below; [the run's log](../runs/2026-12-04-formal/
 |---|---|
 | Spec | [`formal/PurserPayment.tla`](../../formal/PurserPayment.tla), config [`formal/PurserPayment.cfg`](../../formal/PurserPayment.cfg) |
 | Bound | 2 proposals, both for the same invoice; 2 crashes; 1 edit of the stored terms; 2 lost requests or answers; 2 executor runs per proposal; webhooks **unbounded** (any number, any order, duplicated, forged) |
-| States | **1,102,845 distinct states**, 13,432,409 generated, graph depth 33, 0 left on the queue: the whole reachable state space |
-| Time | 158 s for the bound by `scripts/formal.sh`'s timer (TLC: 2 min 38 s), 2 TLC workers, on a shared machine (4 cores) |
-| Result | **No error.** All four invariants and both temporal properties hold |
+| States | **6,183,464 distinct states**, 81,678,681 generated, graph depth 34, 0 left on the queue: the whole reachable state space (11 Dec 2026: with the CFO's cancellation and a policy hold, P19-002) |
+| Time | 444 s for the bound (TLC: 7 min 23 s), 4 TLC workers, on a shared machine; `scripts/formal.sh` runs it with 2 |
+| Result | **No error.** All four invariants and all three temporal properties hold |
 | Tool | TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802), from `tla2tools.jar` of the tlaplus release v1.7.4, SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88` (computed on download; pinned in `scripts/formal.sh`); OpenJDK 21.0.13.1 |
-| Planted bugs | 3 of 3 caught (below) |
+| Planted bugs | 4 of 4 caught (below) |
 
-TLC's own estimate of the chance that two states shared a fingerprint (and one was skipped): 1.8E-7.
+TLC's own estimate of the chance that two states shared a fingerprint (and one was skipped): 6.3E-6.
 
 ## The properties
 
@@ -50,11 +50,13 @@ TLC's own estimate of the chance that two states shared a fingerprint (and one w
 | `RecordedIsReal` | invariant | The ledger never records a payout Airwallex does not hold |
 | `TypeOK` | invariant | Every variable stays in its domain |
 | `WebhooksMoveNoMoney` | action property | A webhook step changes no proposal, payout row, Airwallex transfer, request, answer or executor |
-| `EveryPaymentEndsKnownOrWithAPerson` | liveness, under fairness | Each proposal ends EXECUTED with its one transfer recorded, or EXPIRED with nothing at Airwallex and no open row, or with an alarm for a person |
+| `NothingSentWhenHeldOrCancelled` | action property | No create request leaves Purser for a payment the CFO's policy holds (a payee blocked, a corridor narrowed, the emergency stop), or that the CFO cancelled; a request sent before may still land, and the reconciliation finds it |
+| `EveryPaymentEndsKnownOrWithAPerson` | liveness, under fairness | Each proposal ends EXECUTED with its one transfer recorded, or EXPIRED or CANCELLED with nothing at Airwallex and no open row, or with an alarm for a person |
 
 Fairness: Purser's own steps, Airwallex's processing, expiry, the reconciliation and the CFO's close-unsent command
 eventually happen when they stay possible. The CFO's approval, the attacker, crashes, losses and webhooks have no
-fairness: they may happen or not.
+fairness: they may happen or not. Nor do the CFO's cancellation and a policy hold (P19-002): either may come at any
+time, also after the approval; a hold, once set, stays (lifting it is a loosening, the passkey again, not modelled).
 
 ## Each action and the code it models
 
@@ -75,6 +77,8 @@ fairness: they may happen or not.
 | `Expire` | `expireIfDue` and the expiry check in `beginExecution` |
 | `Reconcile` | `reconcile` in `src/finance/reconcile.ts`: a row with no transfer id is looked up by `request_id`; a transfer there is a difference, an alarm |
 | `CloseUnsent` | `closeUnsent` in `src/finance/closeUnsent.ts`, the CFO's command |
+| `PolicyHold` | a CFO policy change that holds this payment: `counterparty:<name>` blocked, `payout.countries` / `.currencies` / `.methods` narrowed (P13-024), the emergency stop, a pause; read by `holdReason` (`src/executors/*.ts`) when an execution begins and by `refuseIfHeld` immediately before every create (the first send and the resend after a look-up). A resume is not held: a payout already made is finished, a create it would still send meets `refuseIfHeld` |
+| `Cancel` | the CFO's rejection after the approval of a payment that is not running (`closeBlocked`, the cancel window in `src/policy/cooldown.ts`); a cancelled row is closed by `CloseUnsent` like an expired one |
 | `Webhook` | `handleAirwallexHook` (`src/policy/cardHooks.ts`, the HMAC check) and `checkEvent` / `recordEvent` (`src/policy/airwallexEvents.ts`) |
 
 ## What the model leaves out, and its assumptions
@@ -139,6 +143,12 @@ row. TLC: `Action property WebhooksMoveNoMoney is violated` after 1,305 distinct
 ```
 
 Left running, the closed row frees the invoice for p2, a duplicate proposal for the same invoice, which then pays it again.
+
+### 4. No hold check → TLC finds a create sent for a held payment
+
+`Bug = "no_hold_check"`: the executor never asks `holdReason` (11 Dec 2026, P19-002). TLC: `Action property
+NothingSentWhenHeldOrCancelled is violated` after 878 distinct states (1 s): the CFO holds the payment after approving
+it, and the executor still sends its create.
 
 ### A check of the liveness property
 

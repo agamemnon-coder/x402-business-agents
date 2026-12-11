@@ -845,9 +845,9 @@
         },
         {
           "key": "formal-tla",
-          "fig": "1,102,845",
+          "fig": "6,183,464",
           "label": "states of the payment model checked by TLC: no error",
-          "note": "A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants; all 3 planted bugs caught. The model, not the code. npm run formal runs it again.",
+          "note": "A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants; all 4 planted bugs caught. The model, not the code. npm run formal runs it again.",
           "tag": "check",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/formal-model.md",
