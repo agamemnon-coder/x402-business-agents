@@ -599,6 +599,25 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
 .jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
 @media (max-width: 620px) { .jn-stops { grid-template-columns: 1fr; } .jn-stops::before, .jn-stops::after { display: none; } .jn-cards { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .jn-stop, .jn-card, .jn-news li { opacity: 1; transform: none; transition: none; } .jn-stops::after { width: 68%; transition: none; } }
+/* 11 Dec (Max: "smoother, more animated, tighter"): a motion layer over every screen. The current step breathes, the
+   lines and checks arrive one after the other, cards lift under the pointer, the main button carries a slow sheen and
+   the paid ring draws itself. All of it is CSS on the existing elements, and all of it stops under reduced motion. */
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 8%, transparent); } }
+@keyframes sheen { 0% { background-position: -160% 0; } 60%, 100% { background-position: 260% 0; } }
+@keyframes glow { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 16%, transparent); } }
+@keyframes drawring { from { clip-path: inset(0 100% 0 0 round 50%); } to { clip-path: inset(0 0 0 0 round 50%); } }
+.prog li.on::before { animation: breathe 2.4s ease-in-out infinite; }
+.prog li.done::before { animation: pop .35s cubic-bezier(.2,.7,.2,1) both; }
+.result ul li, .result .tick { animation: rise .4s cubic-bezier(.2,.7,.2,1) both; }
+.result ul li:nth-child(2) { animation-delay: .08s; } .result ul li:nth-child(3) { animation-delay: .16s; } .result ul li:nth-child(4) { animation-delay: .24s; } .result ul li:nth-child(5) { animation-delay: .32s; } .result ul li:nth-child(n+6) { animation-delay: .4s; }
+.activity .steps > * { animation: slidein .35s ease-out both; }
+.card, .samples .btn, .inv, .receipt { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.samples .btn:hover { transform: translateY(-1px); }
+.btn.primary { position: relative; overflow: hidden; background-image: linear-gradient(100deg, transparent 0 40%, color-mix(in srgb, #fff 26%, transparent) 50%, transparent 60% 100%); background-size: 220% 100%; background-repeat: no-repeat; animation: sheen 4.5s ease-in-out 1.2s infinite; }
+.btn.primary:hover { transform: translateY(-1px); box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn { transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease; }
+.screen.start .card { animation: rise .5s cubic-bezier(.2,.7,.2,1) .1s both, glow 6s ease-in-out 1s infinite; }
+.paidstamp .ring { animation: stampin .45s cubic-bezier(.2,.7,.2,1) both, drawring .7s ease-out both; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 `;
 
