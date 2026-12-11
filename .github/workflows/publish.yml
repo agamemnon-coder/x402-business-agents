@@ -46,7 +46,7 @@ jobs:
       version: ${{ steps.versions.outputs.version }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub (checkout, the Node download setup-node makes), npm (installs, npm publish --dry-run), PyPI (the hashed
@@ -68,7 +68,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Both clients carry one version. To publish, the ref must be the tag of that version: what is published is
@@ -172,7 +172,7 @@ jobs:
       id-token: write # the OIDC token npm's trusted publishing checks, and npm's provenance signature
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # The artifact, the Node download setup-node makes, npm's registry (trusted publishing's token exchange and the
@@ -196,7 +196,7 @@ jobs:
         with:
           name: packages
           path: dist
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://registry.npmjs.org
@@ -223,7 +223,7 @@ jobs:
       id-token: write # the OIDC token PyPI's trusted publishing checks
     steps:
       - name: Harden the runner (audit outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           # Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image it
           # pulls at run time (from ghcr.io and its blob storage or, when its tag is missing, one built from a Dockerfile

@@ -54,7 +54,7 @@ jobs:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub only (the checkout, the check runs) and the Node download setup-node may make.
@@ -80,7 +80,7 @@ jobs:
         with:
           fetch-depth: 0 # main's history and the tags
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: The tag's commit is on origin/main, and its required checks passed
@@ -122,7 +122,7 @@ jobs:
       hashes: ${{ steps.sums.outputs.hashes }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub (the checkout, the release and its uploads, the Node download setup-node may make), npm (the bill of
@@ -155,7 +155,7 @@ jobs:
       # 22.22.0, so that is used for it. The file written here is not in the tarball (git archive of the tag).
       - name: Node version (the tag's .nvmrc)
         run: test -f .nvmrc || echo 22.22.0 > .nvmrc
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # The tag's name against the version the tagged commit declares: package.json's version must be the tag without
@@ -333,7 +333,7 @@ jobs:
       contents: write # it uploads the provenance and publishes the draft release
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # The workflow artifact (the provenance) and GitHub's API for the release and its upload.

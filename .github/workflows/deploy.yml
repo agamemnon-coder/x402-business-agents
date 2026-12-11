@@ -53,7 +53,7 @@ jobs:
       attestations: write # store the attestation on this repository
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub (checkout, git fetch origin main, the Node download setup-node may make), npm, and Sigstore with the
@@ -78,7 +78,7 @@ jobs:
         with:
           fetch-depth: 0 # the build checks the commit is on origin/main
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # No install scripts: the build reads the packages' JavaScript (wrangler bundles with esbuild, whose binary comes
@@ -142,7 +142,7 @@ jobs:
       attestations: read # gh attestation verify reads the bundle's attestations
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub (checkout, the artifacts, the attestations), the trust roots gh attestation verify reads, npm, and
@@ -169,7 +169,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -224,7 +224,7 @@ jobs:
       attestations: read # gh attestation verify reads the bundle's attestations
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # GitHub (checkout, git fetch, the artifact, the attestations and the deployment record), the trust roots
@@ -253,7 +253,7 @@ jobs:
         with:
           fetch-depth: 0 # the deploy checks the commit is on origin/main
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -309,7 +309,7 @@ jobs:
       attestations: read # gh attestation verify reads the bundle's attestations
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           # As purser-try's job, with kit11's own address for the live check.
@@ -343,7 +343,7 @@ jobs:
         with:
           fetch-depth: 0 # the deploy checks the commit is on origin/main
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
