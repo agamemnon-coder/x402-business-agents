@@ -2601,9 +2601,9 @@
   {
    "id": "P08-033",
    "title": "Device/session inventory, logout-all and anomaly-based revocation",
-   "status": "partial",
-   "evidence": "cloud/src/sessions.ts; test/cloud-sessions.test.ts; cloud/src/securitySignals.ts",
-   "gap": "Inventory and sign-out-everywhere exist; no automatic revocation on anomaly (signals only alert).",
+   "status": "done",
+   "evidence": "cloud/src/sessions.ts; test/cloud-sessions.test.ts; cloud/src/securitySignals.ts; Automatic revocation on an anomaly: five failed passkey checks by a person's own live session within 15 minutes end every session of that person and tell every owner (security.sessions_ended); failures without their session never count (cloud/src/securityAudit.ts autoRevoke); docs/cloud.md (Signed out on an anomaly); test/cloud-auto-revoke.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3232,8 +3232,8 @@
    "id": "P10-021",
    "title": "Canary deploy, staged promotion, health gates and rollback controls",
    "status": "open_code",
-   "evidence": "scripts/deploy.ts",
-   "gap": "deploy.ts does one-step deploy with a post-deploy health check; no gradual rollout, automatic rollback or documented rollback command.",
+   "evidence": "scripts/deploy.ts rollbackTargets and rollbackSteps: a Worker that fails the post-deploy check is rolled back at once to its previous version (wrangler rollback -y with the reason); --no-rollback leaves it; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts",
+   "gap": "Automatic rollback and the runbook are done; no gradual (percentage) rollout yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5341,9 +5341,9 @@
   {
    "id": "P15-017",
    "title": "Legal holds, accounting record retention and documented exceptions to erasure",
-   "status": "partial",
-   "evidence": "docs/privacy/retention.md (7-year archive instruction); docs/privacy/crypto-shredding.md",
-   "gap": "Accounting retention and archive exceptions are documented; there is no legal-hold flag that stops purge or erasure.",
+   "status": "done",
+   "evidence": "docs/privacy/retention.md (7-year archive instruction); docs/privacy/crypto-shredding.md; Legal hold: POST/DELETE /v1/admin/tenants/{id}/legal-hold and GET /v1/admin/legal-holds (platform admin only,  migration 0026_legal_holds.sql); while it holds the retention purge passes the company by and no person's data is erased (409); docs/privacy/retention.md (Legal hold); test/cloud-legal-hold.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9392,8 +9392,8 @@
    "id": "X-PLAN-051",
    "title": "Honeytokens and canaries",
    "status": "partial",
-   "evidence": "src/policy/canary.ts; src/config/canaries.ts; test/canary-tripwire.test.ts",
-   "gap": "Canary payee accounts exist in test invoices; no honeytoken secrets or files in deployments or the OS.",
+   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and raise a tamper alarm with their id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before",
+   "gap": "Cloud detection is built; planting them is the owner's, and the OS has no honeyfiles yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10221,9 +10221,9 @@
   {
    "id": "X-591-017",
    "title": "Memory and retrieval attacks (RAG injection, memory poisoning) in the weekly red team",
-   "status": "open_code",
-   "evidence": ".github/workflows/redteam-weekly.yml; src/redteam/attacks.ts",
-   "gap": "No attack cases against Ask retrieval, agent memory or the brain.",
+   "status": "done",
+   "evidence": ".github/workflows/redteam-weekly.yml; src/redteam/attacks.ts; Attack cases against the brain's notes,  its answers and Ask Purser's docs retrieval (test/brain-attacks.test.ts); found and fixed: a note or a machine-state value could write </notes> or </machine_state> and step out of its block (appliance/workstation/src/claude.ts)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10231,9 +10231,9 @@
   {
    "id": "X-591-018",
    "title": "Per-agent and per-day spend and rate limits with an alert on anything unusual",
-   "status": "partial",
-   "evidence": "cloud/src/ask/limits.ts",
-   "gap": "Ask Purser has cost and rate caps; OS agents and the brain have none, and no spend alert.",
+   "status": "done",
+   "evidence": "cloud/src/ask/limits.ts; The Workstation's model calls (Ask and the social draft) take one call each from a daily cap of 200 (appliance/workstation/src/modelBudget.ts); past it they are refused before anything is sent; at 80% the owner is warned once a day in the journal; test/os-model-budget.test.ts. Ask Purser in Cloud keeps its own cost and rate caps",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

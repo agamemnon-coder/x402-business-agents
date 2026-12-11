@@ -979,6 +979,27 @@ export const ROUTES: Route[] = [
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
     return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: put a company's records on legal hold (P15-017): { reason } (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ reason: z.string().trim().min(3).max(500) }).strict(), 2_000);
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || !(await c.env.sql.first("SELECT id FROM tenants WHERE id = ? AND name <> '[purged]'", [tenantId]))) return notFound("company");
+    const by = `platform:${c.audit.admin ?? "legacy"}`;
+    const at = c.now.toISOString();
+    await c.env.sql.run("INSERT INTO legal_holds (tenant_id, reason, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET reason = excluded.reason, set_by = excluded.set_by, set_at = excluded.set_at", [tenantId, b.reason, by, at]);
+    logEvent("info", "legal_hold_set", { tenant: tenantId, by }, c.now);
+    return json(201, { tenant: tenantId, reason: b.reason, set_by: by, set_at: at });
+  } },
+  { method: "DELETE", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: release a company's legal hold; the retention purge and erasures go on as before.", need: "platform", run: async (c) => {
+    const tenantId = c.params[0]!;
+    const r = await c.env.sql.run("DELETE FROM legal_holds WHERE tenant_id = ?", [tenantId]);
+    if (!r.changes) return notFound("legal hold");
+    logEvent("info", "legal_hold_released", { tenant: tenantId, by: `platform:${c.audit.admin ?? "legacy"}` }, c.now);
+    return json(200, { tenant: tenantId, released: true });
+  } },
+  { method: "GET", path: "/v1/admin/legal-holds", summary: "For the platform operator: the companies whose records are on legal hold, with the reason, who set it and when.", need: "platform", run: async (c) => {
+    const items = await c.env.sql.all<{ tenant_id: string; reason: string; set_by: string; set_at: string }>("SELECT tenant_id, reason, set_by, set_at FROM legal_holds ORDER BY set_at LIMIT 200");
+    return json(200, { items: items.map((h) => ({ tenant: h.tenant_id, reason: h.reason, set_by: h.set_by, set_at: h.set_at })) });
+  } },
   { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }.", need: "platform", run: async (c) => {
     const eur = z.number().int().min(0).max(10_000_000).optional();
     const b = await body(c, z.object({ sandbox: z.literal(true).optional(), pilot: z.boolean().optional(), invoice_quota: z.number().int().min(0).max(100_000).nullable().optional(),
@@ -1939,6 +1960,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (env.noSamples && (isDemoTenant(caller.tenantId) || caller.purpose === DEMO_API_PURPOSE || isTryTenant(caller.tenantId))) return err(404, "this deployment holds no demo or test company");
       audit.tenant = caller.tenantId;
       audit.actor = caller.principal;
+      // A person's own live session (./securityAudit.ts autoRevoke counts only such failures).
+      if (caller.kind === "session" && caller.user) audit.sessionUser = caller.user;
       if (caller.kind === "key") audit.keyExpiresAt = caller.expiresAt ?? null;
       // The company's IP allowlist for its API keys (./keyNetwork.ts, A8): set, a key call from anywhere else (or from
       // an address nobody can read) is refused here, before any route runs. Fail closed.

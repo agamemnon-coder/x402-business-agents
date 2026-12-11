@@ -84,8 +84,9 @@ export interface Note { id: string; text: string; untrusted?: string | null }
 
 /** The Messages API body: no tools; state and notes as data, redacted. */
 export function buildAsk(o: { question: string; model: string; state?: unknown; notes?: readonly Note[] }, secrets: readonly string[] = []): string {
-  const state = redact(JSON.stringify(o.state ?? {}, null, 1), secrets).slice(0, 40_000);
-  const notes = (o.notes ?? []).slice(0, 12).map((n) => `<note id="${n.id.replace(/["<>]/g, "")}"${n.untrusted ? ` untrusted="${n.untrusted.replace(/[^a-z]/g, "")}"` : ""}>\n${redact(n.text, secrets).slice(0, 12_000).replace(/<\/note>/gi, "</ note>")}\n</note>`).join("\n");
+  // A tag inside the data cannot close or open the blocks around it (X-591-017: a note writing </notes>).
+  const state = redact(JSON.stringify(o.state ?? {}, null, 1), secrets).slice(0, 40_000).replace(/<(\/?)(notes?|machine_state)\b/gi, "<$1 $2");
+  const notes = (o.notes ?? []).slice(0, 12).map((n) => `<note id="${n.id.replace(/["<>]/g, "")}"${n.untrusted ? ` untrusted="${n.untrusted.replace(/[^a-z]/g, "")}"` : ""}>\n${redact(n.text, secrets).slice(0, 12_000).replace(/<(\/?)(notes?|machine_state)\b/gi, "<$1 $2")}\n</note>`).join("\n");
   // No personal data or account number beyond the owner's question's need (X-591-019, src/lib/modelMinimise.ts).
   return JSON.stringify(minimiseModelBody({
     model: o.model, max_tokens: 2000, system: SYSTEM,

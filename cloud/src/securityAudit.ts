@@ -10,7 +10,9 @@
 //   the console (GET /v1/security/events) and an event to the company's alert webhook when one is set.
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
-import { keyIdOf } from "./auth.js";
+import { bump, keyIdOf } from "./auth.js";
+import { endAllSessions } from "./sessions.js";
+import { windowStart } from "../../src/lib/securityEvents.js";
 import type { CloudEnv } from "./app.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
@@ -33,7 +35,13 @@ export interface Audit {
   keyExpiresAt?: string | null;
   /** Why this event is logged but counted toward no alarm (in its detail as `alarm`); unset for almost every request. */
   noAlarm?: string;
+  /** The person whose own live session made the request (P08-033: only their failures can sign them out). */
+  sessionUser?: string | null;
 }
+
+/** Failed passkey checks by one person's own session that sign them out everywhere (P08-033), within this window. */
+export const AUTO_REVOKE_FAILURES = 5;
+export const AUTO_REVOKE_WINDOW_SEC = 15 * 60;
 
 /**
  * A /try test company's own session that expired or whose company was swept (./try/gate.ts): a token this cloud signed
@@ -139,6 +147,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
     if (TOLD_TO_OWNERS.has(kind) && audit.tenant && !TELLS_ITSELF.has(`${req.method} ${pattern}`)) await tellOwners(env, audit.tenant, kind, actor, pattern, audit.detail, now);
+    if (kind === "passkey.failure" && audit.tenant && audit.sessionUser) await autoRevoke(env, audit.tenant, audit.sessionUser, now);
   })();
   if (env.waitUntil) env.waitUntil(work); else await work;
 }
@@ -154,4 +163,16 @@ async function tellOwners(env: CloudEnvLike, tenantId: string, kind: SecurityKin
   // enrolled it.
   const person = typeof detail?.person === "string" ? detail.person : kind === "passkey.enrolled" && actor && !actor.startsWith("platform:") ? actor : null;
   await tellEveryOwner(env, tenantId, { kind, actor: actor ?? "unknown", detail: { route: pattern, ...ids }, hook: `security.${kind}`, person }, now);
+}
+
+/**
+ * P08-033: a person whose own session keeps failing passkey checks (AUTO_REVOKE_FAILURES within AUTO_REVOKE_WINDOW_SEC)
+ * is signed out everywhere at once, and every owner is told. A failure without that person's session (a sign-in in
+ * their name) never counts, so no one can sign another out by failing.
+ */
+async function autoRevoke(env: CloudEnvLike, tenantId: string, userId: string, now: Date): Promise<void> {
+  const n = await bump(env.sql, `autorevoke:${tenantId}:${userId}`, windowStart(now, AUTO_REVOKE_WINDOW_SEC), 1);
+  if (n !== AUTO_REVOKE_FAILURES) return;
+  await endAllSessions(env.sql, tenantId, userId, now);
+  await tellEveryOwner(env, tenantId, { kind: "security.sessions_ended", actor: "purser", detail: { person: userId, reason: "passkey_failures", failures: String(AUTO_REVOKE_FAILURES), window_minutes: String(AUTO_REVOKE_WINDOW_SEC / 60) }, hook: "security.sessions_ended", person: userId }, now);
 }

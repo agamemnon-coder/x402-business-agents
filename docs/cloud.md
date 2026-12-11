@@ -137,6 +137,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/connections` | anyone | Every connection Purser has to other systems, each labelled live, sandbox, testnet, format export or built and not tested live, with its guide; the payment rails listed apart ([integrations/README.md](integrations/README.md), [connections.md](connections.md)). The console shows it on its Connections page. |
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number). The console shows it at `#/platform`. |
 | `GET /v1/admin/feedback` | platform admin | The pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when. |
+| `POST /v1/admin/tenants/{id}/legal-hold` | platform admin | Put a company's records on legal hold: `{ reason }` (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased (P15-017). |
+| `DELETE /v1/admin/tenants/{id}/legal-hold` | platform admin | Release the hold; the purge and erasures go on as before. |
+| `GET /v1/admin/legal-holds` | platform admin | The companies on legal hold: reason, who set it, when. |
 | `GET /v1/admin/security-log` | platform admin | The cloud's security event log, newest first (`kind`, `since`, `limit` up to 500): sign-ins and their failures, refusals (403), rate-limit hits (429), the admin's own actions, key, passkey, people and policy changes, exports, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks (an address cut to /24 or /48) only, never a secret. Append-only in the database (`cloud/src/securityLog.ts`). |
 | `GET /v1/admin/tls-probe` | platform admin | The key exchange this Worker's `fetch()` negotiates with each partner host, as each Cloudflare-fronted host's `/cdn-cgi/trace` reports it. A fixed list of hosts, a GET without credentials. |
 | `POST /v1/admin/passkey/challenge` | platform admin | A named platform admin asks for a one-time challenge to register, or step up with, their own passkey (X-PLAN-002; cloud/src/adminPasskeys.ts). |
@@ -657,6 +660,13 @@ How the owner turns it on, once the widget is on the page:
    `{ "op": "set", "key": "turnstile", "value": "off" }` turns it off again; the secret can stay.
 4. **Check:** a start from the page works, and `curl -X POST <origin>/v1/try/start -H "Origin: <origin>" -d '{}'`
    answers 403 `turnstile`.
+
+## Signed out on an anomaly
+
+A person whose own live session fails five passkey checks within fifteen minutes (a step-up or an approval whose
+assertion does not verify) is signed out of every session at once, and every owner is told (`security.sessions_ended`,
+P08-033). A failure without that person's session, such as a sign-in tried in their name, never counts, so no one can
+sign another person out by failing. `cloud/src/securityAudit.ts` `autoRevoke`; `test/cloud-auto-revoke.test.ts`.
 
 ## Limits on what comes in
 

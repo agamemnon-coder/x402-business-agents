@@ -7,6 +7,7 @@ import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import type { Sql } from "./store.js";
+import { recordSecurityEvent } from "./securityLog.js";
 import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
@@ -165,7 +166,7 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
     if (p?.expires_at && p.expires_at < expires_at) expires_at = p.expires_at;
     parent = maker.keyId;
   }
-  const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
+  const id = realKeyId();
   const secret = randomToken(32);
   const iso = a.now.toISOString();
   try {
@@ -183,7 +184,7 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
 /** A key made outside a request (a new company's first owner key): no caller to guard, no parent. */
 export async function firstApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; createdBy: string; createdByUser: string | null; expiresInDays?: number; purpose?: "first-owner" | "recovery"; before?: Stmt[]; after?: Stmt[]; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
-  const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
+  const id = realKeyId();
   const secret = randomToken(32);
   const expires_at = new Date(a.now.getTime() + (a.expiresInDays ?? KEY_DEFAULT_DAYS) * 86_400_000).toISOString();
   await db.apply([...(a.before ?? []), db.insert("api_keys", {
@@ -210,9 +211,29 @@ export function keyIdOf(token: string | undefined): string | null {
   return /^pck_(k[A-Za-z0-9]{12})_/.exec(token ?? "")?.[1] ?? null;
 }
 
+/**
+ * Honeytokens (X-PLAN-051): API-key-shaped tokens with a reserved id (kHONEY + 7 characters) that open nothing. The
+ * operator plants them where only a thief would look; one in use is refused like any unknown key and raises a tamper
+ * alarm in the platform's security log with its id (never its secret). No real key gets such an id (newApiKey).
+ */
+export const HONEYTOKEN_ID = /^kHONEY[A-Za-z0-9]{7}$/;
+export const isHoneytoken = (token: string): boolean => HONEYTOKEN_ID.test(/^pck_(k[A-Za-z0-9]{12})_[A-Za-z0-9_-]{43}$/.exec(token)?.[1] ?? "");
+/** A new honeytoken to plant (npx tsx -e 'import("./cloud/src/auth.ts").then(m => console.log(m.newHoneytoken()))'). */
+export function newHoneytoken(): string {
+  return `pck_kHONEY${randomToken(6).replace(/[^A-Za-z0-9]/g, "x").slice(0, 7)}_${randomToken(32)}`;
+}
+/** A key id that a real key may have: never a honeytoken's. */
+const realKeyId = (): string => {
+  for (;;) { const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x"); if (!HONEYTOKEN_ID.test(id)) return id; }
+};
+
 async function fromApiKey(sql: Sql, token: string, now: Date): Promise<Caller> {
   const m = /^pck_(k[A-Za-z0-9]{12})_([A-Za-z0-9_-]{43})$/.exec(token);
   if (!m) throw new AuthError(401, "not a Purser API key");
+  if (HONEYTOKEN_ID.test(m[1]!)) {
+    await recordSecurityEvent(sql, { kind: "tamper.alarm", actor: m[1]!, detail: { what: "honeytoken_used", token_id: m[1]! } }, now).catch(() => undefined);
+    throw new AuthError(401, "unknown or revoked API key");
+  }
   return liveKey(sql, m[1]!, m[2]!, now);
 }
 

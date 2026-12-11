@@ -89,6 +89,20 @@ export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?
   return [deploy, { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", t.config], input: relayToken }];
 }
 
+/**
+ * The Workers to roll back after the post-deploy check (P10-021): those this run deployed whose live check failed. None
+ * with --no-rollback, and none when nothing was deployed (--check-only).
+ */
+export function rollbackTargets(o: { deployed: readonly Target[]; failed: Readonly<Record<string, readonly string[]>>; argv: readonly string[] }): Target[] {
+  if (o.argv.includes("--no-rollback") || o.argv.includes("--check-only")) return [];
+  return o.deployed.filter((t) => (o.failed[t.name] ?? []).length > 0);
+}
+
+/** Back to the Worker's previous version, without a prompt, with the reason written into the rollback. */
+export function rollbackSteps(t: Target, sha: string, node = process.execPath): Step[] {
+  return [{ cmd: node, args: [WRANGLER, "rollback", "-c", t.config, "-m", `post-deploy check failed for ${sha.slice(0, 12)}`, "-y"] }];
+}
+
 /** What is missing from a bundle folder for these targets; empty when each has its script (and its assets). */
 export function bundleProblems(targets: Target[], dir: string, exists: (p: string) => boolean = existsSync): string[] {
   const out: string[] = [];
@@ -405,9 +419,19 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
     if (!prebuilt) rmSync(dir, { recursive: true, force: true });
   }
-  const problems = (await Promise.all(targets.map((t) => checkLive(t, sha)))).flat();
+  const perTarget = await Promise.all(targets.map(async (t) => [t.name, await checkLive(t, sha)] as const));
+  const problems = perTarget.flatMap(([, p]) => p);
   for (const p of problems) console.error(`post-deploy check: ${p}`);
-  if (problems.length) process.exit(1);
+  if (problems.length) {
+    // Each Worker this run deployed that does not serve the new commit goes back to its previous version (P10-021).
+    const back = rollbackTargets({ deployed: checkOnly ? [] : chosen, failed: Object.fromEntries(perTarget), argv: process.argv.slice(2) });
+    if (back.length) {
+      console.error(`rolling back: ${back.map((t) => t.name).join(" and ")} (docs/runbook.md, deploy step 3)`);
+      runSteps(back.flatMap((t) => rollbackSteps(t, sha)));
+      console.error(`rolled back: ${back.map((t) => t.name).join(" and ")}; the deploy of ${short(sha)} failed its check`);
+    }
+    process.exit(1);
+  }
   console.log(`live: ${targets.map((t) => t.name).join(" and ")} at ${short(sha)}, baseline headers served`);
   // The live code against its manifest: the one just published, or (--check-only) the one the site serves, checked first.
   const codeProblems: string[] = [];
