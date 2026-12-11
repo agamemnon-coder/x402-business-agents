@@ -105,6 +105,9 @@ jobs:
       - name: Claude reviews the pull request's diff (read-only tools)
         id: claude
         if: env.HAS_KEY == 'true'
+        # 11 Dec: a model call refused before any token is used (the key's credit or limit) is the key's, not the
+        # change's; the next step tells the two apart, and only a review that ran and broke fails the job.
+        continue-on-error: true
         uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
         with:
           anthropic_api_key: ${{ secrets.KIT11_ANTHROPIC_API_KEY }}
@@ -141,9 +144,23 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"false_positives_dropped":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","false_positives_dropped","findings"]}'
+      - name: A review the API refused before it began is not run, and says so; any other failure fails
+        id: refused
+        if: env.HAS_KEY == 'true' && steps.claude.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          node -e '
+            const fs = require("fs"); const f = process.env.EXECUTION_FILE;
+            let r = null;
+            try { const lines = JSON.parse(fs.readFileSync(f, "utf8")); r = [].concat(lines).reverse().find((x) => x && x.type === "result") ?? null; } catch {}
+            const unused = r && r.is_error === true && Number(r.total_cost_usd ?? 0) === 0 && Object.keys(r.modelUsage ?? {}).length === 0;
+            if (!unused) { console.log("::error::the review ran and failed; see the step above"); process.exit(1); }
+            console.log("::warning::the model API refused the review before it began (no tokens used: the key, its credit or its limit), so this change was not reviewed by the AI; docs/security/ai-security-review.md");
+          '
       - name: The comment, from the structured output (each finding's file and line checked against the checkout)
         id: report
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && steps.claude.outcome == 'success'
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           REPO: ${{ github.repository }}
@@ -154,7 +171,7 @@ jobs:
           node "$RUNNER_TEMP/review-script/ai-review-comment.ts" "$RUNNER_TEMP/review"
           echo "ran=true" >> "$GITHUB_OUTPUT"
       - name: Keep the comment for the comment job (a day)
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && steps.claude.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai-security-review-comment

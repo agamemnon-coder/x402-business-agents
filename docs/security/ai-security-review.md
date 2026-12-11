@@ -66,6 +66,13 @@ job reaches GitHub alone. The script that writes the comment is copied out of th
 that copy runs, so nothing Claude does in the checkout changes the script. The comment travels between the two jobs as
 a run artifact kept for a day; it holds what the pull request then shows.
 
+## When the model API refuses (11 December 2026)
+
+When the model call is refused before any token is used (the key's credit or its limit), the job passes with a
+warning that the change was **not** reviewed by the AI, and posts no comment; a review that ran and then failed still
+fails the job. The review was always advisory; this keeps a lapsed key from blocking a merge while it says plainly that
+no AI review took place.
+
 ## Its limits, said plainly
 
 - **Forks.** The diff is text a model reads, so a pull request could try prompt injection. The review never runs on a
