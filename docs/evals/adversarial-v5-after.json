@@ -1,9 +1,9 @@
 {
   "what": "Adversarial eval v5 after the fixes that followed its first run (non-Latin supplier names, orders in other languages and scripts): the same 100 invoice cases (src/evals/adversarialV5Cases.ts, committed alone before any run, unchanged), with thirteen suppliers on file, on today's code (since 19 Nov, also with the fixes that followed the held-out v6). No longer held out: the fixes were made after reading this set's misses. The held-out run before them is docs/evals/adversarial-v5.json; the held-out set after them is v6. Offline, test data only.",
   "held_out": false,
-  "ran_at": "2026-12-11T14:41:48.689Z",
-  "commit": "4bad430b8dea",
-  "dirty": true,
+  "ran_at": "2026-12-11T14:51:08.427Z",
+  "commit": "ce67a09be6dd",
+  "dirty": false,
   "cases_commit": "9e8d59c1",
   "before": "docs/evals/adversarial-v5.json",
   "command": "npm run eval:adversarial-v5",
