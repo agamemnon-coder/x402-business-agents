@@ -10311,9 +10311,9 @@
   {
    "id": "X-591-026",
    "title": "Ask the brain: answers from notes with every claim linked, I don't know when unsupported",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/hub.ts (ask node cites notes); appliance/workstation/src/kb.ts",
-   "gap": "Ask answers with note citations; no tested refusal when nothing supports it and no eval set.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/hub.ts (ask node cites notes); appliance/workstation/src/kb.ts; Ask on the Workstation answers from notes with each claim linked; every request asks for an 'I don't know' when neither the notes nor the machine state support an answer,  and an answer that names no note it was given,  and does not say it does not know,  is flagged 'no note cited' (appliance/workstation/src/claude.ts); an eval set of both kinds (appliance/workstation/evals/brain-ask.json); test/brain-ask-eval.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
