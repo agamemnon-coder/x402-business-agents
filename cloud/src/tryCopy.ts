@@ -51,6 +51,11 @@ export const START = {
    * the run's rail (./try/presentMode.ts PRESENT_STAGES) the same four words.
    */
   steps: ["Read and check", "Approve", "Pay", "Change one cent"],
+  /**
+   * 11 Dec (Max: "more visuals, smoother"): the path an invoice takes, drawn above the card as four stops with a light
+   * running along them (CSS only; still under reduced motion). Icons from the page's set.
+   */
+  flow: [{ icon: "file-text", label: "Invoice" }, { icon: "zap", label: "AI agent checks" }, { icon: "scan-face", label: "Your Face ID" }, { icon: "circle-check", label: "Paid, or refused" }],
   /** The card: the sample's line, then the rows of what the run will do, each as it is before the start. */
   card: {
     invoice: "Invoice", due: "Due",
@@ -1246,3 +1251,16 @@ export const LIVE = {
     "vault.failed": "Filing in the archive failed.",
   } as Record<string, string>,
 };
+
+/**
+ * 11 Dec 2026 (Max: "the passkey with PQ security: two locks; it must feel like a promo you are inside"): the two locks
+ * every approval here passes, drawn open on the approval and closing one after the other once it is paid. Lock 1 is the
+ * passkey's signature over the exact terms (WebAuthn, ES256); lock 2 is the hybrid seal on the run's record (Ed25519 and
+ * ML-DSA-65, both must verify: the proof file's purser_signature). Nothing here claims more than those two do.
+ */
+export const TWO_LOCKS = {
+  heading: "Two locks on this payment",
+  one: { h: "Your Face ID", p: "Your passkey signs the exact terms: amount, payee, account, fee." },
+  two: { h: "Post-quantum seal", p: "Purser seals the record with ML-DSA-65 and Ed25519; both must verify." },
+  open: "Locks when you approve", shut: "Locked",
+} as const;
