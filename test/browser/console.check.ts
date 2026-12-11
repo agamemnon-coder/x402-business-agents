@@ -244,6 +244,14 @@ await settle();
 ok((await text()).includes("BTX-2026-24"), "the overview lists the invoice that waits for the CFO");
 ok(!(await page.isVisible(".hero")) && !(await page.isVisible(".trust")), "signed in: no illustration and no trust line");
 await shot("05-overzicht");
+// 11 Dec: the architecture map's stops are buttons: a tap opens the stop's panel with its link; the guard's goes to Purser Security.
+{
+  const stops = page.locator(".ov-arch button.arch-ic");
+  ok(await stops.count() === 6, `the Overview's map has its six stops as buttons (${await stops.count()})`);
+  await stops.nth(3).click();
+  ok(await page.locator(".arch-panel:not([hidden]) a.arch-go").getAttribute("href") === "#/security" && await page.locator(".ov-arch circle.arch-node.sel").count() === 1, "a stop tapped opens its panel; the guard's leads to Purser Security");
+  await shot("05b-architectuur");
+}
 
 await page.goto(`${ORIGIN}/#/invoices`);
 await page.waitForSelector(".row:not(.th)");

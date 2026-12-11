@@ -161,9 +161,24 @@ function ovArch(N){
   }
   stops.forEach(([icn,k],i)=>{const x=xs[i];svg.append(mk('circle',{cx:x,cy:y,r:'40',class:'arch-halo'+(k==='guard'?' guard':'')}),mk('circle',{cx:x,cy:y,r:'30',class:'arch-node'+(k==='locks'?' two':'')+(k==='guard'?' guard':'')}));
     svg.append(txt(x,y+62,'arch-l',t('cs.arch.'+k)),txt(x,y+80,'arch-s',t('cs.arch.'+k+'_s')))});
-  const icons=el('div','arch-ics',stops.map(([icn,k,n],i)=>{const d=el('div','arch-ic'+(k==='guard'?' guard':''),[ic(icn),n!==null&&n!==undefined?el('span','arch-n num',String(n)):null]);d.style.left=(xs[i]/W*100)+'%';d.style.top=(y/H*100)+'%';d.title=t('cs.arch.'+k+'_d');return d}));
+  // 11 Dec (Max: "clickable, something happens under the cursor"): each stop is a button over its node: under the
+  // pointer or the keyboard its node lights and its line says what it is; a tap opens its panel under the map, with
+  // its figure, what guards it and the page where it is worked, Purser Security's for the guard and the locks.
+  const panel=el('div','arch-panel');panel.hidden=true;
+  const LINK={agents:'#/agents',checks:'#/invoices',locks:'#/invoices?f=waiting_cfo',guard:'#/security',rails:'#/transactions',ledger:'#/books'};
+  const nodes=[...svg.querySelectorAll('circle.arch-node')];
+  const open=(k,i,n,b)=>{for(const x of icons.querySelectorAll('.arch-ic'))x.setAttribute('aria-expanded',String(x===b&&panel.hidden!==false||x===b));
+    const go=el('a','btn primary arch-go',[t('cs.arch.open.'+k),ic('chevron-right')]);go.href=LINK[k];
+    const sec=k==='locks'?el('a','arch-sec',[ic('shield-check'),t('cs.arch.sec')]):null;if(sec)sec.href='#/security';
+    panel.replaceChildren(el('div','arch-pi',[ic(stops[i][0])]),el('div','arch-pb',[el('p','arch-pe',t('cs.arch.step',{n:i+1,of:stops.length})),el('h3','',t('cs.arch.'+k)),el('p','',t('cs.arch.'+k+'_d')),
+      n!==null&&n!==undefined?el('p','arch-pf',[el('b','num',String(n)),' ',t('cs.arch.'+k+'_n')]):null,el('div','arch-pa',[go,sec])]));
+    panel.hidden=false;panel.classList.remove('in');requestAnimationFrame(()=>panel.classList.add('in'));for(const [j,c] of nodes.entries())c.classList.toggle('sel',j===i)};
+  const icons=el('div','arch-ics',stops.map(([icn,k,n],i)=>{const b=el('button','arch-ic'+(k==='guard'?' guard':''),[ic(icn),n!==null&&n!==undefined?el('span','arch-n num',String(n)):null,el('span','arch-tip',t('cs.arch.'+k+'_d'))]);
+    b.type='button';b.style.left=(xs[i]/W*100)+'%';b.style.top=(y/H*100)+'%';b.setAttribute('aria-label',t('cs.arch.'+k)+': '+t('cs.arch.'+k+'_d'));b.setAttribute('aria-expanded','false');
+    const lit=(on)=>{nodes[i]&&nodes[i].classList.toggle('hot',on)};b.onmouseenter=()=>lit(true);b.onmouseleave=()=>lit(false);b.onfocus=()=>lit(true);b.onblur=()=>lit(false);
+    b.onclick=()=>open(k,i,n,b);return b}));
   const legend=el('ul','arch-leg',[['ok',t('cs.arch.leg_paid')],['bad',t('cs.arch.leg_refused')],['pq',t('cs.arch.leg_pq')]].map(([c,w])=>el('li','',[el('i','arch-k '+c),w])));
-  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub'))]),el('div','arch-stage',[svg,icons]),legend]);
+  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub2'))]),el('div','arch-stage',[svg,icons]),panel,legend]);
 }
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
 async function overviewNext(){
@@ -297,6 +312,23 @@ function wgMount(dash,m,W){
 `;
 
 export const OVERVIEW_PLUS_CSS = `
+.arch-ics .arch-ic { pointer-events: auto; width: 64px; height: 64px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.arch-ic:focus-visible { outline: 3px solid #8fb4ff; outline-offset: 2px; }
+.arch-tip { position: absolute; bottom: calc(100% + 26px); left: 50%; transform: translate(-50%, 6px); width: max-content; max-width: 220px; padding: 8px 11px; border-radius: 10px; background: rgba(15, 26, 69, .96); border: 1px solid rgba(143, 180, 255, .35); color: #e8eeff; font: 500 12px/1.4 Inter, system-ui, sans-serif; text-align: left; white-space: normal; opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .6); z-index: 2; }
+.arch-ic:hover .arch-tip, .arch-ic:focus-visible .arch-tip { opacity: 1; transform: translate(-50%, 0); }
+.arch-node { transition: stroke-width .2s ease, fill .2s ease; }
+.arch-node.hot, .arch-node.sel { fill: #1b2a6b; stroke-width: 4; filter: drop-shadow(0 0 14px rgba(143, 180, 255, .8)); }
+.arch-node.guard.hot, .arch-node.guard.sel { filter: drop-shadow(0 0 14px rgba(248, 113, 113, .8)); }
+.arch-panel { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); opacity: 0; transform: translateY(-6px); transition: opacity .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
+.arch-panel.in { opacity: 1; transform: none; }
+.arch-pi { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #3d6fe6, #7aa7ff); color: #fff; }
+.arch-pb h3 { margin: 0 0 4px; font-size: 17px; } .arch-pb p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.arch-pe { font-size: 11.5px !important; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent) !important; margin: 0 0 2px !important; }
+.arch-pf b { font-size: 22px; color: var(--text); letter-spacing: -.02em; }
+.arch-pa { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.arch-sec { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .arch-panel, .arch-tip, .arch-node { transition: none; } }
+
 /* 11 Dec: the architecture map (ovArch), a deep panel in both themes. */
 .ov-arch { overflow: hidden; }
 .arch-stage { position: relative; margin: 10px 0 4px; border-radius: 18px; box-shadow: 0 24px 60px -30px rgba(10, 20, 60, .55); }
