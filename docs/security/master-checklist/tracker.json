@@ -9991,9 +9991,9 @@
   {
    "id": "X-PLAN-111",
    "title": "A financial copilot that proposes, never acts (hold explanations, drafts, forecasts)",
-   "status": "open_code",
-   "evidence": "cloud/src/ask/tools.ts (read tools only)",
-   "gap": "No proposal drafting, forecasting or anomaly flagging inside Ask Purser.",
+   "status": "done",
+   "evidence": "cloud/src/claude/mcp.ts: Purser's MCP server is the financial copilot that proposes and never acts: propose_invoice_payment files a proposal only (the CFO signs the exact terms with a passkey, or it expires), cash_position and the cash_outlook prompt give the four-week forecast from due days, what_needs_attention flags overdue, waiting and blocked payables, explain_payment and payment_audit_trail explain holds and payments, the cfo_weekly_brief prompt drafts the week (test/cloud-mcp-readonly.test.ts, test/cloud-mcp-untrusted.test.ts); Ask Purser on the site (cloud/src/ask/tools.ts) stays read-only over the public docs by design",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
