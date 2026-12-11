@@ -49,6 +49,8 @@ describe("labels that say what a figure is", () => {
 
   it("on a phone the work (the invoices to act on) comes before the globe", () => {
     expect(OVERVIEW_PLUS_JS).toContain("const phone=matchMedia('(max-width: 640px)').matches");
-    expect(OVERVIEW_PLUS_JS).toMatch(/phone\?\[hero,first,el\('div','ov-row ov-r84',\[table,approve\]\),kpis,net/);
+    // 11 Dec: the rows are widgets (W, in this order: work first, then the figures); on a phone the globe card comes third.
+    expect(OVERVIEW_PLUS_JS).toMatch(/const W=\[\['work',el\('div','ov-row ov-r84',\[table,approve\]\)\],\['figures',kpis\]/);
+    expect(OVERVIEW_PLUS_JS).toMatch(/if\(phone\)dash\.append\(W\[0\]\[1\],W\[1\]\[1\],\.\.\.\(net\?\[net\]:\[\]\)/);
   });
 });

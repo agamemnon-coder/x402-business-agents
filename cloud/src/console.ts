@@ -2134,6 +2134,8 @@ async function route(){
     if(path==='/connect'&&!S){history.replaceState(null,'','#/connections');return go('#/sign-in')}
     if(!S)return go('#/sign-in');
     if(path==='/'||path==='')return go('#/overview');
+    // 11 Dec: which pages this person opens, counted in this browser only (consoleOverviewPlus.ts wgUse): the Overview's quick links.
+    if(ME&&typeof wgUse==='function'&&/^\/[a-z-]{2,20}$/.test(path))wgUse(ME,'p:'+path);
     // Back from Airwallex's or Moneybird's consent screen (GET /v1/connect/{provider}/callback put the code here, in the
     // fragment, which no server sees): the signed-in owner who started it finishes the connection.
     if(path==='/connect'){const p=q.get('provider');if(!['airwallex','moneybird','xero','quickbooks','exact'].includes(p))return go('#/connections');
