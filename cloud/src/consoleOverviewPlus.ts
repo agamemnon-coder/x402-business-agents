@@ -243,7 +243,8 @@ async function overviewNext(){
   const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['arch',ovArch({read:items.filter((i)=>i.read_by).length,all:items.length,wait:wait.length,paid:items.filter((i)=>i.status==='paid').length,decisions:(D&&D.agents&&D.agents.decisions)||((AG&&AG.agents)||[]).reduce((n,a)=>n+(a.decisions||[]).length,0)})],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[hero,first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
-  if(phone)dash.append(W[0][1],W[1][1],...(net?[net]:[]),...W.slice(2).map((w)=>w[1]));
+  // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
+  if(phone){const off=wgState(m).hidden;dash.append(W[0][1],W[1][1],...(net?[net]:[]),...W.slice(2).filter((w)=>!off.includes(w[0])).map((w)=>w[1]))}
   else wgMount(dash,m,W);
   view().replaceChildren(dash,awlOverview());if(m.demo)ovGlobe();
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
