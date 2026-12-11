@@ -3972,8 +3972,8 @@
    "id": "P12-010",
    "title": "MCP server identity, provenance, permission review and revocation",
    "status": "partial",
-   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts",
-   "gap": "Purser's own MCP is published with provenance; the firewall does not pin an upstream server's identity or record a permission review.",
+   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts; the firewall pins each upstream's server name and version (mcp_firewall_server_pins) and quarantines every tool of another server at the same address until the owner accepts it (acceptServerChange), test/mcp-firewall-server-pin.test.ts",
+   "gap": "The upstream server's name, version and tool definitions are pinned; the name is self-declared (no signed server identity), and no periodic permission review is recorded.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
