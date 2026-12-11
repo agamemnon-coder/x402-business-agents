@@ -254,6 +254,26 @@ for; they say nothing about a real company's precision or recall, which no recor
 An account that can change Purser's code, its DNS, its publishing or its bank access is a way around every control
 above. The checklist and the read-only checks: [owner-accounts.md](owner-accounts.md).
 
+## 5. Three-way match: purchase order, goods receipt, invoice
+
+P13-011. A company records its purchase orders and what arrives against them:
+
+- `npm run po -- add <po_no> <vendor> <currency> <amount>`
+- `npm run po -- receive <po_no> <amount>`
+- `npm run po -- close <po_no>`
+
+The code is [`purchaseOrders.ts`](../../src/ap/purchaseOrders.ts).
+
+When a supplier has an open order, each of its invoices is checked against what was received:
+
+- The invoice must name the order as a whole word. It is then checked against the amount received so far, less what other invoices already drew on that order.
+- More than that amount is held for a person (`amount_not_expected`).
+- If the invoice names none of the supplier's open orders, or more than one, it is held too. Leaving the order number out cannot turn the check off.
+- If a contract also sets an amount, the stricter of the two counts. Naming an order never loosens a contract.
+- A supplier with no open order is checked as before.
+
+Tests: [`purchase-orders.test.ts`](../../test/purchase-orders.test.ts).
+
 ## What is not done
 
 - **No VoP provider is connected**, and nothing in the payables flow calls `runVop` yet; `vopFromAirwallex` maps

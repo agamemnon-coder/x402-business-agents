@@ -4472,8 +4472,8 @@
    "id": "P13-011",
    "title": "Supplier identity and invoice authenticity checks; PO/receipt match where applicable",
    "status": "partial",
-   "evidence": "src/policy/fraud.ts; src/lib/mailAuth.ts; test/ap-mail-auth.test.ts; src/claude/invoiceReading.ts readingCheck",
-   "gap": "Sender auth, reading checks and bank-detail checks exist; no purchase order or goods-receipt matching.",
+   "evidence": "src/policy/fraud.ts; src/lib/mailAuth.ts; test/ap-mail-auth.test.ts; src/claude/invoiceReading.ts readingCheck; src/ap/purchaseOrders.ts (three-way match); src/ap/checks.ts expectedFor; src/cli/po.ts (npm run po); test/purchase-orders.test.ts; docs/security/fraud-defense.md#5",
+   "gap": "Purchase orders and goods receipts are matched (three-way) on the runner; not yet in Purser Cloud, and orders are entered by hand (no ERP import).",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

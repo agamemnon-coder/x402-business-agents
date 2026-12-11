@@ -3,6 +3,7 @@
 // The document is written once to <dir>/docs/<sha256>.<ext> and never changed; the ledger keeps its hash. Then it is
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
+import { linkInvoiceToOrder } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanUntrusted } from "../lib/fileScan.js";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -320,6 +321,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
+  // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once.
+  if (kind === "invoice") linkInvoiceToOrder(db, id, reading.vendor, checkText, reading.total, reading.currency, now);
   audit(db, "system", "ap.received", id, {
     doc_sha256: sha, filename: doc.filename.slice(0, 200), source: doc.source, doc_kind: kind, classified_by: cls.by, read_by: readBy, vendor: reading.vendor, invoice_no: reading.invoice_no,
     total: reading.total, currency: reading.currency, status, findings: findings.map((x) => ({ code: x.code, level: x.level })) as unknown as Json,

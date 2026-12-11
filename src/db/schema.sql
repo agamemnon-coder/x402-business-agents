@@ -1117,3 +1117,25 @@ CREATE TABLE IF NOT EXISTS ar_dunning (
   created_at TEXT NOT NULL,
   PRIMARY KEY (invoice_no, stage)
 );
+
+-- Purchase orders and their goods receipts (P13-011, three-way match; src/ap/purchaseOrders.ts): an invoice that names an
+-- open order of the same supplier is checked against what was received. Amounts in cents; who and when for each.
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  po_no TEXT PRIMARY KEY,
+  vendor TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  ordered_cents INTEGER NOT NULL CHECK (ordered_cents > 0),
+  received_cents INTEGER NOT NULL DEFAULT 0 CHECK (received_cents >= 0 AND received_cents <= ordered_cents),
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'CLOSED')),
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+-- Which invoice drew on which purchase order, and how much (P13-011): written when an invoice that names exactly one
+-- open order of its supplier is stored, so what was received is drawn down once, never by each invoice again.
+CREATE TABLE IF NOT EXISTS purchase_order_invoices (
+  invoice_id TEXT PRIMARY KEY,
+  po_no TEXT NOT NULL REFERENCES purchase_orders(po_no),
+  cents INTEGER NOT NULL CHECK (cents >= 0),
+  at TEXT NOT NULL
+);
