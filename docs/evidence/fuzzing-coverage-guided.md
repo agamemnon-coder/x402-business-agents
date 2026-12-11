@@ -4,7 +4,7 @@
 
 # Coverage-guided fuzzing with Jazzer.js
 
-**Five fuzz targets on the parsers an attacker reaches; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
+**Six fuzz targets on the parsers an attacker reaches and the encoders whose bytes are signed; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
 
 [![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-2563eb?style=flat-square&labelColor=0b1730)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-b45309?style=flat-square&labelColor=0b1730)](#findings)
 
@@ -27,6 +27,7 @@ everything else is the parser working.
 | `invoice-text` | `parseApFallback` (`src/ap/reading.ts`, /try's reader and every fallback's) and `parseInvoiceFallback` (`src/claude/invoiceReading.ts`) | a throw from `parseApFallback`; an answer over 2 s; an answer that fails its own schema; a total not `dddd.dd`; an IBAN or invoice number not in the text (as the parser reads it); `parseInvoiceFallback` failing other than with its own refusals |
 | `pdf-budget` | `checkDecodedSize` (`src/ap/pdfText.ts`): the main-thread pre-check that finds every stream and follows its filters (ASCIIHex, ASCII85, Flate four deep) against a budget before any PDF library sees the file | anything but its two refusals; a pass over 2 s |
 | `approval-terms` | The phone's decoder, `src/approve/client.ts`: `checkOption` (parse, canonical form, hash) and, on terms it accepts, every builder of the approval screen (`describeTerms`, `firstScreenFacts`, `payablesFacts`, `whyYou`, `needsWords`, `outflowOf`, `badBatchLines`) | `checkOption` throwing, or a screen builder throwing on accepted terms (the CFO could not see what they sign) |
+| `jcs-canonical` | The canonical JSON encoders whose output is hashed and signed: the server's `canonicalJson` (`src/lib/canonicalJson.ts`, profiles `json` and `no-numbers`), the phone's `canonicalize` (`src/approve/client.ts`), the notary's own (`notary/src/canonical.ts`) and metal-pay's `jcs`; differential (P18-014, 11 Dec) | two accepting encoders writing different text; the no-number encoders disagreeing on accepting; a text that is not canonical when read back; a non-Error thrown. Also run in CI over its seeds (`test/fuzz-jcs-canonical.test.ts`) |
 
 Seeds ([fuzz/corpus/](../../fuzz/corpus/), written by [fuzz/seeds.ts](../../fuzz/seeds.ts)): the committed proposals'
 canonical terms, the committed invoices, a real registration and assertion from the software passkey
@@ -60,6 +61,10 @@ On a Linux machine outside CI, Node 22.23.5, 60 s per target (the last full run;
 | `pdf-budget` | 351,519 | 5,762 | 74 | 262 MB | no finding |
 | `webauthn-runner` | 390,816 (1,400,787 in 180 s) | 6,406 | 406 (410) | 733 MB (761 MB) | no finding |
 | `webauthn-worker` | 369,712 | 6,060 | 67 | 270 MB | no finding |
+
+**11 December 2026, `jcs-canonical`, 120 s** (a Linux container, Node 22.23.5): 1,535,656 inputs, 12,691 a second, 75
+edges, 307 MB, **no finding**. The oracle was checked by hand: the phone's encoder made to sort keys by code point
+instead of UTF-16 code unit fails the committed seeds at once.
 
 ## Findings
 

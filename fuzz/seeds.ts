@@ -18,11 +18,19 @@ const write = (target: string, name: string, data: Buffer | string) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), data);
 };
-for (const t of ["approval-terms", "invoice-text", "pdf-budget", "webauthn-runner", "webauthn-worker"]) rmSync(join(here, "corpus", t), { recursive: true, force: true });
+for (const t of ["approval-terms", "invoice-text", "jcs-canonical", "pdf-budget", "webauthn-runner", "webauthn-worker"]) rmSync(join(here, "corpus", t), { recursive: true, force: true });
 
 // approval-terms: the committed proposals' terms in canonical form.
 const proposals = (JSON.parse(readFileSync(join(root, "test/fixtures/proposals.json"), "utf8")) as { proposals: { proposal_id: string; terms: unknown }[] }).proposals;
 for (const p of proposals) write("approval-terms", `${p.proposal_id}.json`, canonicalize(p.terms));
+
+// jcs-canonical: the same terms, and values where encoders most often part: keys that sort differently by UTF-16 code
+// units than by code points, escapes, numbers in their shortest form, nesting and an empty key.
+for (const p of proposals.slice(0, 3)) write("jcs-canonical", `${p.proposal_id}.json`, JSON.stringify(p.terms, null, 1));
+write("jcs-canonical", "utf16-keys.json", JSON.stringify({ "\uffff": 1, "\ud83d\ude00": 2, "\u00e9": 3, e: 4, "": 5 }));
+write("jcs-canonical", "escapes.json", '{"a":"\\u0000\\u001f\\"\\\\\\/\\u2028\\ud800","b":[true,false,null]}');
+write("jcs-canonical", "numbers.json", "[0,-0,1e21,1e-7,0.1,123456789012345680000,5e-324,-1.5]");
+write("jcs-canonical", "nested.json", JSON.stringify({ z: { y: [{ x: {} }, []] }, a: "1250.00" }));
 
 // invoice-text: the committed invoices.
 for (const f of readdirSync(join(root, "fixtures")).filter((f) => f.endsWith(".txt"))) write("invoice-text", f, readFileSync(join(root, "fixtures", f)));

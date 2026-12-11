@@ -6352,8 +6352,8 @@
    "id": "P18-014",
    "title": "Fuzz parser, API, crypto encodings, PDF/OCR, canonicalization, state machines",
    "status": "partial",
-   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md",
-   "gap": "Five coverage-guided targets; JCS canonicalization, proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
+   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts)",
+   "gap": "Six coverage-guided targets, JCS canonicalization among them; proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

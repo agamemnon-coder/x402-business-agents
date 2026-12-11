@@ -1,0 +1,58 @@
+{
+ "schema": "kit11.approval-terms/v1",
+ "kind": "mandate_replace",
+ "proposal_id": "P-0002",
+ "expires_at": "2026-10-29T07:28:03Z",
+ "option": "B",
+ "query_price": "0.07",
+ "upstream_price": "0.04",
+ "margin": "0.03",
+ "total_budget": "20.00",
+ "steps": [
+  {
+   "order": "1",
+   "agent": "treasury",
+   "principal": "0xdcbc07d01307321fa176971410413118f53d0510",
+   "cap": "4.00",
+   "budget": "4.00",
+   "payees": [
+    "0xce0608283020d48550190aa6562923184020a6ed"
+   ],
+   "expires_at": "2026-12-08T06:28:05Z",
+   "credential_hash": "0xd853bc0cf02f7817704a3636dfbedcf423ca24d4a92f0241717dd1ce8483d205",
+   "replaces_credential_hash": "0x47357773f49fa5d9af1455efee0171268616d22c129961d8201f26d4b6b3f689",
+   "spent_at_proposal": "0.00"
+  },
+  {
+   "order": "2",
+   "agent": "sourcing",
+   "principal": "0xdcbc07d01307321fa176971410413118f53d0510",
+   "cap": "0.04",
+   "budget": "12.00",
+   "payees": [
+    "0x3295f4b497de8d2340c9595c0fdf4ffc99dd713b"
+   ],
+   "expires_at": "2026-12-08T06:28:05Z",
+   "credential_hash": "0xbe237db2d9605abc7b59a5b3e49b704c417b1f1dd6df2a7fb40727e53b11ea76",
+   "replaces_credential_hash": "0x3221d2f3d17284356f0f85b5b6fecb2084565a389a425bf65fdfe3c96f52fbc4",
+   "spent_at_proposal": "0.80"
+  }
+ ],
+ "evidence": [
+  {
+   "type": "supplier_notice",
+   "ref": "fixtures/feedstock-price-notice.txt",
+   "sha256": "f516825c56a3daf07a7490f675ea3b5ba1d383b49e78e913326e61ccc216c9b9"
+  },
+  {
+   "type": "live_offer",
+   "ref": "upstream price 0.04",
+   "sha256": "a888fe9e2469182b8e3e3bca241d3189dc144349bc2d0ac64c56c444276e9763"
+  },
+  {
+   "type": "refusal",
+   "ref": "upstream_purchase:41:mandate_cap_exceeded",
+   "sha256": "6020598fe3283d0322b60b2a3c264c888d0b332581a3d5cb72fcf2bdb2b5e3b6"
+  }
+ ]
+}
