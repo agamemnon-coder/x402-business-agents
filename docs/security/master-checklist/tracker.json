@@ -2253,7 +2253,7 @@
    "title": "Rollback of application data without rollback of payment idempotency/revocation state",
    "status": "partial",
    "evidence": "src/payouts/requestId.ts; docs/ops/backup-and-restore.md (restore drill: no payout sent twice); docs/evidence/backup-drill.json; docs/zero-trust/report.json (backup-from-before-the-plan)",
-   "gap": "Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks.",
+   "gap": "Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
