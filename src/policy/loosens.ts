@@ -14,6 +14,7 @@ import { pqPolicyLoosens } from "./pqPolicyRule.js";
 import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
 import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
 import { syncPqLoosens } from "../config/syncPqRule.js";
+import { corridorLoosens } from "./corridorRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -54,6 +55,9 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // a higher threshold or small amount, an older measurement, or anything unreadable loosens.
   const guarded = paymentControlLoosens(c.key, c.from, c.to);
   if (guarded !== null) return guarded;
+  // Where supplier payouts may go (src/policy/corridorRule.ts, P13-024): a wider list, none, or unreadable loosens.
+  const corridor = corridorLoosens(c.key, c.from, c.to);
+  if (corridor !== null) return corridor;
   // The post-quantum approval (src/policy/pqPolicyRule.ts, 4 Dec review M1 and L1): the requirement off, or the PIN
   // fallback on, loosens; the requirement on, or the fallback off, tightens.
   const pq = pqPolicyLoosens(c.key, c.from, c.to);

@@ -19,8 +19,8 @@
       apps: "App permissions", appsD: "Each app's network, sockets, devices, folders and portals, in the manner of Flatseal. No app has network until you allow it (Flatpak --unshare=network, and the kernel rejects its sockets). Revoking is one click; granting needs the PIN and key.", noApps: "No apps installed.", allow: "Allow", deny: "Deny",
       files: "Untrusted files", filesD: "Invoices, PDFs, attachments and downloads open only in a throwaway microVM with no network, no vault, no keys and no home folder; what comes out is pictures and plain text, rebuilt into a clean PDF.", waiting: "Waiting in the inbox", openSafely: "Open safely",
       firmware: "Firmware", firmwareD: "From fwupd's host security report, offline. Firmware installs come as signed cabinet files on a stick.", hsi: "Host Security ID", install: "Install (PIN + key)", noCabs: "No cabinet file on the firmware stick.",
-      freshness2: "Update freshness", attest: "Attestation to N1", attestNow: "Attest now", backup: "Encrypted backup", backupNow: "Back up now", npu: "Local triage model", kernel: "Kernel and memory",
-      malloc: "hardened_malloc preloaded", never: "Never", none2: "None", device: "NPU device", model: "Model pinned",
+      freshness2: "Update freshness", panic: "Panic lock (Ctrl+Alt+Shift+L)", travel: "Start travel mode", travelEnd: "End travel mode (PIN + key)", travelD: "Lockdown on, a reboot within 6 hours, then the panic lock. Ending it needs the PIN and the key.", attest: "Attestation to N1", attestNow: "Attest now", backup: "Encrypted backup", backupNow: "Back up now", npu: "Local triage model", kernel: "Kernel and memory",
+      malloc: "hardened_malloc preloaded", cpuFlow: "CPU control-flow protection (CET, PAC/BTI)", cpuVuln: "CPU vulnerabilities unmitigated", never: "Never", none2: "None", device: "NPU device", model: "Model pinned",
       k_shared: "Shared", k_sockets: "Socket", k_devices: "Device", k_filesystems: "Files", k_talk: "Talks to", overridden: "Changed here (override)",
     },
     nl: {
@@ -35,8 +35,8 @@
       apps: "App-rechten", appsD: "Netwerk, sockets, apparaten, mappen en portalen van elke app, zoals Flatseal. Geen app heeft netwerk tot u het toestaat (Flatpak --unshare=network, en de kernel weigert zijn sockets). Intrekken is één klik; toekennen vraagt pincode en sleutel.", noApps: "Geen apps geïnstalleerd.", allow: "Toestaan", deny: "Weigeren",
       files: "Onvertrouwde bestanden", filesD: "Facturen, pdf's, bijlagen en downloads openen alleen in een wegwerp-microVM zonder netwerk, kluis, sleutels of thuismap; eruit komen alleen beelden en platte tekst, herbouwd tot een schone pdf.", waiting: "Wachtend in de inbox", openSafely: "Veilig openen",
       firmware: "Firmware", firmwareD: "Uit het beveiligingsrapport van fwupd, offline. Firmware komt als ondertekende cabinet-bestanden op een stick.", hsi: "Host Security ID", install: "Installeren (pincode + sleutel)", noCabs: "Geen cabinet-bestand op de firmwarestick.",
-      freshness2: "Versheid van updates", attest: "Attestatie aan N1", attestNow: "Nu attesteren", backup: "Versleutelde back-up", backupNow: "Nu back-uppen", npu: "Lokaal triagemodel", kernel: "Kernel en geheugen",
-      malloc: "hardened_malloc vooraf geladen", never: "Nooit", none2: "Geen", device: "NPU-apparaat", model: "Model vastgepind",
+      freshness2: "Versheid van updates", panic: "Paniekvergrendeling (Ctrl+Alt+Shift+L)", travel: "Reismodus starten", travelEnd: "Reismodus beëindigen (pincode + sleutel)", travelD: "Lockdown aan, binnen 6 uur herstarten, dan de paniekvergrendeling. Beëindigen vraagt de pincode en de sleutel.", attest: "Attestatie aan N1", attestNow: "Nu attesteren", backup: "Versleutelde back-up", backupNow: "Nu back-uppen", npu: "Lokaal triagemodel", kernel: "Kernel en geheugen",
+      malloc: "hardened_malloc vooraf geladen", cpuFlow: "CPU-bescherming van de programmaloop (CET, PAC/BTI)", cpuVuln: "CPU-kwetsbaarheden zonder mitigatie", never: "Nooit", none2: "Geen", device: "NPU-apparaat", model: "Model vastgepind",
       k_shared: "Gedeeld", k_sockets: "Socket", k_devices: "Apparaat", k_filesystems: "Bestanden", k_talk: "Praat met", overridden: "Hier gewijzigd (override)",
     },
   };
@@ -108,15 +108,28 @@
       api.tile("attest", t("attest"), at ? (at.ok ? "OK" : at.code) : t("never"), at ? String(at.at || "").slice(0, 16) : "", at ? (at.ok ? "ok" : "bad") : "unknown"),
       api.tile("backup", t("backup"), bk ? (bk.ok ? "OK" : "FAILED") : t("never"), bk ? String(bk.at || "").slice(0, 16) : "", bk ? (bk.ok ? "ok" : "bad") : "unknown"));
     var actions = h("div", { class: "actions-row", style: "margin-top:12px" },
+      // X-591-054: stops every agent, drops the link to N1, locks the screen. Only takes away: no PIN.
+      h("button", { class: "btn danger", on: { click: function () { api.act({ action: "panic.lock" }, t("panic")); } } }, t("panic")),
+      h("button", { class: "btn", title: t("travelD"), on: { click: function () { api.act({ action: "travel.start" }, t("travel")); } } }, t("travel")),
+      h("button", { class: "btn", on: { click: function () { api.act({ action: "travel.end" }, t("travelEnd")); } } }, api.icon("fp"), t("travelEnd")),
       h("button", { class: "btn", on: { click: function () { api.act({ action: "attest.now" }, t("attestNow")); } } }, t("attestNow")),
       h("button", { class: "btn", on: { click: function () { api.act({ action: "backup.run" }, t("backupNow")); } } }, t("backupNow")));
     var kernel = card(t("kernel"), null, api.kvs([[t("malloc"), (d.malloc || {}).hardened ? t("isOn") : t("isOff"), (d.malloc || {}).hardened ? "ok" : "bad"]]
       .concat((d.kernel || []).map(function (k) { return [k.arg, k.on ? t("isOn") : t("isOff"), k.on ? "ok" : "bad"]; }))
+      .concat([[t("cpuFlow"), (d.cpu || {}).control_flow === "protected" ? t("isOn") : t("isOff"), (d.cpu || {}).control_flow === "protected" ? "ok" : "bad"],
+        [t("cpuVuln"), ((d.cpu || {}).vulnerable || []).length ? (d.cpu.vulnerable).join(", ") : t("none2"), ((d.cpu || {}).vulnerable || []).length ? "bad" : "ok"]])
       .concat([[t("npu") + " · " + t("device"), npu.device ? t("isOn") : t("none2")], [t("npu") + " · " + t("model"), npu.model ? npu.model.slice(0, 16) + "…" : t("none2")]])));
 
     return h("div", null, h("h1", { class: "h1", text: t("security") }), h("p", { class: "lede", text: t("secLede") }),
       lock, boot, h("div", { class: "two" }, reboot, duress), apps, files, firmware, machine, actions, kernel);
   }
 
-  window.PurserExtraScreens = (window.PurserExtraScreens || []).concat([{ id: "security", group: "gSecurity", need: ["hardening", "firmware"], words: words, view: view }]);
+  // The panic key from any screen (X-591-054): Ctrl+Alt+Shift+L asks settingsd for the panic lock, nothing else.
+  function init(api) {
+    window.addEventListener("keydown", function (e) {
+      if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === "L" || e.key === "l")) { e.preventDefault(); api.act({ action: "panic.lock" }, api.t("panic")); }
+    });
+  }
+
+  window.PurserExtraScreens = (window.PurserExtraScreens || []).concat([{ id: "security", group: "gSecurity", need: ["hardening", "firmware"], words: words, view: view, init: init }]);
 })();

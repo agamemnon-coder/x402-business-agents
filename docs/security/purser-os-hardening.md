@@ -76,6 +76,12 @@ matches, the NV index has no owner read, an extended PCR 7 shows no code.
 - **hardened_malloc** (GrapheneOS, tag 2026113000, commit `c5b1ae0b…`) built in the image and preloaded by
   `/etc/ld.so.preload` (made by tmpfiles at boot, so the build never runs with it), with `vm.max_map_count = 1048576`.
   Statically linked programs (Firecracker) are unaffected. **ThinkPad only:** compatibility of every program with it.
+- **CPU control-flow protection** (P05-031): the Security Center reads, never sets, whether every CPU has Intel CET
+  shadow stack (`user_shstk`) and indirect branch tracking (`ibt`), or Arm pointer authentication (`paca`) and branch
+  target identification (`bti`), from `/proc/cpuinfo`, and lists each vulnerability
+  `/sys/devices/system/cpu/vulnerabilities/` reports as still vulnerable (`appliance/hardening/src/cpu.ts`,
+  `test/purser-os-cpu-protections.test.ts`). A laptop without them shows Off, never counted as protected. Not done: the
+  userspace shadow stack is the kernel's and glibc's to turn on per program; no image setting forces it yet.
 
 ## 4. Lockdown Mode
 
@@ -85,6 +91,20 @@ device APIs and downloads off; USBGuard rejects every hot-plugged device except 
 can still be turned off); `usb.allow_once` and firmware installs are refused; the optional egress users
 (`purser-fetch`, the secure browser and their proxies, the sandbox proxy) get nothing out; the optional services are
 masked for this boot; every app loses its network. Off needs the PIN and the key.
+
+### Panic lock (X-591-054)
+
+`Ctrl+Alt+Shift+L` from any screen, or the Security Center's button, asks settingsd for `panic.lock`. It runs three
+steps in order: it stops every agent (`purser-assistant@*`), takes down the link to N1 (`wg0`, so nothing is
+co-signed), and ends the approver's session. Each step runs even if the one before it failed, and the answer names any
+step that did not happen. The time is written to `/var/lib/purser/panic/last.json`. It only takes things away, so it
+needs no PIN. Undoing it is the operator's job (PIN and security key) or a reboot. Tests are in
+`test/purser-os-hardening.test.ts`.
+
+**Travel mode** (`travel.start`, a button in the Security Center) turns on Lockdown Mode and sets the automatic reboot
+to within 6 hours (unless a shorter one is already set), so keys go back to rest. It then pulls the panic lock. What
+was set before is kept in `/var/lib/purser/travel.json` for the operator. Ending it (`travel.end`) needs the PIN and
+the security key, and Lockdown is then turned off separately, in Settings.
 
 ## 5. secureblue, merged
 

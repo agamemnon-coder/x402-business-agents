@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 24](https://img.shields.io/badge/providers-24-5996f9?style=flat-square&labelColor=1f2937)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-f59e0b?style=flat-square&labelColor=1f2937)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-is)
+[![providers: 25](https://img.shields.io/badge/providers-25-5996f9?style=flat-square&labelColor=1f2937)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-f59e0b?style=flat-square&labelColor=1f2937)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-is)
 
 </div>
 
@@ -63,7 +63,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-24 providers the product's code calls (the register's 25 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+25 providers the product's code calls (the register's 26 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -83,6 +83,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Apple (Sign in with Apple) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Slack | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| ntfy | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Resend | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Twilio | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Sigstore (Rekor) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
@@ -112,6 +113,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Google (Sign-In, Gmail, Drive, Sheets) | TODO(owner) | Sign-in to Purser Cloud (opt-in); Invoice source (opt-in) | optional | none: developer apps | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account; other invoice sources) | none: no provider has been audited by Purser |
 | Apple (Sign in with Apple) | TODO(owner) | Sign-in to Purser Cloud (opt-in) | optional | none: a developer account | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Passkey sign-in without a linked account) | none: no provider has been audited by Purser |
 | Slack | TODO(owner) | Approval alerts with a link to the passkey page, never a way to approve (opt-in) | optional | none:  | yes (Restricted) | The provider's (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (E-mail or WhatsApp alerts, or the phone's push notification) | none: no provider has been audited by Purser |
+| ntfy | TODO(owner) | Approval alerts to the CFO's phone with a link to the passkey page, never a way to approve (opt-in) | optional | none:  | yes (Restricted) | The provider's, or the company's own server (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (E-mail, WhatsApp, Slack or Teams alerts, or the phone's push notification) | none: no provider has been audited by Purser |
 | Resend | TODO(owner) | Approval alerts by e-mail (opt-in) | optional | none:  | yes (Restricted) | data country: US; United States (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (Another e-mail provider, or the other alert channels) | none: no provider has been audited by Purser |
 | Twilio | TODO(owner) | Approval alerts by WhatsApp (opt-in) | optional | none:  | yes (Restricted) | data country: US; United States (docs/privacy/data-inventory.md) | no | TODO(owner): the register names a kind of substitute, not a provider (The other alert channels) | none: no provider has been audited by Purser |
 | Sigstore (Rekor) | TODO(owner): proposed S19 (a public transparency log) | Records and returns the transparency log entries of Purser's releases (npm run transparency) | optional | none: Sigstore's public-good service on its terms of use | yes (Public) | Sigstore's public-good instance (docs/transparency/) | no | TODO(owner): the register names a kind of substitute, not a provider (Another transparency log, or the signed digests in the repository alone) | none: no provider has been audited by Purser |

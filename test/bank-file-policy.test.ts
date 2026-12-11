@@ -110,6 +110,23 @@ describe("the bank file rail asks what the CFO's policy asks of an invoice payme
     expect(bankFileOf(db, p.id)).toBeNull();
   });
 
+  it("P13-024: refuses to plan, and to file, a bank country or rail the CFO policy does not allow", async () => {
+    const { db, phone } = await ledger("1850.00");
+    set(db, "payout.countries", "NL");
+    expect(proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check }, NOW)).toEqual({ kind: "refused", reason: "the CFO policy pays suppliers' banks only in NL, not in DE; nothing is planned" });
+    set(db, "payout.countries", "");
+    set(db, "payout.methods", "SWIFT");
+    expect(proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check }, NOW)).toEqual({ kind: "refused", reason: "the CFO policy pays suppliers only by SWIFT, not by LOCAL; nothing is planned" });
+    set(db, "payout.methods", "");
+    const p = propose(db);
+    expect(await signOnce(db, phone, p.id, p.hash)).toBe("approved");
+    // Narrowed after the CFO signed: nothing is filed.
+    set(db, "payout.countries", "NL");
+    expect(await thrown(() => executeBankFile(db, p.id, NOW))).toMatch(/^the CFO policy pays suppliers' banks only in NL, not in DE; nothing is filed/);
+    expect(bankFileOf(db, p.id)).toBeNull();
+    expect(payouts(db)).toEqual([]);
+  });
+
   it("refuses to file while the treasury agent is stopped (velocity limit)", async () => {
     const { db, phone } = await ledger("1850.00");
     const p = propose(db);

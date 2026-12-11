@@ -1491,9 +1491,9 @@
   {
    "id": "P05-031",
    "title": "Intel CET / ARM PAC / BTI / MTE where supported",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No check or enablement of CET shadow stack/IBT for the kernel or userspace in the image or boot-check; no doc.",
+   "status": "partial",
+   "evidence": "appliance/hardening/src/cpu.ts; appliance/hardening/src/service.ts (read: cpu); appliance/shell/ui/security.js; test/purser-os-cpu-protections.test.ts; docs/security/purser-os-hardening.md#3-grapheneos-style-controls",
+   "gap": "Checked and shown in the Security Center; userspace shadow stack is not forced on in the image (glibc tunable), not run on the ThinkPad yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -2253,7 +2253,7 @@
    "title": "Rollback of application data without rollback of payment idempotency/revocation state",
    "status": "partial",
    "evidence": "src/payouts/requestId.ts; docs/ops/backup-and-restore.md (restore drill: no payout sent twice); docs/evidence/backup-drill.json; docs/zero-trust/report.json (backup-from-before-the-plan)",
-   "gap": "Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks.",
+   "gap": "Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -4472,8 +4472,8 @@
    "id": "P13-011",
    "title": "Supplier identity and invoice authenticity checks; PO/receipt match where applicable",
    "status": "partial",
-   "evidence": "src/policy/fraud.ts; src/lib/mailAuth.ts; test/ap-mail-auth.test.ts; src/claude/invoiceReading.ts readingCheck",
-   "gap": "Sender auth, reading checks and bank-detail checks exist; no purchase order or goods-receipt matching.",
+   "evidence": "src/policy/fraud.ts; src/lib/mailAuth.ts; test/ap-mail-auth.test.ts; src/claude/invoiceReading.ts readingCheck; src/ap/purchaseOrders.ts (three-way match); src/ap/checks.ts expectedFor; src/cli/po.ts (npm run po); test/purchase-orders.test.ts; docs/security/fraud-defense.md#5",
+   "gap": "Purchase orders and goods receipts are matched (three-way) on the runner; not yet in Purser Cloud, and orders are entered by hand (no ERP import).",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -4601,9 +4601,9 @@
   {
    "id": "P13-024",
    "title": "Beneficiary allowlists, currency/rail restrictions and geographic rules",
-   "status": "partial",
-   "evidence": "src/policy/payeeCheck.ts; test/payee-check-terms.test.ts; src/policy/cards.ts (currency per card)",
-   "gap": "Payee allowlist and card currency rules exist; no country/corridor or per-rail restriction rules for payouts.",
+   "status": "done",
+   "evidence": "src/policy/payeeCheck.ts; test/payee-check-terms.test.ts; src/policy/cards.ts (currency per card); src/policy/corridorRule.ts (payout.countries, payout.currencies, payout.methods); src/payouts/plan.ts; src/agents/euroBill.ts; src/payouts/bankFile.ts; src/executors/supplierPayment.ts and invoicePayment.ts holdReason; test/payout-corridor.test.ts, test/payouts-plan-refusals.test.ts, test/supplier-payment-holds.test.ts, test/euroBill.test.ts, test/bank-file-policy.test.ts; docs/security/payment-controls.md#4-where-payouts-may-go-corridors (scope: the runner's three payout routes; the /try demo payout in Cloud's engine, which pays only the visitor's own sandbox company, does not read these keys)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6601,9 +6601,9 @@
   {
    "id": "P19-002",
    "title": "Model approval, cancellation, retry, reconciliation, recovery and policy changes",
-   "status": "partial",
-   "evidence": "formal/PurserPayment.tla (Approve, Timeout, Lookup, Reconcile, CloseUnsent, Crash, Expire); docs/evidence/formal-model.md",
-   "gap": "Approval, retry, reconcile, recovery and expiry are modelled; cancellation and policy-change actions are not.",
+   "status": "done",
+   "evidence": "formal/PurserPayment.tla (Approve, Timeout, Lookup, Reconcile, CloseUnsent, Crash, Expire); docs/evidence/formal-model.md; formal/PurserPayment.tla (PolicyHold, Cancel; NothingSentWhenHeldOrCancelled; planted bug no_hold_check caught); docs/evidence/formal-model.md (3,725,769 states, no error)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7102,8 +7102,8 @@
    "id": "P20-032",
    "title": "SLIs/SLOs for uptime, latency, authorization and reconciliation correctness",
    "status": "partial",
-   "evidence": "docs/ops/slo.md (3 SLOs); src/ops/uptime.ts; test/uptime-monitor.test.ts",
-   "gap": "Availability and latency SLOs only; no SLIs for approval correctness or reconciliation, and no month measured.",
+   "evidence": "docs/ops/slo.md (3 SLOs); src/ops/uptime.ts; test/uptime-monitor.test.ts; src/ops/moneySli.ts (approval correctness, reconciliation, pay once); src/cli/sloMoney.ts (npm run slo:money); test/money-sli.test.ts; docs/ops/slo.md SLIs 4-6",
+   "gap": "SLIs for approval correctness, reconciliation and pay-once are measured from the ledger; no production month is measured yet and no timer runs slo:money.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9511,9 +9511,9 @@
   {
    "id": "X-PLAN-063",
    "title": "AI and agent behaviour monitoring",
-   "status": "partial",
-   "evidence": "docs/security/agent-attestation.md; src/autonomy/runtime.ts",
-   "gap": "Attestation and autonomy limits exist; no per-agent behaviour baseline with alerts on drift.",
+   "status": "done",
+   "evidence": "docs/security/agent-attestation.md; src/autonomy/runtime.ts; src/ops/agentBaseline.ts (per-agent 14-day baseline: volume and new kinds of event); src/ops/health.ts agent_behaviour_drift; test/agent-baseline.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -9991,9 +9991,9 @@
   {
    "id": "X-PLAN-111",
    "title": "A financial copilot that proposes, never acts (hold explanations, drafts, forecasts)",
-   "status": "open_code",
-   "evidence": "cloud/src/ask/tools.ts (read tools only)",
-   "gap": "No proposal drafting, forecasting or anomaly flagging inside Ask Purser.",
+   "status": "done",
+   "evidence": "cloud/src/claude/mcp.ts: Purser's MCP server is the financial copilot that proposes and never acts: propose_invoice_payment files a proposal only (the CFO signs the exact terms with a passkey, or it expires), cash_position and the cash_outlook prompt give the four-week forecast from due days, what_needs_attention flags overdue, waiting and blocked payables, explain_payment and payment_audit_trail explain holds and payments, the cfo_weekly_brief prompt drafts the week (test/cloud-mcp-readonly.test.ts, test/cloud-mcp-untrusted.test.ts); Ask Purser on the site (cloud/src/ask/tools.ts) stays read-only over the public docs by design",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10212,8 +10212,8 @@
    "id": "X-591-016",
    "title": "Pin and record every model version and agent package; verify signatures",
    "status": "partial",
-   "evidence": "cloud/src/ask/model.ts; docs/security/cbom.cdx.json",
-   "gap": "Ask model is pinned; no inventory of all model versions and agent packages with signature checks.",
+   "evidence": "cloud/src/ask/model.ts; docs/security/cbom.cdx.json; scripts/ai-bom.ts (npm run ai-bom); docs/security/ai-bom.json; test/ai-bom.test.ts; src/claude/models.ts (modelRefused before every request)",
+   "gap": "Every model and AI package is inventoried and pinned (sha512); npm registry signatures are not verified (needs the network).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10552,8 +10552,8 @@
    "id": "X-591-050",
    "title": "ntfy notifications to the owner's iPhone for alerts, approvals waiting, agent results",
    "status": "partial",
-   "evidence": "src/ops/uptime.ts; docs/runbook.md",
-   "gap": "ntfy is used for uptime alerts only.",
+   "evidence": "src/ops/uptime.ts; docs/runbook.md; cloud/src/alerts.ts (ntfy channel: approvals waiting); cloud/migrations/0027_alert_ntfy.sql; test/cloud-alerts-ntfy.test.ts",
+   "gap": "Approvals waiting reach the iPhone through ntfy (Cloud alert target); agent results are not sent there yet, and no live send is recorded.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -10591,9 +10591,9 @@
   {
    "id": "X-591-054",
    "title": "Safety modes: duress PIN, panic lock, travel mode",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-firstboot (duress)",
-   "gap": "Duress handling exists in first boot; no panic-lock key combination that stops agents and no travel mode.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-firstboot (duress); appliance/hardening/src/service.ts (panic.lock); appliance/shell/ui/security.js (button, Ctrl+Alt+Shift+L); test/purser-os-hardening.test.ts; appliance/hardening/src/service.ts (travel.start, travel.end)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

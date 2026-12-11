@@ -14,10 +14,11 @@ import { COMPANY } from "../config/brand.js";
 import { CONTRACTED_EUR_CENTS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
-import { fromCents } from "../lib/money.js";
+import { fromCents, toCents } from "../lib/money.js";
 import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { skeleton } from "../policy/fraudCore.js";
+import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
 import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
@@ -46,10 +47,20 @@ export function blockedPayees(db: DB): string[] {
   return (db.prepare("SELECT key FROM settings WHERE substr(key, 1, ?) = ? AND value = 'blocked' ORDER BY key").all(prefix.length, prefix) as { key: string }[]).map((r) => r.key.slice(prefix.length));
 }
 
-/** The amount a contract says this supplier's invoice is, where the engine holds one (Kit 11's licence fee, src/config/policy.ts). */
-function expectedFor(vendor: string): ExpectedAmount | null {
-  const contracted = Object.entries(CONTRACTED_EUR_CENTS).find(([name]) => skeleton(name) === skeleton(vendor));
-  return contracted ? { source: "contract", currency: "EUR", amount: fromCents(contracted[1]) } : null;
+/**
+ * The amount this supplier's invoice is expected to ask (P13-011): the stricter of what was received against its
+ * purchase order (src/ap/purchaseOrders.ts) and what a contract says, where the engine holds one (Kit 11's licence fee,
+ * src/config/policy.ts). Naming an order never loosens a contract: in the same currency the lower amount counts; in
+ * another, the contract's, and the currency mismatch goes to the CFO.
+ */
+function expectedFor(db: DB, r: ApReading, text: string, selfId: string | null): ExpectedAmount | null {
+  const contractedCents = Object.entries(CONTRACTED_EUR_CENTS).find(([name]) => skeleton(name) === skeleton(r.vendor))?.[1];
+  const contract: ExpectedAmount | null = contractedCents !== undefined ? { source: "contract", currency: "EUR", amount: fromCents(contractedCents) } : null;
+  const ordered = orderExpected(db, r.vendor, text, r.currency, selfId);
+  if (!ordered) return contract;
+  if (!contract) return ordered;
+  if (ordered.currency !== contract.currency) return contract;
+  return toCents(ordered.amount) < toCents(contract.amount) ? ordered : contract;
 }
 
 /**
@@ -115,7 +126,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
     clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
-    expected: expectedFor(r.vendor),
+    expected: expectedFor(db, r, text, ctx.selfId ?? null),
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).
     released: ctx.selfId ? releasedWords(db, ctx.selfId) : null,

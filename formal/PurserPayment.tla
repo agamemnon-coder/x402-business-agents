@@ -18,7 +18,10 @@
 (*    whose list may lag behind a create;                                  *)
 (*  - lost requests and lost answers;                                      *)
 (*  - webhooks: duplicated, out of order, and forged (no valid HMAC);      *)
-(*  - expiry, the hourly reconciliation, and the CFO's close-unsent.       *)
+(*  - expiry, the hourly reconciliation, and the CFO's close-unsent;      *)
+(*  - the CFO's cancellation of an approved payment, and a policy change   *)
+(*    that holds a payment (a payee blocked, a corridor narrowed, the      *)
+(*    emergency stop) at any time, also after the approval (P19-002).      *)
 (*                                                                         *)
 (* All proposals in P are for the same invoice: the hardest case for       *)
 (* "never paid twice" (a duplicate proposal the CFO also approved).        *)
@@ -31,9 +34,10 @@ CONSTANTS
     MaxEdits,     \* edits of stored terms by an attacker with ledger write access to proposals
     MaxLosses,    \* lost requests or lost answers
     MaxRuns,      \* starts of an executor per proposal (first run plus re-runs of a FAILED one)
-    Bug           \* "none", or one planted bug: "no_idem_key", "no_hash_check", "webhook_trusted"
+    MaxCfo,       \* the CFO's holds and cancellations after the approval, in all (P19-002)
+    Bug           \* "none", or one planted bug: "no_idem_key", "no_hash_check", "webhook_trusted", "no_hold_check"
 
-ASSUME Bug \in {"none", "no_idem_key", "no_hash_check", "webhook_trusted"}
+ASSUME Bug \in {"none", "no_idem_key", "no_hash_check", "webhook_trusted", "no_hold_check"}
 
 VARIABLES
     status,   \* proposals.status (src/policy/approvals.ts)
@@ -51,17 +55,19 @@ VARIABLES
     crashes, edits, losses,
     seen,     \* webhook events recorded once (airwallex_events, ON CONFLICT DO NOTHING)
     runs,
-    tv        \* the terms the executor checked and holds in memory (beginExecution's return value)
+    tv,       \* the terms the executor checked and holds in memory (beginExecution's return value)
+    held,     \* a CFO policy hold on the payment (holdReason: payee blocked, corridor, emergency stop, pause)
+    cfo       \* the CFO's holds and cancellations so far
 
 vars == <<status, tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc,
-          crashes, edits, losses, seen, runs, tv>>
+          crashes, edits, losses, seen, runs, tv, held, cfo>>
 
 NoSig == 9
 NoResp == [k |-> "none", id |-> 0]
 Waiting == {"wait_first", "wait_again", "wait_last"}
 
 TypeOK ==
-    /\ status \in [P -> {"PENDING", "APPROVED", "EXECUTING", "EXECUTED", "FAILED", "EXPIRED"}]
+    /\ status \in [P -> {"PENDING", "APPROVED", "EXECUTING", "EXECUTED", "FAILED", "EXPIRED", "CANCELLED"}]
     /\ tJson \in [P -> {0, 1}] /\ tSha \in [P -> {0, 1}] /\ appr \in [P -> {0, 1, NoSig}]
     /\ signed \subseteq (P \X {0, 1})
     /\ row \in [P -> {"none", "SUBMITTING", "RECORDED", "CANCELLED"}]
@@ -70,6 +76,8 @@ TypeOK ==
     /\ \A m \in net : m.p \in P /\ m.v \in {0, 1} /\ m.cur \in BOOLEAN
     /\ \A tr \in awx : tr.p \in P /\ tr.v \in {0, 1} /\ tr.id \in Nat
     /\ tv \in [P -> {0, 1}]
+    /\ held \in [P -> BOOLEAN]
+    /\ cfo \in 0..MaxCfo
 
 Init ==
     /\ status = [p \in P |-> "PENDING"]
@@ -80,6 +88,8 @@ Init ==
     /\ crashes = 0 /\ edits = 0 /\ losses = 0 /\ seen = {}
     /\ runs = [p \in P |-> 0]
     /\ tv = [p \in P |-> 0]
+    /\ held = [p \in P |-> FALSE]
+    /\ cfo = 0
 
 -----------------------------------------------------------------------------
 (* Helpers *)
@@ -97,6 +107,10 @@ OtherLive(p) == \E q \in P \ {p} : row[q] \in {"SUBMITTING", "RECORDED"}
 \* Airwallex keeps one transfer per request_id; the request_id is in the signed terms (transfer_request_id).
 \* With the planted bug "no_idem_key" every attempt uses a fresh id, so Airwallex never matches one.
 HeldFor(p) == IF Bug = "no_idem_key" THEN {} ELSE {tr \in awx : tr.p = p}
+
+\* holdReason (src/executors/*.ts), asked when an execution begins and immediately before every create
+\* (refuseIfHeld). Planted bug "no_hold_check": never asked.
+Held(p) == Bug # "no_hold_check" /\ held[p]
 
 Fail(p) ==
     /\ status' = [status EXCEPT ![p] = "FAILED"]   \* finishExecution(..., "FAILED")
@@ -121,7 +135,9 @@ LookupThen(p, next) ==
           IF tr.v = tv[p]
           THEN Record(p, tr.id) /\ UNCHANGED net
           ELSE /\ alarm' = [alarm EXCEPT ![p] = TRUE] /\ Fail(p) /\ UNCHANGED <<row, rowTr, net>>
-    \/ Send(p, next) /\ UNCHANGED <<alarm, status, row, rowTr>>
+    \/ IF Held(p)
+       THEN Fail(p) /\ UNCHANGED <<alarm, row, rowTr, net>>   \* refuseIfHeld: no resend; the row stays for the reconciliation
+       ELSE Send(p, next) /\ UNCHANGED <<alarm, status, row, rowTr>>
 
 -----------------------------------------------------------------------------
 (* The CFO and the attacker *)
@@ -151,12 +167,14 @@ ExecStart(p) ==
     /\ pc[p] = "idle"
     /\ \/ /\ status[p] \in {"APPROVED", "FAILED"} /\ runs[p] < MaxRuns
           /\ runs' = [runs EXCEPT ![p] = @ + 1]
-          /\ IF HashOk(p) /\ ~OtherLive(p)
+          /\ IF HashOk(p) /\ ~OtherLive(p) /\ ~Held(p)
              THEN /\ status' = [status EXCEPT ![p] = "EXECUTING"] /\ pc' = [pc EXCEPT ![p] = "submit"]
                   /\ tv' = [tv EXCEPT ![p] = tJson[p]]
              ELSE UNCHANGED <<status, pc, tv>>   \* refused before anything outside Purser is called
           /\ UNCHANGED alarm
        \/ /\ status[p] = "EXECUTING"          \* a restart resumes it (resumeInterrupted)
+          \* A resume is not held here: a payout already made is finished (adopted, recorded); a create it would still
+          \* send meets refuseIfHeld in SendFirst and LookupThen.
           /\ IF HashOk(p) /\ ~OtherLive(p)
              THEN pc' = [pc EXCEPT ![p] = "submit"] /\ tv' = [tv EXCEPT ![p] = tJson[p]] /\ UNCHANGED alarm
              ELSE alarm' = [alarm EXCEPT ![p] = TRUE] /\ UNCHANGED <<pc, tv>>   \* stays EXECUTING: action_stuck (src/ops/health.ts)
@@ -180,8 +198,11 @@ Submit(p) ==
 \* The first create (checkpoint transfer:after-insert lies between Submit and this step).
 SendFirst(p) ==
     /\ pc[p] = "send"
-    /\ Send(p, "wait_first")
-    /\ UNCHANGED <<status, tJson, tSha, appr, signed, row, rowTr, alarm, awx, resp, crashes, edits, losses, seen, runs, tv>>
+    /\ IF Held(p)
+       THEN /\ row' = [row EXCEPT ![p] = "CANCELLED"] /\ Fail(p)   \* refuseIfHeld: the row this run wrote, never sent, closed
+            /\ UNCHANGED <<net, rowTr, alarm>>
+       ELSE Send(p, "wait_first") /\ UNCHANGED <<status, row, rowTr, alarm>>
+    /\ UNCHANGED <<tJson, tSha, appr, signed, awx, resp, crashes, edits, losses, seen, runs, tv>>
 
 \* The answer to the current call (createOrAdopt, the catch in submitTransfer).
 Receive(p) ==
@@ -230,10 +251,10 @@ Done(p) ==
 Process(m) ==
     /\ m \in net
     /\ net' = net \ {m}
-    /\ LET held == HeldFor(m.p)
+    /\ LET kept == HeldFor(m.p)
            answer(r) == IF m.cur THEN [resp EXCEPT ![m.p] = r] ELSE resp
-       IN IF held # {}
-          THEN /\ resp' = answer([k |-> "dup", id |-> (CHOOSE tr \in held : TRUE).id])
+       IN IF kept # {}
+          THEN /\ resp' = answer([k |-> "dup", id |-> (CHOOSE tr \in kept : TRUE).id])
                /\ UNCHANGED awx
           ELSE \/ LET id == Cardinality(awx) + 1 IN
                     /\ awx' = awx \cup {[id |-> id, p |-> m.p, v |-> m.v]}
@@ -282,11 +303,26 @@ Reconcile(p) ==
 \* look-up finds nothing. Timing assumption: it waits CLOSE_UNSENT_MIN_AGE_MINUTES (30), longer than any request
 \* stays on the wire, so no request for this payout is in flight.
 CloseUnsent(p) ==
-    /\ row[p] = "SUBMITTING" /\ status[p] = "EXPIRED" /\ pc[p] = "idle"
+    /\ row[p] = "SUBMITTING" /\ status[p] \in {"EXPIRED", "CANCELLED"} /\ pc[p] = "idle"
     /\ ~\E m \in net : m.p = p
     /\ ~\E tr \in awx : tr.p = p
     /\ row' = [row EXCEPT ![p] = "CANCELLED"]
     /\ UNCHANGED <<status, tJson, tSha, appr, signed, rowTr, alarm, awx, net, resp, pc, crashes, edits, losses, seen, runs, tv>>
+
+\* P19-002. The CFO tightens the policy so that this payment is held (a payee blocked, a corridor narrowed, the
+\* emergency stop), at any time, before or after the approval. Lifting a hold is a loosening, the CFO's passkey
+\* again: not modelled (a hold, once set, stays).
+PolicyHold(p) ==
+    /\ ~held[p] /\ cfo < MaxCfo
+    /\ held' = [held EXCEPT ![p] = TRUE] /\ cfo' = cfo + 1
+    /\ UNCHANGED <<status, tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc, crashes, edits, losses, seen, runs, tv>>
+
+\* P19-002. The CFO cancels an approved payment that is not running (closeBlocked, the cancel window: a rejection
+\* after the approval). A request already on the wire may still land: the reconciliation finds it (Reconcile).
+Cancel(p) ==
+    /\ status[p] \in {"APPROVED", "FAILED"} /\ pc[p] = "idle" /\ cfo < MaxCfo
+    /\ status' = [status EXCEPT ![p] = "CANCELLED"] /\ cfo' = cfo + 1
+    /\ UNCHANGED <<tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc, crashes, edits, losses, seen, runs, tv, held>>
 
 \* Webhook events: for any transfer Airwallex holds, or an id nobody made; valid (Airwallex's HMAC) or forged.
 Events == [tid : {tr.id : tr \in awx} \cup {0}, valid : BOOLEAN, st : {"PAID", "FAILED"}]
@@ -312,20 +348,25 @@ RequestLost == \E m \in net : LoseRequest(m)
 -----------------------------------------------------------------------------
 
 Next ==
-    \/ \E p \in P : Approve(p) \/ Edit(p) \/ ExecStart(p) \/ Submit(p) \/ SendFirst(p) \/ Receive(p)
-                    \/ Timeout(p) \/ Lookup(p) \/ Done(p) \/ LoseAnswer(p) \/ Expire(p) \/ Reconcile(p) \/ CloseUnsent(p)
-    \/ AirwallexStep
-    \/ RequestLost
-    \/ Crash
-    \/ WebhookStep
+    \/ /\ \/ \E p \in P : Approve(p) \/ Edit(p) \/ ExecStart(p) \/ Submit(p) \/ SendFirst(p) \/ Receive(p)
+                         \/ Timeout(p) \/ Lookup(p) \/ Done(p) \/ LoseAnswer(p) \/ Expire(p) \/ Reconcile(p) \/ CloseUnsent(p)
+          \/ AirwallexStep
+          \/ RequestLost
+          \/ Crash
+          \/ WebhookStep
+       /\ UNCHANGED <<held, cfo>>
+    \/ \E p \in P : PolicyHold(p) \/ Cancel(p)
 
 \* Purser's own steps, Airwallex's processing, time and the reconciliation are fair; the CFO, the attacker, crashes,
 \* losses and webhooks are not.
+\* Each step of Purser's, Airwallex's and time's leaves the policy hold as it is.
+Keep(A) == A /\ UNCHANGED <<held, cfo>>
+
 Fairness ==
-    /\ \A p \in P : /\ WF_vars(ExecStart(p)) /\ WF_vars(Submit(p)) /\ WF_vars(SendFirst(p)) /\ WF_vars(Receive(p))
-                    /\ WF_vars(Timeout(p)) /\ WF_vars(Lookup(p)) /\ WF_vars(Done(p)) /\ WF_vars(Expire(p))
-                    /\ WF_vars(Reconcile(p)) /\ WF_vars(CloseUnsent(p))
-    /\ WF_vars(AirwallexStep)
+    /\ \A p \in P : /\ WF_vars(Keep(ExecStart(p))) /\ WF_vars(Keep(Submit(p))) /\ WF_vars(Keep(SendFirst(p))) /\ WF_vars(Keep(Receive(p)))
+                    /\ WF_vars(Keep(Timeout(p))) /\ WF_vars(Keep(Lookup(p))) /\ WF_vars(Keep(Done(p))) /\ WF_vars(Keep(Expire(p)))
+                    /\ WF_vars(Keep(Reconcile(p))) /\ WF_vars(Keep(CloseUnsent(p)))
+    /\ WF_vars(Keep(AirwallexStep))
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
@@ -340,17 +381,22 @@ OnlySignedTermsPaid == \A tr \in awx : <<tr.p, tr.v>> \in signed
 
 \* I3. Webhooks move no money: a webhook step changes no proposal, payout row, Airwallex transfer, request or executor.
 WebhooksMoveNoMoney ==
-    [][WebhookStep => UNCHANGED <<status, row, rowTr, awx, net, resp, pc, runs, alarm>>]_vars
+    [][Keep(WebhookStep) => UNCHANGED <<status, row, rowTr, awx, net, resp, pc, runs, alarm>>]_vars
 
 \* I4. Every payment ends in a known state or goes to a person.
 Known(p) ==
     /\ pc[p] = "idle" /\ ~\E m \in net : m.p = p
     /\ \/ /\ status[p] = "EXECUTED" /\ row[p] = "RECORDED"
           /\ \E tr \in awx : tr.id = rowTr[p] /\ tr.p = p
-       \/ /\ status[p] = "EXPIRED" /\ row[p] \in {"none", "CANCELLED"}
+       \/ /\ status[p] \in {"EXPIRED", "CANCELLED"} /\ row[p] \in {"none", "CANCELLED"}
           /\ ~\E tr \in awx : tr.p = p
 
 EveryPaymentEndsKnownOrWithAPerson == \A p \in P : <>[](Known(p) \/ alarm[p])
+
+\* I5 (P19-002). Nothing is sent for a payment the CFO's policy holds, or that the CFO cancelled: no create request
+\* leaves Purser for it once the hold or the cancellation is on the ledger (a request sent before may still land).
+NothingSentWhenHeldOrCancelled ==
+    [][\A m \in net' \ net : m.cur => (~held[m.p] /\ status[m.p] # "CANCELLED")]_vars
 
 \* The ledger never claims a payout Airwallex does not hold.
 RecordedIsReal == \A p \in P : row[p] = "RECORDED" => \E tr \in awx : tr.id = rowTr[p] /\ tr.p = p

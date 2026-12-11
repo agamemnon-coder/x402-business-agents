@@ -109,11 +109,11 @@
           }
         },
         {
-          "text": "Formally modelled: TLA+, 1,102,845 states, 0 errors (TLC)",
+          "text": "Formally modelled: TLA+, 3,725,769 states, 0 errors (TLC)",
           "status": "live",
           "source": {
             "doc": "docs/evidence/formal-model.md",
-            "quote": "1,102,845 distinct states"
+            "quote": "3,725,769 distinct states"
           }
         },
         {

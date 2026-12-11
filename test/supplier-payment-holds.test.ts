@@ -68,6 +68,10 @@ describe("an approved supplier payment stopped before money moves", () => {
     ["the treasury agent stopped by its velocity limit", () => setSetting(db, "system", "stop.treasury", "on"), /^the treasury agent was stopped automatically \(velocity limit\)/],
     ["the treasury agent paused by the CFO", () => setSetting(db, "human", "pause.treasury", "on"), /^the treasury agent is paused by the CFO/],
     ["the approved account no longer on file", (t) => db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = ?").run(t.beneficiary_id), /is no longer the one on file; nothing is paid \(a new proposal pays it\)$/],
+    // P13-024: the CFO narrowed where payouts may go after approving this one; the execution checks it again.
+    ["a bank country the CFO no longer allows", () => setSetting(db, "human", "payout.countries", "DE,NL"), /^the CFO policy pays suppliers' banks only in DE, NL, not in US; nothing is paid$/],
+    ["a currency the CFO no longer allows", () => setSetting(db, "human", "payout.currencies", "EUR"), /^the CFO policy pays suppliers only in EUR, not in USD; nothing is paid$/],
+    ["a rail the CFO no longer allows", (t) => setSetting(db, "human", "payout.methods", t.method === "LOCAL" ? "SWIFT" : "LOCAL"), /^the CFO policy pays suppliers only by (SWIFT|LOCAL), not by (LOCAL|SWIFT); nothing is paid$/],
     ["the approved account in another currency", (t) => db.prepare("UPDATE beneficiaries SET currency = 'EUR' WHERE beneficiary_id = ?").run(t.beneficiary_id), /^the approved account receives EUR, not USD; nothing is paid$/],
   ];
   for (const [what, change, why] of cases) {

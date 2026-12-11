@@ -633,6 +633,50 @@ describe("14. The app permissions manager", () => {
 });
 
 // =====================================================================================================================
+describe("Panic lock (X-591-054)", () => {
+  it("one call, no PIN (it only takes away): stops every agent, drops the link to N1, ends the approver's session, records it", () => {
+    const m = machine();
+    const r = m.d.handle({ op: "action", action: "panic.lock" });
+    expect(r).toMatchObject({ ok: true, agents_stopped: true, link_dropped: true, screen_locked: true });
+    expect(m.ran).toEqual(expect.arrayContaining(["systemctl stop purser-assistant@*.service", "networkctl down wg0", "loginctl terminate-user approver"]));
+    // Stopping comes first: an agent never runs a step after the panic was asked.
+    expect(m.ran.indexOf("systemctl stop purser-assistant@*.service")).toBeLessThan(m.ran.indexOf("loginctl terminate-user approver"));
+    expect(JSON.parse(readFileSync(join(m.root, "var/lib/purser/panic/last.json"), "utf8"))).toMatchObject({ at: NOW.toISOString() });
+    expect(m.logs).toEqual(expect.arrayContaining([expect.objectContaining({ event: "panic.lock" })]));
+    // It takes no argument: nothing in a request can make it start, allow or bring anything up.
+    expect(m.d.handle({ op: "action", action: "panic.lock", undo: true })).toMatchObject({ ok: false, code: "bad_request" });
+  });
+
+  it("says what did not stop, and still does the rest", () => {
+    const m = machine({ run: (cmd) => ({ status: cmd[0] === "networkctl" ? 1 : 0, stdout: "" }) });
+    expect(m.d.handle({ op: "action", action: "panic.lock" })).toMatchObject({ ok: true, agents_stopped: true, link_dropped: false, screen_locked: true });
+  });
+
+  it("travel mode (X-591-054): one click turns Lockdown on, reboots within 6 hours, pulls the panic lock; ending it needs PIN and key", () => {
+    const m = machine();
+    const r = m.d.handle({ op: "action", action: "travel.start" });
+    expect(r).toMatchObject({ ok: true, lockdown: true, auto_reboot_hours: 6, agents_stopped: true, link_dropped: true, screen_locked: true });
+    const h = JSON.parse(readFileSync(join(m.root, "etc/purser/settings/hardening.json"), "utf8"));
+    expect(h).toMatchObject({ lockdown: true, auto_reboot_hours: 6 });
+    expect(JSON.parse(readFileSync(join(m.root, "var/lib/purser/travel.json"), "utf8"))).toMatchObject({ since: NOW.toISOString(), before: { lockdown: false, auto_reboot_hours: 18 } });
+    expect((m.d.handle({ op: "read", what: "hardening" }) as unknown as { travel: unknown }).travel).toMatchObject({ since: NOW.toISOString() });
+    // Ending it is a loosening: without the operator's PIN (and key) it is refused, and travel stays on.
+    expect(m.d.handle({ op: "action", action: "travel.end" })).toMatchObject({ ok: false });
+    expect(JSON.parse(readFileSync(join(m.root, "var/lib/purser/travel.json"), "utf8"))).toMatchObject({ since: NOW.toISOString() });
+    // A shorter reboot the operator already chose stays shorter.
+    const n = machine();
+    n.d.handle({ op: "action", action: "hardening.set", key: "auto_reboot_hours", value: 6 });
+    expect(n.d.handle({ op: "action", action: "travel.start" })).toMatchObject({ ok: true, auto_reboot_hours: 6 });
+  });
+
+  it("the Security Center has the button, and Ctrl+Alt+Shift+L asks for it from any screen", () => {
+    const ui = readFileSync(A("shell/ui/security.js"), "utf8");
+    expect(ui).toContain('action: "panic.lock"');
+    expect(ui).toMatch(/ctrlKey && e\.altKey && e\.shiftKey && \(e\.key === "L" \|\| e\.key === "l"\)/);
+  });
+});
+
+// =====================================================================================================================
 describe("The Security Center", () => {
   it("every action and read it uses is one settingsd knows, and the shell serves it under the same CSP", () => {
     const ui = readFileSync(A("shell/ui/security.js"), "utf8");
@@ -648,6 +692,8 @@ describe("The Security Center", () => {
     const m = machine({ run: (cmd) => (cmd.join(" ") === "flatpak list --app --columns=application" ? { status: 0, stdout: "org.example.App\n" } : cmd[0] === "flatpak" ? { status: 0, stdout: "[Context]\nsockets=x11;\n" } : { status: 1, stdout: "" }) });
     const r = m.d.handle({ op: "read", what: "hardening" }) as Record<string, unknown>;
     expect(r).toMatchObject({ ok: true, totp: { enrolled: false }, malloc: { hardened: false }, apps: [{ app: "org.example.App", network: false }] });
+    // P05-031: no /proc/cpuinfo in the test machine, so the CPU's control-flow protection is unknown, never "protected".
+    expect(r.cpu).toMatchObject({ control_flow: "unknown", vulnerable: [] });
     expect(m.d.handle({ op: "read", what: "firmware" })).toMatchObject({ ok: true, hsi: "unknown" });
   });
 });

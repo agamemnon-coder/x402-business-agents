@@ -73,7 +73,7 @@
       "id": "fraud",
       "name": "Fraud and payees",
       "status": "ok",
-      "score": 96,
+      "score": 98,
       "coverage": {
         "measured": 1,
         "of": 1
@@ -82,7 +82,7 @@
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "low": 2,
+        "low": 1,
         "info": 1
       },
       "checked": "2026-12-11",
@@ -921,17 +921,17 @@
         "attacks_held": 6,
         "attacks_stopped": 6,
         "controls": 4,
-        "controls_done": 2
+        "controls_done": 3
       },
       "note": null,
-      "findings": 3
+      "findings": 2
     }
   ],
   "counts": {
     "critical": 0,
     "high": 0,
     "medium": 6,
-    "low": 34,
+    "low": 33,
     "info": 18
   },
   "findings": [
@@ -1392,27 +1392,6 @@
       "proposal": {
         "action": "finish-control",
         "summary": "Finish P13-010: Verification / Confirmation of Payee where the rail offers it",
-        "steps": [
-          "Read the item's gap in the tracker",
-          "Build it with a test of the refusal in a reviewed pull request, or do the owner's or partner's step it names"
-        ],
-        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
-    {
-      "id": "fraud:control-open:P13-024",
-      "layer": "fraud",
-      "sensor": "fraud",
-      "kind": "control-open",
-      "severity": "low",
-      "subject": "P13-024",
-      "title": "Not in place yet: beneficiary allowlists, currency, rail and geographic rules (P13-024)",
-      "evidence": [
-        "docs/security/master-checklist/tracker.json: P13-024 status partial"
-      ],
-      "proposal": {
-        "action": "finish-control",
-        "summary": "Finish P13-024: beneficiary allowlists, currency, rail and geographic rules",
         "steps": [
           "Read the item's gap in the tracker",
           "Build it with a test of the refusal in a reviewed pull request, or do the owner's or partner's step it names"

@@ -26,12 +26,12 @@ export const FACTS = {
   },
   formal: {
     // docs/evidence/formal-model.md (the Result table), formal/PurserPayment.cfg, scripts/formal.sh.
-    states: "1,102,845",
-    depth: 33,
+    states: "3,725,769",
+    depth: 34,
     bound: { proposals: 2, crashes: 2, edits: 1, losses: 2, runs: 2 },
     invariants: ["NeverPaidTwice", "OnlySignedTermsPaid", "RecordedIsReal", "TypeOK"],
-    properties: ["WebhooksMoveNoMoney", "EveryPaymentEndsKnownOrWithAPerson"],
-    bugs: [["no_idem_key", "NeverPaidTwice"], ["no_hash_check", "OnlySignedTermsPaid"], ["webhook_trusted", "WebhooksMoveNoMoney"]],
+    properties: ["WebhooksMoveNoMoney", "NothingSentWhenHeldOrCancelled", "EveryPaymentEndsKnownOrWithAPerson"],
+    bugs: [["no_idem_key", "NeverPaidTwice"], ["no_hash_check", "OnlySignedTermsPaid"], ["webhook_trusted", "WebhooksMoveNoMoney"], ["no_hold_check", "NothingSentWhenHeldOrCancelled"]],
     tlc: "2.19",
     release: "v1.7.4",
     // docs/evidence/formal-approval-model.json (TLC's runs of formal/PurserApproval.tla), formal/vectors/approval-guard.json.
@@ -301,7 +301,7 @@ export const PAGES: readonly { page: string; slug: Slug; after: string; alt: str
   },
   {
     page: "docs/evidence/formal-model.md", slug: "evidence-formal-model", after: "</div>",
-    alt: `The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, ${fm.states} distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught; and the approval model formal/PurserApproval.tla: ${fm.approval.properties} properties hold, ${fm.approval.mutations} of ${fm.approval.mutations} controls removed are caught, ${fm.approval.replayed} vectors replayed against the real guard (animated)`,
+    alt: `The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, ${fm.states} distinct states, no error; four invariants and three properties must hold; four planted bugs must be caught; and the approval model formal/PurserApproval.tla: ${fm.approval.properties} properties hold, ${fm.approval.mutations} of ${fm.approval.mutations} controls removed are caught, ${fm.approval.replayed} vectors replayed against the real guard (animated)`,
     header: pageHeader("docs/evidence/formal-model.md", "Formal models of the payment and approval state machines (TLA+, TLC)",
       "TLA+ models of paying an invoice over Airwallex and of approving and executing it under hybrid passkeys, notaries and key transparency, checked by TLC in every interleaving within stated bounds, and what they leave out.",
       [

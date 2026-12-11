@@ -14,17 +14,17 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 510 |
-| partial | 392 |
-| open_code | 63 |
+| done | 517 |
+| partial | 387 |
+| open_code | 61 |
 | open_owner | 78 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
 | **total** | **1108** |
 
-Who does the open and partial ones: code (a pull request here) 205, of which P1 11,
-P2 123, P3 71; the owner 257, of which P1
+Who does the open and partial ones: code (a pull request here) 196, of which P1 11,
+P2 116, P3 69; the owner 258, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
@@ -39,7 +39,7 @@ later (not before a pilot) 66.
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
 | P07-017 | Attestation after every update, configuration change and recovery | partial | M | Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image. |
 | P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open. |
-| P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. |
+| P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first. |
 | P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings. |
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
 | P13-030 | Provider credentials isolated in restricted execution service; no arbitrary agent access | partial | L | Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open). |

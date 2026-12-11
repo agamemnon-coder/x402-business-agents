@@ -41,7 +41,8 @@ import { haltWords } from "../policy/emergencyStop.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { entityRefusal } from "../policy/entities.js";
 import { authorize } from "../policy/principals.js";
-import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
+import { bankCountries } from "../policy/corridorRule.js";
 import { stopped } from "../policy/velocity.js";
 import { planRequestId } from "./requestId.js";
 
@@ -132,6 +133,9 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   if (!iban || !ibanValid(iban)) return no(`invoice ${inv.invoice_no} carries no valid IBAN as read`);
   if (ibanSha(iban) !== ben.iban_sha256 || ibanSha(iban) !== inv.iban_sha256) return no(`the IBAN ending ${iban.slice(-4)} on invoice ${inv.invoice_no} is not the account on file for ${ben.name}; nothing is planned`);
   if (!BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
+  // Where payouts may go (P13-024): a SEPA file pays EUR by the local rail, to the IBAN's and the BIC's countries.
+  const corridor = corridorRefusalFor(db, bankCountries(iban, ben.bic), "EUR", "LOCAL");
+  if (corridor) return no(`${corridor}; nothing is planned`);
   const pc = payeeCheckProblem(a.payeeCheck);
   if (pc) return no(pc);
   const debtor = bankFileDebtor(db);
@@ -236,7 +240,12 @@ export function bankFileHoldReason(db: DB, t: BankFileTerms, at: Date): string |
   const denied = authorize(db, "treasury", { currency: "EUR", payee: "beneficiaries" }, at);
   if (denied) return `${denied}; nothing is filed`;
   const entity = entityRefusal(db, t, "treasury");
-  return entity ? `${entity}; nothing is filed` : null;
+  if (entity) return `${entity}; nothing is filed`;
+  // Where payouts may go (P13-024), as the CFO policy says now: the IBAN as read (when it hashes to the approved
+  // account) and the BIC, EUR by the local rail.
+  const { iban, sha } = invoiceIban(db, t.invoice_no);
+  const corridor = corridorRefusalFor(db, bankCountries(iban && sha === t.creditor.iban_sha256 && ibanSha(iban) === sha ? iban : null, t.creditor.bic), "EUR", "LOCAL");
+  return corridor ? `${corridor}; nothing is filed` : null;
 }
 
 /**

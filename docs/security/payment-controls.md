@@ -187,10 +187,37 @@ outside agent, text that is no code, a wrong code, five wrong codes, the right c
 micro payment while the emergency stop, a pause or a blocked payee stands; and no second micro payment after a lost
 answer.
 
+## 4. Where payouts may go (corridors)
+
+P13-024. The CFO can limit supplier payouts to banks in named countries, to named currencies and to named rails (`LOCAL`
+or `SWIFT`), as policy ([`corridorRule.ts`](../../src/policy/corridorRule.ts)). Empty is no limit, as before. Purser
+checks it twice:
+- when a payment is planned (`proposeSupplierPayment`, `proposeInvoicePayment`, `proposeBankFilePayment`): a corridor
+  outside the policy is escalated or refused, and nothing is quoted or filed;
+- again at execution, before any call that moves money (`holdReason` in both executors), so a policy narrowed after
+  the CFO approved a payment holds that payment too.
+
+It covers all three routes: supplier payouts, euro invoice payments and SEPA bank files. Each is checked at planning and
+again before filing or paying. The bank's country is the one on file for a supplier payout. For a euro invoice and a
+SEPA file, the IBAN's country (where the money lands) and the BIC's (ISO 9362, letters 5 and 6) must both be allowed.
+Terms from before the rail was named count as SWIFT. A stored value that cannot be read refuses every payout until the
+CFO sets it again, and moving away from such a value needs the passkey. **Not covered:** Purser Cloud's own engine
+(`cloud/src/engine/livePayout.ts`, the sandbox payout) does not read these runner policy keys yet. Narrowing a list
+tightens. Widening it, clearing it, or a value that cannot be read loosens, and needs the CFO's passkey like every
+loosening.
+
+Tests: [`payout-corridor.test.ts`](../../test/payout-corridor.test.ts) (the rule and what loosens it),
+[`payouts-plan-refusals.test.ts`](../../test/payouts-plan-refusals.test.ts) (the plan),
+[`supplier-payment-holds.test.ts`](../../test/supplier-payment-holds.test.ts) and
+[`euroBill.test.ts`](../../test/euroBill.test.ts) (the execution, with nothing sent to Airwallex).
+
 ## Policy keys
 
 | Key | Default | Tighten | Loosen (Face ID) |
 |---|---|---|---|
+| `payout.countries` | empty (any) | set, or fewer countries | more, or empty |
+| `payout.currencies` | empty (any) | set, or fewer currencies | more, or empty |
+| `payout.methods` | empty (both) | `LOCAL` or `SWIFT` alone | both, or empty |
 | `time.secure_required` | off | `on` | off |
 | `time.secure_max_age_seconds` | 600 | shorter | longer |
 | `approval.second_channel_eur` | off (empty) | set, or lower | off, or higher |

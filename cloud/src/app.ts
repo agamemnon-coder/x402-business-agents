@@ -84,7 +84,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
@@ -524,7 +524,7 @@ async function tellWhoHears(c: Ctx, kind: string, detail: Record<string, string 
 }
 
 /** A removed or replaced target, told on its own channel that it no longer hears; never fails the request. */
-async function tellRemoved(c: Ctx, channel: "whatsapp" | "email" | "slack" | "teams", target: string, key: string): Promise<void> {
+async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: string): Promise<void> {
   const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
   const at = c.now.toISOString().slice(0, 16).replace("T", " ");
   const r = await sendPlain({ out: c.env.outbound, providers: c.env.alerts }, channel, target, {
@@ -773,7 +773,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/security/customer-key/check", summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET.", need: "admin", run: async (c) =>
     json(200, await checkCustomerKey(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
-  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams | ntfy, target } (an address, a Slack or Teams webhook URL, or an ntfy topic's https URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
     const b = await body(c, NewTarget, 4_000);
     const added = await addTarget(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
     await tellWhoHears(c, "alert.target_added", { target: added.id, channel: added.channel, to: added.target, active_from: added.active_from }, false);

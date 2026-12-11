@@ -1,0 +1,109 @@
+{
+  "format": "purser.ai-bom/v1",
+  "models": {
+    "allowed": [
+      "claude-fable-5",
+      "claude-fable-5-1",
+      "claude-fable-5-2",
+      "claude-haiku-5-5",
+      "claude-opus-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "evaluated": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "review": [
+      "claude-fable-5",
+      "claude-fable-5-1",
+      "claude-fable-5-2",
+      "claude-opus-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "roles": {
+      "books": [
+        "claude-sonnet-5-5"
+      ],
+      "checker": [
+        "claude-haiku-5-5"
+      ],
+      "coder": [
+        "claude-haiku-5-5"
+      ],
+      "controller": [
+        "claude-sonnet-5-5"
+      ],
+      "decline": [
+        "claude-haiku-5-5"
+      ],
+      "payer": [
+        "claude-haiku-5-5"
+      ],
+      "rails": [
+        "claude-haiku-5-5"
+      ],
+      "reader.act": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "reader.classify": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "reader.review": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "schedule": [
+        "claude-sonnet-5-5"
+      ],
+      "sourcing": [
+        "claude-haiku-5-5"
+      ],
+      "support": [
+        "claude-sonnet-5-5"
+      ],
+      "timing": [
+        "claude-opus-5-5"
+      ],
+      "treasury": [
+        "claude-opus-5-5"
+      ]
+    },
+    "ask": "claude-haiku-5-5",
+    "eval_manifest_sha256": "63b8f599e03c484c14a9468bcd769304126f704b7d175aa2471f152aacb842b0",
+    "retirements": []
+  },
+  "packages": [
+    {
+      "lockfile": "package-lock.json",
+      "path": "node_modules/@anthropic-ai/sdk",
+      "name": "@anthropic-ai/sdk",
+      "version": "1.14.0",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.14.0.tgz",
+      "integrity": "sha512-nADYXUd5fn9Zgw2nHi1iKyt/kb1UUt1cN3RbdxEI6XjTDTxbx4LLG4GnMrxWyS9GgXQllFOyAKSiFM3joDNK9A=="
+    },
+    {
+      "lockfile": "package-lock.json",
+      "path": "node_modules/@metalntwx/metal-agent/node_modules/@modelcontextprotocol/sdk",
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.1",
+      "resolved": "https://registry.npmjs.org/@modelcontextprotocol/sdk/-/sdk-1.32.1.tgz",
+      "integrity": "sha512-2DdE+SJDtzLEEWzY1ZjY7Q+VcPhcV1KisD3zI4u0XZyktsjHum1mwbMI+JaulUBi2OZk+KJAi2uPXzxichPkdw=="
+    },
+    {
+      "lockfile": "package-lock.json",
+      "path": "node_modules/@modelcontextprotocol/sdk",
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.2",
+      "resolved": "https://registry.npmjs.org/@modelcontextprotocol/sdk/-/sdk-1.32.2.tgz",
+      "integrity": "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw=="
+    }
+  ]
+}

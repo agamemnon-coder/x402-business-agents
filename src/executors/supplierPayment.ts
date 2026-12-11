@@ -23,7 +23,7 @@ import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
-import { counterpartyAllowed, paused } from "../policy/rules.js";
+import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.js";
 import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
@@ -187,9 +187,14 @@ export function holdReason(db: DB, t: SupplierPaymentTerms, at: Date): string | 
   // The paying legal entity (src/policy/entities.ts), as for Kit 11's payments.
   const entity = entityRefusal(db, t, "treasury");
   if (entity) return `${entity}; nothing is paid`;
-  const b = db.prepare("SELECT status, currency FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as { status: string; currency: string } | undefined;
+  const b = db.prepare("SELECT status, currency, details_json FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as { status: string; currency: string; details_json: string } | undefined;
   if (!b || b.status !== "ACTIVE") return `the approved account of ${t.beneficiary_name} is no longer the one on file; nothing is paid (a new proposal pays it)`;
   if (b.currency !== t.currency) return `the approved account receives ${b.currency}, not ${t.currency}; nothing is paid`;
+  // Where payouts may go (P13-024), as the CFO policy says now: narrowed after the approval, it holds this payout too.
+  let country = "";
+  try { const d = JSON.parse(b.details_json) as { country?: unknown }; country = typeof d.country === "string" ? d.country : ""; } catch { /* unreadable: no country, refused below when countries are limited */ }
+  const corridor = corridorRefusalOf(db, { country, currency: t.currency, method: t.method });
+  if (corridor) return `${corridor}; nothing is paid`;
   return null;
 }
 

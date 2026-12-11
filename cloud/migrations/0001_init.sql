@@ -467,13 +467,13 @@ CREATE TABLE IF NOT EXISTS oauth_consents (
 );
 
 -- Approval alerts (cloud/src/alerts.ts): who hears that a payment waits for the CFO's Face ID, and on which channel. The
--- target is a WhatsApp number, an e-mail address or a Slack/Teams webhook URL; it is used only to send to, never returned
+-- target is a WhatsApp number, an e-mail address, a Slack/Teams webhook URL or an ntfy topic's URL (0027); it is used only to send to, never returned
 -- by the API, never exported (a webhook URL is a credential) and shown masked everywhere. Set by a signed-in owner after
 -- a fresh passkey check (step-up).
 CREATE TABLE IF NOT EXISTS alert_targets (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
-  channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams')),
+  channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams', 'ntfy')),
   target TEXT NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
