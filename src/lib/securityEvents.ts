@@ -24,6 +24,7 @@ export const SECURITY_KINDS = [
   "data.access", // a read of personal or financial data (people, suppliers, invoices, payments, the books, documents, mail)
   "webhook.signature_failure", // an inbound webhook whose signature did not check
   "tamper.alarm", // a record that changed after it was signed or pushed, or a runner reporting tampered terms
+  "honeytoken.used", // a planted honeytoken was tried (X-PLAN-051): its own kind and rule, so it can never use up the tamper alarm
   "alarm.raised", // a threshold below was crossed in its window
   // 30 Nov (security review): a protection that could not do its job: an approval's confirmation that reached no one (or
   // failed, or was capped), an audit checkpoint chain started afresh, a sealed secret that opens with no key. One raises an alarm.
@@ -46,6 +47,7 @@ export const DEFAULT_ALARM_RULES: AlarmRule[] = [
   { name: "access_denied", kinds: ["access.denied"], threshold: 50, windowSec: 600 },
   { name: "rate_limited", kinds: ["rate.limited"], threshold: 200, windowSec: 600 },
   { name: "tamper", kinds: ["tamper.alarm"], threshold: 1, windowSec: 600 },
+  { name: "honeytoken", kinds: ["honeytoken.used"], threshold: 1, windowSec: 600 },
   { name: "integrity", kinds: ["integrity.alarm"], threshold: 1, windowSec: 600 },
 ];
 

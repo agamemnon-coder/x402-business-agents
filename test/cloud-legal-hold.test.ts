@@ -2,7 +2,7 @@
 // for them). While it holds, the retention purge passes the company by and no person's data is erased; releasing it
 // lets both go on. Only a platform admin sets or releases one; a company's own key or owner cannot.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { purgeExpired } from "../cloud/src/privacy.js";
+import { offboardTenant, purgeExpired } from "../cloud/src/privacy.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant;
@@ -48,5 +48,11 @@ describe("a legal hold", () => {
     expect((await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [A.id]))!.name).not.toBe("[purged]");
     await c.req("DELETE", `/v1/admin/tenants/${A.id}/legal-hold`, { key: ADMIN_TOKEN });
     expect(await purgeExpired(c.env.sql, c.env.blobs, later)).toEqual([A.id]);
+  });
+
+  it("stops offboarding, which would pseudonymise every person, while it holds", async () => {
+    await hold(ADMIN_TOKEN);
+    await expect(offboardTenant(c.env.sql, { tenantId: A.id, by: A.owner, confirm: "alpha", exportId: "x", now: c.clock.now })).rejects.toThrow(/legal hold/);
+    expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [A.id]))!.closed_at).toBeNull();
   });
 });

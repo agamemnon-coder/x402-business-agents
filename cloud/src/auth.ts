@@ -7,7 +7,6 @@ import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import type { Sql } from "./store.js";
-import { recordSecurityEvent } from "./securityLog.js";
 import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
@@ -213,10 +212,15 @@ export function keyIdOf(token: string | undefined): string | null {
 
 /**
  * Honeytokens (X-PLAN-051): API-key-shaped tokens with a reserved id (kHONEY + 7 characters) that open nothing. The
- * operator plants them where only a thief would look; one in use is refused like any unknown key and raises a tamper
- * alarm in the platform's security log with its id (never its secret). No real key gets such an id (newApiKey).
+ * operator plants them where only a thief would look; one in use is refused word for word as an unknown key, and its
+ * request is recorded as honeytoken.used (its own alarm, with the caller's address and the token's id, never its secret)
+ * in the platform's security log. No real key gets such an id (newApiKey).
  */
 export const HONEYTOKEN_ID = /^kHONEY[A-Za-z0-9]{7}$/;
+/** A honeytoken was tried: refused exactly as an unknown key is; the request's audit records honeytoken.used. */
+export class HoneytokenUsed extends AuthError {
+  constructor(readonly tokenId: string) { super(401, "unknown API key"); }
+}
 export const isHoneytoken = (token: string): boolean => HONEYTOKEN_ID.test(/^pck_(k[A-Za-z0-9]{12})_[A-Za-z0-9_-]{43}$/.exec(token)?.[1] ?? "");
 /** A new honeytoken to plant (npx tsx -e 'import("./cloud/src/auth.ts").then(m => console.log(m.newHoneytoken()))'). */
 export function newHoneytoken(): string {
@@ -230,10 +234,8 @@ const realKeyId = (): string => {
 async function fromApiKey(sql: Sql, token: string, now: Date): Promise<Caller> {
   const m = /^pck_(k[A-Za-z0-9]{12})_([A-Za-z0-9_-]{43})$/.exec(token);
   if (!m) throw new AuthError(401, "not a Purser API key");
-  if (HONEYTOKEN_ID.test(m[1]!)) {
-    await recordSecurityEvent(sql, { kind: "tamper.alarm", actor: m[1]!, detail: { what: "honeytoken_used", token_id: m[1]! } }, now).catch(() => undefined);
-    throw new AuthError(401, "unknown or revoked API key");
-  }
+  // Answered word for word as an unknown key (liveKey); the request's security event names it (./securityAudit.ts).
+  if (HONEYTOKEN_ID.test(m[1]!)) throw new HoneytokenUsed(m[1]!);
   return liveKey(sql, m[1]!, m[2]!, now);
 }
 

@@ -35,6 +35,8 @@ export interface Audit {
   keyExpiresAt?: string | null;
   /** Why this event is logged but counted toward no alarm (in its detail as `alarm`); unset for almost every request. */
   noAlarm?: string;
+  /** A planted honeytoken's id, when the request carried one (X-PLAN-051). */
+  honeytoken?: string;
   /** The person whose own live session made the request (P08-033: only their failures can sign them out). */
   sessionUser?: string | null;
 }
@@ -115,6 +117,7 @@ function tokenKind(authorization: string | null): string {
 export function securityKindOf(method: string, pattern: string, status: number, audit: Audit): SecurityKind | null {
   const key = `${method} ${pattern}`;
   if (audit.tamper) return "tamper.alarm";
+  if (audit.honeytoken) return "honeytoken.used";
   if (status === 401) return audit.platform ? "admin.auth_failure" : WEBHOOK_ROUTES.has(key) ? "webhook.signature_failure" : PASSKEY_ROUTES.has(key) ? "passkey.failure" : "auth.failure";
   if (status === 403) return PASSKEY_ROUTES.has(key) && /passkey|signature|assertion/i.test(String(audit.detail?.reason ?? "")) ? "passkey.failure" : "access.denied";
   if (status === 429) return "rate.limited";
@@ -135,6 +138,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   // P20-002: the id the response and the request line carry (./app.ts withRequestId), so one request is found in all three.
   const requestId = res.headers.get("x-request-id");
   if (requestId) detail.request_id = requestId.slice(0, 64);
+  if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
     const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);

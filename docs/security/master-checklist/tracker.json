@@ -9392,7 +9392,7 @@
    "id": "X-PLAN-051",
    "title": "Honeytokens and canaries",
    "status": "partial",
-   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and raise a tamper alarm with their id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before",
+   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and are answered as any unknown key and recorded as honeytoken.used under their own alarm, with the address and the id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before",
    "gap": "Cloud detection is built; planting them is the owner's, and the OS has no honeyfiles yet.",
    "owner": "code",
    "priority": "P3",
@@ -10381,9 +10381,9 @@
   {
    "id": "X-591-033",
    "title": "Every brain note signed (hybrid) so a changed note is detectable",
-   "status": "open_code",
-   "evidence": "src/crypto/artifactSignature.ts (signing primitive exists)",
-   "gap": "Notes are unsigned files; no per-note signature or verification.",
+   "status": "done",
+   "evidence": "src/crypto/artifactSignature.ts (signing primitive exists); Each note the Workstation writes is signed with Ed25519 over its path and SHA-256 under a device key (~/.config/purser/note-signing.pem,  0600),  the signature in .purser-signatures/ beside the vault (appliance/workstation/src/noteSig.ts,  kb.ts writeNote); a note changed outside Purser no longer verifies and Ask reads it marked untrusted ('outside'); test/os-note-signature.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

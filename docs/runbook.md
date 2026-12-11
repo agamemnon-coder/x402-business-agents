@@ -28,7 +28,9 @@ between live runs it answers 200 with "Recorded demo · the live runner runs dur
 at the runner's last sync (`src/ops/publicHealth.ts`).
 
 **A honeytoken was used** (X-PLAN-051): the platform's security log (`GET /v1/admin/security-log`) shows a
-`tamper.alarm` with `what: honeytoken_used` and the token's id. Honeytokens are API-key-shaped tokens with an id that
+`honeytoken.used` event with the caller's address and the token's id (`honeytoken_id`), and the `honeytoken` alarm.
+It has its own alarm, so honeytokens can never use up the tamper alarm; the caller gets the same answer as for any
+unknown key. Honeytokens are API-key-shaped tokens with an id that
 starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
 only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
 the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it

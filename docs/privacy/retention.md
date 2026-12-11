@@ -106,7 +106,8 @@ owner cannot be erased; the company is offboarded instead.
 
 When a court, a regulator or an auditor asks for a company's records to be kept, the platform operator puts them on
 legal hold (`POST /v1/admin/tenants/{id}/legal-hold` with the reason; P15-017). While it holds, the retention purge
-passes the company by, closed or not, and no person's data is erased (`POST /v1/users/{id}/erase` answers 409). The
+passes the company by, closed or not, and no person's data is erased (`POST /v1/users/{id}/erase` and
+`POST /v1/offboarding` answer 409). The
 hold is released with `DELETE` on the same address; the purge and erasures then go on as the rules above say. The
 reason names the order or request, never personal data. `test/cloud-legal-hold.test.ts`.
 

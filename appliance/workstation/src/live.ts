@@ -14,6 +14,7 @@
 // page asks for the passkey; the PQ authenticator extension's native host there is purser-vault-nm (vaultNm.ts), which
 // passes the exact terms to the vault; the vault shows them on VT 9 and signs only after the touch.
 import { MODEL_CALLS_PER_DAY, takeModelCall } from "./modelBudget.js";
+import { noteSignature } from "./noteSig.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } 
 import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
 import type { DeskBackend, Reply } from "./desk.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
-import { buildIndex, loadVault, search, writeNote, writeUntrustedNote } from "./kb.js";
+import { buildIndex, DOCS_PREFIX, loadVault, search, writeNote, writeUntrustedNote } from "./kb.js";
 import { syncIgnore, untrustedSource } from "./kbGuard.js";
 import { draftNotes, dryRun, gitMergeLog, readReleases, type ReleaseView } from "./releases.js";
 import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
@@ -42,6 +43,7 @@ const P = {
   settings: join(HOME, ".config/purser/settings.json"),
   drafts: join(HOME, ".local/state/purser/drafts.json"),
   budget: join(HOME, ".local/state/purser/model-budget.json"),
+  noteKey: join(HOME, ".config/purser/note-signing.pem"),
   kb: join(HOME, "Purser/Knowledge"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
@@ -252,11 +254,11 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body, untrusted: untrustedSource(ix.notes.get(h.path)!.frontmatter) })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body, untrusted: untrustedSource(ix.notes.get(h.path)!.frontmatter) ?? (!h.path.startsWith(DOCS_PREFIX) && noteSignature(P.noteKey, P.kb, h.path, readFileSync(join(P.kb, h.path), "utf8")) === "invalid" ? "outside" : null) })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
-      "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
-      "kb.new_note": async (b) => { const t = z.object({ title: z.string().regex(/^[A-Za-z0-9 _-]{1,80}$/) }).parse(b).title; let p = `${t}.md`, i = 2; while (existsSync(join(P.kb, p))) p = `${t} ${i++}.md`; const r = writeNote(P.kb, p, `# ${t}\n\n`); return r.ok ? ok({ path: p }, "New note") : no("refused", r.reason); },
+      "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
+      "kb.new_note": async (b) => { const t = z.object({ title: z.string().regex(/^[A-Za-z0-9 _-]{1,80}$/) }).parse(b).title; let p = `${t}.md`, i = 2; while (existsSync(join(P.kb, p))) p = `${t} ${i++}.md`; const r = writeNote(P.kb, p, `# ${t}\n\n`, { keyFile: P.noteKey }); return r.ok ? ok({ path: p }, "New note") : no("refused", r.reason); },
       "social.draft": async (b) => { const brief = z.object({ brief: z.string().min(3).max(1000) }).parse(b).brief; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const facts = readJson<unknown>(join(P.repo, "docs/assets/test-summary.json"), {}); const r = await proxiedHttp({ method: "POST", url: "https://api.anthropic.com/v1/messages", headers: { "content-type": "application/json", "x-api-key": claudeKey(), "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: model(), max_tokens: 1500, system: DRAFT_SYSTEM, messages: [{ role: "user", content: `<facts>\n${JSON.stringify(facts).slice(0, 20_000)}\n</facts>\n<brief>\n${brief}\n</brief>` }] }) }); const text = r.status === 200 ? ((JSON.parse(r.body) as { content: { type: string; text?: string }[] }).content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n").trim().slice(0, 3000)) : ""; if (!text) return no("failed", `Claude did not draft (HTTP ${r.status})`); const d = newDraft(text, null); saveDrafts([d, ...drafts()]); return ok({ id: d.id }, "Claude proposed a draft: read and edit it before anything else"); },
       "social.edit": async (b) => { const x = z.object({ id: z.string(), text: z.string().min(1).max(3000) }).parse(b); saveDrafts(drafts().map((d) => (d.id === x.id ? edit(d, x.text) : d))); return ok(null, "Draft saved; any confirmation is cleared"); },
       "social.discard": async (b) => { const id = z.object({ id: z.string() }).parse(b).id; saveDrafts(drafts().filter((d) => d.id !== id)); return ok(null, "Draft discarded"); },

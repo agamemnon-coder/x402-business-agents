@@ -241,6 +241,8 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const t = await sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [a.tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
+  // Offboarding pseudonymises every person: under a legal hold nothing is erased (P15-017).
+  if (await legalHold(sql, a.tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: it cannot be offboarded until the platform releases it");
   if (a.confirm !== t.slug) throw new PrivacyRefused(`to offboard, confirm with the company's address (${t.slug})`);
   const iso = a.now.toISOString();
   const x = await db.one<{ status: string; expires_at: string; downloaded_at: string | null }>("exports", { id: a.exportId });
@@ -301,6 +303,8 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   const due = await sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NOT NULL AND purge_after IS NOT NULL AND purge_after < ? AND name <> '[purged]' AND id NOT IN (SELECT tenant_id FROM legal_holds)", [today]);
   const purged: string[] = [];
   for (const t of due) {
+    // A hold set while this run goes on still counts: checked again for each company, just before it is purged.
+    if (await legalHold(sql, t.id)) continue;
     if (engine) {
       try { await engine(t.id).wipe(); } catch (e) {
         logEvent("error", "purge_engine_wipe_failed", { tenant: t.id, error: e instanceof Error ? e.message : String(e) }, now);

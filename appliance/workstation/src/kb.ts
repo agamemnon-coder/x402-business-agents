@@ -9,6 +9,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { markUntrusted, noteRefusal, type UntrustedSource } from "./kbGuard.js";
+import { signNote } from "./noteSig.js";
 
 export const DOCS_PREFIX = "repo-docs/";
 const SKIP = new Set([".obsidian", ".git", ".trash", "node_modules"]);
@@ -171,7 +172,7 @@ export function frontmatterRefusal(data: Record<string, string | string[]>): str
   return null;
 }
 
-export function writeNote(vaultDir: string, path: string, text: string): { ok: true } | { ok: false; reason: string } {
+export function writeNote(vaultDir: string, path: string, text: string, sign?: { keyFile: string }): { ok: true } | { ok: false; reason: string } {
   if (path.startsWith(DOCS_PREFIX)) return { ok: false, reason: "the repository's docs are read-only here" };
   if (!/^[A-Za-z0-9 _./-]{1,200}\.md$/.test(path) || path.startsWith("/") || path.split("/").some((p) => p === ".." || p.startsWith("."))) return { ok: false, reason: "not a note path inside the vault" };
   if (Buffer.byteLength(text) > 1 << 20) return { ok: false, reason: "a note is at most 1 MB" };
@@ -182,10 +183,12 @@ export function writeNote(vaultDir: string, path: string, text: string): { ok: t
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(`${full}.part`, text, { mode: 0o600 });
   renameSync(`${full}.part`, full);
+  // Signed as written (./noteSig.ts, X-591-033): a later change outside Purser no longer verifies.
+  if (sign) signNote(sign.keyFile, vaultDir, path, text);
   return { ok: true };
 }
 
 /** A note a model wrote, or one brought in from outside, written marked untrusted (./kbGuard.ts), under the same checks. */
-export function writeUntrustedNote(vaultDir: string, path: string, text: string, source: UntrustedSource): { ok: true } | { ok: false; reason: string } {
-  return writeNote(vaultDir, path, markUntrusted(text, source));
+export function writeUntrustedNote(vaultDir: string, path: string, text: string, source: UntrustedSource, sign?: { keyFile: string }): { ok: true } | { ok: false; reason: string } {
+  return writeNote(vaultDir, path, markUntrusted(text, source), sign);
 }
