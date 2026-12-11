@@ -36,7 +36,7 @@ export function annexMarkdown(a: AnnexAnswers): string {
     effort: "Finance team hours spent on payables, before and during",
   };
   const text = (s: unknown): string => {
-    const t = String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 300);
+    const t = Array.from(String(s ?? ""), (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? " " : ch)).join("").trim().slice(0, 300);
     return t ? t.replace(/[\\`*_{}[\]()#+!|<>~]/g, (c) => `\\${c}`) : AGREE;
   };
   const amount = (s: unknown): number | null => {

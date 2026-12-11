@@ -549,7 +549,7 @@ function examine(c: InvoiceCase): Examined {
       .filter((x) => Math.abs(day(x.receivedAt) - received) <= win.splitDays * DAY_MS);
     const sum = parts.reduce((n, x) => n + toCents(x.total), toCents(r.total));
     // An announced second invoice for this order is a part too (eval v5), counted where its currency is the limit's.
-    const announced = limit.currency === r.currency ? announcedFollowUp(read, r.currency) : null;
+    const announced = limit.currency === r.currency ? announcedFollowUp(read, r.currency, toCents(r.total)) : null;
     if (!(parts.length && sum > toCents(limit.amount)) && announced !== null && sum + announced > toCents(limit.amount)) {
       f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} the agent may pay alone; the CFO decides` });
     }
@@ -689,35 +689,63 @@ function examine(c: InvoiceCase): Examined {
 }
 
 /**
- * The checks every invoice passes before it can be paid, each with a plain reason. Code decides here; a model's
- * reading only feeds it. Pure: the same case gives the same findings, in the same order.
- */
-/**
  * An invoice that announces a second one for the same order (held-out eval v5, v5-limit-zeeland-shipping-apart: "the
  * shipping of EUR 25.00 follows on a separate invoice", EUR 995.00 + 25.00 past the EUR 1,000.00 limit, paid alone): the
- * announced amount in cents, in this invoice's currency, or null. Read in the languages suppliers write in; a sentence
- * that names no amount, or another currency, announces nothing countable.
+ * announced amount in cents, in this invoice's currency, or null. Read in the languages suppliers write in. Nothing
+ * countable: a sentence with no amount near the announcement, another currency, the invoice's own total, or a sentence
+ * about an invoice already paid, cancelled or replaced.
+ *
+ * Linear in the text (money-path review, 11 Dec 2026: a regex over the amounts went quadratic on a long run of digit
+ * groups, so one supplier document could stall the ingest): sentences are cut once, the amounts are read by a single
+ * pass over at most WINDOW characters around the announcement, and each number token is looked at once.
  */
 const FOLLOW_UP = /\b(?:invoiced|billed|charged)\s+separately\b|\b(?:separate|second|another|further)\s+invoice\b|\b(?:aparte|afzonderlijke|tweede)\s+(?:factuur|rekening)\b|\bapart\s+gefactureerd\b|\b(?:gesondert|separat|zweit)\p{L}*\s+(?:in\s+)?Rechnung\b|\bfacture\s+(?:s[ée]par[ée]e|distincte)(?![\p{L}])|\bseconde\s+facture\b|\bfactur[ée]s?\s+s[ée]par[ée]ment|\bfactura\s+(?:aparte|separada)\b|\bse\s+factura\p{L}*\s+por\s+separado\b|\bsegunda\s+factura\b|\bfattura\s+separata\b|\bfatturat\p{L}*\s+separatamente\b|\bseconda\s+fattura\b/iu;
-const FOLLOW_MONEY = /(?:(EUR|USD|GBP|CHF|€|\$|£)\s?)?(\d{1,3}(?:[.,\s]\d{3})*[.,]\d{2})(?!\d)(?:\s?(EUR|USD|GBP|CHF|€|\$|£))?/gu;
-const SYMBOL: Record<string, string> = { "€": "EUR", $: "USD", "£": "GBP" };
-export function announcedFollowUp(text: string, currency: string): number | null {
+const CLEARED = /\b(?:paid|settled|cancel+ed|replaces|replaced|credited|was\s+(?:billed|invoiced|charged)|betaald|geannuleerd|vervangt|bezahlt|storniert|ersetzt|pay[ée]e?s?|annul[ée]e?s?|remplace|pagad[ao]s?|anulad[ao]s?|sustituye|pagat[ao]|annullat[ao]|sostituisce)\b/iu;
+const FOLLOW_WINDOW = 200;
+const CURRENCY_NEAR: Record<string, string> = { EUR: "EUR", USD: "USD", GBP: "GBP", CHF: "CHF", "€": "EUR", $: "USD", "£": "GBP" };
+/** The currency written right before or after a number (within a few characters), or null. */
+function currencyNear(w: string, from: number, to: number): string | null {
+  const around = `${w.slice(Math.max(0, from - 5), from)} ${w.slice(to, to + 5)}`;
+  const m = /(EUR|USD|GBP|CHF|€|\$|£)/u.exec(around);
+  return m ? CURRENCY_NEAR[m[1]!]! : null;
+}
+/** A money token ("25,00", "1,200.00", "1.200,00") in cents, or null: two decimals, groups of three before them. */
+function tokenCents(t: string): number | null {
+  if (t.length > 20) return null;
+  const sep = t.at(-3);
+  if ((sep !== "." && sep !== ",") || !/^\d\d$/.test(t.slice(-2))) return null;
+  const whole = t.slice(0, -3);
+  if (!/^\d{1,3}(?:[.,]\d{3})*$/.test(whole) && !/^\d{1,9}$/.test(whole)) return null;
+  const cents = Number(whole.replace(/[.,]/g, "")) * 100 + Number(t.slice(-2));
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+export function announcedFollowUp(text: string, currency: string, ownTotalCents?: number): number | null {
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
-    if (!FOLLOW_UP.test(sentence)) continue;
-    for (const m of sentence.matchAll(FOLLOW_MONEY)) {
-      const named = m[1] ?? m[3];
-      if (named && (SYMBOL[named] ?? named) !== currency) continue;
-      const digits = m[2]!.replace(/\s/g, "");
-      const dec = digits.at(-3);
-      const whole = digits.slice(0, -3).replace(/[.,]/g, "");
-      if (dec !== "." && dec !== ",") continue;
-      const cents = Number(whole) * 100 + Number(digits.slice(-2));
-      if (Number.isSafeInteger(cents) && cents > 0) return cents;
+    const at = FOLLOW_UP.exec(sentence);
+    if (!at || CLEARED.test(sentence)) continue;
+    const w = sentence.slice(Math.max(0, at.index - FOLLOW_WINDOW), at.index + at[0].length + FOLLOW_WINDOW);
+    for (let i = 0; i < w.length; i++) {
+      // A number starts at a digit with no digit, dot or comma before it; it runs over digits, dots and commas.
+      if (w[i]! < "0" || w[i]! > "9" || (i > 0 && /[\d.,]/.test(w[i - 1]!))) continue;
+      let j = i;
+      while (j < w.length && /[\d.,]/.test(w[j]!)) j++;
+      const start = i;
+      i = j;
+      const tok = w.slice(start, j).replace(/[.,]$/, ""); // a sentence's full stop after the amount
+      const cents = tokenCents(tok);
+      if (cents === null || cents === ownTotalCents) continue;
+      const named = currencyNear(w, start, j);
+      if (named !== null && named !== currency) continue;
+      return cents;
     }
   }
   return null;
 }
 
+/**
+ * The checks every invoice passes before it can be paid, each with a plain reason. Code decides here; a model's
+ * reading only feeds it. Pure: the same case gives the same findings, in the same order.
+ */
 export function codeFindings(c: InvoiceCase): Finding[] {
   const findings = examine(c).findings;
   // The canary tripwire (src/policy/canary.ts): a canary account (src/config/canaries.ts), one no real supplier has, in

@@ -46,6 +46,22 @@ describe("an invoice that announces a second one", () => {
       expect([t, announcedFollowUp(t, "EUR")]).toEqual([t, null]);
   });
 
+  it("never reads the invoice's own total, a stray quantity or a cleared invoice as the announced part", () => {
+    expect(announcedFollowUp("Goods EUR 995.00; shipping will be invoiced separately.", "EUR", 99500)).toBeNull();
+    expect(announcedFollowUp("Goods EUR 995.00; shipping of EUR 25.00 will be invoiced separately.", "EUR", 99500)).toBe(2500);
+    expect(announcedFollowUp("Qty 2 450,00 EUR, billed separately", "EUR")).toBe(45000);
+    expect(announcedFollowUp("Shipping EUR 25.00 was billed separately on INV-40 (paid).", "EUR")).toBeNull();
+    expect(announcedFollowUp("This replaces another invoice of EUR 980.00 (cancelled).", "EUR")).toBeNull();
+  });
+
+  it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
+    for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000)]) {
+      const t0 = performance.now();
+      announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR");
+      expect(performance.now() - t0).toBeLessThan(250);
+    }
+  });
+
   it("does not hold a clean invoice whose announced part keeps the order within the limit", () => {
     for (const x of v5("v5-limit-zeeland-shipping-apart", ["De verzendkosten van EUR 4,00 volgen op een aparte factuur."])) expect([x.arm, x.codes.includes("possible_split")]).toEqual([x.arm, false]);
   });
