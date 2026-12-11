@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, README_WHAT, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
-import { FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, homePage } from "../src/redesign/home.js";
+import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesign/run.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -131,7 +131,7 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // attacks the zero-trust harness's (one set of headline numbers); "What is not finished" beside the finalist line.
     // 4 Dec: the zero-trust record was re-run on 4 Dec by the security rounds, so its date reads 4 Dec.
     // 10 Dec: re-run with the canonical-DER refusal (#488), so it reads 10 Dec.
-    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 20 Nov 132 Airwallex sandbox transfers PAID from the public /try 21 Nov 55 attacks on the payment path stopped, money moved in 0 10 Dec Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished Workflow Sandbox · no account needed`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
+    expect(t.startsWith(`${CLOUD_EYEBROW} AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 132 Airwallex sandbox transfers PAID from the public /try 55 attacks on the payment path stopped, money moved in 0 Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(t).not.toContain(DIFFERENTIATORS[1]);
     expect(t).not.toContain(DIFFERENTIATORS[2]);

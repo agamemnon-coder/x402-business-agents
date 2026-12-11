@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { nameBareRecordLinks, opensSaid, whatItIs } from "../src/redesign/linkNames.js";
 import { buildPages } from "../src/relay/assets.js";
+import { workflowHtml } from "../src/redesign/heroWave.js";
 
 const pages = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv);
 const GENERIC = /^(record|the record|open run|view logs|see code|verify yourself)$/i;
@@ -25,7 +26,8 @@ describe("links with a generic name say what they open", () => {
   for (const name of ["home", "proof"] as const) {
     it(`${name}: no link is named only "record", "Open run", "View logs", "See code" or "Verify yourself"`, () => {
       const generic = links(pages[name]!).filter((l) => GENERIC.test(l.seen));
-      expect(generic.length).toBeGreaterThan(0);
+      // 11 Dec 2026: Home's Workflow card (its "record" links) left the hero; /proof still has generic names to check.
+      if (name === "proof") expect(generic.length).toBeGreaterThan(0);
       for (const l of generic) {
         const full = l.label ?? l.name;
         expect({ href: l.href, full, more: full.length > l.seen.length + 3, starts: full.toLowerCase().startsWith(l.seen.toLowerCase()) }).toEqual({ href: l.href, full, more: true, starts: true });
@@ -36,7 +38,7 @@ describe("links with a generic name say what they open", () => {
   }
 
   it("Home's workflow card: each \"record\" names its step, and the JSON it opens", () => {
-    const wf = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(pages.home!)![0];
+    const wf = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(workflowHtml())![0];
     const recs = links(wf).filter((l) => l.seen === "record");
     expect(recs.length).toBeGreaterThan(2);
     for (const r of recs) expect(r.name).toMatch(/^record: .+ \((JSON, )?GitHub, new tab\)$/);

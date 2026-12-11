@@ -41,6 +41,7 @@ export const escAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;
 export const PAYABLES_CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
 :root { --warn: #a15c00; --warn-soft: #fff4e0; --r: 18px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --warn: #ffb547; --warn-soft: #33260f; } }
+:root[data-theme="dark"] { --warn: #ffb547; --warn-soft: #33260f; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.5 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }

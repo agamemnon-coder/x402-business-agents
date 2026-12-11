@@ -1,6 +1,6 @@
 /**
  * Purser's visual skin: the design system's one source (PR #469, built on in the design lane, 21 Nov: the owner's
- * concept "dark violet premium enterprise fintech"). Styling only: no business logic, approval semantics, network calls
+ * concept "dark violet premium enterprise fintech"; 11 Dec 2026, the owner: navy with light blue, a network over a dotted earth). Styling only: no business logic, approval semantics, network calls
  * or financial figures. Dark first; the light theme is the same system on white. Every text colour meets WCAG AA on the
  * surfaces it sits on.
  *
@@ -14,17 +14,18 @@
  */
 
 const DARK = String.raw`
-  --bg:#080a12; --surface:#111522; --sunken:#191d30; --border:#2b2e44;
-  --text:#f5f4ff; --muted:#b6bed0; --faint:#8e98af;
-  --accent:#98bfff; --accent-soft:#23324b; --accent-ink:#699ef3;
-  --ok:#3ccf82; --ok-soft:#12291e; --bad:#ff6b70; --bad-soft:#341a1c; --on-bad:#1a0607;
-  --metal:#2dd4bf; --metal-soft:#0f2a28; --awx:#ff8a4c; --awx-soft:#33200f; --claude:#ef9a76; --claude-soft:#33221b;
+  --bg:#020814; --surface:#071226; --sunken:#0b1a33; --border:#172a4a;
+  --text:#edf3ff; --muted:#a8b7d4; --faint:#8494b8;
+  --accent:#7cc4ff; --accent-soft:#0f2647; --accent-ink:#4fa6ff;
+  --ok:#5ee3a0; --ok-soft:#0c2a22; --bad:#ff6b70; --bad-soft:#331a22; --on-bad:#1a0607;
+  --metal:#2dd4bf; --metal-soft:#0c2a2e; --awx:#ff8a4c; --awx-soft:#33200f; --claude:#ef9a76; --claude-soft:#33221b;
   --a-sourcing:#60a5fa; --a-support:#b3d0ff; --a-treasury:#22d3ee;
-  --shadow:0 10px 38px -18px rgba(0,0,0,.75),0 0 0 1px rgba(152,191,255,.035);
-  --hi:inset 0 1px 0 rgba(255,255,255,.06); --glow:rgba(104,161,253,.42);
-  --glass:rgba(17,21,34,.66); --glass-line:rgba(168,201,255,.14);
-  --grad-text:linear-gradient(100deg,#edf4ff 0%,#b8d3ff 40%,#98bfff 70%,#b3d0ff 100%);
-  --btn-bg:linear-gradient(112deg,#bad4ff 0%,#97bfff 60%,#83b2fe 100%); --btn-ink:#0d1625; --btn-line:#a8c9ff;
+  --net:#7cc4ff; --net-dim:rgba(124,196,255,.14);
+  --shadow:0 10px 38px -18px rgba(0,0,0,.85),0 0 0 1px rgba(124,196,255,.05);
+  --hi:inset 0 1px 0 rgba(255,255,255,.05); --glow:rgba(80,160,255,.42);
+  --glass:rgba(7,18,38,.66); --glass-line:rgba(124,196,255,.14);
+  --grad-text:linear-gradient(100deg,#f3f8ff 0%,#c6e2ff 45%,#7cc4ff 85%);
+  --btn-bg:linear-gradient(112deg,#c3e2ff 0%,#8ccbff 60%,#5fb1ff 100%); --btn-ink:#04112a; --btn-line:#a6d6ff;
   --mk-bg:#ffffff; --mk-ink:#000000; --mk-wm:#ffffff; --mk-line:transparent;
   color-scheme:dark;`;
 
@@ -80,6 +81,28 @@ h1, h2, h3 { margin: 0; letter-spacing: -.025em; line-height: 1.08; text-wrap: b
 `;
 
 /** The last word on every page of the site (after the page's own style), as #469 placed it. */
+
+/**
+ * 11 Dec 2026 (Max: "a tight typeface, thin, not bold"; the format of a black page with a teal network): the last layer on
+ * every page of the site and of Purser Cloud. Type light and tight, figures light, corners a little sharper, hairlines
+ * in the accent. Weights only and colours; no layout, no words.
+ */
+export const LOOK_CSS = String.raw`
+:root { --r-sm:10px; --r:14px; --r-lg:18px; }
+body { font-weight:400; letter-spacing:-.006em; -webkit-font-smoothing:antialiased; }
+:root :is(h1, h2, h3, h4, .h-sec) { font-weight:460 !important; letter-spacing:-.028em; }
+:root :is(.h-hero, .e-hero h1, .signed-in #view h1) { font-weight:380 !important; letter-spacing:-.04em; }
+:root :is(.btn, nav.tabs > a, nav.tabs summary, .pill, .eyebrow, .wf-k) { font-weight:500 !important; }
+:root :is(ul.hstats b, .kpi b, .num, .wf-amt, .arch-cm b) { font-weight:400 !important; letter-spacing:-.03em; }
+:root :is(b, strong, th, label, summary) { font-weight:560; }
+.eyebrow { letter-spacing:.2em; }
+:root[data-theme="dark"] body { background:
+  radial-gradient(60% 45% at 85% 10%, rgba(124,196,255,.07), transparent 70%),
+  radial-gradient(40% 35% at 0% 100%, rgba(124,196,255,.05), transparent 70%), var(--bg); }
+:root[data-theme="dark"] :is(.card, .dcard, .tile, .wf, .wf-s, .wf-inv) { border-color:color-mix(in srgb, var(--accent) 14%, var(--border)); }
+:root[data-theme="dark"] .btn.primary { box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 10px 30px -12px var(--glow); }
+`;
+
 export const PREMIUM_CSS = String.raw`
 nav.tabs > a, nav.tabs summary { transition:background .2s ease,color .2s ease; }
 nav.tabs > a:hover, nav.tabs summary:hover { color:var(--text); }
@@ -89,7 +112,7 @@ nav.tabs > a:hover, nav.tabs summary:hover { color:var(--text); }
 .card:hover { border-color:color-mix(in srgb,var(--accent) 24%,var(--border)); }
 :where(.card,.pc,details.fold,a,button,input,textarea,select):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @media(prefers-reduced-motion:reduce) { .btn,.card,nav.tabs > a,nav.tabs summary { transition:none!important; } .btn:hover {transform:none;} }
-`;
+${LOOK_CSS}`;
 
 /** Home's sections after its own style (src/redesign/home.ts): the start part's light, its cards' violet edge. */
 export const HOME_PREMIUM_CSS = String.raw`

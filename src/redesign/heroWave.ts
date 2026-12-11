@@ -51,8 +51,11 @@ export function heroStats(w: EvidenceWall | null = committedWall()): HeroStat[] 
     return [{ value, words: t.label, day, rec: t.rec, href: `proof#${tileAnchor(t.key, group)}`, source: `${t.fig} ${t.label}${day ? ` (${day})` : ""}. Record: ${t.rec}` }];
   });
 }
+/** 11 Dec 2026 (the owner: "the figures feel outdated; make it an impressive widget"): each figure's day moved into its
+ * title (the source line, with the record), the link to its tile on /proof unchanged. */
+const STAT_ICONS = ["circle-check", "landmark", "shield-check"] as const;
 export function heroStatsHtml(stats: HeroStat[] = heroStats()): string {
-  return stats.length ? `<ul class="hstats">${stats.map((s) => `<li data-rec="${esc(s.rec)}"><a href="${esc(s.href)}" title="${esc(s.source)}"><b>${esc(s.value)}</b><span>${esc(s.words)}${s.day ? `<small>${esc(s.day)}</small>` : ""}</span></a></li>`).join("")}</ul>` : "";
+  return stats.length ? `<ul class="hstats">${stats.map((s, i) => `<li data-rec="${esc(s.rec)}"><a href="${esc(s.href)}" title="${esc(s.source)}"><i class="hs-i">${icon(STAT_ICONS[i % STAT_ICONS.length]!, 15)}</i><b>${esc(s.value)}</b><span>${esc(s.words)}</span></a></li>`).join("")}</ul>` : "";
 }
 
 /**
@@ -147,12 +150,11 @@ export const HERO_WAVE_HTML = `<canvas class="h-wave" aria-hidden="true"></canva
 
 const LOOP = 10;
 export const HERO_WAVE_CSS = `
-/* The hero's ground (src/redesign/heroWave.ts): a still violet light, the wave drawn over it where motion is allowed. */
+/* The hero's ground (src/redesign/heroWave.ts): a still teal light, the network over a dotted Earth drawn over it (src/ui/netGlobe.ts). */
 main.ent section.e-hero { isolation: isolate; }
 .e-hero::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background:
-  radial-gradient(60% 55% at 78% 30%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
-  radial-gradient(45% 40% at 18% 92%, color-mix(in srgb, var(--accent-ink) 22%, transparent), transparent 70%),
-  radial-gradient(30% 30% at 95% 0%, color-mix(in srgb, #e879f9 14%, transparent), transparent 70%); }
+  radial-gradient(50% 60% at 82% 48%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+  radial-gradient(40% 40% at 10% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%); }
 canvas.h-wave { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: min(100%, 940px); pointer-events: none;
   -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent); mask-image: linear-gradient(180deg, #000 78%, transparent); }
 @media (max-width: 1039px) { canvas.h-wave { height: min(100%, 760px); } }
@@ -174,7 +176,7 @@ ul.hstats small { display: block; font-size: 12px; opacity: .85; }
 /* The Workflow card: glass over the wave, the invoice on top, five steps lit in turn, the refusal last. */
 .wf { position: relative; padding: 16px 16px 4px; border-radius: var(--r-lg); background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 46%, transparent), color-mix(in srgb, var(--surface) 20%, transparent)); border: 1px solid var(--glass-line); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 40px 90px -40px var(--glow), 0 20px 50px -30px rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
 .wf::before { content: ""; position: absolute; left: 14%; right: 14%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); }
-@media (min-width: 1040px) { .wf { -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); } }
+@media (min-width: 1040px) { .wf { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); } }
 .wf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .wf-k { margin: 0; font: 600 12.5px/1.3 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
 .wf-tag { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--glass-line); font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
@@ -226,7 +228,20 @@ ${Array.from({ length: 5 }, (_, i) => `  .wf-s${i} .wf-i { animation: wf-lit${i}
 ${Array.from({ length: 5 }, (_, i) => { const a = 3 + i * 14; return `@keyframes wf-lit${i} { 0%, ${a}% { opacity: .35; filter: saturate(.2); } ${a + 4}%, 94% { opacity: 1; filter: none; } 100% { opacity: .35; filter: saturate(.2); } }
 @keyframes wf-ok${i} { 0%, ${a + 3}% { opacity: 0; transform: scale(.6); } ${a + 8}%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.6); } }
 @keyframes wf-in${i} { 0%, ${a + 1}% { clip-path: inset(0 100% 0 0); } ${a + 8}%, 94% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
-@keyframes wf-pulse${i} { 0%, ${a - 4}% { opacity: 0; transform: translateY(-14px); } ${a - 3}% { opacity: 1; } ${a}% { opacity: 1; transform: translateY(6px); } ${a + 1}%, 100% { opacity: 0; transform: translateY(6px); } }`; }).join("\n")}
+@keyframes wf-pulse${i} { 0%, ${a - 4}% { opacity: 0; transform: translateY(-14px); } ${a - 3}% { opacity: 1; } ${a}% { opacity: 1; transform: translateY(6px); } ${a + 1}%, 100% { opacity: 0; transform: translateY(6px); } }/* 11 Dec 2026 (the owner: "smaller, far more beautiful"): the three figures as one slim instrument strip: glass, a lit
+   edge that sweeps, an icon, the figure in light type, its words small beside it. */
+ul.hstats { position: relative; overflow: hidden; margin-top: 30px; padding: 0; max-width: 42em; gap: 0; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 62%, transparent), color-mix(in srgb, var(--bg) 62%, transparent)); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: 0 24px 50px -30px rgba(0, 0, 0, .85), inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent); }
+ul.hstats::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .7; }
+ul.hstats li { padding: 12px 16px; border-left: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); }
+ul.hstats a { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 9px; row-gap: 3px; align-items: center; min-height: 44px; }
+ul.hstats .hs-i { grid-row: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); }
+ul.hstats b { grid-row: 1; font-size: 22px; line-height: 1; font-weight: 400; letter-spacing: -.02em; }
+ul.hstats span { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { ul.hstats::before { background-image: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%); background-size: 200% 100%; animation: hs-sweep 6s linear infinite; } }
+@keyframes hs-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+`; }).join("\n")}
 @keyframes wf-rail { 0%, 3% { transform: scaleY(0); } 64%, 94% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
 @keyframes wf-no { 0%, 76% { clip-path: inset(0 100% 0 0); } 82%, 94% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
 `;

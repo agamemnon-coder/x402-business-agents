@@ -11,9 +11,11 @@
 //   placement  "hero": calm behind a headline at the upper left; "page": strongest at the top, faint lower down
 // WAVE_CANVAS_CSS gives a page-wide canvas (class "pw-wave") fixed behind the page's content.
 
+import { netScript } from "./netGlobe.js";
+
 export interface WaveOptions { selector: string; density?: number; intensity?: number; placement?: "hero" | "page" }
 
-export const waveScript = (o: WaveOptions): string => `
+export const silkWaveScript = (o: WaveOptions): string => `
 (function () {
 // The wave in WebGL (Max, 21 Nov: "take over those flows"): three silk ribbons of points, each a strip whose width
 // turns as it runs, perspective-projected (near points bigger and brighter, far ones fine and dim), its rows fine lines
@@ -336,3 +338,7 @@ canvas.pw-wave { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 
   -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.25) 100%); }
 @media print { canvas.pw-wave { display: none; } }
 `;
+
+/** 11 Dec 2026 (Max: "I don't want to see this any more"): every page that mounted the wave now gets the network over a
+ * dotted Earth (src/ui/netGlobe.ts); the silk wave stays above as silkWaveScript. */
+export const waveScript = (o: WaveOptions): string => netScript({ selector: o.selector, placement: o.placement === "page" ? "page" : "hero", ...(o.intensity === undefined ? {} : { intensity: o.intensity }) });

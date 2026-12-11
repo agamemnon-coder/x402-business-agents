@@ -9,11 +9,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CAVEAT_LINE, CHAIN_TEST, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, HOME_PARTNER_HREF, FILM_URL, HERO, SECOND_APPROVER } from "../src/config/brand.js";
 import { BOOKED, FLOW, TRY_SAMPLE_RECORD } from "../src/redesign/heroFlow.js";
-import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts } from "../src/redesign/heroWave.js";
+import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts, workflowHtml } from "../src/redesign/heroWave.js";
 import { AP_ACCOUNTS, dutchVat } from "../src/ap/books.js";
 import {
-  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB_PHONE, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
-  AI_CONNECT_URL, AI_HEAD, AI_STEPS, AI_SUB, TOUR_BUTTON, TOUR_HEAD, VERIFY_BUTTON, WHATS_REAL, agentRoster, agentTiles, homePage, proofRows, proofTiles, stopDrillFacts,
+  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB_PHONE, PQ_LINE, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
+  AI_CONNECT_URL, AI_HEAD, AI_STEPS, AI_SUB, TOUR_BUTTON, TOUR_HEAD, VERIFY_BUTTON, agentRoster, agentTiles, homePage, proofRows, proofTiles, stopDrillFacts,
   CONNECT_CLAUDE, GITHUB_BUTTON, REPO_URL, BUSINESS_BUTTON, BUSINESS_HREF, PILOT_CTA, WATCH_BUTTON,
 } from "../src/redesign/home.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
@@ -71,13 +71,16 @@ describe("Home, 21 Nov: one short story", () => {
       expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2"]);
       expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
-      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB_PHONE}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="wf"', '<p class="wf-note">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
+      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB_PHONE}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
       expect(at.filter((x) => x.i < 0)).toEqual([]);
       expect(at.map((x) => x.i)).toEqual([...at.map((x) => x.i)].sort((a, b) => a - b));
       // Max, 21 Nov: "'Purser Cloud for finance teams': it's for companies in general."
       expect(text(/<p class="eyebrow cloud">[\s\S]*?<\/p>/.exec(main)![0])).toBe(CLOUD_EYEBROW);
-      // The owner's concept (21 Nov): "PURSER CLOUD · FOR COMPANIES" (capitals by its style).
-      expect(CLOUD_EYEBROW).toBe("Purser Cloud · for companies");
+      // The owner's concept (21 Nov): "PURSER CLOUD · FOR COMPANIES" (capitals by its style). 11 Dec 2026 (the owner:
+      // "agentic banking and post-quantum clearly in it"; then "not a blue tag over the title"): plain small type, and
+      // post-quantum on its own line under the buttons.
+      expect(CLOUD_EYEBROW).toBe("Agentic banking for companies");
+      expect(text(/<p class="pqline">[\s\S]*?<\/p>/.exec(main)![0])).toBe(PQ_LINE);
       expect(main).not.toMatch(/finance teams/i);
     }
   });
@@ -99,15 +102,14 @@ describe("Home, 21 Nov: one short story", () => {
     for (const html of [ON, OFF]) expect(html).not.toMatch(/href="\/?(pricing|judge)"/);
   });
 
-  // Max, 21 Nov: "drop the line under the CTAs, the Workflow card already carries sandbox": the card beside the buttons
-  // says sandbox in its header and test money in its payment's state; the cent's tile says it again.
-  it("A6: the sandbox and the test money said in the Workflow card beside the buttons, no line under them", () => {
+  // Max, 21 Nov: "drop the line under the CTAs". 11 Dec 2026 (the owner: "take the example away; the demo and /try show
+  // what happens"): the Workflow card left the hero; the line under the heading says test money, the cent's tile again.
+  it("A6: no Workflow card and no line under the buttons; the hero's own line says test money", () => {
     expect(REASSURE).toEqual({ sign: "Sandbox demo: test money, no real settlement.", world: "Sandbox demo: test money, no real settlement." });
     for (const html of [ON, OFF]) {
       expect(mainOf(html)).not.toContain('<p class="reassure">');
-      const wf = text(/<div class="wf"[\s\S]*?<p class="wf-note">/.exec(mainOf(html))![0]);
-      expect(wf).toContain("Sandbox · no account needed"); // 21 Nov, later (owner): no account needed, said on the label
-      expect(wf).toContain("Paid · Airwallex sandbox, test money");
+      expect(mainOf(html)).not.toContain('<div class="wf"');
+      expect(text(/<p class="what">[\s\S]*?<\/p>/.exec(section(html, "e-hero"))![0])).toMatch(/test money only/i);
     }
   });
 
@@ -126,13 +128,9 @@ describe("Home, 21 Nov: one short story", () => {
     for (const html of [ON, OFF]) {
       const t = outsideFold(mainOf(html));
       // 30 Nov, the owner: the phone's line under the heading ends "Test money only." (shown on phones only): a third.
-      expect(text(t).match(/test money/gi)).toHaveLength(3);
-      for (const where of [/<span class="wf-c wf-paid">[\s\S]*?<\/span>/, /<li class="reveal p-cent"[\s\S]*?<\/li>/]) expect(text(where.exec(t)![0])).toMatch(/test money/i);
-      // The Workflow says where its payment ran, and that its passkey was a test passkey.
-      const wf = text(/<div class="wf"[\s\S]*?<p class="wf-note">/.exec(t)![0]);
-      expect(wf).toContain("Sandbox · no account needed"); // 21 Nov, later (owner): no account needed, said on the label
-      expect(wf).toContain("Paid · Airwallex sandbox");
-      expect(wf).toContain("test passkey");
+      // 11 Dec 2026: the Workflow card (and its "test money") left the hero; the hero's line and the cent's tile say it.
+      expect(text(t).match(/test money/gi)).toHaveLength(2);
+      for (const where of [/<p class="what">[\s\S]*?<\/p>/, /<li class="reveal p-cent"[\s\S]*?<\/li>/]) expect(text(where.exec(t)![0])).toMatch(/test money/i);
       // Every proof tile says where it ran.
       expect([...t.matchAll(/<span class="tag">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(proofTiles().map((p) => p.tag));
       expect(text(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0])).toContain(CAVEAT_LINE);
@@ -144,13 +142,15 @@ describe("Home, 21 Nov: one short story", () => {
     const DATE = /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?|\b20\d\d-\d\d-\d\d/g;
     for (const html of [ON, OFF]) {
       const main = mainOf(html);
-      expect(main.match(/<p class="wf-note">/g)).toHaveLength(1);
-      expect(text(/<p class="wf-note">[\s\S]*?<\/p>/.exec(main)![0])).toBe(`${WORKFLOW_NOTE} ${WHATS_REAL}`);
-      expect(main).toContain(`<a href="#real" data-real>${WHATS_REAL}</a>`);
+      // 11 Dec 2026: the card and its note line left the hero; the fold is still at the page's foot.
+      expect(main).not.toContain('<p class="wf-note">');
+      expect(html).toContain('<details class="real"');
       // 21 Nov (jury check): the due date says which run it is from, since /try's sample today has a later one.
       // Outside audit, 22 November: each hero figure says its record's day beside it ("262 checks passed, 20 Nov").
       // 2 Dec (site audit): the card names its recorded run first, then the due date in words, as it was in that run.
-      expect(text(outsideFold(main)).match(DATE)).toEqual([...heroStats().flatMap((s) => (s.day ? [s.day] : [])), "13 Nov", dueWords(SAMPLE.invoice.due)]);
+      // 11 Dec 2026 (the owner: "the figures feel outdated"): each figure's day is in its title, with its record.
+      expect(text(outsideFold(main)).match(DATE)).toBeNull();
+      for (const s of heroStats()) if (s.day) expect(main).toContain(`title="${s.source}"`);
     }
     expect(ON).toContain('document.querySelectorAll("[data-real]")');
   });
@@ -177,18 +177,16 @@ describe("Home, 21 Nov: one short story", () => {
     const f = workflowFacts()!;
     expect(f.steps.map((st) => st.state)).toEqual(["proposed", "held", "approved", "paid", "booked"]);
     expect(f.refused?.state).toBe("refused");
-    for (const html of [ON, OFF]) {
-      expect(section(html, "e-hero")).toContain('<div class="wf"');
-      expect(mainOf(html)).not.toContain('<figure class="hf"');
-      const card = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(mainOf(html))![0];
+    // 11 Dec 2026 (the owner: "take the example away"): Home no longer shows the card; workflowFacts stays true to its
+    // records for any page that shows it again.
+    for (const html of [ON, OFF]) expect(section(html, "e-hero")).not.toContain('<div class="wf"');
+    {
+      const card = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(workflowHtml())![0];
       expect(card).toContain(`data-rec="${TRY_SAMPLE_RECORD} ${WORKFLOW_RECORD}"`);
       const t = text(card);
       for (const v of [SAMPLE.invoice.supplier, SAMPLE.invoice.number, money(SAMPLE.invoice.total), dueWords(SAMPLE.invoice.due), `…${SAMPLE.invoice.account_ending}`, ...BOOKED.map((b) => `${b.account}`), ...SAMPLE.booked.map((b) => money((b.debit ?? b.credit)!)),
         "Proposed by agent", "Held → sent to the CFO", "Approved with a passkey", "Paid · Airwallex sandbox", "Booked", "Refused · nothing paid", "Claude reader",
         `sha256 ${signed.approval_sha256.slice(0, 8)}…`, "SCHEDULED → PAID", `signed ${RUN.refusal.signed_sha256.slice(0, 8)}… ≠ sent ${RUN.refusal.sent_sha256.slice(0, 8)}…`, "+EUR 0.01"]) expect({ v, found: t.includes(v) }).toEqual({ v, found: true });
-      const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0]);
-      expect(fold).toContain("Claude Haiku 5.5 read that invoice");
-      expect(fold).toContain(`run 1 of ${WORKFLOW_RECORD}`);
     }
     // Without the payment's record, the card shows only what the sample's record holds: no payment it cannot show.
     expect(workflowFacts(null)!.steps.map((st) => st.state)).toEqual(["proposed", "booked"]);
@@ -234,7 +232,7 @@ describe("Home, 21 Nov: one short story", () => {
 
   it("keeps the full list in the What's real? fold: the card's run, the cent's files, the Airwallex run's note, the Alta test, the second approver, the band", () => {
     const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(ON)![0]);
-    for (const line of [SECOND_APPROVER, CHAIN_TEST, AWX.note, "one /try run of its sample invoice on", ...MONEY_FLOW_RECORDS, "No customer uses it yet.", "The integrations band"]) expect({ line, found: fold.includes(line) }).toEqual({ line, found: true });
+    for (const line of [SECOND_APPROVER, CHAIN_TEST, AWX.note, ...MONEY_FLOW_RECORDS, "No customer uses it yet.", "The integrations band"]) expect({ line, found: fold.includes(line) }).toEqual({ line, found: true });
   });
 
   it("claims no customer, names no competitor and no person, and asks for a design partner only in its one link", () => {

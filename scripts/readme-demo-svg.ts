@@ -133,7 +133,7 @@ const fit = (s: string, size: number, room: number, bold = false) => {
 };
 
 /** The feather of the site header's mark (src/ui/nav.ts), on its rounded square. */
-const markSvg = (x: number, y: number, size: number, bg: string, ink: string) => `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${r1(size * 0.3)}" fill="${bg}"/><g transform="translate(${r1(x + size * 0.2333)} ${r1(y + size * 0.2333)}) scale(${r1(size / 45)})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></g>`;
+const markSvg = (x: number, y: number, size: number, bg: string, ink: string) => `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${r1(size * 0.3)}" fill="${bg}"/><g transform="translate(${r1(x + size * 0.2333)} ${r1(y + size * 0.2333)}) scale(${r1(size / 45)})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g>`;
 
 interface Step { title: string; lines: { t: string; cls?: "big" | "mono" | "ok" | "warn" | "good" }[]; tone?: "good" }
 

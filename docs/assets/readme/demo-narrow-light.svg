@@ -11,7 +11,7 @@ text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helveti
 @media (prefers-reduced-motion:reduce){.in,.tick,.fill,.fill.v,.cent{animation:none}}
 </style>
 <rect x="0.5" y="0.5" width="419" height="663" rx="14" fill="#ffffff" stroke="#d1d9e0"/>
-<g class="in" style="animation-delay:0s"><rect x="14" y="16" width="28" height="28" rx="8.4" fill="#0b1220"/><g transform="translate(20.53 22.53) scale(0.62)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></g>
+<g class="in" style="animation-delay:0s"><rect x="14" y="16" width="28" height="28" rx="8.4" fill="#0b1220"/><g transform="translate(20.53 22.53) scale(0.62)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g>
 <text x="52" y="35" font-size="15" font-weight="700" fill="#1f2328">Purser<tspan dx="8" font-weight="400" fill="#59636e">one payment on /try</tspan></text>
 <rect x="259.55" y="18.5" width="145.95" height="23" rx="11.5" fill="none" stroke="#9a6700"/><text x="332.53" y="34" font-size="11.5" font-weight="600" fill="#9a6700" text-anchor="middle">Test money · sandbox</text></g>
 <rect x="26.5" y="90" width="3" height="374" fill="#e6eaef"/><rect class="fill v" x="26.5" y="90" width="3" height="374" fill="#4d86e2" style="animation-duration:3.6s"/>

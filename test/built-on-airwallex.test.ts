@@ -23,8 +23,6 @@ const n = "bm9uY2U=";
 const cloudTry = tryPage(n, { origin: "https://x.test", rpId: "x.test" });
 const cloudConsole = consolePage(n, { origin: "https://x.test", rpId: "x.test", mailDomain: "x.test" });
 const badges = (html: string) => [...html.matchAll(/<a class="awx-badge[^"]*"[\s\S]*?<\/a>/g)].map((m) => m[0]);
-// The phone's line is a labelled landmark of its own since the site audit of 19 Nov (axe "region"): an <aside>.
-const headerOf = (html: string) => /<header class="top">[\s\S]*?<\/header>\n<aside class="awx-row" aria-label="Built on Airwallex">[\s\S]*?<\/aside>/.exec(html)?.[0] ?? "";
 
 describe("the Built on Airwallex badge", () => {
   it("is one component: the words, the official logo at a fixed height below Purser's 30 px mark, no endorsement words", () => {
@@ -38,38 +36,18 @@ describe("the Built on Airwallex badge", () => {
     expect(HEADER_CSS).toContain(BUILT_ON_CSS);
   });
 
-  it("is in the header of Home, /proof and /docs (beside the brand, and on a phone on its own line), linking the site's Airwallex page", () => {
-    for (const name of ["home", "proof", "docs"] as const) {
-      const html = pages[name] as string;
-      const h = headerOf(html);
-      expect({ name, inHeader: badges(h).length }).toEqual({ name, inHeader: 2 });
-      for (const b of badges(h)) expect(b).toContain('href="airwallex"');
-      expect(h).toMatch(/<span class="nm">Purser<\/span><\/a><a class="awx-badge awx-h"/);
-      expect(h).toContain('<aside class="awx-row" aria-label="Built on Airwallex"><a class="awx-badge awx-m"');
+  // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): no page's header carries the badge any more; the
+  // footer's "Built on" list and the link preview still say it.
+  it("is in no page's header (Home, /proof, /docs, /try, Purser Cloud) and not in the console's app bar", () => {
+    const headerOnly = (html: string) => /<header class="top">[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
+    for (const [name, html] of [["home", pages.home as string], ["proof", pages.proof as string], ["docs", pages.docs as string], ["/try", cloudTry], ["console", cloudConsole]] as const) {
+      expect({ name, inHeader: badges(headerOnly(html)).length }).toEqual({ name, inHeader: 0 });
+      expect(html).not.toContain('<aside class="awx-row"');
     }
-  });
-
-  it("is in /try's header (both screens: the header stays) and in Purser Cloud's header and console footer, the logo from the page's own host", () => {
-    for (const [name, html] of [["/try", cloudTry], ["console", cloudConsole]] as const) {
-      const h = headerOf(html);
-      expect({ name, inHeader: badges(h).length }).toEqual({ name, inHeader: 2 });
-      for (const b of badges(h)) {
-        expect(b).toContain(`href="${SITE_ORIGIN}/airwallex"`);
-        // Relative: from the site's address it made /try's load wait on another host (CI timeouts, 17 Nov).
-        expect(b).toContain(`src="${AIRWALLEX_LOGO_SRC}"`);
-      }
-    }
-    expect(cloudConsole).toMatch(/<p class="foot-awx wrap"><a class="awx-badge" href="https:\/\/kit11\.max-31b\.workers\.dev\/airwallex"/);
-    // On a phone, signed out (the landing), in the app bar's empty left, so the sign-in card keeps the first screen;
-    expect(cloudConsole).toMatch(/<span class="awx-app"><a class="awx-badge" href="https:\/\/kit11\.max-31b\.workers\.dev\/airwallex"/);
-    expect(cloudConsole).toContain(".signed-out .awx-app { display: inline-flex; }");
-    // /try's start (cloud/src/try/run.ts, 14 Nov) is one column on a phone with no band: the badge's line sits in the
-    // flow above the start's eyebrow (its header badges are checked above; test/browser/try.check.ts holds the button in
-    // view at 390 px).
-    // The cloud's pages may load images from the site, for this logo; nothing else in the policy moved.
+    expect(cloudConsole).not.toContain('<span class="awx-app">');
+    expect(header("try", { base: SITE_ORIGIN, here: { try: "/try" } })).not.toContain("awx-badge");
+    // The cloud's pages may still load images from the site; nothing else in the policy moved.
     expect(consoleCsp("N")).toContain(`img-src 'self' data: blob: ${SITE_ORIGIN};`);
-    // The header is the site's own function, so every page draws it alike.
-    expect(header("try", { base: SITE_ORIGIN, here: { try: "/try" } })).toContain(`src="${AIRWALLEX_LOGO_SRC}"`);
   });
 
   // Site audit, 19 Nov (finding 4): the site serves the official file scaled to 306 x 42 (src/ui/logos/README.md); the

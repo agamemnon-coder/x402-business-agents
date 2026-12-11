@@ -30,6 +30,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 11 Dec 2026 (the owner): header and every hash renewed: no "Built on Airwallex" badge in the header (nor its
+    // phone line), the feather drawn with a second barb, navy and light blue tokens, light type.
     // 2 Dec (site audit): header, More, nav and every hash renewed: Try left the tabs for a button of its own after the
     // menu (a.hdr-try), Security joined the tabs, and the tabs say "For companies" and "Purser Cloud" as the menu does.
     // 30 Nov, the owner: cssSha256 and pageSha256 renewed: the footer's last line is "Pilot or partnership? Contact" (to
