@@ -140,11 +140,6 @@ export function workflowHtml(f: WorkflowFacts | null = workflowFacts()): string 
 }
 
 /** On a phone the Workflow's steps start closed, one line each (state chip in sight); a tap opens one. */
-export const WORKFLOW_JS = `
-(function () {
-  if (!window.matchMedia || !matchMedia("(max-width: 640px)").matches) return;
-  [].forEach.call(document.querySelectorAll(".wf-s > details"), function (d) { d.open = false; });
-})();`;
 
 export const HERO_WAVE_HTML = `<canvas class="h-wave" aria-hidden="true"></canvas>`;
 
