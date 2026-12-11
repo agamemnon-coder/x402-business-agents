@@ -24,4 +24,15 @@ describe("the admin passkey page", () => {
     expect(html).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|innerHTML|on(click|load)=/);
     expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
   });
+
+  // 11 Dec 2026 (the owner on an iPhone: "not found"): the address with a trailing slash serves the same page; nothing
+  // else under it does.
+  it("answers with a trailing slash too, and nothing else under its path", async () => {
+    const c = testCloud();
+    const r = await handle(new Request(`${c.env.origin}${ADMIN_PASSKEY_PATH}/`), c.env);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-security-policy")).toMatch(/script-src 'nonce-/);
+    expect(await r.text()).toContain("Register your admin passkey");
+    expect((await handle(new Request(`${c.env.origin}${ADMIN_PASSKEY_PATH}/x`), c.env)).status).not.toBe(200);
+  });
 });

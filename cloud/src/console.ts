@@ -2529,7 +2529,8 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
-  if (url.pathname === ADMIN_PASSKEY_PATH) {
+  // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
+  if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
     const n = nonce();
     return new Response(adminPasskeyPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": adminPasskeyCsp(n) } });
   }
