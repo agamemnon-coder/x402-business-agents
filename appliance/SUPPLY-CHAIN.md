@@ -27,6 +27,11 @@ release's `.sha256.txt` and the tarball's own `SHA256SUMS`, both recomputed; Cla
 `appliance/scripts/mirror-composes.sh <dir>` (its `repomd.xml` must keep the pinned hash), then set
 `FEDORA_COMPOSE_BASE=file://<dir>` for that build. **Security updates** mean moving the updates compose pin forward: a
 reviewed commit that changes `FEDORA_UPDATES_COMPOSE`, its hash, and `packages.lock`.
+`npm run os:advisories` says when: it reads Fedora's security advisories (updateinfo) of the pinned compose and the
+newest one, each checked against its repomd.xml, and records in `docs/security/os-advisories.json` every advisory
+published since the pin for a package the image carries, a kernel one marked (it needs a new UKI); `--check` exits 1
+on a Critical or Important one. Until `packages.lock` is written it matches the packages mkosi.conf names, not their
+dependencies.
 
 ## The image's signatures
 

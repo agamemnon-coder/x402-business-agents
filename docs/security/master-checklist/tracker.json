@@ -1971,9 +1971,9 @@
   {
    "id": "P06-041",
    "title": "Kernel CVE tracking, supported version lifecycle and emergency patch testing",
-   "status": "open_code",
-   "evidence": ".github/workflows/osv-scanner.yml (npm only)",
-   "gap": "No tracking of kernel and Fedora package CVEs against packages.lock and no emergency patch rehearsal.",
+   "status": "partial",
+   "evidence": "scripts/os-advisories.ts (npm run os:advisories): Fedora's security advisories since the pinned updates compose, for the image's packages, kernel marked; docs/security/os-advisories.json (11 Dec: 8 days behind, 69 security advisories since, 2 for named packages, 1 kernel); test/os-advisories.test.ts",
+   "gap": "Advisories are tracked against the named packages (dependencies once packages.lock is written); not scheduled, and no emergency patch rehearsal.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1981,9 +1981,9 @@
   {
    "id": "P06-042",
    "title": "Host vulnerability scanning with documented safe policy",
-   "status": "open_code",
-   "evidence": "appliance/scripts/sbom.sh",
-   "gap": "The OS SBOM exists but is not scanned for vulnerabilities in CI or on the device.",
+   "status": "partial",
+   "evidence": "scripts/os-advisories.ts matches the image's packages against Fedora's security advisories (updateinfo, checked against repomd.xml); --check exits 1 on Critical or Important",
+   "gap": "Matched by Fedora advisory, not a CVE database scan of the SBOM; not in CI (needs the network) or on the device.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"

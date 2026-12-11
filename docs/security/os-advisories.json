@@ -1,0 +1,51 @@
+{
+  "format": "purser.os-advisories/v1",
+  "pinned_compose": "Fedora-45-updates-20261203.0",
+  "latest_compose": "Fedora-45-updates-20261211.0",
+  "days_behind": 8,
+  "packages_matched_from": "the 78 packages mkosi.conf and its profiles name (dependencies are matched once pins/packages.lock is written)",
+  "security_advisories_since_pin": 69,
+  "affecting_image": 2,
+  "by_severity": {
+    "Critical": 0,
+    "Important": 0,
+    "Moderate": 2,
+    "Low": 0,
+    "None": 0
+  },
+  "kernel": [
+    "FEDORA-2026-7ea359b174"
+  ],
+  "advisories": [
+    {
+      "id": "FEDORA-2026-5e4b0bb79b",
+      "severity": "Moderate",
+      "issued": "2026-12-04",
+      "matched": [
+        "chromium"
+      ],
+      "cves": [
+        "CVE-2026-105326",
+        "CVE-2026-107886",
+        "CVE-2026-107888",
+        "CVE-2026-107890",
+        "CVE-2026-27447",
+        "CVE-2026-55480",
+        "CVE-2026-87875",
+        "CVE-2026-87876"
+      ],
+      "kernel": false
+    },
+    {
+      "id": "FEDORA-2026-7ea359b174",
+      "severity": "Moderate",
+      "issued": "2026-12-06",
+      "matched": [
+        "kernel-core",
+        "kernel-modules"
+      ],
+      "cves": [],
+      "kernel": true
+    }
+  ]
+}
