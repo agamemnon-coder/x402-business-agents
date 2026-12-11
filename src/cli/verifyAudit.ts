@@ -114,5 +114,6 @@ for (const s of [HYBRID_SCHEME, HYBRID_SCHEME_87] as const) if (res.schemes[s]) 
 // 4 Dec: money rows' intents are hybrid too; those written before are Ed25519 only.
 if (res.intentSchemes.ed25519) console.log(`note  ${res.intentSchemes.ed25519} money row intent(s) Ed25519 only (signed before hybrid intents)`);
 for (const s of [HYBRID_SCHEME, HYBRID_SCHEME_87] as const) if (res.intentSchemes[s]) console.log(`note  ${res.intentSchemes[s]} money row intent(s) ${schemeWords(s)}`);
+console.log(`note  assurance: ${res.assurance["post-quantum"]} row(s) post-quantum (a hybrid checkpoint covers them, older rows re-anchored by a later one), ${res.assurance["classical-only"]} classical-only, ${res.assurance.uncovered} not yet covered (P03-017)`);
 for (const p of res.problems) console.log(`${p.code === "pq_not_checked" ? "NOT CHECKED" : "FAIL"}  ${p.code}  ${p.detail}`);
 process.exit(res.ok ? 0 : 1);

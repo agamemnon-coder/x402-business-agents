@@ -691,9 +691,9 @@
   {
    "id": "P03-017",
    "title": "Migrate historical classical-only evidence explicitly; label assurance; prevent silent downgrade",
-   "status": "partial",
-   "evidence": "docs/security/post-quantum.md (hybrid checkpoints since 30 Nov); formal/ApprovalQuantumUpgrade.cfg; docs/security/long-term-evidence.md",
-   "gap": "Rows before 30 Nov 2026 stay classical-only with no re-signing or per-row assurance label.",
+   "status": "done",
+   "evidence": "docs/security/post-quantum.md (hybrid checkpoints since 30 Nov); formal/ApprovalQuantumUpgrade.cfg; docs/security/long-term-evidence.md; each row's assurance labelled (11 Dec 2026): src/audit/checkpoint.ts assuranceOf: post-quantum once a hybrid checkpoint covers it (a row written before hybrid checkpoints is re-anchored explicitly by a later hybrid checkpoint over the head, through the SHA-256 chain), classical-only when Ed25519 checkpoints alone cover it, uncovered otherwise; npm run verify-audit prints the counts; test/audit-assurance-label.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

@@ -582,6 +582,8 @@ export interface VerifyResult {
   hybridFrom: number | null;
   /** The good intents by scheme: Ed25519 only (written before 4 Dec) and Ed25519 + ML-DSA-65. */
   intentSchemes: Record<SigScheme, number>;
+  /** P03-017: how many rows each assurance label holds (assuranceOf over the good checkpoints). */
+  assurance: Record<"post-quantum" | "classical-only" | "uncovered", number>;
 }
 
 /** The whole check, offline: the chain's own hashes, the checkpoint file, and the one against the other. */
@@ -610,5 +612,33 @@ export function verifyCheckpointedLedger(input: VerifyInput): VerifyResult {
   return {
     ok: problems.length === 0, problems, latest: walk.state.latest, checkpoints: walk.good.length, rows: sorted.length, keys: [...new Set(walk.good.map((c) => c.key_id))],
     schemes: walk.state.schemes, hybridFrom: walk.state.hybridFrom, intentSchemes: walk.state.intentSchemes,
+    assurance: assuranceCounts(sorted.length, walk.good),
   };
+}
+
+/** The rows by assurance label, rows 1..total: whole ranges at once (labels change only at a checkpoint's entries). */
+function assuranceCounts(total: number, good: readonly Checkpoint[]): VerifyResult["assurance"] {
+  const out = { "post-quantum": 0, "classical-only": 0, uncovered: 0 };
+  const bounds = [...new Set([0, ...good.map((c) => Math.min(c.entries, total)), total])].sort((a, b) => a - b);
+  for (let i = 1; i < bounds.length; i++) if (bounds[i]! > bounds[i - 1]!) out[assuranceOf(bounds[i]!, good).label] += bounds[i]! - bounds[i - 1]!;
+  return out;
+}
+
+/**
+ * A row's assurance (P03-017): what protects audit row `seq` against a forger, from the checkpoints that cover it (a
+ * checkpoint covers rows 1..entries; each row's hash is chained into the head it signs with SHA-256). Post-quantum once
+ * a hybrid checkpoint (Ed25519 + ML-DSA) covers it, even a row written before hybrid checkpoints began: that later
+ * signature over the head re-anchors the classical-only history. Classical-only when only Ed25519 checkpoints cover it;
+ * uncovered when none does. Pure; the caller passes checkpoints whose signatures it has verified.
+ */
+export function assuranceOf(seq: number, checkpoints: readonly { n: number; entries: number; sig_scheme?: string }[]):
+  { label: "post-quantum" | "classical-only" | "uncovered"; checkpoint: number | null; scheme: string | null; note: string } {
+  const covering = Number.isInteger(seq) && seq >= 1 ? [...checkpoints].filter((c) => c.entries >= seq).sort((a, b) => a.n - b.n) : [];
+  const hybrid = covering.find((c) => isHybridScheme(c.sig_scheme));
+  if (hybrid) {
+    const earlier = covering[0] && covering[0].n < hybrid.n && !isHybridScheme(covering[0].sig_scheme);
+    return { label: "post-quantum", checkpoint: hybrid.n, scheme: hybrid.sig_scheme!, note: earlier ? `written before hybrid checkpoints covered it; re-anchored by hybrid checkpoint ${hybrid.n} over a later head` : `covered by hybrid checkpoint ${hybrid.n}` };
+  }
+  if (covering.length) return { label: "classical-only", checkpoint: covering[0]!.n, scheme: ED25519_ONLY, note: `covered by Ed25519 checkpoints only (first: ${covering[0]!.n}); a later hybrid checkpoint will re-anchor it` };
+  return { label: "uncovered", checkpoint: null, scheme: null, note: "no checkpoint covers this row yet" };
 }
