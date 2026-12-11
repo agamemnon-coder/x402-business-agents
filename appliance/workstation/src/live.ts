@@ -37,6 +37,7 @@ import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensio
 import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
+import { noteTaskResult } from "./brain/agentNotes.js";
 import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
 
 const HOME = homedir();
@@ -289,6 +290,8 @@ export function liveBackend(): DeskBackend {
     },
     task: (raw, pin) => runTask({
       executors, audit: gatedAudit, role,
+      // What each agent learned, as its own (untrusted) note in the brain (./brain/agentNotes.ts).
+      onDone: (t, c, summary) => { noteTaskResult(P.kb, { kind: t.kind, node: c.node, label: c.label, summary }, new Date(), { keyFile: P.noteKey }); },
       authorize: async (t: Task) => { const g = await gated(t, contentFor(t)); if (g.ok && g.grant) { grants.set(JSON.stringify(t), g.grant); return { ok: true }; } return { ok: false, code: "no_touch", reason: g.reason ?? "refused on the secure screen" }; },
     }, raw, pin),
   };

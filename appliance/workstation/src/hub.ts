@@ -89,6 +89,8 @@ export interface HubDeps {
   role: () => Role;
   /** Live activity for the graph's pulses. */
   onActivity?: (node: NodeId, state: "running" | "done" | "failed") => void;
+  /** A task done: its result for the brain (./brain/agentNotes.ts). A failure here never fails the task. */
+  onDone?: (task: Task, c: { node: NodeId; label: string }, summary: string) => void;
 }
 
 /** Start one task. Order: the catalogue's schema, the role, the gate, then (and only then) the executor. Every attempt is audited. */
@@ -120,6 +122,7 @@ export async function runTask(d: HubDeps, raw: unknown, pin?: unknown): Promise<
     const r = await exec(t as never);
     d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "done", detail: r.summary });
     d.onActivity?.(c.node, "done");
+    try { d.onDone?.(t, { node: c.node, label: c.label }, r.summary); } catch { /* the brain's note is a by-product */ }
     return { ok: true, ...r };
   } catch (e) {
     const why = (e as Error).message.slice(0, 160);
