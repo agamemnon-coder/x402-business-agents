@@ -9,6 +9,7 @@
 // Nothing here proposes, approves or pays: invoices are filed, and every payment still needs the CFO's passkey.
 // Built and tested against mocks (test/workplace-*.test.ts); needs the owner's OAuth apps to run live.
 
+import { closedThrough } from "../ledger/core.js";
 import { apJournal, payablesSink } from "../ap/books.js";
 import type { InboxDeps } from "../ap/inbox.js";
 import { ClaudeReader } from "../claude/reader.js";
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
     }
     const transport = fetchTransport();
     const c: BooksPush = what === "xero" ? new XeroConnector(xeroConfigFromEnv(env), transport, xeroTokenProvider(transport)) : what === "exact" ? liveConnector("exact", env, transport) : (() => { throw new Error("books where: xero or exact"); })();
-    for (const o of await pushBooked(c, { vendors, journals })) console.log(`${o.kind.padEnd(8)} ${o.id.padEnd(30)} ${o.outcome}${o.detail ? `  ${o.detail}` : ""}`);
+    for (const o of await pushBooked(c, { vendors, journals }, { closedThrough: closedThrough(db) })) console.log(`${o.kind.padEnd(8)} ${o.id.padEnd(30)} ${o.outcome}${o.detail ? `  ${o.detail}` : ""}`);
     return;
   }
   throw new Error("usage: workplace poll gmail|drive|outlook|onedrive | sheets | books xero|exact [--dry-run] | xero-tenants");

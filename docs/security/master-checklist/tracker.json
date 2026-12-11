@@ -4162,8 +4162,8 @@
    "id": "P12-029",
    "title": "Data-loss prevention for financial/PII information in prompts",
    "status": "partial",
-   "evidence": "src/lib/redact.ts; src/claude/reader.ts; docs/security/SECURITY-MAPPING.md (residual risk)",
-   "gap": "Secrets are redacted; IBANs and personal data necessarily reach the reader and the /try reader is not redacted; no PII DLP layer.",
+   "evidence": "src/lib/redact.ts; src/claude/reader.ts; docs/security/SECURITY-MAPPING.md (residual risk); src/lib/modelMinimise.ts: every model call site minimises its prompt (keys redacted, IBANs to their last four, cards, e-mail addresses and phone numbers replaced), held by test/model-minimise.test.ts",
+   "gap": "Every model call is minimised except the invoice readers (the runner's and /try's), which keep the account they read because checking it against the one on file is their task.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4782,8 +4782,8 @@
    "id": "P13-042",
    "title": "Period locks, corrections via reversal and audit trail rather than silent editing",
    "status": "partial",
-   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md",
-   "gap": "Month/year locks work in the ledger; not yet checked for every writer outside it (an ERP push of a late correction).",
+   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts)",
+   "gap": "Month and year locks hold in the ledger and in the books push; the runner's other exports (DATEV, CSV) are not checked against the lock.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
