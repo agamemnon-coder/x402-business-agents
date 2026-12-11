@@ -49,6 +49,7 @@ import { PERMISSIONS_POLICY } from "./baseHeaders.js";
 import { CONTINUITY_VIEW_JS } from "./continuityView.js";
 import { KEYLOG_VIEW_JS } from "./keyLogView.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
+import { TT_CSP, ttDefaultJs } from "../../src/ui/trustedTypes.js";
 import { PQ_WORKER_JS, PQ_WORKER_SHA256 } from "./pqWorker.gen.js";
 import { PARTNER_VIEW_CSS, PARTNER_VIEW_JS } from "./partnerView.js";
 import { SECURITY_CENTRE_CSS, SECURITY_CENTRE_JS } from "./securityCentreView.js";
@@ -2456,7 +2457,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
 <style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
-<script type="module" nonce="${n}">${script}
+<script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}
 ${SIGNIN_JS}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
@@ -2507,7 +2508,7 @@ export const PQ_WORKER_CSP = "default-src 'none'; script-src 'none'; connect-src
 
 // manifest-src and worker-src: the console installs as an app (./pwa.ts), its manifest and service worker from this origin only.
 export const consoleCsp = (n: string) =>
-  `default-src 'none'; script-src 'nonce-${n}' 'self'; style-src 'nonce-${n}'; img-src 'self' data: blob: ${SITE_ORIGIN}; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
+  `default-src 'none'; script-src 'nonce-${n}' 'self'; style-src 'nonce-${n}'; img-src 'self' data: blob: ${SITE_ORIGIN}; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; ${TT_CSP}`;
 
 const PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",

@@ -1,0 +1,29 @@
+// Trusted Types on the site and in Purser Cloud (X-PLAN-042). Every page that runs a script says, in its CSP,
+// `require-trusted-types-for 'script'; trusted-types default`: the browser then refuses a plain string at every DOM sink
+// (innerHTML, a script's URL, eval and its kin) unless the page's one policy, named default, lets it through. The policy:
+//   - HTML: only one of Purser's own line icons (an <svg> of shape elements, no attribute that runs code or links);
+//     anything else is refused, so text from a record, an invoice or a model can never become markup;
+//   - script URLs: only the exact paths a page names (its service worker, its post-quantum worker);
+//   - scripts (eval, new Function, a string to setTimeout): none.
+// A browser without Trusted Types ignores the directive; the pages already build their DOM with textContent, and the
+// icons come from the page's own fixed set.
+
+/** The CSP directives every page with a script carries. */
+export const TT_CSP = "require-trusted-types-for 'script'; trusted-types default";
+
+/** One of Purser's icons: an <svg> holding only shape elements. Used by the policy and by the tests. */
+export const ICON_HTML = /^(?:<svg\b[^<>]*>(?:<\/?(?:path|circle|rect|line|polyline|polygon|ellipse|g)\b[^<>]*>)*<\/svg>)?$/;
+/** What an icon may never carry, even inside its tags: an event handler, a link, a script URL, a style. */
+export const ICON_FORBIDDEN = /\son[a-z]+\s*=|href|javascript:|data:|url\(|style\s*=/i;
+
+/** Whether a string is HTML the policy lets through. */
+export const isIconHtml = (s: string): boolean => ICON_HTML.test(s) && !ICON_FORBIDDEN.test(s);
+
+/**
+ * The policy, as the first statement of a page's script. `scriptUrls`: the exact paths the page may hand to a
+ * service worker or a worker. Creating it twice (a second script on the page) is caught, never fatal.
+ */
+export function ttDefaultJs(scriptUrls: readonly string[] = []): string {
+  for (const u of scriptUrls) if (!/^\/(?!\/)[\w./-]+$/.test(u)) throw new Error(`trustedTypes: ${u} is not a same-origin path`);
+  return `try{if(window.trustedTypes&&trustedTypes.createPolicy&&!trustedTypes.defaultPolicy)trustedTypes.createPolicy('default',{createHTML:function(s){s=String(s);return ${ICON_HTML.toString()}.test(s)&&!${ICON_FORBIDDEN.toString()}.test(s)?s:null},createScript:function(){return null},createScriptURL:function(u){u=String(u);return ${JSON.stringify(scriptUrls)}.indexOf(u)>=0?u:null}})}catch(e){}\n`;
+}
