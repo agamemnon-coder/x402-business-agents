@@ -141,7 +141,7 @@ describe("every setting maps to the exact configuration it writes", () => {
   const EXPECT: Record<string, { value: unknown; lines: Record<string, RegExp> }> = {
     "lock.idle_minutes": { value: 15, lines: { [PATHS.chromium]: /"IdleTimeout": 15,/, [PATHS.logind]: /^StopIdleSessionSec=900$/m } },
     "lock.on_key_removal": { value: false, lines: { [PATHS.keyRemoval]: /lock on key removal is OFF/ } },
-    "lock.lid": { value: "poweroff", lines: { [PATHS.logind]: /^HandleLidSwitch=poweroff\nHandleLidSwitchExternalPower=poweroff\nHandleLidSwitchDocked=poweroff$/m } },
+    "lock.lid": { value: "suspend", lines: { [PATHS.logind]: /^HandleLidSwitch=suspend\nHandleLidSwitchExternalPower=suspend\nHandleLidSwitchDocked=suspend$/m } },
     "usb.enrolled": { value: [{ vendor: "1050", product: "0407", serial: "ABC123", name: "YubiKey 5C", kind: "security-key" }], lines: { [PATHS.usbguard]: /^allow id 1050:0407 serial "ABC123" name "YubiKey 5C" with-connect-type "hotplug"$/m } },
     "radios.wifi": { value: false, lines: { [PATHS.wifi]: /^block$/m } },
     "radios.microphone": { value: true, lines: { [PATHS.microphone]: /microphone is ON/ } },
@@ -551,9 +551,13 @@ describe("the kiosk and the side doors are locked", () => {
     for (const f of [A("mkosi.conf"), A("mkosi.uki-profiles/90-factory-reset.conf")]) expect(read(f)).not.toMatch(/SYSTEMD_SULOGIN_FORCE|systemd\.debug_shell=1|rd\.shell=1|rd\.break/);
   });
 
+  it("P05-021: closing the lid powers off by default (the disk key leaves RAM, no cold-boot window); suspend is a loosening", () => {
+    expect(defaults("cloud.purser.example").lock.lid).toBe("poweroff");
+  });
+
   it("closing the lid or suspending ends the kiosk session first; Thunderbolt has no authorisation daemon", () => {
     const logind = read(X("usr/lib/systemd/logind.conf.d/50-purser.conf"));
-    for (const want of ["HandleLidSwitch=suspend", "HandleLidSwitchExternalPower=suspend", "HandleLidSwitchDocked=suspend", "HandleHibernateKey=ignore", "StopIdleSessionSec=300"]) expect(logind.split("\n"), want).toContain(want);
+    for (const want of ["HandleLidSwitch=poweroff", "HandleLidSwitchExternalPower=poweroff", "HandleLidSwitchDocked=poweroff", "HandleHibernateKey=ignore", "StopIdleSessionSec=300"]) expect(logind.split("\n"), want).toContain(want);
     const sleep = read(X("usr/lib/systemd/system/purser-lock-sleep.service"));
     expect(sleep).toMatch(/^Before=sleep\.target$/m);
     expect(sleep).toMatch(/^WantedBy=sleep\.target$/m);

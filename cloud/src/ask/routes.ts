@@ -119,7 +119,7 @@ interface LiveOpts {
    * throw fails it closed (the words shown are taken back and it ends as failed); for a refusal or a failure, whose words
    * hold nothing the tools read, it is counted as stopped.
    */
-  onDone?: (mode: Mode | "failed", steps: number) => Promise<void>;
+  onDone?: (mode: Mode | "failed", steps: number, answerSha256?: string) => Promise<string | void>;
 }
 
 /** A live answer: Claude reads with its tools, round by round, and every sentence is checked before it is shown. */
@@ -127,7 +127,11 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
   const { c, model, chunks, history, lastUser, context, fileOk, fileTokens, reservation, toolCtx } = o;
   const sql = c.env.sql;
   const fixedTokens = tokensOf(o.system + JSON.stringify(o.tools));
-  const recorded = async (mode: Mode | "failed", steps: number): Promise<boolean> => { try { await o.onDone?.(mode, steps); return true; } catch { return false; } };
+  // X-PLAN-064: the record's id, when it holds the answer's SHA-256 (a live answer of a signed-in company).
+  let record: string | null = null;
+  const recorded = async (mode: Mode | "failed", steps: number, answerSha256?: string): Promise<boolean> => {
+    try { const id = await o.onDone?.(mode, steps, answerSha256); record = typeof id === "string" ? id : null; return true; } catch { return false; }
+  };
   return async (line) => {
     const sources: Src[] = pub(chunks);
     const seen = new Set(chunks.map((x) => x.id));
@@ -227,12 +231,14 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     if (!said.trim()) { const t = outOfBudget ? ASK_COPY.budgetSpent : ASK_COPY.unknown; line({ type: "delta", text: t }); said = t; }
     const note = [gate.dropped ? ASK_COPY.removed : null, gate.unchecked ? ASK_COPY.fileFigures : null, outOfBudget && said !== ASK_COPY.budgetSpent ? ASK_COPY.budgetSpent : null].filter(Boolean).join(" ") || null;
     // The answer's audit row first (a signed-in company's): not written, the answer is taken back and ends as failed.
-    if (!(await recorded("live", steps))) {
+    // X-PLAN-064: the row holds the SHA-256 of exactly the words shown, so an answer quoted later can be checked against it.
+    const answerSha256 = await sha256Hex(said);
+    if (!(await recorded("live", steps, answerSha256))) {
       line({ type: "reset", text: `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
       line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
       return;
     }
-    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, provenance: o.provenance });
+    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, provenance: { ...o.provenance, answer_sha256: answerSha256, ...(record ? { record } : {}) } });
   };
 }
 
@@ -380,7 +386,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance,
         stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
-        onDone: (mode, steps) => auditAskAnswer(who, { mode, tools: steps, provenance }) }), true);
+        onDone: (mode, steps, answerSha256) => auditAskAnswer(who, { mode, tools: steps, provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);
     },
   }, {
     method: "GET" as const, path: "/v1/ask/settings", need: "read" as const,

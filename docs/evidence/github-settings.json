@@ -1,0 +1,54 @@
+{
+  "repo": "agamemnon-coder/x402-business-agents",
+  "taken_at": "2026-12-11T20:12:56.538Z",
+  "security_and_analysis": {
+    "dependabot_security_updates": "enabled",
+    "secret_scanning": "enabled",
+    "secret_scanning_non_provider_patterns": "disabled",
+    "secret_scanning_push_protection": "enabled",
+    "secret_scanning_validity_checks": "disabled"
+  },
+  "main": {
+    "name": "main protection",
+    "enforcement": "active",
+    "target": "branch",
+    "rules": [
+      "deletion",
+      "non_fast_forward",
+      "pull_request",
+      "required_status_checks"
+    ],
+    "required_checks": [
+      "Dependency review",
+      "change-ticket",
+      "firefox",
+      "formal",
+      "formal-dafny",
+      "judge",
+      "reuse",
+      "secrets",
+      "security",
+      "sign-off",
+      "test",
+      "threat-model",
+      "verify-windows",
+      "webkit"
+    ],
+    "bypass_actors": 0
+  },
+  "tags": {
+    "name": "release tags",
+    "enforcement": "active",
+    "target": "tag",
+    "rules": [
+      "deletion",
+      "non_fast_forward",
+      "update"
+    ],
+    "required_checks": [],
+    "bypass_actors": 0
+  },
+  "actions": {
+    "unreadable": "gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)"
+  }
+}

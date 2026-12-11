@@ -53,7 +53,7 @@ export type Settings = z.infer<typeof Settings>;
 export function defaults(cloudHost = ""): Settings {
   return {
     v: 1,
-    lock: { idle_minutes: 5, on_key_removal: true, lid: "suspend" },
+    lock: { idle_minutes: 5, on_key_removal: true, lid: "poweroff" },
     usb: { enrolled: [] },
     radios: { wifi: true, microphone: false },
     network: { cloud_host: HOSTNAME.test(cloudHost) ? cloudHost : "" },

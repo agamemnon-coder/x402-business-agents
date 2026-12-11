@@ -18,6 +18,7 @@ import { checkpointAlerts } from "../audit/checkpointer.js";
 import { canaryTrips } from "../policy/canary.js";
 import { CRYPTO_POSTURE_DEGRADED, cryptoPosture } from "./cryptoPosture.js";
 import { agentDrifts } from "./agentBaseline.js";
+import { unownedExceptions } from "../finance/exceptions.js";
 
 /** /health's alert for a canary account found (src/policy/canary.ts). */
 export const CANARY_ALERT = "canary_tripped";
@@ -94,6 +95,11 @@ export function health(db: DB, now = new Date()): Health {
   for (const d of agentDrifts(db, now)) alerts.push({ code: "agent_behaviour_drift", severity: "warning", since: null,
     words: d.kind === "volume" ? `The ${d.agent} agent wrote ${d.last24h} audit rows in the last 24 hours, against ${d.median} on its median day of the 14 before.${d.events.length ? ` New kinds: ${d.events.slice(0, 5).join(", ")}.` : ""}`
       : `The ${d.agent} agent did something it did not do in its last 14 days: ${d.events.slice(0, 5).join(", ")}.` });
+
+  // P13-045: a reconciliation exception nobody took for a day.
+  const unowned = unownedExceptions(db, now);
+  if (unowned.length) alerts.push({ code: "recon_exception_unowned", severity: "warning", since: unowned[0]!.first_seen,
+    words: `${unowned.length} reconciliation exception(s) have no owner after a day (the oldest: ${unowned[0]!.area} ${unowned[0]!.ref}); a person takes each (npm run recon -- assign).` });
 
   const rec = lastReconciliation(db);
   if (rec && rec.differences > 0) alerts.push({ code: "reconciliation_difference", severity: "critical", since: rec.at, words: `The last reconciliation found ${rec.differences} difference(s) between the ledger and the outside services.` });

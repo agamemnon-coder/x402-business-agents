@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Sets the TPM's dictionary-attack lockout once (P05-007): 32 tries, one back each 10 minutes, the lockout hierarchy 24 h.
+[Unit]
+Description=Purser TPM dictionary-attack lockout, set once
+ConditionPathExists=!/var/lib/purser/tpm-da.set
+ConditionSecurity=tpm2
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-tpm-lockout
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

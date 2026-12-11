@@ -425,9 +425,11 @@ describe("policy bundles only tighten; loosening needs the local PIN and key; bo
   }
   it("a signed bundle that only tightens applies at once, without the PIN", () => {
     const { m, put } = setup();
-    put("t.json", signed(bundle(1, { "lock.idle_minutes": 2, "lock.lid": "poweroff", "time.min_sources": 3 })));
+    // The lid powers off by default since P05-021; Wi-Fi off is the third tightening here.
+    put("t.json", signed(bundle(1, { "lock.idle_minutes": 2, "radios.wifi": false, "time.min_sources": 3 })));
     expect(m.d.handle({ op: "action", action: "bundle.apply", file: "t.json" })).toMatchObject({ ok: true, direction: "tighten", applied: 3 });
     expect(m.d.load().lock).toMatchObject({ idle_minutes: 2, lid: "poweroff" });
+    expect(m.d.load().radios.wifi).toBe(false);
   });
   it("a bundle that loosens anything is refused without the PIN and key, writes nothing, and applies with both", () => {
     const { m, put } = setup();

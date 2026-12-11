@@ -26,7 +26,7 @@ ARG IMAGE_VERSION=dev
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="usbguard nodejs24 socat fido2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
+    common="usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \
@@ -64,6 +64,9 @@ COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr
 # Honeyfiles (X-PLAN-051): decoy credentials made on the device at first start in /etc/purser/honey, watched for reads by the audit rules.
 COPY mkosi.extra/usr/libexec/purser/purser-honey-plant /usr/libexec/purser/purser-honey-plant
 COPY mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service /usr/lib/systemd/system/purser-honey-plant.service
+# P05-007: the TPM dictionary-attack lockout, set once.
+COPY mkosi.extra/usr/libexec/purser/purser-tpm-lockout /usr/libexec/purser/purser-tpm-lockout
+COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/systemd/system/purser-tpm-lockout.service
 
 RUN set -eux; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
@@ -85,7 +88,7 @@ RUN set -eux; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service auditd.service usbguard.service; \
+      purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \

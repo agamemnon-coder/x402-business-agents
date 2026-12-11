@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# P05-007: the TPM's dictionary-attack lockout, set once on the device (purser-tpm-lockout.service). A PIN guessed
+# against the TPM (the disk unlock, the boot TOTP, the duress check) locks the TPM after 32 failures; one try comes back
+# every 10 minutes; the lockout hierarchy waits 24 hours after a failed use of it. The safe recovery is to wait (the
+# counter decays) or the lost path's TPM2_Clear (purser-lost-wipe), which ends every sealed key. Nothing here ever
+# resets the counter. A TPM that refuses leaves no marker, so the next boot tries again.
+set -euo pipefail
+STATE="${PURSER_TPM_DA_STATE:-/var/lib/purser}"
+MAX_TRIES=32
+RECOVERY=600
+LOCKOUT_RECOVERY=86400
+tpm2_dictionarylockout --setup-parameters --max-tries="$MAX_TRIES" --recovery-time="$RECOVERY" --lockout-recovery-time="$LOCKOUT_RECOVERY"
+mkdir -p "$STATE"
+printf 'max_tries=%s recovery_time=%s lockout_recovery_time=%s\n' "$MAX_TRIES" "$RECOVERY" "$LOCKOUT_RECOVERY" > "$STATE/tpm-da.set"
+chmod 0644 "$STATE/tpm-da.set"

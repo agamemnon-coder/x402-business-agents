@@ -182,6 +182,17 @@ committed: the runner answers `no_model` until the owner installs one and pins i
   OTP), ME version and modes, SPI lock, Secure Boot, dbx version and age; cabinet files from a stick, installed with PIN +
   key. **ThinkPad only:** every value.
 
+### The lid and the TPM's lockout (P05-021, P05-007)
+
+- **Closing the lid powers off** by default. The disk key leaves RAM, so a laptop taken shut offers no cold-boot or
+  DMA window (`logind.conf.d/50-purser.conf`). Settings, Screen lock can make the lid suspend instead; that is a
+  loosening and needs the operator's PIN and key.
+- **The TPM's dictionary-attack lockout** is set once on the device by `purser-tpm-lockout.service`. After 32 wrong
+  PINs guessed against the TPM (the disk unlock, the boot TOTP, the duress check) the TPM locks. One try comes back
+  every 10 minutes, and the lockout hierarchy waits 24 hours after a failed use. To recover, wait for the counter to
+  decay, or use the lost path's TPM2_Clear, which ends every sealed key. Nothing in Purser OS resets the counter.
+  Tests: `test/purser-os-tpm-lockout.test.ts`. Not run on the ThinkPad yet.
+
 ## 10. A lost or stolen laptop
 
 The owner signs a `purser/device-lost/v1` report with their passkey, in the report's own domain, never the approval's

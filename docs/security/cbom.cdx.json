@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:fd4455fd-4940-5d12-9442-1e0d85b16aaf",
+  "serialNumber": "urn:uuid:f883268b-4d5d-5b3d-9cd8-356e00b68244",
   "version": 1,
   "metadata": {
     "component": {
@@ -286,6 +286,9 @@
           },
           {
             "location": "src/film/premiere.ts"
+          },
+          {
+            "location": "src/finance/exceptions.ts"
           },
           {
             "location": "src/fraudintel/transport.ts"

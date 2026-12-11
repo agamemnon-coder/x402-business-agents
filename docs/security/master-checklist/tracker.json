@@ -1251,9 +1251,9 @@
   {
    "id": "P05-007",
    "title": "TPM dictionary-attack lockout and safe recovery",
-   "status": "partial",
-   "evidence": "appliance/KEYS.md; appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; docs/security/linux-node.md",
-   "gap": "PIN is the guard and TPM2_Clear exists for lost reports; DA lockout parameters and a recovery path are not set or tested.",
+   "status": "done",
+   "evidence": "appliance/KEYS.md; appliance/mkosi.extra/usr/libexec/purser/purser-lost-wipe; docs/security/linux-node.md; appliance/mkosi.extra/usr/libexec/purser/purser-tpm-lockout (32 tries, 600 s, 86400 s); purser-tpm-lockout.service; test/purser-os-tpm-lockout.test.ts; docs/security/purser-os-hardening.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1392,8 +1392,8 @@
    "id": "P05-021",
    "title": "Cold-boot, suspend/hibernate, RAM exposure and power-state security review",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#3 (auto reboot after 18 h); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; docs/security/purser-os-next.md (#2)",
-   "gap": "Hibernate is off and auto reboot exists; lid-close power-off is a setting, not the default; no cold-boot test.",
+   "evidence": "docs/security/purser-os-hardening.md#3 (auto reboot after 18 h); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; docs/security/purser-os-next.md (#2); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf (lid powers off by default); appliance/shell/src/settings.ts defaults",
+   "gap": "Lid-close powers off by default and hibernate is off; no cold-boot test on hardware.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -4811,9 +4811,9 @@
   {
    "id": "P13-045",
    "title": "Reconciliation exceptions queue, role segregation and owner sign-off",
-   "status": "partial",
-   "evidence": "src/ops/health.ts; test/stuck-holds-release.test.ts; src/accounting/closeGate.ts",
-   "gap": "Exceptions are alerted and stuck holds listed; no exceptions queue with an owner, separate roles and recorded sign-off.",
+   "status": "done",
+   "evidence": "src/ops/health.ts; test/stuck-holds-release.test.ts; src/accounting/closeGate.ts; src/finance/exceptions.ts (queue: owner, sign-off by another person with a note; daily close); src/cli/recon.ts (npm run recon); test/recon-exceptions.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4871,9 +4871,9 @@
   {
    "id": "P13-051",
    "title": "Operational payment reconciliation, daily close and exception ownership",
-   "status": "partial",
-   "evidence": "src/ops/health.ts (hourly reconciliation); src/accounting/closeGate.ts; test/close-gate.test.ts",
-   "gap": "Hourly reconciliation and month-close gate exist; no daily close routine or named exception owner.",
+   "status": "done",
+   "evidence": "src/ops/health.ts (hourly reconciliation); src/accounting/closeGate.ts; test/close-gate.test.ts; src/finance/exceptions.ts (queue: owner, sign-off by another person with a note; daily close); src/cli/recon.ts (npm run recon); test/recon-exceptions.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5842,8 +5842,8 @@
    "id": "P16-033",
    "title": "Monitor GitHub settings as evidence; do not infer settings from workflow files alone",
    "status": "partial",
-   "evidence": "scripts/owner-account-check.ts; docs/evidence/scorecard.json; docs/repo-settings.md (read from API 2 Dec)",
-   "gap": "Settings were read by hand once; no scheduled job records ruleset, secret-scanning and Actions settings as dated evidence.",
+   "evidence": "scripts/owner-account-check.ts; docs/evidence/scorecard.json; docs/repo-settings.md (read from API 2 Dec); scripts/github-settings.ts (npm run github:settings, from GitHub's REST API); docs/evidence/github-settings.json; test/github-settings.test.ts",
+   "gap": "Secret scanning, push protection, Dependabot and both rulesets are recorded from the API and checked; the Actions permissions need a token that may read them (recorded as a gap), and no scheduled job refreshes the record.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9522,8 +9522,8 @@
    "id": "X-PLAN-064",
    "title": "Signed provenance of each model answer",
    "status": "partial",
-   "evidence": "docs/security/ai-provenance.md; test/ai-provenance.test.ts",
-   "gap": "Provenance exists for the money-path agents; not shown for Ask Purser or Purser OS answers.",
+   "evidence": "docs/security/ai-provenance.md; test/ai-provenance.test.ts; cloud/src/ask/routes.ts and audit.ts (answer_sha256 in the ask.answer record and the done event); test/ask-company.test.ts; docs/security/ai-provenance.md",
+   "gap": "Ask Purser answers carry the SHA-256 of the words shown, recorded in the company's security events; Purser OS answers do not yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
