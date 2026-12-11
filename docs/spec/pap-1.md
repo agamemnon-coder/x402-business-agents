@@ -759,7 +759,7 @@ Status: **allowed** (on `CRYPTO_ALLOW_LIST`), or **known, off** (implemented, re
 | `challenge-version` | `v1` (Section 6), `v0` (before 1 Dec 2026 only) | allowed |
 | `tls-group` | `X25519MLKEM768` | allowed |
 | `pq-encryption-suite` | `purser.pqenc/x-wing-aes256gcm/v1`, `purser.pqenc/local-aes256gcm/v1` | allowed |
-| `pq-encryption-suite` | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1`, `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` (pre-standard), `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1`, `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1` (experimental) | known, off |
+| `pq-encryption-suite` | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1`, `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` (pre-standard), `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1`, `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1` (experimental), `purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1` (CNSA 2.0, opt-in) | known, off |
 | `psi-suite` | `purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1` | allowed |
 | `agent-suite` | `purser.agent-id/ed25519+ml-dsa-65/v1`, `purser.agent-id/ed25519+ml-dsa-87/v1`, `purser.agent-id/ed25519/v1` | allowed |
 | `threshold-signature` | `purser.thmldsa/ml-dsa-44/v0`, `purser.thmldsa/ml-dsa-65/v0`, `purser.thmldsa/ml-dsa-87/v0` | known, off (research prototype) |
