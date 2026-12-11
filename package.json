@@ -268,6 +268,7 @@
     "keys:due": "tsx src/cli/keysDue.ts",
     "slo:money": "tsx src/cli/sloMoney.ts",
     "po": "tsx src/cli/po.ts",
+    "recon": "tsx src/cli/recon.ts",
     "pilot:acceptance": "tsx scripts/pilot-acceptance.ts",
     "ledger-backup": "tsx src/cli/ledgerBackup.ts",
     "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",

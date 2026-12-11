@@ -4811,9 +4811,9 @@
   {
    "id": "P13-045",
    "title": "Reconciliation exceptions queue, role segregation and owner sign-off",
-   "status": "partial",
-   "evidence": "src/ops/health.ts; test/stuck-holds-release.test.ts; src/accounting/closeGate.ts",
-   "gap": "Exceptions are alerted and stuck holds listed; no exceptions queue with an owner, separate roles and recorded sign-off.",
+   "status": "done",
+   "evidence": "src/ops/health.ts; test/stuck-holds-release.test.ts; src/accounting/closeGate.ts; src/finance/exceptions.ts (queue: owner, sign-off by another person with a note; daily close); src/cli/recon.ts (npm run recon); test/recon-exceptions.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4871,9 +4871,9 @@
   {
    "id": "P13-051",
    "title": "Operational payment reconciliation, daily close and exception ownership",
-   "status": "partial",
-   "evidence": "src/ops/health.ts (hourly reconciliation); src/accounting/closeGate.ts; test/close-gate.test.ts",
-   "gap": "Hourly reconciliation and month-close gate exist; no daily close routine or named exception owner.",
+   "status": "done",
+   "evidence": "src/ops/health.ts (hourly reconciliation); src/accounting/closeGate.ts; test/close-gate.test.ts; src/finance/exceptions.ts (queue: owner, sign-off by another person with a note; daily close); src/cli/recon.ts (npm run recon); test/recon-exceptions.test.ts; docs/runbook.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

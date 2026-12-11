@@ -13,6 +13,7 @@
 // reads Airwallex and records the return. That only asks; nothing is paid, and nothing is ever sent again for it here.
 
 import { audit } from "../audit/log.js";
+import { recordExceptions } from "./exceptions.js";
 import type { CardTransaction } from "../airwallex/issuing.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
@@ -174,6 +175,8 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
   const at = now.toISOString();
   db.transaction(() => {
     for (const d of differences) audit(db, "system", "reconcile.difference", d.ref, { ...d }, now);
+    // P13-045: each difference is an exception in the queue until a person signs it off (src/finance/exceptions.ts).
+    recordExceptions(db, [...differences, ...charged], now);
     // The webhook's ask, written once (src/finance/reconcileTransfers.ts askRecheck).
     askRecheck(db, returned, now);
     audit(db, "system", "reconcile.done", null, { checked, differences: differences.length + charged.length, skipped, ...(held.length ? { held } : {}), ...(s.resolved.length ? { settlements: s.resolved } : {}) }, now);
