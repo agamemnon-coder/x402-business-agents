@@ -5842,8 +5842,8 @@
    "id": "P16-033",
    "title": "Monitor GitHub settings as evidence; do not infer settings from workflow files alone",
    "status": "partial",
-   "evidence": "scripts/owner-account-check.ts; docs/evidence/scorecard.json; docs/repo-settings.md (read from API 2 Dec)",
-   "gap": "Settings were read by hand once; no scheduled job records ruleset, secret-scanning and Actions settings as dated evidence.",
+   "evidence": "scripts/owner-account-check.ts; docs/evidence/scorecard.json; docs/repo-settings.md (read from API 2 Dec); scripts/github-settings.ts (npm run github:settings, from GitHub's REST API); docs/evidence/github-settings.json; test/github-settings.test.ts",
+   "gap": "Secret scanning, push protection, Dependabot and both rulesets are recorded from the API and checked; the Actions permissions need a token that may read them (recorded as a gap), and no scheduled job refreshes the record.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
