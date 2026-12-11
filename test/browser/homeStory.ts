@@ -109,7 +109,8 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
     // 22 Nov (outside audit): each hero figure now says its record's day ("262 checks passed · 20 Nov"), so those days are allowed too.
     const allowed = new Set<string>([dueWords(FLOW.due), RUN_DAY, ...heroStats().flatMap((h) => (h.day ? [h.day] : []))]);
     if (dates.some((d) => !allowed.has(d))) fail(`the first two screens show the dates ${JSON.stringify(dates)}, not only ${JSON.stringify([...allowed])}`);
-    if (!/test money/i.test(seen)) fail('the first two screens do not say "test money"');
+    // 11 Dec 2026 (the owner: "take Test money only out of the description"): the hero no longer says it; the footer's
+    // "What's real?" and the cent's tile do.
   }
   // The heading's two sentences are two lines, each unbroken, where the layout is two columns.
   if (o.width >= 1100) {
@@ -164,17 +165,16 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (await bar()) fail("the tour is still running after it was ended");
   if (o.quick) return;
 
-  // Reduced motion: one still frame of the card, and the band stands still.
+  // Reduced motion: the hero stands still, and the band too.
   const still = await page.context().browser()!.newPage({ viewport: { width: o.width, height: o.height }, reducedMotion: "reduce" });
   try {
     await still.goto(o.url, { waitUntil: "load" });
     await still.waitForTimeout(800);
-    const hidden = await still.locator("main .wf").evaluate((f) => [".wf-s0 .wf-c", ".wf-s1 .wf-c", ".wf-s2 .wf-c", ".wf-s3 .wf-c", ".wf-s4 .wf-c", ".wf-no .wf-t", ".wf-s4 .wf-ok"].filter((s) => { const e = f.querySelector(s); return !e || +getComputedStyle(e).opacity < 0.99 || getComputedStyle(e).visibility === "hidden" || getComputedStyle(e).clipPath !== "none"; }));
-    if (hidden.length) fail(`with reduced motion the card is not one still frame of its final state (${hidden.join(", ")} not shown)`);
-    const a = await still.locator("main .wf").boundingBox();
+    // 11 Dec 2026: no Workflow card; the hero's figures and words stand still (the network draws one frame).
+    const a = await still.locator("main .e-hero ul.hstats").boundingBox();
     await still.waitForTimeout(1500);
-    const b = await still.locator("main .wf").boundingBox();
-    if (JSON.stringify(a) !== JSON.stringify(b)) fail("with reduced motion the card still moves");
+    const b = await still.locator("main .e-hero ul.hstats").boundingBox();
+    if (JSON.stringify(a) !== JSON.stringify(b)) fail("with reduced motion the hero's figures still move");
     const moving = await still.evaluate(() => [...document.querySelectorAll("main .lband *, main .e-hero .copy *")].filter((e) => getComputedStyle(e).animationName !== "none").length);
     if (moving) fail(`with reduced motion ${moving} part(s) of the hero or the band still animate`);
     if (await still.locator("main .lband .lb-dup").isVisible()) fail("with reduced motion the band's second copy shows");

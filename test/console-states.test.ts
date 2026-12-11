@@ -23,7 +23,7 @@ describe("Purser Cloud's empty and error states", () => {
   });
 
   it("says it in English and Dutch", () => {
-    for (const k of ["cs.state.err_h", "cs.state.retry", "cs.state.home"]) {
+    for (const k of ["cs.state.err_h", "cs.state.retry", "cs.state.home"] as const) {
       expect(t("en", k)).not.toBe(k);
       expect(t("nl", k)).not.toBe(k);
       expect(t("nl", k)).not.toBe(t("en", k));
