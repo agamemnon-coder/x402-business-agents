@@ -102,7 +102,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/evidence-sink` | admin | Set it: `{ endpoint, bucket, region, prefix, access_key_id, secret_access_key }` (put-only credentials; an Object Lock bucket in another account). Answers the objects' signing secret once; the bucket's secret is kept sealed and never answered. A signed-in owner with a fresh passkey assertion, never a key; every owner is told; it writes nothing before `active_from` unless a second owner confirms `evidence.main`. [security.md](security.md#external-evidence-sink-30-november) |
 | `DELETE /v1/evidence-sink` | admin | Remove it (what it holds stays in the bucket). A signed-in owner with a fresh passkey assertion; every owner is told. |
 | `GET /v1/alerts` | admin | Approval alerts: the targets (masked, each with `pending` and `active_from`), which channels this cloud can send on, what still waits to hear (`pending`) and the latest deliveries and their status. |
-| `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams, target }`. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count); never a key. Every owner is told; it hears nothing before `active_from` (24 hours) unless a second owner confirms it. |
+| `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams \| ntfy, target }`. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count); never a key. Every owner is told; it hears nothing before `active_from` (24 hours) unless a second owner confirms it. |
 | `POST /v1/alerts/pending/{id}/confirm` | admin | A second owner confirms a waiting target (`alert.<id>`, `chat.slack`, `chat.teams`, `webhook.main`): it hears from now on. A signed-in owner with a fresh passkey assertion, never the owner who made the change (409), never a key; every owner is told. |
 | `DELETE /v1/alerts/targets/{id}` | admin | Remove an alert target (a signed-in owner, fresh passkey assertion). The removed target is told on its own channel; every owner is told. |
 | `GET /v1/chat-hooks` | admin | Slack and Teams: whether the company's own Slack incoming webhook and Teams Workflow webhook are set (host only, never the URL) and their delivery state. |
@@ -813,6 +813,7 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
 |---|---|---|
 | E-mail | A provider adapter; Resend's API today (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`), with its `Idempotency-Key` | Built and tested with a stand-in; not yet sent live |
 | Slack, Teams | Their incoming webhooks, in the Block Kit and Adaptive Card formats of `cloud/src/connections.ts` | Built and tested with a stand-in; not yet sent live |
+| ntfy | A topic's https URL (ntfy.sh or the company's own server): the alert as plain text, an ASCII title, high priority and the link to Purser Cloud as its click; no action button (X-591-050, migration 0027) | Built and tested with a stand-in; not yet sent live |
 | Signed webhook | The company's webhook (below): the event exactly as before, ids and amounts only, no payee's name | Tested with a stand-in, as before |
 
 - **What an alert says:** the amount, the payee, why it waits, the due day and a link to the invoice's page in Purser
@@ -829,7 +830,7 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
   status, attempts, the provider's message id), and so are targets added and removed. `GET /v1/alerts` shows the
   latest deliveries.
 - **Masked:** a phone number shows as `+31*******78`, an address as `c***@example.com`, a Slack or Teams webhook as its
-  host. The whole value is kept only to send to: never returned by the API, never logged, never exported.
+  host, an ntfy topic as its host (the topic name is its only lock on ntfy.sh). The whole value is kept only to send to: never returned by the API, never logged, never exported.
 - **Who sets them:** a signed-in owner (with a fresh passkey check when the company asks again before sensitive
   changes, below). A key cannot.
 

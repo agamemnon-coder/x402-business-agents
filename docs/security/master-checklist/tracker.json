@@ -10552,8 +10552,8 @@
    "id": "X-591-050",
    "title": "ntfy notifications to the owner's iPhone for alerts, approvals waiting, agent results",
    "status": "partial",
-   "evidence": "src/ops/uptime.ts; docs/runbook.md",
-   "gap": "ntfy is used for uptime alerts only.",
+   "evidence": "src/ops/uptime.ts; docs/runbook.md; cloud/src/alerts.ts (ntfy channel: approvals waiting); cloud/migrations/0027_alert_ntfy.sql; test/cloud-alerts-ntfy.test.ts",
+   "gap": "Approvals waiting reach the iPhone through ntfy (Cloud alert target); agent results are not sent there yet, and no live send is recorded.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

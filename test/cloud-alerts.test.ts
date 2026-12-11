@@ -140,7 +140,7 @@ describe("an approval alert on every channel", () => {
       expect(shown).not.toContain(secret);
       expect(lines.join("\n")).not.toContain(secret);
     }
-    expect(settings.channels).toEqual({ whatsapp: true, email: true, slack: true, teams: true, webhook: true });
+    expect(settings.channels).toEqual({ whatsapp: true, email: true, slack: true, teams: true, ntfy: true, webhook: true });
   });
 
   it("sends each event to each target once: a replayed push or a second dispatch sends nothing again", async () => {

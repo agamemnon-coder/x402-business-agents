@@ -26,10 +26,10 @@ import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
-export const ALERT_CHANNELS = ["whatsapp", "email", "slack", "teams", "webhook"] as const;
+export const ALERT_CHANNELS = ["whatsapp", "email", "slack", "teams", "ntfy", "webhook"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 /** Channels with a target a person enters (the webhook is the company's one signed webhook, set under Webhooks). */
-export const TARGET_CHANNELS = ["whatsapp", "email", "slack", "teams"] as const;
+export const TARGET_CHANNELS = ["whatsapp", "email", "slack", "teams", "ntfy"] as const;
 export type TargetChannel = (typeof TARGET_CHANNELS)[number];
 
 /** Attempts per delivery, deliveries per company per hour, targets per company. */
@@ -125,6 +125,8 @@ export function maskTarget(channel: AlertChannel, target: string): string {
     return at < 1 ? "***" : `${target[0]}***${target.slice(at)}`;
   }
   if (channel === "webhook") return "the signed webhook";
+  // ntfy (X-591-050): the topic name is the topic's only lock on ntfy.sh, so only the host is ever shown.
+  if (channel === "ntfy") { try { return `${new URL(target).host} (ntfy topic)`; } catch { return "***"; } }
   try { return `${new URL(target).host} (webhook)`; } catch { return "***"; }
 }
 
@@ -154,6 +156,11 @@ export function cleanTarget(channel: TargetChannel, raw: string): string {
   const host = new URL(url).hostname;
   if (channel === "slack" && host !== "hooks.slack.com") throw new AlertRefused(400, "a Slack incoming webhook (https://hooks.slack.com/services/...)");
   if (channel === "teams" && !TEAMS_HOST.test(host)) throw new AlertRefused(400, "a Microsoft Teams webhook (a Teams workflow's or connector's https URL)");
+  // ntfy (X-591-050): one topic on a public https host (ntfy.sh or the company's own server), nothing after it.
+  if (channel === "ntfy") {
+    const u = new URL(url);
+    if (!/^\/[A-Za-z0-9_-]{1,64}$/.test(u.pathname) || u.search || u.hash) throw new AlertRefused(400, "an ntfy topic's https URL, like https://ntfy.sh/your-long-random-topic");
+  }
   return url;
 }
 
@@ -220,7 +227,7 @@ export async function alertSettings(sql: Sql, tenantId: string, providers: Alert
   const deliveries = await db.select<Record<string, unknown>>("alert_deliveries", {}, { order: ["updated_at", "id"], desc: true, limit: 20 });
   return {
     rule: "An alert only tells: the amount, the payee, why it waits and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
-    channels: { whatsapp: Boolean(providers?.twilio), email: Boolean(providers?.email), slack: true, teams: true, webhook: Boolean(hook && !hook.disabled_at) },
+    channels: { whatsapp: Boolean(providers?.twilio), email: Boolean(providers?.email), slack: true, teams: true, ntfy: true, webhook: Boolean(hook && !hook.disabled_at) },
     targets: targets.map((t) => ({ id: t.id, channel: t.channel, target: maskStored(t), created_at: t.created_at, created_by: t.created_by, pending: t.active_from !== null, active_from: t.active_from })),
     // New or changed targets, the webhook and chat hooks still waiting to hear (./activation.ts): a second owner may confirm one sooner.
     pending: await pendingActivations(sql, tenantId, now),
@@ -304,6 +311,23 @@ export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
       // A target stored before the allow rule, or written past it, is never called (./egress.ts; ASVS V12.6.1).
       if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
       const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(chatMessage(alertEvent(alert), to)) }));
+      const ok = r.status >= 200 && r.status < 300;
+      return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
+    },
+  };
+}
+
+/**
+ * ntfy (X-591-050): the alert's plain text to one topic, with an ASCII title (ntfy's headers are ASCII), high priority
+ * and the link to Purser Cloud as the notification's click; no action buttons. Nothing in it approves.
+ */
+export function ntfyNotifier(out: Outbound): Notifier {
+  return {
+    channel: "ntfy",
+    async send(url, alert) {
+      if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
+      const headers = { "content-type": "text/plain; charset=utf-8", title: alertSubject(alert).replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: "high", tags: "moneybag", click: alert.link };
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers, body: alertText(alert) }));
       const ok = r.status >= 200 && r.status < 300;
       return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
     },
@@ -438,6 +462,14 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
     const p = env.providers?.email;
     return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key }) : null;
   }
+  if (channel === "ntfy") {
+    return async (url) => {
+      if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
+      const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "text/plain; charset=utf-8", title: m.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200) }, body: m.text }));
+      const ok = r.status >= 200 && r.status < 300;
+      return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
+    };
+  }
   return async (url) => {
     if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
     // Plain text only: no button, no action (the approval alert's chat formats carry a link to approve on; this has none).
@@ -455,6 +487,7 @@ function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<strin
   if (channel === "whatsapp") return env.providers?.twilio ? twilioWhatsApp(env.providers.twilio, env.out) : null;
   if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email) : null;
   if (channel === "slack" || channel === "teams") return chatNotifier(channel, env.out);
+  if (channel === "ntfy") return ntfyNotifier(env.out);
   return webhookNotifier(env.sql, env.tenantId, data, env.now, env.out, env.retryDelayMs);
 }
 

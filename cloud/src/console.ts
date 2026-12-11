@@ -1502,7 +1502,7 @@ async function alertsCard(){
     const d=r.deliveries||[];
     log.replaceChildren(...(d.length?[el('h2','sub-h',t('cs.alerts.latest')),el('ul','plain',d.slice(0,8).map(x=>el('li','',[el('span','pill'+(x.status==='sent'?' ok':' warn'),tk('cs.alerts.st.'+x.status,x.status)),' ',tk('cs.alerts.ch.'+x.channel,x.channel),' · ',el('span','mono',x.target_mask),' · '+x.invoice_id+' · '+stamp(x.updated_at)])))]:[]));
   }
-  const ch=el('select','field');ch.id='alert-channel';for(const c of ['email','slack','teams']){const o=el('option','',t('cs.alerts.ch.'+c));o.value=c;ch.append(o)}
+  const ch=el('select','field');ch.id='alert-channel';for(const c of ['email','slack','teams','ntfy']){const o=el('option','',t('cs.alerts.ch.'+c));o.value=c;ch.append(o)}
   const val=el('input','field');val.id='alert-target';val.maxLength=500;val.autocomplete='off';
   const hint=()=>{val.placeholder=t('cs.alerts.ph.'+ch.value);val.type=ch.value==='email'?'email':'url'};hint();ch.onchange=hint;
   const addB=btn(t('cs.alerts.add'),'primary','scan-face');addB.id='alert-add';
