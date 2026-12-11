@@ -10162,8 +10162,8 @@
    "id": "X-591-011",
    "title": "Purser Brain: local-first Markdown, Obsidian-compatible, read and written by agents and Ask",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; os.purser.Knowledge.desktop",
-   "gap": "Obsidian-compatible vault with search, backlinks and Ask citations exists; agents and Ask do not write notes back.",
+   "evidence": "appliance/workstation/src/kb.ts; os.purser.Knowledge.desktop; appliance/workstation/src/brain/ (model, memory, service), appliance/workstation/BRAIN.md",
+   "gap": "The brain reads and writes the vault; no cross-device sync.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10172,8 +10172,8 @@
    "id": "X-591-012",
    "title": "Brain graph view: from the globe to cluster to note, filters by area/time/status, semantic search",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js",
-   "gap": "Basic graph and backlinks exist; no zoom hierarchy, filters or search by meaning.",
+   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words)",
+   "gap": "Filters, forms, pan and zoom exist; search by meaning is word-based (TF-IDF), not embeddings.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10181,9 +10181,9 @@
   {
    "id": "X-591-013",
    "title": "Notes written by agents after each task, deduplicated, linked, old or contradicted ones marked",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No agent writes notes; no deduplication, supersede or marking logic.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts remember (deduplicated, supersede and link), src/brain/agentNotes.ts (each hub task's result as its agent's note)",
+   "gap": "Agents write notes after each task, deduplicated, superseding only their own; marking old notes stale is by age (a year unconfirmed).",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10281,9 +10281,9 @@
   {
    "id": "X-591-023",
    "title": "Brain: time slider to replay growth and see what was known on a date",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built; notes keep no versioned history for replay.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket)",
+   "gap": "The slider replays notes by date; notes keep no versioned history of their text.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10322,8 +10322,8 @@
    "id": "X-591-027",
    "title": "Each note carries source, date, author, confidence and status",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts",
-   "gap": "The fields are typed when present, not yet required on every note.",
+   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts; appliance/workstation/src/brain/model.ts reads source, date, author, confidence and status of every note; memory.remember writes them all",
+   "gap": "Written on every brain note; notes typed by hand may still leave fields out.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10331,9 +10331,9 @@
   {
    "id": "X-591-028",
    "title": "Brain: contradiction detection flagged for the owner",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts contradictions (current notes of a space with different claims about one subject), shown in the Brain and over MCP",
+   "gap": "Contradictions are found by declared subject and claim, not by reading the text.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10341,9 +10341,9 @@
   {
    "id": "X-591-029",
    "title": "Brain: link suggestions and duplicate merging, accepted by owner or rule",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/related.ts (TF-IDF link suggestions, accepted with one click)",
+   "gap": "Link suggestions exist; duplicate merging is by exact fact (content hash), not by similarity.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10351,9 +10351,9 @@
   {
    "id": "X-591-030",
    "title": "Brain: decay of unconfirmed notes, shown faded until re-checked",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/model.ts (a current note unconfirmed for a year reads stale and is drawn faded; confirm makes it current)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10361,9 +10361,9 @@
   {
    "id": "X-591-031",
    "title": "Brain: daily digest of what was learned, changed and waits on the owner",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts digest (learned, superseded, waiting on the owner), on the Brain page",
+   "gap": "The digest is on the page; it is not sent anywhere.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10411,9 +10411,9 @@
   {
    "id": "X-591-036",
    "title": "Brain scale: incremental layout, clusters collapsed, measured with 10,000 notes",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No graph renderer or 10,000-note measurement exists.",
+   "status": "partial",
+   "evidence": "test/brain-model.test.ts (10,000 notes through the model, five layouts and the answers within 4 s); kb.ts link resolution by lookup",
+   "gap": "Measured on the model and layouts; the canvas has not been measured with 10,000 notes on the ThinkPad.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10451,9 +10451,9 @@
   {
    "id": "X-591-040",
    "title": "Brain accessibility: keyboard navigation, list view, screen-reader labels, reduced motion",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No graph UI to make accessible yet; list view and labels not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js list view (table, keyboard, captions), reduced motion respected",
+   "gap": "List view and reduced motion exist; no screen-reader audit has been run.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10461,9 +10461,9 @@
   {
    "id": "X-591-041",
    "title": "One local API and MCP server for the brain (remember, recall, link, supersede, ask), scoped per agent",
-   "status": "open_code",
-   "evidence": "appliance/workstation/src/kb.ts (file reads only)",
-   "gap": "No brain API or MCP server.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/kb.ts (file reads only); appliance/workstation/src/brain/mcp.ts and bin/purser-brain-mcp.ts (recall, note, overview, contradictions, remember, link), test/brain-mcp.test.ts",
+   "gap": "The MCP server exists; there is no separate HTTP API beyond purser-desk's own calls.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10471,9 +10471,9 @@
   {
    "id": "X-591-042",
    "title": "Sentinel writes scores, findings and advisories as brain notes; security layer on the graph",
-   "status": "open_code",
-   "evidence": "src/sentinel/briefing.ts",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "src/sentinel/briefing.ts; appliance/workstation/src/brain/agentNotes.ts (Sentinel's, the guard's and Defense's task results as notes in the Security space)",
+   "gap": "Sentinel's task results become notes; its scores are not yet a graph layer of their own.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
