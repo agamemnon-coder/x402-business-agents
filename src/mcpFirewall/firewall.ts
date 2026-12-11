@@ -208,7 +208,7 @@ export function mcpFirewall(o: FirewallOptions) {
   let lastServerAudit = "";
   /** Set while the upstream is not the pinned server: every call is refused, listed by this server or not. */
   let serverBlocked: string | null = null;
-  function serverChange(at: string): string | null {
+  function serverChange(at: string, record = true): string | null {
     const info = upstream.getServerVersion?.();
     const pin = db.prepare("SELECT server_name AS name, server_version AS version FROM mcp_firewall_server_pins WHERE upstream_sha256 = ?").get(upstreamSha) as { name: string; version: string } | undefined;
     if (!pin) {
@@ -218,7 +218,7 @@ export function mcpFirewall(o: FirewallOptions) {
     const name = info ? String(info.name).slice(0, 200) : null;
     if (name !== pin.name) {
       const key = `${pin.name}|${name ?? ""}`;
-      if (key !== lastServerAudit) {
+      if (record && key !== lastServerAudit) {
         lastServerAudit = key;
         audit(db, "system", "mcp_firewall.server_changed", null, { upstream: label, pinned_name: pin.name.slice(0, 120), now_name: name === null ? null : name.slice(0, 120) }, now());
       }
@@ -395,7 +395,8 @@ export function mcpFirewall(o: FirewallOptions) {
         // The CFO's screen shows the arguments from the signed terms: forwarded only when they are exactly these.
         if (typeof t.arguments !== "string" || t.arguments !== stored) throw new Error(`${id}: the signed terms do not carry the exact arguments to forward, so the CFO did not see them; nothing is forwarded`);
         // The upstream is asked again here: an approved call never reaches a server other than the pinned one.
-        const swapped = serverChange(at.toISOString());
+        // Not audited in here (the transaction rolls back); held_before_forward records why.
+        const swapped = serverChange(at.toISOString(), false);
         if (swapped) throw new HeldNow(swapped);
         // In the same transaction as the status change: a hold set now is never raced past.
         const hold = holdReason(db, JSON.parse(cur.arguments_json) as Record<string, unknown>);
