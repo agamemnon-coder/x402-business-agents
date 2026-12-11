@@ -280,6 +280,17 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     },
   },
   {
+    name: "ML-KEM-1024", ref: "crypto/algorithm/ml-kem-1024", oid: "2.16.840.1.101.3.4.4.3",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "1024", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Post-quantum (FIPS 203, module-lattice), NIST category 5: the KEM CNSA 2.0 names.",
+    detect: {
+      js: any(/\bml_kem1024\b/, new RegExp(`name:\\s*${q}ML-KEM-1024${q}`)),
+      python: any(/["']ML-KEM-1024["']/, /\bKyber1024\b/),
+      go: any(/\bmlkem\.(?:GenerateKey1024|NewEncapsulationKey1024)\(/),
+      java: any(/"ML-KEM-1024"/),
+    },
+  },
+  {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
     algorithm: { primitive: "signature", curve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     quantum: "Broken by Shor's algorithm: pair it with ML-DSA where a signature must last.",

@@ -232,15 +232,15 @@
     {
       "id": "code-integrity",
       "name": "Code integrity",
-      "status": "ok",
-      "score": 100,
+      "status": "attention",
+      "score": 80,
       "coverage": {
         "measured": 1,
         "of": 1
       },
       "counts": {
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 0,
         "low": 0,
         "info": 0
@@ -311,11 +311,11 @@
     }
   ],
   "pq_coverage": {
-    "percent": 63,
-    "pq": 7,
+    "percent": 65,
+    "pq": 8,
     "hybrid": 5,
     "classical": 7,
-    "counted": 19,
+    "counted": 20,
     "symmetric": 20,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
@@ -413,6 +413,11 @@
       {
         "ref": "crypto/algorithm/x-wing",
         "name": "X-Wing (ML-KEM-768 + X25519)",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/ml-kem-1024",
+        "name": "ML-KEM-1024",
         "class": "pq"
       },
       {
@@ -528,10 +533,10 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v4 (2026-12-04)",
-        "cbom_assets": 49,
-        "pq_coverage_percent": 63,
-        "pq_or_hybrid": 12,
-        "public_key_assets": 19,
+        "cbom_assets": 50,
+        "pq_coverage_percent": 65,
+        "pq_or_hybrid": 13,
+        "public_key_assets": 20,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
@@ -878,12 +883,12 @@
       ],
       "facts": {
         "configs_pinned": 56,
-        "configs_matching": 56,
+        "configs_matching": 55,
         "binaries": 16,
         "binaries_matching": 16
       },
       "note": null,
-      "findings": 0
+      "findings": 1
     },
     {
       "sensor": "os",
@@ -924,12 +929,33 @@
   ],
   "counts": {
     "critical": 0,
-    "high": 0,
+    "high": 1,
     "medium": 6,
     "low": 34,
     "info": 18
   },
   "findings": [
+    {
+      "id": "integrity:config-drift:src/config/cryptoAgility.ts",
+      "layer": "code-integrity",
+      "sensor": "integrity",
+      "kind": "config-drift",
+      "severity": "high",
+      "subject": "src/config/cryptoAgility.ts",
+      "title": "src/config/cryptoAgility.ts changed without its integrity record",
+      "evidence": [
+        "docs/security/config-integrity.json: src/config/cryptoAgility.ts pinned 390e4d053996…, now 034adf69cab9…"
+      ],
+      "proposal": {
+        "action": "review-change",
+        "summary": "Review the change to src/config/cryptoAgility.ts, then re-pin it",
+        "steps": [
+          "git log -p on the file: who changed it and why",
+          "Revert it, or npm run config-integrity -- --write in a reviewed pull request"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
     {
       "id": "classical-asset:crypto/algorithm/ecdh-p256",
       "sensor": "crypto-steward",

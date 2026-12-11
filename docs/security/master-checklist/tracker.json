@@ -9101,9 +9101,9 @@
   {
    "id": "X-PLAN-022",
    "title": "ML-KEM-1024 / ML-DSA-87 where CNSA 2.0 asks",
-   "status": "partial",
-   "evidence": "docs/security/post-quantum.md; docs/security/pq-encryption.md; test/pq-vectors.test.ts: NIST ACVP's ML-KEM vectors (FIPS 203, every parameter set, ML-KEM-1024 included: key generation, encapsulation, decapsulation with implicit rejection, both key checks) committed with provenance and run in CI; every case of the full files passes (240 of 240, docs/runs/2026-12-11-ml-kem-vectors-full.log); ML-DSA-87 in the approval leg and releases with ACVP and Wycheproof vectors",
-   "gap": "No production suite with ML-KEM-1024 yet: CNSA 2.0 also asks SHA-384 in the key schedule, and Purser's HPKE has HKDF-SHA256 only; next: purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, off by default, with RFC 9180's SHA-384 test vectors.",
+   "status": "done",
+   "evidence": "docs/security/post-quantum.md; docs/security/pq-encryption.md; test/pq-vectors.test.ts: NIST ACVP's ML-KEM vectors (FIPS 203, every parameter set, ML-KEM-1024 included: key generation, encapsulation, decapsulation with implicit rejection, both key checks) committed with provenance and run in CI; every case of the full files passes (240 of 240, docs/runs/2026-12-11-ml-kem-vectors-full.log); ML-DSA-87 in the approval leg and releases with ACVP and Wycheproof vectors; the CNSA 2.0 suite purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1 (11 Dec 2026): ML-KEM-1024 alone (src/crypto/pqenc/mlkem1024.ts, held to ACVP), HKDF-SHA384 in RFC 9180's key schedule (src/crypto/pqenc/hpke.ts, held to node:crypto's HKDF), AES-256-GCM, registered ids 0x0042/0x0002/0x0002; known to the kill switch and off by default, a company that must meet CNSA 2.0 turns it on (test/pq-encryption-cnsa.test.ts)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"

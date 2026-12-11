@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f40cdbad-cb39-57d2-8087-3ecddb516670",
+  "serialNumber": "urn:uuid:4514aeb8-f8f0-54e8-9c4c-ee0d188a8f6c",
   "version": 1,
   "metadata": {
     "component": {
@@ -777,6 +777,12 @@
             "location": "src/codeTransparency/verify.ts"
           },
           {
+            "location": "src/crypto/pqenc/hpke.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/suites.ts"
+          },
+          {
             "location": "src/eidas/tsa.ts"
           },
           {
@@ -1142,9 +1148,6 @@
           },
           {
             "location": "src/crypto/pqenc/envelope.ts"
-          },
-          {
-            "location": "src/crypto/pqenc/hpke.ts"
           },
           {
             "location": "src/crypto/rotation/event.ts"
@@ -2120,6 +2123,52 @@
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ml-kem-1024",
+      "name": "ML-KEM-1024",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "1024",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.4.3"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/mlkem1024.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum (FIPS 203, module lattice), NIST category 5, the KEM CNSA 2.0 names; alone, with no classical leg, as CNSA 2.0 asks; held to NIST's ACVP vectors (240 of 240)"
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the CNSA 2.0 suite of post-quantum encryption (purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, src/crypto/pqenc/mlkem1024.ts; X-PLAN-022), off by default; and the official-vector checks of FIPS 203 (scripts/pq-vectors.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@noble/post-quantum 0.7.1 ml_kem1024 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
         }
       ]
     },
@@ -4424,6 +4473,7 @@
         "crypto/algorithm/ml-dsa-44",
         "crypto/algorithm/ml-dsa-87",
         "crypto/algorithm/x-wing",
+        "crypto/algorithm/ml-kem-1024",
         "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
         "crypto/algorithm/hqc-256-v5.1",

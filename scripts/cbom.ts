@@ -217,6 +217,14 @@ export const ASSETS: Asset[] = [
     implementation: "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)",
   },
   {
+    name: "ML-KEM-1024", ref: "crypto/algorithm/ml-kem-1024", oid: "2.16.840.1.101.3.4.4.3",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "1024", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/@noble\/post-quantum\/ml-kem\.js/, /\bML_KEM_1024\.(?:keygen|encap|decap)\(/),
+    usedFor: "the CNSA 2.0 suite of post-quantum encryption (purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, src/crypto/pqenc/mlkem1024.ts; X-PLAN-022), off by default; and the official-vector checks of FIPS 203 (scripts/pq-vectors.ts)",
+    quantum: "Post-quantum (FIPS 203, module lattice), NIST category 5, the KEM CNSA 2.0 names; alone, with no classical leg, as CNSA 2.0 asks; held to NIST's ACVP vectors (240 of 240)",
+    implementation: "@noble/post-quantum 0.7.1 ml_kem1024 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+  },
+  {
     name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
     algorithm: { primitive: "other", parameterSetIdentifier: "ristretto255-SHA512", ellipticCurve: "other/Curve25519", mode: "VOPRF (RFC 9497 mode 0x01)", cryptoFunctions: ["keygen", "keyderive", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/\bristretto255\b/),

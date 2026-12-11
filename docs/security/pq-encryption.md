@@ -161,6 +161,7 @@ list can only narrow what `src/crypto/pqenc/suites.ts` knows (`suite_unknown` fi
 |---|---|---|
 | `purser.pqenc/x-wing-aes256gcm/v1` | RFC 9180 HPKE base mode, single shot: KEM X-Wing (`0x647a`), KDF HKDF-SHA256 (`0x0001`), AEAD AES-256-GCM (`0x0002`) | yes |
 | `purser.pqenc/local-aes256gcm/v1` | the same key schedule under its own `suite_id`, over HKDF-Extract(fresh 32-byte salt, the owner's 256-bit key) | yes |
+| `purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1` | RFC 9180 HPKE base mode: KEM ML-KEM-1024 alone (`0x0042`, FIPS 203 category 5), KDF HKDF-SHA384 (`0x0002`), AEAD AES-256-GCM (`0x0002`): the CNSA 2.0 suite (11 Dec 2026), its KEM held to NIST's ACVP vectors and its KDF to node:crypto's HKDF (`test/pq-encryption-cnsa.test.ts`) | **no**: a company that must meet CNSA 2.0 turns it on; it has no classical leg, as CNSA 2.0 asks |
 | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above, with FIPS 207's HQC-256 | **no** (no FIPS 207) |
 | `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` | the same, over X-Wing AND HQC-5 of specification v5.1 (public key 8,453 bytes, ciphertexts 1,120 + 14,421) | **no** (pre-standard) |
 | `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | the same, over X-Wing AND FrodoKEM-976-SHAKE (public key 16,848 bytes, ciphertexts 1,120 + 15,792) | **no** (experimental) |
