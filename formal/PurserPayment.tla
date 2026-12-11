@@ -34,6 +34,7 @@ CONSTANTS
     MaxEdits,     \* edits of stored terms by an attacker with ledger write access to proposals
     MaxLosses,    \* lost requests or lost answers
     MaxRuns,      \* starts of an executor per proposal (first run plus re-runs of a FAILED one)
+    MaxCfo,       \* the CFO's holds and cancellations after the approval, in all (P19-002)
     Bug           \* "none", or one planted bug: "no_idem_key", "no_hash_check", "webhook_trusted", "no_hold_check"
 
 ASSUME Bug \in {"none", "no_idem_key", "no_hash_check", "webhook_trusted", "no_hold_check"}
@@ -55,10 +56,11 @@ VARIABLES
     seen,     \* webhook events recorded once (airwallex_events, ON CONFLICT DO NOTHING)
     runs,
     tv,       \* the terms the executor checked and holds in memory (beginExecution's return value)
-    held      \* a CFO policy hold on the payment (holdReason: payee blocked, corridor, emergency stop, pause)
+    held,     \* a CFO policy hold on the payment (holdReason: payee blocked, corridor, emergency stop, pause)
+    cfo       \* the CFO's holds and cancellations so far
 
 vars == <<status, tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc,
-          crashes, edits, losses, seen, runs, tv, held>>
+          crashes, edits, losses, seen, runs, tv, held, cfo>>
 
 NoSig == 9
 NoResp == [k |-> "none", id |-> 0]
@@ -75,6 +77,7 @@ TypeOK ==
     /\ \A tr \in awx : tr.p \in P /\ tr.v \in {0, 1} /\ tr.id \in Nat
     /\ tv \in [P -> {0, 1}]
     /\ held \in [P -> BOOLEAN]
+    /\ cfo \in 0..MaxCfo
 
 Init ==
     /\ status = [p \in P |-> "PENDING"]
@@ -86,6 +89,7 @@ Init ==
     /\ runs = [p \in P |-> 0]
     /\ tv = [p \in P |-> 0]
     /\ held = [p \in P |-> FALSE]
+    /\ cfo = 0
 
 -----------------------------------------------------------------------------
 (* Helpers *)
@@ -309,15 +313,15 @@ CloseUnsent(p) ==
 \* emergency stop), at any time, before or after the approval. Lifting a hold is a loosening, the CFO's passkey
 \* again: not modelled (a hold, once set, stays).
 PolicyHold(p) ==
-    /\ ~held[p]
-    /\ held' = [held EXCEPT ![p] = TRUE]
+    /\ ~held[p] /\ cfo < MaxCfo
+    /\ held' = [held EXCEPT ![p] = TRUE] /\ cfo' = cfo + 1
     /\ UNCHANGED <<status, tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc, crashes, edits, losses, seen, runs, tv>>
 
 \* P19-002. The CFO cancels an approved payment that is not running (closeBlocked, the cancel window: a rejection
 \* after the approval). A request already on the wire may still land: the reconciliation finds it (Reconcile).
 Cancel(p) ==
-    /\ status[p] \in {"APPROVED", "FAILED"} /\ pc[p] = "idle"
-    /\ status' = [status EXCEPT ![p] = "CANCELLED"]
+    /\ status[p] \in {"APPROVED", "FAILED"} /\ pc[p] = "idle" /\ cfo < MaxCfo
+    /\ status' = [status EXCEPT ![p] = "CANCELLED"] /\ cfo' = cfo + 1
     /\ UNCHANGED <<tJson, tSha, appr, signed, row, rowTr, alarm, awx, net, resp, pc, crashes, edits, losses, seen, runs, tv, held>>
 
 \* Webhook events: for any transfer Airwallex holds, or an id nobody made; valid (Airwallex's HMAC) or forged.
@@ -350,13 +354,13 @@ Next ==
           \/ RequestLost
           \/ Crash
           \/ WebhookStep
-       /\ UNCHANGED held
+       /\ UNCHANGED <<held, cfo>>
     \/ \E p \in P : PolicyHold(p) \/ Cancel(p)
 
 \* Purser's own steps, Airwallex's processing, time and the reconciliation are fair; the CFO, the attacker, crashes,
 \* losses and webhooks are not.
 \* Each step of Purser's, Airwallex's and time's leaves the policy hold as it is.
-Keep(A) == A /\ UNCHANGED held
+Keep(A) == A /\ UNCHANGED <<held, cfo>>
 
 Fairness ==
     /\ \A p \in P : /\ WF_vars(Keep(ExecStart(p))) /\ WF_vars(Keep(Submit(p))) /\ WF_vars(Keep(SendFirst(p))) /\ WF_vars(Keep(Receive(p)))
