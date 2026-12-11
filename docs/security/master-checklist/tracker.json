@@ -9311,9 +9311,9 @@
   {
    "id": "X-PLAN-043",
    "title": "Subresource Integrity everywhere",
-   "status": "partial",
-   "evidence": "src/pwa/appPage.ts; src/codeTransparency/manifest.ts",
-   "gap": "SRI hashes exist for the PWA and code manifest; not on every script and style in Cloud and the site.",
+   "status": "done",
+   "evidence": "src/pwa/appPage.ts; src/codeTransparency/manifest.ts; test/sri-everywhere.test.ts: no page of the site or of Purser Cloud (console,  /try) loads a script or stylesheet by address without integrity and crossorigin; today none loads one by address at all,  every script and style is inline under the page's CSP hash or nonce (11 Dec 2026)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
