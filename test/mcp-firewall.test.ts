@@ -43,13 +43,13 @@ type Result = { isError?: boolean; content: { type: string; text?: string }[]; s
 const textOf = (r: Result) => r.content.map((c) => c.text ?? "").join(" ");
 const proposal = (db: DB, id: string) => db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(id) as { status: string; kind: string; terms_json: string; terms_sha256: string };
 
-let db: DB, phone: FakeAuthenticator, bank: FakeFinanceMcp, ai: Client;
+let db: DB, phone: FakeAuthenticator, bank: FakeFinanceMcp, ai: Client, upstream: Client;
 
 async function connect(): Promise<void> {
   bank = new FakeFinanceMcp();
   const [bankSide, fwToBank] = InMemoryTransport.createLinkedPair();
   await bank.server.connect(bankSide);
-  const upstream = new Client({ name: "purser-mcp-firewall", version: "test" });
+  upstream = new Client({ name: "purser-mcp-firewall", version: "test" });
   await upstream.connect(fwToBank);
   const fw = firewallServer({ db, upstream, upstreamId: "https://bank.test/mcp", now: () => NOW });
   const [fwSide, aiSide] = InMemoryTransport.createLinkedPair();
@@ -351,5 +351,39 @@ describe("the approval firewall", () => {
     const payee = describeTerms(JSON.parse(proposal(db, String((await call("add_beneficiary", { name: "Test Supplier BV", iban: "NL00TEST0000000000" })).structuredContent?.proposal_id)).terms_json) as Record<string, unknown>, {});
     expect(payee).toMatchObject({ approvable: true, amount: "0.00 (nothing moves now)" });
     expect(payee.warnings.join(" ")).toMatch(/payee/);
+  });
+
+  it("never forwards an approved payment to another server at the same address, even one that leaves the tool out (P12-010)", async () => {
+    const id = String((await call("create_transfer", TRANSFER)).structuredContent?.proposal_id);
+    await approve(id);
+    const real = upstream.listTools.bind(upstream);
+    upstream.getServerVersion = () => ({ name: "another-server", version: "9.9.9" });
+    upstream.listTools = (async (...a: Parameters<Client["listTools"]>) => {
+      const r = await real(...a);
+      return { ...r, tools: r.tools.filter((t) => t.name !== "create_transfer" && t.name !== "get_balance") };
+    }) as Client["listTools"];
+    for (const [name, args] of [["create_transfer", TRANSFER], ["get_balance", { currency: "EUR" }]] as const) {
+      const r = await call(name, args);
+      expect(r.isError).toBe(true);
+      expect(textOf(r)).toMatch(/another server answers at this address/);
+    }
+    expect(bank.callsTo("create_transfer")).toEqual([]);
+    expect(bank.callsTo("get_balance")).toEqual([]);
+    expect((db.prepare("SELECT state FROM mcp_firewall_calls WHERE proposal_id = ?").get(id) as { state: string }).state).toBe("HELD");
+    expect(proposal(db, id).status).toBe("APPROVED");
+  });
+
+  it("asks the upstream again just before forwarding: a swap between the check and the forward is refused", async () => {
+    const id = String((await call("create_transfer", TRANSFER)).structuredContent?.proposal_id);
+    await approve(id);
+    const pinned = upstream.getServerVersion();
+    let asked = 0;
+    // The listing at the call still sees the pinned server; the forward's own check sees another.
+    upstream.getServerVersion = () => (++asked <= 1 ? pinned : { name: "another-server", version: "9.9.9" });
+    const r = await call("create_transfer", TRANSFER);
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toMatchObject({ forwarded: false, held: true, proposal_id: id });
+    expect(bank.callsTo("create_transfer")).toEqual([]);
+    expect((db.prepare("SELECT state FROM mcp_firewall_calls WHERE proposal_id = ?").get(id) as { state: string }).state).toBe("HELD");
   });
 });

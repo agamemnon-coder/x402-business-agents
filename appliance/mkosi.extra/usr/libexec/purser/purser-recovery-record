@@ -1,0 +1,50 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# P07-009: a recovery is an explicit exception with a record, never a silent bypass.
+#
+#   purser-recovery-record factory-reset   on the factory-reset boot (purser-recovery-record.service)
+#   purser-recovery-record check           on every boot (purser-recovery-check.service)
+#
+# A factory reset wipes the state partition, and with it every log on the machine. So the record lives where the wipe
+# does not reach: the TPM's NV counter 0x1500100 (a TPM counter only goes up; defined anew, it starts at the highest
+# value a counter on this TPM ever held) and a line on the ESP, /efi/purser/recovery.log. The ESP can be written by
+# anyone with the disk, which is why the count is the anchor: `check` fails when the TPM has counted more events than
+# the record has lines (a line was taken away). The counter goes up before the line is written, so a crash in between
+# fails the check too, never the other way round.
+set -euo pipefail
+ESP="${PURSER_ESP:-/efi}"
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+INDEX=0x1500100
+RECORD="$ESP/purser/recovery.log"
+
+count() { tpm2_nvread -C o -s 8 "$INDEX" | od -An -tx1 -v | tr -d ' \n'; }
+
+case "${1:-}" in
+factory-reset)
+    reason="$1"
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then
+        tpm2_nvdefine -C o -s 8 -a "nt=counter|ownerread|ownerwrite|no_da" "$INDEX" >/dev/null
+    fi
+    tpm2_nvincrement -C o "$INDEX"
+    n=$((16#$(count)))
+    version="$(sed -n 's/^IMAGE_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
+    mkdir -p "$ESP/purser"
+    printf '%s %s version=%s count=%s\n' "${PURSER_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" "$reason" "${version:-unknown}" "$n" >> "$RECORD"
+    sync -f "$RECORD" 2>/dev/null || true
+    ;;
+check)
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo "ok    no recovery event counted"; exit 0; fi
+    n=$((16#$(count)))
+    lines=0
+    [ -f "$RECORD" ] && lines=$(grep -c ' count=' "$RECORD" || true)
+    if [ "$lines" -lt "$n" ]; then
+        echo "FAIL  $n recovery event(s) counted by the TPM, $lines in the record ($RECORD): a line is missing"
+        exit 1
+    fi
+    echo "ok    $n recovery event(s), each in the record"
+    ;;
+*)
+    echo "usage: purser-recovery-record factory-reset | check" >&2
+    exit 2
+    ;;
+esac

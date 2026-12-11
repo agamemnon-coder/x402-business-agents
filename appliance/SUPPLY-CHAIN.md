@@ -50,6 +50,15 @@ claimed), and the components built from source are added with their pinned versi
 `purser-appliance_<version>.cdx.json`, is listed in `SHA256SUMS`, so the SLH-DSA signature covers it. A vulnerability
 report is a separate, online step (`trivy sbom <file>` with a current database) and its result is not part of the image.
 
+## CBOM
+
+`npm run os:cbom` writes [`docs/security/os-cbom.json`](../docs/security/os-cbom.json): every key and algorithm the OS
+relies on (release signatures, Secure Boot, dm-verity, the disk, the TPM seal, SSH, the tunnel, the browser extension),
+each checked against the appliance file that sets it; the script stops when a file no longer shows it. The release
+path is post-quantum twice (SLH-DSA and HSS); SSH and the tunnel are hybrid. What stays classical (Secure Boot, the
+verity and PCR policy signatures, the TPM seal, the extension's signature) is forced by firmware, the kernel, the TPM
+or Chrome, and each entry says so.
+
 ## Reproducibility
 
 `repro-check.sh` builds twice from the same commit, pins and keys in fresh output directories and compares every

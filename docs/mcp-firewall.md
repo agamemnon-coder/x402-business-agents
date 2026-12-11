@@ -180,6 +180,13 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   characters, an `<important>` block) is never passed to the AI client (`mcp_firewall.tool_poisoned`). Every call re-reads
   the upstream's tools first, so a change between listing and call is caught. Pins are per upstream; the first listing
   is trusted, so connect the firewall to an upstream you have checked.
+- **The upstream server is pinned too (11 Dec, P12-010).** The name and version the upstream gives in its initialize
+  answer are stored on first sight (`mcp_firewall_server_pins`). Another name at the same address (a swapped stdio
+  package, a hijacked URL), or none once one was pinned, refuses every call, also one for a tool that server leaves out
+  of its listing, audited `mcp_firewall.server_changed`, until the owner checks the server and accepts it
+  (`acceptServerChange`); an approval stays kept. The server is asked again just before an approved call is forwarded. A new version of the same server is recorded
+  (`mcp_firewall.server_version_changed`) and passes: each tool's definition has its own pin. A name is what the server
+  says of itself, not a signature: it catches a swap, not a server built to impersonate.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.

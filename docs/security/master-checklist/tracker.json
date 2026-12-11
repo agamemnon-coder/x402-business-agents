@@ -2002,8 +2002,8 @@
    "id": "P06-044",
    "title": "OS SBOM, CBOM, image digest, build provenance and signed configuration",
    "status": "partial",
-   "evidence": "appliance/scripts/sbom.sh; appliance/SUPPLY-CHAIN.md; appliance/scripts/sign-release.sh; .github/workflows/purser-os-rebuild.yml",
-   "gap": "SBOM, SHA256SUMS and attestation flow exist; no OS CBOM; no image has been released with provenance.",
+   "evidence": "appliance/scripts/sbom.sh; appliance/SUPPLY-CHAIN.md; appliance/scripts/sign-release.sh; .github/workflows/purser-os-rebuild.yml; scripts/os-cbom.ts writes docs/security/os-cbom.json (every key and algorithm of the OS, each checked against the appliance file that sets it; classical ones say why), test/os-cbom.test.ts",
+   "gap": "SBOM, SHA256SUMS, attestation flow and OS CBOM exist; no image has been released with provenance.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -2112,8 +2112,8 @@
    "id": "P07-009",
    "title": "Explicit recovery exception protocol with audit trail; never silently bypass trust checks",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf",
-   "gap": "Rescue and factory reset are explicit; no logged exception record or signed recovery event.",
+   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf; appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record with purser-recovery-record.service and purser-recovery-check.service (a factory reset is counted in a TPM NV counter and written to a record on the ESP; every boot checks each count has its line), test/purser-os-recovery-record.test.ts",
+   "gap": "A factory reset is counted and recorded; the rescue USB's rollback is not recorded yet, and the record is not signed or sent off the machine.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3972,8 +3972,8 @@
    "id": "P12-010",
    "title": "MCP server identity, provenance, permission review and revocation",
    "status": "partial",
-   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts",
-   "gap": "Purser's own MCP is published with provenance; the firewall does not pin an upstream server's identity or record a permission review.",
+   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts; the firewall pins each upstream's server name and version (mcp_firewall_server_pins) and quarantines every tool of another server at the same address until the owner accepts it (acceptServerChange), test/mcp-firewall-server-pin.test.ts",
+   "gap": "The upstream server's name, version and tool definitions are pinned; the name is self-declared (no signed server identity), and no periodic permission review is recorded.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5272,8 +5272,8 @@
    "id": "P15-010",
    "title": "PII and secret discovery in logs, backups, prompts, metrics and object stores",
    "status": "partial",
-   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts",
-   "gap": "Redaction at write time and a no-key-to-model test exist; no scanner sweeps stored logs, backups or R2 for PII or secrets.",
+   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts)",
+   "gap": "The runner's stores are swept on demand; Purser Cloud's D1 tables and R2 objects are not swept yet, and no schedule runs the sweep.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

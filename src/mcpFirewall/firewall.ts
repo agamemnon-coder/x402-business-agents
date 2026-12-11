@@ -64,6 +64,8 @@ export interface FirewallTerms extends Terms {
 export interface Upstream {
   listTools(params?: { cursor?: string }): Promise<{ tools: Tool[]; nextCursor?: string }>;
   callTool(params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> }): Promise<unknown>;
+  /** The name and version the upstream gave in its initialize answer (the SDK's Client has it); pinned on first sight. */
+  getServerVersion?(): { name: string; version: string } | undefined;
 }
 
 export interface FirewallOptions {
@@ -96,7 +98,13 @@ CREATE TABLE IF NOT EXISTS mcp_firewall_tool_pins (
   definition_sha256 TEXT NOT NULL,
   pinned_at TEXT NOT NULL,
   PRIMARY KEY (upstream_sha256, tool)
-)`;
+);
+CREATE TABLE IF NOT EXISTS mcp_firewall_server_pins (
+  upstream_sha256 TEXT PRIMARY KEY,
+  server_name TEXT NOT NULL,
+  server_version TEXT NOT NULL,
+  pinned_at TEXT NOT NULL
+);`;
 
 /**
  * Hidden instructions in a tool's description (tool poisoning, P12-009): the AI client reads descriptions as guidance,
@@ -118,6 +126,13 @@ export function poisonedDescription(d: string): string | null {
 
 /** What a tool's pin covers: its description and every schema and annotation the client reads. */
 const definitionSha = (t: Tool) => sha256Hex(jcs({ description: t.description ?? "", inputSchema: t.inputSchema ?? null, outputSchema: t.outputSchema ?? null, annotations: t.annotations ?? null, title: t.title ?? null } as Json));
+
+/** The owner accepts that another server now answers at this address (after checking it): the next listing pins it. Audited. */
+export function acceptServerChange(db: DB, upstreamId: string, at: Date = new Date()): void {
+  db.exec(TABLE);
+  const r = db.prepare("DELETE FROM mcp_firewall_server_pins WHERE upstream_sha256 = ?").run(sha256Hex(upstreamId));
+  audit(db, "human", "mcp_firewall.server_change_accepted", null, { upstream: upstreamLabel(upstreamId), was_pinned: r.changes === 1 }, at);
+}
 
 /** The owner accepts a tool's changed definition (after reading it): the next listing pins it afresh. Audited. */
 export function acceptToolChange(db: DB, upstreamId: string, tool: string, at: Date = new Date()): void {
@@ -184,10 +199,49 @@ export function mcpFirewall(o: FirewallOptions) {
   /** Tools never listed or forwarded: changed since pinned, or poisoned (the reason, for the refusal). */
   const quarantined = new Map<string, string>();
 
+  /**
+   * Why the upstream is not the server the firewall pinned, or null. Its name (from the initialize answer) is pinned on
+   * first sight; another name, or none once one was pinned, is another server at this address: every tool is refused
+   * until the owner accepts it (acceptServerChange). A new version of the same server is recorded and passes: each
+   * tool's definition has its own pin. Audited once per change.
+   */
+  let lastServerAudit = "";
+  /** Set while the upstream is not the pinned server: every call is refused, listed by this server or not. */
+  let serverBlocked: string | null = null;
+  function serverChange(at: string, record = true): string | null {
+    const info = upstream.getServerVersion?.();
+    const pin = db.prepare("SELECT server_name AS name, server_version AS version FROM mcp_firewall_server_pins WHERE upstream_sha256 = ?").get(upstreamSha) as { name: string; version: string } | undefined;
+    if (!pin) {
+      if (info) db.prepare("INSERT INTO mcp_firewall_server_pins (upstream_sha256, server_name, server_version, pinned_at) VALUES (?, ?, ?, ?)").run(upstreamSha, String(info.name).slice(0, 200), String(info.version).slice(0, 100), at);
+      return null;
+    }
+    const name = info ? String(info.name).slice(0, 200) : null;
+    if (name !== pin.name) {
+      const key = `${pin.name}|${name ?? ""}`;
+      if (record && key !== lastServerAudit) {
+        lastServerAudit = key;
+        audit(db, "system", "mcp_firewall.server_changed", null, { upstream: label, pinned_name: pin.name.slice(0, 120), now_name: name === null ? null : name.slice(0, 120) }, now());
+      }
+      return name === null ? "the upstream no longer says which server it is (the firewall pinned one)" : "another server answers at this address than the one the firewall pinned";
+    }
+    lastServerAudit = "";
+    const version = String(info!.version).slice(0, 100);
+    if (version !== pin.version) {
+      db.prepare("UPDATE mcp_firewall_server_pins SET server_version = ? WHERE upstream_sha256 = ?").run(version, upstreamSha);
+      audit(db, "system", "mcp_firewall.server_version_changed", null, { upstream: label, name: pin.name.slice(0, 120), was: pin.version.slice(0, 40), now: version.slice(0, 40) }, now());
+    }
+    return null;
+  }
+
   /** Pins each tool's definition on first sight; a later change, or hidden instructions, quarantines it. Audited once per change. */
   function vet(tools: Tool[]): void {
     quarantined.clear();
     const at = now().toISOString();
+    serverBlocked = serverChange(at);
+    if (serverBlocked) {
+      for (const t of tools) quarantined.set(t.name, serverBlocked);
+      return;
+    }
     for (const t of tools) {
       const poison = poisonedDescription(`${t.title ?? ""} ${t.description ?? ""}`);
       if (poison) {
@@ -241,6 +295,11 @@ export function mcpFirewall(o: FirewallOptions) {
   async function callTool(name: string, rawArgs: unknown): Promise<ToolResult> {
     const args = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
     const c = await classOf(name);
+    // Another server than the pinned one: refused whatever the call, also a tool that server leaves out of its listing.
+    if (serverBlocked) {
+      audit(db, "system", "mcp_firewall.refused", null, { tool: name.slice(0, 120), upstream: label, reason: serverBlocked }, now());
+      return refused(`Blocked by Purser's approval firewall: ${serverBlocked}. Nothing was forwarded; an approval stays kept. The owner checks the server and accepts it before any tool is used again.`, { forwarded: false, blocked: true, quarantined: true });
+    }
     const q = quarantined.get(name);
     if (q) {
       audit(db, "system", "mcp_firewall.refused", null, { tool: name.slice(0, 120), upstream: label, reason: q }, now());
@@ -335,6 +394,10 @@ export function mcpFirewall(o: FirewallOptions) {
         if (stored === null || sha256Hex(stored) !== t.arguments_sha256) throw new Error(`${id}: the stored arguments are not the ones the CFO signed; nothing is forwarded`);
         // The CFO's screen shows the arguments from the signed terms: forwarded only when they are exactly these.
         if (typeof t.arguments !== "string" || t.arguments !== stored) throw new Error(`${id}: the signed terms do not carry the exact arguments to forward, so the CFO did not see them; nothing is forwarded`);
+        // The upstream is asked again here: an approved call never reaches a server other than the pinned one.
+        // Not audited in here (the transaction rolls back); held_before_forward records why.
+        const swapped = serverChange(at.toISOString(), false);
+        if (swapped) throw new HeldNow(swapped);
         // In the same transaction as the status change: a hold set now is never raced past.
         const hold = holdReason(db, JSON.parse(cur.arguments_json) as Record<string, unknown>);
         if (hold) throw new HeldNow(hold);
