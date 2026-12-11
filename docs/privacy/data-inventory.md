@@ -84,7 +84,7 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | Table / store | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `webhooks` | The company's webhook URL and its signing secret (the secret sealed, see [Secrets at rest](#secrets-at-rest-in-purser-cloud)) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
-| `alert_targets` | Phone numbers, e-mail addresses and Slack or Teams URLs for approval alerts (sealed) | Personal: contact; a URL is a credential | Contract (b) | Until removed | Removed by an owner; an e-mail target that is an erased person's own address deleted on erasure (since 30 November); deleted at offboarding |
+| `alert_targets` | Phone numbers, e-mail addresses, Slack or Teams URLs and ntfy topic URLs for approval alerts (sealed) | Personal: contact; a URL is a credential | Contract (b) | Until removed | Removed by an owner; an e-mail target that is an erased person's own address deleted on erasure (since 30 November); deleted at offboarding |
 | `alert_deliveries` | Each alert sent: masked target, status | Personal (masked) | Contract (b) | Until the purge | Mask replaced by `[removed]` at offboarding; deleted at the purge |
 | `chat_hooks` | Slack and Teams incoming-webhook URLs (sealed) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
 | `exports` + R2 `exports/<company>/<export>/` | Staged exports: everything the company holds, in parts | Everything above | Contract (b) (data portability, GDPR Article 20) | A day | `sweepExports` (daily, and before each new export) |
@@ -147,7 +147,7 @@ The secrets the database holds, and how (30 November):
 | API keys, enrolment secrets, OAuth states and codes, consent forms, visitor tokens | `api_keys.secret_sha256`, `enrolments.token_sha256`, `oauth_states.state_sha256`, `oauth_codes.code_sha256`, `oauth_consents.token_sha256`, `try_companies.visitor_sha256` | SHA-256 only |
 | The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `oauth_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
 | The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
-| Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs | `alert_targets.target` | Sealed |
+| Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs, ntfy topic URLs | `alert_targets.target` | Sealed |
 | Slack and Teams incoming-webhook URLs | `chat_hooks.url` | Sealed |
 | A sign-in with Google, Microsoft or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
 | The company's webhook URL | `webhooks.url` | Plain text: shown to the owners (`GET /v1/webhook`). A receiver that puts a token in its own URL has it held in plain text; the signature, under the sealed secret, is what proves an event came from Purser |
@@ -231,6 +231,7 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Resend** (e-mail) | An approval alert's e-mail address and message (amount, payee, link) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Twilio** (WhatsApp) | An approval alert's phone number and message | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Slack**, **Microsoft Teams** | An approval alert's message, to the company's own incoming webhook | Opt-in (chat hook) | [cloud/src/chatHooks.ts](../../cloud/src/chatHooks.ts) | The provider's |
+| **ntfy** | An approval alert's message (amount, payee, why it waits, the link), to the topic the company chose (ntfy.sh or its own server) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | The provider's, or the company's own server |
 | **Google**, **Microsoft**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail | Opt-in (a person links an account) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
 | **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
 

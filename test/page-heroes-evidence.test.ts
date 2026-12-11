@@ -82,7 +82,7 @@ describe("the evidence pages' headers and pictures", () => {
   it("formal model: the page's result, the spec's bound and properties, the planted bugs scripts/formal.sh checks", () => {
     const k = FACTS.formal, page = read("docs/evidence/formal-model.md");
     expect(formalModel()).toEqual({ states: k.states, caught: k.bugs.length, planted: k.bugs.length });
-    expect(page).toContain(`| States | **${k.states} distinct states**, 81,678,681 generated, graph depth ${k.depth}, 0 left on the queue`);
+    expect(page).toContain(`| States | **${k.states} distinct states**, 47,634,375 generated, graph depth ${k.depth}, 0 left on the queue`);
     expect(page).toContain(`TLC2 Version ${k.tlc} of`);
     const cfg = read("formal/PurserPayment.cfg");
     const constant = (name: string) => Number(new RegExp(`^\\s+${name} = (\\d+)$`, "m").exec(cfg)![1]);

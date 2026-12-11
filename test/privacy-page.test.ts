@@ -55,7 +55,7 @@ describe("/privacy", () => {
     const register = loadRegister();
     const recipients = new Set(ACTIVITIES.flatMap((a) => a.recipients));
     expect(SUBPROCESSORS.map((s) => s.id).sort()).toEqual([...recipients].sort());
-    expect(SUBPROCESSORS.length).toBe(17);
+    expect(SUBPROCESSORS.length).toBe(18);
     for (const s of SUBPROCESSORS) {
       const p = register.providers.find((x) => x.id === s.id)!;
       expect(p, s.id).toBeDefined();

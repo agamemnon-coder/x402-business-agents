@@ -64,7 +64,7 @@ const WRITTEN: Layer[] = [
     id: "guard", n: 2, name: "Policy & execution guard", role: "Code checks every proposal", icon: "shield", zone: "cloud",
     items: [
       { text: "Re-checks terms hash, signature and window before any transfer", status: "live", source: { doc: "CLAUDE.md", quote: "the execution guard re-checks the hash, the signature and" } },
-      { text: "Formally modelled: TLA+, 6,183,464 states, 0 errors (TLC)", status: "live", source: { doc: "docs/evidence/formal-model.md", quote: "6,183,464 distinct states" } },
+      { text: "Formally modelled: TLA+, 3,725,769 states, 0 errors (TLC)", status: "live", source: { doc: "docs/evidence/formal-model.md", quote: "3,725,769 distinct states" } },
       { text: "Never pays twice: payout row written SUBMITTING before the bank", status: "live", source: { doc: "CLAUDE.md", quote: "the payout row is written SUBMITTING before the bank is called" } },
     ],
     crypto: [{ alg: "SHA-256", family: "hash", status: "live" }, { alg: "ML-DSA-65", family: "lattice", status: "integrated" }, { alg: "Ed25519", family: "classical", status: "live" }],

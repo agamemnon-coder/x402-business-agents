@@ -26,7 +26,7 @@ export const FACTS = {
   },
   formal: {
     // docs/evidence/formal-model.md (the Result table), formal/PurserPayment.cfg, scripts/formal.sh.
-    states: "6,183,464",
+    states: "3,725,769",
     depth: 34,
     bound: { proposals: 2, crashes: 2, edits: 1, losses: 2, runs: 2 },
     invariants: ["NeverPaidTwice", "OnlySignedTermsPaid", "RecordedIsReal", "TypeOK"],
