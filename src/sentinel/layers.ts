@@ -126,6 +126,14 @@ export const LAYERS: readonly LayerDef[] = [
     evidence: "docs/security/config-integrity.json",
   },
   {
+    id: "purser-os", name: "Purser OS",
+    defends: "The appliance and the Workstation the CFO approves on: every hardening setting mapped to the CIS benchmark still in its file, every input of the image pinned by commit or hash, the desk starting on a read-only /usr with no credential sealed.",
+    sensors: ["os"],
+    enforcedBy: ["appliance/scripts/verify-pins.sh", "appliance/workstation/src/desk.ts#createDesk"],
+    refusalTests: ["test/purser-os-cis.test.ts", "test/purser-os-pins.test.ts", "test/purser-os-hardening.test.ts", "test/purser-os-desk-readonly.test.ts", "test/sentinel-os.test.ts"],
+    evidence: "docs/security/os/cis-mapping.md",
+  },
+  {
     id: "infrastructure", name: "Infrastructure, notary and witness",
     defends: "Purser's records anchored and published to a transparency log an outsider can check; the accepted risks of the hosting account named, with what still holds.",
     sensors: ["transparency", "zero-trust"],

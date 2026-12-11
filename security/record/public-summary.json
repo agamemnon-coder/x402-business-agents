@@ -108,6 +108,15 @@
       "sensors": "1 of 1"
     },
     {
+      "id": "purser-os",
+      "name": "Purser OS",
+      "status": "ok",
+      "score": 100,
+      "checked": "2026-12-11",
+      "evidence": "docs/security/os/cis-mapping.md",
+      "sensors": "1 of 1"
+    },
+    {
       "id": "infrastructure",
       "name": "Infrastructure, notary and witness",
       "status": "ok",
@@ -131,7 +140,7 @@
     "high": 0,
     "medium": 7,
     "low": 32,
-    "info": 16
+    "info": 17
   },
   "pq_coverage": {
     "percent": 63,

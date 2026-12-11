@@ -230,6 +230,26 @@
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
+      "id": "purser-os",
+      "name": "Purser OS",
+      "status": "ok",
+      "score": 100,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 1
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/security/os/cis-mapping.md",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
       "id": "infrastructure",
       "name": "Infrastructure, notary and witness",
       "status": "ok",
@@ -844,6 +864,23 @@
       },
       "note": null,
       "findings": 0
+    },
+    {
+      "sensor": "os",
+      "measured": true,
+      "sources": [
+        "docs/security/os/cis-mapping.md",
+        "appliance/pins/inputs.env",
+        "appliance/hardening/pins.env"
+      ],
+      "facts": {
+        "cis_rows": 18,
+        "cis_holding": 18,
+        "pins": 17,
+        "pins_loose": 0
+      },
+      "note": null,
+      "findings": 1
     }
   ],
   "counts": {
@@ -851,7 +888,7 @@
     "high": 0,
     "medium": 7,
     "low": 32,
-    "info": 16
+    "info": 17
   },
   "findings": [
     {
@@ -2075,6 +2112,28 @@
         "steps": [
           "Run osv-scanner --format json --lockfile=package-lock.json > osv.json (or take the workflow's output)",
           "Run npm run crypto-steward -- --osv osv.json"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "os:no-certified-scan:docs/security/os/cis-mapping.md",
+      "layer": "purser-os",
+      "sensor": "os",
+      "kind": "no-certified-scan",
+      "severity": "info",
+      "subject": "docs/security/os/cis-mapping.md",
+      "title": "The CIS mapping is by area, not a certified scan: no CIS-CAT run is recorded",
+      "evidence": [
+        "docs/security/os/cis-mapping.md: \"no CIS-CAT run has been recorded\""
+      ],
+      "proposal": {
+        "action": "run-scan",
+        "summary": "Run CIS-CAT (or OpenSCAP's CIS profile) on a built image and commit its report beside the mapping",
+        "steps": [
+          "Build the image (appliance/README.md)",
+          "Run the scan offline on it",
+          "Commit the report in a reviewed pull request"
         ],
         "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }

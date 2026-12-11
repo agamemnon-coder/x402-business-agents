@@ -43,13 +43,14 @@ flowchart LR
   DE["9 Detection and response"] -.-> O
   S["10 Supply chain"] -.-> CI["11 Code integrity"]
   CI -.-> M
-  I["12 Infrastructure, notary, witness"] -.-> M
-  RU["13 Runtime (Purser Cloud)"] -.-> P
-  SEN(["Purser Sentinel<br/>scores all 13, nightly"]) --- M & P & O & ID & D & Q & AI & RT & DE & S & CI & I & RU
+  OS["12 Purser OS"] -.-> P
+  I["13 Infrastructure, notary, witness"] -.-> M
+  RU["14 Runtime (Purser Cloud)"] -.-> P
+  SEN(["Purser Sentinel<br/>scores all 14, nightly"]) --- M & P & O & ID & D & Q & AI & RT & DE & S & CI & OS & I & RU
   classDef layer fill:#0f2647,stroke:#7cc4ff,color:#edf3ff
   classDef agent fill:#10b981,stroke:#047857,color:#111827
   classDef untrusted fill:#f43f5e,stroke:#be123c,color:#111827
-  class M,P,O,ID,D,Q,AI,RT,DE,S,CI,I,RU layer
+  class M,P,O,ID,D,Q,AI,RT,DE,S,CI,OS,I,RU layer
   class SEN agent
   class A untrusted
 ```

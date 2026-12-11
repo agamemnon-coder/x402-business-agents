@@ -9541,9 +9541,9 @@
   {
    "id": "X-PLAN-066",
    "title": "Purser OS: the four VM bugs and a test starting the desk on a read-only /usr",
-   "status": "open_code",
-   "evidence": "appliance/workstation/bin/purser-desk.ts; appliance/workstation/Containerfile; test/purser-os-workstation.test.ts",
-   "gap": "No fix or test found: desk start without credentials, sentinel.json in the image, writes under /usr, presets and icons for an existing user, read-only /usr test.",
+   "status": "done",
+   "evidence": "appliance/workstation/bin/purser-desk.ts; appliance/workstation/Containerfile; test/purser-os-workstation.test.ts; test/purser-os-desk-readonly.test.ts: purser-desk started as in the image (its UI on a read-only directory,  no CREDENTIALS_DIRECTORY,  a fresh HOME) serves its page and its reads,  writes its state file in the runtime directory only (mode 600),  changes nothing beside its UI and stays up; no Workstation program reads a repository record at run time (sentinel.json); the desk's user units enabled globally and the presets a system dconf database,  so a user from before the image gets both (checked in the sources; a rerun in the VM is the owner's)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

@@ -159,7 +159,20 @@ that says how it is built.
 - Sentinel: `integrity` (a pinned file changed without its record high, gone medium; a binary not the one recorded high,
   gone or undocumented medium).
 
-## 12. Infrastructure, notary and witness
+## 12. Purser OS
+
+The appliance and the Workstation the CFO approves on. Every hardening setting mapped to the CIS benchmark is read from
+its file on every run, so one removed later is a finding; every input of the image is pinned by commit or hash; the
+desk starts on a read-only `/usr` with no credential sealed. The mapping is by area, not a certified scan.
+
+- Enforced by: [`verify-pins.sh`](../appliance/scripts/verify-pins.sh), [`createDesk`](../appliance/workstation/src/desk.ts).
+- Refusal tests: [purser-os-cis](../test/purser-os-cis.test.ts), [purser-os-pins](../test/purser-os-pins.test.ts),
+  [purser-os-hardening](../test/purser-os-hardening.test.ts),
+  [purser-os-desk-readonly](../test/purser-os-desk-readonly.test.ts), [sentinel-os](../test/sentinel-os.test.ts).
+- Sentinel: `os` (a mapped setting gone from its file high; a tag without its commit or a malformed hash medium; no
+  certified CIS scan info).
+
+## 13. Infrastructure, notary and witness
 
 Purser's records anchored on the Alta testnet and published to a transparency log an outsider checks offline; the
 accepted risks of the hosting account named with what still holds; a notary and witness counted once they are in the
@@ -172,7 +185,7 @@ tree.
 - Sentinel: `transparency` (an entry whose anchor record is gone high; the newest entry or anchor older than 30 days
   low), `zero-trust` (the Cloudflare account's risks).
 
-## 13. Runtime (Purser Cloud)
+## 14. Runtime (Purser Cloud)
 
 A company's own signals: failed passkey attempts, canary trips, structuring holds, webhook signatures that failed,
 rate-limit spikes, integrity alarms. Read per company, its owner only; scored live in the command centre.
