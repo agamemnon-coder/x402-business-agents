@@ -27,6 +27,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { moreLinks, footerLinks, tabLabel, tabLinks } from "../src/ui/more.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
+import { ttDefaultJs } from "../src/ui/trustedTypes.js";
 
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const main = (html: string) => /<main[\s\S]*<\/main>/.exec(html)![0];
@@ -166,7 +167,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // deep ground, a far violet glow, stars, a horizon and a few routes with a light running along them, drawn in CSS and
     // one inline drawing hidden from screen readers; no picture, no canvas and no script but the form's; a footer of one line.
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
-    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").trim()).toBe(PILOT_JS);
+    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").trim()).toBe(PILOT_JS);
     expect(m).toMatch(/^<main id="main" class="bzp">\n<div class="bz-sky" aria-hidden="true">/); // id: the header's skip link (30 Nov)
     expect(m.match(/<path class="p p\d" /g)).toHaveLength(ROUTES.length);
     // Everything that moves is switched on only for a reader who has not asked for less motion (the keyframes sit outside).
@@ -328,7 +329,7 @@ describe("served as the site serves its pages", () => {
       // 30 Nov (the owner): /business's form posts to this site's own Worker, so its policy alone allows that: connect-src
       // 'self' for its script, form-action 'self' for a plain post without script. /one-pager keeps 'none'.
       const connect = path === "/business" ? "connect-src 'self'; " : "", action = path === "/business" ? "'self'" : "'none'";
-      expect(csp).toMatch(new RegExp(`^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; ${connect}font-src 'self'; img-src 'self'; base-uri 'none'; form-action ${action}; frame-ancestors 'none'$`));
+      expect(csp).toMatch(new RegExp(`^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; ${connect}font-src 'self'; img-src 'self'; base-uri 'none'; form-action ${action}; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$`));
       const res = pageResponse(new Request(`https://x.test${path}`), bundle)!;
       expect({ path, status: res.status, csp: res.headers.get("content-security-policy") }).toEqual({ path, status: 200, csp });
     }

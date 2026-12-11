@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:c183c4cf-0ee0-5108-9973-cf160638663e",
+  "serialNumber": "urn:uuid:f40cdbad-cb39-57d2-8087-3ecddb516670",
   "version": 1,
   "metadata": {
     "component": {
@@ -511,6 +511,9 @@
           },
           {
             "location": "src/seller/standIns.ts"
+          },
+          {
+            "location": "src/sentinel/sensors/depth.ts"
           },
           {
             "location": "src/servers/approvals.ts"

@@ -216,7 +216,7 @@ describe("in the console", () => {
     expect(blocks).toHaveLength(1);
     expect(OFFBOARDING_VIEW_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|\beval\b|setAttribute\('on|\.style\b/);
     // test/site-header-shared.test.ts's CSP_BEFORE, as it stands.
-    const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+    const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default";
     expect(consoleCsp("bm9uY2U=")).toBe(CSP_BEFORE.replaceAll("NONCE", "bm9uY2U="));
   });
 
