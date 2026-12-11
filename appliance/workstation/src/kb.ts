@@ -68,11 +68,14 @@ export function buildIndex(notes: readonly Note[]): Index {
     byName.set(name, [...(byName.get(name) ?? []), n.path]);
   }
   const depth = (p: string) => p.split("/").length;
+  // Case-insensitive paths, first in the vault's order: a lookup instead of a scan (10,000 notes, Purser Brain).
+  const byLower = new Map<string, string>();
+  for (const p of byPath.keys()) if (!byLower.has(p.toLowerCase())) byLower.set(p.toLowerCase(), p);
   const resolve = (target: string): string | null => {
     const t = target.replace(/\.md$/i, "").replace(/^\/+/, "");
     if (byPath.has(`${t}.md`)) return `${t}.md`;
     const lower = t.toLowerCase();
-    const exact = [...byPath.keys()].find((p) => p.toLowerCase() === `${lower}.md`);
+    const exact = byLower.get(`${lower}.md`);
     if (exact) return exact;
     if (t.includes("/")) {
       const tail = [...byPath.keys()].filter((p) => p.toLowerCase().endsWith(`/${lower}.md`));
@@ -93,7 +96,9 @@ export function buildIndex(notes: readonly Note[]): Index {
       back.set(to, (back.get(to) ?? new Set()).add(n.path));
     }
   }
-  const degree = (p: string) => edges.filter((e) => e.from === p || e.to === p).length;
+  const deg = new Map<string, number>();
+  for (const e of edges) { deg.set(e.from, (deg.get(e.from) ?? 0) + 1); deg.set(e.to, (deg.get(e.to) ?? 0) + 1); }
+  const degree = (p: string) => deg.get(p) ?? 0;
   return {
     notes: byPath,
     resolve,
