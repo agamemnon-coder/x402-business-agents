@@ -2981,9 +2981,9 @@
   {
    "id": "P09-025",
    "title": "WebSocket security, SSE bounds and long-lived session revocation",
-   "status": "partial",
-   "evidence": "cloud/src/ask/model.ts (SSE); cloud/src/claude/connectPage.ts; cloud/src/auth.ts (15 min tokens, session_gen)",
-   "gap": "No WebSockets; SSE streams are used but no test shows a stream is bounded and ends when the session is revoked.",
+   "status": "done",
+   "evidence": "cloud/src/ask/model.ts (SSE); cloud/src/claude/connectPage.ts; cloud/src/auth.ts (15 min tokens, session_gen); cloud/src/ask/routes.ts (the streamed answer is bounded by its rounds and reads,  and before every round after the first the caller's session is checked again: signed out,  the stream ends with done ended session_ended); test/ask-company.test.ts P09-025",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

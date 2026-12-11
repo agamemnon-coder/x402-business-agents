@@ -374,3 +374,21 @@ describe("X-PLAN-115: the model and the prompt in each answer's provenance", () 
     expect(await askPromptSha256("public")).not.toBe(prompt);
   });
 });
+
+describe("P09-025: a streamed answer is bounded and ends when the session is revoked", () => {
+  it("stops before the next round once the person's sessions were ended, and says why", async () => {
+    const person = await addPerson(c, "alpha", A.session, "accountant", "STREAMER");
+    let revoked = false;
+    script = (_req, n) => {
+      // Round 1 reads; while it is read, the person is signed out everywhere (the sessions' generation moves on).
+      if (n === 1) { void c.env.sql.run("UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", [A.id, person.id]).then(() => { revoked = true; }); return { say: [], tools: [{ name: "agents", input: {} }] }; }
+      return { say: ["This must not be streamed after sign-out."] };
+    };
+    const r = await askCo("What are my agents doing?", { key: person.session });
+    expect(revoked).toBe(true);
+    expect(asked.length).toBe(1);
+    expect(r.text).not.toContain("must not be streamed");
+    expect(r.done).toMatchObject({ ended: "session_ended" });
+  });
+});
+
