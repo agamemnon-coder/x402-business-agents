@@ -10,7 +10,7 @@ import { consoleCsp, consolePage } from "../cloud/src/console.js";
 import { PQ_WORKER_PATH } from "../cloud/src/pqHybridUi.js";
 
 const SINK = /innerHTML|insertAdjacentHTML|outerHTML\s*=|serviceWorker\.register|new Worker\(/;
-const inlineScript = (page: string) => /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? "";
+const inlineScript = (page: string) => /<script>([\s\S]*?)<\/script\s*>/i.exec(page)?.[1] ?? "";
 
 /** Runs the policy snippet against a stand-in for window.trustedTypes and returns the policy it made. */
 function policyOf(js: string) {

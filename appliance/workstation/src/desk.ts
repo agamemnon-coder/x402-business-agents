@@ -64,11 +64,16 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
   const assets = loadDeskAssets(o.uiDir, o.globeJs);
   const send = (res: ServerResponse, code: number, type: string, body: string | Buffer) => { res.writeHead(code, { ...SECURITY_HEADERS, "Content-Type": type, "Content-Length": Buffer.byteLength(body) }); res.end(body); };
   const json = (res: ServerResponse, code: number, v: unknown) => send(res, code, "application/json; charset=utf-8", JSON.stringify(v));
-  const readBody = (req: IncomingMessage) => new Promise<string | null>((resolve) => {
-    let b = ""; let over = false;
-    req.on("data", (c: Buffer) => { b += c.toString("utf8"); if (b.length > 64 * 1024) { over = true; req.destroy(); } });
-    req.on("end", () => resolve(over ? null : b));
-    req.on("error", () => resolve(null));
+  // Over 64 KiB the body is refused at once with 413 (red team, 11 Dec 2026: destroying the request left the reader's
+  // promise waiting forever, one per oversized request, and the caller got no answer); the rest is never read.
+  const TOO_LARGE = Symbol("too large");
+  const readBody = (req: IncomingMessage) => new Promise<string | null | typeof TOO_LARGE>((resolve) => {
+    let b = ""; let done = false;
+    const finish = (v: string | null | typeof TOO_LARGE) => { if (!done) { done = true; resolve(v); } };
+    req.on("data", (c: Buffer) => { if (done) return; b += c.toString("utf8"); if (b.length > 64 * 1024) { req.pause(); finish(TOO_LARGE); } });
+    req.on("end", () => finish(b));
+    req.on("error", () => finish(null));
+    req.on("close", () => finish(null));
   });
   const may = (a: Action | null, role: Role) => a !== null && a.roles.includes(role);
 
@@ -91,6 +96,7 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
     if (req.method !== "POST") return json(res, 405, { ok: false, code: "method", message: "Not allowed." });
     if (req.headers.origin !== origin || !/^application\/json\b/.test(req.headers["content-type"] ?? "")) return json(res, 403, { ok: false, code: "not_this_page", message: "Only Purser's own apps ask." });
     const text = await readBody(req);
+    if (text === TOO_LARGE) { res.setHeader("Connection", "close"); json(res, 413, { ok: false, code: "too_large", message: "Too large." }); req.destroy(); return; }
     let parsed: unknown;
     try { parsed = JSON.parse(text ?? ""); } catch { return json(res, 400, { ok: false, code: "bad_request", message: "Not JSON." }); }
     if (url.pathname === "/api/call") {

@@ -9532,8 +9532,8 @@
    "id": "X-PLAN-065",
    "title": "A wider red team (relay, MCP, OS)",
    "status": "partial",
-   "evidence": ".github/workflows/redteam-weekly.yml; src/redteam/attacks.ts; docs/security/ai-redteam.md",
-   "gap": "Weekly red team covers agents and rails; relay Worker, MCP server and OS targets are not all in scope.",
+   "evidence": "src/redteam/night.ts (agents, TAP, passkey, the relay Worker, Try); test/purser-os-desk-redteam.test.ts: the OS desk under 17 attacks from a web page on the same machine (DNS rebinding, cross-site and same-site requests, foreign and missing Origin, a form post, malformed and oversized bodies, unknown and over-strict calls, role escalation, path traversal), each refused with no backend call; it found one bug, fixed here: an oversized body got no answer and left the reader waiting (now 413)",
+   "gap": "The MCP server is not yet a surface of the model-driven night (its read-only and untrusted-text defences are held by test/cloud-mcp-readonly.test.ts and test/cloud-mcp-untrusted.test.ts).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

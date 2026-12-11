@@ -23,7 +23,10 @@ export const isIconHtml = (s: string): boolean => ICON_HTML.test(s) && !ICON_FOR
  * The policy, as the first statement of a page's script. `scriptUrls`: the exact paths the page may hand to a
  * service worker or a worker. Creating it twice (a second script on the page) is caught, never fatal.
  */
+/** A value as a JavaScript literal safe inside an inline <script>: no "<", ">", "/" or line separator left raw. */
+const jsLiteral = (v: unknown): string => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export function ttDefaultJs(scriptUrls: readonly string[] = []): string {
   for (const u of scriptUrls) if (!/^\/(?!\/)[\w./-]+$/.test(u)) throw new Error(`trustedTypes: ${u} is not a same-origin path`);
-  return `try{if(window.trustedTypes&&trustedTypes.createPolicy&&!trustedTypes.defaultPolicy)trustedTypes.createPolicy('default',{createHTML:function(s){s=String(s);return ${ICON_HTML.toString()}.test(s)&&!${ICON_FORBIDDEN.toString()}.test(s)?s:null},createScript:function(){return null},createScriptURL:function(u){u=String(u);return ${JSON.stringify(scriptUrls)}.indexOf(u)>=0?u:null}})}catch(e){}\n`;
+  return `try{if(window.trustedTypes&&trustedTypes.createPolicy&&!trustedTypes.defaultPolicy)trustedTypes.createPolicy('default',{createHTML:function(s){s=String(s);return ${ICON_HTML.toString()}.test(s)&&!${ICON_FORBIDDEN.toString()}.test(s)?s:null},createScript:function(){return null},createScriptURL:function(u){u=String(u);return ${jsLiteral(scriptUrls)}.indexOf(u)>=0?u:null}})}catch(e){}\n`;
 }

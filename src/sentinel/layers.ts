@@ -98,7 +98,7 @@ export const LAYERS: readonly LayerDef[] = [
     defends: "Purser is attacked on purpose: a model tries to make it pay, every attempt is recorded, and a run that is old, inconclusive or let one through is a finding until it is fixed and run again.",
     sensors: ["redteam"],
     enforcedBy: ["src/redteam/attacks.ts#runAttack", "src/redteam/corpus.ts#promoteReport"],
-    refusalTests: ["test/redteam-api.test.ts", "test/payouts-redteam.test.ts", "test/aidefense-redteam.test.ts"],
+    refusalTests: ["test/redteam-api.test.ts", "test/payouts-redteam.test.ts", "test/aidefense-redteam.test.ts", "test/purser-os-desk-redteam.test.ts"],
     evidence: "docs/redteam/report.json",
   },
   {
@@ -130,7 +130,7 @@ export const LAYERS: readonly LayerDef[] = [
     defends: "The appliance and the Workstation the CFO approves on: every hardening setting mapped to the CIS benchmark still in its file, every input of the image pinned by commit or hash, the desk starting on a read-only /usr with no credential sealed.",
     sensors: ["os"],
     enforcedBy: ["appliance/scripts/verify-pins.sh", "appliance/workstation/src/desk.ts#createDesk"],
-    refusalTests: ["test/purser-os-cis.test.ts", "test/purser-os-pins.test.ts", "test/purser-os-hardening.test.ts", "test/purser-os-desk-readonly.test.ts", "test/sentinel-os.test.ts"],
+    refusalTests: ["test/purser-os-cis.test.ts", "test/purser-os-pins.test.ts", "test/purser-os-hardening.test.ts", "test/purser-os-desk-readonly.test.ts", "test/purser-os-desk-redteam.test.ts", "test/sentinel-os.test.ts"],
     evidence: "docs/security/os/cis-mapping.md",
   },
   {

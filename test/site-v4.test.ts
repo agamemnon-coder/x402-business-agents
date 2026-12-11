@@ -22,6 +22,7 @@ import { METAL_INSPECT_JS } from "../src/redesign/metalMandates.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../src/redesign/iccBlock.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { SECOND_APPROVER, SPLIT_LINE, VISA_CLAIM, VISA_TAP_STATUS, WORLD_SETUP } from "../src/config/brand.js";
+import { ttDefaultJs } from "../src/ui/trustedTypes.js";
 
 const pages = buildPages();
 const run = agentRun();
@@ -337,7 +338,7 @@ describe("the site after v4", () => {
       // Since 12 Nov the partner pages' figures count up once in view (src/redesign/stats.ts COUNT_JS; nothing moves with
       // reduced motion), so /airwallex, /metal and /visa add that script.
       // 21 Nov: /alta and /visa are stops of the judge tour (src/redesign/tour.ts): the bar's script follows the page's own.
-      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>\n${OPEN_TARGET_JS}${COUNT_JS}${LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>\n${METAL_INSPECT_JS}${COUNT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>\n${COUNT_JS}\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
+      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}${COUNT_JS}${LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS}${COUNT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>${ttDefaultJs()}\n${COUNT_JS}\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
       // Each page is labelled with the run it shows: the main run; on /visa that label sits inside the TAP fold, with
       // the main run's own TAP-signed card buy (the separate TAP run of 2 Nov is named there too, under its own label).
       // (/airwallex shows several runs, each dated on its own block: its label is true for all of them.)

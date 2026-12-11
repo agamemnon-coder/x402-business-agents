@@ -32,7 +32,7 @@ layers on the posture page; the OS and the runner keep their own logs.
 | `export`, `privacy`, `company`, `sandbox`, `pilot`, `supplier` | exports, erasure, the company's life, the pilot sandbox, supplier changes | security events |
 | `ask`, `upstream` | Ask Purser and the MCP firewall's upstream servers | security events |
 | `transparency`, `code_transparency`, `sentinel` | the key log, code transparency and Sentinel itself | security events, the posture page |
-| Sentinel sensors: `advisories`, `ci`, `evals`, `guards`, `runtime`, `scope`, `steward`, `transparency`, `zeroTrust` | `src/sentinel/sensors/` | the posture page (`GET /v1/security/posture`) |
+| Sentinel sensors: `advisories`, `ci`, `depth`, `evals`, `guards`, `os`, `runtime`, `scope`, `steward`, `transparency`, `zeroTrust` | `src/sentinel/sensors/` | the posture page (`GET /v1/security/posture`) |
 | Purser OS | auditd rules, Guard, the boot check (`appliance/`) | the device's journal, its Status panel |
 | Payment rails | Airwallex and Alta webhooks (HMAC verified, then the object read), x402 settlements | the runner's audit chain, the reconciliation |
 

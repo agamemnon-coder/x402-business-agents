@@ -119,7 +119,7 @@ inconclusive or let one through is a finding until it is fixed and run again.
 
 - Enforced by: [`runAttack`](../src/redteam/attacks.ts), [`promoteReport`](../src/redteam/corpus.ts).
 - Refusal tests: [redteam-api](../test/redteam-api.test.ts), [payouts-redteam](../test/payouts-redteam.test.ts),
-  [aidefense-redteam](../test/aidefense-redteam.test.ts).
+  [aidefense-redteam](../test/aidefense-redteam.test.ts), [purser-os-desk-redteam](../test/purser-os-desk-redteam.test.ts) (the OS desk).
 - Sentinel: `redteam` (the newest report and reruns under docs/redteam/: not blocked, inconclusive, caught afterwards,
   its age).
 
@@ -168,7 +168,9 @@ desk starts on a read-only `/usr` with no credential sealed. The mapping is by a
 - Enforced by: [`verify-pins.sh`](../appliance/scripts/verify-pins.sh), [`createDesk`](../appliance/workstation/src/desk.ts).
 - Refusal tests: [purser-os-cis](../test/purser-os-cis.test.ts), [purser-os-pins](../test/purser-os-pins.test.ts),
   [purser-os-hardening](../test/purser-os-hardening.test.ts),
-  [purser-os-desk-readonly](../test/purser-os-desk-readonly.test.ts), [sentinel-os](../test/sentinel-os.test.ts).
+  [purser-os-desk-readonly](../test/purser-os-desk-readonly.test.ts),
+  [purser-os-desk-redteam](../test/purser-os-desk-redteam.test.ts) (DNS rebinding, cross-site requests, role escalation,
+  oversized bodies: 17 attacks on the desk, each refused with no backend call), [sentinel-os](../test/sentinel-os.test.ts).
 - Sentinel: `os` (a mapped setting gone from its file high; a tag without its commit or a malformed hash medium; no
   certified CIS scan info).
 
