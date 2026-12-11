@@ -63,19 +63,18 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
   const m = main(BUSINESS_PAGE), t = text(m);
 
-  it("says the pilot's outcome in the one h1, what the pilot is in one line, and keeps the label", () => {
+  it("says the pilot's outcome in the one h1, then one button that opens the form", () => {
     expect(BUSINESS_PAGE.match(/<h1\b/g)).toHaveLength(1);
     // 30 Nov, the owner: "See which supplier invoices your team can safely automate." (was "Ready for the next step?", 26 Nov).
     expect(BUSINESS_HEAD).toBe("See which supplier invoices your team can safely automate.");
     expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">See which supplier invoices your team can <span>safely automate.</span></h1>`);
-    // Under it: 30 days in the sandbox, and the team measures its manual checks and the time they take.
-    expect(BUSINESS_LINE).toBe("A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.");
-    expect(t).toContain(BUSINESS_LINE);
-    expect(t).toContain("Founding Partner Pilot · test money only");
+    // 11 Dec 2026 (the owner: "far too much text: one simple button, then the form opens"): under the headline one button
+    // that opens the form as a popover; the line, the label and the three points are gone; the card says sandbox and test money.
+    expect(t).not.toContain(BUSINESS_LINE);
+    expect(m).toContain('<button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">');
+    expect(m).toContain('<div class="bzr" id="pilot" popover>');
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
     expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
-    // Under the card the three points (10 Dec: the three steps beside it are gone).
-    for (const p of ["Test money only", "No card, no billing", "Written agreement"]) expect(t).toContain(p);
     expect(t).toContain(PILOT_CARD_LINE);
     // 2 Dec (site audit): the card says the key is a sandbox company's, test money.
     expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");

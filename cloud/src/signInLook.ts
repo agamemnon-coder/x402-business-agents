@@ -13,12 +13,12 @@
 
 import { netScript } from "../../src/ui/netGlobe.js";
 import { t as tr } from "../../src/ui/i18n.js";
-import { svg } from "../../src/ui/payablesKit.js";
 
 
-/** The left panel (11 Dec 2026, the owner: "only the logo, Purser Cloud and test money; the demo, the repository and /try
- *  speak for themselves"): the mark, the name, one test-money tag, and the Earth's canvas under them. */
-export const SIGNIN_HERO = `<section class="hero" aria-labelledby="si-side-h"><div class="side"><span class="side-mk" aria-hidden="true">${svg("feather", 30)}</span><h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2><p class="si-tm"><i aria-hidden="true"></i><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p></div>
+
+/** The left panel (11 Dec 2026, the owner: "just Purser Cloud, that's it"): the name, and the Earth's canvas under it.
+ *  Test money is said inside the console (its demo ribbon and sandbox bar). */
+export const SIGNIN_HERO = `<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2></div>
 <canvas class="si-globe" aria-hidden="true"></canvas></section>`;
 
 export const SIGNIN_CSS = `

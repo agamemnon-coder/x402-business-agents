@@ -992,10 +992,14 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         // Dec two, name and work e-mail, the only inputs a person sees) to
         // the site's own Worker; on the local relay (the Worker's code) it is sent once and arrives (below). The judge's
         // server has no pilot desk, so it is not sent there.
+        // 11 Dec 2026 (the owner: "one simple button, then the form opens"): the form is hidden until the button opens it.
+        if (await page.isVisible("#pilot-form")) fail(`/business ${tag}: the form shows before its button is pressed`);
+        await page.click("#pilot-open");
+        await page.waitForSelector("#pilot-form", { state: "visible" });
         if (await page.evaluate(`document.getElementById("pilot-form").checkValidity()`)) fail(`/business ${tag}: the empty pilot form passes validation`);
         const visible = await page.evaluate(`[...document.querySelectorAll("#pilot-form input, #pilot-form textarea, #pilot-form select")].filter((e) => e.offsetParent && e.type !== "hidden" && !e.closest(".hp")).map((e) => e.name)`) as string[];
         if (visible.join(",") !== "name,email") fail(`/business ${tag}: the form shows ${visible.join(", ")}, not just name and email`);
-        // 10 Dec (the owner: one screen): the form's button is in sight without scrolling.
+        // 10 Dec (the owner: one screen): the form's button is in sight without scrolling, the form open.
         const btnBottom = await page.evaluate(`document.querySelector('#pilot-form button[type="submit"]').getBoundingClientRect().bottom`) as number;
         if (w >= 1000 && btnBottom > (page.viewportSize()?.height ?? 0)) fail(`/business ${tag}: the form's button is below the fold (${Math.round(btnBottom)} px)`);
         const f = { name: "Ada Jansen", email: "ada@northwind.example" };
