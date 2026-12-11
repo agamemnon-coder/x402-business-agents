@@ -119,6 +119,53 @@ function ovNet(){
   const c=el('canvas','ovn-c');c.setAttribute('aria-hidden','true');
   const a=el('a','card ovn',[c,el('div','ovn-b',[el('div','ovn-h',[el('b','',[el('i','ovn-p'),sw('net_h')]),el('span','',sw('net_sub'))]),el('ul','',rows)])]);
   a.href='#/connections';a.title=sw('net_to');return a}
+// 11 Dec (Max: "the Overview with architecture, flows, pings"): how a payment moves through Purser, drawn as a live map.
+// Six stops (the agents, Purser's checks, the CFO's two locks, the execution guard, the rails, the ledger and its signed
+// audit chain), each with a figure from this company's records where it has one; a ping runs the path the way a payment
+// does, and a second, red one stops at the guard (one cent changed: refused). SVG made here, element by element; the
+// pings are SMIL and absent under reduced motion.
+function ovArch(N){
+  // 11 Dec, round 3 (Max: "it feels like a cute hackathon"): a system map as an operations team reads one. Three zones
+  // with their trust boundaries (untrusted input, Purser's control plane, the external rails), each stop a service card
+  // (what it is, how it is built, its live figure, its state), curved wires with data flowing along them, and the ledger
+  // with its signed audit chain as its own card, fed by the locks and the rails. Cards are buttons: a tap opens the
+  // stop's panel. The wires are an SVG drawn from where the cards land; under reduced motion nothing flows.
+  const NS='http://www.w3.org/2000/svg',mk=(tag,a,kids)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,String(a[k]));for(const c of kids||[])e.append(c);return e};
+  const S=[['agents','bot',N.decisions,'z-in'],['checks','shield-check',N.read,'z-cp'],['locks','scan-face',N.wait,'z-cp'],['guard','octagon-x',null,'z-cp'],['rails','landmark',N.paid,'z-out'],['ledger','file-check',N.paid,'z-cp']];
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const panel=el('div','arch-panel');panel.hidden=true;
+  const LINK={agents:'#/agents',checks:'#/invoices',locks:'#/invoices?f=waiting_cfo',guard:'#/security',rails:'#/transactions',ledger:'#/books'};
+  const cards={};
+  const open=(k,i,n)=>{for(const [kk,c] of Object.entries(cards)){c.classList.toggle('sel',kk===k);c.setAttribute('aria-expanded',String(kk===k))}
+    const go=el('a','btn primary arch-go',[t('cs.arch.open.'+k),ic('chevron-right')]);go.href=LINK[k];
+    const sec=k==='locks'?el('a','arch-sec',[ic('shield-check'),t('cs.arch.sec')]):null;if(sec)sec.href='#/security';
+    panel.replaceChildren(el('div','arch-pi',[ic(S[i][1])]),el('div','arch-pb',[el('p','arch-pe',t('cs.arch.step',{n:i+1,of:S.length})),el('h3','',t('cs.arch.'+k)),el('p','',t('cs.arch.'+k+'_d')),
+      n!==null&&n!==undefined?el('p','arch-pf',[el('b','num',String(n)),' ',t('cs.arch.'+k+'_n')]):null,el('div','arch-pa',[go,sec])]));
+    panel.hidden=false;panel.classList.remove('in');requestAnimationFrame(()=>panel.classList.add('in'))};
+  const card=([k,icn,n,z],i)=>{const b=el('button','arch-card '+z+(k==='guard'?' guard':'')+(k==='locks'?' locks':'')+(k==='ledger'?' ledger':''),[
+      el('span','arch-ct',[el('span','arch-ci',ic(icn)),el('span','arch-cn',[el('b','',t('cs.arch.'+k)),el('span','arch-cs',t('cs.arch.'+k+'_s'))]),el('span','arch-dot',[el('i','')])]),
+      n!==null&&n!==undefined?el('span','arch-cm',[el('b','num',String(n)),el('span','',t('cs.arch.'+k+'_n'))]):el('span','arch-cm',[el('b','',t('cs.arch.guard_m')),el('span','',t('cs.arch.guard_mn'))]),
+      k==='ledger'?el('span','arch-hash mono',[el('span','',t('cs.arch.chain_s'))]):null]);
+    b.type='button';b.dataset.k=k;b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',t('cs.arch.'+k)+': '+t('cs.arch.'+k+'_d'));b.title=t('cs.arch.'+k+'_d');b.onclick=()=>open(k,i,n);cards[k]=b;return b};
+  const zone=(cls,label,kids)=>el('div','arch-zone '+cls,[el('span','arch-zl',[el('i',''),label]),el('div','arch-zb',kids)]);
+  const grid=el('div','arch-grid',[
+    zone('z-in',t('cs.arch.z_in'),[card(S[0],0)]),
+    zone('z-cp',t('cs.arch.z_cp'),[el('div','arch-row',[card(S[1],1),card(S[2],2),card(S[3],3)]),card(S[5],5)]),
+    zone('z-out',t('cs.arch.z_out'),[card(S[4],4)])]);
+  const wires=mk('svg',{class:'arch-wires','aria-hidden':'true'});
+  const stage=el('div','arch-stage2',[wires,grid]);
+  // The wires: agents→checks→locks→guard→rails, then rails→ledger and locks→ledger (the signed approval goes in the chain).
+  const PAIRS=[['agents','checks','ok'],['checks','locks','ok'],['locks','guard','ok'],['guard','rails','ok'],['rails','ledger','back'],['locks','ledger','pq']];
+  const draw=()=>{const r0=stage.getBoundingClientRect();if(!r0.width)return;wires.setAttribute('viewBox','0 0 '+r0.width+' '+r0.height);wires.replaceChildren();
+    const at=(k)=>{const r=cards[k].getBoundingClientRect();return {l:r.left-r0.left,r:r.right-r0.left,t:r.top-r0.top,b:r.bottom-r0.top,cx:(r.left+r.right)/2-r0.left,cy:(r.top+r.bottom)/2-r0.top}};
+    for(const [f,to,kind] of PAIRS){const A=at(f),B=at(to);let d;
+      if(kind==='ok'){const x1=A.r,y1=A.cy,x2=B.l,y2=B.cy,m=(x2-x1)/2;d='M'+x1+' '+y1+' C'+(x1+m)+' '+y1+' '+(x2-m)+' '+y2+' '+x2+' '+y2}
+      else{const x1=kind==='back'?A.cx:A.cx,y1=A.b,x2=B.cx+(kind==='back'?B.r-B.cx-28:-(B.cx-B.l-28)),y2=B.t;d='M'+x1+' '+y1+' C'+x1+' '+(y1+40)+' '+x2+' '+(y2-40)+' '+x2+' '+y2}
+      wires.append(mk('path',{d,class:'aw-base '+kind}),mk('path',{d,class:'aw-flow '+kind+(calm?' still':'')}))}};
+  const ro=new ResizeObserver(()=>draw());requestAnimationFrame(()=>{draw();ro.observe(stage)});
+  const legend=el('ul','arch-leg',[['ok',t('cs.arch.leg_paid')],['bad',t('cs.arch.leg_refused')],['pq',t('cs.arch.leg_pq')]].map(([c,w])=>el('li','',[el('i','arch-k '+c),w])));
+  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub2'))]),stage,panel,legend]);
+}
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
 async function overviewNext(){
   title(t('cs.nav.overview'));
@@ -184,7 +231,7 @@ async function overviewNext(){
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
-  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['arch',ovArch({read:items.filter((i)=>i.read_by).length,all:items.length,wait:wait.length,paid:items.filter((i)=>i.status==='paid').length,decisions:(D&&D.agents&&D.agents.decisions)||((AG&&AG.agents)||[]).reduce((n,a)=>n+(a.decisions||[]).length,0)})],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[hero,first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   if(phone)dash.append(W[0][1],W[1][1],...(net?[net]:[]),...W.slice(2).map((w)=>w[1]));
@@ -198,7 +245,7 @@ async function overviewNext(){
 // most move up ("Arranged for you"). The pages they open most appear as quick links under the header. All of it is kept
 // in this browser only (localStorage, per company and person): nothing of it is sent to Purser or anyone; Reset forgets
 // it. A key with no person (an API key's session) arranges nothing.
-const WG_IDS=['work','figures','money','activity','flow','more'];
+const WG_IDS=['work','figures','arch','money','activity','flow','more'];
 function wgKey(m){const who=m&&m.user&&m.user.id?m.user.id:null;return who&&m.tenant?'purser.cloud.wg.'+m.tenant.id+'.'+who:null}
 function wgRead(k){if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&typeof v==='object'?v:null}catch(e){return null}}
 function wgWrite(k,v){if(!k)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -251,6 +298,59 @@ function wgMount(dash,m,W){
 `;
 
 export const OVERVIEW_PLUS_CSS = `
+/* 11 Dec, round 3: the system map (ovArch). Zones with dashed trust boundaries, service cards on a deep stage, curved
+   wires with data flowing; the ledger card carries the audit chain's signatures. */
+.ov-arch { overflow: hidden; }
+.arch-stage2 { position: relative; margin: 12px 0 4px; padding: 18px; border-radius: 20px; background:
+  radial-gradient(80% 120% at 0% 0%, rgba(91, 140, 255, .22), transparent 55%), radial-gradient(70% 100% at 100% 100%, rgba(52, 211, 153, .14), transparent 55%), linear-gradient(160deg, #0a1028, #0e1736 55%, #0b1430);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -40px rgba(10, 20, 60, .8); color: #e8eeff; }
+.arch-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.aw-base { fill: none; stroke: rgba(143, 180, 255, .22); stroke-width: 2; }
+.aw-flow { fill: none; stroke: #8fb4ff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 14; animation: aw-run 1.2s linear infinite; filter: drop-shadow(0 0 4px rgba(143, 180, 255, .9)); }
+.aw-flow.back { stroke: #34d399; filter: drop-shadow(0 0 4px rgba(52, 211, 153, .9)); }
+.aw-flow.pq { stroke: #a78bfa; stroke-dasharray: 2 10; filter: drop-shadow(0 0 4px rgba(167, 139, 250, .9)); }
+.aw-flow.still { animation: none; }
+@keyframes aw-run { to { stroke-dashoffset: -32; } }
+.arch-grid { position: relative; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3.4fr) minmax(150px, 1fr); gap: 16px; align-items: stretch; }
+.arch-zone { position: relative; display: grid; align-content: start; gap: 10px; padding: 30px 12px 12px; border-radius: 16px; border: 1px dashed rgba(143, 180, 255, .28); background: rgba(255, 255, 255, .02); }
+.arch-zone.z-in { border-color: rgba(251, 191, 36, .35); } .arch-zone.z-out { border-color: rgba(52, 211, 153, .35); }
+.arch-zl { position: absolute; top: 9px; left: 12px; display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #8ea3d6; }
+.arch-zl i { width: 6px; height: 6px; border-radius: 50%; background: #8fb4ff; } .z-in > .arch-zl i { background: #fbbf24; } .z-out > .arch-zl i { background: #34d399; }
+.arch-zb { display: grid; gap: 16px; align-content: start; }
+.arch-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.arch-card { position: relative; z-index: 2; display: grid; gap: 10px; text-align: left; padding: 12px; border-radius: 14px; border: 1px solid rgba(143, 180, 255, .22); background: linear-gradient(180deg, rgba(25, 38, 92, .92), rgba(15, 24, 62, .92)); color: inherit; font: inherit; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 24px -14px rgba(0, 0, 0, .7); transition: transform .2s cubic-bezier(.2,.7,.2,1), border-color .2s ease, box-shadow .2s ease; }
+.arch-card:hover, .arch-card:focus-visible, .arch-card.sel { transform: translateY(-2px); border-color: rgba(143, 180, 255, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(143, 180, 255, .35), 0 18px 40px -16px rgba(93, 140, 255, .7); outline: none; }
+.arch-card.guard { border-color: rgba(248, 113, 113, .35); } .arch-card.guard:hover, .arch-card.guard.sel { border-color: rgba(248, 113, 113, .8); box-shadow: 0 0 0 1px rgba(248, 113, 113, .35), 0 18px 40px -16px rgba(248, 113, 113, .6); }
+.arch-card.locks { border-color: rgba(167, 139, 250, .45); }
+.arch-ct { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.arch-ci { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, rgba(122, 167, 255, .35), rgba(61, 111, 230, .25)); color: #dbe6ff; }
+.arch-card.guard .arch-ci { background: linear-gradient(135deg, rgba(248, 113, 113, .35), rgba(185, 28, 28, .25)); color: #fecaca; }
+.arch-card.locks .arch-ci { background: linear-gradient(135deg, rgba(167, 139, 250, .4), rgba(109, 40, 217, .25)); color: #ede9fe; }
+.arch-ci .ic svg { width: 18px; height: 18px; }
+.arch-cn { display: grid; min-width: 0; } .arch-cn b { font-size: 13.5px; color: #f1f5ff; } .arch-cs { font: 500 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8ea3d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arch-dot i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, .2); animation: aw-pulse 2.4s ease-in-out infinite; }
+@keyframes aw-pulse { 50% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); } }
+.arch-cm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; } .arch-cm b { font-size: 20px; letter-spacing: -.03em; color: #fff; } .arch-cm span { font-size: 12px; color: #a9b8e3; }
+.arch-hash { display: block; overflow: hidden; white-space: nowrap; font-size: 11px; color: #c4b5fd; padding: 7px 10px; border-radius: 8px; background: rgba(167, 139, 250, .1); border: 1px solid rgba(167, 139, 250, .25); }
+.arch-hash span { display: inline-block; padding-left: 100%; animation: aw-tick 16s linear infinite; }
+@keyframes aw-tick { to { transform: translateX(-100%); } }
+.arch-panel { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); opacity: 0; transform: translateY(-6px); transition: opacity .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
+.arch-panel.in { opacity: 1; transform: none; }
+.arch-pi { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #3d6fe6, #7aa7ff); color: #fff; }
+.arch-pb h3 { margin: 0 0 4px; font-size: 17px; } .arch-pb p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.arch-pe { font-size: 11.5px !important; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent) !important; margin: 0 0 2px !important; }
+.arch-pf b { font-size: 22px; color: var(--text); letter-spacing: -.02em; }
+.arch-pa { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.arch-sec { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.arch-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--muted); }
+.arch-leg li { display: inline-flex; align-items: center; gap: 7px; }
+.arch-k { width: 10px; height: 10px; border-radius: 50%; background: #6ea8ff; } .arch-k.bad { background: #f87171; } .arch-k.pq { background: transparent; border: 2px dashed #a78bfa; width: 8px; height: 8px; }
+@media (max-width: 980px) { .arch-grid { grid-template-columns: 1fr; } .arch-row { grid-template-columns: 1fr; } .arch-wires { display: none; } }
+@media (prefers-reduced-motion: reduce) { .aw-flow, .arch-dot i, .arch-hash span { animation: none; } .arch-card, .arch-panel { transition: none; } }
+
+
+
+
 /* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
    them). Quick links to what this person opens most sit under it, as chips. */
