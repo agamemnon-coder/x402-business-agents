@@ -28,7 +28,7 @@ const pngSize = (b: Buffer) => ({ width: b.readUInt32BE(16), height: b.readUInt3
 
 describe("6.3: a short sandbox disclosure beside the primary demo button", () => {
   // Max, 21 Nov: "drop the line under the CTAs": the disclosure moved into the Workflow card beside the buttons.
-  it("Home: no Workflow card; the hero's line says test money; the finalist line under the buttons, no sandbox line", () => {
+  it("Home: no Workflow card, no test money in the hero's line; the finalist line under the buttons, no sandbox line", () => {
     expect(SANDBOX_NOTE).toBe("Sandbox demo: test money, no real settlement.");
     for (const html of [homePage(), homePage(undefined, { trySign: true })]) {
       const m = mainOf(html);
@@ -39,7 +39,8 @@ describe("6.3: a short sandbox disclosure beside the primary demo button", () =>
       // the Workflow card is gone; the line also opens the "What's real?" fold, and the hero's own line says test money.
       expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon · <a href="security#not-finished">What is not finished<\/a> · <a href="#real" data-real>What's real\?<\/a><\/p>\s*<p class="pqline">[\s\S]*?<\/p>\s*<\/div>\s*<\/div><\/section>/);
       expect(m).not.toContain('<div class="wf"');
-      expect(m).toMatch(/<p class="what">[^<]*Test money only\.<\/p>/);
+      // 11 Dec 2026, later (the owner): the hero's line no longer says test money; the cent's tile and the fold do.
+      expect(m).not.toMatch(/<p class="what">[^<]*[Tt]est money/);
       expect(REASSURE).toEqual({ sign: SANDBOX_NOTE, world: SANDBOX_NOTE });
     }
   });
