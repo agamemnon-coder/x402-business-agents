@@ -38,7 +38,11 @@ export const netScript = (o: NetOptions): string => `
   var C = rgb(NET), RED = [255, 93, 108], GRN = [94, 227, 143];
   function col(c3, a) { return "rgba(" + c3[0] + "," + c3[1] + "," + c3[2] + "," + Math.max(0, Math.min(1, a * INT)).toFixed(3) + ")"; }
   function inPoly(lo, la, p) { var ins = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var a = p[i], b = p[j]; if ((a[1] > la) !== (b[1] > la) && lo < (b[0] - a[0]) * (la - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; }
-  function isLand(lo, la) { for (var k = 0; k < LAND.length; k++) if (inPoly(lo, la, LAND[k])) return true; return false; }
+  // Each outline's box first, so a point far from it costs four comparisons, not a walk round its edge.
+  var BOX = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
+  function isLand(lo, la) { for (var k = 0; k < LAND.length; k++) { var b = BOX[k]; if (lo < b[0] || lo > b[2] || la < b[1] || la > b[3]) continue; if (inPoly(lo, la, LAND[k])) return true; } return false; }
+  // The Earth's points depend only on how many there are: made once per count, never again on a resize.
+  var made = {};
   // A seeded random, so the picture is the same on every visit.
   var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
   var W = 0, H = 0, D = 1, pts = [], grid = null, streams = [], blinks = [], bokeh = [], G = { cx: 0, cy: 0, r: 0 };
@@ -68,14 +72,17 @@ export const netScript = (o: NetOptions): string => `
     else if (PLACE === "page") G = { cx: W * .86, cy: H * .42, r: Math.min(H * .5, W * .36) };
     else G = phone ? { cx: W * .74, cy: H * .8, r: W * .62 } : { cx: W * .79, cy: H * .5, r: Math.min(H * .58, W * .34) };
     // The Earth's points: an even spiral; land kept bright, every third sea point kept faint.
-    seed = 7; pts = [];
+    seed = 7;
     var N = phone ? 9000 : 22000, ga = Math.PI * (3 - Math.sqrt(5));
-    for (var i = 0; i < N; i++) {
-      var y = 1 - (i / (N - 1)) * 2, rr = Math.sqrt(1 - y * y), th = ga * i;
-      var la = Math.asin(y), lo = Math.atan2(Math.sin(th) * rr, Math.cos(th) * rr);
-      var land = isLand(lo * 180 / Math.PI, la * 180 / Math.PI);
-      if (land || i % 4 === 0) pts.push([lo, la, land ? 1 : 0]);
-    }
+    if (!made[N]) { var out = [];
+      for (var i = 0; i < N; i++) {
+        var y = 1 - (i / (N - 1)) * 2, rr = Math.sqrt(1 - y * y), th = ga * i;
+        var la = Math.asin(y), lo = Math.atan2(Math.sin(th) * rr, Math.cos(th) * rr);
+        var land = isLand(lo * 180 / Math.PI, la * 180 / Math.PI);
+        if (land || i % 4 === 0) out.push([lo, la, land ? 1 : 0]);
+      }
+      made[N] = out; }
+    pts = made[N];
     // The still field: a grid of faint points, drawn once.
     grid = document.createElement("canvas"); grid.width = c.width; grid.height = c.height;
     var g = grid.getContext("2d"), step = Math.round(18 * D);
@@ -208,9 +215,12 @@ export const netScript = (o: NetOptions): string => `
   }
   var on = true, raf = 0, last = 0;
   function loop(t) { raf = 0; if (!on) return; if (t - last > 32) { last = t; frame(t); } raf = requestAnimationFrame(loop); }
-  function start() { if (still) { frame(9000); return; } if (!raf && on) raf = requestAnimationFrame(loop); }
-  layout(); frame(9000);
-  if (window.ResizeObserver) new ResizeObserver(function () { layout(); frame(last || 9000); }).observe(c);
+  var ready = false;
+  function start() { if (!ready) return; if (still) { frame(9000); return; } if (!raf && on) raf = requestAnimationFrame(loop); }
+  // The first picture waits for the page to finish loading, so the Earth's points never hold up its load event.
+  var go = function () { ready = true; layout(); frame(9000); start(); };
+  if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true });
+  if (window.ResizeObserver) new ResizeObserver(function () { if (!ready) return; layout(); frame(last || 9000); }).observe(c);
   if (window.IntersectionObserver) new IntersectionObserver(function (es) { on = es[0].isIntersecting && !document.hidden; start(); }).observe(c);
   document.addEventListener("visibilitychange", function () { on = !document.hidden; start(); });
   start();
