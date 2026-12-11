@@ -74,7 +74,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
     // 30 Nov (the merge): the AP clerk's work on held invoices, the ERP's approved bills, the money routes' replays.
     // 4 Dec: a changed payee's cooling-off and the shared fraud-intelligence checks of a payment.
-    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models"],
+    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -106,7 +106,7 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
     data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
-    rows: ["alert_targets", "chat_hooks", "push_subs"], recipients: ["resend", "twilio", "slack", "microsoft", "cloudflare"],
+    rows: ["alert_targets", "chat_hooks", "push_subs"], recipients: ["resend", "twilio", "slack", "ntfy", "microsoft", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
