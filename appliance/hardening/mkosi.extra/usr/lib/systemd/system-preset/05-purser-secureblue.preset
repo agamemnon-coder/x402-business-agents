@@ -28,4 +28,6 @@ enable purser-auto-reboot.timer
 enable purser-appnet-sync.timer
 enable purser-lost-check.path
 enable purser-attest-quote.socket
+enable purser-attest.timer
+enable purser-attest-config.path
 enable purser-seal-check.service

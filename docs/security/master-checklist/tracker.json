@@ -2192,8 +2192,8 @@
    "id": "P07-017",
    "title": "Attestation after every update, configuration change and recovery",
    "status": "partial",
-   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups)",
-   "gap": "Quote on request only; the laptop's timer and post-update/config/recovery triggers are not units in the image.",
+   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups); triggers in the image (11 Dec 2026): purser-attest.timer (at every boot, so after every update and recovery, and daily) and purser-attest-config.path (after a change under /etc/purser or the settings), both enabled by the preset (test/purser-os-attest-triggers.test.ts)",
+   "gap": "N1 checking each fresh quote on its handshake is the follow-up (the N1 handshake wiring); not run on hardware yet.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"

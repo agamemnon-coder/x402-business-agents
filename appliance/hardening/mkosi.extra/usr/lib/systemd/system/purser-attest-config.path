@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# P07-017: a fresh quote after every configuration change: the settings Purser OS keeps and the notary link's config.
+[Unit]
+Description=Purser OS: remote attestation after a configuration change
+
+[Path]
+PathChanged=/etc/purser
+PathChanged=/var/lib/purser/settings
+Unit=purser-attest.service
+
+[Install]
+WantedBy=paths.target
