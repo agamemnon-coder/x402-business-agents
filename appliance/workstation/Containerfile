@@ -61,7 +61,7 @@ COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
 # The tamper seal's check (the appliance's own script and unit, one copy): PCRs 0, 2, 4, 7 against the owner's record.
 COPY hardening/mkosi.extra/usr/libexec/purser/purser-seal /usr/libexec/purser/purser-seal
 COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr/lib/systemd/system/purser-seal-check.service
-# Honeyfiles (X-PLAN-051): decoy credentials made on the device at first start, watched for reads by the audit rules.
+# Honeyfiles (X-PLAN-051): decoy credentials made on the device at first start in /etc/purser/honey, watched for reads by the audit rules.
 COPY mkosi.extra/usr/libexec/purser/purser-honey-plant /usr/libexec/purser/purser-honey-plant
 COPY mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service /usr/lib/systemd/system/purser-honey-plant.service
 

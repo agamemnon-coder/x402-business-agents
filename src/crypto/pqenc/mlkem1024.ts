@@ -3,19 +3,13 @@
 // ML-KEM.KeyGen_internal, as draft-ietf-hpke-pq keeps it) and expanded at each use; the public key is 1568 bytes, the
 // ciphertext 1568, the shared secret 32. Held to NIST's ACVP vectors (test/pq-encryption-cnsa.test.ts, test/pq-vectors.test.ts).
 //
-// @noble/post-quantum is loaded on first use, as X-Wing's is (./kems.ts): the execution guard's bundle reaches this
-// directory, and nothing there may load the library eagerly.
+// @noble/post-quantum is loaded on first use, in Node.js only, as X-Wing's is (./kems.ts): the execution guard's bundle
+// reaches this directory, and nothing there may load the library eagerly.
 
 import type { ml_kem1024 as MlKem1024Lib } from "@noble/post-quantum/ml-kem.js";
 import { KemError, type Kem } from "./kems.js";
 
 let lib: typeof MlKem1024Lib | null = null;
-/** Loads ML-KEM-1024's code (a dynamic import); false where it cannot be loaded. */
-export async function loadMlKem1024(): Promise<boolean> {
-  if (lib) return true;
-  try { lib = (await import("@noble/post-quantum/ml-kem.js")).ml_kem1024; } catch { return false; }
-  return true;
-}
 function mlkem(): typeof MlKem1024Lib {
   if (lib) return lib;
   try {
@@ -23,7 +17,7 @@ function mlkem(): typeof MlKem1024Lib {
     const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => { ml_kem1024: typeof MlKem1024Lib } } | undefined;
     if (mod?.createRequire && typeof import.meta.url === "string") lib = mod.createRequire(import.meta.url)("@noble/post-quantum/ml-kem.js").ml_kem1024;
   } catch { /* not here: loadMlKem1024() is the way */ }
-  if (!lib) throw new Error("ML-KEM-1024 is not loaded here: await loadMlKem1024() before using it");
+  if (!lib) throw new Error("ML-KEM-1024 cannot be loaded here (it needs Node.js's createRequire)");
   return lib;
 }
 
