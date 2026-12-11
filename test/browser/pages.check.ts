@@ -1012,6 +1012,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         if (judgeBase && relay && !pilotArrived) {
           pilotArrived = true;
           await page.goto(`${judgeBase}/business`, { waitUntil: "load" });
+          await page.click("#pilot-open");
+          await page.waitForSelector("#pilot-form", { state: "visible" });
           for (const k of ["name", "email"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
           await page.locator('#pilot-form button[type="submit"]').dblclick();
           await page.waitForSelector("#pilot-status.ok", { timeout: 5000 }).catch(() => undefined);
