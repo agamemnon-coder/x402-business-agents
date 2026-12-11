@@ -32,7 +32,7 @@ export function sentinelHtml(s: Summary = read()): string {
 /** The bars' widths, one rule per score the record holds: no style attribute (the page's CSP allows hashed styles only). */
 export const sentinelCss = (s: Summary = read()): string => `${SENTINEL_BASE_CSS}\n${[...new Set(s.layers.map((l) => l.score).filter((n): n is number => typeof n === "number" && Number.isFinite(n)).map((n) => Math.max(0, Math.min(100, Math.round(n)))))].sort((a, b) => a - b).map((n) => `.sn-l[data-s="${n}"]{--s:${n}}`).join("")}`;
 
-const SENTINEL_BASE_CSS = `.sn .sn-lede{color:var(--muted);max-width:68ch}.sn .sn-o{font-weight:500;color:var(--text)}
+const SENTINEL_BASE_CSS = `.sn{padding:clamp(20px,3vw,36px)}.sn .eyebrow{display:flex;align-items:center;gap:8px}.sn .sn-lede{color:var(--muted);max-width:68ch}.sn .sn-o{font-weight:500;color:var(--text)}
 .sn-ls{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 28px}
 .sn-l{display:grid;grid-template-columns:1fr 64px auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
 .sn-n{color:var(--text);font-weight:400}

@@ -64,6 +64,7 @@ import { health, prometheus } from "../ops/health.js";
 import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { pilotScopePage } from "../redesign/pilotScope.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
 const AGENTS_JSON = JSON.stringify(Object.fromEntries(Object.entries(AGENT_DISPLAY).map(([id, a]) => [id, a.name])));
@@ -354,6 +355,9 @@ export const BUSINESS_CSP = businessCsp(BUSINESS_PAGE);
 /** /one-pager, the printable sales sheet linked from /business: one script, the print button. */
 export const ONE_PAGER_PAGE = onePagerPage();
 export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
+/** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
+export const PILOT_SCOPE_PAGE = pilotScopePage();
+export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
 /**
  * /status (12 Nov), under "More" too (src/redesign/status.ts). Its one small script reads the site's own /health, so its
  * policy names that script and the style by hash and allows requests to the site itself only (connect-src 'self').
@@ -575,6 +579,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/business", (_req, res) => {
     res.setHeader("Content-Security-Policy", BUSINESS_CSP);
     res.type("html").send(BUSINESS_PAGE);
+  });
+  app.get("/pilot-scope", (_req, res) => {
+    res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
+    res.type("html").send(PILOT_SCOPE_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);
