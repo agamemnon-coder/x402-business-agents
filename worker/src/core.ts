@@ -532,7 +532,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
@@ -848,7 +848,8 @@ export class Relay {
     const sig = req.headers.get(RELAY_SIG_HEADER);
     if (sig === null) {
       const auth = req.headers.get("authorization") ?? "";
-      if (!auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), this.opts.relayToken))) return error(401, "the relay token is missing or wrong");
+      const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+      if (!given || !((await sameSecret(given, this.opts.relayToken)) || (this.opts.relayTokenNext ? await sameSecret(given, this.opts.relayTokenNext) : false))) return error(401, "the relay token is missing or wrong");
     }
     if (!isJsonType(req.headers.get("content-type"))) return error(415, UNSUPPORTED);
     const body = await readJson(req, MAX_STATE_BYTES);
@@ -856,7 +857,10 @@ export class Relay {
     if (sig !== null) {
       const now = this.now().getTime();
       this.sql.exec("DELETE FROM relay_nonces WHERE at < ?", now - RELAY_NONCE_TTL_MS);
-      const c = await checkRelaySignature(this.opts.relayToken, sig, "POST", "/api/runner/sync", body?.text ?? "", now, (n) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0);
+      const seen = (n: string) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0;
+      // P04-022: during a rotation the next token signs too; outside one, only the current token does.
+      let c = await checkRelaySignature(this.opts.relayToken, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
+      if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
       if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
       this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
     }

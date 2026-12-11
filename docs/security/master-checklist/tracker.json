@@ -1112,8 +1112,8 @@
    "id": "P04-022",
    "title": "Service-account credential rotation without downtime",
    "status": "partial",
-   "evidence": "cloud/src/sealed.ts (old key still read); test/cloud-seal-rotation.test.ts; docs/security/asvs-l2.md (V2.10.1)",
-   "gap": "Sealing key rotates without downtime; RELAY_TOKEN and service credentials have no overlap or automated rotation.",
+   "evidence": "cloud/src/sealed.ts (old key still read); test/cloud-seal-rotation.test.ts; docs/security/asvs-l2.md (V2.10.1); RELAY_TOKEN rotates without downtime (11 Dec 2026): the relay takes a sync under RELAY_TOKEN or RELAY_TOKEN_NEXT during the overlap (worker/src/core.ts, test/relay-signed-sync.test.ts), steps in docs/security/key-management.md",
+   "gap": "Rotation of the relay token is a manual overlap, not automated; other service credentials have no overlap.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

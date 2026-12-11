@@ -54,4 +54,13 @@ describe("the relay itself (worker/src/core.ts)", async () => {
     const h = await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW);
     expect((await send(relay(), { [RELAY_SIG_HEADER]: h }, body.replace("abc", "abd"))).status).toBe(401);
   });
+  it("P04-022: during a rotation the next token is taken too; outside one it is refused", async () => {
+    const NEXT = "next-relay-token-for-tests-98765";
+    const rotating = () => new Relay(sqlOver(new Database(":memory:")), { relayToken: T, relayTokenNext: NEXT, now: () => t0 });
+    expect((await send(rotating(), { [RELAY_SIG_HEADER]: await signRelayRequest(NEXT, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    expect((await send(rotating(), { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    expect((await send(rotating(), { authorization: `Bearer ${NEXT}` })).status).toBe(200);
+    expect((await send(rotating(), { [RELAY_SIG_HEADER]: await signRelayRequest("someone-else-token", "POST", "/api/runner/sync", body, NOW) })).status).toBe(401);
+    expect((await send(relay(), { [RELAY_SIG_HEADER]: await signRelayRequest(NEXT, "POST", "/api/runner/sync", body, NOW) })).status).toBe(401);
+  });
 });
