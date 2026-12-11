@@ -6642,8 +6642,8 @@
    "id": "P19-006",
    "title": "Formal specification of hybrid enrollment, authorization, key rotation and recovery",
    "status": "partial",
-   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy",
-   "gap": "Hybrid authorization and upgrade modelled; enrollment, key rotation and recovery protocols are not.",
+   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh)",
+   "gap": "Hybrid authorization, upgrade, and key enrolment, rotation and revocation are modelled; recovery and cooling-off are not, and the key model has no conformance vectors to the code.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

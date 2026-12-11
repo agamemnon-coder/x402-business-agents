@@ -3,6 +3,8 @@
 #   PurserPayment.tla (paying an invoice over Airwallex)
 #     1. The committed bound (formal/PurserPayment.cfg) must hold: no invariant or property violated.
 #     2. Each planted bug (formal/Bug_*.cfg) must be caught: TLC must report the named violation.
+#   PurserKeyRotation.tla (enrolment, rotation and revocation of the hybrid approval keys, P19-006): the bound
+#     (formal/PurserKeyRotation.cfg) must hold, and each removed control (formal/KeyBug_*.cfg) must be caught.
 #   PurserApproval.tla (approval and execution with hybrid passkeys, notaries, key transparency, payee cooling-off)
 #     3. Each mutation (formal/ApprovalMut_*.cfg: one control removed) and each dropped assumption
 #        (formal/ApprovalExp_*.cfg) must be caught: TLC must report the named violation.
@@ -117,6 +119,13 @@ for pair in "no_idem_key:Invariant NeverPaidTwice is violated" \
   caught "Bug_${pair%%:*}.cfg" PurserPayment.tla "${pair#*:}"
 done
 for pair in "${APPROVAL_CAUGHT[@]}"; do caught "${pair%%:*}.cfg" PurserApproval.tla "${pair#*:}"; done
+# The key lifecycle model (PurserKeyRotation.tla, P19-006): each removed control and the violation TLC must report.
+for pair in "classical_only:Invariant NoAttackerKey is violated" \
+            "no_revoke_check:Invariant NoRevokedApproval is violated" \
+            "no_owner_confirm:Invariant NoAttackerKey is violated" \
+            "revoke_last:Invariant OwnerKeepsControl is violated"; do
+  caught "KeyBug_${pair%%:*}.cfg" PurserKeyRotation.tla "${pair#*:}"
+done
 
 if [ "$MODE" != "--bugs" ]; then
   log="$LOGS/PurserPayment.log"
@@ -128,6 +137,7 @@ if [ "$MODE" != "--bugs" ]; then
   fi
   grep -E "^TLC2 Version" "$log" || true
   holds ApprovalLiveness.cfg PurserApproval.tla
+  holds PurserKeyRotation.cfg PurserKeyRotation.tla
   tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log" || fail=1
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log") || fail=1
 fi
