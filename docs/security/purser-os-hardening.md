@@ -92,6 +92,15 @@ can still be turned off); `usb.allow_once` and firmware installs are refused; th
 (`purser-fetch`, the secure browser and their proxies, the sandbox proxy) get nothing out; the optional services are
 masked for this boot; every app loses its network. Off needs the PIN and the key.
 
+### Panic lock (X-591-054)
+
+`Ctrl+Alt+Shift+L` from any screen, or the Security Center's button, asks settingsd for `panic.lock`. It runs three
+steps in order: it stops every agent (`purser-assistant@*`), takes down the link to N1 (`wg0`, so nothing is
+co-signed), and ends the approver's session. Each step runs even if the one before it failed, and the answer names any
+step that did not happen. The time is written to `/var/lib/purser/panic/last.json`. It only takes things away, so it
+needs no PIN. Undoing it is the operator's job (PIN and security key) or a reboot. Tests are in
+`test/purser-os-hardening.test.ts`. Travel mode is not built yet.
+
 ## 5. secureblue, merged
 
 Kernel arguments from secureblue's "standard" list that `mkosi.conf` did not already set (Intel only; `loglevel` and

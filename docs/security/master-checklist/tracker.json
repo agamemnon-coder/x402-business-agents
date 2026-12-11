@@ -10592,8 +10592,8 @@
    "id": "X-591-054",
    "title": "Safety modes: duress PIN, panic lock, travel mode",
    "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-firstboot (duress)",
-   "gap": "Duress handling exists in first boot; no panic-lock key combination that stops agents and no travel mode.",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-firstboot (duress); appliance/hardening/src/service.ts (panic.lock); appliance/shell/ui/security.js (button, Ctrl+Alt+Shift+L); test/purser-os-hardening.test.ts",
+   "gap": "Duress PIN and the panic lock (stops agents, drops the N1 link, locks the screen) exist; no travel mode yet, not run on the ThinkPad.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

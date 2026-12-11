@@ -1016,6 +1016,8 @@
   };
   Object.keys(EXTRA).forEach(function (id) { NEED[id] = EXTRA[id].need; });
   var API = { h: h, fill: fill, t: t, icon: icon, tile: tile, kvs: kvs, act: act, read: read, post: post, authDialog: authDialog };
+  // A screen's once-only start (the Security Center's panic key, X-591-054): given the same helpers, never anything else.
+  Object.keys(EXTRA).forEach(function (id) { if (typeof EXTRA[id].init === "function") EXTRA[id].init(API); });
   var seq = 0;
   function show() {
     var r = route(), my = ++seq;

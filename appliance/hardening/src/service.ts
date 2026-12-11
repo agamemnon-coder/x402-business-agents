@@ -25,6 +25,8 @@ export const HARDENING_ACTIONS = [
   z.object({ op: z.literal("action"), action: z.literal("backup.run") }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("firmware.install"), file: z.string().regex(CAB), pin }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("attest.now") }).strict(),
+  // X-591-054: the panic lock. It only takes away, so no PIN: anyone at the machine may pull it.
+  z.object({ op: z.literal("action"), action: z.literal("panic.lock") }).strict(),
 ] as const;
 export const HARDENING_READS = ["hardening", "firmware"] as const;
 type HAction = z.infer<(typeof HARDENING_ACTIONS)[number]>;
@@ -141,6 +143,17 @@ export function hardening(c: HardeningCtx) {
       case "attest.now": {
         const res = c.run(["systemctl", "start", "--no-block", "purser-attest.service"]);
         return res.status === 0 ? { ok: true, started: true } : fail("failed", "The attestation could not start.");
+      }
+      case "panic.lock": {
+        // X-591-054: stop every agent first, then drop the link to N1 (no co-signing), then end the approver's session.
+        // Each step runs whatever the one before did; undoing any of them is the operator's (PIN and key) or a reboot.
+        const agents = c.run(["systemctl", "stop", "purser-assistant@*.service"]).status === 0;
+        const link = c.run(["networkctl", "down", "wg0"]).status === 0;
+        const screen = c.run(["loginctl", "terminate-user", "approver"]).status === 0;
+        const at = new Date(c.now()).toISOString();
+        write("/var/lib/purser/panic/last.json", `${JSON.stringify({ at, agents_stopped: agents, link_dropped: link, screen_locked: screen })}\n`, 0o600);
+        c.log({ event: "panic.lock", agents_stopped: agents, link_dropped: link, screen_locked: screen });
+        return { ok: true, at, agents_stopped: agents, link_dropped: link, screen_locked: screen };
       }
     }
   }
