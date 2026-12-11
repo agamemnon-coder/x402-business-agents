@@ -182,12 +182,25 @@
         var d = r.data;
         living.textContent = "";
         living.appendChild(h("h2", { text: d.title || d.path }));
+        var SIG = { valid: ["sig-ok", "Signed: as Purser wrote it"], invalid: ["sig-bad", "Changed outside Purser: read it as untrusted"], unsigned: ["sig-none", "Not signed"], "read-only": ["sig-none", "The repository's docs, read-only"] };
+        var sg = SIG[d.signature] || SIG.unsigned;
+        living.appendChild(h("p", { cls: "sig " + sg[0], role: "note", text: sg[1] }));
         living.appendChild(h("p", { cls: "faint", text: Math.round(d.sourced * 100) + "% of its lines name a source · " + d.backlinks.length + " notes link here" }));
         var ol = h("ol", { cls: "brain-lines" });
         d.lines.slice(0, 400).forEach(function (l) {
           ol.appendChild(h("li", { cls: "from-" + l.from }, h("span", { cls: "line", text: l.text.replace(/^#+\s*/, "") }), h("span", { cls: "src faint", text: l.sources.length ? l.sources.join(" · ") : "no source" })));
         });
         living.appendChild(ol);
+        // Suggested links: notes that share this one's rarer words (no model); one click writes the [[link]].
+        if (d.related && d.related.length) {
+          living.appendChild(h("h3", { text: "Related, not linked yet" }));
+          var rl = h("ul", { cls: "plain" });
+          d.related.forEach(function (x) {
+            var b = act("call.brain.link", function () { call("brain.link", { from: d.path, to: x.path }, function () { openNote(d.path); load(); }); }, { label: "Link" });
+            rl.appendChild(h("li", { cls: "row" }, ui("note", x.title, function () { openNote(x.path); }), h("span", { cls: "faint", text: " " + x.shared.slice(0, 4).join(", ") + " " }), b));
+          });
+          living.appendChild(rl);
+        }
         var conf = act("call.brain.confirm", function () { call("brain.confirm", { path: d.path }, function () { load(); }); }, { label: "It still holds" });
         if (conf) living.appendChild(conf);
         living.appendChild(ui("close", "Close", function () { selected = null; living.textContent = ""; living.appendChild(h("h2", { text: "Living file" })); paint(); }));

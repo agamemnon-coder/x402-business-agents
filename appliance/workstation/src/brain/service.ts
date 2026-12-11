@@ -8,6 +8,10 @@ import { buildIndex, loadVault, type Note } from "../kb.js";
 import { answers } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
+import { related } from "./related.js";
+import { noteSignature } from "../noteSig.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { confirm, contradictions, digest, link, recall, remember } from "./memory.js";
 import { brainNotes, type BrainNote } from "./model.js";
 
@@ -72,11 +76,15 @@ export function brainService(o: BrainServiceOptions) {
     },
     living(body: unknown) {
       const { path } = Path.parse(body ?? {});
-      const ix = buildIndex(load());
+      const raw = load();
+      const ix = buildIndex(raw);
       const n = (path && ix.notes.get(path)) || ix.notes.get("Home.md") || [...ix.notes.values()][0];
       if (!n) return { path: null, lines: [], sourced: 0 };
       const lines = livingFile(n);
-      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path) };
+      // Whether the note is as Purser last wrote it (X-591-033): a change outside Purser reads "invalid".
+      let signature: "valid" | "invalid" | "unsigned" | "read-only" = "read-only";
+      if (!n.readOnly) { try { signature = o.sign ? noteSignature(o.sign.keyFile, o.vault, n.path, readFileSync(join(o.vault, n.path), "utf8")) : "unsigned"; } catch { signature = "invalid"; } }
+      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path), signature, related: related(raw, n.path, { limit: 5 }) };
     },
     recall(body: unknown) {
       const r = Recall.parse(body ?? {});
