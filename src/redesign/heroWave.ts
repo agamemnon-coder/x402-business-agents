@@ -223,19 +223,15 @@ ${Array.from({ length: 5 }, (_, i) => `  .wf-s${i} .wf-i { animation: wf-lit${i}
 ${Array.from({ length: 5 }, (_, i) => { const a = 3 + i * 14; return `@keyframes wf-lit${i} { 0%, ${a}% { opacity: .35; filter: saturate(.2); } ${a + 4}%, 94% { opacity: 1; filter: none; } 100% { opacity: .35; filter: saturate(.2); } }
 @keyframes wf-ok${i} { 0%, ${a + 3}% { opacity: 0; transform: scale(.6); } ${a + 8}%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.6); } }
 @keyframes wf-in${i} { 0%, ${a + 1}% { clip-path: inset(0 100% 0 0); } ${a + 8}%, 94% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
-@keyframes wf-pulse${i} { 0%, ${a - 4}% { opacity: 0; transform: translateY(-14px); } ${a - 3}% { opacity: 1; } ${a}% { opacity: 1; transform: translateY(6px); } ${a + 1}%, 100% { opacity: 0; transform: translateY(6px); } }/* 11 Dec 2026 (the owner: "smaller, far more beautiful"): the three figures as one slim instrument strip: glass, a lit
-   edge that sweeps, an icon, the figure in light type, its words small beside it. */
-ul.hstats { position: relative; overflow: hidden; margin-top: 30px; padding: 0; max-width: 42em; gap: 0; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 62%, transparent), color-mix(in srgb, var(--bg) 62%, transparent)); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  box-shadow: 0 24px 50px -30px rgba(0, 0, 0, .85), inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent); }
-ul.hstats::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .7; }
-ul.hstats li { padding: 12px 16px; border-left: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); }
-ul.hstats a { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 9px; row-gap: 3px; align-items: center; min-height: 44px; }
-ul.hstats .hs-i { grid-row: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); }
-ul.hstats b { grid-row: 1; font-size: 22px; line-height: 1; font-weight: 400; letter-spacing: -.02em; }
-ul.hstats span { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; color: var(--muted); }
-@media (prefers-reduced-motion: no-preference) { ul.hstats::before { background-image: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%); background-size: 200% 100%; animation: hs-sweep 6s linear infinite; } }
-@keyframes hs-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes wf-pulse${i} { 0%, ${a - 4}% { opacity: 0; transform: translateY(-14px); } ${a - 3}% { opacity: 1; } ${a}% { opacity: 1; transform: translateY(6px); } ${a + 1}%, 100% { opacity: 0; transform: translateY(6px); } }/* 11 Dec 2026 (the owner: "no boxes round the figures, only the pictogram with its sentence"): three figures in a row,
+   each its icon, its number in light type and its words, on the page itself; no panel, no dividers. */
+ul.hstats { margin-top: 30px; padding: 0; max-width: 44em; gap: 28px; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+ul.hstats li { padding: 0; border-left: 0; }
+ul.hstats a { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; row-gap: 4px; align-items: center; min-height: 44px; }
+ul.hstats .hs-i { display: grid; place-items: center; color: var(--accent); }
+ul.hstats .hs-i svg { width: 18px; height: 18px; }
+ul.hstats b { font-size: 24px; line-height: 1; font-weight: 300; letter-spacing: -.02em; }
+ul.hstats span { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; color: var(--muted); }
 `; }).join("\n")}
 @keyframes wf-rail { 0%, 3% { transform: scaleY(0); } 64%, 94% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
 @keyframes wf-no { 0%, 76% { clip-path: inset(0 100% 0 0); } 82%, 94% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }

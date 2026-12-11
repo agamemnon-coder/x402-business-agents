@@ -151,7 +151,9 @@ export const SIGNIN_CSS = `
    black, the name large and light, one amber test-money tag under it. */
 .signed-out .hero::before { opacity: .35; }
 .signed-out { background: #020814; }
-.signed-out .side { display: grid; justify-items: start; align-content: center; gap: 18px; min-height: 52vh; }
+.signed-out .side { display: grid; justify-items: start; align-content: center; gap: 18px; }
+@media (min-width: 641px) { .signed-out .side { min-height: 52vh; } }
+@media (max-width: 640px) { .signed-out .side h2 { font-size: 36px; } .signed-out .hero { min-height: 0 !important; height: auto !important; padding-top: 18px !important; padding-bottom: 18px !important; } }
 .signed-out .side h2 { font-size: clamp(44px, 5vw, 68px); font-weight: 300 !important; letter-spacing: -.045em; line-height: 1.02; margin: 0; }
 .signed-out .side .side-mk { margin: 0; }
 .signed-out p.si-tm { margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; font: 500 12.5px/1.2 Inter, system-ui, sans-serif; color: #fcd34d; background: rgba(251, 191, 36, .08); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .3); }

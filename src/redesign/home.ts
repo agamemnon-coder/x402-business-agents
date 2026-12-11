@@ -275,7 +275,9 @@ export const HOME_SUB = IDEA;
  * The one sentence under the heading, on every screen (30 Nov, the owner, on phones; 2 Dec, site audit: on a wide screen
  * too, the clearer sentence, and it says test money above the fold). HOME_SUB stays the README's opening sentence.
  */
-export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID. Test money only.";
+// 11 Dec 2026 (the owner: "take Test money only out of the description"): test money is said on the cent's tile and in the
+// footer's "What's real?".
+export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID.";
 /**
  * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
  * endorsement, no ranking beyond "finalist".

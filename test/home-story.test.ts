@@ -104,12 +104,13 @@ describe("Home, 21 Nov: one short story", () => {
 
   // Max, 21 Nov: "drop the line under the CTAs". 11 Dec 2026 (the owner: "take the example away; the demo and /try show
   // what happens"): the Workflow card left the hero; the line under the heading says test money, the cent's tile again.
-  it("A6: no Workflow card and no line under the buttons; the hero's own line says test money", () => {
+  it("A6: no Workflow card and no line under the buttons; the hero's line no longer says test money", () => {
     expect(REASSURE).toEqual({ sign: "Sandbox demo: test money, no real settlement.", world: "Sandbox demo: test money, no real settlement." });
     for (const html of [ON, OFF]) {
       expect(mainOf(html)).not.toContain('<p class="reassure">');
       expect(mainOf(html)).not.toContain('<div class="wf"');
-      expect(text(/<p class="what">[\s\S]*?<\/p>/.exec(section(html, "e-hero"))![0])).toMatch(/test money only/i);
+      // 11 Dec 2026, later (the owner: "take Test money only out of the description"): the cent's tile says it.
+      expect(text(/<p class="what">[\s\S]*?<\/p>/.exec(section(html, "e-hero"))![0])).not.toMatch(/test money/i);
     }
   });
 
@@ -129,8 +130,8 @@ describe("Home, 21 Nov: one short story", () => {
       const t = outsideFold(mainOf(html));
       // 30 Nov, the owner: the phone's line under the heading ends "Test money only." (shown on phones only): a third.
       // 11 Dec 2026: the Workflow card (and its "test money") left the hero; the hero's line and the cent's tile say it.
-      expect(text(t).match(/test money/gi)).toHaveLength(2);
-      for (const where of [/<p class="what">[\s\S]*?<\/p>/, /<li class="reveal p-cent"[\s\S]*?<\/li>/]) expect(text(where.exec(t)![0])).toMatch(/test money/i);
+      expect(text(t).match(/test money/gi)).toHaveLength(1);
+      expect(text(/<li class="reveal p-cent"[\s\S]*?<\/li>/.exec(t)![0])).toMatch(/test money/i);
       // Every proof tile says where it ran.
       expect([...t.matchAll(/<span class="tag">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(proofTiles().map((p) => p.tag));
       expect(text(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0])).toContain(CAVEAT_LINE);
