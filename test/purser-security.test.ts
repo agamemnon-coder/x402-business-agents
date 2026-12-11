@@ -440,7 +440,7 @@ describe("the map in the repository (security/)", () => {
   it("is linked from docs/security/README.md and the root README, and names the layers in the code's order", () => {
     expect(readFileSync("docs/security/README.md", "utf8")).toContain("](../../security/README.md)");
     expect(readFileSync("README.md", "utf8")).toContain("](security/README.md)");
-    const heads = readFileSync("security/layers.md", "utf8").split("\n").filter((l) => /^## \d\. /.test(l));
+    const heads = readFileSync("security/layers.md", "utf8").split("\n").filter((l) => /^## \d+\. /.test(l));
     expect(heads).toHaveLength(LAYERS.length);
     for (const l of LAYERS) expect(heads.some((h) => h.includes(l.name.replace("Purser Cloud at runtime", "Runtime (Purser Cloud)")))).toBe(true);
   });

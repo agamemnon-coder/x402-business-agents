@@ -2,7 +2,7 @@
   "schema": "purser.sentinel/v1",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "policy": "purser.crypto-policy/v4 (2026-12-04)",
-  "as_of": "2026-12-04",
+  "as_of": "2026-12-11",
   "overall": {
     "score": 40,
     "status": "attention",
@@ -25,7 +25,7 @@
         "low": 8,
         "info": 0
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -45,8 +45,48 @@
         "low": 5,
         "info": 0
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/security/approval-resilience.md",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "identity",
+      "name": "Identity and access",
+      "status": "ok",
+      "score": 100,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "data",
+      "name": "Tenant isolation and data",
+      "status": "ok",
+      "score": 100,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/privacy/data-inventory.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
@@ -65,7 +105,7 @@
         "low": 10,
         "info": 12
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/evidence/crypto-steward.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -85,8 +125,48 @@
         "low": 1,
         "info": 1
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/evals/manifest.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "redteam",
+      "name": "Red team",
+      "status": "ok",
+      "score": 98,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/redteam/report.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "detection",
+      "name": "Detection and response",
+      "status": "watch",
+      "score": 90,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 1,
+        "low": 1,
+        "info": 0
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
@@ -105,7 +185,7 @@
         "low": 1,
         "info": 2
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/security/sbom.cdx.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -125,7 +205,7 @@
         "low": 5,
         "info": 0
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "docs/transparency/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -145,7 +225,7 @@
         "low": 0,
         "info": 1
       },
-      "checked": "2026-12-04",
+      "checked": "2026-12-11",
       "evidence": "security/runbooks/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     }
@@ -418,7 +498,7 @@
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
-        "oldest_own_measurement_days": -1,
+        "oldest_own_measurement_days": 6,
         "stale_after_days": 14
       },
       "note": null,
@@ -504,7 +584,7 @@
         "newest_held_out": "adversarial-v17 (2026-11-21)",
         "newest_held_out_wrong_payments": 14,
         "newest_held_out_cases": 146,
-        "days_since_held_out": 12
+        "days_since_held_out": 19
       },
       "note": null,
       "findings": 1
@@ -543,10 +623,10 @@
       "facts": {
         "entries": 1,
         "newest_entry": "2026-11-26",
-        "days_since_entry": 7,
+        "days_since_entry": 14,
         "anchors": 2,
         "newest_anchor": "2026-11-19",
-        "days_since_anchor": 14,
+        "days_since_anchor": 21,
         "notary_or_witness": "notary, src/notary, src/witness"
       },
       "note": null,
@@ -633,13 +713,75 @@
       "facts": {},
       "note": "no runtime signals were given",
       "findings": 1
+    },
+    {
+      "sensor": "access",
+      "measured": true,
+      "sources": [
+        "docs/zero-trust/report.json"
+      ],
+      "facts": {
+        "attacks_held": 9,
+        "attacks_stopped": 9
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "tenancy",
+      "measured": true,
+      "sources": [
+        "docs/zero-trust/report.json",
+        "docs/privacy/retention.md",
+        "docs/privacy/crypto-shredding.md",
+        "docs/privacy/data-inventory.md"
+      ],
+      "facts": {
+        "attacks_held": 3,
+        "attacks_stopped": 3,
+        "privacy_records": 3
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "detection",
+      "measured": true,
+      "sources": [
+        "docs/zero-trust/report.json",
+        "docs/security/master-checklist/tracker.json"
+      ],
+      "facts": {
+        "attacks_held": 6,
+        "attacks_stopped": 6,
+        "owner_controls_done": 0,
+        "owner_controls": 2
+      },
+      "note": null,
+      "findings": 2
+    },
+    {
+      "sensor": "redteam",
+      "measured": true,
+      "sources": [
+        "docs/redteam/report.json"
+      ],
+      "facts": {
+        "runs": 1,
+        "newest_attempts": 39,
+        "newest_blocked": 39,
+        "newest_not_blocked": 0,
+        "newest_age_days": 41
+      },
+      "note": null,
+      "findings": 1
     }
   ],
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 6,
-    "low": 30,
+    "medium": 7,
+    "low": 32,
     "info": 16
   },
   "findings": [
@@ -698,7 +840,7 @@
       "subject": "transparency key c136f8a24c927af3",
       "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
-        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 7 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 14 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
@@ -775,6 +917,27 @@
           "Run the set again and commit its record (docs/evals/adversarial-v5-rerun-<date>.json)"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "detection:open:X-PLAN-049",
+      "layer": "detection",
+      "sensor": "detection",
+      "kind": "control-open",
+      "severity": "medium",
+      "subject": "X-PLAN-049",
+      "title": "Not in place yet: security events shipped to a log sink outside the Worker (X-PLAN-049)",
+      "evidence": [
+        "docs/security/master-checklist/tracker.json: X-PLAN-049 status partial"
+      ],
+      "proposal": {
+        "action": "finish-control",
+        "summary": "Finish X-PLAN-049: security events shipped to a log sink outside the Worker",
+        "steps": [
+          "Do the owner's step in docs/security/owner-actions.md",
+          "Mark it done in the tracker with its evidence, in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {
@@ -1337,6 +1500,49 @@
           "Or keep it accepted: it stays named in the report"
         ],
         "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "redteam:caught-after",
+      "layer": "redteam",
+      "sensor": "redteam",
+      "kind": "caught-after",
+      "severity": "low",
+      "subject": "docs/redteam/report.json",
+      "title": "2 red team attempt(s) found afterwards, not prevented",
+      "evidence": [
+        "docs/redteam/report.json: caught_after 2"
+      ],
+      "proposal": {
+        "action": "fix-and-rerun",
+        "summary": "Fix what got through, then run the red team again",
+        "steps": [
+          "Read the attempt in the report",
+          "Fix it with a test of the refusal in a reviewed pull request",
+          "npm run redteam -- --out docs/redteam/rerun-<date>.json"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "detection:open:X-PLAN-051",
+      "layer": "detection",
+      "sensor": "detection",
+      "kind": "control-open",
+      "severity": "low",
+      "subject": "X-PLAN-051",
+      "title": "Not in place yet: honeytokens and canaries planted where an intruder would look (X-PLAN-051)",
+      "evidence": [
+        "docs/security/master-checklist/tracker.json: X-PLAN-051 status partial"
+      ],
+      "proposal": {
+        "action": "finish-control",
+        "summary": "Finish X-PLAN-051: honeytokens and canaries planted where an intruder would look",
+        "steps": [
+          "Do the owner's step in docs/security/owner-actions.md",
+          "Mark it done in the tracker with its evidence, in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {
