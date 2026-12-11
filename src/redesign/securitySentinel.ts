@@ -24,7 +24,7 @@ export function sentinelHtml(s: Summary = read()): string {
   return `<section class="card sn" id="sentinel-layers" aria-labelledby="sn-h">
 <p class="eyebrow">${icon("shield-check", 14)}Purser Sentinel · scored by code, ${esc(s.as_of)}</p>
 <h2 id="sn-h">${esc(`${s.layers.length} defence layers, each measured`)}</h2>
-<p class="sn-lede">Overall <b class="sn-o">${esc(String(s.overall.score))}</b>: the weakest layer${weakest ? `, ${esc(weakest.name)}` : ""}. One rule for every layer; a model may explain the scores, never set them. <a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/security/layers.md">Each layer, the code that enforces it and its refusal tests</a>.</p>
+<p class="sn-lede">Overall <b class="sn-o">${esc(String(s.overall.score))}</b>: the weakest layer${weakest ? `, ${esc(weakest.name)}` : ""}. Code sets every score; a model may only explain them. <a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/security/layers.md">Each layer and its tests</a>.</p>
 <ol class="sn-ls">${rows}</ol>
 </section>`;
 }
