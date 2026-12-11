@@ -35,22 +35,23 @@ flowchart LR
   M --> P["2 Approvals and passkeys<br/>the CFO signs SHA-256 of the terms"]
   P --> O["3 Never pay twice<br/>row before the bank, derived ids"]
   O --> R["Rails' own controls<br/>card limits, mandates"]
-  ID["4 Identity and access"] -.-> P
-  D["5 Tenant isolation and data"] -.-> M
-  Q["6 Post-quantum"] -.-> P
-  AI["7 AI-model defences"] -.-> A
-  RT["8 Red team"] -.-> A
-  DE["9 Detection and response"] -.-> O
-  S["10 Supply chain"] -.-> CI["11 Code integrity"]
+  FR["4 Fraud and payees"] -.-> O
+  ID["6 Identity and access"] -.-> P
+  D["6 Tenant isolation and data"] -.-> M
+  Q["7 Post-quantum"] -.-> P
+  AI["8 AI-model defences"] -.-> A
+  RT["9 Red team"] -.-> A
+  DE["10 Detection and response"] -.-> O
+  S["11 Supply chain"] -.-> CI["12 Code integrity"]
   CI -.-> M
-  OS["12 Purser OS"] -.-> P
-  I["13 Infrastructure, notary, witness"] -.-> M
-  RU["14 Runtime (Purser Cloud)"] -.-> P
-  SEN(["Purser Sentinel<br/>scores all 14, nightly"]) --- M & P & O & ID & D & Q & AI & RT & DE & S & CI & OS & I & RU
+  OS["13 Purser OS"] -.-> P
+  I["14 Infrastructure, notary, witness"] -.-> M
+  RU["15 Runtime (Purser Cloud)"] -.-> P
+  SEN(["Purser Sentinel<br/>scores all 15, nightly"]) --- M & P & O & FR & ID & D & Q & AI & RT & DE & S & CI & OS & I & RU
   classDef layer fill:#0f2647,stroke:#7cc4ff,color:#edf3ff
   classDef agent fill:#10b981,stroke:#047857,color:#111827
   classDef untrusted fill:#f43f5e,stroke:#be123c,color:#111827
-  class M,P,O,ID,D,Q,AI,RT,DE,S,CI,OS,I,RU layer
+  class M,P,O,FR,ID,D,Q,AI,RT,DE,S,CI,OS,I,RU layer
   class SEN agent
   class A untrusted
 ```

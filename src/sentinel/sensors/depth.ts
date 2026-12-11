@@ -39,7 +39,7 @@ export const REDTEAM_MAX_AGE_DAYS = 45;
 
 const rerun = { action: "fix-and-rerun", summary: "Fix the layer the attack got past, then regenerate the zero-trust report", steps: ["Read the attack's row in docs/zero-trust.md", "Fix it in a reviewed pull request with a test of the refusal", "npm run zero-trust, and commit its report"], approvedBy: APPROVED_BY.pr };
 
-function attackSensor(sensor: SensorId, layer: LayerId, ids: readonly string[], root: string): SensorResult {
+export function attackSensor(sensor: SensorId, layer: LayerId, ids: readonly string[], root: string): SensorResult {
   const p = ZeroTrust.safeParse(readJson(join(root, ZERO_TRUST_REPORT)));
   if (!p.success) return unmeasured(sensor, `${ZERO_TRUST_REPORT} is missing or does not parse`);
   const by = new Map(p.data.attacks.map((a) => [a.id, a]));

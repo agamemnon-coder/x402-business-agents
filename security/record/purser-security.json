@@ -70,6 +70,26 @@
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
+      "id": "fraud",
+      "name": "Fraud and payees",
+      "status": "ok",
+      "score": 96,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 2,
+        "info": 1
+      },
+      "checked": "2026-12-11",
+      "evidence": "docs/security/anomaly-model-eval.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
       "id": "identity",
       "name": "Identity and access",
       "status": "ok",
@@ -881,14 +901,33 @@
       },
       "note": null,
       "findings": 1
+    },
+    {
+      "sensor": "fraud",
+      "measured": true,
+      "sources": [
+        "docs/security/anomaly-model-eval.json",
+        "docs/zero-trust/report.json",
+        "docs/security/master-checklist/tracker.json"
+      ],
+      "facts": {
+        "recall": 0.9833,
+        "precision": 0.9958,
+        "attacks_held": 6,
+        "attacks_stopped": 6,
+        "controls": 4,
+        "controls_done": 2
+      },
+      "note": null,
+      "findings": 3
     }
   ],
   "counts": {
     "critical": 0,
     "high": 0,
     "medium": 7,
-    "low": 32,
-    "info": 17
+    "low": 34,
+    "info": 18
   },
   "findings": [
     {
@@ -1358,6 +1397,48 @@
       }
     },
     {
+      "id": "fraud:control-open:P13-010",
+      "layer": "fraud",
+      "sensor": "fraud",
+      "kind": "control-open",
+      "severity": "low",
+      "subject": "P13-010",
+      "title": "Not in place yet: Verification / Confirmation of Payee where the rail offers it (P13-010)",
+      "evidence": [
+        "docs/security/master-checklist/tracker.json: P13-010 status partial"
+      ],
+      "proposal": {
+        "action": "finish-control",
+        "summary": "Finish P13-010: Verification / Confirmation of Payee where the rail offers it",
+        "steps": [
+          "Read the item's gap in the tracker",
+          "Build it with a test of the refusal in a reviewed pull request, or do the owner's or partner's step it names"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "fraud:control-open:P13-024",
+      "layer": "fraud",
+      "sensor": "fraud",
+      "kind": "control-open",
+      "severity": "low",
+      "subject": "P13-024",
+      "title": "Not in place yet: beneficiary allowlists, currency, rail and geographic rules (P13-024)",
+      "evidence": [
+        "docs/security/master-checklist/tracker.json: P13-024 status partial"
+      ],
+      "proposal": {
+        "action": "finish-control",
+        "summary": "Finish P13-024: beneficiary allowlists, currency, rail and geographic rules",
+        "steps": [
+          "Read the item's gap in the tracker",
+          "Build it with a test of the refusal in a reviewed pull request, or do the owner's or partner's step it names"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
       "id": "below-minimum:crypto/algorithm/sha-1",
       "sensor": "crypto-steward",
       "layer": "post-quantum",
@@ -1791,6 +1872,28 @@
           "Or keep it accepted: it stays named in the report"
         ],
         "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "fraud:synthetic-only:docs/security/anomaly-model-eval.json",
+      "layer": "fraud",
+      "sensor": "fraud",
+      "kind": "synthetic-only",
+      "severity": "info",
+      "subject": "docs/security/anomaly-model-eval.json",
+      "title": "The anomaly model is measured on synthetic payments only, not on a company's real ones",
+      "evidence": [
+        "docs/security/anomaly-model-eval.json: synthetic true"
+      ],
+      "proposal": {
+        "action": "measure-on-pilot",
+        "summary": "Evaluate the model on a pilot company's own payments, with its consent",
+        "steps": [
+          "Agree it in the pilot's scope (docs/pilot/)",
+          "Run the evaluation on its ledger, keeping the data with the company",
+          "Record only the figures"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
       }
     },
     {

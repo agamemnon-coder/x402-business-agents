@@ -62,6 +62,14 @@ export const LAYERS: readonly LayerDef[] = [
     evidence: "docs/zero-trust/report.json",
   },
   {
+    id: "fraud", name: "Fraud and payees",
+    defends: "A changed supplier account is held until confirmed out of band; a payment unlike the company's own pattern is held by the anomaly model; an invoice changed or rewritten after signing, or carrying instructions, is refused. The model's recall per kind of fraud is measured against a floor, and plainly on synthetic payments only.",
+    sensors: ["fraud"],
+    enforcedBy: ["src/policy/payeeChange.ts#requestPayeeChange", "src/policy/payeeChange.ts#recordVerification", "src/fraudmodel/gate.ts#anomalyModelHold", "src/policy/anomaly.ts#anomalyReasonsFrom"],
+    refusalTests: ["test/payee-change-refusals.test.ts", "test/payee-change-edges.test.ts", "test/anomaly-hold.test.ts", "test/anomaly-model.test.ts", "test/fraud.test.ts", "test/sentinel-fraud.test.ts"],
+    evidence: "docs/security/anomaly-model-eval.json",
+  },
+  {
     id: "identity", name: "Identity and access",
     defends: "Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a sign-in can never be replayed as an approval; four eyes means two people; platform admins step up with a passkey and two admins approve a recovery.",
     sensors: ["access"],
