@@ -37,6 +37,8 @@ raise)
     echo "purser-svn: security version in the TPM is $n (this image: $svn)"
     ;;
 check)
+    # The TPM must answer at all: a TPM out of reach is unknown (exit 3), never "nothing counted".
+    tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer"; exit 3; }
     if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo "ok    no security version counted yet (this image: $svn)"; exit 0; fi
     n="$(count)"
     if [ "$svn" -lt "$n" ]; then

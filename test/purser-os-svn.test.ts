@@ -10,13 +10,13 @@ import { describe, expect, it } from "vitest";
 
 const SVN = "appliance/mkosi.extra/usr/libexec/purser/purser-svn";
 
-function machine(o: { counter?: number; svn?: string | null; incrementFails?: boolean } = {}) {
+function machine(o: { counter?: number; svn?: string | null; incrementFails?: boolean; tpmDown?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "svn-"));
   const bin = join(dir, "bin"), nv = join(dir, "nv"), calls = join(dir, "calls");
   mkdirSync(bin);
   if (o.counter !== undefined) writeFileSync(nv, String(o.counter));
   const tool = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> ${calls}\n${body}\n`); chmodSync(join(bin, name), 0o755); };
-  tool("tpm2_nvreadpublic", `[ -f ${nv} ]`);
+  tool("tpm2_nvreadpublic", o.tpmDown ? "exit 1" : `[ -z "$1" ] && exit 0; [ -f ${nv} ]`);
   tool("tpm2_nvdefine", `echo 0 > ${nv}`);
   tool("tpm2_nvincrement", o.incrementFails ? "exit 1" : `echo $(( $(cat ${nv}) + 1 )) > ${nv}`);
   tool("tpm2_nvread", `n=$(cat ${nv}); for s in 56 48 40 32 24 16 8 0; do printf "\\\\$(printf '%03o' $(( (n >> s) & 255 )))"; done`);
@@ -50,6 +50,12 @@ describe("the security version in the TPM (P07-008)", () => {
     expect(machine({ counter: 1, svn: null }).run("check").status).toBe(1);
     expect(machine({ svn: "3; reboot" }).run("raise").status).not.toBe(0);
     expect(machine({ svn: "99999" }).run("raise").status).not.toBe(0);
+  });
+
+  it("check: a TPM that does not answer is unknown (exit 3), never a pass", () => {
+    const r = machine({ counter: 9, svn: "3", tpmDown: true }).run("check");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toMatch(/did not answer/);
   });
 
   it("a TPM that does not count fails the raise (the boot is still blessed; the journal says so)", () => {

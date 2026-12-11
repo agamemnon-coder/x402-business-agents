@@ -25,6 +25,8 @@ ReadWritePaths=/var/lib/purser/guard
 ProtectHome=read-only
 PrivateTmp=yes
 DevicePolicy=closed
+# The TPM only, to read the recovery count and the security version (purser-recovery-record check, purser-svn check).
+DeviceAllow=/dev/tpmrm0 rw
 ProtectKernelModules=yes
 ProtectClock=yes
 ProtectHostname=yes

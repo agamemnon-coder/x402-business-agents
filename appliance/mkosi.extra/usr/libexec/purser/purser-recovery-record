@@ -33,6 +33,8 @@ factory-reset)
     sync -f "$RECORD" 2>/dev/null || true
     ;;
 check)
+    # The TPM must answer at all: a TPM out of reach is unknown (exit 3), never "nothing counted".
+    tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer"; exit 3; }
     if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo "ok    no recovery event counted"; exit 0; fi
     n=$((16#$(count)))
     lines=0
