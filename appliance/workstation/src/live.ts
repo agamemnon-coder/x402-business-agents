@@ -36,6 +36,7 @@ import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
 import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
+import { brainService } from "./brain/service.js";
 import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
 
 const HOME = homedir();
@@ -162,6 +163,9 @@ export function liveBackend(): DeskBackend {
   const drafts = () => z.array(Draft).catch([]).parse(readJson(P.drafts, []));
   const saveDrafts = (d: Draft[]) => writeAtomic(P.drafts, JSON.stringify(d, null, 1));
   const index = () => buildIndex(loadVault(P.kb, existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null));
+  // Purser Brain (./brain/service.ts): the same vault and docs, writes signed with the note key.
+  const brain = brainService({ vault: P.kb, docs: existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null, now: () => new Date(), sign: { keyFile: P.noteKey } });
+  const brainReply = (r: { ok: boolean; reason?: string }) => (r.ok ? ok(r) : no("refused", r.reason ?? "refused"));
   const ghRead = async (): Promise<ReleaseView> => { const t = credential("purser-github-read"); if (!t) throw new Error("no GitHub read token is sealed (Settings)"); return readReleases(proxiedHttp, settings().github.repo, t); };
   const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
   const model = () => { const m = settings().claude.model; if (!m) throw new Error("choose your model in Settings, Claude"); return m; };
@@ -236,6 +240,7 @@ export function liveBackend(): DeskBackend {
       },
       agents: async () => ({ nodes: NODES.map((n) => ({ ...n, state: "ok", last: null, runs: 0, log: [] })), edges: EDGES, tasks: (Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]).map((k) => ({ kind: k, ...CATALOGUE[k] })), activity: [], targets: TARGETS.map((t) => [t, t]), tags: (await ghRead().catch(() => null))?.tags.map((t) => t.name) ?? [] }),
       releases: async () => { const v = await ghRead(); const since = v.releases[0]?.tag ?? "v1.0-submission"; let log: string; try { log = gitMergeLog(P.repo, since); } catch { log = ""; } return { view: v, notes: draftNotes(log, since, settings().github.repo), dry_run: null }; },
+      brain: async () => brain.read(),
       kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
       socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
       settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
@@ -255,6 +260,12 @@ export function liveBackend(): DeskBackend {
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
       "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body, untrusted: untrustedSource(ix.notes.get(h.path)!.frontmatter) ?? (!h.path.startsWith(DOCS_PREFIX) && noteSignature(P.noteKey, P.kb, h.path, readFileSync(join(P.kb, h.path), "utf8")) === "invalid" ? "outside" : null) })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "brain.view": async (b) => ok(brain.view(b)),
+      "brain.living": async (b) => ok(brain.living(b)),
+      "brain.recall": async (b) => ok(brain.recall(b)),
+      "brain.remember": async (b) => brainReply(brain.remember(b)),
+      "brain.link": async (b) => brainReply(brain.link(b)),
+      "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },

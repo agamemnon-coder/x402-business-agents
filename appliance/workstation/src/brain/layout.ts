@@ -58,6 +58,9 @@ export function layout(input: readonly BrainNote[], o: LayoutOptions): Layout {
   const labels: Label[] = [];
   const points: Point[] = [];
   const G = Math.max(1, groups.length), B = Math.max(1, buckets.length);
+  /** Along a straight axis at most about a dozen time labels fit: every step-th bucket, and always the last. */
+  const step = Math.max(1, Math.ceil(B / 12));
+  const shown = (i: number) => i % step === 0 || i === B - 1;
 
   if (o.form === "wheel") {
     for (const n of notes) {
@@ -93,7 +96,7 @@ export function layout(input: readonly BrainNote[], o: LayoutOptions): Layout {
       ns.sort((a, c) => gi.get(groupOf(a, o.group))! - gi.get(groupOf(c, o.group))! || (a.id < c.id ? -1 : 1))
         .forEach((n, k) => points.push(point(n, x + (unit(n.id, 3) - 0.5) * (1.4 / B), 0.9 - 1.75 * ((k + 0.5) / max))));
     }
-    buckets.forEach((b, i) => labels.push({ text: bucketLabel(b, o.time), x: -0.9 + 1.8 * ((i + 0.5) / B), y: 0.97, kind: "time" }));
+    buckets.forEach((b, i) => { if (shown(i)) labels.push({ text: bucketLabel(b, o.time), x: -0.9 + 1.8 * ((i + 0.5) / B), y: 0.97, kind: "time" }); });
   } else if (o.form === "grid") {
     const side = Math.max(1, Math.ceil(Math.sqrt(notes.length)));
     [...notes].sort((a, b) => gi.get(groupOf(a, o.group))! - gi.get(groupOf(b, o.group))! || (a.date ?? "9999").localeCompare(b.date ?? "9999") || (a.id < b.id ? -1 : 1))
@@ -103,7 +106,7 @@ export function layout(input: readonly BrainNote[], o: LayoutOptions): Layout {
       const b = bi.get(bucketOf(n.date, o.time))!, g = gi.get(groupOf(n, o.group))!;
       points.push(point(n, -0.9 + 1.8 * ((b + 0.1 + 0.8 * unit(n.id, 4)) / B), -0.9 + 1.8 * ((g + 0.15 + 0.7 * unit(n.id, 5)) / G)));
     }
-    buckets.forEach((b, i) => labels.push({ text: bucketLabel(b, o.time), x: -0.9 + 1.8 * ((i + 0.5) / B), y: 0.97, kind: "time" }));
+    buckets.forEach((b, i) => { if (shown(i)) labels.push({ text: bucketLabel(b, o.time), x: -0.9 + 1.8 * ((i + 0.5) / B), y: 0.97, kind: "time" }); });
     groups.forEach((g, i) => labels.push({ text: g.name, x: -0.98, y: -0.9 + 1.8 * ((i + 0.5) / G), kind: "group" }));
   }
   return { points, labels, groups, buckets };

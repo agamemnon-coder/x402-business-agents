@@ -22,6 +22,7 @@ import { draftNotes, dryRun, type ReleaseView } from "../src/releases.js";
 import { newDraft, type Draft } from "../src/socials.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { posture } from "../src/posture.js";
+import { brainService } from "../src/brain/service.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -41,6 +42,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
   const notes = loadVault(SAMPLE_KB, join(ROOT, "docs"));
   const index = buildIndex(notes);
+  // Purser Brain over the same sample notes and the repository's docs; nothing is written in the sample.
+  const brain = brainService({ vault: SAMPLE_KB, docs: join(ROOT, "docs"), now: () => new Date(now), dryRun: true });
 
   const terms = (id: string, payee: string, amount: string, memo: string): Terms => ({ schema: "kit11.approval-terms/v1", kind: "supplier_payment", proposal_id: id, expires_at: new Date(now + 47 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"), payee, amount, currency: "EUR", memo } as Terms);
   const waiting = [terms("P-2412-0031", "Demo Supplier GmbH", "12,400.00", "Invoice AP-1188, tents and canopies (sample)"), terms("P-2412-0034", "Fjord Textiles AS", "1,850.00", "Invoice AP-1191, merino base layers (sample)")];
@@ -174,6 +177,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
         edges: EDGES, tasks: (Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]).map((k) => ({ kind: k, ...CATALOGUE[k] })), activity, targets: TARGETS.map((t) => [t, TARGET_LABELS[t] ?? t]), tags,
       }),
       releases: async () => ({ view, notes: notesDraft, dry_run: { tag: "v1.8.0", ...dryRun("v1.8.0", view, { sdk: "1.8.0", mcp: "1.7.0" }) } }),
+      brain: async () => brain.read(),
       kb: async () => ({ home: "Vault.md", graph: index.graph() }),
       socials: async () => ({ drafts, linkedin: { connected: false, scope: "w_member_social" }, author: "Purser · owner" }),
       settings: async () => ({
@@ -211,6 +215,12 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "cloud.open_console": async () => ok(null, "Opening Purser Cloud in its confined profile"),
       "cloud.sign_in": async () => ok(null, "Sign in with your passkey in the confined profile"),
       "ask.question": async () => ok({ ok: true, text: "The vault is ready and measured, and N2's link to N1 is authenticated, so an approval can be signed now. Two payments are waiting: open Approvals and send one to the vault. Its own screen shows the payee, the amount and the terms hash it computed itself, with your three words; touch your security key only if all of that matches what you meant to approve [[Vault.md]].\n\nIf the three words are missing or wrong, refuse and follow the guard runbook [[Runbooks/Guard incident.md]].", citations: ["Vault.md", "Runbooks/Guard incident.md"], dropped: [], flagged: [] }),
+      "brain.view": async (b) => ok(brain.view(b)),
+      "brain.living": async (b) => ok(brain.living(b)),
+      "brain.recall": async (b) => ok(brain.recall(b)),
+      "brain.remember": async () => ok(null, "Remembered (sample: nothing written)"),
+      "brain.link": async () => ok(null, "Linked (sample: nothing written)"),
+      "brain.confirm": async () => ok(null, "Confirmed (sample: nothing written)"),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
       "kb.open": async (b) => {
         const p = String((b as { path?: unknown } | null)?.path ?? "");

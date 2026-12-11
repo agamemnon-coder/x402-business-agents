@@ -1,0 +1,104 @@
+// Purser Brain behind purser-desk: one service for the live desk (../live.ts) and the sample (../../branding/sample.ts),
+// so the screenshots and the tests run the code the laptop runs. Reads only through the vault loader; writes only
+// through ./memory.ts (the vault's checks, untrusted marks, signatures). Every request body is parsed with zod; a
+// filter narrows the notes before any layout (space, status, author, a date range, words), as the view's panel asks.
+
+import { z } from "zod";
+import { buildIndex, loadVault, type Note } from "../kb.js";
+import { answers } from "./answers.js";
+import { layout, type Form, type GroupBy } from "./layout.js";
+import { livingFile, sourced } from "./living.js";
+import { confirm, contradictions, digest, link, recall, remember } from "./memory.js";
+import { brainNotes, type BrainNote } from "./model.js";
+
+export const FORMS = ["wheel", "spheres", "bars", "grid", "stream"] as const satisfies readonly Form[];
+const GROUP = z.enum(["space", "author", "status", "kind", "confidence"]);
+const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const ViewBody = z.strictObject({
+  form: z.enum(FORMS).default("wheel"),
+  colour: GROUP.default("space"),
+  group: GROUP.default("space"),
+  size: z.enum(["links", "words", "equal"]).default("links"),
+  time: z.enum(["month", "year", "week"]).default("month"),
+  space: z.string().max(60).optional(),
+  status: z.enum(["current", "superseded", "disputed", "stale"]).optional(),
+  author: z.string().max(80).optional(),
+  from: DAY.optional(),
+  to: DAY.optional(),
+  q: z.string().max(200).optional(),
+  edges: z.boolean().default(true),
+}).prefault({});
+const Path = z.strictObject({ path: z.string().max(220).optional() }).prefault({});
+const Recall = z.strictObject({ q: z.string().max(200).default(""), superseded: z.boolean().default(false) }).prefault({});
+const Remember = z.strictObject({ title: z.string().min(1).max(200), body: z.string().min(1).max(100_000), space: z.string().max(60), source: z.string().max(300).optional(), confidence: z.enum(["low", "medium", "high"]).optional(), private: z.boolean().optional() });
+const Link = z.strictObject({ from: z.string().max(220), to: z.string().max(220) });
+
+/** At most this many links are sent with a view: the page draws them faint, and 10,000 notes stay light. */
+export const EDGE_CAP = 6000;
+
+export interface BrainServiceOptions { vault: string; docs: string | null; now: () => Date; sign?: { keyFile: string }; dryRun?: boolean }
+
+export function brainService(o: BrainServiceOptions) {
+  const load = (): Note[] => loadVault(o.vault, o.docs);
+  const filtered = (notes: BrainNote[], f: z.infer<typeof ViewBody>, raw: Note[]): BrainNote[] => {
+    let ids: Set<string> | null = null;
+    if (f.q && f.q.trim()) ids = new Set(recall(raw, f.q, { now: o.now(), includeSuperseded: true, limit: 5000 }).map((h) => h.path));
+    return notes.filter((n) => (!f.space || n.space === f.space) && (!f.status || n.status === f.status) && (!f.author || n.author === f.author)
+      && (!f.from || (n.date !== null && n.date >= f.from)) && (!f.to || (n.date !== null && n.date <= f.to)) && (!ids || ids.has(n.id)));
+  };
+  return {
+    /** The brain's summary: counts, answers, contradictions waiting, today's digest. */
+    read() {
+      const raw = load(), notes = brainNotes(raw, o.now());
+      const today = o.now().toISOString().slice(0, 10);
+      const d = digest(notes, today);
+      return {
+        answers: answers(notes),
+        contradictions: contradictions(notes, raw),
+        digest: { day: d.day, learned: d.learned.map(brief), superseded: d.superseded.map(brief), waiting: d.waiting.map(brief) },
+        forms: FORMS,
+      };
+    },
+    view(body: unknown) {
+      const f = ViewBody.parse(body ?? {});
+      const raw = load();
+      const all = brainNotes(raw, o.now());
+      const notes = filtered(all, f, raw);
+      const keep = new Set(notes.map((n) => n.id));
+      const l = layout(notes, { form: f.form, colour: f.colour as GroupBy, group: f.group as GroupBy, size: f.size, time: f.time });
+      const edges = f.edges ? notes.flatMap((n) => n.links.filter((t) => keep.has(t)).map((t) => [n.id, t] as const)).slice(0, EDGE_CAP) : [];
+      return { ...l, edges, total: all.length, shown: notes.length, notes: Object.fromEntries(notes.map((n) => [n.id, brief(n)])) };
+    },
+    living(body: unknown) {
+      const { path } = Path.parse(body ?? {});
+      const ix = buildIndex(load());
+      const n = (path && ix.notes.get(path)) || ix.notes.get("Home.md") || [...ix.notes.values()][0];
+      if (!n) return { path: null, lines: [], sourced: 0 };
+      const lines = livingFile(n);
+      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path) };
+    },
+    recall(body: unknown) {
+      const r = Recall.parse(body ?? {});
+      return r.q.trim() ? recall(load(), r.q, { now: o.now(), includeSuperseded: r.superseded }) : [];
+    },
+    remember(body: unknown) {
+      const f = Remember.parse(body);
+      if (o.dryRun) return { ok: true as const, path: `${f.space}/(sample).md`, action: "created" as const, sample: true };
+      return remember(o.vault, { ...f, author: "owner" }, o.now(), o.sign);
+    },
+    link(body: unknown) {
+      const l = Link.parse(body);
+      return o.dryRun ? { ok: true as const, sample: true } : link(o.vault, l.from, l.to, o.now(), o.sign);
+    },
+    confirm(body: unknown) {
+      const { path } = z.strictObject({ path: z.string().max(220) }).parse(body);
+      return o.dryRun ? { ok: true as const, sample: true } : confirm(o.vault, path, o.now(), o.sign);
+    },
+  };
+}
+
+/** What a view shows of a note: never its text (the living file reads it on demand). */
+export function brief(n: BrainNote) {
+  return { id: n.id, title: n.title, space: n.space, date: n.date, author: n.author, status: n.status, confidence: n.confidence, untrusted: n.untrusted, private: n.private, links: n.links.length, backlinks: n.backlinks };
+}

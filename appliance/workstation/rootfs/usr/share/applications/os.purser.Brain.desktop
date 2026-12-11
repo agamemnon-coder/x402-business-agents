@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Brain
+Comment=Every note as one picture: by time, space and link; where each line comes from
+Exec=/usr/libexec/purser/purser-app brain
+Icon=os.purser.Brain
+Terminal=false
+Categories=Office;Utility;
+Keywords=brain;notes;knowledge;graph;memory;obsidian;
+StartupWMClass=os.purser.Brain
+X-GNOME-UsesNotifications=false
