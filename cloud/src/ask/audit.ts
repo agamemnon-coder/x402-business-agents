@@ -42,7 +42,14 @@ export async function auditAskTool(w: AskAuditWho, tool: string, ok: boolean): P
 }
 
 /** One answer: its mode (live, docs, refused, failed), the tools it called, and the model and prompt it ran on. */
-export async function auditAskAnswer(w: AskAuditWho, d: { mode: string; tools: number; provenance?: AskProvenance | null }): Promise<void> {
+/**
+ * One answer: how it was answered, how many tools it called, the model and prompt it ran on, and (X-PLAN-064) the
+ * SHA-256 of exactly the words shown, so an answer quoted later can be checked against the company's record. Answers
+ * the row's id (the done event names it as its record).
+ */
+export async function auditAskAnswer(w: AskAuditWho, d: { mode: string; tools: number; provenance?: AskProvenance | null; answerSha256?: string }): Promise<string> {
   const db = new TenantDb(w.sql, w.tenantId);
-  await db.apply([db.insert("security_events", { id: eventId(), at: w.now.toISOString(), kind: "ask.answer", actor: w.actor, detail_json: JSON.stringify({ mode: d.mode, tools: d.tools, question_sha256: w.questionSha256, ...(d.provenance ?? {}) }) })]);
+  const id = eventId();
+  await db.apply([db.insert("security_events", { id, at: w.now.toISOString(), kind: "ask.answer", actor: w.actor, detail_json: JSON.stringify({ mode: d.mode, tools: d.tools, question_sha256: w.questionSha256, ...(d.provenance ?? {}), ...(d.answerSha256 ? { answer_sha256: d.answerSha256 } : {}) }) })]);
+  return id;
 }

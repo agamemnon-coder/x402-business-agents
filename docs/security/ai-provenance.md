@@ -76,6 +76,15 @@ From a bundle, what the file cannot hold is printed NOT CHECKED, never a pass: t
 given; the bundle holds its hash, not its text), the company's whole chain and the audit rows. The bundle's own
 signature is `npm run verify-bundle`'s check, and is what makes the keys it carries the company's.
 
+## Ask Purser's answers (X-PLAN-064)
+
+Every live answer of Ask Purser for a signed-in company is recorded in the company's security events (`ask.answer`).
+The record holds the model, the SHA-256 of the prompt and tools it ran on, the SHA-256 of the question, and the
+SHA-256 of exactly the words shown. The answer's done event carries the same `answer_sha256` and names the record. So
+an answer quoted later (in an e-mail, a screenshot, a ticket) can be checked against what Purser recorded: hash the
+words, compare. The record is written before the answer counts; if it cannot be written, the answer is taken back.
+Tests: `test/ask-company.test.ts`. Not done: Purser OS's local answers carry no such record yet.
+
 ## The AI bill of materials
 
 `npm run ai-bom` writes [`ai-bom.json`](ai-bom.json) (X-591-016). It lists:

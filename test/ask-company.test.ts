@@ -71,7 +71,7 @@ async function askCo(question: string, o: { key?: string; body?: Record<string, 
   return { status: r.status, json: r.json, events, text, done: events.find((e) => e.type === "done") };
 }
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const events = async (tenantId: string, kind: string) => (await c.env.sql.all<{ kind: string; actor: string; at: string; detail_json: string }>("SELECT kind, actor, at, detail_json FROM security_events WHERE tenant_id = ? AND kind = ? ORDER BY rowid", [tenantId, kind]));
+const events = async (tenantId: string, kind: string) => (await c.env.sql.all<{ id: string; kind: string; actor: string; at: string; detail_json: string }>("SELECT id, kind, actor, at, detail_json FROM security_events WHERE tenant_id = ? AND kind = ? ORDER BY rowid", [tenantId, kind]));
 const sentToModel = () => JSON.stringify(asked);
 const snapshot = async (tenantId: string) => {
   const out: Record<string, unknown> = {};
@@ -398,6 +398,16 @@ describe("X-PLAN-115: the model and the prompt in each answer's provenance", () 
     expect(JSON.parse((await events(A.id, "ask.answer")).at(-1)!.detail_json)).toMatchObject({ model: ASK_MODEL, prompt_sha256: prompt });
     // The prompt hash covers the rules and the tools: the public chat's differs.
     expect(await askPromptSha256("public")).not.toBe(prompt);
+  });
+
+  it("X-PLAN-064: the answer's own SHA-256 is in its done event and in the company's record of it, so an answer shown later can be checked", async () => {
+    rounds([], ["Nothing waits."]);
+    const a = await askCo("What waits for the CFO?");
+    expect(a.text).toBe("Nothing waits.");
+    const row = (await events(A.id, "ask.answer")).at(-1)!;
+    const recorded = JSON.parse(row.detail_json) as Record<string, unknown>;
+    expect(recorded.answer_sha256).toBe(sha(a.text));
+    expect(a.done).toMatchObject({ provenance: { answer_sha256: sha(a.text), record: row.id } });
   });
 });
 

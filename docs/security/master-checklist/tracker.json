@@ -9522,8 +9522,8 @@
    "id": "X-PLAN-064",
    "title": "Signed provenance of each model answer",
    "status": "partial",
-   "evidence": "docs/security/ai-provenance.md; test/ai-provenance.test.ts",
-   "gap": "Provenance exists for the money-path agents; not shown for Ask Purser or Purser OS answers.",
+   "evidence": "docs/security/ai-provenance.md; test/ai-provenance.test.ts; cloud/src/ask/routes.ts and audit.ts (answer_sha256 in the ask.answer record and the done event); test/ask-company.test.ts; docs/security/ai-provenance.md",
+   "gap": "Ask Purser answers carry the SHA-256 of the words shown, recorded in the company's security events; Purser OS answers do not yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
