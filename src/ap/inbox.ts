@@ -321,7 +321,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
-  // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once.
+  // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
+  // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
+  // be checked against the same receipt: the second is checked after the first has drawn on it.
   if (kind === "invoice") linkInvoiceToOrder(db, id, reading.vendor, checkText, reading.total, reading.currency, now);
   audit(db, "system", "ap.received", id, {
     doc_sha256: sha, filename: doc.filename.slice(0, 200), source: doc.source, doc_kind: kind, classified_by: cls.by, read_by: readBy, vendor: reading.vendor, invoice_no: reading.invoice_no,
@@ -438,6 +440,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const kept = [...findings, ...inv.findings.filter((x) => (x.code === "credit_note" || x.code === "reminder") && !findings.some((y) => y.code === x.code))];
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
     const next = setStatus(db, inv.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
+    // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
+    if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);
     out.push(needsNote(next) ? await writeReviewNote(db, deps.reader, next.id, now) : next);

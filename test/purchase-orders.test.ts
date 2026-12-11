@@ -2,7 +2,13 @@
 // an invoice that names an open order of the same supplier is checked against what was RECEIVED, not only ordered:
 // more than that is held for a person (codeRequires: amount_not_expected), nothing received yet holds the whole
 // invoice. An order is named only as a whole word of the invoice, and only another supplier's order never matches.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { pdfOf } from "./fakes/pdf.js";
 import { codeRequires, codeFindings } from "../src/ap/checkerCore.js";
 import { invoiceCase } from "../src/ap/checks.js";
 import { addPurchaseOrder, closePurchaseOrder, linkInvoiceToOrder, orderExpected, PoRefused, recordReceipt } from "../src/ap/purchaseOrders.js";
@@ -15,6 +21,7 @@ import { EN } from "./fakes/apInvoices.js";
 
 const now = new Date("2026-12-11T10:00:00Z");
 const ctx = { docSha: "x", now };
+const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const BERGTEX = "Bergtex Textil GmbH";
 const BERGTEX_IBAN = "DE89370400440532013000";
 /** Bergtex on file, so the only thing that can hold its invoice is the order. */
@@ -94,6 +101,40 @@ describe("purchase orders and goods receipts (P13-011)", () => {
     expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR")).toEqual({ source: "purchase_order", currency: "EUR", amount: "0.00", reference: "PO-4471, EUR 1850.00 of EUR 2000.00 received, EUR 1850.00 already invoiced" });
     // The invoice itself, checked again, does not count its own draw.
     expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR", "AP-0001")).toMatchObject({ amount: "1850.00" });
+  });
+
+  it("an invoice in another currency, or with a total that cannot be read, draws everything the order has left", () => {
+    const db = openDb(":memory:");
+    addPurchaseOrder(db, { po_no: "PO-4471", vendor: BERGTEX, currency: "EUR", amount: "2000.00", by: "cfo" }, now);
+    recordReceipt(db, { po_no: "PO-4471", amount: "1850.00", by: "warehouse" }, now);
+    linkInvoiceToOrder(db, "AP-0001", BERGTEX, withPo("PO-4471"), "1999.00", "USD", now);
+    expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "0.00" });
+    const db2 = openDb(":memory:");
+    addPurchaseOrder(db2, { po_no: "PO-4471", vendor: BERGTEX, currency: "EUR", amount: "2000.00", by: "cfo" }, now);
+    recordReceipt(db2, { po_no: "PO-4471", amount: "1850.00", by: "warehouse" }, now);
+    linkInvoiceToOrder(db2, "AP-0001", BERGTEX, withPo("PO-4471"), "", "EUR", now);
+    expect(orderExpected(db2, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "0.00" });
+  });
+
+  it("two invoices on one order arriving together: the second is checked after the first drew on the receipt", async () => {
+    const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "po-race-"));
+    try {
+      const db = openDb(":memory:");
+      onFile(db);
+      addPurchaseOrder(db, { po_no: "PO-4471", vendor: BERGTEX, currency: "EUR", amount: "1850.00", by: "cfo" }, now);
+      recordReceipt(db, { po_no: "PO-4471", amount: "1850.00", by: "warehouse" }, now);
+      const deps: InboxDeps = { dir, reader: parserOnly, now: () => now };
+      const a = withPo("PO-4471");
+      const b = a.replace("INVOICE BTX-2026-21", "INVOICE BTX-2026-22");
+      const [x, y] = await Promise.all([a, b].map(async (t, i) => ingestDocument(db, deps, { bytes: await pdfOf(t), filename: `i${i}.pdf`, source: "upload" })));
+      const rows = [x, y].map((o) => (o!.kind === "invoice" ? o!.invoice : null)!);
+      const held = rows.filter((r) => r.findings.some((f) => f.detail.includes("PO-4471") && f.detail.includes("already invoiced")) || r.status !== "ready");
+      // Whatever else is said of them, they are never both checked against the same EUR 1850.00 received.
+      expect(db.prepare("SELECT COUNT(*) AS n FROM purchase_order_invoices WHERE po_no = 'PO-4471'").get()).toEqual({ n: 2 });
+      expect(held.length).toBeGreaterThanOrEqual(1);
+      const second = rows.find((r) => invoiceCase(db, r.reading, r.reading.invoice_no === "BTX-2026-21" ? a : b, { ...ctx, selfId: r.id }).expected?.amount === "0.00");
+      expect(second).toBeDefined();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("naming an order never loosens a contract: the stricter amount counts", () => {

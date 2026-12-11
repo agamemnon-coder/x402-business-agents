@@ -113,6 +113,10 @@ export function orderExpected(db: DB, vendor: string, text: string, currency = "
 export function linkInvoiceToOrder(db: DB, invoiceId: string, vendor: string, text: string, total: string, currency: string, now: Date): void {
   if (!hasTables(db)) return;
   const { named } = ordersFor(db, vendor, text);
-  if (named.length !== 1 || named[0]!.currency !== currency || !/^\d{1,12}\.\d{2}$/.test(total)) return;
-  db.prepare("INSERT OR IGNORE INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, ?, ?, ?)").run(invoiceId, named[0]!.po_no, toCents(total), now.toISOString());
+  if (named.length !== 1) return;
+  const o = named[0]!;
+  // A total in the order's currency draws itself; one in another currency, or not readable, draws everything the order
+  // has left, so no later invoice is checked against a receipt this one may already claim.
+  const cents = o.currency === currency && /^\d{1,12}\.\d{2}$/.test(total) ? toCents(total) : Math.max(0, o.ordered_cents - drawn(db, o.po_no, invoiceId));
+  db.prepare("INSERT OR IGNORE INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, ?, ?, ?)").run(invoiceId, o.po_no, cents, now.toISOString());
 }
