@@ -6,7 +6,7 @@
 // SHA-256("purser/signin/v1" || challenge) like every sign-in, never an approval's. Its own strict CSP: one nonce, this
 // origin only, nothing framed, Trusted Types (the page writes text only).
 
-import { securityMarkSvg } from "../../src/redesign/securityHero.js";
+import { securityMarkSvg } from "../../src/ui/brand/securityMark.js";
 
 export const ADMIN_PASSKEY_PATH = "/tools/admin-passkey";
 
