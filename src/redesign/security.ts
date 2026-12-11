@@ -187,6 +187,34 @@ export function limitsHtml(): string {
 </div>`;
 }
 
+/**
+ * 11 Dec 2026 (Max: "we added many new things; show them on the website"): what is new in Purser Security since v1.8.0,
+ * each card linked to the document that holds it. Test money only.
+ */
+export const NEW_SECURITY: readonly { icon: string; h: string; p: string; doc: string; anchor?: string }[] = [
+  { icon: "shield-check", h: "What off leaves open", p: "Each security setting says what switching it off leaves open; owners can ask Ask Purser about the posture.", doc: "docs/cloud.md" },
+  { icon: "file-check", h: "Terms bound tighter", p: "The signed terms bind the company, the policy in force, the fee, the FX quote and the attempt; a dispute pack verifies offline.", doc: "docs/evidence-for-disputes.md" },
+  { icon: "users", h: "An auditor key that ends", p: "Read-only, its own company only, at most 30 days; a legal hold keeps records while a court asks.", doc: "docs/security/roles.md" },
+  { icon: "lock", h: "Signed out on an anomaly", p: "Five failed passkey checks by a person's own session end every session; honeytokens raise their own alarm.", doc: "docs/cloud.md", anchor: "#signed-out-on-an-anomaly" },
+  { icon: "check", h: "Hard limits", p: "No list answers more than 200 items; one post-quantum verification per request; WebCrypto keys never extractable.", doc: "docs/security.md", anchor: "#limits-on-every-external-call" },
+  { icon: "bot", h: "Agentic AI Top 10", p: "OWASP's ten risks for AI agents, each mapped to what stops it and the test that shows it.", doc: "docs/security/SECURITY-MAPPING.md" },
+];
+export const NEW_CSS = `
+/* 11 Dec: what is new, six cards. */
+.sec-new { margin: 48px 0; }
+.sec-new h2 { margin: 4px 0 18px; }
+.sec-newgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
+.sec-newgrid a { display: grid; gap: 6px; height: 100%; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: inherit; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
+.sec-newgrid a:hover { transform: translateY(-2px); border-color: var(--accent); }
+.sec-newgrid span:last-child { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.sec-newic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .sec-newgrid a { transition: none; } .sec-newgrid a:hover { transform: none; } }
+`;
+function newHtml(): string {
+  return `<section class="sec-new" aria-labelledby="h-secnew"><p class="eyebrow">New since v1.8.0 · test money only</p><h2 id="h-secnew">What changed this week</h2>
+<ul class="sec-newgrid">${NEW_SECURITY.map((x) => `<li><a href="${esc(repoHref(x.doc, x.anchor ?? ""))}" target="_blank" rel="noopener"><span class="sec-newic">${icon(x.icon, 20)}</span><b>${esc(x.h)}</b><span>${esc(x.p)}</span></a></li>`).join("")}</ul></section>`;
+}
+
 export function securityPage(): string {
   const groups = securityEvidence();
   const away = unavailableLines().map((quote) => docLine({ doc: UNAVAILABLE.doc, anchor: UNAVAILABLE.anchor, quote }).quote);
@@ -201,6 +229,7 @@ ${globeHtml()}
 ${heroHtml(securityLead(groups), cats)}
 <div class="wrap">
   ${visualsHtml()}
+  ${newHtml()}
   ${defencesHtml()}
   ${classicalHtml()}
   ${archHtml()}
@@ -213,7 +242,7 @@ ${heroHtml(securityLead(groups), cats)}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}`,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}`,
     body, stage: false,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
