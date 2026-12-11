@@ -1844,7 +1844,7 @@ async function settingsView(q){
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
   // the approval policy in short, notifications, API and MCP access, then people and keys, and the danger zone.
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
-  const you=youCard(m),access=accessCard(m),danger=dangerCard(m);
+  const you=youCard(m),access=accessCard(m),danger=el('div','split2 set2',[feedbackCard(m),dangerCard(m)].filter(Boolean));
   const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});

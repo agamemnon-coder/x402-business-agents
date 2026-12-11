@@ -716,3 +716,9 @@ CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NU
 -- the daily job has sealed it all again, then it is deleted. Never exported, never restored; purged with the company.
 CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_deks_one_active ON tenant_deks (tenant_id, purpose) WHERE state = 'active';
+
+-- A pilot user's feedback (11 Dec 2026, X-591-074; POST /v1/feedback, read by the platform operator with GET
+-- /v1/admin/feedback): the company, who sent it (the internal user or key id), the text (at most 2,000 characters) and
+-- when. Restricted: free text a person wrote. Kept until the company is purged.
+CREATE TABLE IF NOT EXISTS pilot_feedback (tenant_id TEXT NOT NULL, id TEXT NOT NULL, by_actor TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS pilot_feedback_by_day ON pilot_feedback (tenant_id, by_actor, at);

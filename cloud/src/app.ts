@@ -1212,6 +1212,18 @@ export const ROUTES: Route[] = [
   } },
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
+  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. At most 20 a day per person or key (429).", need: "read", run: async (c) => {
+    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000) }).strict(), 4_000);
+    const actor = c.caller!.principal;
+    const since = new Date(c.now.getTime() - 86_400_000).toISOString();
+    const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? AND at > ?", [c.caller!.tenantId, actor, since]);
+    if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
+    const id = `fb_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+    await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: b.text, at: c.now.toISOString() })]);
+    return json(201, { received: true, id });
+  } },
+  { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when.", need: "platform", run: async (c) =>
+    json(200, { items: await c.env.sql.all<{ tenant_id: string; id: string; by_actor: string; text: string; at: string }>("SELECT tenant_id, id, by_actor, text, at FROM pilot_feedback ORDER BY at DESC LIMIT 200") }) },
   { method: "GET", path: "/v1/sessions", summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session") return err(403, "sessions are a signed-in person's; a key has none");
     return json(200, { items: await listSessions(c.env.sql, c.caller!.tenantId, c.caller!.principal, c.now, c.caller!.sessionId ?? null) });

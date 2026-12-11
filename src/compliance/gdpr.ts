@@ -159,6 +159,15 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: [], recipients: ["microsoft"],
     retention: "proposed: until answered and a year after, to show it was answered (the owner to confirm)",
   },
+  {
+    // 11 Dec (X-591-074): a pilot user's feedback button in Purser Cloud (POST /v1/feedback).
+    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us",
+    basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
+    subjects: "Users of a pilot company",
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when",
+    rows: ["pilot_feedback"], recipients: ["cloudflare"],
+    retention: "Kept until the company is purged; read only by the platform operator",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */

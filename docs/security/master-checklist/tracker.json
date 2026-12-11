@@ -10791,9 +10791,9 @@
   {
    "id": "X-591-074",
    "title": "Pilot: a feedback button and a one-page guide for the pilot user",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No feedback control in Cloud and no pilot guide found.",
+   "status": "done",
+   "evidence": "Purser Cloud feedback: POST /v1/feedback (bounded text; 20 a day; the company's own) read by the platform operator at GET /v1/admin/feedback; console Settings Feedback card; docs/pilot/guide.md is the one-page guide; test/cloud-feedback.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
