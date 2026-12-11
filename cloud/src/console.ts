@@ -731,6 +731,9 @@ function startView(){
     draw(3);status.replaceChildren();
     ME=null;const m=await me();
     const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
+    // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
+    if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
+      stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.sbx.next')]),go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
     stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
@@ -1567,6 +1570,10 @@ async function sandboxView(){
   const inv=sb.invoices||{},money=sb.money;
   const meter=el('p','',t('cs.sbx.used',{used:String(inv.used||0),quota:inv.quota==null?'∞':String(inv.quota)}));
   const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
+  // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
+  const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
+  const capsP=money&&money.caps&&money.used?el('p','sub',t('cs.sbx.caps',{each:eur(money.caps.invoice_max_cents),day:eur(money.used.day_cents),dayCap:eur(money.caps.day_cents),month:eur(money.used.month_cents),monthCap:eur(money.caps.month_cents)})):null;
+  const nearQuota=inv.quota!=null&&(inv.used||0)>=0.75*inv.quota?note(t('cs.sbx.quota_near',{used:String(inv.used||0),quota:String(inv.quota)})):null;
   // Scenario packs.
   const genSaid=el('div','');genSaid.setAttribute('role','status');
   const pack=el('select','field');for(const [v,k] of [['mixed','cs.sbx.pack_mixed'],['fraud_week','cs.sbx.pack_fraud'],['month_end','cs.sbx.pack_month']]){const o=el('option','',t(k));o.value=v;pack.append(o)}
@@ -1599,7 +1606,7 @@ async function sandboxView(){
   reset.onclick=async()=>{if(!confirm(t('cs.sbx.reset_confirm')))return;reset.disabled=true;
     try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
     catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
-  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,moneyP].filter(Boolean)),
+  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,nearQuota,moneyP,capsP].filter(Boolean)),
     el('section','section',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
     el('section','section',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
       el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),

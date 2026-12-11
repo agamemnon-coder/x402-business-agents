@@ -1246,6 +1246,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/pilot/progress", summary: "A pilot company's onboarding progress (docs/pilot/onboarding-checklist.md), from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. Any signed-in person or key of the company.", need: "read", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.caller!.tenantId)) },
+  { method: "GET", path: "/v1/admin/tenants/{id}/pilot/progress", summary: "For the platform operator: one pilot company's onboarding progress, as GET /v1/pilot/progress gives it to the company (kinds and counts, never who).", need: "platform", run: async (c) =>
+    json(200, await pilotProgress(c.env.sql, c.params[0]!)) },
   { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when.", need: "platform", run: async (c) =>
     json(200, { items: await c.env.sql.all<{ tenant_id: string; id: string; by_actor: string; text: string; at: string }>("SELECT tenant_id, id, by_actor, text, at FROM pilot_feedback ORDER BY at DESC LIMIT 200") }) },
   { method: "GET", path: "/v1/sessions", summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token.", need: "read", run: async (c) => {

@@ -662,6 +662,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (stopBefore !== null) {
         const now = (await e.status()).emergency_stop ?? null;
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
+        // Any other policy the CFO signed is told to every owner, and counts as the pilot's step "policy set"
+        // (../pilotProgress.ts); the emergency stop has its own notice above.
+        else if (out.status === "approved") await kit.tellOwners?.(c, "policy.signed", { person: c.caller!.user, proposal: c.params[0]! });
       }
       return json(200, out);
     }) },

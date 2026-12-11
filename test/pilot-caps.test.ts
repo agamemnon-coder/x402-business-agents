@@ -172,6 +172,8 @@ describe("a pilot company's payment on the (fake) shared sandbox", () => {
     expect(w.awxFake.transfers).toHaveLength(1);
     expect(w.awxFake.transfers[0]!.amountCents).toBe(48_400);
     expect((await pilotMoney(sql, "t_pilot_a", NOW))!).toMatchObject({ total_cents: 48_400, balance_cents: 51_600 });
+    // The caps and what was used, each under its own name (the flat day_cents and month_cents are the use).
+    expect((await pilotMoney(sql, "t_pilot_a", NOW))!).toMatchObject({ caps: { invoice_max_cents: 50_000, day_cents: 100_000, month_cents: 100_000, budget_cents: 100_000 }, used: { day_cents: 48_400, month_cents: 48_400, total_cents: 48_400 } });
   }, 60_000);
 
   for (const [what, caps, words] of [

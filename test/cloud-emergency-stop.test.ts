@@ -174,6 +174,26 @@ describe("the emergency stop through Purser Cloud's routes", () => {
   });
   afterAll(() => c.close());
 
+  it("a policy the CFO signs is told as policy.signed (the pilot's step 6); a refused signature and the stop are not", async () => {
+    const signedKinds = async () => ((await c.req("GET", "/v1/security/events", { key: A.session })).json.items as { kind: string }[]).filter((e) => e.kind === "policy.signed").length;
+    const before = await signedKinds();
+    const r = await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "on" }] } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const change = r.json.proposal as Proposal;
+    expect((await approve(change, new FakeAuthenticator("platform"))).json).toMatchObject({ status: "refused" });
+    expect(await signedKinds()).toBe(before);
+    expect((await approve(change, phone)).json).toMatchObject({ status: "approved" });
+    expect(await signedKinds()).toBe(before + 1);
+    const pull = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on: true } })).json.proposal as Proposal;
+    expect((await approve(pull, phone)).json).toMatchObject({ status: "approved" });
+    const lift = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on: false } })).json.proposal as Proposal;
+    expect((await approve(lift, phone)).json).toMatchObject({ status: "approved" });
+    expect(await signedKinds()).toBe(before + 1);
+    // Set back, so the tests after this one meet the company as it was.
+    const back = (await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "off" }] } })).json.proposal as Proposal;
+    expect((await approve(back, phone)).json).toMatchObject({ status: "approved" });
+  });
+
   it("a key cannot ask; the CFO's request changes nothing until the passkey signs it, then pay is refused before anything is sent", async () => {
     // Filed before the stop: its approval comes after it.
     expect((await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: Buffer.from(await pdfOf(EN)).toString("base64") } })).status).toBe(200);
