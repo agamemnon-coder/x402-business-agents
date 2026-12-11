@@ -14,6 +14,7 @@ import { cancelWindowOf, cooldownRefusal, dueAfterWindow } from "../policy/coold
 import type { RelayConfig } from "./config.js";
 import { buildRelayState, stateHash } from "./state.js";
 import type { RelayedHook } from "../policy/cardHooks.js";
+import { RELAY_SIG_HEADER, signRelayRequest } from "../../worker/src/relaySig.js";
 
 export interface Ack {
   ticket: string;
@@ -86,10 +87,12 @@ export class RelayRunner {
     try {
       // The signature is randomised, so the state hash above leaves it out: an idle runner still pushes nothing.
       const sent = push && this.deps.signer ? { ...state, approvals: signApprovals(state.approvals, this.deps.signer) } : state;
+      // P11-034: signed, so the relay token itself never travels (worker/src/relaySig.ts).
+      const payload = JSON.stringify({ state_hash: hash, ...(push ? { state: sent } : {}), acks, hook_acks: hookAcks });
       const res = await this.deps.fetch(`${cfg.url}/api/runner/sync`, {
         method: "POST",
-        headers: { authorization: `Bearer ${cfg.token}`, "content-type": "application/json" },
-        body: JSON.stringify({ state_hash: hash, ...(push ? { state: sent } : {}), acks, hook_acks: hookAcks }),
+        headers: { [RELAY_SIG_HEADER]: await signRelayRequest(cfg.token, "POST", "/api/runner/sync", payload, this.now().getTime()), "content-type": "application/json" },
+        body: payload,
         signal: AbortSignal.timeout(20_000),
       });
       if (!res.ok) throw new Error(`the relay answered ${res.status}${res.status === 401 ? " (wrong relay token: redeploy with npm run relay:deploy)" : ""}`);

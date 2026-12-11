@@ -2682,8 +2682,8 @@
    "id": "P08-041",
    "title": "Service/workload identity, non-human identity inventory, short-lived credentials",
    "status": "partial",
-   "evidence": "src/policy/agentIdentity.ts; cloud/src/auth.ts KEY_MAX_DAYS; docs/security/key-management.md; test/agent-identity.test.ts",
-   "gap": "Agents and keys are inventoried and expiring; runner to relay/cloud still uses a static bearer RELAY_TOKEN (ASVS V2.10.1 fail).",
+   "evidence": "src/policy/agentIdentity.ts; cloud/src/auth.ts KEY_MAX_DAYS; docs/security/key-management.md; test/agent-identity.test.ts; the runner's sync to the relay is signed (11 Dec 2026, worker/src/relaySig.ts): HMAC-SHA256 under a key derived from the relay token over method, path, time, a fresh nonce and the body's SHA-256; the token never travels, a replayed nonce, another body or path, or a time outside five minutes is refused, and a wrong signature is never retried as a bearer (test/relay-signed-sync.test.ts)",
+   "gap": "A runner from before still authenticates with the bearer token (accepted for the upgrade); the token itself is still long-lived, with no automated rotation.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -3692,8 +3692,8 @@
    "id": "P11-034",
    "title": "Request signatures, canonical request formats and replay windows",
    "status": "partial",
-   "evidence": "src/policy/agentIdentity.ts; docs/security/agent-identity.md; src/crypto/pqChannelRequest.ts; test/agent-identity.test.ts",
-   "gap": "Agent requests and the PQ channel are signed; runner-to-cloud and relay requests use bearer tokens, not signed requests.",
+   "evidence": "src/policy/agentIdentity.ts; docs/security/agent-identity.md; src/crypto/pqChannelRequest.ts; test/agent-identity.test.ts; the runner's sync to the relay is signed (11 Dec 2026, worker/src/relaySig.ts): HMAC-SHA256 under a key derived from the relay token over method, path, time, a fresh nonce and the body's SHA-256; the token never travels, a replayed nonce, another body or path, or a time outside five minutes is refused, and a wrong signature is never retried as a bearer (test/relay-signed-sync.test.ts)",
+   "gap": "A runner from before still authenticates with the bearer token (accepted for the upgrade); the token itself is still long-lived, with no automated rotation.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

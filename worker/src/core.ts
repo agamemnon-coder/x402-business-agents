@@ -21,6 +21,7 @@ import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 
 export type SqlValue = string | number | null;
 export interface Sql {
@@ -539,6 +540,7 @@ export class Relay {
       ticket TEXT PRIMARY KEY, kind TEXT NOT NULL, proposal_id TEXT, window_id TEXT, body TEXT NOT NULL,
       received_at TEXT NOT NULL, status TEXT NOT NULL, message TEXT, updated_at TEXT NOT NULL)`);
     this.sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT NOT NULL, at INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS relay_nonces (nonce TEXT PRIMARY KEY, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS hooks (id TEXT PRIMARY KEY, ts TEXT NOT NULL, signature TEXT NOT NULL, body TEXT NOT NULL, received_at TEXT NOT NULL)");
     // D20: passkey sessions (stored hashed), their one-time challenges, and each credential's last signature counter.
     this.sql.exec("CREATE TABLE IF NOT EXISTS sessions (id_hash TEXT PRIMARY KEY, credential TEXT NOT NULL, expires INTEGER NOT NULL)");
@@ -840,11 +842,24 @@ export class Relay {
   }
 
   private async sync(req: Request): Promise<Response> {
-    const auth = req.headers.get("authorization") ?? "";
-    if (!auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), this.opts.relayToken))) return error(401, "the relay token is missing or wrong");
+    // P11-034: a signed sync (./relaySig.ts) is checked by its signature, its time and its nonce, and the token never
+    // travels; a runner from before sends the token as a bearer, still accepted. A signature that is present but wrong
+    // is refused, never retried as a bearer.
+    const sig = req.headers.get(RELAY_SIG_HEADER);
+    if (sig === null) {
+      const auth = req.headers.get("authorization") ?? "";
+      if (!auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), this.opts.relayToken))) return error(401, "the relay token is missing or wrong");
+    }
     if (!isJsonType(req.headers.get("content-type"))) return error(415, UNSUPPORTED);
     const body = await readJson(req, MAX_STATE_BYTES);
     if (body === null) return error(413, "state too large");
+    if (sig !== null) {
+      const now = this.now().getTime();
+      this.sql.exec("DELETE FROM relay_nonces WHERE at < ?", now - RELAY_NONCE_TTL_MS);
+      const c = await checkRelaySignature(this.opts.relayToken, sig, "POST", "/api/runner/sync", body?.text ?? "", now, (n) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0);
+      if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
+      this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
+    }
     if (body === undefined || !isObject(body.value) || typeof body.value.state_hash !== "string") return error(400, "malformed sync");
     const { state_hash, state, acks, hook_acks } = body.value;
     const now = this.now();
