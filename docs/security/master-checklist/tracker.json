@@ -7102,8 +7102,8 @@
    "id": "P20-032",
    "title": "SLIs/SLOs for uptime, latency, authorization and reconciliation correctness",
    "status": "partial",
-   "evidence": "docs/ops/slo.md (3 SLOs); src/ops/uptime.ts; test/uptime-monitor.test.ts",
-   "gap": "Availability and latency SLOs only; no SLIs for approval correctness or reconciliation, and no month measured.",
+   "evidence": "docs/ops/slo.md (3 SLOs); src/ops/uptime.ts; test/uptime-monitor.test.ts; src/ops/moneySli.ts (approval correctness, reconciliation, pay once); src/cli/sloMoney.ts (npm run slo:money); test/money-sli.test.ts; docs/ops/slo.md SLIs 4-6",
+   "gap": "SLIs for approval correctness, reconciliation and pay-once are measured from the ledger; no production month is measured yet and no timer runs slo:money.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

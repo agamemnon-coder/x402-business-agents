@@ -34,8 +34,12 @@ Measured over a rolling 30 days, from outside (the monitor below), for the hoste
 | 1 | **Availability of `GET /v1/health`**: share of checks answering 200 within 5 seconds | **99.5%** | 0.5%: about **3 h 36 min** a month | A check every minute from at least two regions; a check fails on a non-200, a timeout or a TLS error |
 | 2 | **MCP `initialize` latency**: the time to a complete answer to an MCP `initialize` request on `/mcp` | **p95 under 800 ms** | 5% of checks may be slower; the objective is missed when p95 is above 800 ms over the window | A check every 5 minutes: `POST /mcp` with an `initialize` body and a dedicated read-only key of the demo company |
 | 3 | **`/try` latency**: the time to the full HTML of the hands-on demo's page | **p95 under 1,500 ms** | As above, over 1,500 ms | A check every 5 minutes: `GET /try`, no cookie, no key |
+| 4 | **Approval correctness**: share of payments executed in the window whose approval signed exactly the SHA-256 of the terms run, and whose stored terms still hash to it | **100%** (every one) | **None**: one miss is a breach, named by its proposal id | `npm run slo:money` ([`moneySli.ts`](../../src/ops/moneySli.ts)) from the ledger |
+| 5 | **Reconciliation**: share of reconciliations in the window that found no difference, and the longest gap between them | **100% clean, no gap over 3 hours** | **None**; no run in the window is "not measured", never met | as above |
+| 6 | **Pay once**: bills paid more than once (a negotiated invoice counts as its original's bill), counted apart from the ledger's own unique index and trigger | **0** | **None** | as above |
 
-Why these three: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
+Why 4 to 6 (P20-032): they are what a payment system must get right, so their objective is every one, with no error
+budget; `npm run slo:money` reads them from the ledger and exits 1 on a miss, naming the ids. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
 the first thing every AI client connected to Purser's MCP server does; `/try` is the page a prospect opens first.
 
 ## Error budget policy

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:82caf4d7-1893-5d54-9240-e823304267d1",
+  "serialNumber": "urn:uuid:fd4455fd-4940-5d12-9442-1e0d85b16aaf",
   "version": 1,
   "metadata": {
     "component": {
@@ -373,6 +373,9 @@
           },
           {
             "location": "src/openBanking/pis.ts"
+          },
+          {
+            "location": "src/ops/moneySli.ts"
           },
           {
             "location": "src/ops/offsiteBackup.ts"

@@ -780,7 +780,7 @@ paths:
       operationId: addAlertTarget
       tags:
         - Company
-      summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
+      summary: "Add an alert target: { channel: email | slack | teams | ntfy, target } (an address, a Slack or Teams webhook URL, or an ntfy topic's https URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
       security:
         - bearer:
             - admin
