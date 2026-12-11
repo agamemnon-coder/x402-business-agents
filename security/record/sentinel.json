@@ -1,7 +1,7 @@
 {
   "schema": "purser.sentinel-posture/v1",
   "method": "purser.sentinel-method/v1 (2026-12-04)",
-  "as_of": "2026-12-04",
+  "as_of": "2026-12-11",
   "scores": {
     "design": 100,
     "operation": 52,
@@ -13,8 +13,8 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 6,
-        "low": 30,
+        "medium": 7,
+        "low": 32,
         "info": 16
       }
     }
@@ -45,11 +45,11 @@
             "what": "the deployed test preview refused one cent more under the same signature",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 2 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 9 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
               "date": "2026-12-02",
-              "age_days": 2,
+              "age_days": 9,
               "fresh_days": 30,
               "stale": false
             }
@@ -66,7 +66,7 @@
         {
           "path": "docs/zero-trust/report.json",
           "date": "2026-12-10",
-          "age_days": 0,
+          "age_days": 1,
           "fresh_days": 30,
           "stale": false
         }
@@ -92,11 +92,11 @@
             "what": "a passkey signed the exact terms on the deployed test preview",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 2 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 9 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
               "date": "2026-12-02",
-              "age_days": 2,
+              "age_days": 9,
               "fresh_days": 30,
               "stale": false
             }
@@ -391,11 +391,11 @@
             "what": "a measurement of the public hosts negotiating X25519MLKEM768",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/pq-tls-2026-12-04-auth.jsonl (2026-12-04, 0 day(s) old)",
+            "detail": "docs/evidence/pq-tls-2026-12-04-auth.jsonl (2026-12-04, 7 day(s) old)",
             "record": {
               "path": "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
               "date": "2026-12-04",
-              "age_days": 0,
+              "age_days": 7,
               "fresh_days": 14,
               "stale": false
             }
@@ -430,11 +430,11 @@
             "what": "an anchor head logged in Sigstore Rekor",
             "kind": "record",
             "ok": true,
-            "detail": "docs/transparency/entries/2026-11-26-rekor-4128274903.json (2026-11-26, 8 day(s) old)",
+            "detail": "docs/transparency/entries/2026-11-26-rekor-4128274903.json (2026-11-26, 15 day(s) old)",
             "record": {
               "path": "docs/transparency/entries/2026-11-26-rekor-4128274903.json",
               "date": "2026-11-26",
-              "age_days": 8,
+              "age_days": 15,
               "fresh_days": 30,
               "stale": false
             }
@@ -476,11 +476,11 @@
             "what": "a kill-switch drill rehearsed the cut-over",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/crypto-drill-2026-12-04.json (2026-12-04, 0 day(s) old)",
+            "detail": "docs/evidence/crypto-drill-2026-12-04.json (2026-12-04, 7 day(s) old)",
             "record": {
               "path": "docs/evidence/crypto-drill-2026-12-04.json",
               "date": "2026-12-04",
-              "age_days": 0,
+              "age_days": 7,
               "fresh_days": 90,
               "stale": false
             }
@@ -522,11 +522,11 @@
             "what": "a held-out run on the pinned models",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evals/adversarial-v17.json (2026-11-21, 13 day(s) old)",
+            "detail": "docs/evals/adversarial-v17.json (2026-11-21, 20 day(s) old)",
             "record": {
               "path": "docs/evals/adversarial-v17.json",
               "date": "2026-11-21",
-              "age_days": 13,
+              "age_days": 20,
               "fresh_days": 30,
               "stale": false
             }
@@ -568,11 +568,11 @@
             "what": "TLC's run of the approval model",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/formal-approval-model.json (2026-12-04, 0 day(s) old)",
+            "detail": "docs/evidence/formal-approval-model.json (2026-12-04, 7 day(s) old)",
             "record": {
               "path": "docs/evidence/formal-approval-model.json",
               "date": "2026-12-04",
-              "age_days": 0,
+              "age_days": 7,
               "fresh_days": 60,
               "stale": false
             }
@@ -589,7 +589,7 @@
         {
           "path": "docs/evidence/formal-approval-model.json",
           "date": "2026-12-04",
-          "age_days": 0,
+          "age_days": 7,
           "fresh_days": 60,
           "stale": false
         }
@@ -622,11 +622,11 @@
             "what": "the OpenSSF Scorecard as read",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/scorecard.json (2026-11-20, 14 day(s) old)",
+            "detail": "docs/evidence/scorecard.json (2026-11-20, 21 day(s) old)",
             "record": {
               "path": "docs/evidence/scorecard.json",
               "date": "2026-11-20",
-              "age_days": 14,
+              "age_days": 21,
               "fresh_days": 30,
               "stale": false
             }
@@ -661,11 +661,11 @@
             "what": "the deployed preview's /v1/health reporting its security log",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/api-smoke.json (2026-12-02, 2 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/api-smoke.json (2026-12-02, 9 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/api-smoke.json",
               "date": "2026-12-02",
-              "age_days": 2,
+              "age_days": 9,
               "fresh_days": 30,
               "stale": false
             }
@@ -725,7 +725,7 @@
     }
   ],
   "alarms": [],
-  "previous": null,
+  "previous": "2026-12-04",
   "probed": false,
   "visuals": {
     "money-path": "live",
