@@ -10991,9 +10991,9 @@
   {
    "id": "X-591-094",
    "title": "purseragent.com front page: clear in one look, demo button, contact or waitlist",
-   "status": "partial",
-   "evidence": "worker/src/index.ts; worker/wrangler.jsonc",
-   "gap": "Domain serves the kit11 Worker; no waitlist or contact, and the one-look clarity is unreviewed.",
+   "status": "done",
+   "evidence": "worker/src/index.ts; worker/wrangler.jsonc; src/redesign/home.ts: the hero is the idea,  three figures from the records,  Try,  Watch the demo and Start a pilot (contact) on one screen,  the example card removed (11 Dec 2026); test/home-story.test.ts and test/first-screen.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -11041,9 +11041,9 @@
   {
    "id": "X-591-099",
    "title": "Purser Cloud design system: type scale, spacing, colour tokens with dark mode",
-   "status": "partial",
-   "evidence": "cloud/src/consoleUi.ts; cloud/src/brand.ts; cloud/src/consoleColor.ts",
-   "gap": "Tokens exist in parts; no single type, spacing and dark-mode token set across dashboard, approval and settings.",
+   "status": "done",
+   "evidence": "cloud/src/consoleUi.ts; cloud/src/brand.ts; cloud/src/consoleColor.ts; src/ui/premium.ts PREMIUM_TOKENS (navy dark,  11 Dec 2026) and LOOK_CSS (type weights,  radii,  hairlines) on every site page and Purser Cloud (cloud/src/console.ts),  dark always (data-theme on <html>); test/site-header-shared.test.ts holds the hashes",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
