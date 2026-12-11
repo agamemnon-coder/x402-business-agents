@@ -1154,7 +1154,9 @@ async function guestPass() {
     await p.waitForSelector("button.dk-face .acard");
     const face = p.locator("button.dk-face").first();
     // 26 Nov (the owner: "far too busy"): what it spent is under the card, with its status and honesty label as words.
-    ok(await p.locator("article.dk-item").count() === 9 && await p.locator("article.dk-item.on").count() === 3 && /EUR/.test((await p.locator("article.dk-item .dk-meta").first().innerText()) ?? ""), `${tag}: Agents shows every agent in Purser as a card, three at work here, with what each spent under it`);
+    // 11 Dec (Max: "messy"): the three at work as cards, the other six as rows of one list under the negotiation agent.
+    ok(await p.locator("article.dk-item").count() + await p.locator("li.dk-row").count() === 9 && await p.locator("article.dk-item.on").count() === 3 && await p.locator("article.dk-item").count() === 3 && await p.locator("section.dk-nego h2").innerText() !== "" && /EUR/.test((await p.locator("article.dk-item .dk-meta").first().innerText()) ?? ""), `${tag}: Agents shows every agent in Purser: the three at work as cards with what each spent under it, the others as rows`);
+    if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
     ok(await p.locator("article.dk-item .dk-hon").count() === 3 && /test money/.test(await p.locator("article.dk-item .dk-hon").first().innerText()), `${tag}: each card is labelled under it (a sandbox or simulated card, test money), not with a badge on it`);
     ok(await p.locator(".acard img").count() === 0 && await p.locator(".acard .ac-tag, .acard .ac-chip, .acard .ac-model, .acard .ac-meter").count() === 0 && await p.locator(".acard .ac-net.txt").count() === 3, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
     await face.click();
@@ -1278,6 +1280,12 @@ async function dutchPass() {
     await p.locator("button.dk-face").nth(i).click();
     await p.waitForSelector("dialog.dk-drawer[open]");
     await look(`#/agents, card ${i + 1}`);
+    await p.keyboard.press("Escape");
+  }
+  for (let i = 0; i < await p.locator("li.dk-row .wmore").count(); i++) {
+    await p.locator("li.dk-row .wmore").nth(i).click();
+    await p.waitForSelector("dialog.dk-drawer[open]");
+    await look(`#/agents, row ${i + 1}`);
     await p.keyboard.press("Escape");
   }
   // Ask Purser's dialog: the panel the console's button opens, its words only.

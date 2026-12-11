@@ -168,6 +168,14 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: ["pilot_feedback"], recipients: ["cloudflare"],
     retention: "Kept until the company is purged; read only by the platform operator",
   },
+  {
+    // 11 Dec (P15-017): a legal hold on a company's records (POST /v1/admin/tenants/{id}/legal-hold).
+    id: "R15", controller: "purser", name: "Legal holds", purpose: "Keep a company's records, and the personal data in them, while a court, a regulator or an auditor requires it",
+    basis: "Art. 6(1)(c) a legal obligation to keep the records", subjects: "People whose data is in the held company's records",
+    data: "Which company is held, the reason (the order or request, never personal data), who set it and when; the held records themselves stay where they are",
+    rows: ["legal_holds"], recipients: ["cloudflare"],
+    retention: "Until the hold is released; then the company's ordinary retention applies again",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */

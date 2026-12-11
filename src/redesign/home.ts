@@ -194,7 +194,19 @@ p.ask a:hover { text-decoration: underline; }
   ol.steps3 b.st { margin: 2px 0 4px; font-size: 18px; } ol.steps3 .tagline { justify-self: start; } ol.steps3 .go { padding-top: 8px; }
   .e-hero::before { inset: -10% -40% auto 20%; height: 60%; opacity: .7; }
   .e-more .btn { flex: 1 1 100%; justify-content: center; min-width: 0; max-width: 100%; white-space: normal; height: auto; min-height: 54px; padding-top: 12px; padding-bottom: 12px; text-align: center; line-height: 1.25; }
-}`;
+}
+/* 11 Dec (Max: "smoother, more animated"): each part after the hero rises into view as it is scrolled to, with CSS's
+   scroll-driven animations where the browser has them (no script; others show the page as it was), and never under
+   reduced motion. Headings sharpen in, tiles follow a beat later. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes e-reveal { from { opacity: .15; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
+    @keyframes e-sharpen { from { opacity: .25; filter: blur(3px); } to { opacity: 1; filter: none; } }
+    .e-band .wrap, .e-ai .wrap, .e-agents .wrap, .e-proof .wrap, .e-tour .wrap { animation: e-reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
+    .e-h { animation: e-sharpen linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
+`;
 
 /**
  * Home is served at "/" too (worker/src/core.ts). The CFO's viewer link opens "/" with its key after the "#" (never sent

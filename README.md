@@ -383,6 +383,11 @@ Also on [/security](https://kit11.max-31b.workers.dev/security#judge-questions).
 
 </details>
 
+**New since v1.8.0 (8 to 11 December), test money only:**
+- **Purser Cloud for your company:** Ask Purser over your own books with sources ([cloud.md](docs/cloud.md)); a Security centre that says what each switched-off setting leaves open; a data key per company; a pilot sandbox ([sandbox](docs/pilot/sandbox.md)); and on [/try](https://kit11.max-31b.workers.dev/try), the way on to a pilot, animated.
+- **Tighter terms and access:** signed terms bind the company, policy, fee, FX quote and attempt; an offline-verifiable dispute pack ([evidence-for-disputes.md](docs/evidence-for-disputes.md)); an auditor key that ends by itself; sign-out after five failed passkey checks; honeytokens; legal hold ([roles.md](docs/security/roles.md), [retention.md](docs/privacy/retention.md#legal-hold)).
+- **Limits and maps:** at most 200 items per list, one PQ verification per request, non-extractable WebCrypto keys; the OWASP agentic Top 10 ([SECURITY-MAPPING.md](docs/security/SECURITY-MAPPING.md)), data flows per area ([data-flows.md](docs/security/data-flows.md)), CIS areas of Purser OS ([cis-mapping.md](docs/security/os/cis-mapping.md)), a date per algorithm ([post-quantum.md](docs/security/post-quantum.md#per-algorithm-the-dates-x-plan-030)).
+
 ## More
 
 **Project health**, live ([every badge and chart](docs/badges.md)):

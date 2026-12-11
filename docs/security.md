@@ -50,6 +50,8 @@ The controls in SOC 2 form, with their evidence and what is not in place: [contr
 
 ## Trust boundaries
 
+The other areas (Purser OS, the hardware, Sentinel, the trust services): [security/data-flows.md](security/data-flows.md).
+
 ```text
 outside documents (invoices, emails, notices)  ─┐
 supplier / customer x402 servers               ─┤──>  agents (code)  ──> Claude (reads, advises; no keys; fixed tools, each call checked by code)
@@ -656,6 +658,12 @@ Rate limits, where the docs say them (each asserted in the same test or the test
 | Claude (all three models) | 180 s | 2 (SDK) | the deterministic parser decides |
 | Relay sync | 20 s | the next sync | verdicts are kept and sent with the next sync |
 | metal-agent CLI | 180 s | none | an `error:` line is an error, never a refusal |
+
+**Post-quantum checks per request (P03-031):** a request on Purser's own channels carries one proof, one Ed25519 and
+one ML-DSA-65 signature of fixed length (`RequestProof`, strict), so it costs at most one hybrid verification. The
+proof header is capped at 8,192 characters before it is decoded, and the role, the pinned key and the time are checked
+before any signature (`src/crypto/pqChannelAuth.ts` `MAX_PROOF_HEADER`; `test/pq-verify-bound.test.ts`). No request
+makes Purser Cloud verify a certificate chain.
 
 **Idempotency keys:**
 - x402 settlement ids;

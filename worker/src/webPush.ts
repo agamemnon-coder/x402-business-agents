@@ -81,7 +81,7 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: 
 export async function encryptPush(sub: { p256dh: string; auth: string }, plaintext: string, test: { local?: CryptoKeyPair; salt?: Uint8Array } = {}): Promise<Uint8Array> {
   const uaPublic = fromB64u(sub.p256dh), authSecret = fromB64u(sub.auth);
   if (!uaPublic || uaPublic.length !== 65 || !authSecret || authSecret.length !== 16) throw new Error("bad subscription keys");
-  const local = test.local ?? (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair);
+  const local = test.local ?? (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]) as CryptoKeyPair);
   const asPublic = new Uint8Array((await crypto.subtle.exportKey("raw", local.publicKey)) as ArrayBuffer);
   const ua = await crypto.subtle.importKey("raw", buf(uaPublic), { name: "ECDH", namedCurve: "P-256" }, false, []);
   // { name, public }: WebCrypto's ECDH parameters (Cloudflare's types spell the member $public; the runtime reads public).

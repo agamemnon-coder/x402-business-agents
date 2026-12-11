@@ -32,7 +32,7 @@ import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
 import { CASH } from "./tryCopy.js";
 import { APPROVE, BAND, INBOX, RECEIPT, FX_HOLD, WORK_CHECKS, BOOKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, INVOICE_FIELDS, LIVE, METHOD, OPEN, FINISH_LINKS, PAY, PROOF_BAND, PROPOSAL_FIELDS, RECORDED, RUN, SAME_STEP, START, STEPS, TAMPER, WHY, WORK } from "./tryCopy.js";
-import { VERIFY_YOURSELF } from "./tryCopy.js";
+import { TWO_LOCKS, VERIFY_YOURSELF } from "./tryCopy.js";
 import { TRY_ALONE_LIMIT } from "../../src/config/policy.js";
 import { EVENT_LINE_JS } from "./tryEvents.js";
 import { AGENT_TRACE_JS } from "./try/agentTrace.js";
@@ -566,6 +566,90 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
   body:not(:has(.screen.start)) h1 { font-size: 24px; margin: 12px 0 12px; }
   .receipt .amount, .blk .amount { font-size: 34px; }
 }
+/* 11 Dec: the journey from the demo to a pilot or Purser Cloud (cloud/src/tryPage.ts journey). The path lights stop by
+   stop, the cards and the new features rise in; all of it still, at once, under prefers-reduced-motion. */
+.jn { margin: 22px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(180deg, var(--accent-soft), transparent 70%); }
+.jn-eb { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.jn h2 { margin: 6px 0 18px; font: 760 24px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.jn-stops { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0 0 20px; padding: 0; }
+.jn-stops::before { content: ""; position: absolute; top: 21px; left: 16%; right: 16%; height: 2px; background: var(--border); }
+.jn-stops::after { content: ""; position: absolute; top: 21px; left: 16%; height: 2px; width: 0; background: var(--accent); transition: width 1.6s cubic-bezier(.4, 0, .2, 1) .2s; }
+.jn.play .jn-stops::after { width: 68%; }
+.jn-stop { position: relative; display: grid; justify-items: center; gap: 4px; text-align: center; opacity: .35; transform: translateY(6px); transition: opacity .5s ease, transform .5s ease; transition-delay: calc(var(--i) * .6s + .2s); }
+.jn.play .jn-stop { opacity: 1; transform: none; }
+.jn-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); color: var(--muted); transition: border-color .4s ease, color .4s ease, box-shadow .4s ease; transition-delay: calc(var(--i) * .6s + .2s); }
+.jn.play .jn-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
+.jn-p { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.jn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.jn-card { display: grid; gap: 6px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); opacity: 0; transform: translateY(10px); transition: opacity .5s ease 1.8s, transform .5s ease 1.8s, box-shadow .2s ease; }
+.jn-card.jn-cloud { transition-delay: 2s, 2s, 0s; }
+.jn.play .jn-card { opacity: 1; transform: none; }
+.jn-card:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
+.jn-pilot { border-color: var(--accent); }
+.jn-cic { color: var(--accent); }
+.jn-card h3 { margin: 0; font-size: 17px; }
+.jn-card p { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.jn-go { justify-self: start; }
+.jn-newh { margin: 22px 0 10px; font-size: 15px; }
+.jn-news { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.jn-news li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--sunken); opacity: 0; transform: translateY(8px); transition: opacity .4s ease, transform .4s ease; transition-delay: calc(var(--i) * .08s + 2.3s); }
+.jn.play .jn-news li { opacity: 1; transform: none; }
+.jn-news li > span:last-child { display: grid; gap: 2px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.jn-news b { color: var(--text); font-size: 14px; }
+.jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 620px) { .jn-stops { grid-template-columns: 1fr; } .jn-stops::before, .jn-stops::after { display: none; } .jn-cards { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .jn-stop, .jn-card, .jn-news li { opacity: 1; transform: none; transition: none; } .jn-stops::after { width: 68%; transition: none; } }
+/* 11 Dec (Max: "smoother, more animated, tighter"): a motion layer over every screen. The current step breathes, the
+   lines and checks arrive one after the other, cards lift under the pointer, the main button carries a slow sheen and
+   the paid ring draws itself. All of it is CSS on the existing elements, and all of it stops under reduced motion. */
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 8%, transparent); } }
+@keyframes sheen { 0% { background-position: -160% 0; } 60%, 100% { background-position: 260% 0; } }
+@keyframes glow { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 16%, transparent); } }
+.prog li.on::before { animation: breathe 2.4s ease-in-out 3; }
+.prog li.done::before { animation: pop .35s cubic-bezier(.2,.7,.2,1) both; }
+.card, .samples .btn, .inv, .receipt { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.samples .btn:hover { transform: translateY(-1px); }
+.screen.start .btn.primary { position: relative; overflow: hidden; background-image: linear-gradient(100deg, transparent 0 40%, color-mix(in srgb, #fff 26%, transparent) 50%, transparent 60% 100%); background-size: 220% 100%; background-repeat: no-repeat; animation: sheen 4.5s ease-in-out 1.2s 2; }
+.btn.primary:hover { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn { transition: box-shadow .2s ease, background-color .2s ease; }
+.screen.start .card { animation: rise .5s cubic-bezier(.2,.7,.2,1) .1s both, glow 6s ease-in-out 1s 2; }
+
+/* Screen to screen (11 Dec): the heading sharpens in as the screen slides; the blocks themselves do not move, so what
+   a person reads or taps is where it stays. */
+@keyframes headin { from { opacity: .01; filter: blur(4px); } to { opacity: 1; filter: none; } }
+#main > h1 { animation: headin .4s ease-out both; }
+/* The two locks (11 Dec): open on the approval; on the paid screen each shackle drops in turn, the lock turns green and
+   rings once; the second (the post-quantum seal) glows in the accent. */
+@keyframes lkdrop { 0% { transform: translateY(-3px); } 60% { transform: translateY(1.5px); } 100% { transform: none; } }
+@keyframes lkring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+.locks { margin: 12px 0 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(135deg, var(--surface), var(--sunken)); }
+.lkh { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.locks ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.lk { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; gap: 2px 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.lki { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--sunken); color: var(--muted); }
+.lki .shackle { transform: translateY(-3px); transform-box: fill-box; transition: transform .3s ease; }
+.lkt { display: grid; gap: 1px; font-size: 13px; color: var(--muted); line-height: 1.35; } .lkt b { color: var(--text); font-size: 14px; }
+.lks { grid-column: 2; font-size: 12px; font-weight: 700; color: var(--muted); }
+.lk2 .lki { color: var(--accent); background: var(--accent-soft); }
+.locks.shut .lki { color: var(--ok); background: var(--ok-soft); animation: lkring .9s ease-out both; }
+.locks.shut .lki .shackle { animation: lkdrop .5s cubic-bezier(.2,.7,.2,1) both; transform: none; }
+.locks.shut .lks { color: var(--ok); }
+.locks.shut .lk2 .lki, .locks.shut .lk2 .lki .shackle { animation-delay: .7s; }
+.locks.shut .lk1 .lki, .locks.shut .lk1 .lki .shackle { animation-delay: .25s; }
+.locks.shut .lk2 .lki { box-shadow: 0 0 0 0 transparent; }
+@media (max-width: 520px) { .locks ol { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .locks.shut .lki, .locks.shut .lki .shackle { animation: none; } }
+/* The start's flow strip: four stops on a line, a light running along it, each stop lighting as it passes. */
+@keyframes runlight { 0% { left: 6%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { left: 94%; opacity: 0; } }
+@keyframes stoplit { 0%, 100% { border-color: var(--border); color: var(--muted); box-shadow: none; } 12%, 30% { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); } }
+.flowstrip { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; list-style: none; max-width: 560px; margin: 18px auto 22px; padding: 0; }
+.flowstrip::before { content: ""; position: absolute; top: 20px; left: 12%; right: 12%; height: 2px; background: linear-gradient(90deg, var(--border), var(--accent-soft), var(--border)); }
+.flowstrip::after { content: ""; position: absolute; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px 4px color-mix(in srgb, var(--accent) 45%, transparent); animation: runlight 4.8s cubic-bezier(.45,.05,.55,.95) infinite; }
+.flowstrip li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.fsi { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border); color: var(--muted); animation: stoplit 4.8s ease-in-out infinite; animation-delay: calc(var(--i) * 1.2s - .3s); }
+.fsl { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.25; }
+@media (max-width: 420px) { .fsl { font-size: 11px; } .flowstrip { gap: 4px; } }
+@media (prefers-reduced-motion: reduce) { .flowstrip::after { display: none; } .fsi { animation: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 `;
 
@@ -1536,6 +1620,18 @@ function riskOf(x){
 // Six rows and the hash's pill, as the receipt has them, and the two lines and the fold under it: no jump when they come.
 function receiptSkel(){const d=el('div','receipt skel');d.setAttribute('aria-busy','true');d.append(el('span','sk amt'));for(let i=0;i<6;i++)d.append(el('div','skr',[el('span','sk'),el('span','sk')]));d.append(el('span','sk pill'));
   return el('div','',[d,el('div','skl',[el('span','sk'),el('span','sk'),el('span','sk')])])}
+// 11 Dec (Max): the two locks of a payment, drawn as padlocks: open on the approval, closing one after the other once
+// it is paid. An SVG made here (a body and a shackle that drops when shut); the words say what each lock is.
+function lockSvg(){const ns='http://www.w3.org/2000/svg';const s=document.createElementNS(ns,'svg');for(const [k,v] of [['viewBox','0 0 24 24'],['width','30'],['height','30'],['fill','none'],['stroke','currentColor'],['stroke-width','1.8'],['stroke-linecap','round'],['aria-hidden','true']])s.setAttribute(k,v);
+  const sh=document.createElementNS(ns,'path');sh.setAttribute('d','M7 11V7a5 5 0 0 1 10 0v4');sh.setAttribute('class','shackle');
+  const body=document.createElementNS(ns,'rect');for(const [k,v] of [['x','4'],['y','11'],['width','16'],['height','10'],['rx','2.5']])body.setAttribute(k,v);
+  const dot=document.createElementNS(ns,'circle');for(const [k,v] of [['cx','12'],['cy','16'],['r','1.4']])dot.setAttribute(k,v);s.append(sh,body,dot);return s}
+function twoLocks(shut){
+  const L=C.locks;if(!L)return null;
+  const one=(n,x)=>el('li','lk lk'+n,[el('span','lki',lockSvg()),el('span','lkt',[el('b','',x.h),el('span','',x.p)]),el('span','lks',shut?L.shut:L.open)]);
+  const box=el('section','locks'+(shut?' shut':''),[el('p','lkh',L.heading),el('ol','',[one(1,L.one),one(2,L.two)])]);box.setAttribute('aria-label',L.heading);
+  return box;
+}
 screen('approve',{heading:C.approve.heading,draw(box,arg){
   const A=C.approve;const inv=arg&&arg.invoice||null;
   const top=el('div','');const said=el('div','');said.setAttribute('role','status');
@@ -1550,7 +1646,8 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
   // race the approval or the pay call it starts.
   const notNow=btn(A.notNow);notNow.classList.add('quiet');notNow.hidden=true;notNow.disabled=true;notNow.addEventListener('click',()=>{if(notNow.hidden||notNow.disabled)return;show('invoice')});
   const acts=el('div','acts sign',[main.node,notNow]);
-  box.append(top,said,acts,card,live.node);
+  const locks=twoLocks(false);
+  box.append(top,...(locks?[locks]:[]),said,acts,card,live.node);
   let p=null,eng=null;
   const saves=el('span','',' '+fill(A.saves,{host:CFG.rpId}));
   // A request still out after 30 s: one calm line under the button (from the poller's tick), gone when it returns.
@@ -1909,7 +2006,8 @@ screen('books',{heading:(arg)=>settledErr(arg)?C.books.headingError:C.books.head
   {const pdl=proofDl(S.proof);if(pdl)tail.querySelector('.pdfl').append(pdl)}
   // 14 Nov (round 3): the Airwallex line sits under the amount it paid, not above it.
   const awxPaid=payoutCard(S.awx,sha);
-  box.append(el('div','paidstamp',[el('span','ring',icon('circle-check',30)),sha?el('span','hashpill mono',[icon('key-round',13),' '+sha.slice(0,12)+'…']):null]),paid,el('div','slot payout',awxPaid?[awxPaid]:[]),booked,filed,tail);
+  const locks2=twoLocks(true);
+  box.append(el('div','paidstamp',[el('span','ring',icon('circle-check',30)),sha?el('span','hashpill mono',[icon('key-round',13),' '+sha.slice(0,12)+'…']):null]),...(locks2?[locks2]:[]),paid,el('div','slot payout',awxPaid?[awxPaid]:[]),booked,filed,tail);
   const drawn=[];
   // A block whose reads ended without drawing it (a draw threw) says so; none stays a skeleton. Then the way on. Every
   // read ends: call() answers status 0 when the network fails, it never throws.
@@ -2018,7 +2116,8 @@ screen('company',{heading:C.company.heading,draw(box){
   const did=el('ul','did',[['file-check',Y.didFiled],['scan-face',Y.didSigned],['circle-check',Y.didPaid]].map(([n,w])=>el('li','',[el('span','dic',icon(n,22)),el('span','',w)])));did.setAttribute('aria-label',Y.did);
   const out=(cls,label,href)=>{const a=el('a',cls,label);a.href=href;a.rel='noopener';a.target='_blank';return a};
   // 15 Nov (owner: "I'm stuck at the end"): one primary way on, the live sandbox runs on /proof; three secondary ones.
-  const rails=out('btn primary big proofl',[el('span','',Y.rails),icon('arrow-right',18)],PROOF);
+  // 11 Dec (Max): the journey's pilot is the one main way on now; the live sandbox runs stay one tap away, quiet.
+  const rails=out(C.journey?'btn quiet proofl':'btn primary big proofl',[el('span','',Y.rails),icon('arrow-right',18)],PROOF);
   const more=el('div','acts more',[out('btn quiet verifyl',[el('span','',C.verifyYourself.verify),icon('external-link',14)],C.verifyYourself.url),out('btn quiet',[icon('play',14),el('span','',Y.film)],C.film),out('btn quiet',[el('span','',Y.cloud),icon('external-link',14)],C.finish.cloud),out('btn quiet',[el('span','',Y.star),icon('external-link',14)],C.finish.repo)]);
   {const n=C.finish.negotiate;if(n){const a=el('a','btn quiet negl',[el('span','',n.label),icon('arrow-right',14)]);a.href=n.href;more.append(a)}}
   // 16 Nov (Max: "after the run we receive an option to download the json and put it in the terminal"): this run's proof
@@ -2041,7 +2140,7 @@ screen('company',{heading:C.company.heading,draw(box){
   // 21 Nov (owner, judges on Monday): the product frame's finish (V2_COPY's company.fin): what this run paid and refused,
   // each row from the engine's own records with its proof file, then the way into Purser Cloud; the rest folded.
   if(Y.fin){finishV2(box,{fin,rails,more,records:el('div','records',[line,el('div','acts',[dl,json])]),again,ask,runs});return}
-  box.append(done,...(costLine?[costLine]:[]),did,runScore(),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
+  box.append(done,...(costLine?[costLine]:[]),did,runScore(),journey(C.journey),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
   // Early access (hook, 14 Nov): no such link until the owner names the contact channel; then one more quiet link in
   // "more", never a form, and nothing collected on this page.
   async function download(asJson){
@@ -2060,6 +2159,22 @@ screen('company',{heading:C.company.heading,draw(box){
 // signed payment and the refusal each with its proof file; then Purser Cloud (its demo company, read only); then the
 // details, folded. Nothing is assumed: a payment above the limit was signed (the engine pays nothing above it without the
 // passkey); one within it is called the agent's only when the engine's own event says so.
+// 11 Dec (Max): the way on after the run, as a short animation: three stops (this demo, a pilot, Purser Cloud) with the
+// path lit stop by stop, then the two ways on, then what is new. Built from elements, no markup strings; the motion is
+// CSS only and stops under prefers-reduced-motion. It starts when the section comes into view.
+function journey(J,quiet){
+  if(!J)return el('div','');
+  const stops=el('ol','jn-stops',J.stops.map((x,i)=>{const li=el('li','jn-stop',[el('span','jn-dot',icon(x.icon,20)),el('b','',x.h),el('span','jn-p',x.p)]);li.style.setProperty('--i',String(i));return li}));
+  const card=(cls,ic,h,p,label,href)=>{const a=el('a','btn '+(cls==='pilot'&&!quiet?'primary':'quiet')+' jn-go',[el('span','',label),icon('arrow-up-right',16)]);a.href=href;a.target='_blank';a.rel='noopener';
+    return el('div','jn-card jn-'+cls,[el('span','jn-cic',icon(ic,22)),el('h3','',h),el('p','',p),a])};
+  const cards=el('div','jn-cards',[card('pilot','users',J.pilotH,J.pilotP,J.pilotGo,C.finish.pilot),card('cloud','shield-check',J.cloudH,J.cloudP,J.cloudGo,C.finish.cloud)]);
+  const news=el('ul','jn-news',J.news.map((x,i)=>{const li=el('li','',[el('span','jn-nic',icon(x.icon,18)),el('span','',[el('b','',x.h),el('span','',x.p)])]);li.style.setProperty('--i',String(i));return li}));
+  const sec=el('section','jn',[el('p','jn-eb',[icon('sparkles',14),el('span','',J.eyebrow)]),el('h2','',J.heading),stops,cards,el('h3','jn-newh',J.newH),news]);
+  sec.setAttribute('aria-label',J.heading);
+  const play=()=>sec.classList.add('play');
+  if('IntersectionObserver' in window){const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){play();io.disconnect()}},{threshold:0.25});io.observe(sec)}else play();
+  return sec;
+}
 function finishV2(box,P){
   const F=C.company.fin;const B=booksKit;
   const total=el('p','fin-total',el('span','sk-line'));total.setAttribute('aria-busy','true');
@@ -2073,7 +2188,7 @@ function finishV2(box,P){
     el('div','fc-acts',[go,own]),el('p','fc-note',F.cloudNote)]);
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
-  box.append(sum,...(sc?[sc]:[]),cloud,hood,el('p','againl',P.again),P.ask);
+  box.append(sum,...(sc?[sc]:[]),journey(C.journey,true),cloud,hood,el('p','againl',P.again),P.ask);
   const small=(bundle,cls)=>{const b=proofDl(bundle);if(!b)return null;b.replaceChildren(icon('download',14),el('span','',F.proof));b.classList.add('fin-proof');if(cls)b.classList.add(cls);return b};
   const row=(kind,ic,title,who,amount,note,proof)=>{const li=el('li','fin-row '+kind,[el('span','fin-ic',icon(ic,18)),el('div','fin-what',[el('b','',title),el('span','fin-who',who),note?el('span','fin-note',note):null]),el('div','fin-amt',[el('span','fin-money',amount),proof])]);li.style.setProperty('--i',String(rows.childElementCount));return li};
   // Every proposal.within_limit event of this company (a few pages at most); null when the events cannot be read.
@@ -2240,9 +2355,9 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 export const TRY_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
-  const copy = { limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
+  const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
-  const icons = { "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
+  const icons = { bot: ICONS.bot, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"] };

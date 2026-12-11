@@ -9,6 +9,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { markUntrusted, noteRefusal, type UntrustedSource } from "./kbGuard.js";
+import { signNote } from "./noteSig.js";
 
 export const DOCS_PREFIX = "repo-docs/";
 const SKIP = new Set([".obsidian", ".git", ".trash", "node_modules"]);
@@ -148,20 +149,46 @@ export function loadVault(vaultDir: string, docsDir: string | null): Note[] {
  * (X-591-014, ./kbGuard.ts) a note that holds a credential, a full account or card number, or personal data its
  * frontmatter does not declare.
  */
-export function writeNote(vaultDir: string, path: string, text: string): { ok: true } | { ok: false; reason: string } {
+/**
+ * The fields every note may carry, each with the one form it takes (X-591-027): where it came from, when, who wrote
+ * it, how sure, and whether it still holds. A field is optional; one that is there must have its form, so a search or
+ * an answer can trust `status: superseded` or `confidence: low` as written.
+ */
+export const NOTE_FIELDS: Readonly<Record<string, RegExp>> = {
+  source: /^.{1,300}$/,
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  author: /^.{1,120}$/,
+  confidence: /^(low|medium|high)$/,
+  status: /^(current|superseded|disputed)$/,
+};
+
+/** Why a note's frontmatter does not fit NOTE_FIELDS, or null when it does. */
+export function frontmatterRefusal(data: Record<string, string | string[]>): string | null {
+  for (const [key, form] of Object.entries(NOTE_FIELDS)) {
+    if (!(key in data)) continue;
+    const v = data[key];
+    if (typeof v !== "string" || !form.test(v)) return `the note's ${key} is not in its form (${key === "confidence" ? "low, medium or high" : key === "status" ? "current, superseded or disputed" : key === "date" ? "YYYY-MM-DD" : "one line"})`;
+  }
+  return null;
+}
+
+export function writeNote(vaultDir: string, path: string, text: string, sign?: { keyFile: string }): { ok: true } | { ok: false; reason: string } {
   if (path.startsWith(DOCS_PREFIX)) return { ok: false, reason: "the repository's docs are read-only here" };
   if (!/^[A-Za-z0-9 _./-]{1,200}\.md$/.test(path) || path.startsWith("/") || path.split("/").some((p) => p === ".." || p.startsWith("."))) return { ok: false, reason: "not a note path inside the vault" };
   if (Buffer.byteLength(text) > 1 << 20) return { ok: false, reason: "a note is at most 1 MB" };
-  const refused = noteRefusal(text, parseFrontmatter(text).data);
+  const fm = parseFrontmatter(text).data;
+  const refused = frontmatterRefusal(fm) ?? noteRefusal(text, fm);
   if (refused) return { ok: false, reason: refused };
   const full = join(vaultDir, path);
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(`${full}.part`, text, { mode: 0o600 });
   renameSync(`${full}.part`, full);
+  // Signed as written (./noteSig.ts, X-591-033): a later change outside Purser no longer verifies.
+  if (sign) signNote(sign.keyFile, vaultDir, path, text);
   return { ok: true };
 }
 
 /** A note a model wrote, or one brought in from outside, written marked untrusted (./kbGuard.ts), under the same checks. */
-export function writeUntrustedNote(vaultDir: string, path: string, text: string, source: UntrustedSource): { ok: true } | { ok: false; reason: string } {
-  return writeNote(vaultDir, path, markUntrusted(text, source));
+export function writeUntrustedNote(vaultDir: string, path: string, text: string, source: UntrustedSource, sign?: { keyFile: string }): { ok: true } | { ok: false; reason: string } {
+  return writeNote(vaultDir, path, markUntrusted(text, source), sign);
 }

@@ -31,9 +31,9 @@
   {
    "id": "P01-002",
    "title": "Data-flow diagrams and trust boundaries per Cloud, Security, OS, Hardware, Sentinel, Trust",
-   "status": "partial",
-   "evidence": "docs/security.md#trust-boundaries (Mermaid); docs/architecture.md; docs/security/appliance.md",
-   "gap": "Boundaries are drawn for runner, relay and Cloud; OS, Hardware (Purser Key), Sentinel and Trust have no data-flow diagram of their own.",
+   "status": "done",
+   "evidence": "docs/security.md#trust-boundaries (Mermaid); docs/architecture.md; docs/security/appliance.md; docs/security/data-flows.md: Mermaid data-flow diagrams with trust boundaries for Cloud,  Security,  Purser OS,  Hardware,  Sentinel and Trust (runner,  relay and Cloud in docs/security.md#trust-boundaries); test/data-flows.test.ts checks every area and every path named",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -441,9 +441,9 @@
   {
    "id": "P02-019",
    "title": "Memory zeroization where feasible; minimise secret copies and GC key exposure",
-   "status": "partial",
-   "evidence": "src/crypto/shamir.ts; src/passkey/pqWorker.ts (zeroing); docs/security/asvs-l2.md (V8.3.6)",
-   "gap": "Best effort in JavaScript only; ASVS V8.3.6 recorded as residual risk, no non-extractable key policy everywhere.",
+   "status": "done",
+   "evidence": "src/crypto/shamir.ts; src/passkey/pqWorker.ts (zeroing); docs/security/asvs-l2.md (V8.3.6); Every WebCrypto importKey,  generateKey and deriveKey in cloud/src,  src and worker/src is non-extractable (three generated private keys were extractable without need,  now not); test/webcrypto-nonextractable.test.ts; JavaScript memory zeroing stays the recorded residual risk (ASVS V8.3.6)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -702,8 +702,8 @@
    "id": "P03-018",
    "title": "PQC key enrollment, rotation, revocation and recovery without a classical bypass",
    "status": "partial",
-   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/",
-   "gap": "Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log.",
+   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts",
+   "gap": "Recovery of a lost leg is built and wired; automatic rotation and a live key log are not.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -831,9 +831,9 @@
   {
    "id": "P03-031",
    "title": "DoS resistance for large PQ signatures/certificates, request limits, bounded verification cost",
-   "status": "partial",
-   "evidence": "test/pq-robustness.test.ts (oversize); cloud-sync PQ proof (test/cloud-sync-pq.test.ts); docs/security.md#limits-on-every-external-call",
-   "gap": "Wrong-length input is refused early; no tested per-request bound on PQ verifications or certificate chain size.",
+   "status": "done",
+   "evidence": "test/pq-robustness.test.ts (oversize); cloud-sync PQ proof (test/cloud-sync-pq.test.ts); docs/security.md#limits-on-every-external-call; src/crypto/pqChannelAuth.ts MAX_PROOF_HEADER (8, 192,  before decoding),  one proof per request (strict schema: one signature per leg),  cheap checks before any verification; test/pq-verify-bound.test.ts; docs/security.md (Limits on every external call)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1831,9 +1831,9 @@
   {
    "id": "P06-027",
    "title": "OS package inventory, minimal package set and verified signed repositories",
-   "status": "partial",
-   "evidence": "appliance/pins/inputs.env; appliance/scripts/verify-pins.sh; appliance/scripts/sbom.sh; appliance/pins/RPM-GPG-KEY-fedora-45-primary",
-   "gap": "Re-check: the triage cited appliance/pins/packages.lock, which does not exist; inputs.env pins the image inputs.",
+   "status": "done",
+   "evidence": "appliance/pins/inputs.env; appliance/scripts/verify-pins.sh; appliance/scripts/sbom.sh; appliance/pins/RPM-GPG-KEY-fedora-45-primary; appliance/scripts/verify-pins.sh checks the Fedora key fingerprint against appliance/pins/inputs.env and writes repositories with gpgcheck=1 and the pinned key,  repomd.xml pinned by SHA-256; the package list is small with no compiler,  remote-login server or second package manager (test/purser-os-pins.test.ts); appliance/scripts/sbom.sh is the inventory",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -1991,9 +1991,9 @@
   {
    "id": "P06-043",
    "title": "CIS Linux baseline mapping, exceptions and reproducible compliance tests",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No CIS (or STIG) mapping of the appliance and no automated compliance test.",
+   "status": "done",
+   "evidence": "docs/security/os/cis-mapping.md maps the CIS RHEL-family benchmark areas to the image's settings,  files and tests,  with departures written down; test/purser-os-cis.test.ts checks every row (setting present in the file,  test reads the file). Not a certified CIS-CAT scan",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -2601,9 +2601,9 @@
   {
    "id": "P08-033",
    "title": "Device/session inventory, logout-all and anomaly-based revocation",
-   "status": "partial",
-   "evidence": "cloud/src/sessions.ts; test/cloud-sessions.test.ts; cloud/src/securitySignals.ts",
-   "gap": "Inventory and sign-out-everywhere exist; no automatic revocation on anomaly (signals only alert).",
+   "status": "done",
+   "evidence": "cloud/src/sessions.ts; test/cloud-sessions.test.ts; cloud/src/securitySignals.ts; Automatic revocation on an anomaly: five failed passkey checks by a person's own live session within 15 minutes end every session of that person and tell every owner (security.sessions_ended); failures without their session never count (cloud/src/securityAudit.ts autoRevoke); docs/cloud.md (Signed out on an anomaly); test/cloud-auto-revoke.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3232,8 +3232,8 @@
    "id": "P10-021",
    "title": "Canary deploy, staged promotion, health gates and rollback controls",
    "status": "open_code",
-   "evidence": "scripts/deploy.ts",
-   "gap": "deploy.ts does one-step deploy with a post-deploy health check; no gradual rollout, automatic rollback or documented rollback command.",
+   "evidence": "scripts/deploy.ts rollbackTargets and rollbackSteps: a Worker that fails the post-deploy check is rolled back at once to its previous version (wrangler rollback -y with the reason); --no-rollback leaves it; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts",
+   "gap": "Automatic rollback and the runbook are done; no gradual (percentage) rollout yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3711,9 +3711,9 @@
   {
    "id": "P11-036",
    "title": "Pagination and query bounds, request budget, per-object access enforcement",
-   "status": "partial",
-   "evidence": "cloud/src/app.ts; docs/cloud.md (Limits on what comes in); test/cloud-tenancy.test.ts",
-   "gap": "Per-object access is tested; no test asserts every list route has a hard page and size cap.",
+   "status": "done",
+   "evidence": "cloud/src/app.ts; docs/cloud.md (Limits on what comes in); test/cloud-tenancy.test.ts; test/cloud-list-caps.test.ts fills every table past the cap and asks every GET route with limit=100000: no answer over 200 items (two whole by design,  named); GET /v1/security/events capped at the newest 200; docs/cloud.md (Limits on what comes in)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -5131,9 +5131,9 @@
   {
    "id": "P14-023",
    "title": "External reviewer read-only access and export with tenant scope",
-   "status": "partial",
-   "evidence": "cloud/src/auth.ts (read scope; accountant, viewer roles); docs/security/roles.md; src/audit/pack.ts",
-   "gap": "Read-only roles and audit packs exist, but no time-limited external-auditor role or scoped, expiring review export.",
+   "status": "done",
+   "evidence": "cloud/src/auth.ts (read scope; accountant, viewer roles); docs/security/roles.md; src/audit/pack.ts; cloud/src/app.ts POST /v1/security/auditor-keys and cloud/src/auth.ts AUDITOR_KEY_PURPOSE (read scope,  /v1 read API GETs only,  own company,  at most 30 days,  owner with fresh passkey,  every owner told); docs/security/roles.md; test/cloud-auditor-key.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5341,9 +5341,9 @@
   {
    "id": "P15-017",
    "title": "Legal holds, accounting record retention and documented exceptions to erasure",
-   "status": "partial",
-   "evidence": "docs/privacy/retention.md (7-year archive instruction); docs/privacy/crypto-shredding.md",
-   "gap": "Accounting retention and archive exceptions are documented; there is no legal-hold flag that stops purge or erasure.",
+   "status": "done",
+   "evidence": "docs/privacy/retention.md (7-year archive instruction); docs/privacy/crypto-shredding.md; Legal hold: POST/DELETE /v1/admin/tenants/{id}/legal-hold and GET /v1/admin/legal-holds (platform admin only,  migration 0026_legal_holds.sql); while it holds the retention purge passes the company by and no person's data is erased (409); docs/privacy/retention.md (Legal hold); test/cloud-legal-hold.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6151,9 +6151,9 @@
   {
    "id": "P17-031",
    "title": "API/SDK compatibility tests and semantic versioning enforcement",
-   "status": "partial",
-   "evidence": "test/openapi-spec.test.ts; test/sdk-typescript.test.ts; test/sdk-python.test.ts; docs/releasing.md",
-   "gap": "Spec and SDK tests exist; no automated breaking-change check that enforces the semantic version bump.",
+   "status": "done",
+   "evidence": "test/openapi-spec.test.ts; test/sdk-typescript.test.ts; test/sdk-python.test.ts; docs/releasing.md; openapi/compat-baseline.json (scripts/openapi-baseline.ts): every public operation at the baseline release must still be served with the same method,  path and operationId until the major version goes up; test/openapi-compat.test.ts; SDK tests and the spec test as before",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6791,9 +6791,9 @@
   {
    "id": "P20-001",
    "title": "Central asset and security event inventory across OS, hardware, cloud, repo, AI, payments",
-   "status": "partial",
-   "evidence": "src/sentinel/registry.ts; docs/security/sentinel.md; docs/security/cbom.cdx.json",
-   "gap": "Layer registry and CBOM exist; no single asset inventory covering hosts, accounts, keys and rails.",
+   "status": "done",
+   "evidence": "src/sentinel/registry.ts; docs/security/sentinel.md; docs/security/cbom.cdx.json; docs/security/asset-register.md: every asset class,  every Worker config,  payment rails,  and every security event family with where it is raised and read; test/asset-register.test.ts fails on a Worker config,  Sentinel sensor or event family missing",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9071,9 +9071,9 @@
   {
    "id": "X-PLAN-019",
    "title": "OWASP Top 10 for LLM and agentic AI assessment",
-   "status": "partial",
-   "evidence": "docs/security/SECURITY-MAPPING.md (LLM01 to LLM10 mapped)",
-   "gap": "LLM Top 10 is mapped; no agentic-AI Top 10 mapping and no assessment of Ask Purser or the OS agents.",
+   "status": "done",
+   "evidence": "docs/security/SECURITY-MAPPING.md (LLM01 to LLM10 mapped); docs/security/SECURITY-MAPPING.md: OWASP Top 10 for Agentic Applications 2026 (ASI01 to ASI10) mapped with tests,  and an assessment of Ask Purser and the Purser OS assistant; test/agentic-top10.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9181,9 +9181,9 @@
   {
    "id": "X-PLAN-030",
    "title": "Migration timeline: approvals, audit chain, notaries hybrid before Q1 2027, rest H1 2027, in the CBOM",
-   "status": "partial",
-   "evidence": "scripts/cbom.ts; docs/security/cbom.cdx.json; src/crypto/steward/policy.ts",
-   "gap": "NIST IR 8547 and Chrome CA dates are tracked; no dated per-algorithm migration plan in the CBOM matching the NSA ask.",
+   "status": "done",
+   "evidence": "scripts/cbom.ts; docs/security/cbom.cdx.json; src/crypto/steward/policy.ts; docs/security/post-quantum.md 'Per algorithm: the dates': every classical public-key algorithm in the CBOM with Purser's own date,  what waits on others and the outer bound (NIST IR 8547,  CNSA 2.0); test/pq-dates.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9191,9 +9191,9 @@
   {
    "id": "X-PLAN-031",
    "title": "Crypto threat watch in Sentinel: advisories mapped to algorithms, layer to attention",
-   "status": "partial",
-   "evidence": "src/crypto/steward/findings.ts; src/sentinel/sensors/advisories.ts; test/crypto-steward.test.ts",
-   "gap": "Only library advisories (OSV) are watched; no record of NSA, CISA, NIST or research publications mapped to the algorithms Purser uses.",
+   "status": "done",
+   "evidence": "src/crypto/steward/findings.ts; src/sentinel/sensors/advisories.ts; test/crypto-steward.test.ts; docs/security/post-quantum.md 'Publications watched': NIST IR 8547,  FIPS 203-207,  SP 800-208,  CNSA 2.0,  the joint statement,  EO 14412,  OMB M-26-15 and Chrome's P-256 distrust,  each mapped to the algorithms it moves and dated; test/pq-dates.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9392,8 +9392,8 @@
    "id": "X-PLAN-051",
    "title": "Honeytokens and canaries",
    "status": "partial",
-   "evidence": "src/policy/canary.ts; src/config/canaries.ts; test/canary-tripwire.test.ts",
-   "gap": "Canary payee accounts exist in test invoices; no honeytoken secrets or files in deployments or the OS.",
+   "evidence": "Honeytokens in Purser Cloud: API-key-shaped tokens with a reserved kHONEY id open nothing and are answered as any unknown key and recorded as honeytoken.used under their own alarm, with the address and the id (cloud/src/auth.ts newHoneytoken, isHoneytoken; no real key gets such an id); docs/runbook.md (A honeytoken was used); test/cloud-honeytoken.test.ts. Canary payee accounts in test invoices as before",
+   "gap": "Cloud detection is built; planting them is the owner's, and the OS has no honeyfiles yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9931,9 +9931,9 @@
   {
    "id": "X-PLAN-105",
    "title": "The company's security posture on one page, with what each off setting leaves open",
-   "status": "partial",
-   "evidence": "cloud/src/securityCentre.ts; cloud/src/securityCentreView.ts",
-   "gap": "Page shows layers and findings; no per-setting statement of what an off switch leaves open.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts; cloud/src/securityCentreView.ts; Settings,  Security: each group says what switching it off or setting it high leaves open (cs.ss.off.* in English and Dutch,  src/ui/i18n.ts; cloud/src/securitySettingsView.ts); test/cloud-security-settings.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10001,9 +10001,9 @@
   {
    "id": "X-PLAN-112",
    "title": "Ask Purser security questions (what is off, Sentinel findings, guided switch-on)",
-   "status": "open_code",
-   "evidence": "cloud/src/securityCentre.ts (not exposed as an Ask tool)",
-   "gap": "Posture data exists but Ask has no tool to read or explain it.",
+   "status": "done",
+   "evidence": "cloud/src/securityCentre.ts (not exposed as an Ask tool); Ask Purser's security_posture tool (cloud/src/ask/tools.ts): overall status,  layers and open findings for a signed-in owner only (as GET /v1/security/posture),  points to Settings,  Security to switch on; test/ask-company.test.ts (a CFO is refused)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10091,9 +10091,9 @@
   {
    "id": "X-591-004",
    "title": "Code scanning #490: minimatch CVE in test/interop/tap-ref-cdn-proxy, update lockfile",
-   "status": "partial",
-   "evidence": "test/interop/tap-ref-cdn-proxy.package-lock.json (minimatch 11.0.9)",
-   "gap": "Lockfile bumped for an earlier CVE; root is at 11.0.10; the fixed version for CVE-2026-141514 is not confirmed.",
+   "status": "done",
+   "evidence": "test/interop/tap-ref-cdn-proxy.package-lock.json (minimatch 11.0.9); minimatch is 11.0.10 in package-lock.json and test/interop/tap-ref-cdn-proxy.package-lock.json; OSV (api.osv.dev,  11 Dec 2026) lists no advisory for minimatch 11.0.10",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -10221,9 +10221,9 @@
   {
    "id": "X-591-017",
    "title": "Memory and retrieval attacks (RAG injection, memory poisoning) in the weekly red team",
-   "status": "open_code",
-   "evidence": ".github/workflows/redteam-weekly.yml; src/redteam/attacks.ts",
-   "gap": "No attack cases against Ask retrieval, agent memory or the brain.",
+   "status": "done",
+   "evidence": ".github/workflows/redteam-weekly.yml; src/redteam/attacks.ts; Attack cases against the brain's notes,  its answers and Ask Purser's docs retrieval (test/brain-attacks.test.ts); found and fixed: a note or a machine-state value could write </notes> or </machine_state> and step out of its block (appliance/workstation/src/claude.ts)",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10231,9 +10231,9 @@
   {
    "id": "X-591-018",
    "title": "Per-agent and per-day spend and rate limits with an alert on anything unusual",
-   "status": "partial",
-   "evidence": "cloud/src/ask/limits.ts",
-   "gap": "Ask Purser has cost and rate caps; OS agents and the brain have none, and no spend alert.",
+   "status": "done",
+   "evidence": "cloud/src/ask/limits.ts; The Workstation's model calls (Ask and the social draft) take one call each from a daily cap of 200 (appliance/workstation/src/modelBudget.ts); past it they are refused before anything is sent; at 80% the owner is warned once a day in the journal; test/os-model-budget.test.ts. Ask Purser in Cloud keeps its own cost and rate caps",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10311,9 +10311,9 @@
   {
    "id": "X-591-026",
    "title": "Ask the brain: answers from notes with every claim linked, I don't know when unsupported",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/hub.ts (ask node cites notes); appliance/workstation/src/kb.ts",
-   "gap": "Ask answers with note citations; no tested refusal when nothing supports it and no eval set.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/hub.ts (ask node cites notes); appliance/workstation/src/kb.ts; Ask on the Workstation answers from notes with each claim linked; every request asks for an 'I don't know' when neither the notes nor the machine state support an answer,  and an answer that names no note it was given,  and does not say it does not know,  is flagged 'no note cited' (appliance/workstation/src/claude.ts); an eval set of both kinds (appliance/workstation/evals/brain-ask.json); test/brain-ask-eval.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10322,8 +10322,8 @@
    "id": "X-591-027",
    "title": "Each note carries source, date, author, confidence and status",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts (YAML frontmatter)",
-   "gap": "Frontmatter is free-form; no enforced schema for source, author, confidence or current/superseded/disputed.",
+   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts",
+   "gap": "The fields are typed when present, not yet required on every note.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10381,9 +10381,9 @@
   {
    "id": "X-591-033",
    "title": "Every brain note signed (hybrid) so a changed note is detectable",
-   "status": "open_code",
-   "evidence": "src/crypto/artifactSignature.ts (signing primitive exists)",
-   "gap": "Notes are unsigned files; no per-note signature or verification.",
+   "status": "done",
+   "evidence": "src/crypto/artifactSignature.ts (signing primitive exists); Each note the Workstation writes is signed with Ed25519 over its path and SHA-256 under a device key (~/.config/purser/note-signing.pem,  0600),  the signature in .purser-signatures/ beside the vault (appliance/workstation/src/noteSig.ts,  kb.ts writeNote); a note changed outside Purser no longer verifies and Ask reads it marked untrusted ('outside'); test/os-note-signature.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10841,9 +10841,9 @@
   {
    "id": "X-591-079",
    "title": "Scorecard Pinned-Dependencies: hash-pin the release.yml:315 action, fix boot-check parse warnings",
-   "status": "partial",
-   "evidence": ".github/workflows/release.yml:315; appliance/mkosi.extra/usr/libexec/purser/purser-boot-check",
-   "gap": "The SLSA generator stays at its tag by design (its README requires it); boot-check passes bash -n, so Scorecard's warning is unconfirmed.",
+   "status": "done",
+   "evidence": ".github/workflows/release.yml:315; appliance/mkosi.extra/usr/libexec/purser/purser-boot-check; The SLSA generator stays at its release tag by design (its README requires it; test/security-page.test.ts allows exactly that path by tag); every bash script under /usr/libexec/purser passes bash -n (test/purser-os-pins.test.ts)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "S"

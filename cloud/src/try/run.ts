@@ -88,7 +88,10 @@ screen('start',{heading:C.start.heading,band:false,draw(box){
   const keys=el('ul','keys');
   for(const k of KEYNUMS){const a=el('a','',[el('span','kv',k.fig),el('span','kl',k.label)]);a.href=k.href;a.target='_blank';a.rel='noopener';keys.append(el('li','',a))}
   keys.setAttribute('aria-label',T.keys);
-  box.append(eyebrow,text,card,el('p','fine',T.fine),...(KEYNUMS.length?[keys]:[]));
+  // 11 Dec: the path an invoice takes, four stops and a light running along them (CSS, aria-hidden: the card says it).
+  const flow=T.flow?el('ol','flowstrip',T.flow.map((f,i)=>{const li=el('li','',[el('span','fsi',icon(f.icon,18)),el('span','fsl',f.label)]);li.style.setProperty('--i',String(i));return li})):null;
+  if(flow)flow.setAttribute('aria-hidden','true');
+  box.append(eyebrow,text,...(flow?[flow]:[]),card,el('p','fine',T.fine),...(KEYNUMS.length?[keys]:[]));
   b.addEventListener('click',async()=>{
     b.disabled=true;label(T.starting,false);
     const r=await call('POST','/v1/try/start',TOKEN?{token:TOKEN}:{});

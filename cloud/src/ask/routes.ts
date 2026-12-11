@@ -70,7 +70,7 @@ const CompanyBody = z.object({
 const SettingsBody = z.object({ live: z.boolean() }).strict();
 
 /** caller: the authenticated caller the router set (a signed-in company's routes); its tenant is the only one they read. */
-export interface AskCtx { env: { sql: Sql; sessionSecret?: string; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null } | null }
+export interface AskCtx { env: { sql: Sql; sessionSecret?: string; blobs?: Blobs; origin?: string; askModel?: AskModel | undefined; askSecrets?: readonly string[]; waitUntil?: (p: Promise<unknown>) => void }; req: Request; now: Date; caller?: { tenantId: string; principal: string; user: string | null; kind?: string; role?: string; via?: string } | null }
 
 type Mode = "live" | "docs" | "records" | "refused";
 interface Src { n: number; title: string; url: string; kind: "doc" | "data" }
@@ -372,7 +372,8 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         return chunks.length ? fixed(c, "docs", docsText(why, chunks), pub(chunks), false, OFF_WORDS[why]) : fixed(c, "docs", `${OFF_WORDS[why]} ${ASK_COPY.unknown}`, [], false, OFF_WORDS[why]);
       }
       const provenance = await askProvenance("company");
-      const toolCtx: ToolCtx = { sql, origin: c.env.origin ?? "", now: c.now, tenant: { id: tenantId } };
+      // owner: as GET /v1/security/posture, a signed-in owner (not through an identity provider) reads the posture tool.
+      const toolCtx: ToolCtx = { sql, origin: c.env.origin ?? "", now: c.now, tenant: { id: tenantId, owner: caller.kind === "session" && caller.role === "owner" && !caller.via } };
       // lastUser "": the figures an answer may quote are the question's and the reads', never a past turn's (which the
       // browser sends and could carry another company's figures or a full account number).
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,

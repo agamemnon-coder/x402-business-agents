@@ -175,6 +175,9 @@ export class MemoryNonceStore implements NonceStore {
   }
 }
 
+/** The longest request proof header taken (P03-031): one Ed25519 and one ML-DSA-65 signature fit with room to spare. */
+export const MAX_PROOF_HEADER = 8_192;
+
 /**
  * Checks one request's proof against the pinned peer: the scheme in force, the peer's role, both signatures, the time
  * within MAX_SKEW_MS, the nonce never seen, and the TLS binding when this end has one (then it must match). Throws
@@ -183,6 +186,8 @@ export class MemoryNonceStore implements NonceStore {
 export async function verifyRequest(o: { channel: ChannelName; role: string; header: string | null | undefined; request: RequestFacts; pinned: PublicKeys; nonces: NonceStore; now?: Date; binding?: Uint8Array }): Promise<string> {
   gate();
   if (!o.header) throw new ChannelRefusal("classical_peer", `no ${REQUEST_HEADER}: post-quantum authentication is required on this channel`);
+  // A hard size cap, before the header is decoded (P03-031): a real proof is about 6,400 characters.
+  if (o.header.length > MAX_PROOF_HEADER) throw new ChannelRefusal("bad_frame", `${REQUEST_HEADER} is longer than ${MAX_PROOF_HEADER} characters: not a proof`);
   let p: RequestProof;
   try { p = RequestProof.parse(JSON.parse(Buffer.from(o.header, "base64url").toString("utf8"))); } catch { throw new ChannelRefusal("bad_frame", `${REQUEST_HEADER} is not a well-formed proof`); }
   if (!p.ml_dsa_65) throw new ChannelRefusal("classical_peer", "the request is signed with Ed25519 alone: both legs are required");

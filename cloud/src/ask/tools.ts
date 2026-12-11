@@ -15,6 +15,8 @@ import { z } from "zod";
 import type { AskChunk } from "../../../src/ask/pack.js";
 import { READ_TOOLS, type Tool as McpTool, type ToolResult } from "../claude/mcp.js";
 import { agentsOf, tokenisation } from "../consoleData.js";
+import { centrePosture } from "../securityCentre.js";
+import { runtimeSignals } from "../securitySignals.js";
 import { DEMO_END, DEMO_NAME, DEMO_TENANT, ensureDemoCompany } from "../guest/guest.js";
 import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -54,6 +56,7 @@ const SUMMARY: Record<string, Summary> = {
   payment_audit_trail: (a, d) => ({ label: `Read the audit trail of ${String(a.id ?? "")}`.trim(), detail: rows(d?.steps, "step") }),
   explain_payment: (a) => ({ label: `Explained ${String(a.id ?? "a payment")}`, detail: "who allowed it, how" }),
   agents: (_a, d) => ({ label: "Read agents and their limits", detail: rows(d?.agents, "agent") }),
+  security_posture: () => ({ label: "Read the security posture", detail: "layers and open findings" }),
   run_records: () => ({ label: "Read the run records", detail: "3 records" }),
 };
 
@@ -62,7 +65,7 @@ const SUMMARY: Record<string, Summary> = {
  * session's (the route sets it from the authenticated caller, never from the request), every read goes through a
  * TenantDb built from it, and only COMPANY_TOOLS run. Absent: the public chat, over the demo company only.
  */
-export interface ToolCtx { sql: Sql; blobs?: Blobs; origin: string; now?: Date; tenant?: { id: string } }
+export interface ToolCtx { sql: Sql; blobs?: Blobs; origin: string; now?: Date; tenant?: { id: string; owner?: boolean } }
 export interface ToolRun {
   /** For Claude: the result as text, its source number first. */
   text: string;
@@ -83,6 +86,16 @@ const SEARCH: ToolDef = {
 const AGENTS: ToolDef = {
   name: "agents",
   description: "The demo company's agents (made-up data): each one's job, what it may and may not do, its card limits as issued, its status and its newest decisions with who decided (Claude, or Purser's code when no model answered). Takes no arguments. Read only.",
+  input_schema: { type: "object", properties: {}, additionalProperties: false },
+};
+/**
+ * Purser Security's posture for the asking company (X-PLAN-112): what the command centre shows its owner (GET
+ * /v1/security/posture), as lines. Only a signed-in owner reads it, as only an owner opens the command centre; any other
+ * person's Ask Purser is told so. Advice only: it switches nothing on or off.
+ */
+const SECURITY: ToolDef = {
+  name: "security_posture",
+  description: "Your company's security posture as Purser Security's command centre shows it to an owner: the overall status, each layer's status and score, and the open findings, most severe first. Owners only. Takes no arguments. Read only: it changes no setting; to switch something on, point the owner to Settings, Security.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
 };
 const RUNS: ToolDef = {
@@ -110,6 +123,7 @@ export const COMPANY_TOOLS: readonly ToolDef[] = [
   SEARCH,
   ...BOOK_TOOLS.map((t) => ({ name: t.name, description: `${t.description} Over ${COMPANY_LABEL}.`, input_schema: t.inputSchema })),
   { ...AGENTS, description: "The company's agents: each one's job, what it may and may not do, its card limits as issued, its status and its newest decisions with who decided. Takes no arguments. Read only." },
+  SECURITY,
 ];
 export const COMPANY_TOOL_NAMES = new Set(COMPANY_TOOLS.map((t) => t.name));
 
@@ -157,7 +171,7 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
   if (!names.has(name)) return fail(`There is no tool ${name}. The tools are read only: ${[...names].join(", ")}.`);
   try {
     // Claude's input is data: parsed by zod before any read (an unknown key, or a company named, is refused).
-    const plain = name === "search_docs" ? SearchArgs.safeParse(args) : name === "agents" || name === "run_records" ? NoArgs.safeParse(args) : null;
+    const plain = name === "search_docs" ? SearchArgs.safeParse(args) : name === "agents" || name === "run_records" || name === "security_posture" ? NoArgs.safeParse(args) : null;
     if (plain && !plain.success) return fail(`The arguments do not fit ${name}: ${plain.error.issues.map((i) => `${i.path.join(".") || "input"} ${i.message}`).join("; ")}.`);
     if (name === "search_docs") {
       const q = typeof args.query === "string" ? args.query.slice(0, 200) : "";
@@ -180,6 +194,20 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
       const d = (await agentsOf(db)) as Parameters<typeof agentLines>[0] & Record<string, unknown>;
       const title = `${own ? "Your company" : "Demo company"} · agents and limits`;
       return { text: `${head(title)}${clip(agentLines(d))}\n</source>`, isError: false, step: { tool: name, ...sum(args, d), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }] };
+    }
+    if (name === "security_posture") {
+      // As GET /v1/security/posture: a signed-in owner only (cloud/src/app.ts securityOwner).
+      if (!own?.owner) return fail("Only a signed-in owner reads the company's security posture. Say so, and that an owner sees it in Settings, Security.");
+      const now = ctx.now ?? new Date();
+      const p = centrePosture(await runtimeSignals(ctx.sql, db, tenantId, now));
+      const lines = [
+        `Overall: ${p.overall.status}${p.overall.score === null ? "" : ` (${p.overall.score}/100)`}${p.overall.weakest ? `; weakest layer: ${p.overall.weakest}` : ""}.`,
+        ...p.layers.map((l) => `- ${l.name}: ${l.status}${l.score === null ? "" : ` (${l.score})`}`),
+        `Open findings (${p.findings.length}), most severe first:`,
+        ...p.findings.slice(0, 12).map((f) => `- [${f.severity}] ${f.title}`),
+      ];
+      const title = "Your company · security posture";
+      return { text: `${head(title)}${clip(lines.join("\n"))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${consoleUrl}#/security`, kind: "data" }] };
     }
     if (name === "run_records" && !own) {
       const title = "Purser's run records";

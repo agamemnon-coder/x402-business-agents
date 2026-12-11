@@ -27,6 +27,15 @@ run is expected (the runner synced in the last 30 minutes, or the Worker variabl
 between live runs it answers 200 with "Recorded demo · the live runner runs during live runs" and the codes that stood
 at the runner's last sync (`src/ops/publicHealth.ts`).
 
+**A honeytoken was used** (X-PLAN-051): the platform's security log (`GET /v1/admin/security-log`) shows a
+`honeytoken.used` event with the caller's address and the token's id (`honeytoken_id`), and the `honeytoken` alarm.
+It has its own alarm, so honeytokens can never use up the tamper alarm; the caller gets the same answer as for any
+unknown key. Honeytokens are API-key-shaped tokens with an id that
+starts `kHONEY`; they open nothing (`newHoneytoken()` in `cloud/src/auth.ts` makes one). Each is planted in one place
+only (an old backup, a stale `.env`, a CI variable no job reads), and the place is written down next to its id outside
+the repository. A use means that place was read by someone: treat it as a breach of that place, rotate what else it
+held, and find who reached it. `test/cloud-honeytoken.test.ts`.
+
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
 `/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
 sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvents.ts`, thresholds in the
@@ -645,8 +654,10 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
    (`npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc`).
 3. It reads purser-try's `/v1/health` and kit11's `/health` until each reports that commit in `build.sha` (a minute at
-   most) and checks the baseline security headers; anything else exits non-zero, and the old version is still
-   Cloudflare's previous deployment (`npx wrangler rollback -c <config>`).
+   most) and checks the baseline security headers. A Worker that fails this check is rolled back at once to its
+   previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
+   `test/deploy-rollback.test.ts`) and the deploy exits non-zero; `--no-rollback` leaves it as deployed. By hand, the
+   same command rolls any Worker back; a D1 migration is never rolled back by it (`docs/ops/migrations.md`).
 
 4. With `GITHUB_TOKEN` or `GH_TOKEN` set (a token that may write deployments on this repository), it records each
    target as a GitHub Deployment of the full commit (environment `purser-try` or `kit11`) with a success status

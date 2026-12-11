@@ -151,7 +151,7 @@ describe("X-PLAN-109: Ask Purser reads the signed-in company's own books", () =>
 
   it("has no tool that writes: every tool reads, and a writing tool Claude asks for does not exist", async () => {
     const reading = new Set(READ_TOOLS.filter((t) => t.readOnly).map((t) => t.name));
-    for (const t of COMPANY_TOOLS) expect(t.name === "search_docs" || t.name === "agents" || reading.has(t.name), t.name).toBe(true);
+    for (const t of COMPANY_TOOLS) expect(t.name === "search_docs" || t.name === "agents" || t.name === "security_posture" || reading.has(t.name), t.name).toBe(true);
     expect(COMPANY_TOOLS.map((t) => t.name)).not.toContain("route_money_out");
     expect(COMPANY_TOOLS.map((t) => t.name)).not.toContain("propose_payment");
     const before = [await snapshot(A.id), await snapshot(B.id)];
@@ -165,6 +165,32 @@ describe("X-PLAN-109: Ask Purser reads the signed-in company's own books", () =>
     rounds([[{ name: "get_invoice", input: { id: "DE89370400440532013000" } }]], ["Nothing."]);
     const shown = await askCo("What is invoice DE89370400440532013000?");
     expect(JSON.stringify(shown.events.filter((e) => e.type === "step"))).not.toContain("DE89370400440532013000");
+    expect([await snapshot(A.id), await snapshot(B.id)]).toEqual(before);
+  });
+
+  it("reads the security posture for an owner only, as the command centre does (X-PLAN-112); it changes nothing", async () => {
+    const cfo = await addPerson(c, "alpha", A.session, "cfo");
+    const before = [await snapshot(A.id), await snapshot(B.id)];
+    rounds([[{ name: "security_posture", input: {} }]], ["Here is the posture."]);
+    const own = await askCo("What is off in our security?");
+    expect(own.status).toBe(200);
+    expect(sentToModel()).toMatch(/Overall: /);
+    expect(sentToModel()).toMatch(/Open findings \(\d+\)/);
+    let last = (await events(A.id, "ask.tool")).slice(-1).map((r) => JSON.parse(r.detail_json) as { tool: string; ok: boolean });
+    expect(last.map((x) => [x.tool, x.ok])).toEqual([["security_posture", true]]);
+    // A CFO's Ask: refused, and told who can read it.
+    asked.length = 0;
+    rounds([[{ name: "security_posture", input: {} }]], ["Only an owner can read that."]);
+    const other = await askCo("What is off in our security?", { key: cfo.session });
+    expect(other.status).toBe(200);
+    last = (await events(A.id, "ask.tool")).slice(-1).map((r) => JSON.parse(r.detail_json) as { tool: string; ok: boolean });
+    expect(last.map((x) => [x.tool, x.ok])).toEqual([["security_posture", false]]);
+    expect(sentToModel()).toMatch(/Only a signed-in owner reads the company's security posture/);
+    // An argument is refused (no company, no switch).
+    asked.length = 0;
+    rounds([[{ name: "security_posture", input: { tenant_id: B.id } }]], ["No."]);
+    await askCo("Posture of the other company?");
+    expect((await events(A.id, "ask.tool")).slice(-1).map((r) => (JSON.parse(r.detail_json) as { ok: boolean }).ok)).toEqual([false]);
     expect([await snapshot(A.id), await snapshot(B.id)]).toEqual(before);
   });
 

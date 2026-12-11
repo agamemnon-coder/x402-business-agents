@@ -137,6 +137,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/connections` | anyone | Every connection Purser has to other systems, each labelled live, sandbox, testnet, format export or built and not tested live, with its guide; the payment rails listed apart ([integrations/README.md](integrations/README.md), [connections.md](connections.md)). The console shows it on its Connections page. |
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number). The console shows it at `#/platform`. |
 | `GET /v1/admin/feedback` | platform admin | The pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when. |
+| `POST /v1/admin/tenants/{id}/legal-hold` | platform admin | Put a company's records on legal hold: `{ reason }` (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased (P15-017). |
+| `DELETE /v1/admin/tenants/{id}/legal-hold` | platform admin | Release the hold; the purge and erasures go on as before. |
+| `GET /v1/admin/legal-holds` | platform admin | The companies on legal hold: reason, who set it, when. |
 | `GET /v1/admin/security-log` | platform admin | The cloud's security event log, newest first (`kind`, `since`, `limit` up to 500): sign-ins and their failures, refusals (403), rate-limit hits (429), the admin's own actions, key, passkey, people and policy changes, exports, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks (an address cut to /24 or /48) only, never a secret. Append-only in the database (`cloud/src/securityLog.ts`). |
 | `GET /v1/admin/tls-probe` | platform admin | The key exchange this Worker's `fetch()` negotiates with each partner host, as each Cloudflare-fronted host's `/cdn-cgi/trace` reports it. A fixed list of hosts, a GET without credentials. |
 | `POST /v1/admin/passkey/challenge` | platform admin | A named platform admin asks for a one-time challenge to register, or step up with, their own passkey (X-PLAN-002; cloud/src/adminPasskeys.ts). |
@@ -230,11 +233,12 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/mail/{id}/raw` | sync | One inbound e-mail, raw (RFC 822). |
 | `POST /v1/mail/{id}/done` | sync | The runner filed (done) or refused an inbound e-mail. |
 | `GET /v1/audit/checkpoint-keys` | read | The public keys (Ed25519, raw, base64url) that sign the company's audit checkpoints in Purser Cloud's engine, with each key id and when it was first seen, the current key and the latest checkpoint's number. With the `audit.checkpoint` events its signed webhook receives, enough to check the ledger outside Purser. |
-| `GET /v1/security/events` | admin | What happened to the company's access: owner recoveries issued and completed, staged exports made and downloaded (newest last). |
+| `GET /v1/security/events` | admin | What happened to the company's access: owner recoveries issued and completed, staged exports made and downloaded (newest last); the newest 200 at most (`limit`, up to 200), `more: true` when older ones were left out; `before` (the `at` of the oldest held) reads the ones before. |
 | `GET /v1/security/posture` | admin | Purser Security's command centre ([security/README.md](../security/README.md)): Purser Sentinel's design and operation scores, each security layer's status as its evidence gives it, the drift alarms and the advisor's advice ([docs/security/sentinel.md](security/sentinel.md)); each defence layer's score and status under one rule, the open findings with their evidence and who approves each proposal, the CBOM's post-quantum coverage and Purser Sentinel's latest briefing, as recorded in the repository, with this company's runtime layer scored now from its own signals. A signed-in owner only (a key, even with admin, is refused); it changes nothing. |
 | `GET /v1/security/posture/device` | read | Purser Sentinel's posture for the workstation's Purser Cloud app: what `GET /v1/security/posture` answers, read with a Sentinel posture key, which reads this and nothing else (every other route refuses it with 403), for its own company only; or by a signed-in owner. It changes nothing. |
 | `POST /v1/security/device-attest-keys` | admin | Make a device-attest key for one Purser OS laptop's attestation timer: `{ device, name, expires_in_days? }` (at most 90 days). Read scope, bound to that device: it calls that device's `POST /v1/engine/notary/devices/{device}/nonce` and `.../attest` and nothing else (every other route, and every other device, refuses it with 403), and those two routes take no other caller. A signed-in owner after a fresh passkey assertion (`x-purser-step-up`), never a key; 409 for a device a lost-laptop report named; recorded in the security events and told to every owner. A lost-laptop report for the device revokes it. Returned once; revoked with `DELETE /v1/keys/{id}`. |
 | `POST /v1/security/posture-keys` | admin | Make a Sentinel posture key: `{ name, expires_in_days? }` (at most 90 days). Read scope, this one route, this company; never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (`x-purser-step-up`), never a key; recorded in the security events and told to every owner. Returned once; revoked with `DELETE /v1/keys/{id}`. |
+| `POST /v1/security/auditor-keys` | admin | Make an external auditor key: `{ name, expires_in_days? }` (at most 30 days, the default). Read scope, the /v1 read API (GETs) only, this company; never writes, proposes, pays, exports everything or makes a key; ends by itself. A signed-in owner with a fresh passkey assertion; every owner told; shown once. |
 | `GET /v1/security/signals` | admin | This company's runtime signals as `purser.runtime-signals/v1`: failed passkey attempts, canary trips, structuring holds, webhook signatures that failed, rate-limit hits and integrity alarms in the window (`?hours=`, 24 by default, at most 168). An aggregate with no address, person or detail; never another company's. A signed-in owner only; `npm run purser-security -- --signals <file>` reads it. |
 | `GET /v1/security/guard` | admin | Sentinel Guard for this company ([docs/security/sentinel-guard.md](security/sentinel-guard.md)): its incidents, the actions it took (each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only. |
 | `POST /v1/security/guard/{id}/undo` | admin | Undo one of the guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals. A signed-in owner after a fresh passkey assertion (the sign-in alone does not count); never a key, never the guard. In the guard's log and the security events; every owner is told. |
@@ -657,6 +661,13 @@ How the owner turns it on, once the widget is on the page:
 4. **Check:** a start from the page works, and `curl -X POST <origin>/v1/try/start -H "Origin: <origin>" -d '{}'`
    answers 403 `turnstile`.
 
+## Signed out on an anomaly
+
+A person whose own live session fails five passkey checks within fifteen minutes (a step-up or an approval whose
+assertion does not verify) is signed out of every session at once, and every owner is told (`security.sessions_ended`,
+P08-033). A failure without that person's session, such as a sign-in tried in their name, never counts, so no one can
+sign another person out by failing. `cloud/src/securityAudit.ts` `autoRevoke`; `test/cloud-auto-revoke.test.ts`.
+
 ## Limits on what comes in
 
 - **Inbound mail:** anyone on the internet can mail `<slug>@<domain>`, so each company's address takes at most 500
@@ -664,6 +675,10 @@ How the owner turns it on, once the widget is on the page:
 - **A push:** at most 50 MB, 200 documents of 16 MB, 5,000 entries and 20,000 audit rows; the same id twice, an entry
   with the same line twice, a date that is not a real day and amounts above 10^13 cents are refused (4xx, never 500).
   Documents are stored only after every check passed; a refused push leaves no bytes behind.
+- **A list:** no GET answers more than 200 items, whatever `limit` is asked; the security events are the newest 200
+  (`more: true` when older ones were left out). Two answers are whole by design: the runner's `GET /v1/sync/state` (every
+  document's SHA-256) and `GET /v1/export` (everything; a large company uses the staged export).
+  `test/cloud-list-caps.test.ts` fills every table past the cap and asks every GET route.
 - **A pilot's invoices:** a sandbox or pilot company takes in at most its monthly quota (100 by default) through every
   way in together (mail, upload, generated, manual form, its own AI); see below.
 

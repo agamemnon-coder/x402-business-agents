@@ -83,7 +83,7 @@ export const keyIdOf = (spki: Uint8Array): string => `aik_${createHash("sha256")
  * The ML-DSA key has its own 32 random bytes, never the Ed25519 key's. Refuses when ML-DSA cannot be loaded.
  */
 export async function newAgentKey(agent: string, label: string, o: { tenant?: string; level?: PqLevel | null } = {}): Promise<SigningKey> {
-  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
   const spki = new Uint8Array((await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer);
   if (o.level === null) return keyFrom(agent, label, pair.privateKey, spki);
   if (!(await loadAgentPq())) throw new Error("ML-DSA is not available here: a hybrid offer key cannot be made");

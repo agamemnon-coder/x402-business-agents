@@ -1673,6 +1673,43 @@ required.
 | On-chain mandates and x402 payments (testnet) | ECDSA secp256k1 | Post-quantum accounts on the chain | **Waiting on platform** | The chain (every EVM chain shares this) |
 | Four eyes on chain (the smart account owners' signatures) | ECDSA secp256k1 (ERC-7913 signers over the EIP-712 Execute digest); its nonce lane is a random number, not a signature | Post-quantum ERC-7913 signers on the smart account | **Waiting on platform** (the Crypto Steward's waiting list) | Alta (formerly Metal), the chain |
 
+### Per algorithm: the dates (X-PLAN-030)
+
+Each classical public-key algorithm in the [CBOM](cbom.cdx.json), with the date by which Purser's own uses of it are
+hybrid or gone, and the outer bounds it is held to: NIST IR 8547 (deprecated after 2030, disallowed after 2035) and
+the NSA's CNSA 2.0 (software and firmware signing post-quantum only by 2030; most other uses by 2033). A date for a
+use that waits on a partner or a platform is the date we raise it again, not one we control.
+`test/pq-dates.test.ts` fails when an algorithm in the CBOM has no row here.
+
+| Algorithm | Purser's own uses by | Uses waiting on others | Outer bound |
+|---|---|---|---|
+| Ed25519 | 2026-12-04: hybrid with ML-DSA-65 (audit, intents, agents, offers, the proof bundle) | Visa TAP, RFC 9421 signatures, the A2A Agent Card: raised again 2027-06-30 | 2035-12-31 |
+| ECDSA P-256 | 2030-12-31: an ML-DSA leg beside every passkey approval, as authenticators ship it | Web Push (VAPID), Sigstore, Apple App Attest, CA certificates: raised again 2027-06-30 | 2035-12-31 |
+| ECDSA P-384 | none of our own | Apple's attestation chain, issuers' certificates: raised again 2027-06-30 | 2035-12-31 |
+| ECDSA secp256k1 | none of our own beyond testnet mandates | EVM chains (accounts, x402): raised again 2027-06-30 | 2035-12-31 |
+| ECDH P-256 | none of our own | Web Push payload encryption (RFC 8291): raised again 2027-06-30 | 2035-12-31 |
+| RSA | none of our own | Partners' ID tokens and certificates: raised again 2027-06-30 | 2035-12-31 |
+| RSA-OAEP | none of our own | The ICC exchange's JWE (inside hybrid TLS): raised again 2027-06-30 | 2035-12-31 |
+| RSASSA-PSS (RSA-4096, SHA-384) | none of our own | AMD SEV-SNP attestation chains (`src/attest/sevSnp.ts`): raised again 2027-06-30 | 2035-12-31 |
+| FROST(Ed25519, SHA-512) | 2030-12-31: an ML-DSA threshold leg beside it (`src/crypto/threshold/mlDsa.ts`) | none | 2035-12-31 |
+| VOPRF(ristretto255, SHA-512) | 2030-12-31: a post-quantum OPRF once one is standardised; the fraud-intel exchange it blinds holds no money | none | 2035-12-31 |
+| X-Wing (ML-KEM-768 + X25519) | 2026-12-04: already hybrid; X25519 stays only inside it | none | kept as a hybrid |
+
+### Publications watched (X-PLAN-031)
+
+Library advisories come in through OSV and the Crypto Steward. Standards and agency guidance are recorded here, each with
+the algorithms it moves; the rows are re-read with each release and dated when read.
+
+| Publication | What it moves | Last read |
+|---|---|---|
+| NIST IR 8547 (final, 27 Oct 2026) | ECDSA, EdDSA, RSA, ECDH, finite-field DH: deprecated after 2030, disallowed after 2035 (`src/crypto/steward/policy.ts`) | 2026-12-11 |
+| FIPS 203, 204, 205 (Aug 2024) | ML-KEM, ML-DSA, SLH-DSA: the algorithms we move to | 2026-12-11 |
+| FIPS 206 (FN-DSA), FIPS 207 (HQC) | FN-DSA-512 and HQC-256 slots, off until final | 2026-12-11 |
+| NIST SP 800-208 | HSS/LMS beside SLH-DSA on images and firmware | 2026-12-11 |
+| NSA CNSA 2.0 | Signing of software and firmware post-quantum only by 2030; other uses by 2033 | 2026-12-11 |
+| ONCD, NSA and CISA joint statement (2 Dec 2026); EO 14412; OMB M-26-15 | Move expeditiously; federal key establishment by 31 Dec 2030, signatures by 31 Dec 2031 | 2026-12-11 |
+| Chrome's distrust of P-256 certificate chains (from 15 Mar 2027) | ECDSA P-256 in CA certificates (`p256DistrustFrom`) | 2026-12-11 |
+
 SHA-1 (only where an outside format names it) and the platform's random number generator are not quantum questions;
 the CBOM lists them. None of this makes Purser "quantum-proof": each row says what it holds against, and the hybrid
 rows depend on the younger algorithm and its library as well as on the classical one.

@@ -41,6 +41,15 @@ export const POSTURE_KEY_ROUTES: ReadonlySet<string> = new Set(["GET /v1/securit
 /** A posture key lives at most this long: the device asks its owner for a new one. */
 export const POSTURE_KEY_MAX_DAYS = 90;
 /**
+ * An external auditor key (P14-023, 11 Dec 2026): an owner gives an outside reviewer read-only access that ends by
+ * itself. The read scope; the /v1 read API's GETs only (cloud/src/app.ts refuses it every other route before the
+ * route's own check), for its own company only; at most AUDITOR_KEY_MAX_DAYS. Made only by a signed-in owner after a
+ * fresh passkey assertion, every owner told; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const AUDITOR_KEY_PURPOSE = "auditor";
+/** An auditor key lives at most this long: the owner makes the reviewer a new one. */
+export const AUDITOR_KEY_MAX_DAYS = 30;
+/**
  * A device-attest key (4 Dec, money-path review finding 4): the key a Purser OS laptop's attestation timer runs with.
  * Bound to ONE device (its purpose is "device-attest:<device>"), with the read scope, it calls only that device's
  * attest-nonce and attest routes (DEVICE_ATTEST_ROUTES; cloud/src/app.ts refuses it every other route, and every other
@@ -135,10 +144,12 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
+  // An auditor key reads, ends within 30 days, and only a signed-in owner makes one (never a key, never a key's key).
+  if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
@@ -154,7 +165,7 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
     if (p?.expires_at && p.expires_at < expires_at) expires_at = p.expires_at;
     parent = maker.keyId;
   }
-  const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
+  const id = realKeyId();
   const secret = randomToken(32);
   const iso = a.now.toISOString();
   try {
@@ -172,7 +183,7 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
 /** A key made outside a request (a new company's first owner key): no caller to guard, no parent. */
 export async function firstApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; createdBy: string; createdByUser: string | null; expiresInDays?: number; purpose?: "first-owner" | "recovery"; before?: Stmt[]; after?: Stmt[]; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
-  const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x");
+  const id = realKeyId();
   const secret = randomToken(32);
   const expires_at = new Date(a.now.getTime() + (a.expiresInDays ?? KEY_DEFAULT_DAYS) * 86_400_000).toISOString();
   await db.apply([...(a.before ?? []), db.insert("api_keys", {
@@ -199,9 +210,32 @@ export function keyIdOf(token: string | undefined): string | null {
   return /^pck_(k[A-Za-z0-9]{12})_/.exec(token ?? "")?.[1] ?? null;
 }
 
+/**
+ * Honeytokens (X-PLAN-051): API-key-shaped tokens with a reserved id (kHONEY + 7 characters) that open nothing. The
+ * operator plants them where only a thief would look; one in use is refused word for word as an unknown key, and its
+ * request is recorded as honeytoken.used (its own alarm, with the caller's address and the token's id, never its secret)
+ * in the platform's security log. No real key gets such an id (newApiKey).
+ */
+export const HONEYTOKEN_ID = /^kHONEY[A-Za-z0-9]{7}$/;
+/** A honeytoken was tried: refused exactly as an unknown key is; the request's audit records honeytoken.used. */
+export class HoneytokenUsed extends AuthError {
+  constructor(readonly tokenId: string) { super(401, "unknown API key"); }
+}
+export const isHoneytoken = (token: string): boolean => HONEYTOKEN_ID.test(/^pck_(k[A-Za-z0-9]{12})_[A-Za-z0-9_-]{43}$/.exec(token)?.[1] ?? "");
+/** A new honeytoken to plant (npx tsx -e 'import("./cloud/src/auth.ts").then(m => console.log(m.newHoneytoken()))'). */
+export function newHoneytoken(): string {
+  return `pck_kHONEY${randomToken(6).replace(/[^A-Za-z0-9]/g, "x").slice(0, 7)}_${randomToken(32)}`;
+}
+/** A key id that a real key may have: never a honeytoken's. */
+const realKeyId = (): string => {
+  for (;;) { const id = `k${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x"); if (!HONEYTOKEN_ID.test(id)) return id; }
+};
+
 async function fromApiKey(sql: Sql, token: string, now: Date): Promise<Caller> {
   const m = /^pck_(k[A-Za-z0-9]{12})_([A-Za-z0-9_-]{43})$/.exec(token);
   if (!m) throw new AuthError(401, "not a Purser API key");
+  // Answered word for word as an unknown key (liveKey); the request's security event names it (./securityAudit.ts).
+  if (HONEYTOKEN_ID.test(m[1]!)) throw new HoneytokenUsed(m[1]!);
   return liveKey(sql, m[1]!, m[2]!, now);
 }
 

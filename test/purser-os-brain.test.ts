@@ -89,3 +89,20 @@ describe("private notes stay out of git", () => {
     expect(summary).toContain('"model"); if (!w.ok) throw');
   });
 });
+
+describe("a note's frontmatter has one form per field (X-591-027)", () => {
+  it("takes source, date, author, confidence and status in their forms, and refuses any other form", () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-kb-fm-"));
+    try {
+      const ok = "---\nsource: call with the supplier\ndate: 2026-12-11\nauthor: Max\nconfidence: high\nstatus: current\n---\n# Bergtex bank change\n";
+      expect(writeNote(dir, "bergtex.md", ok)).toEqual({ ok: true });
+      for (const [bad, field] of [["confidence: sure", "confidence"], ["status: maybe", "status"], ["date: 11-12-2026", "date"], ["date: [2026-12-11]", "date"]] as const) {
+        const r = writeNote(dir, "bad.md", `---\n${bad}\n---\n# x\n`);
+        expect(r.ok, bad).toBe(false);
+        expect(r.ok ? "" : r.reason, bad).toContain(field);
+      }
+      // A note without these fields is still a note: they are optional, typed when present.
+      expect(writeNote(dir, "plain.md", "# Just a thought\n")).toEqual({ ok: true });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});

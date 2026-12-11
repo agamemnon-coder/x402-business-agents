@@ -181,14 +181,103 @@ async function overviewNext(){
   {const a=document.querySelector('#tabs a[data-tab=invoices]');if(a){if(open.length)a.dataset.n=String(open.length);else delete a.dataset.n}}
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
   const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
-  const dash=el('div','dash ov2',[...(phone?[hero,first,el('div','ov-row ov-r84',[table,approve]),kpis,net]:[hero,first,kpis,el('div','ov-row ov-r84',[table,approve])]),el('div','ov-row ov-r75',[cash,agents]),el('div','ov-row ov-r75',[act,ovRails()]),el('div','ov-row',[flow])]);
-  if(D&&days.length)dash.append(el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]));
+  // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
+  // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
+  const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
+  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  const dash=el('div','dash ov2',[hero,first]);
+  // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
+  if(phone)dash.append(W[0][1],W[1][1],...(net?[net]:[]),...W.slice(2).map((w)=>w[1]));
+  else wgMount(dash,m,W);
   view().replaceChildren(dash,awlOverview());if(m.demo)ovGlobe();
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
 }
+
+// --- Widgets and what this person uses (11 Dec) ---------------------------------------------------------------------
+// The Overview's rows as widgets the person arranges: shown or hidden, in their order. Untouched, the widgets they open
+// most move up ("Arranged for you"). The pages they open most appear as quick links under the header. All of it is kept
+// in this browser only (localStorage, per company and person): nothing of it is sent to Purser or anyone; Reset forgets
+// it. A key with no person (an API key's session) arranges nothing.
+const WG_IDS=['work','figures','money','activity','flow','more'];
+function wgKey(m){const who=m&&m.user&&m.user.id?m.user.id:null;return who&&m.tenant?'purser.cloud.wg.'+m.tenant.id+'.'+who:null}
+function wgRead(k){if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&typeof v==='object'?v:null}catch(e){return null}}
+function wgWrite(k,v){if(!k)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function wgState(m){const v=wgRead(wgKey(m))||{};const ok=(a)=>Array.isArray(a)?a.filter((x)=>WG_IDS.includes(x)):null;
+  const uses={};if(v.uses&&typeof v.uses==='object')for(const k of Object.keys(v.uses).slice(0,60))if(/^[wp]:[a-z/-]{1,38}$/.test(k)&&Number.isFinite(v.uses[k]))uses[k]=Math.min(1e6,Math.max(0,v.uses[k]));
+  const size={};if(v.size&&typeof v.size==='object')for(const id of WG_IDS)if(['s','m','l'].includes(v.size[id]))size[id]=v.size[id];
+  return {order:ok(v.order),hidden:ok(v.hidden)||[],uses,size}}
+// One use of a widget or a page, counted on this device; older uses weigh less (each new day halves what came before).
+function wgUse(m,what){const k=wgKey(m);if(!k||!/^[wp]:[a-z/-]{1,38}$/.test(what))return;const s=wgState(m);const day=Math.floor(Date.now()/864e5);const v=wgRead(k)||{};
+  if(v.day!==undefined&&v.day!==day){const f=Math.pow(.5,Math.min(30,day-v.day));for(const x of Object.keys(s.uses))s.uses[x]=Math.round(s.uses[x]*f*100)/100}
+  s.uses[what]=(s.uses[what]||0)+1;wgWrite(k,Object.assign(v,{uses:s.uses,day}))}
+function wgOrder(s){if(s.order)return [...s.order,...WG_IDS.filter((x)=>!s.order.includes(x))];
+  // Arranged for you: what the person opens most first; the work to act on never below the second place.
+  const by=[...WG_IDS].sort((a,b)=>(s.uses['w:'+b]||0)-(s.uses['w:'+a]||0)||WG_IDS.indexOf(a)-WG_IDS.indexOf(b));
+  const w=by.indexOf('work');if(w>1){by.splice(w,1);by.splice(1,0,'work')}return by}
+function wgMount(dash,m,W){
+  const k=wgKey(m),map=new Map(W);let s=wgState(m);
+  const bar=el('div','wg-bar');const box=el('div','wg-box');
+  const freq=()=>{const pages=Object.entries(s.uses).filter(([x])=>x.startsWith('p:')&&x!=='p:/overview').sort((a,b)=>b[1]-a[1]).slice(0,4).map(([x])=>x.slice(2));
+    const names={'/invoices':'cs.nav.invoices','/transactions':'cs.nav.transactions','/books':'cs.nav.books','/agents':'cs.nav.agents','/cash':'cs.nav.cash','/receivables':'cs.nav.receivables','/connections':'cs.nav.connections','/settings':'cs.nav.settings','/security':'cs.nav.security'};
+    const links=pages.filter((p)=>names[p]).map((p)=>{const a=el('a','wg-chip',[ic('arrow-up-right'),t(names[p])]);a.href='#'+p;return a});
+    return links.length?el('div','wg-freq',[el('span','wg-fl',[ic('sparkles'),t('cs.wg.for_you')]),...links]):null};
+  const draw=(editing)=>{
+    const order=wgOrder(s);
+    const tiles=order.filter((id)=>map.has(id)&&(editing||!s.hidden.includes(id))).map((id)=>{const n=map.get(id);n.dataset.w=id;n.dataset.size=s.size[id]||'m';n.classList.add('wg');n.classList.toggle('wg-off',s.hidden.includes(id));
+      if(!editing)return n;
+      const i=order.indexOf(id);const up=btn('','wg-mv wg-up','chevron-down'),dn=btn('','wg-mv','chevron-down'),tg=btn(s.hidden.includes(id)?t('cs.wg.show'):t('cs.wg.hide'),'wg-tg',s.hidden.includes(id)?'circle-check':'circle-minus');
+      up.setAttribute('aria-label',t('cs.wg.up',{w:t('cs.wg.n.'+id)}));dn.setAttribute('aria-label',t('cs.wg.down',{w:t('cs.wg.n.'+id)}));up.disabled=i===0;dn.disabled=i===order.length-1;
+      const move=(d)=>{const o=wgOrder(s);const j=o.indexOf(id);o.splice(j,1);o.splice(j+d,0,id);s.order=o;save();redraw(true)};
+      up.onclick=()=>move(-1);dn.onclick=()=>move(1);
+      tg.onclick=()=>{s.hidden=s.hidden.includes(id)?s.hidden.filter((x)=>x!==id):[...s.hidden,id];if(!s.order)s.order=wgOrder(s);save();redraw(true)};
+      // S, M or L, as a widget's size on a phone's home screen: S the figures only, L the page's width.
+      const sz=el('span','wg-size',['s','m','l'].map((z)=>{const b=el('button','',z.toUpperCase());b.type='button';b.setAttribute('aria-pressed',String((s.size[id]||'m')===z));b.setAttribute('aria-label',t('cs.wg.size',{w:t('cs.wg.n.'+id),z:t('cs.wg.z.'+z)}));b.onclick=()=>{s.size=Object.assign({},s.size,{[id]:z});save();redraw(true)};return b}));sz.setAttribute('role','group');
+      return el('div','wg-edit',[el('div','wg-eh',[el('b','',t('cs.wg.n.'+id)),el('span','wg-acts',[sz,up,dn,tg])]),n])});
+    box.replaceChildren(...tiles);
+    const auto=!s.order;
+    const edit=btn(editing?t('cs.wg.done'):t('cs.wg.edit'),editing?'primary wg-ed':'quiet wg-ed',editing?'check':'layout-dashboard');edit.onclick=()=>redraw(!editing);
+    const reset=btn(t('cs.wg.reset'),'linkbtn','arrow-left');reset.onclick=()=>{s={order:null,hidden:[],uses:{},size:{}};wgWrite(k,{});redraw(false)};
+    bar.replaceChildren(el('span','wg-note',[ic(auto?'sparkles':'layout-dashboard'),auto?t('cs.wg.auto'):t('cs.wg.yours')]),edit,...(editing?[reset]:[]));
+    dash.classList.toggle('wg-editing',editing);
+    const f=freq();const old=dash.querySelector('.wg-freq');if(old)old.remove();if(f&&!editing)bar.after(f)};
+  const save=()=>wgWrite(k,Object.assign(wgRead(k)||{},{order:s.order,hidden:s.hidden,size:s.size}));
+  const redraw=(e)=>{if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(()=>draw(e));else draw(e)};
+  if(!k){dash.append(...W.map((w)=>w[1]));return}
+  dash.append(bar,box);draw(false);
+  // What the person opens on the Overview counts for that widget (a link or button inside it, never a scroll).
+  box.addEventListener('click',(e)=>{const w=e.target.closest&&e.target.closest('[data-w]');if(w&&e.target.closest('a,button')&&!dash.classList.contains('wg-editing'))wgUse(m,'w:'+w.dataset.w)});
+}
+
 `;
 
 export const OVERVIEW_PLUS_CSS = `
+/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
+   widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
+   them). Quick links to what this person opens most sit under it, as chips. */
+.wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; }
+.wg-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-right: auto; }
+.wg-note svg { width: 14px; height: 14px; color: var(--accent); }
+.wg-ed { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
+.wg-box { display: grid; gap: 20px; }
+.wg-freq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wg-fl { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.wg-fl svg { width: 14px; height: 14px; color: var(--accent); }
+.wg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(10px); color: inherit; font-size: 13.5px; font-weight: 600; text-decoration: none; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.wg-chip:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent); }
+.wg-chip svg { width: 14px; height: 14px; color: var(--accent); }
+.wg-edit { position: relative; padding: 12px; border-radius: 22px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, transparent); animation: wg-in .3s cubic-bezier(.2,.7,.2,1) both; }
+.wg-eh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 4px 10px; }
+.wg-eh b { font-size: 14px; }
+.wg-acts { display: inline-flex; gap: 6px; }
+.wg-up svg { transform: rotate(180deg); }
+.wg-mv, .wg-tg { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.wg-editing .wg-edit > .wg { pointer-events: none; transform: scale(.985); transform-origin: top center; transition: transform .25s ease, opacity .25s ease; }
+.wg-editing .wg-edit > .wg.wg-off { opacity: .35; filter: grayscale(1); }
+@keyframes wg-in { from { opacity: 0; transform: translateY(6px) scale(.99); } }
+@keyframes wg-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-.25deg); } 75% { transform: rotate(.25deg); } }
+.wg-editing .wg-edit { animation: wg-in .3s cubic-bezier(.2,.7,.2,1) both, wg-wiggle .9s ease-in-out .3s infinite; }
+@media (prefers-reduced-motion: reduce) { .wg-edit, .wg-editing .wg-edit { animation: none; } .wg-chip:hover { transform: none; } }
+
 .opsrow { display: block; text-decoration: none; color: inherit; border-radius: 10px; padding: 2px 4px; margin: 0 -4px; transition: background-color .15s ease; }
 .opsrow:hover, .opsrow:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .opsrow .sl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -286,4 +375,29 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 #tabs a[data-n]::after { content: attr(data-n); margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 #tabs a[data-on]::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 .dash.ov2 > .startc { margin: 0; }
+
+/* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
+   every card, a hairline highlight, tighter type, a frosted top bar, the current page as a lit pill, rows that answer the
+   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */
+.card { border-radius: 18px; border-color: color-mix(in srgb, var(--border) 85%, transparent);
+  box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 10px 30px -14px color-mix(in srgb, #0b1020 22%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent); }
+:root[data-theme="dark"] .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); } }
+.card.dcard { transition: border-color .2s ease, box-shadow .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
+.card.dcard:hover { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 22px 44px -18px color-mix(in srgb, var(--accent) 26%, transparent); }
+.dh h2 { font-weight: 680; letter-spacing: -.015em; }
+.dh p { color: var(--muted); }
+.ov-head h1, .vhead h1 { font-size: clamp(28px, 2.6vw, 36px); letter-spacing: -.03em; font-weight: 760; }
+header.top, .appbar { background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+#tabs a[aria-current="page"] { position: relative; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+#tabs a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); }
+#tabs a { transition: background-color .15s ease, color .15s ease; }
+a.ovk { border-radius: 18px; transition: border-color .2s ease, transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease; }
+a.ovk:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); box-shadow: 0 20px 40px -22px color-mix(in srgb, var(--accent) 35%, transparent); }
+.ovk-v { font-size: clamp(22px, 2vw, 30px); font-weight: 720; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ovk-i { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
+a.ov-tr { transition: background-color .15s ease; border-radius: 12px; }
+a.ov-tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rise { transition: opacity .5s ease, transform .5s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) { .card.dcard, a.ovk, .rise { transition: none; } a.ovk:hover { transform: none; } }
 `;

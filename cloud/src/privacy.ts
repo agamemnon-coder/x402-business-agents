@@ -25,6 +25,11 @@ export const PRIVACY_NOTICE = { version: "2026-11-30", path: "/privacy" } as con
 
 export class PrivacyRefused extends Error {}
 
+/** A legal hold on the company's records (P15-017, migration 0026), or null. */
+export async function legalHold(sql: Sql, tenantId: string): Promise<{ reason: string; set_by: string; set_at: string } | null> {
+  return sql.first<{ reason: string; set_by: string; set_at: string }>("SELECT reason, set_by, set_at FROM legal_holds WHERE tenant_id = ?", [tenantId]);
+}
+
 /**
  * Columns that hold a secret's hash (api_keys, enrolments) or a secret sealed with the cloud's key (the webhook's
  * signing secret, alert targets, chat hooks' URLs: ./sealedFields.ts SEALED_FIELDS): they never leave, not even in an
@@ -76,6 +81,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
+  // A legal hold keeps every record as it is, a person's data included, until it is released.
+  if (await legalHold(sql, tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: no one's data is erased until the platform releases it");
   if (user.erased_at) throw new PrivacyRefused(`${userId} was already erased`);
   if (user.role === "owner" && (await db.count("users", { role: "owner", erased_at: null })) <= 1) {
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account");
@@ -234,6 +241,8 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const t = await sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [a.tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
+  // Offboarding pseudonymises every person: under a legal hold nothing is erased (P15-017).
+  if (await legalHold(sql, a.tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: it cannot be offboarded until the platform releases it");
   if (a.confirm !== t.slug) throw new PrivacyRefused(`to offboard, confirm with the company's address (${t.slug})`);
   const iso = a.now.toISOString();
   const x = await db.one<{ status: string; expires_at: string; downloaded_at: string | null }>("exports", { id: a.exportId });
@@ -284,15 +293,18 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
 const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations"] as const;
 
 /**
- * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays.
+ * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays. A
+ * company under a legal hold is passed by until the hold is released (P15-017).
  * With an engine wired, the company's engine is wiped first (its ledger, documents and passkey). A company whose wipe
  * fails is logged and left, untouched, for the next run; the others are purged all the same. Returns the purged ones.
  */
 export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (tenantId: string) => Pick<EngineApi, "wipe">): Promise<string[]> {
   const today = now.toISOString().slice(0, 10);
-  const due = await sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NOT NULL AND purge_after IS NOT NULL AND purge_after < ? AND name <> '[purged]'", [today]);
+  const due = await sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NOT NULL AND purge_after IS NOT NULL AND purge_after < ? AND name <> '[purged]' AND id NOT IN (SELECT tenant_id FROM legal_holds)", [today]);
   const purged: string[] = [];
   for (const t of due) {
+    // A hold set while this run goes on still counts: checked again for each company, just before it is purged.
+    if (await legalHold(sql, t.id)) continue;
     if (engine) {
       try { await engine(t.id).wipe(); } catch (e) {
         logEvent("error", "purge_engine_wipe_failed", { tenant: t.id, error: e instanceof Error ? e.message : String(e) }, now);
