@@ -6,8 +6,9 @@
 // record), its controls as chips and its depth folded; the limits of this build last ("Not yet" and "What is not
 // finished", ./notFinished.ts, #not-finished, which /proof links). "If the approver is unavailable" is the approval
 // category's fold (#unavailable). Nothing here is typed in: a doc that no longer says a quoted line is an error, never a
-// guess. No script (the site's wave went with the hero's own background, 4 Dec 2026).
+// guess. One script since 11 Dec 2026: the network behind the hero (src/ui/netGlobe.ts).
 
+import { netScript } from "../ui/netGlobe.js";
 import { globeHtml, VISUALS_CSS, visualsHtml } from "./securityVisuals.js";
 import { PRODUCT_CSS, existingDoc, foldHtml, outLink, repoHref, repoText } from "./productPage.js";
 import { esc, icon, page } from "./ui.js";
@@ -103,7 +104,7 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
   });
   const cut = lead.indexOf(". ") + 1;
   const li = ({ icon: ic, label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><span class="sxs-ic" aria-hidden="true">${picon(ic, 22)}</span><span class="sxs-t"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></span></a></li>`;
-  return `<section class="sxh" aria-labelledby="sxh-h">
+  return `<section class="sxh" aria-labelledby="sxh-h"><canvas class="sx-net" aria-hidden="true"></canvas>
 <div class="wrap">
 <div class="sxh-t">
 <p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
@@ -117,7 +118,13 @@ ${siteFigureHtml(icon, esc)}
 </section>`;
 }
 
+/** 11 Dec 2026 (the owner: "keep the shield, a different flow at the top, really about security"): the network over the
+ * dotted Earth behind the hero, its packets stopped in red by Purser Security (src/ui/netGlobe.ts); the trust globe's
+ * picture follows the hero. */
+const SECURITY_NET_JS = netScript({ selector: "canvas.sx-net", placement: "hero", intensity: .9 });
 export const SECURITY_CSS = `main.secp { padding: 0 0 24px; }
+.sxh .sx-strong { font-weight: 500 !important; }
+canvas.sx-net { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
 .secp .wrap { max-width: 1240px; }
 .secp > .wrap { display: grid; gap: 18px; }
 .secp [id] { scroll-margin-top: 120px; }
@@ -225,8 +232,8 @@ export function securityPage(): string {
   // 4 Dec (owner: Purser Security its own place on the site): the trust globe as the first picture, then the hero with
   // the mark, then the seven layers, the six cards and their PDF (src/redesign/securityVisuals.ts).
   const body = `<main class="secp">
-${globeHtml()}
 ${heroHtml(securityLead(groups), cats)}
+${globeHtml()}
 <div class="wrap">
   ${visualsHtml()}
   ${newHtml()}
@@ -243,7 +250,7 @@ ${heroHtml(securityLead(groups), cats)}
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
     css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}`,
-    body, stage: false,
+    body, stage: false, js: SECURITY_NET_JS,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",

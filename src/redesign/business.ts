@@ -22,16 +22,17 @@
 import { HONEYPOT_FIELD, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
-import { COMPANY_LEGAL, COMPANY_LINE, residency } from "./privacy.js";
+import { residency } from "./privacy.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_SKY_HTML, BUSINESS_TONES } from "./businessVisuals.js";
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { picon } from "./proofIcons.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 
-/** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there. */
+/** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
+ * (the owner: "far less text") two words. */
 export const PILOT_CONTACT = "privacy#contact";
-export const PILOT_CONTACT_LABEL = "use the contact on the privacy page";
+export const PILOT_CONTACT_LABEL = "Other contact";
 export const BUSINESS_LABEL = "Founding Partner Pilot · test money only";
 /** The one-line position (Max, 21 Nov), said word for word wherever Purser is positioned. */
 export const POSITION = "Purser is the CFO control plane for AI-initiated business payments: it checks the supplier, enforces the mandate, binds approval to the exact payment, and reconciles the result.";
@@ -53,7 +54,6 @@ export const FOUNDING_POINTS: readonly string[] = [
 ];
 export const BUSINESS_H1 = "Let AI agents pay. Keep the CFO in control.";
 export const BUSINESS_LEAD = POSITION;
-export const ONE_PAGER_PATH = "one-pager";
 /** Max, 21 Nov: a pilot runs only under a written agreement, and no real payment comes before the production checks. */
 export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope, responsibilities, liability, privacy and access are agreed in writing beforehand. No real payments before the production checks are met.";
 /** Max, 21 Nov: the first target group, said as a starting point and not as a proven segment. */
@@ -218,9 +218,6 @@ ul.bzt li { display: inline-flex; align-items: center; gap: 6px; font-size: 14px
 ul.bzt li .i { width: 15px; height: 15px; color: var(--accent); }
 /* Test money amber, no billing sky, the written agreement violet (the console's meanings). */
 ul.bzt li:nth-child(1) .i { color: var(--amb); } ul.bzt li:nth-child(2) .i { color: var(--sky); }
-/* Who runs this and what a review reads first, in one quiet line under the points (on a plain ground, over the sky). */
-p.bz-who { margin: 12px 0 0; padding: 8px 12px; border-radius: 12px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--muted); background: color-mix(in srgb, var(--bg) 92%, transparent); text-wrap: balance; }
-p.bz-who a { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; }
 /* The page's own footer: one line. */
 footer.bzfoot { position: relative; padding: 20px 0 28px; background: var(--bg); }
 footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; line-height: 1.5; color: var(--faint); text-align: center; }
@@ -234,22 +231,9 @@ footer.bzfoot a { color: var(--muted); }
 ${BUSINESS_TONES}
 ${BUSINESS_SKY_CSS}`;
 
-/** Beside the form: what a company's security and legal review reads first (the DPA is a template, not signed). */
-export const DPA_TEMPLATE_URL = repoHref("docs/compliance/templates/dpa.md");
-export const REVIEW_LINKS: readonly [string, string][] = [["security", "Security"], ["privacy", "Privacy"], [DPA_TEMPLATE_URL, "DPA template"]];
 /** The card's line under its name: free, and when the team answers (src/business/pilotRequest.ts). */
 // 2 Dec (site audit): the card says what the key is: a starter key for a sandbox company in Purser Cloud, test money.
 export const PILOT_CARD_LINE = `Free for 30 days, on a sandbox key: test money, no real payments. We reply within ${PILOT_REPLY_WORKING_DAYS} working days.`;
-/**
- * Who runs this (2 Dec, site audit: a buyer asked who is behind it): the controller as /privacy says it (COMPANY_LINE;
- * a company's name once one is registered), the maintainer's GitHub profile (GOVERNANCE.md: one maintainer, the
- * repository's owner) and where to reach them. 10 Dec (the owner: tighter): one line under the form, with the review links.
- */
-export const WHO_RUNS_HEAD = "Who runs this";
-export const WHO_RUNS = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, the Netherlands (EU).` : `Purser is ${COMPANY_LINE.charAt(0).toLowerCase()}${COMPANY_LINE.slice(1)}; no company is registered yet.`;
-export const MAINTAINER_URL = "https://github.com/agamemnon-coder";
-const repoLink = (h: string, l: string) => `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(l)}<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`;
-const whoRunsHtml = () => `<p class="bz-who"><span class="vh">${esc(`${WHO_RUNS_HEAD}: `)}</span>${esc(WHO_RUNS)}<br>${[repoLink(MAINTAINER_URL, "GitHub"), ...REVIEW_LINKS.map(([h, l]) => (/^https:/.test(h) ? repoLink(h, l) : `<a href="${esc(h)}">${esc(l)}</a>`))].join(" · ")}</p>`;
 /** The site's "Contact" (30 Nov, the owner): the pilot's form, in place of a personal address in every footer. */
 export const CONTACT_HREF = "business#pilot";
 
@@ -278,11 +262,10 @@ ${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMI
 ${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
 <input type="hidden" name="idempotency_key" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
-<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)}<br>${esc("Or")} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a> · <a href="${ONE_PAGER_PATH}">${esc("the one-pager")}</a></p></div>
+<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form></section>
 <ul class="bzt">${PILOT_TRUST.map(([i, l]) => `<li>${picon(i, 15)}${esc(l)}</li>`).join("")}</ul>
-${whoRunsHtml()}
 </div>
 </div></div>
 </main>`;

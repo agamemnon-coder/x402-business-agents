@@ -9,7 +9,6 @@ import { TRY_DEMO_DEFAULTS, withoutPqRequirement } from "../../src/policy/compan
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash, randomBytes } from "node:crypto";
 import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
-import { SIGNIN_DEMO_INVOICE } from "../../cloud/src/signInLook.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -171,18 +170,16 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   // of the glow"): the Earth as a horizon under them, the glow rising from behind its limb; no wave.
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
   ok(await p.isVisible(".hero .side-mk") && (await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: the mark, Purser Cloud, the Earth's horizon`);
-  // On a laptop, a card floats near the arc: the demo company's own invoice that waits for the CFO's Face ID, labelled demo.
-  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes(SIGNIN_DEMO_INVOICE.amount) && fl.includes(SIGNIN_DEMO_INVOICE.vendor) && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
+  // 11 Dec 2026 (the owner: "only the logo, Purser Cloud and test money"): no floating card, no points, no line under the card.
+  ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .trust, .auth .gsub").count() === 0 && (await p.textContent(".hero p.si-tm"))?.trim() === tr("en", "cs.trust_test"), `${tag}: the panel is the mark, the name and test money; nothing under the card`);
   const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.si-globe") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
   ok(drawn > 50, `${tag}: the globe is drawn (${drawn} samples)`);
-  if (width >= 1024) ok(await p.locator(".hero .side li").count() === 3 && await p.isVisible(".hero .side ul"), `${tag}: the panel's three small points`);
   if (width >= 2560 && card) ok(card.width >= 560, `${tag}: the card is no narrow column (${Math.round(card.width)} px)`);
-  ok((await p.textContent(".trust"))!.includes(tr("en", "cs.trust_works")) && (await p.textContent(".trust"))!.includes(tr("en", "cs.trust_test")), `${tag}: the trust line`);
   ok(await p.locator("header .brand .mk svg").count() === 1, `${tag}: the brand's feather mark`);
   // 12 Nov: signed out too, the test-money chip is on the page, in the console's bar under the site's header.
   // 26 Nov (Max: "remove the old header Test money pill, keep one quiet mention"): signed out, no chip; the panel's status
   // line (from a tablet up) and the trust line say test money.
-  ok(!(await p.isVisible(".appbar .test")) && !(await p.isVisible(".appbar .apptabs")) && (width < 641 || await p.isVisible(".hero .si-st")), `${tag}: signed out, no test-money chip in the header; the panel's status line says it`);
+  ok(!(await p.isVisible(".appbar .test")) && !(await p.isVisible(".appbar .apptabs")) && await p.isVisible(".hero p.si-tm"), `${tag}: signed out, no test-money chip in the header; the panel's tag says it`);
   if (shots) { await p.waitForTimeout(5800); await p.screenshot({ path: join(shots, `console-signin-${width}-${scheme}.png`) }); }
   ok(errs.length === 0, `${tag}: no console or CSP errors${errs.length ? `: ${errs.join(" | ")}` : ""}`);
   await c.close();

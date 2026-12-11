@@ -11,25 +11,14 @@
 // (cloud/src/console.ts signInView). Scoped to .signed-out and written in the theme's own variables, light and dark.
 // Under prefers-reduced-motion the Earth is drawn once and nothing floats.
 
-import { globeScript, type GlobePlace } from "../../src/ui/globe.js";
+import { netScript } from "../../src/ui/netGlobe.js";
 import { t as tr } from "../../src/ui/i18n.js";
-import { escAttr, svg } from "../../src/ui/payablesKit.js";
-import { SEED_BATCHES } from "./guest/seed.gen.js";
+import { svg } from "../../src/ui/payablesKit.js";
 
-/** The demo company's invoice that waits for the CFO's Face ID, from the guest seed (what "Try as guest" opens). */
-const WAITS = (() => {
-  type Inv = { vendor: string; invoice_no: string; currency: string; total: string; status: string };
-  const all = SEED_BATCHES.flatMap((b) => (b.invoices as Inv[] | undefined) ?? []);
-  const w = all.find((i) => i.status === "waiting_cfo");
-  if (!w) throw new Error("sign-in: the guest seed has no invoice waiting for the CFO");
-  const [whole, frac] = Number(w.total).toFixed(2).split(".");
-  return { vendor: w.vendor, no: w.invoice_no, amount: `${w.currency} ${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac}` };
-})();
-export const SIGNIN_DEMO_INVOICE = WAITS;
 
-/** The left panel's words, the status strip, the three points, the floating demo card and the Earth's canvas. */
-export const SIGNIN_HERO = `<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2><span class="side-mk" aria-hidden="true">${svg("feather", 30)}</span><p data-t="cs.side.sub">${tr("en", "cs.side.sub")}</p><p class="si-st"><span><i aria-hidden="true"></i><span data-t="cs.side.status">${tr("en", "cs.side.status")}</span></span><span class="si-pk">${svg("lock", 13)}<span data-t="cs.side.passkey">${tr("en", "cs.side.passkey")}</span></span></p><ul>${([["cs.side.1", "file-check"], ["cs.side.2", "scan-face"], ["cs.side.3", "database"]] as const).map(([k, i]) => `<li><span class="si">${svg(i, 18)}</span><span data-t="${k}">${tr("en", k)}</span></li>`).join("")}</ul></div>
-<div class="si-float" role="note" aria-label="${escAttr(tr("en", "cs.side.demo"))}"><span class="sf-i" aria-hidden="true">${svg("scan-face", 18)}</span><span class="sf-b"><span class="sf-w"><i aria-hidden="true"></i><span data-t="cs.side.waits">${tr("en", "cs.side.waits")}</span></span><span class="sf-r"><b>${escAttr(WAITS.vendor)}</b><b class="num">${WAITS.amount}</b></span><span class="sf-t"><small class="mono">${escAttr(WAITS.no)}</small><span class="sf-d" data-t="cs.side.demo">${tr("en", "cs.side.demo")}</span></span></span></div>
+/** The left panel (11 Dec 2026, the owner: "only the logo, Purser Cloud and test money; the demo, the repository and /try
+ *  speak for themselves"): the mark, the name, one test-money tag, and the Earth's canvas under them. */
+export const SIGNIN_HERO = `<section class="hero" aria-labelledby="si-side-h"><div class="side"><span class="side-mk" aria-hidden="true">${svg("feather", 30)}</span><h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2><p class="si-tm"><i aria-hidden="true"></i><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p></div>
 <canvas class="si-globe" aria-hidden="true"></canvas></section>`;
 
 export const SIGNIN_CSS = `
@@ -157,20 +146,19 @@ export const SIGNIN_CSS = `
 @media (min-width: 2400px) { .signed-out .side, .signed-out .auth, .signed-out .trust, .signed-out .si-float { zoom: 1.3; } }
 @media (min-width: 3200px) { .signed-out .side, .signed-out .auth, .signed-out .trust, .signed-out .si-float { zoom: 1.65; } }
 @media (prefers-reduced-motion: reduce) { .signed-out .auth .btn.primary.big, .signed-out .auth .guest .btn.ghost { transition: none; } .signed-out .si-float, .signed-out .sf-w i { animation: none; } }
+
+/* 11 Dec 2026 (the owner: "darker, only the logo, Purser Cloud and test money"): the panel's glow off, the ground navy
+   black, the name large and light, one amber test-money tag under it. */
+.signed-out .hero::before { opacity: .35; }
+.signed-out { background: #020814; }
+.signed-out .side { display: grid; justify-items: start; align-content: center; gap: 18px; min-height: 52vh; }
+.signed-out .side h2 { font-size: clamp(44px, 5vw, 68px); font-weight: 300 !important; letter-spacing: -.045em; line-height: 1.02; margin: 0; }
+.signed-out .side .side-mk { margin: 0; }
+.signed-out p.si-tm { margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; font: 500 12.5px/1.2 Inter, system-ui, sans-serif; color: #fcd34d; background: rgba(251, 191, 36, .08); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .3); }
+.signed-out p.si-tm i { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
 `;
 
-/**
- * Places on the Earth (21 Nov, Max). Only places the repository or the owner states. The company is the demo company,
- * Northwind Outdoor; its location is Amsterdam, NL, as its test world's payer address gives it (src/e2e/platformRun.ts
- * withPayer: countryCode NL, city Amsterdam). It is the one green dot and the one that pulses. Airwallex (its San
- * Francisco office), Anthropic (Claude) and Visa in San Francisco are the arc's far end, beyond the horizon. Moneybird and
- * Alta are left off: the repository states no location for either company. [longitude, latitude, label, green]
- */
-const PLACES: readonly GlobePlace[] = [
-  [4.9, 52.37, "Northwind Outdoor (demo)", true], // the demo company's location: Amsterdam, NL
-  [-122.42, 37.77, "Airwallex · Claude · Visa", false],
-];
-
-/** The sign-in's script: the Earth as a horizon, Amsterdam on its limb, the arc to San Francisco over it. Wide: across
- *  the page (the canvas is twice the panel); narrow: under the panel's words. */
-export const SIGNIN_JS = `${globeScript({ selector: "canvas.si-globe", avoid: ".side h2, .side > p, .side li, .si-float", places: PLACES, view: [-8, -14, 6], horizon: [[1280, 0.3, 0.74, 0.52, 1500], [1000, 0.36, 0.78, 0.55, 1500], [641, 0.68, 0.76, 0.95, 640, 0.12], [0, 0.7, 0.62, 0.95, 640, 0.07]], dim: 0.8, lift: 0.2, labels: false, stars: [320, ".side, .auth, .si-float, .trust, #pask-fab"] })}`;
+/** The sign-in's script (11 Dec 2026, the owner: "the format of the site, everywhere"): the network over a dotted Earth
+ *  rising as a horizon at the foot of the panel (src/ui/netGlobe.ts), the same ground as the site's pages. It names no
+ *  place: the old globe's Amsterdam and San Francisco went with it. */
+export const SIGNIN_JS = netScript({ selector: "canvas.si-globe", placement: "horizon", intensity: 1.35 });

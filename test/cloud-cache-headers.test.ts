@@ -33,8 +33,9 @@ describe("Purser Cloud's cache headers", () => {
   it("ICON_VERSION names these icons' bytes: change an icon and the version must change with it", () => {
     const sha = createHash("sha256").update([ICON_ICO, ICON_PNG_180, ICON_PNG_512, ICON_SVG, ...Object.values(APP_ICON_PNGS)].join("|")).digest("hex").slice(0, 16);
     // When this fails: an icon changed. Bump ICON_VERSION (src/ui/brand/mark.ts) and set the new pair here.
-    expect({ ICON_VERSION, sha }).toEqual({ ICON_VERSION: "1113b", sha: ICON_BYTES_SHA });
+    expect({ ICON_VERSION, sha }).toEqual({ ICON_VERSION: "1211a", sha: ICON_BYTES_SHA });
   });
 });
 
-const ICON_BYTES_SHA = "2eb9fe5d1a65f50c";
+// 11 Dec 2026: the feather with a second barb.
+const ICON_BYTES_SHA = "5ed55fcb77194f10";

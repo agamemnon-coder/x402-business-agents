@@ -10,10 +10,14 @@
 //   selector   the canvas
 //   placement  "hero": the Earth large at the right, bleeding off; "page": fainter, fixed behind a page;
 //              "stage": inside a panel, the Earth at the right and the field over the whole panel
+//              "horizon": the Earth rising from the foot of the canvas, wide, as a horizon
 //   intensity  brightness, as a share of the default; default 1
 import { LAND } from "./globe.js";
 
-export interface NetOptions { selector: string; placement?: "hero" | "page" | "stage"; intensity?: number }
+export interface NetOptions { selector: string; placement?: "hero" | "page" | "stage" | "horizon"; intensity?: number }
+
+/** A JSON literal no text can break out of inside a <script>: </script, <!--, & and the line separators escaped. */
+const lit = (v: unknown): string => JSON.stringify(v).replace(/[<>/&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 const num = (n: number): string => {
   if (!Number.isFinite(n)) throw new TypeError("netScript: a number that is not finite");
@@ -22,10 +26,10 @@ const num = (n: number): string => {
 
 export const netScript = (o: NetOptions): string => `
 (function () {
-  var c = document.querySelector(${JSON.stringify(o.selector)});
+  var c = document.querySelector(${lit(o.selector)});
   if (!c || !c.getContext) return;
   var x = c.getContext("2d"); if (!x) return;
-  var PLACE = ${JSON.stringify(o.placement ?? "hero")}, INT = ${num(o.intensity ?? 1)};
+  var PLACE = ${lit(o.placement ?? "hero")}, INT = ${num(o.intensity ?? 1)};
   var LAND = ${JSON.stringify(LAND)};
   var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var cs = getComputedStyle(document.documentElement);
@@ -60,6 +64,7 @@ export const netScript = (o: NetOptions): string => `
     c.width = Math.round(W * D); c.height = Math.round(H * D);
     var phone = W < 700;
     if (PLACE === "stage") G = { cx: W * (phone ? .72 : .86), cy: H * .58, r: Math.min(H * .62, W * (phone ? .5 : .3)) };
+    else if (PLACE === "horizon") G = { cx: W * .5, cy: H + Math.min(W, H * 1.6) * .42, r: Math.min(W, H * 1.6) * .7 };
     else if (PLACE === "page") G = { cx: W * .86, cy: H * .42, r: Math.min(H * .5, W * .36) };
     else G = phone ? { cx: W * .74, cy: H * .8, r: W * .62 } : { cx: W * .79, cy: H * .5, r: Math.min(H * .58, W * .34) };
     // The Earth's points: an even spiral; land kept bright, every third sea point kept faint.

@@ -10,7 +10,6 @@
 // 10 Dec (the owner: "The companies page already gives the prices: remove that and make the page tighter. E-mail is a big
 // step, so rather people just fill in their e-mail and name and then boom, sent to me"): no price on /business or
 // /one-pager; /business is the headline, one line and a form of two fields, name and work e-mail.
-import { existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
@@ -20,7 +19,7 @@ import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_A
 import { PILOT_FORM_FIELDS, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_TONES, ROUTES } from "../src/redesign/businessVisuals.js";
-import { DPA_TEMPLATE_URL, MAINTAINER_URL, PAGE_CSS, REVIEW_LINKS, WHO_RUNS } from "../src/redesign/business.js";
+import { PAGE_CSS } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
@@ -109,7 +108,6 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toContain(`<a id="pilot-contact" href="${PILOT_CONTACT}">${PILOT_CONTACT_LABEL}</a>`);
     expect(PILOT_CONTACT).toBe("privacy#contact");
     expect(form).not.toMatch(/mailto:/);
-    expect(m).toContain('href="one-pager"');
   });
 
   it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
@@ -214,18 +212,13 @@ describe("who runs it and the review links, in one line under the form (10 Dec; 
     expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
   });
 
-  it("puts who runs it, GitHub, Security, Privacy and the DPA template in one line under the form", () => {
-    expect(REVIEW_LINKS.map(([, l]) => l)).toEqual(["Security", "Privacy", "DPA template"]);
-    expect(DPA_TEMPLATE_URL).toBe(repoHref("docs/compliance/templates/dpa.md"));
-    expect(existsSync("docs/compliance/templates/dpa.md")).toBe(true);
-    const who = /<p class="bz-who">[\s\S]*?<\/p>/.exec(BUSINESS_PAGE)![0];
-    expect(BUSINESS_PAGE.indexOf('class="bz-who"')).toBeGreaterThan(BUSINESS_PAGE.indexOf('id="pilot-form"'));
-    expect(text(who)).toContain(WHO_RUNS);
-    expect(who).toContain(`<a href="${MAINTAINER_URL}" target="_blank" rel="noopener">GitHub<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`);
-    expect(who).toContain('<a href="security">Security</a>');
-    expect(who).toContain('<a href="privacy">Privacy</a>');
-    expect(who).toContain(`<a href="${DPA_TEMPLATE_URL}" target="_blank" rel="noopener">DPA template<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`);
+  // 11 Dec 2026 (the owner: "far less text; a company is registered"): the line under the form (who runs it, the review
+  // links) is gone; Security and Privacy stay in the header's menu and the footer.
+  it("has no line under the form any more: the hero is the words, the form and its three points", () => {
+    expect(BUSINESS_PAGE).not.toContain('class="bz-who"');
+    expect(PAGE_CSS).not.toContain("p.bz-who");
   });
+
 });
 
 describe("what the pages claim", () => {
