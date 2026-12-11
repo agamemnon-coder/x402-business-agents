@@ -13,7 +13,7 @@
   ".github/workflows/change-ticket.yml": "3e3c2a73d72980d0648a60cb22dfd42d4a64a594700924dd486a8492868f6637",
   ".github/workflows/ci.yml": "a3a21f6067ff1a59355c6c8d72bf2e10bedebb0df68dd796d35543757444e15e",
   ".github/workflows/claude-security-audit.yml": "44ffbbac0ab1e01b4fb9597a8042cc86e9013bde3ce506ee5ee1d454620d7a93",
-  ".github/workflows/claude-security-review.yml": "f8c52f41639ffd7d1f9ea90efb682424c9dcb7e3f9dd95d311f03e3e8210701a",
+  ".github/workflows/claude-security-review.yml": "3e91ae1b6a3d9e33c444e2271d046d6f375d661c773a1793ec53bc2762c22325",
   ".github/workflows/claude.yml": "a42c93040e2241dfe41785aeda48bd59ceadec0c416d52a7d3dfa71a39021b1d",
   ".github/workflows/copilot-setup-steps.yml": "65e6997200e2ae90365a03deb6b7323f289b11b45b0bec1c44ff790317591405",
   ".github/workflows/ct-watch.yml": "4fd5faf257ef7669b193edc1665944fdbf7afe5c2dbdbb5846a8465b317f54b2",

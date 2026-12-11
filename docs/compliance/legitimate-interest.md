@@ -110,6 +110,19 @@ Controller: Purser.
 | **Balancing test** | Visitors choose to open the demo and are told it holds made-up data. The hash cannot be turned back into the address once the day's salt is gone (a day). Feedback is optional and kept 180 days. |
 | **Outcome** | Passes. Safeguards: the day's salt, 24 hours for the demo companies, 180 days for feedback ([docs/privacy/retention.md](../privacy/retention.md)). |
 
+<a id="r14"></a>
+
+## R14: Pilot feedback
+
+Controller: Purser. Stored in Purser Cloud (Cloudflare, EU database); no model reads it.
+
+| Step | Assessment |
+|---|---|
+| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us. A real and lawful interest of a service on trial. |
+| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it; the 20-a-day cap is counted from the same rows. |
+| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. |
+| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company. |
+
 <a id="r11"></a>
 
 ## R11: Ask Purser on the public demo

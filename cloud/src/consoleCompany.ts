@@ -55,6 +55,7 @@ export const CO_WORDS = {
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "Keys are made by an owner, under People and keys below.",
+    fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_h: "Danger zone", danger_sub: "Sign out of this browser. Your session ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
   nl: {
@@ -88,6 +89,7 @@ export const CO_WORDS = {
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Sleutels maakt een eigenaar, onder Mensen en sleutels hieronder.",
+    fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_h: "Gevarenzone", danger_sub: "Afmelden in deze browser. Je sessie stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
 } as const;
@@ -251,6 +253,16 @@ function accessCard(m){
   const cmd=(label,text)=>[label,el('code','mono',text)];
   return el('div','card panel',[el('h2','',cw('access_h')),el('p','sub',cw('access_sub')),dl([cmd(cw('mcp_addr'),location.origin+'/mcp'),cmd(cw('rest_addr'),location.origin+'/v1'),[cw('your_scopes'),scopes||'—']]),
     m.scopes.includes('admin')&&!m.demo?el('p','fine',cw('keys_owner')):null,(()=>{const a=el('a','btn sm',[cw('conn_manage'),ic('arrow-right')]);a.href='#/connections';return a})()])}
+// A pilot user's feedback (X-591-074; POST /v1/feedback): a text and a button, nothing else. Not on the demo company.
+function feedbackCard(m){
+  if(m.demo)return null;
+  const ta=el('textarea','');ta.id='fb-text';ta.maxLength=2000;ta.rows=3;ta.setAttribute('aria-label',cw('fb_h'));
+  const out=el('p','fine','');out.setAttribute('role','status');
+  const send=btn(cw('fb_send'),'',null);send.id='fb-send';
+  send.onclick=async()=>{const text=ta.value.trim();if(!text)return;send.disabled=true;
+    try{await api('/v1/feedback',{method:'POST',body:{text}});ta.value='';out.textContent=cw('fb_thanks')}
+    catch(e){if(e instanceof Expired)throw e;out.textContent=cw('fb_fail')+(e&&e.message?e.message:'')}finally{send.disabled=false}};
+  return el('div','card panel',[el('h2','',cw('fb_h')),el('p','sub',cw('fb_sub')),ta,send,out])}
 function dangerCard(m){
   const out=btn(t('cs.sign_out'),'danger','log-out');out.onclick=()=>$('#out').click();
   return el('div','card panel set-danger',[el('h2','',cw('danger_h')),el('p','sub',m.demo?cw('danger_guest'):cw('danger_sub')),out])}

@@ -117,7 +117,16 @@ describe("the AI security review", () => {
 
   it("runs only when the key is set, and otherwise passes with a notice", () => {
     expect(job.env!.HAS_KEY).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}");
-    for (const s of job.steps.slice(2)) expect({ step: s.name ?? s.uses, if: s.if }).toEqual({ step: s.name ?? s.uses, if: "env.HAS_KEY == 'true'" });
+    // Every step after the notice runs only with the key (11 Dec: some also only on the review step's outcome).
+    for (const s of job.steps.slice(2)) expect({ step: s.name ?? s.uses, if: s.if }).toEqual({ step: s.name ?? s.uses, if: expect.stringMatching(/^env\.HAS_KEY == 'true'( && steps\.claude\.outcome == '(success|failure)')?$/) });
+    // 11 Dec: a call refused before any token passes with a warning; a review that ran and failed still fails; the
+    // comment is made only from a review that succeeded.
+    const claude = job.steps.find((s) => s.id === "claude")!, refused = job.steps.find((s) => s.id === "refused")!, report = job.steps.find((s) => s.id === "report")!;
+    expect((claude as { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
+    expect(refused.if).toBe("env.HAS_KEY == 'true' && steps.claude.outcome == 'failure'");
+    expect(refused.run).toMatch(/is_error === true && Number\(r\.total_cost_usd \?\? 0\) === 0 && Object\.keys\(r\.modelUsage \?\? \{\}\)\.length === 0/);
+    expect(refused.run).toMatch(/if \(!unused\) \{[^}]*process\.exit\(1\)/);
+    expect(report.if).toBe("env.HAS_KEY == 'true' && steps.claude.outcome == 'success'");
     expect(job.steps[1]!.if).toBe("env.HAS_KEY != 'true'");
     expect(job.steps[1]!.run).toMatch(/^echo "::notice::KIT11_ANTHROPIC_API_KEY is not set/);
   });
