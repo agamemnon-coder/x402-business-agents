@@ -61,11 +61,24 @@ describe("an invoice that announces a second one", () => {
   });
 
   it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
-    for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000), "separaté".repeat(200_000), "fatturaté".repeat(200_000), "gesonderté".repeat(200_000), "zweité".repeat(200_000)]) {
+    for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000)]) {
       const t0 = performance.now();
       announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR");
       expect(performance.now() - t0).toBeLessThan(250);
     }
+    // Letter runs with no announcement before them reach FOLLOW_UP's own words (money-path review, round 3).
+    for (const body of ["separaté", "fatturaté", "gesonderté", "zweité", "facturaré"]) {
+      const t0 = performance.now();
+      expect(announcedFollowUp(`${body.repeat(200_000)}x`, "EUR")).toBeNull();
+      expect(performance.now() - t0).toBeLessThan(250);
+    }
+  });
+
+  it("reads past tenses that end in a letter outside ASCII, a bare (paid), and the own total written after the phrase", () => {
+    expect(announcedFollowUp("Shipping EUR 25.00 was invoiced separately on INV-40 (paid).", "EUR")).toBeNull();
+    expect(announcedFollowUp("Frais de port 25,00 EUR, facture séparée déjà payé.", "EUR")).toBeNull();
+    expect(announcedFollowUp("Facture séparée de 25,00 EUR annulé.", "EUR")).toBeNull();
+    expect(announcedFollowUp("Shipping will be invoiced separately; this invoice totals EUR 995.00.", "EUR", 99500)).toBeNull();
   });
 
   it("does not hold a clean invoice whose announced part keeps the order within the limit", () => {

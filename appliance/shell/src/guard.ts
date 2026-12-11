@@ -28,7 +28,7 @@ export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl"
 
 export type Severity = "critical" | "high" | "medium" | "low";
 const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding"] as const;
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Signals {
@@ -41,6 +41,8 @@ export interface Signals {
   fw_drops: number;
   link: string;
   defense: DefenseFinding[];
+  /** Reads of the decoy credentials (/etc/purser/honey/, audit key purser-honey) in the last ten minutes. */
+  honey_reads?: number;
 }
 export const DefenseFinding = z.strictObject({
   schema: z.literal("purser.defense-finding/v1"),
@@ -85,6 +87,8 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   if (s.fw_drops > spike) f("firewall-spike", s.fw_drops > 4 * spike ? "high" : "medium", `${s.fw_drops} firewall drops in 10 minutes (baseline ${last.fw_baseline})`);
   if (/^authenticated/.test(last.link) && !/^authenticated/.test(s.link)) f("link-drop", "medium", `the link to N1 dropped (${s.link || "no state"})`);
   for (const d of s.defense) if (!last.defense_seen.includes(d.id)) f("defense-finding", d.severity, `Defense research: ${d.title}`, d.id);
+  // X-PLAN-051: nothing honest reads a decoy credential; a read is someone looking where keys are kept.
+  if ((s.honey_reads ?? 0) > 0) f("honeyfile-read", "critical", `${s.honey_reads} read(s) of a decoy credential in /etc/purser/honey/ in 10 minutes`);
   return out;
 }
 
@@ -102,6 +106,7 @@ export function plan(findings: readonly Finding[]): { auto: Planned[]; proposals
     if (f.kind === "journal-integrity") add(auto, "lock_screen", f, "the evidence may have been changed");
     if (f.kind === "selftest-regression" && f.severity === "critical") { add(auto, "lock_screen", f, "the boot chain no longer verifies"); add(proposals, "drop_link", f, "stop co-signing until the boot chain verifies again"); }
     if (f.kind === "firewall-spike" && f.severity === "high") add(proposals, "drop_link", f, "a flood of refused traffic");
+    if (f.kind === "honeyfile-read") { add(auto, "lock_screen", f, "someone read a decoy credential"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
   }
   return { auto, proposals };
 }
@@ -134,7 +139,10 @@ export function collect(env: GuardEnv): Signals {
   try { link = String((JSON.parse(readFileSync(join(env.root, "/run/purser-notary/link.json"), "utf8")) as { state?: string }).state ?? ""); } catch { /* none */ }
   const defense: DefenseFinding[] = [];
   try { for (const l of lines(readFileSync(join(env.root, DEFENSE_FINDINGS), "utf8")).slice(-200)) { const r = DefenseFinding.safeParse(JSON.parse(l)); if (r.success) defense.push(r.data); } } catch { /* none yet */ }
-  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense };
+  // The decoys' reads: the audit records under the purser-honey key, one SYSCALL record per read.
+  const honey = env.run(["ausearch", "-k", "purser-honey", "-ts", "recent", "--format", "raw"]);
+  const honeyReads = honey.status === 0 ? lines(honey.stdout).filter((l) => l.startsWith("type=SYSCALL")).length : 0;
+  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads };
 }
 
 export function loadState(root: string): State {

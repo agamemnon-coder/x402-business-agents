@@ -61,6 +61,9 @@ COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
 # The tamper seal's check (the appliance's own script and unit, one copy): PCRs 0, 2, 4, 7 against the owner's record.
 COPY hardening/mkosi.extra/usr/libexec/purser/purser-seal /usr/libexec/purser/purser-seal
 COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr/lib/systemd/system/purser-seal-check.service
+# Honeyfiles (X-PLAN-051): decoy credentials made on the device at first start, watched for reads by the audit rules.
+COPY mkosi.extra/usr/libexec/purser/purser-honey-plant /usr/libexec/purser/purser-honey-plant
+COPY mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service /usr/lib/systemd/system/purser-honey-plant.service
 
 RUN set -eux; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
@@ -82,7 +85,7 @@ RUN set -eux; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-integrity-fsck.timer purser-seal-check.service auditd.service usbguard.service; \
+      purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service auditd.service usbguard.service; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \

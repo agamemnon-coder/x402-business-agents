@@ -2,6 +2,7 @@
 # What runs on the appliance. Fedora's own 99-default-disable.preset disables every service not enabled by a preset,
 # so a package that brings a service does not bring a listening socket with it.
 enable nftables.service
+enable purser-honey-plant.service
 enable systemd-networkd.service
 enable systemd-resolved.service
 enable chronyd.service

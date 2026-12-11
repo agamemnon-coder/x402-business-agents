@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Honeyfiles (X-PLAN-051): decoy credentials in /etc/purser/honey/, made here on the device at first start and never
+# in the repository. Each holds a honeytoken in Purser Cloud's reserved format (pck_kHONEY…, cloud/src/auth.ts): it
+# opens nothing anywhere, and Purser Cloud records its use as honeytoken.used. The kernel audit watches the directory
+# for any read (purser-honey, appliance/mkosi.extra/usr/lib/purser/audit/purser.rules); purser-guard turns a read into
+# a critical finding, locks every session and proposes dropping the notary link (appliance/shell/src/guard.ts).
+# Run once: an existing .planted marker leaves the decoys as they are.
+set -euo pipefail
+dir="${PURSER_HONEY_DIR:-/etc/purser/honey}"
+[ -e "$dir/.planted" ] && exit 0
+umask 077
+mkdir -p "$dir"
+chmod 0700 "$dir"
+rand() { head -c "$1" /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$2"; }
+token() { printf 'pck_kHONEY%s_%s' "$(rand 32 7)" "$(rand 64 43)"; }
+plant() { local f="$dir/$1"; printf '%s\n' "$2" > "$f"; chmod 0400 "$f"; }
+plant airwallex-live.env "# Airwallex production (do not commit)
+AIRWALLEX_CLIENT_ID=$(rand 32 22)
+AIRWALLEX_API_KEY=$(token)"
+plant purser-cloud-admin.token "$(token)"
+plant vault-recovery.txt "Purser Vault recovery token (keep offline): $(token)"
+: > "$dir/.planted"
+chmod 0400 "$dir/.planted"
