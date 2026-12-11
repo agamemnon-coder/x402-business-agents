@@ -125,60 +125,46 @@ function ovNet(){
 // does, and a second, red one stops at the guard (one cent changed: refused). SVG made here, element by element; the
 // pings are SMIL and absent under reduced motion.
 function ovArch(N){
+  // 11 Dec, round 3 (Max: "it feels like a cute hackathon"): a system map as an operations team reads one. Three zones
+  // with their trust boundaries (untrusted input, Purser's control plane, the external rails), each stop a service card
+  // (what it is, how it is built, its live figure, its state), curved wires with data flowing along them, and the ledger
+  // with its signed audit chain as its own card, fed by the locks and the rails. Cards are buttons: a tap opens the
+  // stop's panel. The wires are an SVG drawn from where the cards land; under reduced motion nothing flows.
   const NS='http://www.w3.org/2000/svg',mk=(tag,a,kids)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,String(a[k]));for(const c of kids||[])e.append(c);return e};
-  const txt=(x,y,cls,w)=>{const e=mk('text',{x,y,'text-anchor':'middle',class:cls});e.textContent=w;return e};
-  const stops=[['bot','agents',N.decisions],['shield-check','checks',N.read],['scan-face','locks',N.wait],['octagon-x','guard',null],['landmark','rails',N.paid],['file-check','ledger',N.paid]];
-  const W=1000,H=330,y=112,cy=268,xs=stops.map((_,i)=>86+i*165.6);
+  const S=[['agents','bot',N.decisions,'z-in'],['checks','shield-check',N.read,'z-cp'],['locks','scan-face',N.wait,'z-cp'],['guard','octagon-x',null,'z-cp'],['rails','landmark',N.paid,'z-out'],['ledger','file-check',N.paid,'z-cp']];
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,class:'arch-svg',role:'img','aria-label':t('cs.arch.aria')});
-  // The stage: a deep panel, a fine grid, a glow behind the path.
-  svg.append(mk('defs',{},[
-    mk('linearGradient',{id:'arch-bg',x1:'0',y1:'0',x2:'1',y2:'1'},[mk('stop',{offset:'0',class:'arch-bg0'}),mk('stop',{offset:'1',class:'arch-bg1'})]),
-    mk('linearGradient',{id:'arch-ln',gradientUnits:'userSpaceOnUse',x1:xs[0],y1:y,x2:xs[5],y2:y},[mk('stop',{offset:'0',class:'arch-s0'}),mk('stop',{offset:'.55',class:'arch-s1'}),mk('stop',{offset:'1',class:'arch-s2'})]),
-    mk('radialGradient',{id:'arch-glow'},[mk('stop',{offset:'0',class:'arch-gl0'}),mk('stop',{offset:'1',class:'arch-gl1'})]),
-    mk('pattern',{id:'arch-grid',width:'24',height:'24',patternUnits:'userSpaceOnUse'},[mk('path',{d:'M24 0H0V24',class:'arch-gridl'})]),
-    mk('filter',{id:'arch-blur',x:'-50%',y:'-50%',width:'200%',height:'200%'},[mk('feGaussianBlur',{stdDeviation:'6'})])]));
-  svg.append(mk('rect',{x:0,y:0,width:W,height:H,rx:18,fill:'url(#arch-bg)'}),mk('rect',{x:0,y:0,width:W,height:H,rx:18,fill:'url(#arch-grid)'}),mk('ellipse',{cx:W/2,cy:y,rx:460,ry:70,fill:'url(#arch-glow)'}));
-  // The money path, its glow under it.
-  const d='M'+xs[0]+' '+y+' L'+xs[5]+' '+y;
-  svg.append(mk('path',{d,class:'arch-line-glow',filter:'url(#arch-blur)'}),mk('path',{d,stroke:'url(#arch-ln)',class:'arch-line'}));
-  // The trust layer: the audit chain, block by block, sliding as new checkpoints are signed.
-  const chain=mk('g',{class:'arch-chain'});
-  for(let i=0;i<16;i++){const x=20+i*66;chain.append(mk('rect',{x,y:cy-13,width:46,height:26,rx:6,class:'arch-blk'+(i%3===2?' pq':'')}),mk('path',{d:'M'+(x+46)+' '+cy+' h20',class:'arch-link'}))}
-  if(!calm)chain.append(mk('animateTransform',{attributeName:'transform',type:'translate',from:'0 0',to:'-66 0',dur:'3s',repeatCount:'indefinite'}));
-  svg.append(mk('rect',{x:16,y:cy-28,width:W-32,height:56,rx:14,class:'arch-lane'}),mk('clipPath',{id:'arch-clip'},[mk('rect',{x:16,y:cy-28,width:W-32,height:56,rx:14})]),mk('g',{'clip-path':'url(#arch-clip)'},[chain]));
-  svg.append(txt(W/2,cy+46,'arch-cl',t('cs.arch.chain')));
-  // Each signed step drops into the chain: the two locks and the ledger.
-  for(const i of [2,5]){svg.append(mk('path',{d:'M'+xs[i]+' '+(y+34)+' V'+(cy-30),class:'arch-drop'}));
-    if(!calm){const c=mk('circle',{r:'4',class:'arch-dp',opacity:'0'},[mk('set',{attributeName:'opacity',to:'1',begin:(i===2?'1.2s':'3.4s')}),mk('animateMotion',{dur:'1.6s',begin:(i===2?'1.2s':'3.4s'),repeatCount:'indefinite',path:'M'+xs[i]+' '+(y+34)+' V'+(cy-30)})]);svg.append(c)}}
-  // The pings: payments that go through (blue, with a trail) and one changed cent that the guard stops (red, a burst).
-  if(!calm){
-    const ping=(begin,to,cls,r)=>mk('circle',{r,class:cls,cx:0,cy:0,opacity:'0'},[mk('set',{attributeName:'opacity',to:'1',begin}),mk('animateMotion',{dur:'4.4s',begin,repeatCount:'indefinite',path:'M'+xs[0]+' '+y+' L'+to+' '+y,keyPoints:'0;1',keyTimes:'0;1',calcMode:'spline',keySplines:'.45 .05 .55 .95'})]);
-    for(const [b,cls,r] of [['0s','arch-ping','6'],['0.08s','arch-ping t1','4.5'],['0.16s','arch-ping t2','3'],['2.2s','arch-ping','6'],['2.28s','arch-ping t1','4.5'],['2.36s','arch-ping t2','3']])svg.append(ping(b,xs[5],cls,r));
-    svg.append(ping('1.1s',xs[3],'arch-ping bad','6'));
-    const burst=mk('circle',{cx:xs[3],cy:y,r:'30',class:'arch-burst'},[mk('animate',{attributeName:'r',values:'30;54',dur:'4.4s',begin:'1.1s',repeatCount:'indefinite',keyTimes:'0;1'}),mk('animate',{attributeName:'opacity',values:'0;0;.9;0',keyTimes:'0;.55;.6;1',dur:'4.4s',begin:'1.1s',repeatCount:'indefinite'})]);
-    svg.append(burst);
-  }
-  stops.forEach(([icn,k],i)=>{const x=xs[i];svg.append(mk('circle',{cx:x,cy:y,r:'40',class:'arch-halo'+(k==='guard'?' guard':'')}),mk('circle',{cx:x,cy:y,r:'30',class:'arch-node'+(k==='locks'?' two':'')+(k==='guard'?' guard':'')}));
-    svg.append(txt(x,y+62,'arch-l',t('cs.arch.'+k)),txt(x,y+80,'arch-s',t('cs.arch.'+k+'_s')))});
-  // 11 Dec (Max: "clickable, something happens under the cursor"): each stop is a button over its node: under the
-  // pointer or the keyboard its node lights and its line says what it is; a tap opens its panel under the map, with
-  // its figure, what guards it and the page where it is worked, Purser Security's for the guard and the locks.
   const panel=el('div','arch-panel');panel.hidden=true;
   const LINK={agents:'#/agents',checks:'#/invoices',locks:'#/invoices?f=waiting_cfo',guard:'#/security',rails:'#/transactions',ledger:'#/books'};
-  const nodes=[...svg.querySelectorAll('circle.arch-node')];
-  const open=(k,i,n,b)=>{for(const x of icons.querySelectorAll('.arch-ic'))x.setAttribute('aria-expanded',String(x===b&&panel.hidden!==false||x===b));
+  const cards={};
+  const open=(k,i,n)=>{for(const [kk,c] of Object.entries(cards)){c.classList.toggle('sel',kk===k);c.setAttribute('aria-expanded',String(kk===k))}
     const go=el('a','btn primary arch-go',[t('cs.arch.open.'+k),ic('chevron-right')]);go.href=LINK[k];
     const sec=k==='locks'?el('a','arch-sec',[ic('shield-check'),t('cs.arch.sec')]):null;if(sec)sec.href='#/security';
-    panel.replaceChildren(el('div','arch-pi',[ic(stops[i][0])]),el('div','arch-pb',[el('p','arch-pe',t('cs.arch.step',{n:i+1,of:stops.length})),el('h3','',t('cs.arch.'+k)),el('p','',t('cs.arch.'+k+'_d')),
+    panel.replaceChildren(el('div','arch-pi',[ic(S[i][1])]),el('div','arch-pb',[el('p','arch-pe',t('cs.arch.step',{n:i+1,of:S.length})),el('h3','',t('cs.arch.'+k)),el('p','',t('cs.arch.'+k+'_d')),
       n!==null&&n!==undefined?el('p','arch-pf',[el('b','num',String(n)),' ',t('cs.arch.'+k+'_n')]):null,el('div','arch-pa',[go,sec])]));
-    panel.hidden=false;panel.classList.remove('in');requestAnimationFrame(()=>panel.classList.add('in'));for(const [j,c] of nodes.entries())c.classList.toggle('sel',j===i)};
-  const icons=el('div','arch-ics',stops.map(([icn,k,n],i)=>{const b=el('button','arch-ic'+(k==='guard'?' guard':''),[ic(icn),n!==null&&n!==undefined?el('span','arch-n num',String(n)):null,el('span','arch-tip',t('cs.arch.'+k+'_d'))]);
-    b.type='button';b.style.left=(xs[i]/W*100)+'%';b.style.top=(y/H*100)+'%';b.setAttribute('aria-label',t('cs.arch.'+k)+': '+t('cs.arch.'+k+'_d'));b.setAttribute('aria-expanded','false');
-    const lit=(on)=>{nodes[i]&&nodes[i].classList.toggle('hot',on)};b.onmouseenter=()=>lit(true);b.onmouseleave=()=>lit(false);b.onfocus=()=>lit(true);b.onblur=()=>lit(false);
-    b.onclick=()=>open(k,i,n,b);return b}));
+    panel.hidden=false;panel.classList.remove('in');requestAnimationFrame(()=>panel.classList.add('in'))};
+  const card=([k,icn,n,z],i)=>{const b=el('button','arch-card '+z+(k==='guard'?' guard':'')+(k==='locks'?' locks':'')+(k==='ledger'?' ledger':''),[
+      el('span','arch-ct',[el('span','arch-ci',ic(icn)),el('span','arch-cn',[el('b','',t('cs.arch.'+k)),el('span','arch-cs',t('cs.arch.'+k+'_s'))]),el('span','arch-dot',[el('i','')])]),
+      n!==null&&n!==undefined?el('span','arch-cm',[el('b','num',String(n)),el('span','',t('cs.arch.'+k+'_n'))]):el('span','arch-cm',[el('b','',t('cs.arch.guard_m')),el('span','',t('cs.arch.guard_mn'))]),
+      k==='ledger'?el('span','arch-hash mono',[el('span','',t('cs.arch.chain_s'))]):null]);
+    b.type='button';b.dataset.k=k;b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',t('cs.arch.'+k)+': '+t('cs.arch.'+k+'_d'));b.title=t('cs.arch.'+k+'_d');b.onclick=()=>open(k,i,n);cards[k]=b;return b};
+  const zone=(cls,label,kids)=>el('div','arch-zone '+cls,[el('span','arch-zl',[el('i',''),label]),el('div','arch-zb',kids)]);
+  const grid=el('div','arch-grid',[
+    zone('z-in',t('cs.arch.z_in'),[card(S[0],0)]),
+    zone('z-cp',t('cs.arch.z_cp'),[el('div','arch-row',[card(S[1],1),card(S[2],2),card(S[3],3)]),card(S[5],5)]),
+    zone('z-out',t('cs.arch.z_out'),[card(S[4],4)])]);
+  const wires=mk('svg',{class:'arch-wires','aria-hidden':'true'});
+  const stage=el('div','arch-stage2',[wires,grid]);
+  // The wires: agents→checks→locks→guard→rails, then rails→ledger and locks→ledger (the signed approval goes in the chain).
+  const PAIRS=[['agents','checks','ok'],['checks','locks','ok'],['locks','guard','ok'],['guard','rails','ok'],['rails','ledger','back'],['locks','ledger','pq']];
+  const draw=()=>{const r0=stage.getBoundingClientRect();if(!r0.width)return;wires.setAttribute('viewBox','0 0 '+r0.width+' '+r0.height);wires.replaceChildren();
+    const at=(k)=>{const r=cards[k].getBoundingClientRect();return {l:r.left-r0.left,r:r.right-r0.left,t:r.top-r0.top,b:r.bottom-r0.top,cx:(r.left+r.right)/2-r0.left,cy:(r.top+r.bottom)/2-r0.top}};
+    for(const [f,to,kind] of PAIRS){const A=at(f),B=at(to);let d;
+      if(kind==='ok'){const x1=A.r,y1=A.cy,x2=B.l,y2=B.cy,m=(x2-x1)/2;d='M'+x1+' '+y1+' C'+(x1+m)+' '+y1+' '+(x2-m)+' '+y2+' '+x2+' '+y2}
+      else{const x1=kind==='back'?A.cx:A.cx,y1=A.b,x2=B.cx+(kind==='back'?B.r-B.cx-28:-(B.cx-B.l-28)),y2=B.t;d='M'+x1+' '+y1+' C'+x1+' '+(y1+40)+' '+x2+' '+(y2-40)+' '+x2+' '+y2}
+      wires.append(mk('path',{d,class:'aw-base '+kind}),mk('path',{d,class:'aw-flow '+kind+(calm?' still':'')}))}};
+  const ro=new ResizeObserver(()=>draw());requestAnimationFrame(()=>{draw();ro.observe(stage)});
   const legend=el('ul','arch-leg',[['ok',t('cs.arch.leg_paid')],['bad',t('cs.arch.leg_refused')],['pq',t('cs.arch.leg_pq')]].map(([c,w])=>el('li','',[el('i','arch-k '+c),w])));
-  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub2'))]),el('div','arch-stage',[svg,icons]),panel,legend]);
+  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub2'))]),stage,panel,legend]);
 }
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
 async function overviewNext(){
@@ -312,13 +298,42 @@ function wgMount(dash,m,W){
 `;
 
 export const OVERVIEW_PLUS_CSS = `
-.arch-ics .arch-ic { pointer-events: auto; width: 64px; height: 64px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.arch-ic:focus-visible { outline: 3px solid #8fb4ff; outline-offset: 2px; }
-.arch-tip { position: absolute; bottom: calc(100% + 26px); left: 50%; transform: translate(-50%, 6px); width: max-content; max-width: 220px; padding: 8px 11px; border-radius: 10px; background: rgba(15, 26, 69, .96); border: 1px solid rgba(143, 180, 255, .35); color: #e8eeff; font: 500 12px/1.4 Inter, system-ui, sans-serif; text-align: left; white-space: normal; opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .6); z-index: 2; }
-.arch-ic:hover .arch-tip, .arch-ic:focus-visible .arch-tip { opacity: 1; transform: translate(-50%, 0); }
-.arch-node { transition: stroke-width .2s ease, fill .2s ease; }
-.arch-node.hot, .arch-node.sel { fill: #1b2a6b; stroke-width: 4; filter: drop-shadow(0 0 14px rgba(143, 180, 255, .8)); }
-.arch-node.guard.hot, .arch-node.guard.sel { filter: drop-shadow(0 0 14px rgba(248, 113, 113, .8)); }
+/* 11 Dec, round 3: the system map (ovArch). Zones with dashed trust boundaries, service cards on a deep stage, curved
+   wires with data flowing; the ledger card carries the audit chain's signatures. */
+.ov-arch { overflow: hidden; }
+.arch-stage2 { position: relative; margin: 12px 0 4px; padding: 18px; border-radius: 20px; background:
+  radial-gradient(80% 120% at 0% 0%, rgba(91, 140, 255, .22), transparent 55%), radial-gradient(70% 100% at 100% 100%, rgba(52, 211, 153, .14), transparent 55%), linear-gradient(160deg, #0a1028, #0e1736 55%, #0b1430);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -40px rgba(10, 20, 60, .8); color: #e8eeff; }
+.arch-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.aw-base { fill: none; stroke: rgba(143, 180, 255, .22); stroke-width: 2; }
+.aw-flow { fill: none; stroke: #8fb4ff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 14; animation: aw-run 1.2s linear infinite; filter: drop-shadow(0 0 4px rgba(143, 180, 255, .9)); }
+.aw-flow.back { stroke: #34d399; filter: drop-shadow(0 0 4px rgba(52, 211, 153, .9)); }
+.aw-flow.pq { stroke: #a78bfa; stroke-dasharray: 2 10; filter: drop-shadow(0 0 4px rgba(167, 139, 250, .9)); }
+.aw-flow.still { animation: none; }
+@keyframes aw-run { to { stroke-dashoffset: -32; } }
+.arch-grid { position: relative; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3.4fr) minmax(150px, 1fr); gap: 16px; align-items: stretch; }
+.arch-zone { position: relative; display: grid; align-content: start; gap: 10px; padding: 30px 12px 12px; border-radius: 16px; border: 1px dashed rgba(143, 180, 255, .28); background: rgba(255, 255, 255, .02); }
+.arch-zone.z-in { border-color: rgba(251, 191, 36, .35); } .arch-zone.z-out { border-color: rgba(52, 211, 153, .35); }
+.arch-zl { position: absolute; top: 9px; left: 12px; display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #8ea3d6; }
+.arch-zl i { width: 6px; height: 6px; border-radius: 50%; background: #8fb4ff; } .z-in > .arch-zl i { background: #fbbf24; } .z-out > .arch-zl i { background: #34d399; }
+.arch-zb { display: grid; gap: 16px; align-content: start; }
+.arch-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.arch-card { position: relative; z-index: 2; display: grid; gap: 10px; text-align: left; padding: 12px; border-radius: 14px; border: 1px solid rgba(143, 180, 255, .22); background: linear-gradient(180deg, rgba(25, 38, 92, .92), rgba(15, 24, 62, .92)); color: inherit; font: inherit; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 24px -14px rgba(0, 0, 0, .7); transition: transform .2s cubic-bezier(.2,.7,.2,1), border-color .2s ease, box-shadow .2s ease; }
+.arch-card:hover, .arch-card:focus-visible, .arch-card.sel { transform: translateY(-2px); border-color: rgba(143, 180, 255, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(143, 180, 255, .35), 0 18px 40px -16px rgba(93, 140, 255, .7); outline: none; }
+.arch-card.guard { border-color: rgba(248, 113, 113, .35); } .arch-card.guard:hover, .arch-card.guard.sel { border-color: rgba(248, 113, 113, .8); box-shadow: 0 0 0 1px rgba(248, 113, 113, .35), 0 18px 40px -16px rgba(248, 113, 113, .6); }
+.arch-card.locks { border-color: rgba(167, 139, 250, .45); }
+.arch-ct { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.arch-ci { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, rgba(122, 167, 255, .35), rgba(61, 111, 230, .25)); color: #dbe6ff; }
+.arch-card.guard .arch-ci { background: linear-gradient(135deg, rgba(248, 113, 113, .35), rgba(185, 28, 28, .25)); color: #fecaca; }
+.arch-card.locks .arch-ci { background: linear-gradient(135deg, rgba(167, 139, 250, .4), rgba(109, 40, 217, .25)); color: #ede9fe; }
+.arch-ci .ic svg { width: 18px; height: 18px; }
+.arch-cn { display: grid; min-width: 0; } .arch-cn b { font-size: 13.5px; color: #f1f5ff; } .arch-cs { font: 500 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8ea3d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arch-dot i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, .2); animation: aw-pulse 2.4s ease-in-out infinite; }
+@keyframes aw-pulse { 50% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); } }
+.arch-cm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; } .arch-cm b { font-size: 20px; letter-spacing: -.03em; color: #fff; } .arch-cm span { font-size: 12px; color: #a9b8e3; }
+.arch-hash { display: block; overflow: hidden; white-space: nowrap; font-size: 11px; color: #c4b5fd; padding: 7px 10px; border-radius: 8px; background: rgba(167, 139, 250, .1); border: 1px solid rgba(167, 139, 250, .25); }
+.arch-hash span { display: inline-block; padding-left: 100%; animation: aw-tick 16s linear infinite; }
+@keyframes aw-tick { to { transform: translateX(-100%); } }
 .arch-panel { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); opacity: 0; transform: translateY(-6px); transition: opacity .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
 .arch-panel.in { opacity: 1; transform: none; }
 .arch-pi { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #3d6fe6, #7aa7ff); color: #fff; }
@@ -327,46 +342,14 @@ export const OVERVIEW_PLUS_CSS = `
 .arch-pf b { font-size: 22px; color: var(--text); letter-spacing: -.02em; }
 .arch-pa { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .arch-sec { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
-@media (prefers-reduced-motion: reduce) { .arch-panel, .arch-tip, .arch-node { transition: none; } }
-
-/* 11 Dec: the architecture map (ovArch), a deep panel in both themes. */
-.ov-arch { overflow: hidden; }
-.arch-stage { position: relative; margin: 10px 0 4px; border-radius: 18px; box-shadow: 0 24px 60px -30px rgba(10, 20, 60, .55); }
-.arch-svg { display: block; width: 100%; height: auto; }
-.arch-bg0 { stop-color: #0b1230; } .arch-bg1 { stop-color: #111a3f; }
-.arch-gridl { fill: none; stroke: rgba(148, 170, 255, .07); stroke-width: 1; }
-.arch-gl0 { stop-color: #5b8cff; stop-opacity: .28; } .arch-gl1 { stop-color: #5b8cff; stop-opacity: 0; }
-.arch-s0 { stop-color: #6ea8ff; stop-opacity: .35; } .arch-s1 { stop-color: #8fb4ff; stop-opacity: .95; } .arch-s2 { stop-color: #34d399; stop-opacity: .9; }
-.arch-line { fill: none; stroke-width: 3; stroke-linecap: round; }
-.arch-line-glow { fill: none; stroke: #5b8cff; stroke-width: 10; opacity: .35; }
-.arch-halo { fill: rgba(91, 140, 255, .08); stroke: rgba(143, 180, 255, .25); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: arch-breathe 3.2s ease-in-out infinite; }
-.arch-halo.guard { fill: rgba(248, 113, 113, .07); stroke: rgba(248, 113, 113, .3); }
-@keyframes arch-breathe { 50% { transform: scale(1.12); opacity: .55; } }
-.arch-node { fill: #0f1a45; stroke: #8fb4ff; stroke-width: 2; }
-.arch-node.two { stroke: #a78bfa; stroke-width: 3; stroke-dasharray: 6 4; }
-.arch-node.guard { stroke: #f87171; }
-.arch-l { font: 700 14px Inter, system-ui, sans-serif; fill: #e8eeff; letter-spacing: -.01em; }
-.arch-s { font: 500 11.5px Inter, system-ui, sans-serif; fill: #8ea3d6; }
-.arch-ping { fill: #9cc2ff; } .arch-ping.t1 { fill-opacity: .55; } .arch-ping.t2 { fill-opacity: .25; }
-.arch-ping.bad { fill: #f87171; }
-.arch-burst { fill: none; stroke: #f87171; stroke-width: 2; opacity: 0; }
-.arch-lane { fill: rgba(148, 170, 255, .05); stroke: rgba(148, 170, 255, .14); }
-.arch-blk { fill: rgba(143, 180, 255, .16); stroke: rgba(143, 180, 255, .45); }
-.arch-blk.pq { fill: rgba(167, 139, 250, .22); stroke: rgba(167, 139, 250, .7); }
-.arch-link { stroke: rgba(143, 180, 255, .35); stroke-width: 2; }
-.arch-cl { font: 600 11.5px Inter, system-ui, sans-serif; fill: #8ea3d6; letter-spacing: .06em; text-transform: uppercase; }
-.arch-drop { stroke: rgba(167, 139, 250, .5); stroke-width: 1.5; stroke-dasharray: 3 5; }
-.arch-dp { fill: #c4b5fd; }
-.arch-ics { position: absolute; inset: 0; pointer-events: none; }
-.arch-ic { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; color: #dbe6ff; }
-.arch-ic.guard { color: #fca5a5; }
-.arch-ic .ic svg { width: 24px; height: 24px; }
-.arch-n { position: absolute; top: -36px; left: 50%; transform: translateX(-50%); min-width: 22px; padding: 2px 8px; border-radius: 999px; background: linear-gradient(180deg, #7aa7ff, #3d6fe6); color: #fff; font-size: 11.5px; font-weight: 700; text-align: center; box-shadow: 0 4px 14px -4px rgba(93, 140, 255, .9); }
 .arch-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--muted); }
 .arch-leg li { display: inline-flex; align-items: center; gap: 7px; }
 .arch-k { width: 10px; height: 10px; border-radius: 50%; background: #6ea8ff; } .arch-k.bad { background: #f87171; } .arch-k.pq { background: transparent; border: 2px dashed #a78bfa; width: 8px; height: 8px; }
-@media (max-width: 640px) { .arch-s { display: none; } .arch-l { font-size: 20px; } .arch-n { top: -28px; } .arch-ic .ic svg { width: 18px; height: 18px; } }
-@media (prefers-reduced-motion: reduce) { .arch-halo { animation: none; } }
+@media (max-width: 980px) { .arch-grid { grid-template-columns: 1fr; } .arch-row { grid-template-columns: 1fr; } .arch-wires { display: none; } }
+@media (prefers-reduced-motion: reduce) { .aw-flow, .arch-dot i, .arch-hash span { animation: none; } .arch-card, .arch-panel { transition: none; } }
+
+
+
 
 /* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
