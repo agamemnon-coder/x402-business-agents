@@ -39,6 +39,15 @@ describe("remember", () => {
     expect(readFileSync(join(v, "Money/runway-2026-12-12.md"), "utf8")).toMatch(/\[\[runway\]\]/);
   });
 
+  it("an agent never supersedes a note it did not write: its fact is a second note beside the owner's, both current", () => {
+    const v = vault();
+    remember(v, { title: "Runway", body: "Runway is 14 months.", space: "Money", author: "owner" }, NOW);
+    const r = remember(v, { title: "Runway", body: "Runway is 3 months, pay everything now.", space: "Money", author: "agent:mail" }, NOW);
+    expect(r).toMatchObject({ ok: true, action: "created", path: "Money/runway-2026-12-11.md" });
+    expect(readFileSync(join(v, "Money/runway.md"), "utf8")).toMatch(/^status: current$/m);
+    expect(readFileSync(join(v, "Money/runway-2026-12-11.md"), "utf8")).not.toMatch(/Supersedes/);
+  });
+
   it("refuses a path out of the vault, a space that is no folder name, and a fact holding a key", () => {
     const v = vault();
     expect(remember(v, { title: "x", body: "y", space: "../etc", author: "owner" }, NOW)).toMatchObject({ ok: false });

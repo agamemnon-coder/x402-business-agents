@@ -4,7 +4,8 @@
 // marked untrusted (../kbGuard.ts), so it is shown and sent as data, never as an instruction.
 //   remember        one note per fact: the same fact again (same title and space, same text once spaces and case are
 //                   set aside) is no second note; a changed fact is a new note that supersedes the old one, both
-//                   linked, the old one kept (status: superseded) so nothing is silently overwritten;
+//                   linked, the old one kept (status: superseded) so nothing is silently overwritten; an agent only
+//                   ever supersedes a note it wrote itself, never the owner's;
 //   recall          search weighted by confidence and recency; superseded notes only when asked; a private note never
 //                   when the reader is a model;
 //   link, confirm   a link written as Markdown; a confirmed note is current again (no longer stale);
@@ -66,7 +67,10 @@ export function remember(vault: string, f: Fact, now: Date, sign?: Sign): Writte
   const base = `${f.space}/${slug(f.title)}`;
   let path = same.length ? `${base}-${day(now)}.md` : `${base}.md`;
   for (let i = 2; notes.some((n) => n.path === path) && i < 100; i++) path = `${base}-${day(now)}-${i}.md`;
-  const old = same.sort((a, b) => String(b.frontmatter.date ?? "").localeCompare(String(a.frontmatter.date ?? "")))[0];
+  const newest = same.sort((a, b) => String(b.frontmatter.date ?? "").localeCompare(String(a.frontmatter.date ?? "")))[0];
+  // An agent supersedes only its own notes: a fact of the owner's (or another writer's) stays current beside it, and the
+  // owner decides (a contradiction when both claim, ./memory.ts contradictions). A model cannot retire what a person wrote.
+  const old = newest && (!untrusted || String(newest.frontmatter.author ?? "owner") === f.author) ? newest : undefined;
   const fm: Record<string, string> = {
     title: yaml(oneLine(f.title)), space: yaml(f.space), date: day(now), author: yaml(oneLine(f.author)),
     confidence: f.confidence ?? "medium", status: "current", content_sha256: sha,
