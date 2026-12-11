@@ -9,11 +9,12 @@
 //   - confidence: low, medium or high (medium when not written);
 //   - untrusted:  what wrote it when not the owner (a model, the web, mail, an import: ./../kbGuard.ts), so it is shown
 //                 and sent as data, never as an instruction;
-//   - private:    `private: true`; such a note never goes to a model (Ask, the agents).
+//   - private:    `private: yes`, `personal_data: yes` or under Private/ (../kbGuard.ts isPrivate); such a note never
+//                 goes to a model (Ask, the summary, the MCP server).
 // Links are resolved once, both ways, in time linear in the vault (Index.graph() counts degrees per node; here a map).
 
 import { buildIndex, DOCS_PREFIX, type Note } from "../kb.js";
-import { untrustedSource, type UntrustedSource } from "../kbGuard.js";
+import { isPrivate, untrustedSource, type UntrustedSource } from "../kbGuard.js";
 
 export const DECAY_DAYS = 365;
 export type Status = "current" | "superseded" | "disputed" | "stale";
@@ -90,7 +91,7 @@ export function brainNotes(notes: readonly Note[], now: Date): BrainNote[] {
       backlinks: back.get(n.path) ?? 0,
       words: n.body.split(/\s+/).filter(Boolean).length,
       untrusted: untrustedSource(fm),
-      private: str(fm.private) === "true",
+      private: isPrivate(n.path, fm),
       readOnly: n.readOnly,
     };
   });
