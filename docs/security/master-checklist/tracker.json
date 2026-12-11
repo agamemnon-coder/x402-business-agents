@@ -2002,8 +2002,8 @@
    "id": "P06-044",
    "title": "OS SBOM, CBOM, image digest, build provenance and signed configuration",
    "status": "partial",
-   "evidence": "appliance/scripts/sbom.sh; appliance/SUPPLY-CHAIN.md; appliance/scripts/sign-release.sh; .github/workflows/purser-os-rebuild.yml",
-   "gap": "SBOM, SHA256SUMS and attestation flow exist; no OS CBOM; no image has been released with provenance.",
+   "evidence": "appliance/scripts/sbom.sh; appliance/SUPPLY-CHAIN.md; appliance/scripts/sign-release.sh; .github/workflows/purser-os-rebuild.yml; scripts/os-cbom.ts writes docs/security/os-cbom.json (every key and algorithm of the OS, each checked against the appliance file that sets it; classical ones say why), test/os-cbom.test.ts",
+   "gap": "SBOM, SHA256SUMS, attestation flow and OS CBOM exist; no image has been released with provenance.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"

@@ -230,6 +230,7 @@
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
     "ai-bom": "tsx scripts/ai-bom.ts",
+    "os:cbom": "tsx scripts/os-cbom.ts",
     "github:settings": "tsx scripts/github-settings.ts",
     "kms:pin": "tsx scripts/kms-pin.ts",
     "pq-ca": "tsx scripts/pq-ca.ts",
