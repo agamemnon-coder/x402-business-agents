@@ -526,6 +526,7 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       "src/engine/host.ts": "the engine's status, and whether the CFO's stop is already as asked before it is proposed",
       "cloud/src/engine/routes.ts": "tells the owners the stop changed after an approval",
       "cloud/src/console.ts": "the console's stop bar",
+      "cloud/src/pilotProgress.ts": "counts the emergency_stop.on security event for the pilot's walkthrough step; reads no stop",
     };
     const readers = files.filter((f) => OTHER.test(code(f)) && !Object.hasOwn(SHOWS, f));
     // The card desk's stop (POST /v1/cards/actions and its /sign): it asks the engine's alarm_pause, or the runner's synced one.

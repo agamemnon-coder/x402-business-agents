@@ -137,6 +137,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/connections` | anyone | Every connection Purser has to other systems, each labelled live, sandbox, testnet, format export or built and not tested live, with its guide; the payment rails listed apart ([integrations/README.md](integrations/README.md), [connections.md](connections.md)). The console shows it on its Connections page. |
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number). The console shows it at `#/platform`. |
 | `GET /v1/admin/feedback` | platform admin | The pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when. |
+| `GET /v1/admin/tenants/{id}/pilot/progress` | platform admin | One pilot company's onboarding progress, as `GET /v1/pilot/progress` gives it to the company: kinds and counts, never who. |
 | `POST /v1/admin/tenants/{id}/legal-hold` | platform admin | Put a company's records on legal hold: `{ reason }` (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased (P15-017). |
 | `DELETE /v1/admin/tenants/{id}/legal-hold` | platform admin | Release the hold; the purge and erasures go on as before. |
 | `GET /v1/admin/legal-holds` | platform admin | The companies on legal hold: reason, who set it, when. |
@@ -165,6 +166,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/step-up` | read | Finish it with the person's own passkey: a step-up token for five minutes, bound to this session (`x-purser-step-up`). |
 | `POST /v1/auth/logout` | read | Sign out: every session of the signed-in person ends. |
 | `POST /v1/feedback` | read | A pilot user's feedback (X-591-074): `{ text }` of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it. At most 20 a day per person or key (429). |
+| `GET /v1/pilot/progress` | read | A pilot company's onboarding progress ([checklist](pilot/onboarding-checklist.md)) from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. |
 | `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
 | `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these). |

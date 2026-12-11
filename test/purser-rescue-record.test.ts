@@ -17,7 +17,7 @@ function machine(o: { count?: number; incrementFails?: boolean } = {}) {
   mkdirSync(bin); mkdirSync(join(esp, "EFI/Linux"), { recursive: true });
   if (o.count !== undefined) writeFileSync(nv, String(o.count));
   const tool = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
-  tool("tpm2_nvreadpublic", `[ -f ${nv} ]`);
+  tool("tpm2_nvreadpublic", `[ -z "$1" ] && exit 0; [ -f ${nv} ]`);
   tool("tpm2_nvdefine", `echo 0 > ${nv}`);
   tool("tpm2_nvincrement", o.incrementFails ? "exit 1" : `[ -f ${nv} ] || exit 1; echo $(( $(cat ${nv}) + 1 )) > ${nv}`);
   tool("tpm2_nvread", `n=$(cat ${nv}); for s in 56 48 40 32 24 16 8 0; do printf "\\\\$(printf '%03o' $(( (n >> s) & 255 )))"; done`);

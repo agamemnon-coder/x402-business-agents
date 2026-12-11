@@ -10,7 +10,7 @@
 //     and "Remember" for the owner's own note.
 // Everything from purser-desk's own API (brain.view, brain.living, brain.recall, brain.remember, brain.link,
 // brain.confirm); nothing is fetched from elsewhere, no markup strings, the CSP's trusted types hold.
-/* global document, window, requestAnimationFrame, matchMedia */
+/* global document, window, setInterval, clearInterval, setTimeout */
 "use strict";
 (function () {
   var PALETTE = ["#6ea8ff", "#34d399", "#f5b544", "#f472b6", "#a78bfa", "#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#94a3b8"];
@@ -91,7 +91,7 @@
       status.textContent = "Arranging…";
       call("brain.view", body, function (r) {
         if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
-        view = r.data; selectedNeighbours = null; cutoff = null;
+        view = r.data; cutoff = null;
         slider.max = String(Math.max(0, view.buckets.length - 1)); slider.value = slider.max;
         status.textContent = view.shown + " of " + view.total + " notes";
         drawSpaces(); paint();
@@ -111,7 +111,7 @@
     // Screen geometry: the -1..1 frame scaled to the canvas, then pan and zoom.
     function size() { var r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr); canvas.style.width = r.width + "px"; canvas.style.height = r.height + "px"; return { w: r.width, h: r.height, dpr: dpr }; }
     function toScreen(x, y, g) { var s = Math.min(g.w, g.h) * 0.46 * zoom; return [g.w / 2 + panX + x * s, g.h / 2 + panY + y * s]; }
-    var selectedNeighbours = null, grid = null, geo = null;
+    var grid = null, geo = null;
 
     function paint() {
       if (!view) return;
