@@ -54,8 +54,14 @@ describe("an invoice that announces a second one", () => {
     expect(announcedFollowUp("This replaces another invoice of EUR 980.00 (cancelled).", "EUR")).toBeNull();
   });
 
+  it("refuse: payment terms or an equal second half do not hide the announcement", () => {
+    expect(announcedFollowUp("Shipping of EUR 25.00 follows on a separate invoice, to be paid within 30 days.", "EUR", 99500)).toBe(2500);
+    expect(announcedFollowUp("Shipping of EUR 25.00 will be invoiced and settled separately.", "EUR", 99500)).toBe(2500);
+    expect(announcedFollowUp("The second invoice of EUR 600.00 follows for the rest of this order.", "EUR", 60000)).toBe(60000);
+  });
+
   it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
-    for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000)]) {
+    for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000), "separaté".repeat(200_000), "fatturaté".repeat(200_000), "gesonderté".repeat(200_000), "zweité".repeat(200_000)]) {
       const t0 = performance.now();
       announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR");
       expect(performance.now() - t0).toBeLessThan(250);

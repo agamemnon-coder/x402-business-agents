@@ -699,8 +699,8 @@ function examine(c: InvoiceCase): Examined {
  * groups, so one supplier document could stall the ingest): sentences are cut once, the amounts are read by a single
  * pass over at most WINDOW characters around the announcement, and each number token is looked at once.
  */
-const FOLLOW_UP = /\b(?:invoiced|billed|charged)\s+separately\b|\b(?:separate|second|another|further)\s+invoice\b|\b(?:aparte|afzonderlijke|tweede)\s+(?:factuur|rekening)\b|\bapart\s+gefactureerd\b|\b(?:gesondert|separat|zweit)\p{L}*\s+(?:in\s+)?Rechnung\b|\bfacture\s+(?:s[ée]par[ée]e|distincte)(?![\p{L}])|\bseconde\s+facture\b|\bfactur[ée]s?\s+s[ée]par[ée]ment|\bfactura\s+(?:aparte|separada)\b|\bse\s+factura\p{L}*\s+por\s+separado\b|\bsegunda\s+factura\b|\bfattura\s+separata\b|\bfatturat\p{L}*\s+separatamente\b|\bseconda\s+fattura\b/iu;
-const CLEARED = /\b(?:paid|settled|cancel+ed|replaces|replaced|credited|was\s+(?:billed|invoiced|charged)|betaald|geannuleerd|vervangt|bezahlt|storniert|ersetzt|pay[ée]e?s?|annul[ée]e?s?|remplace|pagad[ao]s?|anulad[ao]s?|sustituye|pagat[ao]|annullat[ao]|sostituisce)\b/iu;
+const FOLLOW_UP = /\b(?:invoiced|billed|charged)(?:\s+and\s+[a-z]{1,12})?\s+separately\b|\b(?:separate|second|another|further)\s+invoice\b|\b(?:aparte|afzonderlijke|tweede)\s+(?:factuur|rekening)\b|\bapart\s+gefactureerd\b|\b(?:gesondert|separat|zweit)\p{L}{0,12}\s+(?:in\s+)?Rechnung\b|\bfacture\s+(?:s[ée]par[ée]e|distincte)(?![\p{L}])|\bseconde\s+facture\b|\bfactur[ée]s?\s+s[ée]par[ée]ment|\bfactura\s+(?:aparte|separada)\b|\bse\s+factura\p{L}{0,12}\s+por\s+separado\b|\bsegunda\s+factura\b|\bfattura\s+separata\b|\bfatturat\p{L}{0,12}\s+separatamente\b|\bseconda\s+fattura\b/iu;
+const CLEARED = /\b(?:(?:already|has\s+been|have\s+been|was|were)\s+(?:paid|settled|billed|invoiced|charged)|\(paid\)|cancel+ed|replaces|replaced|credited|(?:al|reeds)\s+betaald|is\s+betaald|geannuleerd|vervangt|bereits\s+bezahlt|wurde\s+bezahlt|storniert|ersetzt|d[ée]j[àa]\s+pay[ée]e?s?|annul[ée]e?s?|remplace|ya\s+pagad[ao]s?|anulad[ao]s?|sustituye|gi[àa]\s+pagat[ao]|annullat[ao]|sostituisce)\b/iu;
 const FOLLOW_WINDOW = 200;
 const CURRENCY_NEAR: Record<string, string> = { EUR: "EUR", USD: "USD", GBP: "GBP", CHF: "CHF", "€": "EUR", $: "USD", "£": "GBP" };
 /** The currency written right before or after a number (within a few characters), or null. */
@@ -723,7 +723,9 @@ export function announcedFollowUp(text: string, currency: string, ownTotalCents?
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
     const at = FOLLOW_UP.exec(sentence);
     if (!at || CLEARED.test(sentence)) continue;
-    const w = sentence.slice(Math.max(0, at.index - FOLLOW_WINDOW), at.index + at[0].length + FOLLOW_WINDOW);
+    const from = Math.max(0, at.index - FOLLOW_WINDOW);
+    const w = sentence.slice(from, at.index + at[0].length + FOLLOW_WINDOW);
+    const phraseAt = at.index - from;
     for (let i = 0; i < w.length; i++) {
       // A number starts at a digit with no digit, dot or comma before it; it runs over digits, dots and commas.
       if (w[i]! < "0" || w[i]! > "9" || (i > 0 && /[\d.,]/.test(w[i - 1]!))) continue;
@@ -733,7 +735,8 @@ export function announcedFollowUp(text: string, currency: string, ownTotalCents?
       i = j;
       const tok = w.slice(start, j).replace(/[.,]$/, ""); // a sentence's full stop after the amount
       const cents = tokenCents(tok);
-      if (cents === null || cents === ownTotalCents) continue;
+      // The invoice's own total, written before the announcement, is not the announced part (an equal second half after it is).
+      if (cents === null || (cents === ownTotalCents && start < phraseAt)) continue;
       const named = currencyNear(w, start, j);
       if (named !== null && named !== currency) continue;
       return cents;
