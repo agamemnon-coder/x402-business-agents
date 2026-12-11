@@ -1972,8 +1972,8 @@
    "id": "P06-041",
    "title": "Kernel CVE tracking, supported version lifecycle and emergency patch testing",
    "status": "partial",
-   "evidence": "scripts/os-advisories.ts (npm run os:advisories): Fedora's security advisories since the pinned updates compose, for the image's packages, kernel marked; docs/security/os-advisories.json (11 Dec: 8 days behind, 69 security advisories since, 2 for named packages, 1 kernel); test/os-advisories.test.ts",
-   "gap": "Advisories are tracked against the named packages (dependencies once packages.lock is written); not scheduled, and no emergency patch rehearsal.",
+   "evidence": "scripts/os-advisories.ts (npm run os:advisories): Fedora's security advisories since the pinned updates compose, for the image's packages, kernel marked; docs/security/os-advisories.json (11 Dec: 8 days behind, 69 security advisories since, 2 for named packages, 1 kernel); test/os-advisories.test.ts; the first run found a kernel and a Chromium advisory, and the updates pin moved from Fedora-45-updates-20261203.0 to 20261211.0 the same day (appliance/pins/inputs.env), after which none is open",
+   "gap": "Advisories are tracked against the named packages (dependencies once packages.lock is written) and not scheduled; the pin move is rehearsed, the image built from it is not (needs the build machine).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

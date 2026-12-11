@@ -8,7 +8,7 @@ which signatures an image carries, and how far a rebuild reproduces it.
 | Input | Pinned by | Checked by |
 |---|---|---|
 | mkosi | v27.1, commit `ecf7f570…` | `build.sh` refuses another version |
-| Fedora 45 packages | Two frozen composes on kojipkgs: GA `Fedora-45-20261028.1` and updates `Fedora-45-updates-20261203.0`, each by the SHA-256 of its `repomd.xml` (which names `primary.xml` by hash, which names every RPM by SHA-256) | `verify-pins.sh` before every build; dnf sees only these two repositories (`mkosi.sandbox` repo file), `gpgcheck=1` |
+| Fedora 45 packages | Two frozen composes on kojipkgs: GA `Fedora-45-20261028.1` and updates `Fedora-45-updates-20261211.0`, each by the SHA-256 of its `repomd.xml` (which names `primary.xml` by hash, which names every RPM by SHA-256) | `verify-pins.sh` before every build; dnf sees only these two repositories (`mkosi.sandbox` repo file), `gpgcheck=1` |
 | Fedora's RPM key | The key file in `pins/`, fingerprint `4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E` as published on fedoraproject.org/security | `verify-pins.sh` |
 | The resolved package set | `pins/packages.lock` (name, version, architecture of every RPM), written once with `--write-lock`, reviewed, committed | `build.sh` diffs the image's manifest against it and stops on any difference |
 | Rosenpass | v0.2.3, commit `512fe426…`; crates by `Cargo.lock` | `fetch-inputs.sh` (`git rev-parse`, `cargo vendor --locked`) |
@@ -18,7 +18,8 @@ which signatures an image carries, and how far a rebuild reproduces it.
 | Claude Code (sandbox VM) | 2.1.336, both npm tarballs by their registry `sha512` integrity | `fetch-inputs.sh`; `claude --version` in the VM build |
 | SLH-DSA check of the image's OpenSSL | A known answer made with `@noble/post-quantum` (`pins/slh-dsa-kat/`) | `mkosi.postinst.chroot`: must verify, and must refuse a changed message and another context |
 
-Where the values came from (4 December 2026): the composes' `STATUS` (`FINISHED`) and `repomd.xml` were fetched from
+Where the values came from (4 December 2026; the updates compose moved to 11 December 2026 for a kernel and a Chromium
+security advisory, found by `npm run os:advisories`): the composes' `STATUS` (`FINISHED`) and `repomd.xml` were fetched from
 kojipkgs and hashed; Fedora's key from src.fedoraproject.org, its fingerprint compared with fedoraproject.org/security;
 mkosi, Rosenpass and Firecracker commits from `git ls-remote` of their repositories; Firecracker's hashes from the
 release's `.sha256.txt` and the tarball's own `SHA256SUMS`, both recomputed; Claude Code's integrity from the npm registry.
