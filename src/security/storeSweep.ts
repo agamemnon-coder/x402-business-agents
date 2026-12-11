@@ -7,32 +7,13 @@
 import type Database from "better-sqlite3";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { accountsMasked } from "../lib/personalData.js";
-import { withoutSecretForms } from "../lib/secretForms.js";
-
-export type Kind = "secret" | "account" | "address";
-export interface Finding { where: string; row: number; kinds: Kind[] }
+import { sweepText, type Finding } from "./sweepText.js";
 
 /** Tables that hold logs, events or messages: written once, read by people and other systems. */
 const LOG_TABLE = /(?:^|_)(?:log|logs|events?|messages|audit|trace|journal|decisions)(?:_|$)/;
-/** A bearer token; not a WWW-Authenticate challenge's parameter (Bearer resource_metadata="…"). */
-const BEARER = /\bBearer\s+(?!\[)[A-Za-z0-9._~+/-]{16,}=*(?![="\\\w])/i;
 /** Files read as text; anything else (an image, a database, a compressed archive) is skipped. */
 const TEXT_FILE = /\.(?:log|jsonl|ndjson|json|txt|csv|md)$/i;
 const MAX_FILE = 64 * 1024 * 1024;
-/** An e-mail address as a log writes one: no spaces round the @, a domain that ends in letters (so neither
- *  "CPU @ 2.10GHz" nor "lighthouse@13.6.0" is one). */
-const ADDRESS = /(?<![\w.%+-])[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/;
-
-/** Which kinds of personal data or secret the text holds. A masked account (…4300), a [redacted] key, a hash or an id
- *  is none. */
-export function sweepText(text: string): Kind[] {
-  const out: Kind[] = [];
-  if (withoutSecretForms(text) !== text || BEARER.test(text)) out.push("secret");
-  if (accountsMasked(text) !== text) out.push("account");
-  if (ADDRESS.test(text)) out.push("address");
-  return out;
-}
 
 /** Every text column of every log table in the database, row by row. */
 export function sweepDatabase(db: Database.Database): { tables: string[]; rows: number; findings: Finding[] } {

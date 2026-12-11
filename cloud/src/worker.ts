@@ -37,6 +37,7 @@ import type { AwxReadPort } from "./claude/awxCodemode.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
+import { sweepCloudLogs } from "./storeSweep.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
@@ -370,6 +371,12 @@ export default {
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
     if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
     await edge("autopilot_prune_failed", () => pruneAutopilot(env.sql, new Date()));
+    // P15-010: the newest rows of every log table swept for a key, a whole account or an address (./storeSweep.ts):
+    // where and which kind go to the log, never the value; a finding is an error to look into.
+    await edge("store_sweep_failed", async () => {
+      const r = await sweepCloudLogs(env.sql);
+      logEvent(r.findings.length ? "error" : "info", "store_sweep", { tables: r.tables.length, rows: r.rows, capped: r.capped, findings: r.findings.length, first: r.findings.slice(0, 20) });
+    });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).

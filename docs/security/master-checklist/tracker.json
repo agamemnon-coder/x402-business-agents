@@ -5272,8 +5272,8 @@
    "id": "P15-010",
    "title": "PII and secret discovery in logs, backups, prompts, metrics and object stores",
    "status": "partial",
-   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts)",
-   "gap": "The runner's stores are swept on demand; Purser Cloud's D1 tables and R2 objects are not swept yet, and no schedule runs the sweep.",
+   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts)",
+   "gap": "The runner's stores on demand and Purser Cloud's D1 log tables daily are swept; R2 objects (blobs, exports) are not swept.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
