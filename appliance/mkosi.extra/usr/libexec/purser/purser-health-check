@@ -43,6 +43,11 @@ else
     ok "version $cur (floor ${fl:-none})"
 fi
 
+# P07-008: not below the security version this machine's TPM holds (purser-svn; the disk does not hold it).
+if [ -x "$LIBEXEC/purser-svn" ]; then
+    if out="$("$LIBEXEC/purser-svn" check 2>&1)"; then ok "${out#ok    }"; else bad "${out#FAIL  }"; fi
+fi
+
 if "$LIBEXEC/pq-key-host" --version >/dev/null 2>&1; then ok "the PQ key host runs"; else bad "the PQ key host does not run"; fi
 
 if [ ! -f "$STATE/firstboot.done" ]; then
