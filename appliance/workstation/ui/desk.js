@@ -41,6 +41,7 @@
     slides: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h6", "M7 11h10"],
     files: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v5", "M10 13h4"],
     apps: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"],
+    passwords: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
     pilot: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"],
     print: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"],
     vps: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01", "M11 7h6", "M11 17h6"],
@@ -58,7 +59,7 @@
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   };
   /** Each app's own colours: its logo, its background, its accents. */
-  var THEME = { security: ["#3e63dd", "#12a594"], status: ["#12a594", "#0b7d70"], approvals: ["#f5b91a", "#f76b15"], cloud: ["#46a2ff", "#3e63dd"], audit: ["#8b95aa", "#3a4256"], agents: ["#8e4ec6", "#3e63dd"], ask: ["#d6409f", "#8e4ec6"], kb: ["#f76b15", "#e5484d"], brain: ["#8e4ec6", "#d6409f"], docs: ["#3e63dd", "#46a2ff"], sheets: ["#12a594", "#30a46c"], slides: ["#f76b15", "#f5b91a"], files: ["#f5b91a", "#d99a00"], vps: ["#00a2c7", "#3e63dd"], pilot: ["#30a46c", "#12a594"], print: ["#6e56cf", "#3e63dd"], office: ["#e5484d", "#f76b15"], releases: ["#46a2ff", "#8e4ec6"], socials: ["#0090ff", "#46a2ff"], settings: ["#5b6274", "#2b3040"], migrate: ["#00a2c7", "#12a594"], welcome: ["#f5b91a", "#d6409f"], apps: ["#6ea8ff", "#34d399"] };
+  var THEME = { security: ["#3e63dd", "#12a594"], status: ["#12a594", "#0b7d70"], approvals: ["#f5b91a", "#f76b15"], cloud: ["#46a2ff", "#3e63dd"], audit: ["#8b95aa", "#3a4256"], agents: ["#8e4ec6", "#3e63dd"], ask: ["#d6409f", "#8e4ec6"], kb: ["#f76b15", "#e5484d"], brain: ["#8e4ec6", "#d6409f"], docs: ["#3e63dd", "#46a2ff"], sheets: ["#12a594", "#30a46c"], slides: ["#f76b15", "#f5b91a"], files: ["#f5b91a", "#d99a00"], vps: ["#00a2c7", "#3e63dd"], pilot: ["#30a46c", "#12a594"], passwords: ["#1f2a55", "#3e63dd"], print: ["#6e56cf", "#3e63dd"], office: ["#e5484d", "#f76b15"], releases: ["#46a2ff", "#8e4ec6"], socials: ["#0090ff", "#46a2ff"], settings: ["#5b6274", "#2b3040"], migrate: ["#00a2c7", "#12a594"], welcome: ["#f5b91a", "#d6409f"], apps: ["#6ea8ff", "#34d399"] };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
   function logo(name, size) {
@@ -136,7 +137,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     if (WINDOW) return;
@@ -580,6 +581,13 @@
   function viewDocs() { return viewOfficeKind("doc", "Docs"); }
   function viewSheets() { return viewOfficeKind("sheet", "Sheets"); }
   function viewSlides() { return viewOfficeKind("slides", "Slides"); }
+  // Passwords (passwords.js): the sealed vault; a secret only when asked for one entry.
+  function viewPasswords() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Passwords" }), h("p", { cls: "lede", style: "margin:0", text: "Logins, one-time codes and secure notes, sealed with the post-quantum envelope on this machine. The list never holds a password; a copied one leaves the clipboard after 30 seconds." })));
+    window.PurserPasswords.mount(box, { h: h, ui: ui, act: act, call: call, toast: toast });
+    return Promise.resolve(box);
+  }
   // Pilot (pilot.js): where the pilot stands, from the committed records.
   function viewPilot() {
     var box = h("div", { cls: "stack" });
@@ -777,8 +785,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

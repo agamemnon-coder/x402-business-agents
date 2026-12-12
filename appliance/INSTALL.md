@@ -297,6 +297,15 @@ and `appliance/workstation/rootfs/etc/containers/registries.d/purser.yaml` to `/
 `bootc switch --enforce-container-sigpolicy ghcr.io/agamemnon-coder/purser-os-workstation:latest` and reboot. From now
 on the image carries the policy and the key itself; `bootc status` shows it as signed.
 
+**W3a. A preview before the security key arrives.** The image boots and logs in with the password alone until a key is
+enrolled: the screen lock's key requirement starts only with `purser-unlock-enrol` (W5), and until then the Security
+panel says it is not on. Everything that needs the PIN and the key (outward actions, an export of the passwords, a
+payment's approval) stays refused until the key is there; nothing is loosened for the preview. For a quicker unlock in
+the meantime, a ThinkPad's fingerprint reader works with Fedora's own `fprintd` (`fprintd-enroll`, then Settings,
+Users, Fingerprint Login): it is in the image's base and needs no third-party package. Face unlock (Howdy) is not in
+Fedora's repositories and is not added to the signed image; like a fingerprint it would only ever unlock the screen,
+never approve money (X-591-046).
+
 **W4. The disk and the first login.** Bind the disk to the TPM and a PIN (`systemd-cryptenroll --tpm2-device=auto
 --tpm2-pcrs=7 --tpm2-with-pin=yes /dev/nvme0n1pN`, the LUKS partition), keep the installer's passphrase as the recovery
 key. Log in; the Welcome app opens. `purser-firstboot` has made USBGuard's policy from the devices plugged in at that

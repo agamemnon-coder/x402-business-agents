@@ -53,6 +53,8 @@ const gated = createGated({
       case "role.switch": writeAtomic(`${VAR}/role.json`, JSON.stringify({ role: a.role }), 0o644); return { summary: `role ${a.role}` };
       case "update.rollback": sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
       // The owner confirmed on this screen; purser-desk asks Contabo with its own sealed credentials (src/vps.ts).
+      // The owner confirmed on this screen; purser-desk writes the CSV for the owner to save.
+      case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

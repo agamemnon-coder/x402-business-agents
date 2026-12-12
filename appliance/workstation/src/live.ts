@@ -39,6 +39,7 @@ import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
 import { pilotStatus } from "./pilot.js";
+import { generate, passwordVault } from "./passwords/vault.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
@@ -60,6 +61,8 @@ const P = {
   office: join(HOME, "Purser/Office"),
   files: join(HOME, "Purser/Files"),
   filesKey: join(HOME, ".local/share/purser/files.key"),
+  passwords: join(HOME, "Purser/Passwords"),
+  passwordsKey: join(HOME, ".local/share/purser/passwords.key"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
   state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
@@ -209,6 +212,7 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
+  const pwVault = passwordVault({ dir: P.passwords, keyFile: P.passwordsKey, now: () => new Date() });
   const vps = () => { if (!settings().contabo.enabled) throw new Error("the VPS integration is off (Settings)"); const raw = credential("purser-contabo"); if (!raw) throw new Error("no Contabo credentials are sealed (VPS, Connect)"); return contabo(proxiedHttp, ContaboCreds.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")))); };
   const office = officeStore({ dir: P.office, now: () => new Date() });
   const backend: DeskBackend = {
@@ -314,6 +318,16 @@ export function liveBackend(): DeskBackend {
       "vps.snapshots": async (b) => ok(await vps().snapshots(z.object({ instance: InstanceId }).parse(b).instance)),
       "vps.snapshot": async (b) => { const x = z.object({ instance: InstanceId, name: z.string() }).parse(b); const g = await gated({ kind: "vps.snapshot", ...x }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "vps.snapshot", ...x }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); await vps().snapshot(x.instance, x.name); return ok(null, "Snapshot asked for"); },
       "vps.rdp": async (b) => { const id = z.object({ instance: InstanceId }).parse(b).instance; const s = (await vps().servers()).find((x) => x.id === id); return s ? ok({ filename: `${s.name.replace(/[^\w.-]+/g, "-") || "server"}.rdp`, content: rdpFile(s) }) : no("not_found", "no such server"); },
+      /* Passwords (./passwords/vault.ts): sealed with the post-quantum envelope; the list never carries a secret. */
+      "passwords.list": async () => ok(pwVault.list()),
+      "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
+      "passwords.code": async (b) => ok(pwVault.code(b)),
+      "passwords.save": async (b) => ok(pwVault.save(b), "Saved, sealed"),
+      "passwords.remove": async (b) => ok(pwVault.remove(b), "Removed"),
+      "passwords.generate": async (b) => ok(generate(b)),
+      "passwords.health": async () => ok(pwVault.health()),
+      "passwords.import": async (b) => { const r = pwVault.import(b); return ok(r, `${r.added} imported, ${r.refused} refused`); },
+      "passwords.export": async () => { const n = pwVault.list().length; const g = await gated({ kind: "passwords.export", entries: n }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "passwords.export", entries: n }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); return ok(pwVault.export(), "Exported"); },
       "files.list": async () => ok(filesVault.list()),
       "files.add": async (b) => ok(filesVault.add(b), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read(b)),

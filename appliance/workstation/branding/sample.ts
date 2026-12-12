@@ -27,6 +27,7 @@ import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
 import { pilotStatus } from "../src/pilot.js";
+import { generate, passwordVault } from "../src/passwords/vault.js";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
@@ -108,6 +109,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
 
   const filesVault = fileVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now) });
+  // Sample passwords (labelled, example.com only; never in the image).
+  const pwVault = passwordVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now), seed: [
+    { kind: "login", title: "Airwallex sandbox (sample)", username: "owner@example.com", password: "sample-Correct-Horse-91!", url: "https://demo.example.com", notes: "", totp: "JBSWY3DPEHPK3PXP", folder: "Banking", tags: ["sandbox"], favourite: true },
+    { kind: "login", title: "Contabo panel (sample)", username: "owner@example.com", password: "Summer2024", url: "https://panel.example.com", notes: "", totp: "", folder: "Servers", tags: [], favourite: false },
+    { kind: "login", title: "Old forum (sample)", username: "owner", password: "Summer2024", url: "http://forum.example.com", notes: "", totp: "", folder: "", tags: [], favourite: false },
+    { kind: "note", title: "Wi-Fi at the office (sample)", username: "", password: "", url: "", notes: "Network: Example-Office\nKey: sample-only", totp: "", folder: "Notes", tags: [], favourite: false },
+  ] });
   filesVault.add({ name: "Pilot contract (draft).md", type: "text/markdown", data: Buffer.from("# Pilot contract (draft)\n\nThree weeks, test money only. Sample file.\n").toString("base64"), folder: "Pilot" });
   filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
   let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
@@ -268,6 +276,15 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "vps.snapshots": async () => ok(sampleSnaps),
       "vps.snapshot": async (b) => { const name = String((b as { name?: unknown } | null)?.name ?? "sample snapshot").slice(0, 30); sampleSnaps.unshift({ id: `snap-${sampleSnaps.length + 1}`, name, description: "Made from Purser OS (sample)", created: new Date(now).toISOString().slice(0, 10), autoDelete: "" }); return ok(null, "Sample: snapshot asked for"); },
       "vps.rdp": async () => ok({ filename: "Purser-N1-sample.rdp", content: rdpFile(sampleServers[0]!) }),
+      "passwords.list": async () => ok(pwVault.list()),
+      "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "passwords.code": async (b) => ok(pwVault.code({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "passwords.save": async (b) => ok(pwVault.save({ title: "New (sample)", ...((b ?? {}) as object) }), "Sample: saved, sealed"),
+      "passwords.remove": async (b) => { const l = pwVault.list(); return ok(pwVault.remove({ id: l[l.length - 1]!.id, ...((b ?? {}) as object) }), "Sample: removed"); },
+      "passwords.generate": async (b) => ok(generate(b)),
+      "passwords.health": async () => ok(pwVault.health()),
+      "passwords.import": async (b) => { const r = pwVault.import({ csv: "name,url,username,password\nSample,https://example.com,me,sample-pass-123!", ...((b ?? {}) as object) }); return ok(r, `Sample: ${r.added} imported, ${r.refused} refused`); },
+      "passwords.export": async () => ok(pwVault.export(), "Sample: exported"),
       "files.list": async () => ok(filesVault.list()),
       "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),

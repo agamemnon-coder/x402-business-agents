@@ -11434,6 +11434,15 @@
    "owner": "code",
    "priority": "P2",
    "effort": "S"
+  },
+  {
+   "id": "X-591-139",
+   "title": "Purser Passwords: a password manager on the workstation sealed with the post-quantum envelope (generator, health, one-time codes, history, import, export after PIN and key)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/passwords/vault.ts, test/passwords-vault.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

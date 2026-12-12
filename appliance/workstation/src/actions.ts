@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -39,6 +39,7 @@ const OPEN: Action[] = [
   ["docs", "Docs", ALL, "Documents in Markdown with the page beside them; templates, outline, find"],
   ["sheets", "Sheets", ALL, "Sheets with Purser's own formula engine; sort, fill, charts"],
   ["slides", "Slides", ALL, "Decks with layouts, speaker notes and a timer; present full screen"],
+  ["passwords", "Passwords", OP, "Passwords, logins, one-time codes and secure notes, sealed with the post-quantum envelope; a generator, a health check, import and export"],
   ["pilot", "Pilot", ALL, "Where the pilot stands: acceptance tests A1 to A7 from the committed record, the onboarding steps, the rollback"],
   ["print", "Print", ALL, "Reports of the OS from its own reads: the brain, the agents, the servers, the files; print or save as PDF"],
   ["vps", "VPS", OP, "Your servers at Contabo: status, snapshots, remote desktop; power only with PIN and key"],
@@ -89,6 +90,15 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "office.save": { label: "Save", app: "office", roles: ["operator", "approver"], gate: "none", hint: "Checked, then written whole to the sealed home" },
   "office.compute": { label: "Calculate the sheet", app: "office", roles: ALL, gate: "none", hint: "Formulas parsed by Purser, never run as code" },
   "office.export": { label: "Export", app: "office", roles: ALL, gate: "none", hint: "CSV with formulas defused, or a page that loads and runs nothing" },
+  "passwords.list": { label: "List the passwords", app: "passwords", roles: OP, gate: "none", hint: "Titles, users and sites; never a password" },
+  "passwords.reveal": { label: "Show one password", app: "passwords", roles: OP, gate: "none", hint: "One entry's password, notes and one-time code; logged" },
+  "passwords.code": { label: "Show a one-time code", app: "passwords", roles: OP, gate: "none", hint: "The six digits now and the seconds they have left" },
+  "passwords.save": { label: "Save a password", app: "passwords", roles: OP, gate: "none", hint: "A new entry or a change; the old password kept in its history" },
+  "passwords.remove": { label: "Remove a password", app: "passwords", roles: OP, gate: "none", hint: "The entry goes from the sealed vault" },
+  "passwords.generate": { label: "Generate a password", app: "passwords", roles: OP, gate: "none", hint: "From the OS's CSPRNG: characters or words, every class you ask for" },
+  "passwords.health": { label: "Check the passwords' health", app: "passwords", roles: OP, gate: "none", hint: "Weak, common, reused, old, without https; nothing leaves the machine" },
+  "passwords.import": { label: "Import passwords", app: "passwords", roles: OP, gate: "none", hint: "A Chrome, Edge, Firefox or Bitwarden CSV export; rows it cannot read are refused" },
+  "passwords.export": { label: "Export the passwords", app: "passwords", roles: OP, gate: "pin+key", hint: "A CSV for another manager, after your PIN and key on the secure screen" },
   "pilot.status": { label: "Show where the pilot stands", app: "pilot", roles: ALL, gate: "none", hint: "Acceptance A1 to A7 from docs/pilot/acceptance-record.json, the ten onboarding steps, the rollback; a missing or week-old record says so" },
   "brain.command": { label: "Open the brain's command centre", app: "brain", roles: ALL, gate: "none", hint: "The posture from every weak spot, agent, gate and note: threat level and its reasons, a radar of what is weak where, the feed" },
   "brain.space": { label: "Show the brain's vector space", app: "brain", roles: ALL, gate: "none", hint: "Every note embedded on this machine (512-d), placed in 3-D, clustered, with its nearest notes" },
