@@ -243,7 +243,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
-      "labs.open_test": async () => ok(null, "The test environment: sample data, every beta on (here, the sample is already shown)"),
+      "labs.open_test": async () => ok(null, "The test environment: every beta on a home of its own (this sample is already a test copy)"),
       "office.list": async () => ok(office.list()),
       // With no body (a button pressed bare), each acts on the first sample file, so every action answers.
       "office.open": async (b) => { const f = office.open({ id: office.list()[0]!.id, ...((b ?? {}) as object) }); return f ? ok(f) : no("not_found", "no such file"); },

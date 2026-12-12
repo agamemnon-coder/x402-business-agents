@@ -62,7 +62,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
-  "labs.open_test": { label: "Open the test environment", app: "settings", roles: ALL, gate: "none", hint: "The apps on sample data with every beta on, at 127.0.0.1:8471; no key, no network beyond this machine" },
+  "labs.open_test": { label: "Open the test environment", app: "settings", roles: ALL, gate: "none", hint: "Every beta on a home of its own, at 127.0.0.1:8471; no key, no network beyond this machine, no way to the gate or the vault" },
   "office.list": { label: "List the office files", app: "office", roles: ALL, gate: "none", hint: "Documents, sheets and slides made on this machine" },
   "office.open": { label: "Open an office file", app: "office", roles: ALL, gate: "none", hint: "From ~/Purser/Office, inside the sealed home" },
   "office.new": { label: "New document, sheet or slides", app: "office", roles: ["operator", "approver"], gate: "none", hint: "Made here; nothing is sent" },

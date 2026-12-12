@@ -151,6 +151,7 @@
         var leave = function () { full.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); };
         full.addEventListener("keydown", function (e) { if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { j = Math.min(cur.slides.length - 1, j + 1); go(); } if (e.key === "ArrowLeft" || e.key === "PageUp") { j = Math.max(0, j - 1); go(); } if (e.key === "Escape") leave(); });
         full.addEventListener("click", function () { j = Math.min(cur.slides.length - 1, j + 1); go(); });
+        window.addEventListener("hashchange", leave, { once: true });
         go(); full.focus(); if (full.requestFullscreen) full.requestFullscreen().catch(function () {});
       }
       editor.appendChild(h("div", { cls: "of-slides" }, rail, h("div", { cls: "of-scol" }, h("div", { cls: "of-stools" }, theme, ui("pick", "▶ Present", present)), stage, h("div", { cls: "of-sedit" }, titleS, bodyS, notes))));

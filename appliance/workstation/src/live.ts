@@ -296,7 +296,7 @@ export function liveBackend(): DeskBackend {
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
       /* Labs: the test environment, a second desk on sample data (bin/purser-desk-test.ts), started only now. */
-      "labs.open_test": async () => { const r = run("systemctl", ["--user", "start", TEST_UNIT]); return r.status === 0 ? ok(null, "The test environment: sample data, every beta on", `http://127.0.0.1:${TEST_PORT}/#brain`) : no("failed", `the test environment did not start: ${r.stderr.trim().slice(0, 120)}`); },
+      "labs.open_test": async () => { const r = run("systemctl", ["--user", "start", TEST_UNIT]); return r.status === 0 ? ok(null, "The test environment: every beta, on a home of its own", `http://127.0.0.1:${TEST_PORT}/#brain`) : no("failed", `the test environment did not start: ${r.stderr.trim().slice(0, 120)}`); },
       "office.list": async () => ok(office.list()),
       "office.open": async (b) => { const f = office.open(b); return f ? ok(f) : no("not_found", "no such file"); },
       "office.new": async (b) => ok(office.create(b)),
