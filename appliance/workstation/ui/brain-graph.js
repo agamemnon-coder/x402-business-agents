@@ -21,7 +21,7 @@
   function create(canvas, o) {
     var nodes = [], hubs = [], byId = {}, edges = [], writes = [], flows = [], runs = [], pulses = [], rings = [];
     var alpha = 1, raf = 0, last = 0, running = false, hidden = null, selected = null, trail = {}, hover = null, marks = {};
-    var cam = { x: 0, y: 0, k: 1, auto: true }, sprites = {}, spawn = { sweep: 0, beat: 0, write: 0, find: 0, talk: 0, flow: 0.5, run: 1, site: 2, repo: 3 };
+    var seen = false, cam = { x: 0, y: 0, k: 1, auto: true, tx: 0, ty: 0, tk: 1 }, sprites = {}, spawn = { sweep: 0, beat: 0, write: 0, find: 0, talk: 0, flow: 0.5, run: 1, site: 2, repo: 3 };
     var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1;
 
     function set(data) {
@@ -85,6 +85,9 @@
       var k = Math.min((W - 60) / Math.max(40, x1 - x0), (H - 90) / Math.max(40, y1 - y0));
       cam.fitK = k; cam.k += (k - cam.k) * t; cam.x += ((x0 + x1) / 2 - cam.x) * t; cam.y += ((y0 + y1) / 2 - cam.y) * t;
     }
+    /** Off the automatic fit, the camera eases to its target (a zoom, a pan, a focus) by the clock. */
+    function glide(dt) { if (cam.auto) { cam.tx = cam.x; cam.ty = cam.y; cam.tk = cam.k; return; } var c = 1 - Math.exp(-dt * 9); cam.x += (cam.tx - cam.x) * c; cam.y += (cam.ty - cam.y) * c; cam.k += (cam.tk - cam.k) * c; }
+    function aim(x, y, k) { cam.auto = false; cam.tx = x; cam.ty = y; cam.tk = k; if (o.reduced) { cam.x = x; cam.y = y; cam.k = k; draw(); } }
     function sx(n) { return W / 2 + (n.x - cam.x) * cam.k; }
     function sy(n) { return (H - 40) / 2 + (n.y - cam.y) * cam.k; }
     function visible(n) { return !hidden || n.sys || hidden(n.id); }
@@ -196,8 +199,9 @@
 
     function frame(t) {
       var dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
-      if (!document.body.contains(canvas)) { stop(); return; }
-      step(); fit(0.08);
+      // Stop only once it has been on the page and left it (a first frame can come before the page attaches it).
+      if (canvas.isConnected) seen = true; else if (seen) { stop(); return; }
+      step(); fit(0.08); glide(dt);
       spawnAll(dt);
       pulses = pulses.filter(function (p) { p.t += p.v * dt; if (p.t >= 1) { if (p.then) p.then(p.b); return false; } return true; });
       rings = rings.filter(function (g) { g.t += dt * 1.2; return g.t < 1; });
@@ -216,15 +220,21 @@
       if (drag && e.buttons) {
         drag.moved = drag.moved || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3;
         if (drag.n) { drag.n.x = cam.x + (x - W / 2) / cam.k; drag.n.y = cam.y + (y - (H - 40) / 2) / cam.k; }
-        else { cam.auto = false; cam.x = drag.cx - (e.clientX - drag.x) / cam.k; cam.y = drag.cy - (e.clientY - drag.y) / cam.k; }
+        else { cam.auto = false; cam.x = cam.tx = drag.cx - (e.clientX - drag.x) / cam.k; cam.y = cam.ty = drag.cy - (e.clientY - drag.y) / cam.k; cam.tk = cam.k; }
         if (o.reduced) draw(); return;
       }
       var n = pick(x, y), id = n ? n.id : null;
       if (id !== hover) { hover = id; if (o.onHover) o.onHover(n, x, y); if (o.reduced) draw(); } else if (n && o.onHover) o.onHover(n, x, y);
     });
     canvas.addEventListener("mouseleave", function () { hover = null; if (o.onHover) o.onHover(null); if (o.reduced) draw(); });
-    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; var r = canvas.getBoundingClientRect(), n = pick(e.clientX - r.left, e.clientY - r.top); if (o.onPick) o.onPick(n); });
-    canvas.addEventListener("wheel", function (e) { e.preventDefault(); cam.auto = false; cam.k = Math.max(0.05, Math.min(12, cam.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); if (o.reduced) draw(); }, { passive: false });
+    // A click on a point brings it to the middle, a little closer (eased); a double click on nothing fits the whole again.
+    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; var r = canvas.getBoundingClientRect(), n = pick(e.clientX - r.left, e.clientY - r.top); if (n) aim(n.x, n.y, Math.max(cam.tk || cam.k, (cam.fitK || cam.k) * 1.8)); if (o.onPick) o.onPick(n); });
+    canvas.addEventListener("dblclick", function (e) { var r = canvas.getBoundingClientRect(); if (!pick(e.clientX - r.left, e.clientY - r.top)) { cam.auto = true; if (o.reduced) { fit(1); draw(); } } });
+    // Wheel, pinch and touch (gestures.js): zoom about the pointer, the point under it stays under it.
+    if (window.PurserGestures) window.PurserGestures.attach(canvas, {
+      zoomAt: function (f, x, y) { if (cam.auto) { cam.tx = cam.x; cam.ty = cam.y; cam.tk = cam.k; } var k = Math.max(0.05, Math.min(12, cam.tk * f)), wx = cam.tx + (x - W / 2) / cam.tk, wy = cam.ty + (y - (H - 40) / 2) / cam.tk; aim(wx - (x - W / 2) / k, wy - (y - (H - 40) / 2) / k, k); },
+      panBy: function (dx, dy) { if (cam.auto) { cam.tx = cam.x; cam.ty = cam.y; cam.tk = cam.k; } cam.auto = false; cam.x -= dx / cam.k; cam.y -= dy / cam.k; cam.tx -= dx / cam.k; cam.ty -= dy / cam.k; if (o.reduced) draw(); },
+    });
 
     return {
       set: set, stop: stop, start: function () { if (!o.reduced) start(); },
@@ -236,7 +246,7 @@
       /** Halos on nodes: {id: colour}. */
       mark: function (m) { marks = m || {}; if (o.reduced) draw(); },
       /** Bring one node to the middle, closer. */
-      focus: function (id) { var n = byId[id]; if (!n) return false; cam.auto = false; cam.x = n.x; cam.y = n.y; cam.k = Math.max(cam.k, (cam.fitK || cam.k) * 2.6); selected = id; if (o.reduced) draw(); return true; },
+      focus: function (id) { var n = byId[id]; if (!n) return false; selected = id; aim(n.x, n.y, Math.max(cam.k, (cam.fitK || cam.k) * 2.6)); return true; },
     };
   }
 

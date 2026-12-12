@@ -14,7 +14,7 @@
 
   function create(canvas, o) {
     var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, data = null, byId = {}, nb = {}, proj = [], raf = 0, running = false, last = 0;
-    var yaw = 0.6, pitch = -0.35, dist = 3.1, tdist = 3.1, hover = null, picked = null, drag = null, auto = !o.reduced, sprites = {};
+    var seen = false, yaw = 0.6, pitch = -0.35, dist = 3.1, tdist = 3.1, hover = null, picked = null, drag = null, auto = !o.reduced, sprites = {};
 
     function set(d) {
       data = d; byId = {}; nb = {};
@@ -103,7 +103,8 @@
 
     function frame(t) {
       var dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
-      if (!document.body.contains(canvas)) { stop(); return; }
+      // Stop only once it has been on the page and left it (a first frame can come before the page attaches it).
+      if (canvas.isConnected) seen = true; else if (seen) { stop(); return; }
       if (auto && !drag) yaw += dt * 0.08;
       dist += (tdist - dist) * Math.min(1, dt * 6);
       draw(); raf = requestAnimationFrame(frame);
@@ -123,7 +124,8 @@
     });
     canvas.addEventListener("mouseleave", function () { hover = null; if (o.onHover) o.onHover(null); if (o.reduced) draw(); });
     canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; var r = canvas.getBoundingClientRect(), id = pick(e.clientX - r.left, e.clientY - r.top); picked = id; if (o.onPick) o.onPick(id); if (o.reduced) draw(); });
-    canvas.addEventListener("wheel", function (e) { e.preventDefault(); tdist = Math.max(1.4, Math.min(6, tdist * (e.deltaY < 0 ? 0.9 : 1.1))); if (o.reduced) { dist = tdist; draw(); } }, { passive: false });
+    // Wheel, pinch and touch (gestures.js): closer or further, eased by the clock in frame(); one finger turns it.
+    if (window.PurserGestures) window.PurserGestures.attach(canvas, { zoomAt: function (f) { tdist = Math.max(1.4, Math.min(6, tdist / f)); if (o.reduced) { dist = tdist; draw(); } }, panBy: function (dx, dy) { auto = false; yaw += dx * 0.006; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * 0.006)); if (o.reduced) draw(); } });
     canvas.addEventListener("dblclick", function () { auto = !auto && !o.reduced; });
 
     return { set: set, start: start, stop: stop, redraw: draw, select: function (id) { picked = id; if (o.reduced) draw(); } };

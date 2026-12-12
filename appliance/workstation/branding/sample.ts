@@ -8,7 +8,7 @@
 // repository's own docs/; the egress table is config.ts's; release notes come from this repository's git history.
 // The money is test money: the suppliers and amounts are made up.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { newHybridKeys, publicOf } from "../../shell/src/admin.js";
 import { hashPin } from "../../shell/src/auth.js";
@@ -43,6 +43,8 @@ import { MODELS } from "../src/llm.js";
 import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
+import { explorer } from "../src/files/explorer.js";
+import { sampleHome } from "./sampleHome.js";
 import { randomBytes } from "node:crypto";
 import { LABS } from "../src/labs.js";
 import { parseRadios, RadioTarget } from "../src/radios.js";
@@ -127,6 +129,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
 
   const filesVault = fileVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now) });
+  // Files' explorer over the sample home (./sampleHome.ts): a temporary folder of made-up files, a drive, the trash.
+  const files = explorer(sampleHome(now)), inHome = (rel: string) => join(files.home, rel);
+  const scratch = (name: string) => { const p = inHome(`Documents/${name} ${randomBytes(3).toString("hex")}.txt`); writeFileSync(p, "A sample file.\n"); return p; };
   // Sample passwords (labelled, example.com only; never in the image).
   const pwVault = passwordVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now), seed: [
     { kind: "login", title: "Airwallex sandbox (sample)", username: "owner@example.com", password: "sample-Correct-Horse-91!", url: "https://demo.example.com", notes: "", totp: "JBSWY3DPEHPK3PXP", folder: "Banking", tags: ["sandbox"], favourite: true },
@@ -374,6 +379,15 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
       "files.rename": async (b) => ok(filesVault.rename({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "explorer.roots": async () => ok(files.roots()),
+      "explorer.list": async (b) => ok(files.list(b ?? {})),
+      "explorer.search": async (b) => ok(files.search({ q: "sample", ...((b ?? {}) as object) })),
+      "explorer.stat": async (b) => ok(files.stat((b as { path?: string } | null)?.path ? b : { path: inHome("Documents/Contracts/Pilot contract (draft).md"), hash: true })),
+      "explorer.preview": async (b) => ok(files.preview({ path: inHome("Documents/Contracts/Pilot contract (draft).md"), ...((b ?? {}) as object) })),
+      "explorer.mkdir": async (b) => { const r = files.mkdir({ path: inHome("Documents"), ...((b ?? {}) as object) }); return ok(r, `Made ${r.name}`); },
+      "explorer.rename": async (b) => { const x = (b ?? {}) as { path?: string }; const r = files.rename(x.path ? x : { path: scratch("Renamed"), name: `Renamed ${randomBytes(3).toString("hex")}.txt` }); return ok(r, `Renamed to ${r.name}`); },
+      "explorer.trash": async (b) => { const x = (b ?? {}) as { paths?: string[] }; const r = files.trash(x.paths ? x : { paths: [scratch("Scratch")] }); return r.moved.length ? ok(r, `${r.moved.length} moved to the trash`) : no("refused", r.refused[0]?.why ?? "nothing moved"); },
+      "explorer.restore": async (b) => { const name = (b as { name?: string } | null)?.name ?? files.trash({ paths: [scratch("Restored")] }).moved[0]!.name; const r = files.restore({ name }); return ok(r, `Restored to ${r.path}`); },
       "files.remove": async (b) => { const f = filesVault.add({ name: "to-remove.txt", data: "eA==" }); return ok(filesVault.remove({ id: f.id, ...((b ?? {}) as object) }), "Removed"); },
       "labs.open_test": async () => ok(null, "The test environment: every beta on a home of its own (this sample is already a test copy)"),
       "office.list": async () => ok(office.list()),

@@ -26,7 +26,7 @@
     var h = k.h, ui = k.ui, act = k.act, call = k.call, read = k.read, reduced = k.reduced;
     var opt = { form: "command", group: "space", colour: "space", size: "links", time: "month", edges: true };
     var filt = {}, view = null, answer = null, answerKind = "quiet", colours = {}, hover = null, selected = null, trail = {}, cutoff = null;
-    var zoom = 1, panX = 0, panY = 0, listMode = false, detail = 0.6, swap = false, counts = true;
+    var zoom = 1, panX = 0, panY = 0, tz = 1, tpx = 0, tpy = 0, camRaf = 0, camLast = 0, seen = false, tickRaf = 0, tickLast = 0, listMode = false, detail = 0.6, swap = false, counts = true;
     var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null, flowEngine = null, spaceEngine = null, cmdEngine = null;
 
     // ---- the panel: sections of quiet controls --------------------------------------------------------------------
@@ -74,8 +74,8 @@
     // and the caption that says each step (it is the design shown, not a payment).
     var flowCaption = h("div", { cls: "bf-caption", role: "status", "aria-live": "polite", hidden: true });
     var flowBar = h("div", { cls: "bf-bar", hidden: true },
-      ui("pick", "▶ Walk an invoice through", function () { if (flowEngine) flowEngine.journey("pay"); }),
-      ui("pick", "✕ Change one cent after the signature", function () { if (flowEngine) flowEngine.journey("tamper"); }),
+      ui("pick", "Walk an invoice through", function () { if (flowEngine) flowEngine.journey("pay"); }),
+      ui("pick", "Change one cent after the signature", function () { if (flowEngine) flowEngine.journey("tamper"); }),
       ui("pick", "Overview", function () { if (flowEngine) flowEngine.overview(); }));
     var tip = h("div", { cls: "bs-tip", hidden: true });
     var list = h("div", { cls: "bs-list", hidden: true });
@@ -160,12 +160,14 @@
       call("brain.command", {}, function (r) { if (r && r.ok) { cmdEngine.set(r.data); sentence.textContent = r.data.sentence; paint(); } else status.textContent = (r && r.message) || "The command centre did not answer"; });
       // Live: read again every 20 s while the command centre is on screen; the picture updates without a reload.
       if (!cmdTimer) cmdTimer = setInterval(function () {
-        if (!ccanvas.isConnected) { clearInterval(cmdTimer); cmdTimer = 0; return; }
+        if (gone()) { clearInterval(cmdTimer); cmdTimer = 0; return; }
         if (opt.form !== "command" || document.hidden) return;
         call("brain.command", {}, function (r) { if (r && r.ok && cmdEngine) cmdEngine.update(r.data); });
       }, 20000);
     }
-    var cmdTimer = 0;
+    var cmdTimer = 0, boxSeen = false;
+    /** Whether the brain has left the page: only after it was once on it (a timer can tick before the page attaches it). */
+    function gone() { if (box.isConnected) { boxSeen = true; return false; } return boxSeen; }
     function cmdHover(b, x, y) {
       if (!b) { tip.hidden = true; return; }
       tip.hidden = false; tip.textContent = "";
@@ -345,9 +347,14 @@
         answer = r.data; sentence.textContent = answer.sentence || ""; paint();
       });
     }
-    function tick() {
-      if (anim >= 1) { anim = 1; paint(); return; }
-      anim = Math.min(1, anim + 0.06); paint(); requestAnimationFrame(tick);
+    /** A new read moves each point from where it was to where it is now, and new points fade in, over 0.7 s by the
+     *  clock (the same at 60 or 120 Hz). One chain at a time: a read while it runs just starts it over. */
+    function tick(t) {
+      if (t === undefined && tickRaf) return;
+      tickRaf = 0;
+      if (anim >= 1) { anim = 1; tickLast = 0; paint(); return; }
+      var dt = tickLast && t ? Math.min(0.05, (t - tickLast) / 1000) : 1 / 60; tickLast = t || 0;
+      anim = Math.min(1, anim + dt / 0.7); paint(); tickRaf = requestAnimationFrame(tick);
     }
     function drawSpaces() {
       spaceList.textContent = "";
@@ -429,7 +436,7 @@
         var r = Math.max(0.6, p.r * scale * (0.35 + 0.65 * detail));
         var hot = p.id === lit || trail[p.id] !== undefined;
         var dim = hot ? 1 : glow * (p.faded ? 0.35 : 1) * (lit ? 0.6 : 1);
-        c.globalAlpha = dim;
+        c.globalAlpha = dim * (from && !from[p.id] ? ease(anim) : 1);
         var sp = sprite(colourOf(p.colour), Math.max(1, Math.round(r)));
         var d = sp.width * (r / Math.max(1, Math.round(r)));
         c.drawImage(sp, s[0] - d / 2, s[1] - d / 2, d, d);
@@ -586,14 +593,34 @@
     canvas.addEventListener("mousemove", function (e) {
       if (answer && answerKind !== "quiet") return;
       var r = canvas.getBoundingClientRect();
-      if (drag && e.buttons) { panX = drag.px + e.clientX - drag.x; panY = drag.py + e.clientY - drag.y; drag.moved = drag.moved || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4; paint(); return; }
+      if (drag && e.buttons) { panX = tpx = drag.px + e.clientX - drag.x; panY = tpy = drag.py + e.clientY - drag.y; drag.moved = drag.moved || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4; paint(); return; }
       var p = pick(e.clientX - r.left, e.clientY - r.top), id = p ? p.id : null;
       if (id !== hover) { hover = id; paint(); }
       if (p) { var n = view.notes[p.id]; tip.hidden = false; tip.textContent = ""; tip.appendChild(h("b", { text: n.title })); tip.appendChild(h("span", { text: " " + n.space + (n.date ? " · " + n.date : "") + (n.status !== "current" ? " · " + n.status : "") + (n.untrusted ? " · written by a model" : "") + " · " + (n.links + n.backlinks) + " links" })); tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 14) + "px"; } else tip.hidden = true;
     });
     canvas.addEventListener("mouseleave", function () { hover = null; tip.hidden = true; paint(); });
-    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; if (answer && answerKind !== "quiet") return; var r = canvas.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top); if (p) openNote(p.id); else clearSel(); });
-    canvas.addEventListener("wheel", function (e) { e.preventDefault(); zoom = Math.max(0.4, Math.min(14, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); paint(); }, { passive: false });
+    // A click on a point opens it and brings it to the middle, closer; a double click on nothing shows the whole again.
+    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; if (answer && answerKind !== "quiet") return; var r = canvas.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top); if (p) { openNote(p.id); focusPoint(p.id); } else clearSel(); });
+    canvas.addEventListener("dblclick", function (e) { var r = canvas.getBoundingClientRect(); if (!pick(e.clientX - r.left, e.clientY - r.top)) aim(1, 0, 0); });
+    // The camera: wheel, pinch and touch (gestures.js) set a target, and it eases there by the clock; the point under
+    // the pointer stays under it. The loop runs only while it moves, and stops for good once the page has left.
+    function centre() { var gg = geo || size(); return [gg.w / 2, (gg.h - 40) / 2]; }
+    function glide(t) {
+      camRaf = 0;
+      if (canvas.isConnected) seen = true; else if (seen) return;
+      var dt = camLast ? Math.min(0.05, (t - camLast) / 1000) : 1 / 60, c = reduced ? 1 : 1 - Math.exp(-dt * 10); camLast = t;
+      zoom += (tz - zoom) * c; panX += (tpx - panX) * c; panY += (tpy - panY) * c;
+      var done = Math.abs(tz - zoom) < zoom * 0.0015 && Math.abs(tpx - panX) < 0.3 && Math.abs(tpy - panY) < 0.3;
+      if (done) { zoom = tz; panX = tpx; panY = tpy; camLast = 0; }
+      paint();
+      if (!done) camRaf = requestAnimationFrame(glide);
+    }
+    function aim(z, px, py) { tz = Math.max(0.4, Math.min(14, z)); tpx = px; tpy = py; if (!camRaf) { camLast = 0; camRaf = requestAnimationFrame(glide); } }
+    function focusPoint(id) { var s0 = placed[id]; if (!s0) return; var c0 = centre(), z = Math.max(tz, 2.4); aim(z, -(s0[0] - c0[0] - panX) * z / zoom, -(s0[1] - c0[1] - panY) * z / zoom); }
+    if (window.PurserGestures) window.PurserGestures.attach(canvas, {
+      zoomAt: function (f, x, y) { var c0 = centre(), z = Math.max(0.4, Math.min(14, tz * f)), k = z / tz; aim(z, (x - c0[0]) - (x - c0[0] - tpx) * k, (y - c0[1]) - (y - c0[1] - tpy) * k); },
+      panBy: function (dx, dy) { panX += dx; panY += dy; tpx += dx; tpy += dy; paint(); },
+    });
     window.addEventListener("resize", function () { paint(); });
     document.addEventListener("keydown", function (e) { if (!document.body.contains(box)) return; if (e.key === "Escape") clearSel(); if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); } });
 
@@ -685,7 +712,7 @@
     });
 
     load();
-    var live = setInterval(function () { if (!document.body.contains(box)) { clearInterval(live); return; } if (!document.hidden && !playing && !drag && answerKind === "quiet") load(); }, 30000);
+    var live = setInterval(function () { if (gone()) { clearInterval(live); return; } if (!document.hidden && !playing && !drag && answerKind === "quiet") load(); }, 30000);
   }
 
   window.PurserBrain = { mount: mount };

@@ -21,11 +21,13 @@ import type { TaskResult } from "./hub.js";
 
 export const PORT = 8470;
 
-/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts): this ThinkPad with its vault and N2, and N1;
- *  each green only when the page's live answer says so (data-live). Wrapped so the page can draw it once the Home
- *  view exists (the CSP allows no inline script). */
+/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts) as an operations console: this ThinkPad with its
+ *  vault and N2, and N1, each green only when the page's live answer says so (data-live); around it, the machine's live
+ *  connections from net.read as arcs to a ring of endpoints placed by scope and service (never geolocated), and the
+ *  firewall's refusals as pulses (data-orbit, written by the page). Wrapped so the page can draw it once the Home view
+ *  exists (the CSP allows no inline script). */
 const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
-export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"], signals: true })}};\n`
+export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 240, live: "#globe", console: "#globe" })}};\n`
   // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
   + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`;
 export { CSP };
@@ -54,7 +56,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "scan.js", "stack.js", "ai.js", "taskman.js", "vpn.js", "meet.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "scan.js", "stack.js", "ai.js", "taskman.js", "vpn.js", "meet.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;

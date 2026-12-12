@@ -363,6 +363,16 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Security Center
+  /** The globe's ring (src/ui/globe.ts, console): each remote end of an established connection once, by scope and
+   *  service; the firewall's top refused sources. Loopback is left out; nothing is geolocated. */
+  function orbitOf(n, f) {
+    if (!n || !n.ok) return { ends: [], refused: [], note: "Connections not read: " + String((n && n.message) || "no answer").slice(0, 80) };
+    var seen = Object.create(null), ends = [], order = { internet: 0, local: 1 };
+    n.data.conns.forEach(function (c) { if (c.state !== "established" || c.scope === "loopback") return; var k = c.remote + ":" + c.rport; if (seen[k]) return; seen[k] = 1; ends.push({ k: k, s: c.scope, v: c.service, e: c.encrypted, p: c.process }); });
+    ends.sort(function (a, b) { return (order[a.s] - order[b.s]) || String(a.v).localeCompare(String(b.v)) || a.k.localeCompare(b.k); });
+    var fw = f && f.ok ? f.data : null;
+    return { ends: ends.slice(0, 28), refused: fw ? fw.sources.slice(0, 6).map(function (x) { return { k: x.key, n: x.n }; }) : [], note: ends.length + " endpoints · " + (fw ? fw.total + " refused in the last hour" : "firewall not read") + " · placed by scope and service, not by location" };
+  }
   function viewSecurity(sub) {
     sub = sub || "home";
     return read("security").then(function (r) {
@@ -372,6 +382,7 @@
       var d = r.data;
       if (sub === "home") {
         var st = d.state, live = JSON.stringify([st.vault.state === "ready" ? "up" : st.vault.state === "unknown" ? "unknown" : "down", st.n1 === "authenticated" ? "up" : st.n1 === "down" ? "down" : "unknown"]);
+        var globeC = h("canvas", { id: "globe", "data-live": live, "aria-label": "Trust network: this ThinkPad and N1, and this machine's live connections" });
         var hero = h("section", { cls: "card hero" },
           h("div", { cls: "copy" },
             h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + (d.overall === "ok" ? "ok" : d.overall === "alert" ? "bad" : "warn") }), "Purser OS Workstation"),
@@ -381,15 +392,22 @@
               tile("Image", d.image.signed ? "Signed, verified" : "NOT verified", d.image.booted + " · " + d.image.digest, d.image.signed ? "ok" : "bad"),
               tile("Vault", { ready: "Ready, measured", sealed: "Sealed", degraded: "Degraded", down: "Not running", unknown: "Not checked" }[st.vault.state], "Firecracker microVM · vsock API only", lvl(st.vault.state)),
               tile("N2 → N1", { authenticated: "Authenticated", connecting: "Connecting", down: "Down", not_configured: "Not set up", unknown: "Not checked" }[st.n1], "TLS 1.3 + X25519MLKEM768, dial-out only", lvl(st.n1)))),
-          h("canvas", { id: "globe", "data-live": live, "aria-label": "Trust network: this ThinkPad and N1" }));
+          globeC);
         box.appendChild(hero);
         var defs = h("div", { cls: "grid g4" });
-        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:650;font-size:16px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
+        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:400;font-size:15px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
         box.appendChild(defs);
         box.appendChild(h("div", { cls: "grid g2" },
           h("div", { cls: "card" }, h("h2", { text: "Guard" }), kv([["Open incidents", String(st.guard.incidents), st.guard.incidents ? "bad" : "ok"], ["Proposals", String(st.guard.proposals), st.guard.proposals ? "warn" : ""], ["Last pass", d.guard.last || "never"]]), h("div", { cls: "row", style: "margin-top:12px" }, act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play" }))),
           h("div", { cls: "card" }, h("h2", { text: "Companion" }), h("div", { cls: "companion" }, pet(d.pet.mood), h("div", null, h("div", { style: "font-weight:600", text: d.pet.says }), h("div", { cls: "faint", style: "font-size:12px", text: "Click the companion in the top bar to open Ask Purser. Turn it off in Settings." }))))));
         setTimeout(function () { if (window.__purserGlobe) window.__purserGlobe(); }, 0);
+        // The console around the globe: net.read and firewall.read every 5 s while the globe is on the page.
+        var gSeen = false, gTimer = setInterval(orbit, 5000);
+        function orbit() {
+          if (globeC.isConnected) gSeen = true; else if (gSeen) { clearInterval(gTimer); return; }
+          peek("net.read", {}, function (n) { peek("firewall.read", {}, function (f) { var o = orbitOf(n, f); globeC.setAttribute("data-orbit", JSON.stringify(o)); globeC.setAttribute("aria-label", "Trust network: this ThinkPad and N1. " + o.note); }); });
+        }
+        orbit();
       } else if (sub === "guard") {
         box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
         box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
@@ -730,7 +748,7 @@
   // Files (files.js): each file sealed on its own, in the sealed home.
   function viewFiles() {
     var box = h("div", { cls: "stack" });
-    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "A place for your files: each sealed on its own with Purser's post-quantum envelope; names kept in a sealed index; a file changed outside Purser does not open." })));
+    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "Your home, Purser's folders and your drives, confined: nothing outside them is opened, a link that leads out is never followed, keys are never read. The sealed vault keeps each file under Purser's post-quantum envelope." })));
     window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload });
     return Promise.resolve(box);
   }
@@ -920,11 +938,17 @@
     var view = VIEWS.get(APP) || viewSecurity;
     view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
   }
-  api("/api/actions").then(function (r) {
-    if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
-    frame(); route();
-    // The opening screen: on the desk (not in an app's own window) when no app was asked for.
-    if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
-  });
+  // The registry, then the first view; but not before every app's script has run (they are deferred after this one, and
+  // the answer can come first: the app's view then found its module missing).
+  var asked = api("/api/actions");
+  function boot() {
+    asked.then(function (r) {
+      if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
+      frame(); route();
+      // The opening screen: on the desk (not in an app's own window) when no app was asked for.
+      if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   window.__purserDesk = { actions: function () { return ACTIONS; } };
 })();
