@@ -159,6 +159,9 @@ const HOOK_KEEP_MS = 24 * 60 * 60 * 1000;
 /** The security log keeps a row 90 days at least (a trigger refuses to delete a younger one), and writes at most 30 rows a minute per kind and network. */
 const SEC_LOG_KEEP_DAYS = 90;
 const SEC_LOG_ROWS_PER_MINUTE = 30;
+/** Set at the first signed sync (P11-034): from then on the bearer token is refused for the runner's sync. */
+const SIGNED_SYNC_SINCE = "signed_sync_since";
+
 /** The runner's alarm codes that are tamper alarms (src/passkey/failures.ts passkey_terms_tampered, a broken chain). */
 const TAMPER_CODE = /tamper|chain_broken|chain_invalid/;
 /** How far Airwallex's x-timestamp may be from our clock (a replay of an old event is refused). */
@@ -843,10 +846,12 @@ export class Relay {
 
   private async sync(req: Request): Promise<Response> {
     // P11-034: a signed sync (./relaySig.ts) is checked by its signature, its time and its nonce, and the token never
-    // travels; a runner from before sends the token as a bearer, still accepted. A signature that is present but wrong
-    // is refused, never retried as a bearer.
+    // travels; a runner from before sends the token as a bearer, accepted only until this relay has taken its first
+    // signed sync: from then on the bearer is refused for good (the runner was upgraded; a bearer now is a replayed or
+    // stolen token, not an old runner). A signature that is present but wrong is refused, never retried as a bearer.
     const sig = req.headers.get(RELAY_SIG_HEADER);
     if (sig === null) {
+      if (this.get(SIGNED_SYNC_SINCE) !== null) return error(401, "this relay takes signed syncs only (since the runner first signed one): the bearer token is refused");
       const auth = req.headers.get("authorization") ?? "";
       const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
       if (!given || !((await sameSecret(given, this.opts.relayToken)) || (this.opts.relayTokenNext ? await sameSecret(given, this.opts.relayTokenNext) : false))) return error(401, "the relay token is missing or wrong");
@@ -863,6 +868,7 @@ export class Relay {
       if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
       if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
       this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
+      if (this.get(SIGNED_SYNC_SINCE) === null) this.put(SIGNED_SYNC_SINCE, new Date(now).toISOString());
     }
     if (body === undefined || !isObject(body.value) || typeof body.value.state_hash !== "string") return error(400, "malformed sync");
     const { state_hash, state, acks, hook_acks } = body.value;

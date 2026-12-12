@@ -54,6 +54,22 @@ describe("the relay itself (worker/src/core.ts)", async () => {
     const h = await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW);
     expect((await send(relay(), { [RELAY_SIG_HEADER]: h }, body.replace("abc", "abd"))).status).toBe(401);
   });
+  it("refuse (P11-034): once the relay took a signed sync, the bearer token is refused for good", async () => {
+    const r = relay();
+    expect((await send(r, { authorization: `Bearer ${T}` })).status).toBe(200); // a runner from before
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    const after = await send(r, { authorization: `Bearer ${T}` });
+    expect(after.status).toBe(401);
+    expect(await after.text()).toMatch(/signed syncs only/);
+    // A fresh signature still goes through.
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+  });
+  it("refuse: a failed signature does not switch the bearer off, nor on", async () => {
+    const r = relay();
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(`${T}x`, "POST", "/api/runner/sync", body, NOW) })).status).toBe(401);
+    expect((await send(r, { authorization: `Bearer ${T}` })).status).toBe(200);
+    expect((await send(r, { authorization: `Bearer ${T}x` })).status).toBe(401);
+  });
   it("P04-022: during a rotation the next token is taken too; outside one it is refused", async () => {
     const NEXT = "next-relay-token-for-tests-98765";
     const rotating = () => new Relay(sqlOver(new Database(":memory:")), { relayToken: T, relayTokenNext: NEXT, now: () => t0 });
