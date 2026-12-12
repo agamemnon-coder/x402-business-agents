@@ -25,11 +25,17 @@ export interface ScanConfig {
   targets: Record<string, string>;
   /** Post-quantum assets that pair with a classical one (classical ref to PQ ref), beside the rule's own (findings.ts). */
   hybridWith: Record<string, string>;
+  /**
+   * Hybrids a file builds from their parts (composite ref to the files and the part refs): in a file a pattern of
+   * `files` matches, a use of one of `parts` is the composite's, not a use of the part alone. E.g. an X-Wing written
+   * from ML-KEM-768 and X25519: its X25519 is X-Wing's half, not a classical key exchange.
+   */
+  composites: Record<string, { files: RegExp[]; parts: string[] }>;
 }
 
-export const EMPTY_CONFIG: ScanConfig = { roots: ["."], exclude: [], patterns: {}, legacyAllowed: {}, owners: {}, targets: {}, hybridWith: {} };
+export const EMPTY_CONFIG: ScanConfig = { roots: ["."], exclude: [], patterns: {}, legacyAllowed: {}, owners: {}, targets: {}, hybridWith: {}, composites: {} };
 
-const KEYS = new Set(["$comment", "roots", "exclude", "patterns", "legacyAllowed", "owners", "targets", "hybridWith"]);
+const KEYS = new Set(["$comment", "roots", "exclude", "patterns", "legacyAllowed", "owners", "targets", "hybridWith", "composites"]);
 const REFS = new Set(CATALOGUE.map((a) => a.ref));
 
 export class ConfigError extends Error {
@@ -84,6 +90,13 @@ export function parseConfig(raw: unknown): ScanConfig {
     hybridWith: refMap(raw.hybridWith, "hybridWith", (x, ref) => {
       if (typeof x !== "string" || !REFS.has(x)) throw new ConfigError(`hybridWith.${ref} is not an asset the scanner knows`);
       return x;
+    }),
+    composites: refMap(raw.composites, "composites", (x, ref) => {
+      if (!isObj(x)) throw new ConfigError(`composites.${ref} is not an object with files and parts`);
+      for (const k of Object.keys(x)) if (k !== "files" && k !== "parts") throw new ConfigError(`composites.${ref}: unknown key ${JSON.stringify(k)}`);
+      const parts = strings(x.parts, `composites.${ref}.parts`);
+      for (const p of parts) if (!REFS.has(p) || p === ref) throw new ConfigError(`composites.${ref}.parts: ${p} is not another asset the scanner knows`);
+      return { files: strings(x.files, `composites.${ref}.files`).map((s) => regex(s, `composites.${ref}.files`)), parts };
     }),
   };
 }

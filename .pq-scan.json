@@ -1,7 +1,6 @@
 {
-  "$comment": "purser-pq-scan's settings for Purser itself (packages/pq-scan, docs/security/products.md): the same scope as npm run cbom (scripts/cbom.ts SCAN_ROOTS), Purser's own wrappers and names around the platform's cryptography (its random helpers, its TLS setup, the KMS signers' algorithm name, its FROST modules), and the Crypto Steward's policy facts (src/crypto/steward/policy.ts ALGORITHM_RULES and LEGACY_ALLOWED). packages/pq-scan/test/purser.test.ts holds the scan to docs/security/cbom.cdx.json and the steward's findings.",
+  "$comment": "purser-pq-scan's settings for Purser itself (packages/pq-scan, docs/security/products.md): the same scope as npm run cbom (scripts/cbom.ts SCAN_ROOTS), Purser's own wrappers and names around the platform's cryptography (its random helpers, its TLS setup, the KMS signers' algorithm name, its FROST modules), the hybrids a file builds from their parts (composites: src/crypto/xwingLean.ts is X-Wing, so its X25519 and ML-KEM-768 count as X-Wing, not as a classical X25519), and the Crypto Steward's policy facts (src/crypto/steward/policy.ts ALGORITHM_RULES and LEGACY_ALLOWED). packages/pq-scan/test/purser.test.ts holds the scan to docs/security/cbom.cdx.json and the steward's findings.",
   "roots": ["src", "cloud/src", "worker/src", "notary/src", "pq-authenticator/src"],
-  "exclude": ["^src/crypto/xwingLean\\.ts$"],
   "patterns": {
     "crypto/algorithm/csprng": ["\\bsecureRandom(?:Bytes|Hex|B64u)\\b"],
     "crypto/protocol/tls-key-exchange": ["\\bensurePqTls\\("],
@@ -40,5 +39,8 @@
   "hybridWith": {
     "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65",
     "crypto/algorithm/frost-ed25519-sha512": "crypto/algorithm/ml-dsa-65"
+  },
+  "composites": {
+    "crypto/algorithm/x-wing": { "files": ["^src/crypto/xwingLean\\.ts$"], "parts": ["crypto/algorithm/x25519", "crypto/algorithm/ml-kem-768"] }
   }
 }

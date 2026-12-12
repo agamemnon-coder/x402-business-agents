@@ -156,11 +156,14 @@ does not compile is refused):
   "legacyAllowed": { "crypto/algorithm/sha-1": "a partner's file format fixes it" },
   "owners": { "crypto/algorithm/ecdsa-p256": "platform" },
   "targets": { "crypto/algorithm/ecdsa-p256": "ML-DSA-65 passkeys when platforms ship them" },
-  "hybridWith": { "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65" }
+  "hybridWith": { "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65" },
+  "composites": { "crypto/algorithm/x-wing": { "files": ["^src/crypto/xwing\\.ts$"], "parts": ["crypto/algorithm/x25519", "crypto/algorithm/ml-kem-768"] } }
 }
 ```
 
-`patterns` teaches the scanner the repository's own wrappers. A worked example: [Purser's own file](https://github.com/agamemnon-coder/x402-business-agents/blob/main/.pq-scan.json).
+`patterns` teaches the scanner the repository's own wrappers. `composites` names the files that build a hybrid from
+its parts (an X-Wing written from ML-KEM-768 and X25519): there, a use of a part is the hybrid's, not a classical use
+of its own; the same part anywhere else is reported as itself. A worked example: [Purser's own file](https://github.com/agamemnon-coder/x402-business-agents/blob/main/.pq-scan.json).
 
 ## Security model and limits
 
