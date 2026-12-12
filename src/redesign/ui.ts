@@ -579,7 +579,14 @@ export const pageTitle = (t: string) => (/^Purser\b/.test(t) ? t : `Purser · ${
 /** A page's structured data (schema.org JSON-LD): what the page is, never a rating, a price or a customer. */
 export type JsonLd = Record<string, unknown> | Record<string, unknown>[];
 export function webPageLd(o: { title: string; description: string; url?: string }): JsonLd {
-  return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}), isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL } };
+  // 12 Dec (GEO: "AI-proof everywhere"): each page says what it is about, Purser the software, and who publishes it, with
+  // the code and the plain-text guides an answer engine can quote. No rating, price, customer or award.
+  return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}),
+    isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL },
+    about: { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web",
+      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Post-quantum signatures. Test money only.",
+      url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
+    publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }
 /** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
 export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
