@@ -211,20 +211,26 @@ export function tlsTrustCheck(env: Env): { refusals: string[]; warnings: string[
   return { refusals, warnings };
 }
 
-/** Rule 5: what the runner's outbound TLS offers (src/lib/pqTls.ts's state): a warning when it has no ML-KEM group. */
-export function pqKexWarnings(state: PqTlsState | undefined): string[] {
+/**
+ * Rule 5: what the runner's outbound TLS offers (src/lib/pqTls.ts's state): a warning when it has no ML-KEM group. In a
+ * list set elsewhere, X25519MLKEM768 counts when it is required; marked optional ("?", skipped by a build without it)
+ * it counts only when this Node is known to offer it (`mlkemAvailable`), since otherwise OpenSSL drops it silently.
+ */
+export function pqKexWarnings(state: PqTlsState | undefined, mlkemAvailable?: boolean): string[] {
   if (!state || state.mode === "pq-hybrid" || state.mode === "not-node") return [];
   if (state.mode === "operator") {
-    if (state.groups.replace(/[*?]/g, "").split(/[:/]/).some((g) => g.trim().toUpperCase() === PQ_GROUP.toUpperCase())) return [];
+    const entries = state.groups.split(/[:/]/).map((g) => g.trim()).filter((g) => g.replace(/[*?]/g, "").toUpperCase() === PQ_GROUP.toUpperCase());
+    if (entries.some((g) => !g.includes("?")) || (entries.length && mlkemAvailable === true)) return [];
+    if (entries.length) return [`tls.DEFAULT_ECDH_CURVE is set to ${state.groups.slice(0, 120)}, where ${PQ_GROUP} is optional (?) and this Node ${mlkemAvailable === false ? "cannot offer it" : "was not checked for it"}: outbound TLS may use classical key exchange only (X25519 or ECDH), so partner traffic recorded today could be opened by a quantum computer later; run Node 22.20+ or 24 (OpenSSL 3.5), or leave it unset`];
     return [`tls.DEFAULT_ECDH_CURVE is set to ${state.groups.slice(0, 120)}, which has no post-quantum group: outbound TLS uses classical key exchange only (X25519 or ECDH), so partner traffic recorded today could be opened by a quantum computer later; leave it unset (the runner offers ${PQ_GROUP} first) or add ${PQ_GROUP}`];
   }
   return [`this Node cannot offer the post-quantum hybrid group ${PQ_GROUP} (${state.why.slice(0, 160)}): outbound TLS uses classical key exchange only, so partner traffic recorded today could be opened by a quantum computer later; run Node 22.20+ or 24 (OpenSSL 3.5)`];
 }
 
 /** Every rule, in order: secrets from the store, no `.env` secret in the clear, the ledger at rest. */
-export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string; pqTls?: PqTlsState }): { refusals: string[]; warnings: string[]; filled: string[] } {
+export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string; pqTls?: PqTlsState; mlkemAvailable?: boolean }): { refusals: string[]; warnings: string[]; filled: string[] } {
   const t = tlsTrustCheck(env);
-  const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings, ...pqKexWarnings(o.pqTls)];
+  const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings, ...pqKexWarnings(o.pqTls, o.mlkemAvailable)];
   let filled: string[] = [];
   try { filled = loadRunnerSecrets(env, deps); } catch (e) { refusals.push((e as Error).message); }
   const plain = envFileRefusal(deps, o.root);

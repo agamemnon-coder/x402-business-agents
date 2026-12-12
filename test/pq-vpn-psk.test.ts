@@ -1,17 +1,18 @@
 // Purser OS Workstation, VPN: a post-quantum pre-shared key for WireGuard (appliance/workstation/src/vpn.ts,
 // bin/purser-vpn-pqpsk.ts, purser-vpn-pqpsk@.service). Fedora ships no Rosenpass, so the Workstation runs its own
-// ML-KEM-768 exchange inside the tunnel and sets WireGuard's PSK from it. Refusals first: a wrong pinned key, a changed
+// ML-KEM-768 exchange with the peer's endpoint, outside the tunnel, and sets WireGuard's PSK from it. A mismatch (a
+// lost acknowledgement, a failed `wg set`, a restarted peer) heals at the next round. Refusals first: a wrong pinned key, a changed
 // byte, a malformed message, an exchange from another address, a missing config or seed: no PSK is set, and the VPN is
 // shown as "classical only", never silently. Then the exchange end to end on loopback, two processes and a fake `wg`.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { type AddressInfo } from "node:net";
+import { createConnection, createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROGRAMS } from "../appliance/workstation/scripts/bundle.js";
 import { posture, type PostureInputs } from "../appliance/workstation/src/posture.js";
-import { killswitchRules, pinnedPeerKey, pqKeyFromSeed, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
+import { killswitchRules, pinnedPeerKey, pqExchangeEndpoints, pqKeyFromSeed, pqPskAgent, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
 
 const WS = join(process.cwd(), "appliance/workstation");
 const seedOf = (n: number) => new Uint8Array(64).fill(n);
@@ -22,7 +23,21 @@ const WG_PEER = Buffer.alloc(32, 0x11).toString("base64"); // a made-up WireGuar
 const made: string[] = [], procs: ChildProcess[] = [];
 afterEach(() => { for (const p of procs.splice(0)) p.kill("SIGKILL"); for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const temp = () => { const d = mkdtempSync(join(tmpdir(), "pq-vpn-")); made.push(d); return d; };
+const listen = (srv: Server) => new Promise<number>((r) => { const done = () => r((srv.address() as AddressInfo).port); if (srv.listening) done(); else srv.once("listening", done); });
+/** A relay that passes everything but the responder's acknowledgement: it closes the connection instead. */
+function dropAckRelay(target: number): Server {
+  return createServer((client) => {
+    client.on("error", () => {});
+    const up = createConnection({ host: "127.0.0.1", port: target });
+    up.on("error", () => {});
+    client.pipe(up);
+    let lines = 0;
+    up.on("data", (d: Buffer) => { if (lines >= 1) { client.destroy(); return; } const t = d.toString(); const i = t.indexOf("\n"); if (i >= 0) { lines++; client.write(t.slice(0, i + 1)); } else client.write(d); });
+  }).listen(0, "127.0.0.1");
+}
 const cfg = (over: Partial<Record<string, unknown>> = {}) => PqPskConfig.parse({ version: 1, iface: "wg0", role: "initiator", peer: WG_PEER, peer_mlkem: b64(ek(R)), responder: { ip: "127.0.0.1", port: 9 }, ...over });
+/** A responder on any free loopback port (port 0: not a valid config value, so set after parsing). */
+const respCfg = () => ({ ...cfg({ role: "responder", peer_mlkem: b64(ek(I)) }), responder: { ip: "127.0.0.1", port: 0 } });
 
 /** One whole exchange in memory: I pins `iPins`, R pins `rPins`. */
 function exchange(iPins = ek(R), rPins = ek(I), tamper: { m1?: (m: Record<string, string>) => void; m2?: (m: Record<string, string>) => void; m3?: (m: Record<string, string>) => void } = {}) {
@@ -51,6 +66,14 @@ describe("the ML-KEM-768 exchange: refusals", () => {
     expect(() => exchange(undefined, undefined, { m2: (m) => { m.nR = flip(m.nR!); } })).toThrow(/does not verify/);
     expect(() => exchange(undefined, undefined, { m3: (m) => { m.tagI = flip(m.tagI!); } })).toThrow(/initiator's confirmation does not verify/);
   });
+  it("a replayed exchange sets nothing: a recorded M1 gets a fresh answer, and the recorded M3 does not confirm it", () => {
+    const s = pqPskStart({ seed: I, peerEk: ek(R) });
+    const r = pqPskRespond({ seed: R, peerEk: ek(I) }, s.msg);
+    const f = pqPskFinish(s.state, r.msg);
+    expect(pqPskConfirm(r.pending, f.msg).equals(f.psk)).toBe(true);
+    const again = pqPskRespond({ seed: R, peerEk: ek(I) }, s.msg);
+    expect(() => pqPskConfirm(again.pending, f.msg)).toThrow(/initiator's confirmation does not verify/);
+  });
   it("a malformed message is refused before any ML-KEM operation: wrong lengths, other versions, extra fields, non-canonical base64", () => {
     expect(() => exchange(undefined, undefined, { m1: (m) => { m.ekE = b64(new Uint8Array(1183)); } })).toThrow(/1184 bytes/);
     expect(() => exchange(undefined, undefined, { m1: (m) => { m.v = "purser/vpn-pqpsk/v0"; } })).toThrow();
@@ -59,7 +82,8 @@ describe("the ML-KEM-768 exchange: refusals", () => {
   });
   it("a config without a usable pinned key, or a responder that would take an exchange from anyone, is refused", () => {
     expect(() => pinnedPeerKey(cfg({ peer_mlkem: b64(new Uint8Array(32)) }))).toThrow(/classical only/);
-    expect(PqPskConfig.safeParse({ version: 1, iface: "wg0", role: "responder", peer: WG_PEER, peer_mlkem: b64(ek(I)), responder: { ip: "10.0.0.1", port: 7477 } }).success).toBe(false);
+    expect(PqPskConfig.safeParse({ ...cfg(), allow_from: "10.0.0.2" }).success).toBe(false); // allow_from is a responder's
+    expect(PqPskConfig.safeParse({ version: 1, iface: "wg0", role: "responder", peer: WG_PEER, peer_mlkem: b64(ek(I)), responder: { ip: "0.0.0.0", port: 7477 } }).success).toBe(true);
     expect(PqPskConfig.safeParse({ ...cfg(), iface: "wg0; rm -rf /" }).success).toBe(false);
     expect(PqPskConfig.safeParse({ ...cfg(), peer: "not-a-key" }).success).toBe(false);
     expect(PqPskConfig.safeParse({ ...cfg(), interval_s: 600 }).success).toBe(false);
@@ -76,12 +100,11 @@ describe("the ML-KEM-768 exchange: what it gives", () => {
     expect(wgSetPskArgs(cfg(), "/run/purser/vpn-pq/wg0/psk")).toEqual(["set", "wg0", "peer", WG_PEER, "preshared-key", "/run/purser/vpn-pq/wg0/psk"]);
   });
 
-  it("over a socket: the responder takes an exchange from its peer's address only", async () => {
+  it("over a socket: one exchange per connection; with allow_from set, from that address only", async () => {
     const keys: Buffer[] = [], refused: string[] = [];
     const rc = { ...cfg({ role: "responder", peer_mlkem: b64(ek(I)), allow_from: "127.0.0.1" }), responder: { ip: "127.0.0.1", port: 0 } }; // port 0: any free one
-    const srv = pqPskServe(rc, R, (k) => keys.push(k), (w) => refused.push(w));
-    await new Promise((r) => srv.once("listening", r));
-    const port = (srv.address() as AddressInfo).port;
+    const srv = pqPskServe(rc, R, (k) => { keys.push(k); return true; }, (w) => refused.push(w));
+    const port = await listen(srv);
     const psk = await pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I);
     expect(keys).toHaveLength(1);
     expect(keys[0]!.equals(psk)).toBe(true);
@@ -89,13 +112,95 @@ describe("the ML-KEM-768 exchange: what it gives", () => {
     await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port }, peer_mlkem: b64(ek(X)) }), I)).rejects.toThrow();
     expect(keys).toHaveLength(1);
     srv.close();
-    // A responder that allows another address refuses this one.
-    const other = pqPskServe({ ...rc, allow_from: "10.9.9.9" }, R, (k) => keys.push(k), (w) => refused.push(w));
-    await new Promise((r) => other.once("listening", r));
-    await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port: (other.address() as AddressInfo).port } }), I)).rejects.toThrow();
+    const other = pqPskServe({ ...rc, allow_from: "10.9.9.9" }, R, (k) => { keys.push(k); return true; }, (w) => refused.push(w));
+    await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port: await listen(other) } }), I)).rejects.toThrow();
     other.close();
     expect(keys).toHaveLength(1);
     expect(refused.join(" ")).toMatch(/not 10\.9\.9\.9/);
+  });
+
+  it("B1: a responder whose `wg set` fails does not acknowledge, so the initiator sets nothing either", async () => {
+    const set: Buffer[] = [], refused: string[] = [], logged: string[] = [];
+    const srv = pqPskServe(respCfg(), R, () => false, (w) => refused.push(w));
+    const a = pqPskAgent(cfg({ responder: { ip: "127.0.0.1", port: await listen(srv) } }), I, { apply: (k) => { set.push(k); return true; }, log: (l) => logged.push(l) });
+    expect(await a.round()).toBe(false);
+    srv.close();
+    expect(set).toEqual([]);
+    expect(a.current()).toBeNull();
+    expect(refused.join(" ")).toMatch(/WireGuard did not take it here: not acknowledged/);
+    expect(logged.join(" ")).toMatch(/exchange failed, no new key set/);
+  });
+
+  it("B3: a reset after M1, or an address not up yet, never brings the responder down; it answers the next exchange", async () => {
+    const refused: string[] = [];
+    const blocker = createServer(() => {});
+    const port = await listen(blocker.listen(0, "127.0.0.1"));
+    const srv = pqPskServe({ ...respCfg(), responder: { ip: "127.0.0.1", port } }, R, () => true, (w) => refused.push(w), 5000, 50);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(refused.join(" ")).toMatch(/cannot listen on 127\.0\.0\.1:\d+: .*trying again/);
+    await new Promise<void>((r) => blocker.close(() => r()));
+    for (let n = 0; n < 100 && !srv.listening; n++) await new Promise((r) => setTimeout(r, 20));
+    expect(srv.listening).toBe(true);
+    // A peer that sends M1 and resets the connection.
+    const raw = createConnection({ host: "127.0.0.1", port });
+    await new Promise((r) => raw.once("connect", r));
+    raw.write(`${JSON.stringify(pqPskStart({ seed: I, peerEk: ek(R) }).msg)}\n`);
+    await new Promise((r) => setTimeout(r, 50));
+    raw.resetAndDestroy();
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I)).length).toBe(32);
+    srv.close();
+  });
+});
+
+describe("a mismatch heals within one round (the exchange runs outside the tunnel)", () => {
+  /** Two ends, each with its "interface" PSK; the responder's `wg set` can be made to fail. */
+  async function ends() {
+    const wgI = { key: null as Buffer | null }, wgR = { key: null as Buffer | null, fail: 0 };
+    const respond = () => pqPskAgent(respCfg(), R, { apply: (k) => { if (wgR.fail > 0) { wgR.fail--; return false; } wgR.key = k; return true; } });
+    let srv = respond().serve(5000, 50);
+    const port = await listen(srv);
+    const init = (p = port) => pqPskAgent(cfg({ responder: { ip: "127.0.0.1", port: p } }), I, { apply: (k) => { wgI.key = k; return true; } });
+    const inSync = () => !!wgI.key && !!wgR.key && wgI.key.equals(wgR.key);
+    const restartResponder = async () => { await new Promise<void>((r) => srv.close(() => r())); wgR.key = null; srv = respond().serve(5000, 50); srv.listen(port, "127.0.0.1"); await new Promise((r) => setTimeout(r, 30)); };
+    afterEachClose.push(() => srv.close());
+    return { wgI, wgR, port, init, inSync, restartResponder };
+  }
+  const afterEachClose: (() => void)[] = [];
+  afterEach(() => { for (const f of afterEachClose.splice(0)) f(); });
+
+  it("a failed `wg set` on the responder: neither end sets, the next round agrees", async () => {
+    const e = await ends();
+    e.wgR.fail = 1;
+    const a = e.init();
+    expect(await a.round()).toBe(false);
+    expect(e.wgI.key).toBeNull();
+    expect(await a.round()).toBe(true);
+    expect(e.inSync()).toBe(true);
+  });
+
+  it("a lost acknowledgement (the responder set its key, the initiator did not): the next round agrees", async () => {
+    const e = await ends();
+    expect(await e.init().round()).toBe(true);
+    const before = e.wgI.key!;
+    const relay = dropAckRelay(e.port);
+    const viaRelay = e.init(await listen(relay));
+    expect(await viaRelay.round(5000, 300)).toBe(false);
+    expect(e.wgI.key!.equals(before)).toBe(true);
+    expect(e.wgR.key!.equals(before)).toBe(false); // out of step now
+    relay.close();
+    expect(await e.init().round()).toBe(true);
+    expect(e.inSync()).toBe(true);
+  });
+
+  it("a restarted peer (its key gone): the next round agrees", async () => {
+    const e = await ends();
+    const a = e.init();
+    expect(await a.round()).toBe(true);
+    await e.restartResponder();
+    expect(e.wgR.key).toBeNull();
+    expect(await a.round()).toBe(true);
+    expect(e.inSync()).toBe(true);
   });
 });
 
@@ -109,6 +214,8 @@ describe("the VPN says classical only when it is, never silently", () => {
     expect(vpnPqStatus(wg, st({ iface: "wg1" }), NOW).mode).toBe("classical-only");
     expect(vpnPqStatus(wg, { ...st(), psk: "leaked" }, NOW).mode).toBe("classical-only");
     expect(vpnPqStatus(wg, st(), NOW)).toMatchObject({ mode: "pq-psk", detail: expect.stringMatching(/ML-KEM-768 pre-shared key, renewed 30 s ago/) });
+    expect(vpnPqStatus(wg, st(), NOW).detail).not.toMatch(/still classical/);
+    expect(vpnPqStatus(wg, st({ rounds: 1 }), NOW).detail).toMatch(/uses it from its next handshake .* session keys until then are still classical/);
     expect(vpnPqStatus({ ...wg, type: "vpn" }, st(), NOW).mode).toBe("unknown");
   });
   it("the VPN list carries it per connected tunnel and in one line; the Status panel shows the row", () => {
@@ -137,18 +244,27 @@ describe("the shipped unit, the image and the kill switch", () => {
     expect(u).toMatch(/^RuntimeDirectory=purser\/vpn-pq\/%i$/m);
     expect(u).toMatch(/^CapabilityBoundingSet=CAP_NET_ADMIN$/m);
     expect(u).toMatch(/^ProtectSystem=strict$/m);
+    for (const h of ["UMask=0077", "ProtectProc=invisible", "ProtectKernelLogs=yes", "ProtectClock=yes", "ProtectHostname=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "SystemCallFilter=@system-service"]) expect(u).toMatch(new RegExp(`^${h}$`, "m"));
     expect((PROGRAMS as readonly string[]).includes("purser-vpn-pqpsk")).toBe(true);
     const cf = readFileSync(join(WS, "Containerfile"), "utf8");
     expect(cf).toMatch(/common="[^"]*\bwireguard-tools\b[^"]*"/);
     // Not enabled by the image: it needs the owner's keys first.
     expect(cf).not.toMatch(/enable[^;]*purser-vpn-pqpsk/);
   });
-  it("the kill switch is unchanged: out only through lo, wg*, tun*, DHCP and the VPN servers (the exchange runs inside wg*)", () => {
+  it("the kill switch: out only through lo, wg*, tun*, DHCP and the VPN servers, plus exactly each PQ exchange's address and TCP port", () => {
     const r = killswitchRules([{ ip: "198.51.100.7", port: 51820 }]);
     expect(r).toMatch(/policy drop;/);
     expect(r).toMatch(/oifname "wg\*" accept/);
     expect(r).toMatch(/ip daddr 198\.51\.100\.7 udp dport 51820 accept/);
     expect(r).not.toMatch(/tcp/);
+    const pq = pqExchangeEndpoints([cfg({ responder: { ip: "198.51.100.7", port: 7477 } }), respCfg(), { version: 1, iface: "bad iface" }, "junk"]);
+    expect(pq).toEqual([{ ip: "198.51.100.7", port: 7477 }]);
+    const r2 = killswitchRules([{ ip: "198.51.100.7", port: 51820 }], pq);
+    expect(r2.match(/tcp/g)).toHaveLength(1);
+    expect(r2).toMatch(/^ {4}ip daddr 198\.51\.100\.7 tcp dport 7477 accept$/m);
+    expect(() => killswitchRules([{ ip: "198.51.100.7", port: 51820 }], [{ ip: "example.com", port: 1 }])).toThrow();
+    const ks = readFileSync(join(WS, "bin/purser-killswitch.ts"), "utf8");
+    expect(ks).toMatch(/pqExchangeEndpoints\(pqConfigs\)/);
   });
 });
 
@@ -167,12 +283,37 @@ describe("purser-vpn-pqpsk, the program", () => {
     expect(Buffer.from(k.stdout.trim().split("\n").at(-1)!, "base64").length).toBe(1184);
     expect(statSync(join(etc, "wg0.seed")).mode & 0o777).toBe(0o600);
     expect(spawnSync(tsx, [bin, "keygen", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).stderr).toMatch(/exists/);
+    writeFileSync(join(etc, "wg0.json"), JSON.stringify(cfg()));
+    chmodSync(join(etc, "wg0.seed"), 0o644);
+    expect(spawnSync(tsx, [bin, "run", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).stderr).toMatch(/wg0\.seed can be read by others \(mode 644\)/);
+    chmodSync(join(etc, "wg0.seed"), 0o600);
     writeFileSync(join(etc, "wg0.json"), JSON.stringify({ ...cfg(), peer_mlkem: "AAAA" }));
     expect(spawnSync(tsx, [bin, "run", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).stderr).toMatch(/not an ML-KEM-768 public key.*classical only/);
     const st = spawnSync(tsx, [bin, "status", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 });
     expect(st.status).toBe(3);
     expect(st.stdout).toMatch(/^classical only/);
     expect(spawnSync(tsx, [bin, "run", "../x"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).status).toBe(1);
+  }, 120_000);
+
+  it("B1 end to end: a responder whose wg exits 1 acknowledges nothing, and the initiator sets nothing", async () => {
+    const d = temp(), okWg = fakeWg(d), badWg = join(d, "wg-fails");
+    writeFileSync(badWg, `#!/bin/bash\necho "$*" >> "${d}/wg-fails.log"\necho "Unable to modify interface" >&2\nexit 1\n`); chmodSync(badWg, 0o755);
+    const side = (name: string, seed: Uint8Array, c: Record<string, unknown>) => { const etc = join(d, name, "etc"), run = join(d, name, "run"); mkdirSync(etc, { recursive: true }); writeFileSync(join(etc, "wg0.seed"), seed, { mode: 0o600 }); writeFileSync(join(etc, "wg0.json"), JSON.stringify(c)); return { etc, run }; };
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const r = side("r", R, { version: 1, iface: "wg0", role: "responder", peer: WG_PEER, peer_mlkem: b64(ek(I)), responder: { ip: "127.0.0.1", port } });
+    const i = side("i", I, { version: 1, iface: "wg0", role: "initiator", peer: WG_PEER, peer_mlkem: b64(ek(R)), responder: { ip: "127.0.0.1", port } });
+    const run = (s2: { etc: string; run: string }, w: string) => {
+      const p = spawn(tsx, [bin, "run", "wg0"], { env: env(s2.etc, s2.run, w) }); procs.push(p);
+      let out = ""; p.stdout.on("data", (b: Buffer) => { out += b.toString(); }); p.stderr.on("data", (b: Buffer) => { out += b.toString(); });
+      return { waitFor: async (re: RegExp) => { for (let n = 0; n < 1200 && !re.test(out); n++) await new Promise((x) => setTimeout(x, 50)); if (!re.test(out)) throw new Error(`timed out: ${out}`); return out; } };
+    };
+    const resp = run(r, badWg);
+    await resp.waitFor(/answering exchanges/);
+    const init = run(i, okWg);
+    expect(await init.waitFor(/exchange failed, no new key set/)).toMatch(/exchange failed, no new key set/);
+    expect(await resp.waitFor(/not acknowledged/)).toMatch(/wg did not take the key on wg0/);
+    expect(existsSync(join(i.run, "wg0/state.json"))).toBe(false);
+    expect(existsSync(join(d, "wg.log"))).toBe(false); // the initiator never ran wg set
   }, 120_000);
 
   it("end to end on loopback: responder and initiator agree, each sets it with wg, the status turns post-quantum", async () => {

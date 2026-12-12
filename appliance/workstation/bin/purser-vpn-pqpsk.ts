@@ -1,5 +1,5 @@
 // purser-vpn-pqpsk (root; purser-vpn-pqpsk@<iface>.service): a post-quantum pre-shared key for one WireGuard peer,
-// made by an ML-KEM-768 exchange inside the tunnel and renewed every interval (src/vpn.ts, "The post-quantum
+// made by an ML-KEM-768 exchange with the peer's endpoint (outside the tunnel, so a mismatch heals) and renewed every interval (src/vpn.ts, "The post-quantum
 // pre-shared key"). Fedora ships no Rosenpass; this is the Workstation's own exchange, the same on both ends.
 //
 //   purser-vpn-pqpsk keygen <iface>   make this end's ML-KEM-768 seed (/etc/purser/vpn-pq/<iface>.seed, 0600) once,
@@ -15,9 +15,9 @@
 // the tests only.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fingerprint, pinnedPeerKey, pqKeyFromSeed, pqPskInitiate, pqPskServe, PqPskConfig, PqPskState, vpnPqStatus, wgSetPskArgs } from "../src/vpn.js";
+import { fingerprint, pinnedPeerKey, pqKeyFromSeed, pqPskAgent, PqPskConfig, vpnPqStatus, wgSetPskArgs } from "../src/vpn.js";
 
 const ETC = process.env.PURSER_VPN_PQ_ETC ?? "/etc/purser/vpn-pq", RUN = process.env.PURSER_VPN_PQ_RUN ?? "/run/purser/vpn-pq", WG = process.env.PURSER_WG ?? "wg";
 const [cmd, ifaceArg] = process.argv.slice(2);
@@ -28,6 +28,9 @@ const seedFile = join(ETC, `${iface}.seed`), confFile = join(ETC, `${iface}.json
 
 function seed(): Uint8Array {
   if (!existsSync(seedFile)) refuse(`${seedFile} is missing: run purser-vpn-pqpsk keygen ${iface} first. Until then the VPN is classical only`);
+  const st = statSync(seedFile);
+  if ((st.mode & 0o077) !== 0) refuse(`${seedFile} can be read by others (mode ${(st.mode & 0o777).toString(8)}): chmod 600 it, or make a new key`);
+  if (st.uid !== 0) refuse(`${seedFile} is not root's (owner ${st.uid}): chown root it`);
   const s = readFileSync(seedFile);
   if (s.length !== 64) refuse(`${seedFile} is not a 64-byte ML-KEM-768 seed`);
   return new Uint8Array(s);
@@ -62,10 +65,8 @@ if (cmd === "keygen") {
   process.exit(s.mode === "pq-psk" ? 0 : 3);
 } else if (cmd === "run") {
   const c = config(), s = seed();
-  const peerId = fingerprint("mlkem-ek", pinnedPeerKey(c));
   mkdirSync(dir, { recursive: true, mode: 0o755 });
   const pskFile = join(dir, "psk"), stateFile = join(dir, "state.json");
-  let current: Buffer | null = null, rounds = 0;
   const wg = (args: string[]) => spawnSync(WG, args, { encoding: "utf8", timeout: 10_000 });
   const apply = (psk: Buffer): boolean => {
     writeFileSync(`${pskFile}.new`, `${psk.toString("base64")}\n`, { mode: 0o600 }); chmodSync(`${pskFile}.new`, 0o600); renameSync(`${pskFile}.new`, pskFile);
@@ -73,29 +74,26 @@ if (cmd === "keygen") {
     if (r.status !== 0) { console.error(`purser-vpn-pqpsk: wg did not take the key on ${iface}: ${(r.stderr ?? "").trim().slice(0, 200)}`); return false; }
     return true;
   };
-  const took = (psk: Buffer) => {
-    if (!apply(psk)) return;
-    current = psk; rounds++;
-    const st: PqPskState = { version: 1, iface, role: c.role, at: new Date().toISOString(), rounds, interval_s: c.interval_s, psk_id: fingerprint("psk", psk), peer_mlkem_id: peerId };
-    writeFileSync(`${stateFile}.new`, `${JSON.stringify(st)}\n`, { mode: 0o644 }); renameSync(`${stateFile}.new`, stateFile);
-    console.log(`purser-vpn-pqpsk: ${iface}: post-quantum pre-shared key set (key ${st.psk_id}, round ${rounds})`);
-  };
+  const agent = pqPskAgent(c, s, {
+    apply,
+    onState: (st) => { writeFileSync(`${stateFile}.new`, `${JSON.stringify(st)}\n`, { mode: 0o644 }); renameSync(`${stateFile}.new`, stateFile); },
+    log: (line) => console.log(`purser-vpn-pqpsk: ${line}`),
+  });
   // NetworkManager re-applies its own profile when the connection comes back up, which drops the PSK: put it back.
-  const watchdog = () => {
-    if (!current) return;
+  // A key the peer no longer has (it restarted) is mended by the next round, which runs outside the tunnel.
+  setInterval(() => {
+    const cur = agent.current();
+    if (!cur) return;
     const r = wg(["show", iface, "preshared-keys"]);
     const line = (r.stdout ?? "").split("\n").find((l) => l.startsWith(`${c.peer}\t`));
-    if (r.status === 0 && line && line.split("\t")[1] !== current.toString("base64")) { console.error(`purser-vpn-pqpsk: ${iface}: the pre-shared key was replaced (a reconnect); putting the post-quantum one back`); apply(current); }
-  };
-  setInterval(watchdog, 10_000).unref();
+    if (r.status === 0 && line && line.split("\t")[1] !== cur.toString("base64")) { console.error(`purser-vpn-pqpsk: ${iface}: the pre-shared key was replaced (a reconnect); putting the post-quantum one back`); apply(cur); }
+  }, 10_000).unref();
   if (c.role === "initiator") {
-    const round = async () => {
-      try { took(await pqPskInitiate(c, s)); } catch (e) { console.error(`purser-vpn-pqpsk: ${iface}: exchange failed, no new key set: ${(e as Error).message}`); }
-    };
-    await round();
-    setInterval(() => void round(), c.interval_s * 1000);
+    // Every interval; 10 s after a failed round, so a mismatch heals at once.
+    const loop = async () => { const ok = await agent.round(); setTimeout(() => void loop(), ok ? c.interval_s * 1000 : 10_000); };
+    await loop();
   } else {
-    pqPskServe(c, s, took, (why) => console.error(`purser-vpn-pqpsk: ${iface}: refused an exchange: ${why}`));
-    console.log(`purser-vpn-pqpsk: ${iface}: answering exchanges on ${c.responder.ip}:${c.responder.port} from ${c.allow_from}`);
+    const srv = agent.serve();
+    srv.on("listening", () => console.log(`purser-vpn-pqpsk: ${iface}: answering exchanges on ${c.responder.ip}:${c.responder.port}${c.allow_from ? ` from ${c.allow_from}` : ""}`));
   }
 } else refuse("usage: purser-vpn-pqpsk keygen|pubkey|run|status <iface>");

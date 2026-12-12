@@ -4,7 +4,7 @@
 import tls from "node:tls";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyPqTls, PQ_GROUP, PQ_GROUPS, type TlsGroups } from "../src/lib/pqTls.js";
+import { applyPqTls, mlkemAvailable, PQ_GROUP, PQ_GROUPS, type TlsGroups } from "../src/lib/pqTls.js";
 import { pqKexWarnings, runnerStartGate, type GateDeps } from "../src/ops/startGate.js";
 
 const deps: GateDeps = { platform: "linux", cwd: "/r", readFile: () => null, exec: () => null, realpath: (p) => p };
@@ -22,7 +22,11 @@ describe("start gate, rule 5: the post-quantum key exchange on outbound TLS", ()
   it("a group list set by someone else without ML-KEM warns; with it, or with ours, nothing", () => {
     expect(pqKexWarnings({ mode: "operator", groups: "X25519:P-256" })[0]).toMatch(/has no post-quantum group: outbound TLS uses classical key exchange only/);
     expect(pqKexWarnings({ mode: "operator", groups: "x25519mlkem768:X25519" })).toEqual([]);
-    expect(pqKexWarnings({ mode: "operator", groups: "?*X25519MLKEM768/?*X25519" })).toEqual([]);
+    // Optional ("?"): counted only when this Node is known to offer it; otherwise OpenSSL would drop it silently.
+    expect(pqKexWarnings({ mode: "operator", groups: "?*X25519MLKEM768/?*X25519" })[0]).toMatch(/is optional \(\?\) and this Node was not checked for it/);
+    expect(pqKexWarnings({ mode: "operator", groups: "?*X25519MLKEM768/?*X25519" }, false)[0]).toMatch(/is optional \(\?\) and this Node cannot offer it/);
+    expect(pqKexWarnings({ mode: "operator", groups: "?*X25519MLKEM768/?*X25519" }, true)).toEqual([]);
+    expect(pqKexWarnings({ mode: "operator", groups: "*X25519MLKEM768/?*X25519" }, false)).toEqual([]);
     expect(pqKexWarnings({ mode: "operator", groups: "X25519MLKEM7680:X25519" })).toHaveLength(1);
     expect(pqKexWarnings({ mode: "pq-hybrid", groups: PQ_GROUPS })).toEqual([]);
     expect(pqKexWarnings(undefined)).toEqual([]);
@@ -36,6 +40,8 @@ describe("start gate, rule 5: the post-quantum key exchange on outbound TLS", ()
       expect(st).toEqual({ mode: "pq-hybrid", groups: PQ_GROUPS });
       expect(tls.DEFAULT_ECDH_CURVE).toBe(PQ_GROUPS);
       expect(pqKexWarnings(st)).toEqual([]);
+      expect(mlkemAvailable(tls as unknown as TlsGroups)).toBe(true);
+      expect(mlkemAvailable(fakeTls(false))).toBe(false);
     } finally { tls.DEFAULT_ECDH_CURVE = before; }
   });
 
@@ -53,6 +59,6 @@ describe("start gate, rule 5: the post-quantum key exchange on outbound TLS", ()
     const src = readFileSync("src/ops/runnerStart.ts", "utf8");
     expect(src.indexOf("ensurePqTls()")).toBeGreaterThan(0);
     expect(src.indexOf("ensurePqTls()")).toBeLessThan(src.indexOf("runnerStartGate("));
-    expect(src).toMatch(/runnerStartGate\(process\.env, nodeGateDeps\(\), \{ root, ledger: .*, pqTls \}\);/);
+    expect(src).toMatch(/runnerStartGate\(process\.env, nodeGateDeps\(\), \{ root, ledger: .*, pqTls, mlkemAvailable: mlkemAvailable\(\) \?\? undefined \}\);/);
   });
 });

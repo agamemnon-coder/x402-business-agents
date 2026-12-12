@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Purser OS Workstation: a subpolicy of Fedora's system crypto policy (crypto-policies(7)), set in the image with
-# `update-crypto-policies --no-reload --set DEFAULT:PURSER-PQ` (Containerfile). It changes ORDER only: the post-quantum
+# `update-crypto-policies --no-reload --set DEFAULT:PURSER-PQ` (Containerfile). It changes ORDER, and adds one thing:
+# the SNTRUP key exchange (OpenSSH's sntrup761x25519-sha512, a post-quantum hybrid), which DEFAULT does not list. The post-quantum
 # hybrid groups come first in every library that follows the policy (OpenSSL, GnuTLS, NSS, libssh, OpenSSH), so a TLS
 # client on this machine offers X25519MLKEM768 (MLKEM768-X25519 here) first with its key share. Classical groups stay
 # after them: a server without ML-KEM still answers with X25519 (refusing it would cut the machine off most of the web).

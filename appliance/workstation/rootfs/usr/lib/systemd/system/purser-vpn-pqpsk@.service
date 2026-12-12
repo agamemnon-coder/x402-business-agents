@@ -1,9 +1,10 @@
 # The post-quantum pre-shared key for the WireGuard tunnel %i (bin/purser-vpn-pqpsk.ts, src/vpn.ts): an ML-KEM-768
-# exchange inside the tunnel, every minute, and `wg set %i peer ... preshared-key` with what it made. Fedora ships no
+# exchange with the peer's endpoint over TCP, OUTSIDE the tunnel (so a key mismatch heals at the next round), every
+# minute, and `wg set %i peer ... preshared-key` with what it made. Fedora ships no
 # Rosenpass, so this stands in for it. Not enabled by the image: the owner runs `run0 purser-vpn-pqpsk keygen %i`,
 # writes /etc/purser/vpn-pq/%i.json with the peer's ML-KEM key, then `run0 systemctl enable --now
 # purser-vpn-pqpsk@%i.service` (purser-os-workstation.md, "VPN: post-quantum"). Without it the VPN app and the Status
-# panel say "classical only". The kill switch is unchanged: the exchange goes through %i itself.
+# panel say "classical only". The kill switch allows exactly the exchange's address and port, read from the same config.
 [Unit]
 Description=Purser VPN: post-quantum pre-shared key for WireGuard %i (ML-KEM-768)
 ConditionPathExists=/etc/purser/vpn-pq/%i.json
@@ -32,5 +33,13 @@ RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=CAP_NET_ADMIN
 SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+ProtectProc=invisible
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
 [Install]
 WantedBy=multi-user.target

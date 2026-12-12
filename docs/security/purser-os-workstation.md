@@ -342,18 +342,29 @@ and `test/pq-vpn-psk.test.ts`; every use is also in [pq-readiness.md](../evidenc
 **The VPN's pre-shared key.** WireGuard's handshake is X25519; its pre-shared key is mixed into every handshake, so a
 key only a post-quantum exchange made protects a recorded tunnel even if X25519 falls. Rosenpass does that, but Fedora
 44, 45 and Rawhide do not package it (packages.fedoraproject.org, searched 12 Dec 2026). So both ends run
-`purser-vpn-pqpsk`: each has a static ML-KEM-768 key and pins the other's; every minute, inside the tunnel, the
-initiator sends an ephemeral ML-KEM-768 key and a ciphertext to the responder's static key, the responder answers with
+`purser-vpn-pqpsk`: each has a static ML-KEM-768 key and pins the other's; every minute, over TCP to the responder's
+own endpoint (outside the tunnel, as Rosenpass does), the initiator sends an ephemeral ML-KEM-768 key and a ciphertext to the responder's static key, the responder answers with
 ciphertexts to the initiator's static key and to the ephemeral one, and both derive the key with HKDF-SHA-256 over the
 three shared secrets and the transcript, each confirming with a MAC before anything is set. Then
-`wg set <iface> peer <key> preshared-key`. A wrong pinned key, one changed byte or a malformed message sets nothing; an
-exchange from any address but the peer's tunnel address is refused. NetworkManager drops the key when it reconnects;
-the service puts it back within ten seconds. The kill switch is unchanged: the exchange travels through `wg*`.
+`wg set <iface> peer <key> preshared-key`. A wrong pinned key, one changed byte, a replayed or malformed message sets
+nothing. The responder sets its key first and acknowledges only when `wg set` took it; the initiator sets its key only
+on that acknowledgement. Why outside the tunnel: a key mismatch (a lost acknowledgement, a failed `wg set`, a peer that
+restarted) stops WireGuard's handshakes, and an exchange inside the tunnel could then never agree a new key. Outside,
+the next round reaches the peer whatever WireGuard's state, and a failed round is retried after 10 seconds, so a
+mismatch heals within one round (tested: lost acknowledgement, failed `wg set`, restarted peer). The channel needs no
+secrecy (an ML-KEM ciphertext reveals nothing) and the pinned keys authenticate both ends. The kill switch allows
+exactly each initiator config's responder address and TCP port (`purser-killswitch` reads `/etc/purser/vpn-pq/*.json`),
+nothing else. NetworkManager drops the key when it reconnects; the service puts it back within ten seconds. A socket
+reset or an address not up yet never ends the responder (it retries listening every 10 seconds). The seed must be
+root's, mode 0600, or the service refuses to start. Right after the first key is set, WireGuard's current session keys
+stay classical until its next handshake (at most 2 minutes), and the status says so.
 
 Setting it up (both ends, the responder being your own Linux WireGuard server running the same bundled program):
 `run0 purser-vpn-pqpsk keygen wg0` prints this end's ML-KEM public key; write `/etc/purser/vpn-pq/wg0.json`
-(`version`, `iface`, `role`, the WireGuard `peer` key, the other end's `peer_mlkem`, the `responder` address inside the
-tunnel, and on the responder `allow_from`); then `run0 systemctl enable --now purser-vpn-pqpsk@wg0.service`.
+(`version`, `iface`, `role`, the WireGuard `peer` key, the other end's `peer_mlkem`, the `responder` address and TCP port
+(on the initiator the server's public address, on the responder the address it listens on; open that port in the
+server's firewall), and on the responder optionally `allow_from`); then `run0 systemctl enable --now
+purser-vpn-pqpsk@wg0.service`, and on the Workstation restart the kill switch if it is on, so it allows the exchange.
 
 **Shown, never silent.** The VPN list (`vpn.list`) carries each connected tunnel's `pq` and one line for all; the Status
 panel has a "VPN key exchange" row: **Post-quantum** only while the key was renewed within three rounds, **Classical

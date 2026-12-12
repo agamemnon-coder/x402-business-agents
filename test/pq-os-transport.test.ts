@@ -79,7 +79,7 @@ describe("TLS: the system crypto policy prefers the ML-KEM hybrids", () => {
     expect(p.key_exchange!.slice(0, 2)).toEqual(["KEM-ECDH", "SNTRUP"]);
     expect(p.key_exchange).toEqual(expect.arrayContaining(FEDORA_DEFAULT.key_exchange));
   });
-  it("it changes order only, and holds whatever order the base policy lists the groups in", () => {
+  it("it changes order (and adds SNTRUP) only, and holds whatever order the base policy lists the groups in", () => {
     expect(new Set(PMOD.split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean).map((l) => l.split("=")[0]!.trim()))).toEqual(new Set(["group", "key_exchange"]));
     const shuffled = { ...FEDORA_DEFAULT, group: ["X25519", "SECP256R1", "FFDHE-2048", "MLKEM1024-X448", "P384-MLKEM1024", "MLKEM768-X25519", "P256-MLKEM768"] };
     expect(applyModule(PMOD, shuffled).group!.slice(0, 4)).toEqual(["MLKEM768-X25519", "P256-MLKEM768", "P384-MLKEM1024", "MLKEM1024-X448"]);
