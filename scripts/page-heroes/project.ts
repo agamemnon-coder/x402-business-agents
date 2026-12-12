@@ -173,7 +173,6 @@ export function aiWorkAlt(page: "CLAUDE.md" | "AGENTS.md", long = false): string
 // ---------------------------------------------------------------- CHANGELOG.md
 
 export const releaseName = (v: readonly string[]) => v.join(" – ");
-const prs = (n: number) => `${n} pull request${n === 1 ? "" : "s"}`;
 
 export function changelogSvg(theme: Theme): string {
   const c = C[theme], top = 104, h = 48, gap = 8;
