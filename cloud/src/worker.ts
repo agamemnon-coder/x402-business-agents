@@ -39,6 +39,7 @@ import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { sweepCloudLogs } from "./storeSweep.js";
+import { sweepCloudBlobs } from "./blobSweep.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
@@ -389,6 +390,12 @@ export default {
     await edge("store_sweep_failed", async () => {
       const r = await sweepCloudLogs(env.sql);
       logEvent(r.findings.length ? "error" : "info", "store_sweep", { tables: r.tables.length, rows: r.rows, capped: r.capped, findings: r.findings.length, first: r.findings.slice(0, 20) });
+    });
+    // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
+    // a company gone or of an export past its day is a finding; accounts and addresses are counted per place.
+    await edge("blob_sweep_failed", async () => {
+      const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
+      logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
