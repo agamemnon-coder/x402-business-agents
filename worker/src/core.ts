@@ -849,13 +849,33 @@ export class Relay {
     return error(404, "not found");
   }
 
+  /** The tokens SIGNED_SYNC_SINCE is bound to (SHA-256 of each), or null when a value does not read (it counts as set). */
+  private boundTokens(): string[] | null {
+    const v = this.get(SIGNED_SYNC_SINCE);
+    if (v === null) return [];
+    let o: { token_sha256?: unknown; token_sha256s?: unknown };
+    try { o = JSON.parse(v) as typeof o; } catch { return null; }
+    if (Array.isArray(o.token_sha256s) && o.token_sha256s.every((x) => typeof x === "string")) return o.token_sha256s as string[];
+    if (typeof o.token_sha256 === "string") return [o.token_sha256];
+    return null;
+  }
+
   /** Whether this relay takes signed syncs only, under the relay token in force (SIGNED_SYNC_SINCE). */
   private async signedOnly(): Promise<boolean> {
-    const v = this.get(SIGNED_SYNC_SINCE);
-    if (v === null) return false;
-    let bound: unknown;
-    try { bound = (JSON.parse(v) as { token_sha256?: unknown }).token_sha256; } catch { return true; }
-    return typeof bound !== "string" || bound === await sha256Hex(this.opts.relayToken);
+    if (this.get(SIGNED_SYNC_SINCE) === null) return false;
+    const bound = this.boundTokens();
+    return bound === null || bound.includes(await sha256Hex(this.opts.relayToken));
+  }
+
+  /** After a good signature: bind signed-only to the current token and, during a rotation (P04-022), the next one too,
+   *  so promoting the next token never reopens the bearer; rotating to a token never bound stays the owner's way back. */
+  private async bindSignedOnly(now: number): Promise<void> {
+    const want = [await sha256Hex(this.opts.relayToken), ...(this.opts.relayTokenNext ? [await sha256Hex(this.opts.relayTokenNext)] : [])];
+    const bound = this.boundTokens();
+    if (bound !== null && bound.length > 0 && want.every((h) => bound.includes(h))) return;
+    let at = new Date(now).toISOString();
+    if (await this.signedOnly()) try { const o = JSON.parse(this.get(SIGNED_SYNC_SINCE) ?? "null") as { at?: unknown } | null; if (typeof o?.at === "string") at = o.at; } catch { /* a fresh time */ }
+    this.put(SIGNED_SYNC_SINCE, JSON.stringify({ at, token_sha256s: want }));
   }
 
   private async sync(req: Request): Promise<Response> {
@@ -882,7 +902,7 @@ export class Relay {
       if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
       if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
       this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
-      if (!(await this.signedOnly())) this.put(SIGNED_SYNC_SINCE, JSON.stringify({ at: new Date(now).toISOString(), token_sha256: await sha256Hex(this.opts.relayToken) }));
+      await this.bindSignedOnly(now);
     }
     if (body === undefined || !isObject(body.value) || typeof body.value.state_hash !== "string") return error(400, "malformed sync");
     const { state_hash, state, acks, hook_acks } = body.value;

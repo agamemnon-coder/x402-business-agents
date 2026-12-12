@@ -69,6 +69,29 @@ describe("enforceOutboundPolicy wraps fetch", () => {
       { url: "https://cdn.example.net/c", auth: null },
     ]);
   });
+  it("refuses a redirect from a host off the machine to loopback or the metadata service (12 Dec): never a second request", async () => {
+    for (const loc of ["http://127.0.0.1:8080/admin", "http://169.254.169.254/computeMetadata/v1/", "https://localhost/x", "http://[::1]/", "http://metadata.google.internal/"]) {
+      const calls: string[] = [];
+      const g = { fetch: (async (u: Parameters<typeof fetch>[0]) => { calls.push(String(u)); return new Response(null, { status: 302, headers: { location: loc } }); }) as typeof fetch };
+      enforceOutboundPolicy(() => {}, g);
+      await expect(g.fetch("https://api.example.com/start"), loc).rejects.toThrow(/redirected: to the machine itself or the metadata service from api\.example\.com/);
+      expect(calls, loc).toEqual(["https://api.example.com/start"]);
+    }
+  });
+  it("still follows a loopback redirect that started on loopback, and carries a Request's signal to the next hop", async () => {
+    const seen: Array<{ url: string; signal: AbortSignal | null | undefined }> = [];
+    const g = { fetch: (async (u: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = String(u instanceof Request ? u.url : u); seen.push({ url, signal: init?.signal });
+      return url.endsWith("/a") ? new Response(null, { status: 302, headers: { location: "/b" } }) : new Response("ok");
+    }) as typeof fetch };
+    enforceOutboundPolicy(() => {}, g);
+    const ctl = new AbortController();
+    expect(await (await g.fetch(new Request("http://127.0.0.1:9/a", { signal: ctl.signal }))).text()).toBe("ok");
+    expect(seen.map((x) => x.url)).toEqual(["http://127.0.0.1:9/a", "http://127.0.0.1:9/b"]);
+    expect(seen[1]!.signal).toBeDefined();
+    ctl.abort();
+    expect(seen[1]!.signal!.aborted).toBe(true);
+  });
   it("refuses an endless redirect", async () => {
     const g = { fetch: (async () => new Response(null, { status: 302, headers: { location: "https://api.example.com/again" } })) as typeof fetch };
     enforceOutboundPolicy(() => {}, g);

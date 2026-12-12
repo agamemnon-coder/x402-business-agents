@@ -16,7 +16,8 @@
 // (redirect: "manual"), each Location checked first, at most MAX_HOPS, the Authorization, Cookie and
 // Proxy-Authorization headers dropped when a hop changes origin (as fetch itself does); any other method is sent with
 // redirect: "error", so a payment's POST is never replayed to another address. A caller that chose its own redirect
-// mode ("manual" or "error") keeps it.
+// mode ("manual" or "error") keeps it. A hop from a host off the machine to loopback or the metadata service is refused
+// (12 Dec), and a Request's signal (its timeout) holds on every hop.
 
 /** Hosts reached over plain HTTP on purpose: the machine itself and the link-local metadata service. */
 const PLAIN_HTTP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "metadata.google.internal", "169.254.169.254"]);
@@ -82,9 +83,14 @@ export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = glo
       const why = outboundUrlRefusal(next);
       if (why) refuse(next, `redirected: ${why}`);
       if (hop >= MAX_HOPS) refuse(next, `redirected more than ${MAX_HOPS} times`);
+      // A server off the machine never sends us to the machine itself or the metadata service (SSRF by redirect);
+      // a call that started on loopback may move within it.
+      if (isLoopback(new URL(next).hostname.toLowerCase()) && !isLoopback(new URL(url).hostname.toLowerCase())) {
+        refuse(next, `redirected: to the machine itself or the metadata service from ${hostOf(url)}`);
+      }
       if (new URL(next).origin !== new URL(at).origin) for (const h of DROP_CROSS_ORIGIN) headers.delete(h);
       at = next;
-      res = await current(next, { ...init, method, headers, body: undefined, redirect: "manual" });
+      res = await current(next, { ...init, method, headers, body: undefined, redirect: "manual", signal: init?.signal ?? req?.signal ?? null });
     }
     return res;
   }) as typeof fetch & { [ENFORCED]?: true };

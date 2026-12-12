@@ -103,7 +103,8 @@ Each key's crypto-period is in the inventory below. Rotating:
   from it, and a replayed one is refused. Once the relay has taken one signed sync, it refuses the token sent as a
   bearer for good (P11-034, `worker/src/core.ts` sync, `test/relay-signed-sync.test.ts`): only a runner from before
   signing ever sent it, so a bearer after that is a stolen or replayed token. The setting is bound to the relay token
-  in force. **A runner rolled back to a version from before signing is locked out** (its syncs get 401, "signed
+  in force and, when a sync is signed during a rotation, to `RELAY_TOKEN_NEXT` too, so promoting the next token never
+  reopens the bearer (12 Dec, `test/relay-signed-sync.test.ts`). **A runner rolled back to a version from before signing is locked out** (its syncs get 401, "signed
   syncs only"): the way back is to run the current runner, or, if the old one must run, to rotate the relay token as
   above (`wrangler secret put RELAY_TOKEN` with a new value, the same value as `KIT11_RELAY_TOKEN` on the runner): the
   old runner then syncs by bearer under the new token until a runner signs once, which closes the bearer again.

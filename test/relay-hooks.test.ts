@@ -10,6 +10,7 @@ import { setupCards } from "../src/policy/cards.js";
 import { Relay, type Sql } from "../worker/src/core.js";
 import { RelayRunner } from "../src/relay/runner.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
+import { RELAY_SIG_HEADER, signRelayRequest } from "../worker/src/relaySig.js";
 
 const BASE = "https://kit11.example.workers.dev";
 const TOKEN = "t".repeat(64);
@@ -25,8 +26,12 @@ const hook = (r: Relay, body: string, opts: { ts?: string; sig?: string } = {}) 
   const ts = opts.ts ?? String(t0.getTime());
   return r.fetch(new Request(`${BASE}/hooks/airwallex`, { method: "POST", headers: { "content-type": "application/json", "x-timestamp": ts, "x-signature": opts.sig ?? sign(ts, body) }, body }));
 };
-const sync = async (r: Relay, extra: Record<string, unknown> = {}) =>
-  (await (await r.fetch(new Request(`${BASE}/api/runner/sync`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ state_hash: "h", ...extra }) }))).json()) as { hooks: { id: string; ts: string; signature: string; body: string }[] };
+// Signed as the runner signs (P11-034): once the relay took a signed sync, a bearer sync is refused.
+const sync = async (r: Relay, extra: Record<string, unknown> = {}) => {
+  const body = JSON.stringify({ state_hash: "h", ...extra });
+  const sig = await signRelayRequest(TOKEN, "POST", "/api/runner/sync", body, t0.getTime());
+  return (await (await r.fetch(new Request(`${BASE}/api/runner/sync`, { method: "POST", headers: { [RELAY_SIG_HEADER]: sig, "content-type": "application/json" }, body }))).json()) as { hooks: { id: string; ts: string; signature: string; body: string }[] };
+};
 
 const event = (cardId: string, over: Record<string, unknown> = {}) => JSON.stringify({
   id: "evt-1", name: "issuing.card_transaction_event.failed", account_id: "acct", created_at: t0.toISOString(), version: "2025-11-11",
