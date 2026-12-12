@@ -42,7 +42,7 @@ function removeBytes(db: DB, payablesDir: string, row: { id: string; sha256: str
 export function quarantineFile(db: DB, payablesDir: string, f: { bytes: Uint8Array; filename: string; source: string; sender?: string | null; finding: string }, now: Date): string {
   purgeQuarantine(db, payablesDir, now);
   const sha = createHash("sha256").update(f.bytes).digest("hex");
-  const id = `Q-${randomBytes(9).toString("base64url")}`;
+  const id = `Q-${randomBytes(16).toString("base64url")}`;
   db.transaction(() => {
     // Bounded: the oldest held files go first.
     const held = db.prepare("SELECT id, sha256 FROM ap_file_quarantine WHERE status = 'HELD' AND purged_at IS NULL ORDER BY received_at, id").all() as { id: string; sha256: string }[];
