@@ -1793,6 +1793,7 @@ use that waits on a partner or a platform is the date we raise it again, not one
 | ECDH P-256 | none of our own | Web Push payload encryption (RFC 8291): raised again 2027-06-30 | 2035-12-31 |
 | RSA | none of our own | Partners' ID tokens and certificates: raised again 2027-06-30 | 2035-12-31 |
 | RSA-OAEP | none of our own | The ICC exchange's JWE (inside hybrid TLS): raised again 2027-06-30 | 2035-12-31 |
+| RSASSA-PSS (RSA-2048+, SHA-256) | none of our own | Microsoft Entra's certificate credentials: the five-minute PS256 client assertion of a read-only sign-in (`cloud/src/oidc.ts`): raised again 2027-06-30 | 2035-12-31 |
 | RSASSA-PSS (RSA-4096, SHA-384) | none of our own | AMD SEV-SNP attestation chains (`src/attest/sevSnp.ts`): raised again 2027-06-30 | 2035-12-31 |
 | FROST(Ed25519, SHA-512) | 2030-12-31: an ML-DSA threshold leg beside it (`src/crypto/threshold/mlDsa.ts`) | none | 2035-12-31 |
 | VOPRF(ristretto255, SHA-512) | 2030-12-31: a post-quantum OPRF once one is standardised; the fraud-intel exchange it blinds holds no money | none | 2035-12-31 |

@@ -37,7 +37,7 @@
 
 <div align="left">
 
-**Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 50 assets · 55 of 55 attacks on the payment path stopped (test money only)
+**Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 51 assets · 55 of 55 attacks on the payment path stopped (test money only)
 - **Hybrid post-quantum passkeys (experimental):** an ML-DSA leg signs beside the passkey; once bound, both must verify ([pq-passkey.md](docs/security/pq-passkey.md)).
 - **Post-quantum on every channel Purser owns:** audit checkpoints, TLS, notary links, runner sync, admin SSH, release signatures, the bank-key quorum ([post-quantum.md](docs/security/post-quantum.md#post-quantum-what-holds-now-and-what-does-not)).
 - **AI defence:** Sentinel Guard only tightens, never approves; a model that read untrusted text never acts ([sentinel-guard.md](docs/security/sentinel-guard.md), [agent-separation.md](docs/security/agent-separation.md)).
