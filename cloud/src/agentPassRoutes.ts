@@ -72,7 +72,11 @@ export interface AgentPassRoute<C extends AgentPassCtx> { method: "GET" | "POST"
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U.max(100), ml_dsa_65: B64U.max(4000) }).strict();
 const CENTS = z.number().int().min(1).max(100_000_000_000);
-const SLUG = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
+/**
+ * A company's address: its slug, or a visitor's test company of the hands-on demo, whose address is its id (t_try_ and
+ * 16 hex, cloud/src/try/start.ts), so another agent can ask about the demo's agent as about any other (12 Dec 2026).
+ */
+const SLUG = z.string().regex(/^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$/);
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const DraftBody = z.object({
@@ -163,7 +167,7 @@ async function companyBySlug(sql: Sql, slug: string): Promise<{ id: string; name
 const passportOf = (r: PassportRow): Passport => ({ body: JSON.parse(r.body_json), company_signature: JSON.parse(r.company_sig_json), cfo_signature: JSON.parse(r.cfo_sig_json) }) as Passport;
 
 /** The draft: the body Purser would issue for this CFO, its hash and the passkey challenge (the page recomputes it). */
-async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
+export async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
   const who = signedInCfo(c), db = c.db!;
   const signer = agentSigner(who.tenantId);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet (PURSER_CLOUD_CHECKPOINT_KEY): no passport can be issued");
@@ -197,7 +201,7 @@ async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
 /** SHA-256 hex of a payee id, as src/agentpass/passport.ts hashes it to match payees_sha256. */
 const sha256HexSync = (s: string): string => createHash("sha256").update(s).digest("hex");
 
-async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = signedInCfo(c), db = c.db!;
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
@@ -248,7 +252,7 @@ async function trust(sql: Sql, slug: string, origin: string, rpId: string) {
   return { company: { slug, name: t.name, agent_keys: companyVerifyKeys(t.id, "agentPassport").map(pub) }, cfo_passkeys: await cfoTrust(sql, t.id, origin, rpId) };
 }
 
-async function kya(c: AgentPassCtx, slug: string, sha: string) {
+export async function kya(c: AgentPassCtx, slug: string, sha: string) {
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such passport");
   const t = await companyBySlug(c.env.sql, slug);
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
@@ -331,7 +335,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
  * amount is ever weaker for an agent's ask than for an invoice. Two accounts under one person's name are one person, as
  * the engine's four eyes counts them (src/policy/samePeople.ts).
  */
-async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "an ask is approved by a person signed in with a passkey; an API key cannot");
   if (who.role !== "cfo" && who.role !== "owner") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask (an owner may be the second person)");
@@ -418,7 +422,7 @@ async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
  * answer as a data part of Purser's message. The same functions as the routes, nothing more: a spend check reserves on
  * the same counter and needs the agent's own signature; nothing here approves a payment.
  */
-async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const rpc = (result: unknown) => ({ jsonrpc: "2.0", id: b.id, result });
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: b.id, error: { code, message } });
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");

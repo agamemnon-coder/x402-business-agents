@@ -7397,7 +7397,7 @@ paths:
               properties:
                 company:
                   type: string
-                  pattern: "^[a-z0-9][a-z0-9-]{1,62}$"
+                  pattern: "^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$"
                 passport_sha256:
                   type: string
                   pattern: "^[0-9a-f]{64}$"

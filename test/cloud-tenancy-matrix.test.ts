@@ -81,6 +81,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.
       ["/v1/agents/", "payer"],
+      // 12 Dec 2026: the hands-on demo's agent asks (cloud/src/try/agentsDemo.ts); B holds none: an id of their form.
+      ["/v1/try/agents/asks/", `ask_${"b".repeat(32)}`],
     ];
     return ID_BY_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? null;
   }

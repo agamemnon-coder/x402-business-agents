@@ -10,9 +10,9 @@
 //     "Works with", never "partner of": no partnership exists;
 //   - the company's signatures are composite, Ed25519 + ML-DSA-65 (src/crypto/compositeSig.ts);
 //   - test money only.
-// One source for the words of every page that shows them (Home, the site's own /try, and the live /try of Purser Cloud,
-// cloud/src/tryPage.ts); each page draws them in its own styles (no new font, image or script).
-// This module is in the Purser Cloud Worker's bundle (the live /try): it imports nothing that reads files (./ui.js only).
+// One source for the words of the pages that show them (Home and the site's own /try); each page draws them in its own
+// styles (no new font, image or script). The live /try (cloud/src/tryPage.ts) runs the demo itself since 12 Dec 2026
+// (cloud/src/try/agentsScene.ts). It imports nothing that reads files (./ui.js only).
 
 import { esc, icon } from "./ui.js";
 
@@ -76,40 +76,3 @@ export function a2aTryHtml(): string {
     <div class="quick a2a-links"><a class="qbtn" href="${A2A_AGENTS_HREF}">${esc(A2A_AGENTS_LABEL)}</a><a class="qbtn" href="${esc(A2A_DOC_HREF)}" target="_blank" rel="noopener">${esc(A2A_DOC_LABEL)}</a></div>
   </section>`;
 }
-
-/**
- * The live /try's part (cloud/src/tryPage.ts, 12 Dec 2026): the same words, under the hands-on demo (after its <main>,
- * which the page's script redraws per screen), in classes of its own on the site's tokens. Its links are absolute, to
- * the site: the page is served on the site's /try and on purser-try's own address.
- */
-export function a2aLiveTryHtml(siteOrigin: string): string {
-  return `<section class="a2l" id="${A2A_ID}" aria-labelledby="a2l-h"><div class="a2l-in">
-<p class="a2l-k">${esc(A2A_EYEBROW)}</p>
-<h2 id="a2l-h">${esc(A2A_HEAD)}</h2>
-<ul class="a2l-g">${A2A_POINTS.map((p) => point(p, "a2l-i")).join("")}</ul>
-<p class="a2l-f">${icon("shield-check", 16)}<span>${esc(A2A_FINE)}</span></p>
-<p class="a2l-l"><a href="${esc(`${siteOrigin}/${A2A_AGENTS_HREF}`)}">${esc(A2A_AGENTS_LABEL)}</a><a href="${esc(A2A_DOC_HREF)}" target="_blank" rel="noopener">${esc(A2A_DOC_LABEL)}</a></p>
-</div></section>`;
-}
-
-/** Its styles, in the live /try's one nonce style: glass tiles on the site's tokens, two across from 760 px; nothing moves. */
-export const A2A_LIVE_TRY_CSS = `
-/* Agent to agent (12 Dec 2026; src/redesign/agentToAgent.ts): under the hands-on demo. */
-.a2l { position: relative; z-index: 1; padding: 8px var(--gut, 16px) 72px; }
-.a2l-in { max-width: 1040px; margin: 0 auto; padding-top: 48px; border-top: 1px solid var(--border); }
-.a2l-k { margin: 0 0 10px; font: 600 12.5px/1.4 var(--mono, ui-monospace, monospace); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-.a2l h2 { margin: 0; font-size: clamp(26px, 3.2vw, 38px); line-height: 1.12; letter-spacing: -.03em; max-width: 20em; }
-.a2l-g { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 14px; }
-@media (min-width: 760px) { .a2l-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } }
-.a2l-g > li { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 16px; row-gap: 6px; align-content: start; padding: 22px; border: 1px solid var(--glass-line, var(--border)); border-radius: 20px; background: var(--glass, var(--surface)); box-shadow: var(--hi, none), 0 24px 48px -36px rgba(0, 0, 0, .5); }
-.a2l-g > li.a2a-passport { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.a2l-i { grid-row: 1 / span 2; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-.a2l-g b { align-self: center; font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; }
-.a2l-g p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--muted); }
-.a2l-f { margin: 22px 0 0; display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.a2l-f svg { color: var(--accent); flex: none; margin-top: 2px; }
-.a2l-l { margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
-.a2l-l a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); color: var(--text); font-weight: 600; text-decoration: none; }
-.a2l-l a:hover, .a2l-l a:focus-visible { border-color: var(--accent); }
-@media (max-width: 520px) { .a2l-g > li { padding: 18px; column-gap: 14px; } .a2l-l a { flex: 1 1 100%; justify-content: center; } }
-`;
