@@ -334,6 +334,17 @@ async function canaryDeploy(t: Target, dir: string, stamp: string[], sha: string
   if (!next) { console.error(`deploy stopped: wrangler versions upload named no version id for ${t.name}`); process.exit(1); }
   runSteps([splitStep(t, next, current, percent, sha)]);
   console.log(`canary: ${t.name} ${next} serves ${percent}% beside ${current}`);
+  // From here the new version serves real traffic: anything that throws puts the old version back before it ends.
+  try {
+    return await canaryCheckAndDecide(t, sha, current, next);
+  } catch (e) {
+    runSteps([canaryAbortStep(t, current, sha)]);
+    console.error(`canary aborted: ${t.name} is back on ${current} alone; the check stopped: ${(e as Error).message}`);
+    throw e;
+  }
+}
+
+async function canaryCheckAndDecide(t: Target, sha: string, current: string, next: string): Promise<boolean> {
   const newVersion = await checkLive(t, sha, versionOverride(t, next));
   // The mix as people get it: either version may answer (so not the commit), but every answer must be a 200.
   const mixed: string[] = [];
