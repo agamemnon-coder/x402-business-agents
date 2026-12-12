@@ -25,7 +25,7 @@ import { compare, rebuildStatus } from "../appliance/hardening/src/rebuild.js";
 import { FORBIDDEN_IN_RESCUE, signRescue, verifyRescue } from "../appliance/hardening/src/rescue.js";
 import { defaults as hDefaults, LOCKDOWN_CHROMIUM, propose, render } from "../appliance/hardening/src/settings.js";
 import { checkPcrs, DEFAULT_PCRS, otpauthUri, parsePcrRead, policyPcrDigest, splashText, TOTP_SECRET_BYTES, totp } from "../appliance/hardening/src/totp.js";
-import { checkFreshness, signTimestamp, type Signed } from "../appliance/hardening/src/tuf.js";
+import { checkFreshness, signTimestamp, snapshotRefusal, type Signed } from "../appliance/hardening/src/tuf.js";
 
 const ROOT = process.cwd();
 const A = (p: string) => join(ROOT, "appliance", p);
@@ -455,12 +455,17 @@ describe("6. TUF-style update freshness", { timeout: 360_000 }, () => {
     expect(checkFreshness(stamp(ok), ok, keys, null, NOW)).toMatchObject({ ok: true });
     const mixed = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.2.usr-x86-64.raw"));
     expect(checkFreshness(stamp(mixed), mixed, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match", reason: expect.stringMatching(/two releases/) as string });
-    const twice = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.efi") + line("c", "purser-appliance_45.3.efi"));
-    expect(checkFreshness(stamp(twice), twice, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
-    const two = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.image.json.bak").replace(".bak", "") );
-    expect(checkFreshness(stamp(two), two, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
-    const path = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "../etc/shadow"));
-    expect(checkFreshness(stamp(path), path, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
+    // The other refusals are the same check (snapshotRefusal), which checkFreshness runs after the signatures, as above:
+    // checked on the list itself, so the test signs with SLH-DSA (slow in pure JS) twice, not five times.
+    const twice = line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.efi") + line("c", "purser-appliance_45.3.efi");
+    expect(snapshotRefusal(twice, "45.3")).toMatch(/twice/);
+    const two = line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.image.json");
+    expect(snapshotRefusal(two, "45.3")).toMatch(/twice|manifests/);
+    const path = line("a", "purser-appliance_45.3.image.json") + line("b", "../etc/shadow");
+    expect(snapshotRefusal(path, "45.3")).toMatch(/not "<sha256>/);
+    const none = line("a", "purser-appliance_45.3.efi");
+    expect(snapshotRefusal(none, "45.3")).toMatch(/0 image manifests/);
+    expect(snapshotRefusal(ok.toString(), "45.3")).toBeNull();
   });
   it("purser-update-verify runs the freshness check last and refuses on its refusal", () => {
     const v = readFileSync(A("mkosi.extra/usr/libexec/purser/purser-update-verify"), "utf8");
