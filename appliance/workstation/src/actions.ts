@@ -14,7 +14,7 @@ export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -66,6 +66,9 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
+  "radios.status": { label: "Show the radios", app: "settings", roles: ALL, gate: "none", hint: "Bluetooth, Wi-Fi, mobile data and airplane mode, from rfkill" },
+  "radios.off": { label: "Turn a radio off", app: "settings", roles: ALL, gate: "none", hint: "One press; all of them is airplane mode" },
+  "radios.on": { label: "Turn a radio on", app: "settings", roles: OP, gate: "pin+key", hint: "On the secure screen, with your PIN and key: the machine is reachable over the air again" },
   "files.list": { label: "List the files", app: "files", roles: ALL, gate: "none", hint: "Names, sizes and hashes from the sealed index" },
   "files.add": { label: "Add files", app: "files", roles: ["operator", "approver"], gate: "none", hint: "Each sealed on its own with Purser's post-quantum envelope; 25 MB a file" },
   "files.read": { label: "Open a file", app: "files", roles: ALL, gate: "none", hint: "Refused if it was changed outside Purser" },

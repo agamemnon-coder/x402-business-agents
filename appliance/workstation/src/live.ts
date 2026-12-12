@@ -41,6 +41,7 @@ import { agentFlow } from "./brain/flow.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
+import { parseRadios, RadioTarget, rfkillArgs } from "./radios.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
@@ -300,6 +301,10 @@ export function liveBackend(): DeskBackend {
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
       /* Labs: the test environment, a second desk on a home of its own (bin/purser-desk-test.ts), started only now. */
+      /* Radios (./radios.ts): off is one press as the user; on goes through the gate, with PIN and key. */
+      "radios.status": async () => ok(parseRadios(run("rfkill", ["--json"]).stdout)),
+      "radios.off": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const r = run("rfkill", rfkillArgs(false, t)); return r.status === 0 ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode on" : "Turned off") : no("failed", `rfkill refused: ${r.stderr.trim().slice(0, 120)}`); },
+      "radios.on": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const g = await gated({ kind: "radio.on", radio: t }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "radio.on", radio: t }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode off" : "Turned on") : no("refused", r.reason ?? "the gate refused"); },
       "files.list": async () => ok(filesVault.list()),
       "files.add": async (b) => ok(filesVault.add(b), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read(b)),

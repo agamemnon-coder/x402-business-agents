@@ -11377,6 +11377,26 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-133",
+   "title": "Airplane mode, Bluetooth, Wi-Fi and mobile data in Settings: off in one press, on only with the owner's PIN and key, done by the root gate",
+   "status": "done",
+   "evidence": "appliance/workstation/src/radios.ts; src/gated.ts (radio.on); bin/purser-gated.ts; ui/desk.js radiosCard; test/purser-os-radios.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-134",
+   "title": "Radios turned on only through the gate: a program running as the owner cannot unblock a radio itself (/dev/rfkill without the session's uaccess, a guard detector on rfkill changes)",
+   "status": "open_code",
+   "evidence": "appliance/workstation/src/radios.ts",
+   "gap": "The session keeps uaccess on /dev/rfkill so turning off stays one press; a program running as the owner could therefore unblock a radio directly.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

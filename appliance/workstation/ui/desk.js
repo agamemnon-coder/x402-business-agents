@@ -418,6 +418,23 @@
     return Promise.resolve(box);
   }
 
+  /** Radios: airplane mode, Bluetooth, Wi-Fi, mobile data. Off is one press; on asks for PIN and key on the secure screen. */
+  function radiosCard() {
+    var card = h("div", { cls: "card stack radios" }), NAMES = { bluetooth: "Bluetooth", wlan: "Wi-Fi", wwan: "Mobile data" };
+    var draw = function (d) {
+      card.textContent = "";
+      card.appendChild(h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Radios" }), pill(d.airplane ? "ok" : "warn", d.airplane ? "Airplane mode" : "On the air")));
+      card.appendChild(h("p", { cls: "muted", style: "margin:0", text: "Turning a radio off is one press. Turning one on asks for your PIN and key on the secure screen: the machine is reachable over the air again only when you say so." }));
+      card.appendChild(d.airplane ? act("call.radios.on", function () { call("radios.on", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "Leave airplane mode" }) : act("call.radios.off", function () { call("radios.off", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "✈ Airplane mode", primary: true }));
+      d.radios.filter(function (r) { return r.present; }).forEach(function (r) {
+        card.appendChild(h("div", { cls: "row between radio-row" }, h("span", null, h("span", { cls: "dot " + (r.on ? "ok" : "off") }), " " + NAMES[r.radio] + (r.hardBlocked ? " · off by the hardware switch" : "")),
+          r.hardBlocked ? h("span", { cls: "faint", text: "switch" }) : r.on ? act("call.radios.off", function () { call("radios.off", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn off" }) : act("call.radios.on", function () { call("radios.on", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn on" })));
+      });
+    };
+    call("radios.status", {}, function (r) { if (r && r.ok) draw(r.data); else card.appendChild(h("p", { cls: "faint", text: "The radios could not be read." })); });
+    return card;
+  }
+
   // Docs, Sheets, Slides: each its own app, on the same sealed store as Office.
   function viewOfficeKind(kind, title) {
     var lede = { doc: "Documents in Markdown with the page beside them: templates, outline, find and replace, print or save as PDF.", sheet: "Sheets with Purser's own formula engine (never run as code): sort, fill, paste from other sheets, charts, CSV defused.", slides: "Decks with layouts, speaker notes and a timer; present full screen, print each slide as a page." }[kind];
@@ -549,6 +566,7 @@
       var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
       box.appendChild(h("div", { cls: "grid g2" },
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
+        radiosCard(),
         h("div", { cls: "card stack labs" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Labs" }), pill("warn", (d.labs || []).length + " in beta")),
           h("p", { cls: "muted", style: "margin:0", text: "What is new and still in beta. The test environment runs the same apps with every beta on, on a home of its own, at 127.0.0.1:8471: no key, no network beyond this machine, no way to the gate or the vault, nothing from your notes, Office or keys." }),
           h("ul", { cls: "plain labs-list" }, (d.labs || []).map(function (l) { return h("li", null, pill(l.stage === "beta" ? "warn" : "off", l.stage), h("b", { text: " " + l.label }), h("span", { cls: "muted", text: " · " + l.what })); })),

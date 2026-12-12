@@ -30,6 +30,7 @@ import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
 import { LABS } from "../src/labs.js";
+import { parseRadios, RadioTarget } from "../src/radios.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
@@ -107,6 +108,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const filesVault = fileVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now) });
   filesVault.add({ name: "Pilot contract (draft).md", type: "text/markdown", data: Buffer.from("# Pilot contract (draft)\n\nThree weeks, test money only. Sample file.\n").toString("base64"), folder: "Pilot" });
   filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
+  let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
+  const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
   const office = officeStore({ dir: null, now: () => new Date(now), seed: SAMPLE_OFFICE(new Date(now)) });
   const backend: DeskBackend & { audit: typeof audit; index: Index } = {
     sample: true,
@@ -249,6 +252,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
         }, q));
       },
       // With no body, each acts on the first sample file (every action must answer when pressed bare).
+      "radios.status": async () => ok(radios()),
+      "radios.off": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? false : v])); return ok(radios(), t === "all" ? "Airplane mode on" : "Turned off"); },
+      "radios.on": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? true : v])); return ok(radios(), t === "all" ? "Airplane mode off" : "Turned on"); },
       "files.list": async () => ok(filesVault.list()),
       "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),

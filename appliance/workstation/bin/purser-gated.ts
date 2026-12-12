@@ -1,5 +1,6 @@
 // purser-gated (system service, user purser-gate): the operator's gate for outward actions, the holder of the outward
 // tokens and the signer of the audit log (gated.ts). Socket /run/purser-gate/gate.sock (group purser-desktop, 0660).
+import { rfkillArgs } from "../src/radios.js";
 import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { z } from "zod";
@@ -51,6 +52,7 @@ const gated = createGated({
       }
       case "role.switch": writeAtomic(`${VAR}/role.json`, JSON.stringify({ role: a.role }), 0o644); return { summary: `role ${a.role}` };
       case "update.rollback": sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
+      case "radio.on": { const r = spawnSync("rfkill", rfkillArgs(true, a.radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused"); return { summary: a.radio === "all" ? "airplane mode off" : `${a.radio} on` }; }
       default: throw new Error(`${a.kind} is not an outward action`);
     }
   },
