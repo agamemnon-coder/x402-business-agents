@@ -4,7 +4,7 @@
 // purser-desk's /api/actions, so the palette, the server and the page agree) or a local control (ui(): tabs, the
 // palette, a note in a list), and test/purser-os-workstation.test.ts holds both lists. Status is shown as the device
 // says it; nothing is green without a live answer.
-/* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event */
+/* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event, URLSearchParams */
 "use strict";
 (function () {
   var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -40,6 +40,7 @@
     sheets: ["M3 3h18v18H3z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"],
     slides: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h6", "M7 11h10"],
     files: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v5", "M10 13h4"],
+    apps: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"],
     pilot: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"],
     print: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"],
     vps: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01", "M11 7h6", "M11 17h6"],
@@ -67,6 +68,9 @@
   }
   function read(what) { return api("/api/read/" + what).then(function (r) { if (r.ok) CACHE[what] = r.data; return r; }); }
 
+  /** Opened as one app's own window (purser-app <app> loads /?window=<app>): that app alone, no rail of every app. */
+  var WINDOW = (function () { try { var w = new URLSearchParams(location.search).get("window"); return w && /^[a-z]{2,20}$/.test(w) ? w : null; } catch { return null; } })();
+  if (WINDOW) document.documentElement.classList.add("single");
   var LOCAL = { tab: 1, palette: 1, nav: 1, note: 1, node: 1, close: 1, cite: 1, pick: 1 };
   /** A local control (not an action of the registry): tabs, the palette, a note or node to look at. */
   function ui(kind, label, fn, extra) { if (!LOCAL[kind]) throw new Error("unknown local control " + kind); var b = h("button", Object.assign({ type: "button", "data-ui": kind, on: { click: fn } }, extra || {})); add(b, label); return b; }
@@ -115,10 +119,12 @@
   var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
+    if (WINDOW) return;
+    r.appendChild(ui("nav", [icon("apps"), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));
     APPS.forEach(function (a) {
       if (!ACTIONS["open." + a[0]]) return;
       if (a[2]) r.appendChild(h("div", { cls: "sec", text: a[2] }));
-      r.appendChild(ui("nav", [icon(a[0]), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0] }));
+      r.appendChild(ui("nav", [icon(a[0]), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0], title: a[1], "aria-label": a[1] }));
     });
     r.appendChild(h("div", { cls: "spacer" }));
     r.appendChild(h("div", { cls: "foot" }, h("b", { text: "Purser OS Workstation" }), h("br"), "45.2026.12 · signed image", h("br"), h("span", { cls: "tm", text: "Test money only" })));
@@ -157,9 +163,20 @@
   }
   function go(app, sub) { location.hash = app + (sub ? "/" + sub : ""); }
   window.addEventListener("hashchange", route);
-  document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette")) { o.hidden = true; o.textContent = ""; } } });
+  document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette, .launcher")) { o.hidden = true; o.textContent = ""; } } });
 
   /** The command palette: every action of the role, searchable; Enter takes it. */
+  /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
+  function launcher() {
+    var o = document.getElementById("overlay"), grid = h("div", { cls: "launcher-grid" }), sec = null;
+    APPS.forEach(function (a) {
+      var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
+      if (a[2]) { sec = h("div", { cls: "launcher-sec" }, h("h3", { text: a[2] }), h("div", { cls: "launcher-row" })); grid.appendChild(sec); }
+      sec.lastChild.appendChild(ui("pick", [h("span", { cls: "launcher-ic" }, icon(a[0])), h("b", { text: a[1] }), h("span", { text: act2.hint || "" })], function () { o.hidden = true; o.textContent = ""; go(a[0]); }, { cls: "launcher-app" }));
+    });
+    o.textContent = ""; o.appendChild(h("div", { cls: "launcher", role: "dialog", "aria-label": "All apps" }, h("div", { cls: "launcher-head" }, h("b", { text: "Purser OS" }), h("span", { text: "Every app is also in the laptop's own app grid; this is the same list." })), grid)); o.hidden = false;
+    o.onclick = function (e) { if (e.target === o) { o.hidden = true; o.textContent = ""; o.onclick = null; } };
+  }
   function palette() {
     var o = document.getElementById("overlay"), list = h("ul", { role: "listbox" }), sel = 0, shown = [];
     var input = h("input", { type: "search", placeholder: "Type an app or an action…", "aria-label": "Search actions" });

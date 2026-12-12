@@ -59,7 +59,8 @@ application.connect("activate", () => {
   view.vexpand = true;
   box.append(view);
   win.set_content(box);
-  view.load_uri(`${ORIGIN}/#${app}`);
+  // ?window=<app>: the page shows that app alone, without the rail of every app (it is its own window in the OS).
+  view.load_uri(`${ORIGIN}/?window=${app}#${app}`);
   win.present();
 });
 application.run([]);

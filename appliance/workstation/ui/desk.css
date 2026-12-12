@@ -547,3 +547,26 @@ h1 { font-size: 24px; font-weight: 720; letter-spacing: -.025em; }
 .pl-roll li { counter-increment: r; padding: 12px 12px 12px 42px; position: relative; border: 1px solid rgba(248, 113, 113, .25); border-radius: 6px; background: rgba(248, 113, 113, .04); font-size: 12.5px; }
 .pl-roll li::before { content: counter(r); position: absolute; left: 12px; top: 11px; font: 800 14px var(--mono); color: var(--bad); }
 @media (max-width: 1200px) { .pl-track { grid-template-columns: repeat(2, 1fr); } .pl-roll { grid-template-columns: 1fr 1fr; } .pl-hero { grid-template-columns: 1fr; } }
+
+/* ---- Apps, not tabs ----------------------------------------------------------------------------------------------
+   The desk keeps a slim rail of icons (the name on hover) and an app drawer; an app opened as its own OS window
+   (/?window=<app>) shows that app alone, edge to edge, with no rail. */
+.app { grid-template-columns: 60px 1fr; }
+.rail { padding: 10px 8px; align-items: center; gap: 3px; }
+.rail .sec { font-size: 0; padding: 6px 0 4px; width: 28px; } .rail .sec::after { background: var(--line2); }
+.rail button { width: 42px; height: 40px; padding: 0; justify-content: center; font-size: 0; gap: 0; border-radius: 8px; position: relative; }
+.rail button svg.i { width: 19px; height: 19px; }
+.rail button:hover::after { content: attr(aria-label); position: absolute; left: 50px; top: 50%; transform: translateY(-50%); font: 600 12px Inter, system-ui, sans-serif; white-space: nowrap; color: var(--ink); background: rgba(10, 16, 30, .97); border: 1px solid var(--line2); padding: 5px 9px; border-radius: 5px; z-index: 20; pointer-events: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.rail { overflow: visible; } .rail .spacer { flex: 1; }
+.rail-apps { background: linear-gradient(135deg, rgba(110, 168, 255, .25), rgba(52, 211, 153, .15)) !important; border: 1px solid rgba(138, 180, 255, .35) !important; margin-bottom: 6px; }
+.brand { width: auto; min-width: 180px; }
+html.single .app { grid-template-columns: 1fr; } html.single .rail { display: none; }
+html.single .main { padding: 20px 28px 32px; }
+.launcher { width: min(1100px, 94vw); max-height: 80vh; overflow: auto; border-radius: 10px; border: 1px solid var(--line2); background: rgba(8, 12, 24, .97); box-shadow: 0 40px 100px rgba(0, 0, 0, .7); padding: 20px 22px; animation: os-rise .3s ease both; }
+.launcher-head { display: flex; gap: 14px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 8px; } .launcher-head b { font: 800 13px var(--mono); letter-spacing: .24em; color: #8ab4ff; } .launcher-head span { color: var(--faint); font-size: 12.5px; }
+.launcher-sec h3 { font: 700 10px var(--mono); letter-spacing: .22em; color: var(--faint); margin: 14px 0 8px; }
+.launcher-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.launcher-app { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(15, 23, 41, .6); cursor: pointer; transition: border-color .2s, transform .2s, background .2s; }
+.launcher-app:hover { border-color: rgba(138, 180, 255, .5); background: rgba(110, 168, 255, .08); transform: translateY(-1px); }
+.launcher-ic { grid-row: 1 / span 2; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 9px; background: linear-gradient(135deg, rgba(110, 168, 255, .22), rgba(52, 211, 153, .12)); border: 1px solid rgba(138, 180, 255, .3); } .launcher-ic svg.i { width: 20px; height: 20px; color: #a8c6ff; }
+.launcher-app b { font-size: 13.5px; } .launcher-app > span:last-child { font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
