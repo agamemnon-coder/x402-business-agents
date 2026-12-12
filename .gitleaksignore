@@ -685,3 +685,5 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 2d489af2968d6a4e2e2568ff18d92e49bc7aad67:appliance/workstation/branding/sample.ts:generic-api-key:288
 # test/cloud-passkey-aaguid.test.ts in fa2d759 (P08-006): YUBIKEY is the YubiKey 5 series AAGUID, a public authenticator model id from the FIDO Metadata Service, not a secret.
 fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:generic-api-key:12
+# test/cloud-keylog-revocations.test.ts in 1c7dc9b (P07-023): SECRET is base64 of "test-only-keylog-secret-not-secret", a fake value of the Worker secret's length; the file builds it differently since.
+1c7dc9b41e2e3385002b40f8503cf0567200f638:test/cloud-keylog-revocations.test.ts:generic-api-key:14
