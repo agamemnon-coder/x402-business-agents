@@ -269,6 +269,10 @@ describe("the spend check's limit per passport", () => {
     const p = await issued();
     for (let i = 0; i < SPEND_CHECKS_PER_MINUTE; i++) expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: true });
     expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: false, code: "rate_limited" });
+    // Another caller is not blocked by this one's junk.
+    const s2 = spend(p, { amount_cents: 1 });
+    const other = await c.req("POST", "/v1/agents/spend-check", { headers: { "cf-connecting-ip": "203.0.113.9" }, body: { company: "northwind", passport_sha256: p.sha256, request: s2.request, signature: s2.signature, charge: { payee: s2.request.payee, amount_cents: 1, currency: "EUR" } } });
+    expect(other.json).toMatchObject({ ok: true });
     c.clock.now = new Date(c.clock.now.getTime() + 61_000);
     expect((await check(p, spend(p, { amount_cents: 1, at: c.clock.now.toISOString() }))).json).toMatchObject({ ok: true });
   });
@@ -309,7 +313,7 @@ describe("A2A agent_ap2_mandate", () => {
   it("answers a passport as AP2's open mandate in Purser's view; another company's or a missing one is not found", async () => {
     const p = await issued();
     const ask = (data: unknown) => c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 9, method: "message/send", params: { message: { role: "user", messageId: "m", parts: [{ kind: "data", data }] } } } });
-    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { mandate: "open", cnf: { key_id: agentKey.key_id }, constraints: { per_payment_minor: 50_000 }, passport_sha256: p.sha256, status: "issued" } }] } });
+    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { mandate: "open", cnf: { key_id: agentKey.key_id }, constraints: { per_payment_minor: 50_000 }, passport_sha256: p.sha256, status: "active" } }] } });
     expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: "f".repeat(64) })).json).toMatchObject({ result: { parts: [{ data: { ok: false, code: "not_found" } }] } });
   });
 });

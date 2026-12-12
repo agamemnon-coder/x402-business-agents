@@ -60,7 +60,7 @@ export class AgentPassRefused extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-export interface AgentPassCtx { url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
+export interface AgentPassCtx { req?: Request; url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
 export interface AgentPassKit<C extends AgentPassCtx> {
   json(status: number, body: unknown): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
@@ -269,6 +269,13 @@ async function kya(c: AgentPassCtx, slug: string, sha: string) {
 
 /** The company's asks the CFO decides on: a spend over its passport, one per request. */
 interface AskRow { id: string; passport_sha256: string; request_sha256: string; request_json: string; payee: string; amount_cents: number; currency: string; reason: string; status: "waiting" | "first_approved" | "approved" | "rejected"; asked_at: string; first_by: string | null; first_at: string | null; decided_at: string | null; decided_by: string | null }
+/** Who calls a public route, for its limits: the IPv4 address, or an IPv6 address's /64 (as cloud/src/app.ts edgeKey). */
+const callerOf = (c: AgentPassCtx): string => {
+  const ip = c.req?.headers.get("cf-connecting-ip") ?? "unknown";
+  return ip.includes(":") ? `${ip.split(":").slice(0, 4).join(":").toLowerCase()}::/64` : ip;
+};
+/** At most this many receipts a minute from one caller (each is a fresh ML-DSA signature). */
+export const RECEIPTS_PER_MINUTE = 60;
 /** At most this many spend checks per passport per minute (public route): each runs post-quantum signature checks. */
 export const SPEND_CHECKS_PER_MINUTE = 60;
 /** At most this many asks wait per passport: a misbehaving agent cannot bury the CFO in asks. */
@@ -282,7 +289,8 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
   // A limit per passport on this public route (round 5 review, minor): its checks are post-quantum signature checks.
   let fits: boolean;
-  try { fits = await withinRate(c.env.sql, `agentspend:${t.id}:${b.passport_sha256}`, c.now, { windowSec: 60, max: SPEND_CHECKS_PER_MINUTE }); } catch { fits = false; }
+  // Keyed by the passport AND the caller (round-6 review): junk from one caller never blocks the agent's real receivers.
+  try { fits = await withinRate(c.env.sql, `agentspend:${t.id}:${b.passport_sha256}:${callerOf(c)}`, c.now, { windowSec: 60, max: SPEND_CHECKS_PER_MINUTE }); } catch { fits = false; }
   if (!fits) return { ok: false, code: "rate_limited", reason: `at most ${SPEND_CHECKS_PER_MINUTE} spend checks a minute for one passport; try again in a minute` };
   // The CFO's emergency stop, or an alarm pause, holds every agent's spend as it holds every payment and card.
   const stop = await stopped(t.id);
@@ -380,6 +388,9 @@ async function rejectAsk(c: AgentPassCtx, id: string) {
  */
 async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: string) {
   if (!/^[0-9a-f]{64}$/.test(passSha) || !/^[0-9a-f]{64}$/.test(reqSha)) throw new AgentPassRefused(404, "not_found", "no such spend");
+  let fits: boolean;
+  try { fits = await withinRate(c.env.sql, `agentreceipt:${callerOf(c)}`, c.now, { windowSec: 60, max: RECEIPTS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) throw new AgentPassRefused(429, "rate_limited", `at most ${RECEIPTS_PER_MINUTE} receipts a minute; try again in a minute`);
   const t = await companyBySlug(c.env.sql, slug);
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
@@ -398,7 +409,8 @@ async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
   const t = await companyBySlug(c.env.sql, slug);
   const row = await new TenantDb(c.env.sql, t.id).one<PassportRow>("agent_passports", { sha256: passSha });
   if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
-  return { ...ap2OpenMandateView(passportOf(row)), passport_sha256: passSha, status: row.revoked_at ? "revoked" : "issued" };
+  const until = Date.parse((JSON.parse(row.body_json) as PassportBodyT).mandate.valid_until);
+  return { ...ap2OpenMandateView(passportOf(row)), passport_sha256: passSha, status: row.revoked_at ? "revoked" : until <= c.now.getTime() ? "expired" : "active" };
 }
 
 /**
