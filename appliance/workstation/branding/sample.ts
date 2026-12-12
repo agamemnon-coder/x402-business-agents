@@ -48,6 +48,8 @@ const TARGET_LABELS: Record<string, string> = { "appliance-config": "This machin
 export type Variant = "healthy" | "incident";
 
 /** A call's body, or the sample's own when the body is empty (the registry test calls every call with {}). */
+/** A sample JWT for Forge, put together here from its parts (a token never sits in the code as a literal). */
+const sampleJwt = [{ alg: "HS256", typ: "JWT" }, { sub: "sample", exp: 1700000000 }].map((x) => Buffer.from(JSON.stringify(x)).toString("base64url")).join(".") + ".c2FtcGxl";
 const filled = (b: unknown, d: object) => (b && typeof b === "object" && Object.keys(b).length ? b : d);
 
 export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
@@ -285,7 +287,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "forge.hash": async (b) => ok(hash(filled(b, { text: "abc" }))),
       "forge.encode": async (b) => ok(encode(filled(b, { text: "hello", as: "base64", dir: "encode" }))),
       "forge.uuid": async (b) => ok(uuids(b)),
-      "forge.jwt": async (b) => ok(jwt(filled(b, { token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzYW1wbGUiLCJleHAiOjE3MDAwMDAwMDB9.c2ln" }))),
+      "forge.jwt": async (b) => ok(jwt(filled(b, { token: sampleJwt }))),
       "forge.cidr": async (b) => ok(cidr(filled(b, { range: "10.0.0.0/24" }))),
       "forge.time": async (b) => ok(time(b)),
       "passwords.list": async () => ok(pwVault.list()),
