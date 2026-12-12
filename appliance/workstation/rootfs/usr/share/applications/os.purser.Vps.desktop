@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser VPS
+Comment=Your servers at Contabo: status, snapshots, remote desktop; power only with PIN and key
+Exec=/usr/libexec/purser/purser-app vps
+Icon=os.purser.Vps
+Terminal=false
+Categories=System;Network;
+Keywords=vps;server;contabo;rdp;remote;windows;cloud;
+StartupWMClass=os.purser.Vps
+X-GNOME-UsesNotifications=false

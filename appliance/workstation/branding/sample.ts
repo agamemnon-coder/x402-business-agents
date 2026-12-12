@@ -31,6 +31,7 @@ import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
 import { LABS } from "../src/labs.js";
 import { parseRadios, RadioTarget } from "../src/radios.js";
+import { rdpFile, type Server } from "../src/vps.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
@@ -110,6 +111,11 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
   let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
   const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
+  const sampleServers: Server[] = [
+    { id: 202612001, name: "Purser N1 (sample)", region: "EU · Nuremberg", product: "Cloud VPS 20", status: "running", os: "Windows", cpu: 6, ramGb: 12, diskGb: 100, ip: "203.0.113.25", user: "Administrator", created: "2026-11-02", windows: true },
+    { id: 202612002, name: "Purser N2 relay (sample)", region: "EU · Düsseldorf", product: "Cloud VPS 10", status: "stopped", os: "Linux", cpu: 4, ramGb: 8, diskGb: 75, ip: "203.0.113.26", user: "root", created: "2026-11-20", windows: false },
+  ];
+  const sampleSnaps = [{ id: "snap-1", name: "before-update", description: "Made from Purser OS (sample)", created: "2026-12-01", autoDelete: "2026-12-31" }];
   const office = officeStore({ dir: null, now: () => new Date(now), seed: SAMPLE_OFFICE(new Date(now)) });
   const backend: DeskBackend & { audit: typeof audit; index: Index } = {
     sample: true,
@@ -255,6 +261,12 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "radios.status": async () => ok(radios()),
       "radios.off": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? false : v])); return ok(radios(), t === "all" ? "Airplane mode on" : "Turned off"); },
       "radios.on": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? true : v])); return ok(radios(), t === "all" ? "Airplane mode off" : "Turned on"); },
+      // A sample server, marked as such: no Contabo account is reached here.
+      "vps.list": async () => ok(sampleServers),
+      "vps.power": async (b) => { const x = { instance: sampleServers[0]!.id, action: "restart", ...((b ?? {}) as object) } as { instance: number; action: string }; const s = sampleServers.find((v) => v.id === x.instance); if (s) s.status = x.action === "stop" || x.action === "shutdown" ? "stopped" : "running"; return ok(null, `Sample: Contabo would be asked to ${x.action} the server`); },
+      "vps.snapshots": async () => ok(sampleSnaps),
+      "vps.snapshot": async (b) => { const name = String((b as { name?: unknown } | null)?.name ?? "sample snapshot").slice(0, 30); sampleSnaps.unshift({ id: `snap-${sampleSnaps.length + 1}`, name, description: "Made from Purser OS (sample)", created: new Date(now).toISOString().slice(0, 10), autoDelete: "" }); return ok(null, "Sample: snapshot asked for"); },
+      "vps.rdp": async () => ok({ filename: "Purser-N1-sample.rdp", content: rdpFile(sampleServers[0]!) }),
       "files.list": async () => ok(filesVault.list()),
       "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
       "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),

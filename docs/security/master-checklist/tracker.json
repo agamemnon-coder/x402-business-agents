@@ -11397,6 +11397,25 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-135",
+   "title": "VPS app: Contabo credentials sealed to the TPM, egress only to auth.contabo.com and api.contabo.com when turned on; power and snapshots only after PIN and key",
+   "status": "done",
+   "evidence": "appliance/workstation/src/vps.ts, test/vps-contabo.test.ts",
+   "owner": "code",
+   "priority": "P1",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-136",
+   "title": "VPS app: Contabo firewall rules for RDP from the app (only the owner's address on 3389)",
+   "status": "open_code",
+   "evidence": "appliance/workstation/VPS.md",
+   "gap": "The app reminds the owner to keep RDP behind the firewall; it does not yet set the rule itself.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

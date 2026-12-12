@@ -20,10 +20,12 @@ const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOG
 /** What gated will confirm and run: the catalogue's gated tasks, three outward settings calls and a radio turned on. Nothing else. */
 export const Outward = z.union([
   Task.refine((t) => GATED_KINDS.includes(t.kind), "not a gated task"),
-  z.strictObject({ kind: z.literal("settings.seal_secret"), name: z.enum(["purser-github-dispatch", "purser-github-read", "purser-linkedin", "purser-claude", "purser-cloud"]), value: z.string().min(8).max(512).regex(/^\S+$/) }),
+  z.strictObject({ kind: z.literal("settings.seal_secret"), name: z.enum(["purser-github-dispatch", "purser-github-read", "purser-linkedin", "purser-claude", "purser-cloud", "purser-contabo"]), value: z.string().min(8).max(512).regex(/^\S+$/) }),
   z.strictObject({ kind: z.literal("role.switch"), role: z.enum(ROLES) }),
   z.strictObject({ kind: z.literal("update.rollback") }),
   z.strictObject({ kind: z.literal("radio.on"), radio: z.enum(["bluetooth", "wlan", "wwan", "all"]) }),
+  z.strictObject({ kind: z.literal("vps.power"), instance: z.number().int().positive().max(1e12), action: z.enum(["start", "stop", "restart", "shutdown"]) }),
+  z.strictObject({ kind: z.literal("vps.snapshot"), instance: z.number().int().positive().max(1e12), name: z.string().trim().min(1).max(30).regex(/^[\w .-]+$/) }),
 ]);
 export type Outward = z.infer<typeof Outward>;
 
@@ -44,6 +46,8 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "settings.seal_secret") return { title: "Seal a token to this machine's TPM", rows: [["name", a.name]], params: { kind: a.kind, name: a.name } };
   if (a.kind === "role.switch") return { title: `Switch to the ${a.role} role`, rows: [["role", a.role]], params: a };
   if (a.kind === "update.rollback") return { title: "Roll back to the previous image", rows: [["effect", "at the next restart"]], params: a };
+  if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };
+  if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };
   const c = CATALOGUE[a.kind];
   return { title: c.label, rows: [["does", c.does.slice(0, 150)], ...Object.entries(a).filter(([k]) => k !== "kind").map(([k, v]): [string, string] => [k, String(v).slice(0, 150)])], params: a };

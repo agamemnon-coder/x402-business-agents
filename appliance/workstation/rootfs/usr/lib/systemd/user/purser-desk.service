@@ -6,6 +6,7 @@ ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk.mjs
 LoadCredentialEncrypted=purser-claude:%h/.config/credstore.encrypted/purser-claude.cred
 LoadCredentialEncrypted=purser-github-read:%h/.config/credstore.encrypted/purser-github-read.cred
 LoadCredentialEncrypted=purser-cloud:%h/.config/credstore.encrypted/purser-cloud.cred
+LoadCredentialEncrypted=purser-contabo:%h/.config/credstore.encrypted/purser-contabo.cred
 NoNewPrivileges=yes
 PrivateTmp=yes
 [Install]

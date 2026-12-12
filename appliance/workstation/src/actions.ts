@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -39,6 +39,7 @@ const OPEN: Action[] = [
   ["docs", "Docs", ALL, "Documents in Markdown with the page beside them; templates, outline, find"],
   ["sheets", "Sheets", ALL, "Sheets with Purser's own formula engine; sort, fill, charts"],
   ["slides", "Slides", ALL, "Decks with layouts, speaker notes and a timer; present full screen"],
+  ["vps", "VPS", OP, "Your servers at Contabo: status, snapshots, remote desktop; power only with PIN and key"],
   ["files", "Files", ALL, "Your files, each sealed on its own in the sealed home"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings: Claude, integrations, the companion, network"],
@@ -69,6 +70,11 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "radios.status": { label: "Show the radios", app: "settings", roles: ALL, gate: "none", hint: "Bluetooth, Wi-Fi, mobile data and airplane mode, from rfkill" },
   "radios.off": { label: "Turn a radio off", app: "settings", roles: ALL, gate: "none", hint: "One press; all of them is airplane mode" },
   "radios.on": { label: "Turn a radio on", app: "settings", roles: OP, gate: "pin+key", hint: "On the secure screen, with your PIN and key: the machine is reachable over the air again" },
+  "vps.list": { label: "List the servers", app: "vps", roles: OP, gate: "none", hint: "Your Contabo servers: status, region, size, address" },
+  "vps.power": { label: "Start, stop or restart a server", app: "vps", roles: OP, gate: "pin+key", hint: "On the secure screen with your PIN and key; then Contabo is asked" },
+  "vps.snapshots": { label: "List a server's snapshots", app: "vps", roles: OP, gate: "none", hint: "The snapshots Contabo keeps for this server" },
+  "vps.snapshot": { label: "Take a snapshot", app: "vps", roles: OP, gate: "pin+key", hint: "On the secure screen with your PIN and key" },
+  "vps.rdp": { label: "Remote desktop file", app: "vps", roles: OP, gate: "none", hint: "An .rdp file with the address and the user; never a password" },
   "files.list": { label: "List the files", app: "files", roles: ALL, gate: "none", hint: "Names, sizes and hashes from the sealed index" },
   "files.add": { label: "Add files", app: "files", roles: ["operator", "approver"], gate: "none", hint: "Each sealed on its own with Purser's post-quantum envelope; 25 MB a file" },
   "files.read": { label: "Open a file", app: "files", roles: ALL, gate: "none", hint: "Refused if it was changed outside Purser" },
