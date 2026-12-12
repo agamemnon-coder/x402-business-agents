@@ -6,6 +6,7 @@
 // lost report; if a nonce is taken twice, after it expired, or for another device; if a device's pinned policy can be
 // replaced, or a key moved to another device; or if anyone but a signed-in owner with a fresh passkey pins one.
 // The quote is the one recorded from swtpm (test/fixtures/tpm2/), so its nonce is put on record as the engine's.
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { policyPcrDigest, parsePublic } from "../src/attest/tpm2.js";
@@ -27,10 +28,13 @@ const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex").toString("ba
 const ZERO = Buffer.alloc(32).toString("hex");
 const NOW = new Date("2026-12-04T12:00:00Z");
 const DEVICE = "purser-n2-thinkpad";
-const policy = (over: Partial<DevicePolicy> = {}): DevicePolicy => ({
-  schema: "purser.device-attestation-policy/v1", device: DEVICE, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"),
-  pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900, ...over,
-});
+/** A stand-in EK name per device (one chip each), unless a test names the EK. */
+const ekFor = (device: string) => `000b${createHash("sha256").update(device).digest("hex")}`;
+const policy = (over: Partial<DevicePolicy> = {}): DevicePolicy => {
+  const p: DevicePolicy = { schema: "purser.device-attestation-policy/v1", device: DEVICE, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"),
+    pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900, ...over };
+  return { ek_name: ekFor(p.device), ...p };
+};
 const evidence = () => ({
   ak_public: fx("ak.pub").toString("base64"), attest: fx("attest.bin").toString("base64"), signature: fx("sig.bin").toString("base64"),
   pcrs: Object.fromEntries([0, 2, 7, 11].map((p, i) => [String(p), fx("pcrs.bin").subarray(i * 32, (i + 1) * 32).toString("hex")])),
@@ -167,6 +171,17 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: `000b${"8".repeat(64)}` }) })).toMatchObject({ ok: true });
   });
 
+  it("refuses (P05-033 review): a new laptop pinned without its EK; a policy pinned before ek_name may only be sent again unchanged", async () => {
+    const e = engine();
+    const { ek_name: _drop, ...noEk } = policy();
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: noEk })).toMatchObject({ ok: false, reason: expect.stringMatching(/pins no EK/) });
+    expect(await e.host.notaryDeviceView()).toEqual([]); // nothing pinned (and the tables made)
+    // A laptop pinned before ek_name existed (its row as an older engine wrote it): the same policy again changes nothing.
+    const { policyId } = await import("../src/attest/deviceAttestation.js");
+    e.db.prepare("INSERT INTO notary_device_policies (device, policy_json, policy_id, registered_at) VALUES (?, ?, ?, ?)").run(DEVICE, JSON.stringify(noEk), policyId(noEk), NOW.toISOString());
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: noEk })).toMatchObject({ ok: true, device: DEVICE });
+  });
+
   it("X-591-053: the remote attestation view shows the engine's own verdict, and never a laptop as counting when it does not", async () => {
     const e = engine();
     expect(await e.host.notaryDeviceView()).toEqual([]);
@@ -223,10 +238,16 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       expect(k.status, JSON.stringify(k.json)).toBe(201);
       expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: k.json.api_key as string })).status).toBe(409);
       expect((await c.req("POST", "/v1/engine/notary/devices/Not_A_Device/nonce", { key: north.session })).status).toBe(404);
-      // X-591-053: the view is a read: a read key sees it, and it lists no laptop pinned by another company.
-      const view = await c.req("GET", "/v1/engine/notary/devices", { key: north.key });
-      expect(view.status, JSON.stringify(view.json)).toBe(200);
-      expect(view.json).toEqual({ devices: [] });
+      // X-591-053: the view is the owner's; it lists only the company's own laptops, never one pinned by another company.
+      const south = await c.tenant("south");
+      const pinned = await c.req("POST", "/v1/engine/notary/devices", { key: south.session, headers: await stepUpHeaders(c, south.session, south.ownerPasskey), body: { key_id: "cd".repeat(8), policy: policy({ device: "purser-s1-thinkpad" }) } });
+      expect(pinned.status, JSON.stringify(pinned.json)).toBe(200);
+      const theirs = await c.req("GET", "/v1/engine/notary/devices", { key: south.key });
+      expect((theirs.json.devices as { device: string }[]).map((d) => d.device)).toEqual(["purser-s1-thinkpad"]);
+      const ours = await c.req("GET", "/v1/engine/notary/devices", { key: north.key });
+      expect(ours.status, JSON.stringify(ours.json)).toBe(200);
+      expect(ours.json).toEqual({ devices: [] });
+      expect(JSON.stringify(ours.json)).not.toContain("purser-s1");
     } finally { c.close(); }
   });
 });

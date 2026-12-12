@@ -112,6 +112,15 @@ export function enrolChallenge(o: EnrolInput): { secret: Buffer; credential: Buf
 }
 
 /**
+ * The device policy an enrolment pins (P05-033): the AK and the EK names come from enrolChallenge (the verifier's own
+ * parse of what the laptop sent, never the laptop's word), the rest from the owner's choice of firmware values,
+ * blessed releases and max age. Parsed, so a policy that does not hold is never pinned.
+ */
+export function enrolledPolicy(challenge: { akName: string; ekName: string }, o: Omit<DevicePolicy, "schema" | "ak_name" | "ek_name">): DevicePolicy {
+  return DevicePolicy.parse({ schema: "purser.device-attestation-policy/v1", ...o, ak_name: challenge.akName, ek_name: challenge.ekName });
+}
+
+/**
  * Why a re-enrolment of a pinned device (a new AK, after a TPM clear or a lost AK) is refused, or null (P05-033): the
  * EK must be the one pinned at its first enrolment, and a device reported lost is never re-enrolled this way. A policy
  * pinned before ek_name existed has no EK to compare: refused too (enrol afresh with the owner present).

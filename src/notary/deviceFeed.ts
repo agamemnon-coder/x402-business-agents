@@ -61,6 +61,9 @@ export function registerNotaryDevice(db: DB, input: unknown, now: Date): { devic
       if (pinned.success && pinned.data.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
     }
     const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;
+    // P05-033: a new laptop is pinned with its EK (enrolledPolicy writes it from enrolChallenge); a policy pinned before
+    // ek_name existed may be sent again unchanged, nothing more.
+    if (!had && !r.policy.ek_name) throw new Error(`${r.policy.device}'s policy pins no EK (ek_name): enrol it with enrolledPolicy, so a re-enrolment and a lost laptop's cleared TPM can be told by its chip`);
     if (had && had.policy_id !== id) throw new Error(`${r.policy.device} already has another attestation policy pinned (${had.policy_id}): a device's policy is pinned once`);
     let elsewhere: { device: string } | undefined;
     try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }

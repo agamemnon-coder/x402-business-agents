@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { afterAll, describe, expect, it } from "vitest";
-import { attestDevice, checkActivation, ekBindingRefusal, enrolChallenge, mayCoSign, policyId, reenrolChallenge, type DevicePolicy } from "../src/attest/deviceAttestation.js";
+import { attestDevice, checkActivation, ekBindingRefusal, enrolChallenge, enrolledPolicy, mayCoSign, policyId, reenrolChallenge, type DevicePolicy } from "../src/attest/deviceAttestation.js";
 import { makeCredential, parsePublic, pcrValuesFromRead, policyPcrDigest, replayIma, Tpm2Error, TPM_ALG, verifyQuote } from "../src/attest/tpm2.js";
 import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 import type { NotarySetting } from "../src/notary/guard.js";
@@ -228,6 +228,14 @@ describe("enrolment and the policy's id", () => {
     // The same EK passes the binding and reaches the certificate check (here: a certificate for another key).
     expect(ekBindingRefusal(fx("ek.tss"), policy({ ek_name: ekName }))).toBeNull();
     expect(() => reenrolChallenge({ ...input, pinned: policy({ ek_name: ekName }) })).toThrow(/certificate is for another key/);
+  });
+
+  it("the enrolment's policy carries the verifier's own AK and EK names; a policy that does not hold is refused", () => {
+    const ch = { akName: parsePublic(fx("ak.pub")).name.toString("hex"), ekName: parsePublic(fx("ek.tss")).name.toString("hex") };
+    const rest = { device: "purser-n2-thinkpad", pcrs: { 0: [ZERO.toString("hex")] }, pcr11_policies: ["ab".repeat(32)], max_age_seconds: 900 };
+    expect(enrolledPolicy(ch, rest)).toMatchObject({ ak_name: ch.akName, ek_name: ch.ekName, schema: "purser.device-attestation-policy/v1" });
+    expect(() => enrolledPolicy({ ...ch, ekName: "not-a-name" }, rest)).toThrow();
+    expect(() => enrolledPolicy(ch, { ...rest, max_age_seconds: 5 })).toThrow();
   });
 
   it("names a policy version by its content: the same policy, the same id; one PCR value changed, another", () => {

@@ -232,7 +232,10 @@ seed survives `TPM2_Clear`), so a policy now also pins the EK's Name (`ek_name`,
 a lost laptop's chip is not enrolled again under any name, cleared or not (`registerNotaryDevice`), and a re-enrolment of
 a pinned device (a new AK) is accepted only from the EK it first enrolled with (`src/attest/deviceAttestation.ts
 reenrolChallenge`, `ekBindingRefusal`); a policy pinned before `ek_name` cannot be re-enrolled, only enrolled afresh with
-the owner present. Tested: test/attest-tpm2.test.ts, test/notary-attestation-feed.test.ts ("its EK is the same").
+the owner present. A new laptop is pinned only with its EK: the engine refuses a new policy without `ek_name`, and
+`enrolledPolicy` writes it (and the AK's name) from `enrolChallenge`'s own parse of what the laptop sent; a policy pinned
+before may be sent again unchanged. Tested: test/attest-tpm2.test.ts, test/notary-attestation-feed.test.ts ("its EK is
+the same", "pinned without its EK").
 The verifier is still Purser's own engine; an independent verifier needs a partner to run one.
 
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
