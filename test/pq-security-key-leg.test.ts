@@ -15,12 +15,12 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { FIDO_MDS_ROOT_PEM, FIDO_MDS_ROOT_SHA256, certificate, certSha256, MdsError, verifyMdsBlob, type MdsBlob } from "../src/passkey/mds.js";
 import { processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { activeLegOf, checkPqLeg, finishPqLeg, pqBindHash, startPqLeg } from "../src/passkey/pqLeg.js";
-import { attestationOf, legAttestationRequired, requireLegAttestation, revalidateLegs } from "../src/passkey/pqSecurityKeyLeg.js";
+import { attestationOf, legAttestationRequired, refreshMds, requireLegAttestation, revalidateLegs } from "../src/passkey/pqSecurityKeyLeg.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { PqAuthenticator } from "./support/pqAuthenticator.js";
-import { mdsBlob, mdsEntryFor, mdsSigner } from "./support/mds.js";
+import { mdsBlob, mdsCrl, mdsEntryFor, mdsSigner } from "./support/mds.js";
 import { attestationChain } from "./support/x509.js";
 
 const t0 = new Date("2026-12-04T10:00:00Z");
@@ -95,8 +95,9 @@ async function company() {
   const s = mdsSigner();
   const chain = attestationChain(AAGUID);
   const other = attestationChain(AAGUID, { org: "Not Listed" });
-  const blob = (statuses?: { status: string; effectiveDate?: string }[]) => verifyMdsBlob(mdsBlob(s, { no: 7, nextUpdate: "2027-01-01", entries: [mdsEntryFor(AAGUID, [chain.root], statuses)] }), { roots: [s.root.pem], now: t0 });
-  return { db, hw, chain, other, blob, counter: 0 };
+  const jws = (statuses?: { status: string; effectiveDate?: string }[], no = 7) => mdsBlob(s, { no, nextUpdate: "2027-01-01", entries: [mdsEntryFor(AAGUID, [chain.root], statuses)] });
+  const blob = (statuses?: { status: string; effectiveDate?: string }[]) => verifyMdsBlob(jws(statuses), { roots: [s.root.pem], now: t0 });
+  return { db, hw, chain, other, blob, jws, s, counter: 0 };
 }
 
 type Co = Awaited<ReturnType<typeof company>>;
@@ -184,5 +185,48 @@ describe("the security key leg kind: attested against MDS, then bound like every
   it("without the requirement, the software leg (attestation none) still binds as before", async () => {
     const c = await company();
     expect(await bindKey(c, new PqAuthenticator(-49, { deviceBound: true }), { mds: null })).toMatchObject({ ok: true });
+  });
+});
+
+describe("the MDS BLOB's CRLs and its refresh (P08-007)", () => {
+  it("verifies with the root's current CRL; refuses a revoked signer, a forged or stale CRL, none where required", () => {
+    const s = mdsSigner();
+    const jws = mdsBlob(s, { no: 3, nextUpdate: "2027-01-01", entries: [] });
+    const v = (crls?: Uint8Array[], requireCrls?: boolean) => () => verifyMdsBlob(jws, { roots: [s.root.pem], now: t0, ...(crls ? { crls } : {}), ...(requireCrls ? { requireCrls } : {}) });
+    expect(v([mdsCrl(s.root)])().no).toBe(3);
+    expect(v([mdsCrl(s.root)], true)().no).toBe(3);
+    expect(v(undefined, true)).toThrow(/none was given/);
+    expect(v([], true)).toThrow(/none was given/);
+    expect(v([mdsCrl(s.root, { revoked: [s.signer] })])).toThrow(/is revoked by its issuer's CRL/);
+    // Another CA's list, one signed by another key in the root's name, one not current (expired, not yet, no nextUpdate), garbage.
+    const other = mdsSigner();
+    expect(v([mdsCrl(other.root)])).toThrow(/no CRL signed by the issuer/);
+    expect(v([mdsCrl(s.root, { signer: other.root })])).toThrow(/no CRL signed by the issuer/);
+    expect(v([mdsCrl(s.root, { thisUpdate: new Date("2026-10-01T00:00:00Z"), nextUpdate: new Date("2026-11-01T00:00:00Z") })])).toThrow(/not current/);
+    expect(v([mdsCrl(s.root, { thisUpdate: new Date("2026-12-05T00:00:00Z") })])).toThrow(/not current/);
+    expect(v([mdsCrl(s.root, { nextUpdate: null })])).toThrow(/not current/);
+    expect(v([Uint8Array.of(1, 2, 3)])).toThrow(/no CRL signed by the issuer/);
+    // A revoked signer is refused even beside a clean list from another CA.
+    expect(v([mdsCrl(other.root), mdsCrl(s.root, { revoked: [s.signer] })])).toThrow(/revoked/);
+  });
+
+  it("refreshMds: CRLs required, applies the BLOB to the legs (a status change revokes and raises mds.status_changed), never an older BLOB", async () => {
+    const c = await company();
+    const key = securityKey(c.chain);
+    expect(await bindKey(c, key)).toMatchObject({ ok: true });
+    const crls = [mdsCrl(c.s.root)];
+    const roots = [c.s.root.pem];
+    expect(() => refreshMds(c.db, { jws: c.jws(undefined, 8), crls: [], roots, now: t0 })).toThrow(/none was given/);
+    expect(refreshMds(c.db, { jws: c.jws(undefined, 8), crls, roots, now: t0 })).toEqual({ no: 8, nextUpdate: "2027-01-01", previous: null, revoked: [] });
+    // An older BLOB (one before the revocation, replayed) is refused, and nothing changes.
+    expect(() => refreshMds(c.db, { jws: c.jws(undefined, 7), crls, roots, now: t0 })).toThrow(/older than no 8/);
+    expect(activeLegOf(c.db, c.hw.credentialId)).not.toBeNull();
+    // A newer BLOB reports the model revoked: the leg is revoked, the alarm audited.
+    expect(refreshMds(c.db, { jws: c.jws([{ status: "REVOKED", effectiveDate: "2026-12-04" }], 9), crls, roots, now: t0 })).toMatchObject({ no: 9, previous: 8, revoked: [key.credentialId] });
+    expect(activeLegOf(c.db, c.hw.credentialId)).toBeNull();
+    expect(c.db.prepare("SELECT event FROM audit_log WHERE event = 'mds.status_changed'").all()).toHaveLength(1);
+    // The signer revoked by its CA: refused before anything is applied.
+    expect(() => refreshMds(c.db, { jws: c.jws(undefined, 10), crls: [mdsCrl(c.s.root, { revoked: [c.s.signer] })], roots, now: t0 })).toThrow(/revoked/);
+    expect(c.db.prepare("SELECT value FROM pq_policy WHERE key = 'mds_no'").get()).toEqual({ value: "9" });
   });
 });

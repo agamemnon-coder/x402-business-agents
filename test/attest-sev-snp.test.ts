@@ -9,7 +9,7 @@ import { certParts, DerError, parseDer } from "../src/attest/der.js";
 import { acceptNotaryCoSignature, notaryReportData, verifyNotaryAttestation, type NotaryAttestation, type NotaryPolicy, type TrustedNotaryKey } from "../src/attest/notary.js";
 import { AMD_ARK_SPKI_SHA256, AttestError, checkSnpPolicy, guestPolicy, parseSnpReport, verifySnpReport, type AmdCertChain } from "../src/attest/sevSnp.js";
 import { FakeKey } from "./fakes/kms.js";
-import { amdExtensions, makeCert, measurementOf, snpWorld, TEST_TCB, type SnpWorld } from "./fakes/sevSnp.js";
+import { amdExtensions, makeCert, makeCrl, measurementOf, snpWorld, TEST_TCB, type SnpWorld } from "./fakes/sevSnp.js";
 
 const fx = (f: string) => new Uint8Array(readFileSync(new URL(`fixtures/sev-snp/${f}`, import.meta.url)));
 const pems = (f: string) => readFileSync(new URL(`fixtures/sev-snp/${f}`, import.meta.url), "utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g)!;
@@ -19,8 +19,10 @@ const code = (f: () => unknown): string => { try { f(); return "accepted"; } cat
 const [milanAsk, milanArk] = pems("milan-ask-ark.pem");
 const [genoaAsk, genoaArk] = pems("genoa-ask-ark.pem");
 const NOW = new Date("2026-12-04T12:00:00Z");
-const virtee = { report: fx("virtee-milan-report.bin"), chain: { ark: milanArk!, ask: milanAsk!, leaf: fx("virtee-milan-vcek.der") } };
-const goSev = { report: fx("go-sev-guest-milan-report.bin"), chain: { ark: milanArk!, ask: milanAsk!, leaf: fx("go-sev-guest-milan-vcek.der") } };
+// The ARK's CRL as AMD's KDS served it on 12 Dec 2026 (thisUpdate 24 Nov 2026, nextUpdate 9 Jan 2027; nothing revoked).
+const milanCrl = fx("milan-vcek-crl.der");
+const virtee = { report: fx("virtee-milan-report.bin"), chain: { ark: milanArk!, ask: milanAsk!, leaf: fx("virtee-milan-vcek.der"), crl: milanCrl } };
+const goSev = { report: fx("go-sev-guest-milan-report.bin"), chain: { ark: milanArk!, ask: milanAsk!, leaf: fx("go-sev-guest-milan-vcek.der"), crl: milanCrl } };
 
 describe("AMD's real certificates and reports (test/fixtures/sev-snp)", () => {
   it("the pinned ARKs are the ones AMD's KDS serves, and each ASK/ASVK is the ARK's", () => {
@@ -89,6 +91,60 @@ describe("AMD's real certificates and reports (test/fixtures/sev-snp)", () => {
     const alg = Uint8Array.from(virtee.report);
     alg[0x34] = 2;
     expect(code(() => verifySnpReport(alg, virtee.chain, { product: "Milan", now: NOW }))).toBe("bad_signature_algorithm");
+  });
+});
+
+describe("the ARK's CRL (P02-023, P05-033): required, current, signed by the ARK, and the ASK or ASVK not on it", () => {
+  it("AMD's real Milan CRL verifies under the real Milan ARK; the Genoa ARK's CRL is not this ARK's", () => {
+    expect(verifySnpReport(virtee.report, virtee.chain, { product: "Milan", now: NOW }).endorsement).toBe("vcek");
+    expect(code(() => verifySnpReport(virtee.report, { ...virtee.chain, crl: fx("genoa-vcek-crl.der") }, { product: "Milan", now: NOW }))).toBe("bad_collateral");
+  });
+
+  it("refuses: no CRL, a CRL that does not parse, one changed bit, a CRL before its thisUpdate or after its nextUpdate", () => {
+    const { crl: _drop, ...noCrl } = virtee.chain;
+    expect(code(() => verifySnpReport(virtee.report, noCrl, { product: "Milan", now: NOW }))).toBe("collateral_missing");
+    expect(code(() => verifySnpReport(virtee.report, { ...virtee.chain, crl: Uint8Array.of(0x30, 0x03, 0x02, 0x01, 0x01) }, { product: "Milan", now: NOW }))).toBe("bad_collateral");
+    const flipped = Uint8Array.from(milanCrl);
+    flipped[flipped.length - 10]! ^= 1;
+    expect(code(() => verifySnpReport(virtee.report, { ...virtee.chain, crl: flipped }, { product: "Milan", now: NOW }))).toBe("bad_collateral");
+    // The VCEK is valid until 2030: only the CRL's dates refuse these.
+    expect(code(() => verifySnpReport(virtee.report, virtee.chain, { product: "Milan", now: new Date("2027-02-01T00:00:00Z") }))).toBe("collateral_expired");
+    expect(code(() => verifySnpReport(virtee.report, virtee.chain, { product: "Milan", now: new Date("2026-11-01T00:00:00Z") }))).toBe("collateral_expired");
+  });
+
+  describe("a generated ARK", () => {
+    let w: SnpWorld;
+    beforeAll(async () => { w = await snpWorld("Milan"); }, 60_000);
+    const opts = () => ({ product: "Milan" as const, now: NOW, arkSpkiSha256: w.arkSpkiSha256 });
+    const vlekReport = () => w.report({ keyInfo: 1 << 2, chipId: new Uint8Array(64) });
+
+    it("a revoked ASK refuses every VCEK report; a revoked ASVK every VLEK report, and the VCEK chain still verifies", () => {
+      const askRevoked = makeCrl({ issuer: "ARK-Milan", signer: w.arkKey, revoked: [7, 2] });
+      expect(code(() => verifySnpReport(w.report(), { ...w.vcekChain(), crl: askRevoked }, opts()))).toBe("certificate_revoked");
+      const asvkRevoked = makeCrl({ issuer: "ARK-Milan", signer: w.arkKey, revoked: [3] });
+      expect(code(() => verifySnpReport(vlekReport(), { ...w.vlekChain(), crl: asvkRevoked }, opts()))).toBe("certificate_revoked");
+      expect(verifySnpReport(w.report(), { ...w.vcekChain(), crl: asvkRevoked }, opts()).endorsement).toBe("vcek");
+      expect(verifySnpReport(vlekReport(), { ...w.vlekChain(), crl: askRevoked }, opts()).endorsement).toBe("vlek");
+    });
+
+    it("refuses a CRL in the ARK's name signed by another key, signed with PKCS#1 v1.5, issued by another name, or without nextUpdate", () => {
+      expect(code(() => verifySnpReport(w.report(), { ...w.vcekChain(), crl: makeCrl({ issuer: "ARK-Milan", signer: w.askKey }) }, opts()))).toBe("bad_collateral");
+      expect(code(() => verifySnpReport(w.report(), { ...w.vcekChain(), crl: makeCrl({ issuer: "ARK-Milan", signer: w.arkKey, pkcs1: true }) }, opts()))).toBe("bad_collateral");
+      expect(code(() => verifySnpReport(w.report(), { ...w.vcekChain(), crl: makeCrl({ issuer: "SEV-Milan", signer: w.arkKey }) }, opts()))).toBe("bad_collateral");
+      expect(code(() => verifySnpReport(w.report(), { ...w.vcekChain(), crl: makeCrl({ issuer: "ARK-Milan", signer: w.arkKey, nextUpdate: null }) }, opts()))).toBe("collateral_expired");
+    });
+
+    it("the notary's attestation is refused without the CRL, or with its ASK revoked: no key is trusted", () => {
+      const key = generateKeyPairSync("ed25519");
+      const pub = new Uint8Array(key.publicKey.export({ type: "spki", format: "der" }).subarray(12));
+      const report = w.report({ reportData: notaryReportData("ed25519", pub) });
+      const policy: NotaryPolicy = { products: ["Milan"], measurements: [hex(measurementOf("notary-image"))], arkSpkiSha256: w.arkSpkiSha256 };
+      const att = (chain: AmdCertChain): NotaryAttestation => ({ kind: "sev-snp", product: "Milan", report, chain, key: { algorithm: "ed25519", publicKey: pub } });
+      expect(verifyNotaryAttestation(att(w.vcekChain()), policy, NOW).ok).toBe(true);
+      const { crl: _drop, ...noCrl } = w.vcekChain();
+      expect(verifyNotaryAttestation(att(noCrl), policy, NOW)).toMatchObject({ ok: false, code: "collateral_missing" });
+      expect(verifyNotaryAttestation(att({ ...w.vcekChain(), crl: makeCrl({ issuer: "ARK-Milan", signer: w.arkKey, revoked: [2] }) }), policy, NOW)).toMatchObject({ ok: false, code: "certificate_revoked" });
+    });
   });
 });
 

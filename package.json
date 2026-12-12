@@ -278,6 +278,7 @@
     "ledger-backup": "tsx src/cli/ledgerBackup.ts",
     "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
+    "mds:refresh": "tsx src/cli/mdsRefresh.ts",
     "purser-security": "tsx src/cli/purserSecurity.ts",
     "sentinel": "tsx src/cli/sentinel.ts",
     "purser-key:emulate": "tsx scripts/purser-key/emulate.ts",

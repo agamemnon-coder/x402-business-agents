@@ -43,13 +43,16 @@ specification (AMD 57230):
 | Signature algorithm 1 (ECDSA P-384 with SHA-384) | `bad_signature_algorithm` |
 | The ARK is AMD's for the product: SHA-256 of its public key pinned (Milan, Genoa, as KDS served them on 4 Dec 2026), self-signed, RSA-4096, RSASSA-PSS | `untrusted_root`, `bad_chain` |
 | ARK signed the ASK (or the ASVK for a VLEK), that signed the VCEK (or VLEK); each RSASSA-PSS, each valid now; the leaf is P-384 | `bad_chain`, `certificate_not_valid_now` |
+| The ARK's CRL (AMD 57230, `/vcek/v1/<product>/crl`, DER) is required with the chain: issued by this ARK (issuer = its subject, byte for byte), RSASSA-PSS SHA-384 under the ARK, current (`thisUpdate` passed, `nextUpdate` present and not passed); the ASK or ASVK's serial is not on it. Since 12 Dec 2026 (P02-023, P05-033) | `collateral_missing`, `bad_collateral`, `collateral_expired`, `certificate_revoked` |
 | The report's signing key field matches the certificate: a VCEK names a chip (hwID), a VLEK a cloud (csp_id) | `endorsement_mismatch` |
 | VCEK: hwID = `CHIP_ID` (a masked chip id is refused); its TCB extensions = `REPORTED_TCB`; the product name | `chip_mismatch`, `tcb_mismatch`, `unsupported_product` |
 | The report's ECDSA P-384 signature over bytes 0x000-0x29F, under the VCEK/VLEK | `bad_report_signature` |
 | Policy: no DEBUG, no migration agent, the VMPL (default 0), a **pinned measurement**, minimum TCB, guest SVN and ABI, HOST_DATA if set, SMT if refused | `debug_enabled`, `migration_agent`, `vmpl_mismatch`, `measurement_mismatch`, `tcb_too_old`, `guest_svn_too_old`, `abi_too_old`, `host_data_mismatch`, `smt_enabled` |
 | `REPORT_DATA` binds this public key (and the nonce asked) | `report_data_mismatch` |
 
-Not checked yet: AMD's certificate revocation lists (`/vcek/v1/<product>/crl`), the ID block and author key, and
+The CRL comes with the chain (`AmdCertChain.crl`): whoever hands in the attestation fetches it from AMD's KDS, and
+the verifier still fetches nothing. A chain without it, or with one past its
+`nextUpdate`, is refused, as the TDX verifier refuses without the PCK CRL. Not checked yet: the ID block and author key, and
 Turin (5th generation), whose TCB layout differs: a Turin report is refused, not misread.
 
 ## Where to run it in the EU
@@ -115,7 +118,8 @@ above. Not built because the collateral handling is the larger half and nothing 
 ## Tests and vectors
 
 `test/attest-sev-snp.test.ts`, offline. Real vectors in `test/fixtures/sev-snp/` (its README names each source): AMD's
-Milan and Genoa ASK/ARK chains and the Milan ASVK chain from AMD's KDS; a version-2 report and VCEK from the virtee/sev
+Milan and Genoa ASK/ARK chains and the Milan ASVK chain from AMD's KDS, and the Milan and Genoa ARKs' CRLs (fetched
+12 Dec 2026; the Genoa CRL is refused for the Milan ARK); a version-2 report and VCEK from the virtee/sev
 project and another from google/go-sev-guest (whose guest policy allows DEBUG: authentic, and refused by the policy).
 Every refusal that needs a correctly signed report saying the wrong thing uses a generated hierarchy with AMD's layout
 and extensions (`test/fakes/sevSnp.ts`, keys made at run time).

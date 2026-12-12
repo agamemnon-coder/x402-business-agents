@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# P07-017: every quote also goes to Purser Cloud's engine, which checks it against the laptop's pinned policy
+# (src/notary/deviceFeed.ts). Started by purser-attest-feed.timer and by purser-attest.service (so at every boot,
+# daily and after every configuration change). Skipped until the owner wrote /etc/purser/attest-feed.conf.
+[Unit]
+Description=Purser OS: attestation for Purser Cloud's engine
+ConditionPathExists=/etc/purser/attest-feed.conf
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-attest-feed
+LoadCredentialEncrypted=purser-device-attest-key
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
