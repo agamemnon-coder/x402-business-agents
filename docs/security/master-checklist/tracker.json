@@ -11157,6 +11157,26 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-111",
+   "title": "The brain shows what the agents actually do: the hub's pipeline and the data handed on, each agent's code and tasks, and every run from the signed audit log with its outcome",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts (hub NODES, EDGES, CATALOGUE; audit runs); ui/brain-graph.js flows and runs; test/brain-system.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-112",
+   "title": "One graph across the OS, the repository and the website: code areas and site pages, each checked to exist, linked from the notes that name them",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts AREAS, SITE_PAGES, mentionsOf; test/brain-system.test.ts (paths on disk, routes in worker/src/core.ts)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

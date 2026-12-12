@@ -230,3 +230,4 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .bp-arr input { width: 100%; accent-color: #b8a6ff; }
 .bs > canvas { position: absolute; inset: 0; }
 .brain [hidden] { display: none !important; }
+.bs-tip-row { display: block; color: #8f95aa; font-size: 11px; }

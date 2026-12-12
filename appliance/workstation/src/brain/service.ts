@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
-import { systemGraph } from "./system.js";
+import { mentionsOf, systemGraph } from "./system.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
@@ -81,10 +81,13 @@ export function brainService(o: BrainServiceOptions) {
       return { ...l, edges, total: all.length, shown: notes.length, notes: Object.fromEntries(notes.map((n) => [n.id, brief(n)])) };
     },
     /** The whole OS as one graph beside the notes (the same filters as a view); `security` is the Security Center's read. */
-    system(body: unknown, security: unknown) {
+    system(body: unknown, input: { security?: unknown; audit?: unknown }) {
       const f = ViewBody.parse(body ?? {});
       const raw = load();
-      return systemGraph(filtered(brainNotes(raw, o.now()), f, raw), security, o.now());
+      const notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
+      // What each note's text names: code in the repository, pages of the website (read locally; nothing leaves).
+      const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
+      return systemGraph(notes, { ...input, mentions }, o.now());
     },
     /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
     answer(body: unknown) {

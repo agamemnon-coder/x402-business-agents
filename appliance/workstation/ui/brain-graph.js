@@ -10,16 +10,18 @@
 /* global document, window, requestAnimationFrame, cancelAnimationFrame, setTimeout */
 "use strict";
 (function () {
-  var KIND = { os: "#ffffff", app: "#8ab4ff", vault: "#f0b45a", key: "#f0b45a", sentinel: "#5eead4", detector: "#5eead4", finding: "#ff5c7a", agent: "#f59f6b", space: "#b39dfc", defence: "#9fe3c3" };
+  var KIND = { os: "#ffffff", app: "#8ab4ff", vault: "#f0b45a", key: "#f0b45a", sentinel: "#5eead4", detector: "#5eead4", finding: "#ff5c7a", agent: "#f59f6b", space: "#b39dfc", defence: "#9fe3c3", task: "#d6c8ff", repo: "#e6e9f2", area: "#9ad0ff", site: "#7ee0b5", page: "#7ee0b5" };
+  var MAJOR = { os: 4, sentinel: 3, agent: 3, repo: 3, site: 3, vault: 2, space: 2, finding: 3 };
+  var OUTCOME = { done: "#8ef0a0", refused: "#f0b45a", failed: "#ff5c7a", started: "#8ab4ff" };
   var LEVEL = { bad: "#ff5c7a", warn: "#f0b45a" };
-  var HUB_R = { os: 11, app: 6.5, vault: 6, sentinel: 8, space: 7, agent: 6, key: 3.5, detector: 3, finding: 4.5, defence: 4 };
+  var HUB_R = { os: 11, app: 6.5, vault: 6, sentinel: 8, space: 7, agent: 6.5, key: 3.5, detector: 3, finding: 4.5, defence: 4, task: 3.2, repo: 8, area: 5, site: 8, page: 3.5 };
 
   function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
 
   function create(canvas, o) {
-    var nodes = [], hubs = [], byId = {}, edges = [], writes = [], pulses = [], rings = [];
+    var nodes = [], hubs = [], byId = {}, edges = [], writes = [], flows = [], runs = [], pulses = [], rings = [];
     var alpha = 1, raf = 0, last = 0, running = false, hidden = null, selected = null, trail = {}, hover = null;
-    var cam = { x: 0, y: 0, k: 1, auto: true }, sprites = {}, spawn = { sweep: 0, beat: 0, write: 0, find: 0, talk: 0 };
+    var cam = { x: 0, y: 0, k: 1, auto: true }, sprites = {}, spawn = { sweep: 0, beat: 0, write: 0, find: 0, talk: 0, flow: 0.5, run: 1, site: 2, repo: 3 };
     var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1;
 
     function set(data) {
@@ -32,6 +34,8 @@
       });
       data.edges.forEach(function (e) { var a = byId[e[0]], b = byId[e[1]]; if (a && b && a !== b) { edges.push([a, b]); a.deg++; b.deg++; } });
       writes = (data.writes || []).filter(function (w) { return byId[w[0]] && byId[w[1]]; });
+      flows = (data.flows || []).filter(function (f) { return byId[f.from] && byId[f.to]; });
+      runs = (data.runs || []).filter(function (r) { return byId[r.agent] && byId[r.task]; });
       hubs = nodes.filter(function (n) { return n.sys; });
       nodes.forEach(function (n) { n.r = n.sys ? (HUB_R[n.kind] || 4) : Math.min(9, 1.4 + Math.sqrt(n.deg) * 0.75); });
       alpha = 1; cam.auto = true;
@@ -79,7 +83,7 @@
       nodes.forEach(function (n) { if (visible(n)) { x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x); y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y); } });
       if (x0 > x1) return;
       var k = Math.min((W - 60) / Math.max(40, x1 - x0), (H - 90) / Math.max(40, y1 - y0));
-      cam.k += (k - cam.k) * t; cam.x += ((x0 + x1) / 2 - cam.x) * t; cam.y += ((y0 + y1) / 2 - cam.y) * t;
+      cam.fitK = k; cam.k += (k - cam.k) * t; cam.x += ((x0 + x1) / 2 - cam.x) * t; cam.y += ((y0 + y1) / 2 - cam.y) * t;
     }
     function sx(n) { return W / 2 + (n.x - cam.x) * cam.k; }
     function sy(n) { return (H - 40) / 2 + (n.y - cam.y) * cam.k; }
@@ -95,9 +99,16 @@
     function rgba(hex, a) { var v = parseInt(hex.slice(1), 16); return "rgba(" + (v >> 16) + "," + ((v >> 8) & 255) + "," + (v & 255) + "," + a + ")"; }
 
     // ---- what moves along the lines --------------------------------------------------------------------------------------------
-    function pulse(a, b, col, speed, then) { if (pulses.length < 400) pulses.push({ a: a, b: b, t: 0, col: col, v: speed, then: then }); }
+    function pulse(a, b, col, speed, then, delay) { if (pulses.length < 500) pulses.push({ a: a, b: b, t: -(delay || 0) * speed, col: col, v: speed, then: then }); }
     function spawnAll(dt) {
-      spawn.sweep -= dt; spawn.beat -= dt; spawn.write -= dt; spawn.find -= dt; spawn.talk -= dt;
+      for (var k0 in spawn) spawn[k0] -= dt;
+      // The agents' own pipeline, one hand-off after the other: invoice fields, a checked proposal, a coded bill, the terms.
+      if (flows.length && spawn.flow <= 0) { spawn.flow = 2.6; flows.forEach(function (f, i) { pulse(byId[f.from], byId[f.to], "#e3d8ff", 0.9, null, i * 0.22); }); }
+      // What they did: the audit log's runs, newest first, each in the colour of how it ended, a ring on its task.
+      if (runs.length && spawn.run <= 0) { spawn.run = 3; runs.slice(0, 8).forEach(function (r, i) { pulse(byId[r.agent], byId[r.task], OUTCOME[r.outcome] || "#ffffff", 0.8, function (n) { rings.push({ n: n, t: 0, col: OUTCOME[r.outcome] || "#ffffff" }); }, i * 0.35); }); }
+      var SITE = byId["sys:site"], REPO = byId["sys:repo"];
+      if (SITE && spawn.site <= 0) { spawn.site = 4.2; edges.forEach(function (e) { if (e[0] === SITE) pulse(SITE, e[1], "#7ee0b5", 0.75, null, hash(e[1].id) * 0.8); }); }
+      if (REPO && spawn.repo <= 0) { spawn.repo = 5; edges.forEach(function (e) { if (e[0] === REPO) pulse(REPO, e[1], "#e6e9f2", 0.6, null, hash(e[1].id)); }); }
       var S = byId["sys:sentinel"], OS = byId["sys:os"];
       if (S && spawn.sweep <= 0) { spawn.sweep = 2.2; edges.forEach(function (e) { if (e[0] === S && e[1].kind === "detector") pulse(S, e[1], "#5eead4", 0.9 + hash(e[1].id) * 0.5); }); }
       if (OS && spawn.beat <= 0) { spawn.beat = 3.4; edges.forEach(function (e) { if (e[0] === OS) pulse(OS, e[1], "#ffffff", 0.7); }); }
@@ -147,11 +158,15 @@
       }
       // what moves
       ctx.globalCompositeOperation = "lighter";
-      pulses.forEach(function (p) { var x = sx(p.a) + (sx(p.b) - sx(p.a)) * p.t, y = sy(p.a) + (sy(p.b) - sy(p.a)) * p.t; var g = sprite(p.col, 3), z = g.width * 1.2; ctx.drawImage(g, x - z / 2, y - z / 2, z, z); ctx.fillStyle = p.col; ctx.fillRect(x - 1, y - 1, 2, 2); });
+      pulses.forEach(function (p) { if (p.t < 0) return; var x = sx(p.a) + (sx(p.b) - sx(p.a)) * p.t, y = sy(p.a) + (sy(p.b) - sy(p.a)) * p.t; var g = sprite(p.col, 3), z = g.width * 1.2; ctx.drawImage(g, x - z / 2, y - z / 2, z, z); ctx.fillStyle = p.col; ctx.fillRect(x - 1, y - 1, 2, 2); });
       rings.forEach(function (g) { ctx.strokeStyle = rgba(g.col, 1 - g.t); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sx(g.n), sy(g.n), 3 + g.t * 18, 0, 6.2832); ctx.stroke(); });
       ctx.globalCompositeOperation = "source-over";
       // names: the system's own parts, the selected trail, then the most linked notes where there is room
-      var boxes = [], named = nodes.filter(function (n) { return visible(n) && (n.sys || n.id === lit || trail[n.id] !== undefined); });
+      // Zoomed out, only the big parts are named; zoom in, or point at something, and its neighbours are named too.
+      var near = {}, close = cam.k > (cam.fitK || cam.k) * 1.7;
+      if (lit) edges.forEach(function (e) { if (e[0].id === lit) near[e[1].id] = 1; else if (e[1].id === lit) near[e[0].id] = 1; });
+      var boxes = [], named = nodes.filter(function (n) { return visible(n) && (MAJOR[n.kind] || (n.sys && close) || n.kind === "finding" || n.id === lit || near[n.id] || trail[n.id] !== undefined); });
+      named.sort(function (a, b) { return (b.id === lit ? 9 : near[b.id] ? 5 : MAJOR[b.kind] || 0) - (a.id === lit ? 9 : near[a.id] ? 5 : MAJOR[a.kind] || 0); });
       var notes = nodes.filter(function (n) { return visible(n) && !n.sys; }).sort(function (x, y) { return y.deg - x.deg; }).slice(0, Math.round(10 + 30 * Math.min(1, cam.k)));
       ctx.font = "10.5px system-ui, sans-serif"; ctx.textAlign = "left";
       named.concat(notes).forEach(function (n) {

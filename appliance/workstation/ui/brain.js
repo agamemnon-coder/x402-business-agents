@@ -129,16 +129,22 @@
         sys.nodes.forEach(function (n) { nodes.push({ id: n.id, label: n.label, kind: n.kind, level: n.level, colour: n.kind === "space" && opt.colour === "space" ? colourOf(n.label) : undefined }); });
         edges = edges.concat(sys.edges);
       }
-      engine.set({ nodes: nodes, edges: edges, writes: sys ? sys.writes : [] });
+      engine.set({ nodes: nodes, edges: edges, writes: sys ? sys.writes : [], flows: sys ? sys.flows : [], runs: sys ? sys.runs : [] });
       engine.filter(cutoff ? function (id) { var n = view.notes[id]; return !!(n && n.date && n.date.slice(0, cutoff.length) <= cutoff); } : null);
       if (selected) engine.select(selected, trail);
       paint();
     }
-    var KINDS = { os: "the operating system", app: "an app", defence: "a defence", vault: "the vault", key: "a key (its name and state only)", sentinel: "Sentinel, the guard", detector: "a Sentinel detector", finding: "a finding Sentinel raised", agent: "an agent", space: "a space" };
+    var KINDS = { os: "the operating system", app: "an app", defence: "a defence", vault: "the vault", key: "a key (its name and state only)", sentinel: "Sentinel, the guard", detector: "a Sentinel detector", finding: "a finding Sentinel raised", agent: "an agent", space: "a space", task: "a task its agent may run", repo: "the repository", area: "code in the repository", site: "the website", page: "a page of the website" };
     function graphHover(n, x, y) {
       if (!n) { tip.hidden = true; return; }
       tip.hidden = false; tip.textContent = "";
-      if (n.sys) { tip.appendChild(h("b", { text: n.label })); tip.appendChild(h("span", { text: " " + (KINDS[n.kind] || n.kind) + (n.level !== "ok" ? " · " + n.level : "") + " · " + n.deg + " links" })); }
+      if (n.sys) {
+        tip.appendChild(h("b", { text: n.label })); tip.appendChild(h("span", { text: " " + (KINDS[n.kind] || n.kind) + (n.level !== "ok" ? " · " + n.level : "") + " · " + n.deg + " links" }));
+        if (sys) {
+          sys.flows.filter(function (f) { return f.from === n.id; }).slice(0, 3).forEach(function (f) { tip.appendChild(h("span", { cls: "bs-tip-row", text: "→ " + (f.to.split(":").pop()) + ": " + f.data })); });
+          sys.runs.filter(function (r) { return r.task === n.id || r.agent === n.id; }).slice(0, 3).forEach(function (r) { tip.appendChild(h("span", { cls: "bs-tip-row", text: r.at.slice(5, 16).replace("T", " ") + " " + r.task.replace("sys:task:", "") + ": " + r.outcome })); });
+        }
+      }
       else { var d = view.notes[n.id]; tip.appendChild(h("b", { text: d.title })); tip.appendChild(h("span", { text: " " + d.space + (d.date ? " · " + d.date : "") + (d.status !== "current" ? " · " + d.status : "") + (d.untrusted ? " · written by a model" : "") + " · " + (d.links + d.backlinks) + " links" })); }
       tip.style.left = (x + 14) + "px"; tip.style.top = (y + 14) + "px";
     }

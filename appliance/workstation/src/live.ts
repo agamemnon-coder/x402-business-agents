@@ -270,8 +270,8 @@ export function liveBackend(): DeskBackend {
       "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "brain.version": async (b) => ok(brain.version(b)),
       "brain.answer": async (b) => ok(brain.answer(b)),
-      /* The whole OS as one graph: the Security Center's own read, names and levels only (./brain/system.ts). */
-      "brain.system": async (b) => ok(brain.system(b, await backend.reads.security().catch(() => null))),
+      /* The whole OS as one graph: the Security Center's and the audit log's own reads, names, levels and outcomes only (./brain/system.ts). */
+      "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null) })),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
