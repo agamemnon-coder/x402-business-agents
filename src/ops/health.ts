@@ -17,6 +17,7 @@ import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
 import { canaryTrips } from "../policy/canary.js";
 import { CRYPTO_POSTURE_DEGRADED, cryptoPosture } from "./cryptoPosture.js";
+import { lastMoneySliMiss, MONEY_SLI_ALERT } from "./moneySli.js";
 import { agentDrifts } from "./agentBaseline.js";
 import { unownedExceptions } from "../finance/exceptions.js";
 
@@ -161,6 +162,11 @@ export function health(db: DB, now = new Date()): Health {
   // wrote it into the ledger, or it predates the seal (npm run passkey -- seal, after comparing its fingerprint).
   const unsealed = has(db, "passkeys") ? unsealedPasskeys(db) : [];
   if (unsealed.length) alerts.push({ code: "passkey_unsealed", severity: "critical", since: null, words: `${unsealed.length} active passkey(s) (${unsealed.map((k) => `${k.label}, ${k.credential_id.slice(0, 8)}`).join("; ")}) carry no enrolment seal from this runner, so they approve nothing. If one was enrolled before the seal existed, compare its fingerprint with the phone and run npm run passkey -- seal; otherwise someone wrote it into the ledger: pull the emergency stop and run npm run verify.` });
+
+  // P20-032: the runner's daily money SLI measurement (./moneySli.ts recordMoneySli) missed one: a payment executed on
+  // other terms than signed, a reconciliation with differences or none for too long, or a bill paid twice.
+  const sliMiss = lastMoneySliMiss(db);
+  if (sliMiss) alerts.push({ code: MONEY_SLI_ALERT, severity: "critical", since: sliMiss.at, words: `The daily money SLI check missed ${sliMiss.missed.join(", ").replace(/_/g, " ")}${sliMiss.ids.length ? ` (${sliMiss.ids.slice(0, 5).join(", ")})` : ""}; npm run slo:money says which, and docs/ops/slo.md what to do.` });
 
   // Integrity keys unset (posture review, 4 Dec; ./cryptoPosture.ts): an allowed state, so not an alarm that turns
   // /health red, but never silent: a field and two metrics a scraper can alarm on.

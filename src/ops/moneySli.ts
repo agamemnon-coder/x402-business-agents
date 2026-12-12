@@ -66,3 +66,37 @@ export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
     },
   };
 }
+
+/** How often the runner measures the money SLIs itself (P20-032): daily. */
+export const MONEY_SLI_EVERY_MS = 24 * 3_600_000;
+export const MONEY_SLI_EVENT = "ops.money_sli";
+/** The audit event's alert code when the last measurement missed an SLI (src/ops/health.ts raises it). */
+export const MONEY_SLI_ALERT = "money_sli_missed";
+
+/**
+ * The runner's daily measurement (src/cli/relay.ts, every MONEY_SLI_EVERY_MS): the money SLIs over their window,
+ * recorded in the audit log (ops.money_sli: what was met, and the ids of any miss), so a miss is an alarm on /health
+ * until a later measurement meets every SLI again. Reads only, apart from that one row.
+ */
+export function recordMoneySli(db: DB, now: Date, audit: (event: string, payload: Record<string, unknown>) => void): MoneySli {
+  const s = moneySli(db, now);
+  audit(MONEY_SLI_EVENT, {
+    window_days: s.window.days, met: s.met,
+    approval_misses: s.approval_correctness.misses.slice(0, 20), reconciliation_with_differences: s.reconciliation.with_differences.slice(0, 20), paid_twice: s.pay_once.paid_twice.slice(0, 20),
+    executed: s.approval_correctness.executed, reconciliation_runs: s.reconciliation.runs, paid_bills: s.pay_once.paid_bills,
+  });
+  return s;
+}
+
+/** The latest recorded measurement's misses, or null when it met every SLI (or none was recorded). */
+export function lastMoneySliMiss(db: DB): { at: string; missed: string[]; ids: string[] } | null {
+  if (!has(db, "audit_log")) return null;
+  const r = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? ORDER BY seq DESC LIMIT 1").get(MONEY_SLI_EVENT) as { ts: string; payload_json: string } | undefined;
+  if (!r) return null;
+  let p: { met?: Record<string, unknown>; approval_misses?: unknown; reconciliation_with_differences?: unknown; paid_twice?: unknown };
+  try { p = JSON.parse(r.payload_json) as typeof p; } catch { return { at: r.ts, missed: ["unreadable"], ids: [] }; }
+  const missed = Object.entries(p.met ?? {}).filter(([, v]) => v !== true).map(([k]) => k);
+  if (!missed.length) return null;
+  const ids = [p.approval_misses, p.reconciliation_with_differences, p.paid_twice].flatMap((x) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []));
+  return { at: r.ts, missed, ids };
+}

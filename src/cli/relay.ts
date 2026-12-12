@@ -27,6 +27,8 @@ import { recoverRecordPulls } from "../agents/sourcing.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { health, RECONCILE_EVERY_MS } from "../ops/health.js";
 import { checkpointStatus, checkpointTick } from "../audit/checkpointer.js";
+import { audit as auditRow } from "../audit/log.js";
+import { MONEY_SLI_EVERY_MS, recordMoneySli } from "../ops/moneySli.js";
 import { openEnrolment } from "../passkey/ledger.js";
 import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { cryptoPosture, cryptoPostureWarning } from "../ops/cryptoPosture.js";
@@ -274,6 +276,21 @@ async function reconcileTick(): Promise<void> {
   adoptDue();
 }
 
+// The money SLIs (P20-032; docs/ops/slo.md 4 to 6): an hour after start, then daily, recorded in the audit log; a miss
+// is an alarm on /health (money_sli_missed) until a later measurement meets every one again.
+let sloAt = Date.now() - MONEY_SLI_EVERY_MS + 3_600_000;
+function sloTick(): void {
+  if (Date.now() - sloAt < MONEY_SLI_EVERY_MS) return;
+  sloAt = Date.now();
+  try {
+    const s = recordMoneySli(db, new Date(), (event, payload) => auditRow(db, "system", event, null, payload));
+    const missed = Object.entries(s.met).filter(([, v]) => !v).map(([k]) => k);
+    console.log(`${stamp()} slo      money SLIs over ${s.window.days} days: ${missed.length ? `MISSED ${missed.join(", ")}` : "every one met"}`);
+  } catch (e) {
+    console.error(`${stamp()} slo      ${redactSecrets((e as Error).message)}`);
+  }
+}
+
 // Customer payments left "being settled" (src/finance/settlements.ts): every 5 minutes, not only with the hourly
 // reconciliation, so a sale whose row a crash cut off is closed, or charged-with-no-delivery goes to the CFO, soon.
 let settlementsAt = 0;
@@ -446,6 +463,7 @@ while (!stopping) {
   await quarantineTick();
   recordPullsTick();
   await reconcileTick();
+  sloTick();
   await settlementsTick();
   await finalityTick();
   await hubTick();
