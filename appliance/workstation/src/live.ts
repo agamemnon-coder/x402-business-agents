@@ -23,7 +23,7 @@ function lockSession() {
   return /^[\w-]{1,32}$/.test(id) ? spawnSync("loginctl", ["lock-session", id], { timeout: 5000 }) : { status: 1 };
 }
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -47,6 +47,8 @@ import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
 import { mergeProgress, pilotStatus } from "./pilot.js";
 import { sealedKeyAge } from "./keyAge.js";
+import { MODELS, ModelId, byId, localChat } from "./llm.js";
+import { advisorPrompt } from "./advisor.js";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
@@ -84,6 +86,7 @@ const P = {
   passwordsKey: join(HOME, ".local/share/purser/passwords.key"),
   forgeKey: join(HOME, ".local/share/purser/forge-mldsa.seed"),
   scans: join(HOME, ".local/share/purser/scans"),
+  advisor: join(HOME, ".local/share/purser/advisor.json"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
   state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
@@ -245,6 +248,24 @@ export function liveBackend(): DeskBackend {
   const pulse = pulseSampler(), net = netReader(), devices = devicesReader();
   /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
   const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
+  // The local model (./llm.ts): which pinned weights are here (size checked here; the SHA-256 before every start).
+  const llmState = async () => {
+    const mem = (() => { try { const m = /MemAvailable:\s+(\d+) kB/.exec(readFileSync("/proc/meminfo", "utf8")); return m ? Math.round(Number(m[1]) / 1048576 * 10) / 10 : null; } catch { return null; } })();
+    const models = MODELS.map((m) => { let present = false; try { present = statSync(`/var/lib/purser-llm/models/${m.id}.gguf`).size === m.size; } catch { /* not here */ } return { id: m.id, name: m.name, sizeGb: Math.round(m.size / 1e8) / 10, ramGb: m.ramGb, note: m.note, repo: m.repo, commit: m.commit, sha256: m.sha256, present, running: run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active", fetching: run("systemctl", ["is-active", `purser-llm-fetch@${m.id}.service`]).stdout.trim() === "activating" }; });
+    const health = await fetch("http://127.0.0.1:8475/health", { signal: AbortSignal.timeout(1500) }).then((r) => r.status === 200).catch(() => false);
+    return { models, memAvailableGb: mem, server: health, advisor: readJson(P.advisor, null) };
+  };
+  // The advisor: a fresh scan, read by the local model, which proposes the next steps (text only; nothing runs).
+  const advise = async () => {
+    const st = scans.start(); for (const c of st.checks) await scans.step({ id: st.id, check: c.id }); const rep = scans.finish({ id: st.id });
+    const a = await localChat({ messages: [{ role: "user", content: advisorPrompt(rep) }], max_tokens: 900 });
+    const out = { at: new Date().toISOString(), model: MODELS.find((m) => run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active")?.name ?? "local model", score: rep.score, scan: rep.id, findings: rep.findings.map((f) => ({ severity: f.severity, title: f.title, app: f.app })), advice: a.text.slice(0, 6000), perSecond: a.perSecond };
+    // Signed with this machine's ML-DSA-65 key (Forge's), like the scan reports: a changed word no longer verifies.
+    const sig = pqSign({ text: JSON.stringify(out) }, forgeSeed()), signed = { ...out, signature: { algorithm: "ML-DSA-65", publicKey: sig.publicKey, signature: sig.signature } };
+    writeAtomic(P.advisor, JSON.stringify(signed, null, 1), 0o600); return signed;
+  };
+  // Proactive: every 6 hours, while a local model runs, the advisor reads a fresh scan; the Local AI app shows it.
+  setInterval(() => { if (MODELS.some((m) => run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active")) advise().catch(() => undefined); }, 6 * 3_600_000).unref();
   // Purser Scan (./scan.ts): every input is a real reader above; nothing here is assumed.
   const scans = scanner({ dir: P.scans, sign: (text) => pqSign({ text }, forgeSeed()), inputs: {
     posture: () => postureNow(),
@@ -378,6 +399,12 @@ export function liveBackend(): DeskBackend {
       "forge.cidr": async (b) => ok(cidr(b)),
       "forge.time": async (b) => ok(time(b)),
       "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
+      "llm.status": async () => ok(await llmState()),
+      "llm.fetch": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); const g = await gated({ kind: "llm.fetch", model }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "llm.fetch", model }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, `Fetching ${byId(model).name}: its SHA-256 is checked before it is kept`) : no("refused", r.reason ?? "the gate refused"); },
+      "llm.start": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); for (const m of MODELS) if (m.id !== model) run("systemctl", ["stop", `purser-llm@${m.id}.service`]); const r = run("systemctl", ["start", "--no-block", `purser-llm@${model}.service`]); return r.status === 0 ? ok(null, `${byId(model).name} starting: its weights are checked first`) : no("failed", "systemd did not start it (are the weights fetched?)"); },
+      "llm.stop": async () => { for (const m of MODELS) run("systemctl", ["stop", `purser-llm@${m.id}.service`]); return ok(null, "The local model is stopped"); },
+      "llm.chat": async (b) => ok(await localChat(b)),
+      "advisor.run": async () => ok(await advise()),
       "stack.github": async () => { const s = settings(); if (!s.github.enabled) return no("off", "GitHub is off (Settings → Integrations)"); const t = credential("purser-github-read"); if (!t) return no("no_token", "no GitHub read token is sealed (Settings)"); return ok(await readGithub(proxiedHttp, s.github.repo, t)); },
       "stack.cloudflare": async () => { const s = settings(); if (!s.cloudflare.enabled) return no("off", "Cloudflare is off (Settings → Integrations)"); if (!s.cloudflare.account) return no("no_account", "no Cloudflare account id is set (Stack → Cloudflare)"); const t = credential("purser-cloudflare"); if (!t) return no("no_token", "no Cloudflare token is sealed (Stack → Cloudflare)"); return ok(await readCloudflare(proxiedHttp, s.cloudflare.account, t)); },
       "stack.schema": async () => { const dir = join(P.repo, "cloud/migrations"); if (!existsSync(dir)) return no("no_clone", `no clone of the repository at ${P.repo} (Stack → Terminal: clone it)`); const files = readdirSync(dir).filter((f) => /^[\w.-]+\.sql$/.test(f)).sort().slice(0, 500).map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") })); return ok({ ...parseMigrations(files), dir }); },

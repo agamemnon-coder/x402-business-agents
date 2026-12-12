@@ -1,0 +1,19 @@
+# Fetch the local model's pinned weights (src/llm.ts): only purser-gated starts this, after the owner's PIN and key.
+# The program follows redirects only to huggingface.co and its CDN under hf.co, and keeps the file only when its size
+# and SHA-256 are the pinned ones. It writes nothing but /var/lib/purser-llm.
+[Unit]
+Description=Purser local model: fetch the pinned weights of %i
+[Service]
+Type=oneshot
+User=purser-llm
+Group=purser-llm
+StateDirectory=purser-llm
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-llm.mjs fetch %i
+TimeoutStartSec=3h
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=

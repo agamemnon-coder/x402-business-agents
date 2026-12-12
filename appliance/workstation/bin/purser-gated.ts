@@ -55,6 +55,8 @@ const gated = createGated({
       // The owner confirmed on this screen; purser-desk asks Contabo with its own sealed credentials (src/vps.ts).
       // The owner confirmed on this screen; purser-desk writes the CSV for the owner to save.
       case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
+      // The owner confirmed on this screen: purser-llm-fetch@ downloads the pinned weights and checks their SHA-256.
+      case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

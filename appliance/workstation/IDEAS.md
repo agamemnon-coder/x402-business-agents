@@ -37,7 +37,7 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | Command centre widgets | The opening screen's widget, and more: the agents' last decisions, the pilot's verdict, the next approval | S | Partly built |
 | Focus mode | Notifications held, the radios off, a timer; ends with a summary of what waited | S | Candidate |
 | World clock | The team's and the partners' time zones (Amsterdam, Hamburg, Singapore for Airwallex) | S | Built (the opening screen: Amsterdam, London, New York, Singapore, Tokyo) |
-| Local model | Brain and Ask offline with a local model (`purser-llm`, llama.cpp on the loopback, weights hash-pinned) | L | On the list (X-591-055) |
+| Local model | Brain and Ask offline with a local model (`purser-llm`, llama.cpp on the loopback, weights hash-pinned) | L | Built ("Local AI": Qwen3 4B, 8B, 14B, 30B-A3B pinned by commit and SHA-256; llama-server on 127.0.0.1 with no network; the advisor reads a scan every 6 h and proposes, signed ML-DSA-65) |
 | Git and CI watcher | The repository's pull requests and CI on the desk, read-only, from GitHub's API with a read-only token | M | Built (Stack → GitHub: pull requests, a CI timeline, commits; read token, GET only) |
 
 ## Security you can see

@@ -25,6 +25,7 @@ export const Outward = z.union([
   z.strictObject({ kind: z.literal("update.rollback") }),
   z.strictObject({ kind: z.literal("radio.on"), radio: z.enum(["bluetooth", "wlan", "wwan", "all"]) }),
   z.strictObject({ kind: z.literal("passwords.export"), entries: z.number().int().min(0).max(100_000) }),
+  z.strictObject({ kind: z.literal("llm.fetch"), model: z.enum(["qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b-a3b"]) }),
   z.strictObject({ kind: z.literal("vps.power"), instance: z.number().int().positive().max(1e12), action: z.enum(["start", "stop", "restart", "shutdown"]) }),
   z.strictObject({ kind: z.literal("vps.snapshot"), instance: z.number().int().positive().max(1e12), name: z.string().trim().min(1).max(30).regex(/^[\w .-]+$/) }),
 ]);
@@ -48,6 +49,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "role.switch") return { title: `Switch to the ${a.role} role`, rows: [["role", a.role]], params: a };
   if (a.kind === "update.rollback") return { title: "Roll back to the previous image", rows: [["effect", "at the next restart"]], params: a };
   if (a.kind === "passwords.export") return { title: "Export every password as a CSV file", rows: [["entries", String(a.entries)], ["file", "unencrypted CSV, saved on this machine"]], params: a };
+  if (a.kind === "llm.fetch") return { title: "Fetch a local model's weights from Hugging Face", rows: [["model", a.model], ["from", "huggingface.co, pinned commit and SHA-256"]], params: a };
   if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };
   if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };

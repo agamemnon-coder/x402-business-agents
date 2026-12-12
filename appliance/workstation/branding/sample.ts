@@ -39,6 +39,7 @@ import { readGithub } from "../src/stack/github.js";
 import { readCloudflare } from "../src/stack/cloudflare.js";
 import { parseMigrations } from "../src/stack/schema.js";
 import { readdirSync } from "node:fs";
+import { MODELS } from "../src/llm.js";
 import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
@@ -333,6 +334,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "stack.cloudflare": async () => ok({ ...(await readCloudflare(sampleHttp(SAMPLE_CF), "0123456789abcdef0123456789abcdef", "sample")), sample: true }),
       "stack.schema": async () => { const dir = join(import.meta.dirname, "../../../cloud/migrations"); let names: string[] = []; try { names = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort(); } catch { /* not a checkout */ } return ok({ ...parseMigrations(names.map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))), dir: "~/Purser/Repository/cloud/migrations", sample: true }); },
       "stack.commands": async () => ok({ commands: ["/usr/bin/purser-seal", "/usr/libexec/purser/purser-app", "/usr/libexec/purser/purser-gated", "/usr/libexec/purser/purser-usb-enrol", "/usr/libexec/purser/purser-ws-firstboot"], repo: "~/Purser/Repository", clone: "git clone https://github.com/agamemnon-coder/x402-business-agents.git ~/Purser/Repository", sample: true }),
+      // The local model on the sample machine: the real pins, nothing fetched or run; the answers say they are samples.
+      "llm.status": async () => ok({ models: MODELS.map((m, i) => ({ id: m.id, name: m.name, sizeGb: Math.round(m.size / 1e8) / 10, ramGb: m.ramGb, note: m.note, repo: m.repo, commit: m.commit, sha256: m.sha256, present: i < 2, running: i === 0, fetching: false })), memAvailableGb: 18.4, server: true, advisor: { at: new Date(now - 40 * 60_000).toISOString(), model: "Qwen3 4B", score: 60, scan: "sample", findings: [{ severity: "high", title: "A risky USB device: USB Keyboard (sample)", app: "devices" }, { severity: "high", title: "Common passwords", app: "passwords" }], advice: "1. Unplug the USB keyboard USBGuard blocked (Devices). It is not enrolled and has the shape of a keystroke-injection stick.\n2. Replace the two common passwords (Passwords → Health). One leak would open both accounts.\n3. Enrol your security key for unlocking (Settings → Security key). Today the screen unlocks with the password alone.\n(sample answer: no model ran)", perSecond: 24.6, signature: { algorithm: "ML-DSA-65", publicKey: "", signature: "" } }, sample: true }),
+      "llm.fetch": async () => ok(null, "Fetching (sample: nothing was downloaded)"),
+      "llm.start": async () => ok(null, "Starting (sample: nothing was started)"),
+      "llm.stop": async () => ok(null, "Stopped (sample)"),
+      "llm.chat": async (b) => { const q = (b as { messages?: { content?: string }[] } | null)?.messages?.at(-1)?.content ?? ""; return ok({ text: `(sample: no model runs here) You asked: "${String(q).slice(0, 200)}". On Purser OS, Qwen3 answers this on 127.0.0.1, and the answer never leaves the machine.`, tokens: 38, perSecond: 24.6, sample: true }); },
+      "advisor.run": async () => ok({ at: new Date(now).toISOString(), model: "Qwen3 4B", score: 60, scan: "sample", findings: [], advice: "(sample: no model ran)", perSecond: null, sample: true }),
       "terminal.open": async () => ok(null, "Terminal opened (sample: nothing was started)"),
       "scan.start": async () => ok(sampleScans.start()),
       // An empty body (the registry test's) gets a scan of its own, so every call answers on the sample machine.

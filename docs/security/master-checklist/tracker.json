@@ -10601,8 +10601,8 @@
   {
    "id": "X-591-055",
    "title": "Local model fallback for summaries and search when offline",
-   "status": "open_code",
-   "evidence": "appliance/hardening/src/npu.ts (triage only)",
+   "status": "done",
+   "evidence": "appliance/hardening/src/npu.ts (triage only), appliance/workstation/src/llm.ts, appliance/workstation/src/advisor.ts, appliance/workstation/rootfs/usr/lib/systemd/system/purser-llm@.service, test/purser-os-llm.test.ts",
    "gap": "Only NPU triage exists; no local model for summaries or search.",
    "owner": "later",
    "priority": "P3",

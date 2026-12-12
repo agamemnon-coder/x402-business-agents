@@ -26,7 +26,7 @@ ARG IMAGE_VERSION=dev
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
+    common="llama-cpp usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \

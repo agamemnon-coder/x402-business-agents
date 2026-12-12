@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "ai", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "firewall.read", "stack.github", "stack.cloudflare", "stack.schema", "stack.commands", "terminal.open", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "firewall.read", "llm.status", "llm.fetch", "llm.start", "llm.stop", "llm.chat", "advisor.run", "stack.github", "stack.cloudflare", "stack.schema", "stack.commands", "terminal.open", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -42,6 +42,7 @@ const OPEN: Action[] = [
   ["pulse", "Pulse", ALL, "This machine live: CPU per core, memory, load, network and disk, temperatures, battery, the heaviest processes"],
   ["net", "Net", ALL, "Every connection of this machine and the process that holds it; the Wi-Fi around it; open networks and plain text marked"],
   ["journal", "Journal", ALL, "The system log, live, by priority, unit and words"],
+  ["ai", "Local AI", ALL, "Qwen3 on this machine: pinned weights from Hugging Face, 127.0.0.1 only; chat, and an advisor that reads the scan and proposes the next steps"],
   ["stack", "Stack", ALL, "How it all hangs together, live: your GitHub repository and CI, Cloudflare's Workers and D1, the database's schema, the terminal"],
   ["scan", "Scan", ALL, "A security scan of this machine from real answers: protections, network, devices, passwords, the guard, your session; scored, signed, kept"],
   ["devices", "Devices", ALL, "USB devices and USBGuard's verdict on each, the battery's health and charge limit, how long the boot took"],
@@ -108,6 +109,12 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "net.read": { label: "Read the connections and the Wi-Fi", app: "net", roles: ALL, gate: "none", hint: "/proc/net and NetworkManager's last scan; nothing is sent, no name looked up" },
   "journal.read": { label: "Read the system log", app: "journal", roles: ALL, gate: "none", hint: "journalctl as you: by priority, unit and words" },
   "devices.read": { label: "Read the USB devices, the battery and the boot", app: "devices", roles: ALL, gate: "none", hint: "usbguard list-devices, /sys/class/power_supply and systemd-analyze; nothing is changed" },
+  "llm.status": { label: "Read the local model's state", app: "ai", roles: ALL, gate: "none", hint: "which pinned models are here, which runs, the memory free" },
+  "llm.fetch": { label: "Fetch a local model (PIN and key)", app: "ai", roles: OP, gate: "pin+key", hint: "from Hugging Face, the pinned commit; kept only if its SHA-256 matches" },
+  "llm.start": { label: "Start the local model", app: "ai", roles: ALL, gate: "none", hint: "llama-server on 127.0.0.1 only; its weights checked first" },
+  "llm.stop": { label: "Stop the local model", app: "ai", roles: ALL, gate: "none", hint: "frees its memory" },
+  "llm.chat": { label: "Ask the local model", app: "ai", roles: ALL, gate: "none", hint: "never leaves this machine; the answer is text, it changes nothing" },
+  "advisor.run": { label: "Ask the advisor for the next steps", app: "ai", roles: ALL, gate: "none", hint: "a fresh scan, read by the local model; it proposes, you decide" },
   "stack.github": { label: "Read the repository, pull requests and CI", app: "stack", roles: ALL, gate: "none", hint: "GitHub, GET only, with the sealed read token" },
   "stack.cloudflare": { label: "Read Cloudflare: Workers, deployments, D1", app: "stack", roles: ALL, gate: "none", hint: "GET only, with the sealed read-only Cloudflare token" },
   "stack.schema": { label: "Read the database's schema", app: "stack", roles: ALL, gate: "none", hint: "from the migrations in your clone of the repository; nothing connects to the database" },

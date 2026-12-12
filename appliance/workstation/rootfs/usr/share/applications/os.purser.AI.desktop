@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Local AI
+Comment=Qwen3 on this machine: pinned weights, 127.0.0.1 only; chat and an advisor that proposes the next steps
+Exec=/usr/libexec/purser/purser-app ai
+Icon=os.purser.AI
+Terminal=false
+Categories=Utility;
+Keywords=ai;llm;qwen;local;model;assistant;advisor;
+StartupWMClass=os.purser.AI
+X-GNOME-UsesNotifications=false

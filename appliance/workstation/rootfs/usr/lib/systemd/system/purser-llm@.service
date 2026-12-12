@@ -1,0 +1,33 @@
+# The local model (src/llm.ts; X-591-055): llama.cpp's llama-server with the pinned Qwen3 weights, on 127.0.0.1:8475
+# only. It has no network beyond the loopback, no home, no devices, a read-only view of its weights, and it refuses
+# to start when their SHA-256 is not the pinned one. The desktop user starts and stops it (polkit, 50-purser.rules).
+[Unit]
+Description=Purser local model (%i, llama-server on 127.0.0.1:8475)
+ConditionPathExists=/var/lib/purser-llm/models/%i.gguf
+Conflicts=purser-llm-fetch@%i.service
+[Service]
+User=purser-llm
+Group=purser-llm
+ExecStartPre=/usr/bin/node /usr/lib/purser/workstation/purser-llm.mjs verify %i
+ExecStart=/usr/bin/llama-server --model /var/lib/purser-llm/models/%i.gguf --host 127.0.0.1 --port 8475 --ctx-size 8192 --no-webui
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=10
+Nice=5
+MemoryMax=24G
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadOnlyPaths=/var/lib/purser-llm

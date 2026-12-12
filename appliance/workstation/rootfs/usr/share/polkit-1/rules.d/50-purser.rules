@@ -1,7 +1,12 @@
 // Purser OS Workstation: exactly which units each Purser user may start, nothing else.
 polkit.addRule(function (action, subject) {
-  if (action.id !== "org.freedesktop.systemd1.manage-units" || action.lookup("verb") !== "start") return polkit.Result.NOT_HANDLED;
-  var unit = action.lookup("unit");
+  if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
+  var unit = action.lookup("unit"), verb = action.lookup("verb");
+  // The desktop user: start or stop the local model (127.0.0.1 only, its weights checked before every start).
+  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && (verb === "start" || verb === "stop") && /^purser-llm@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
+  // purser-gated, after the PIN and the touch: fetch one model's pinned weights.
+  if (subject.user === "purser-gate" && verb === "start" && /^purser-llm-fetch@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
+  if (verb !== "start") return polkit.Result.NOT_HANDLED;
   // The desktop user: a guard pass, checking and staging a signed update, the Windows import's mount helper.
   if (subject.isInGroup("purser-desktop") && subject.local && subject.active && ["purser-guard.service", "purser-update-check.service", "purser-update-stage.service"].indexOf(unit) >= 0) return polkit.Result.YES;
   // The trusted prompt: switching to its VT and back.
