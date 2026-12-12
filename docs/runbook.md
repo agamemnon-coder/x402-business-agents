@@ -660,6 +660,11 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
    `test/deploy-rollback.test.ts`) and the deploy exits non-zero; `--no-rollback` leaves it as deployed. By hand, the
    same command rolls any Worker back; a D1 migration is never rolled back by it (`docs/ops/migrations.md`).
+   **Gradually** (`--canary <1-50>`, purser-try only): the bundle goes up as a new version that serves nothing
+   (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
+   new@P% old@(100-P)%`). The new version itself is checked through the `Cloudflare-Workers-Version-Overrides` header
+   and the mix must answer 200 ten times; then it is promoted to 100%, or the old version is put back alone and the
+   deploy exits non-zero (`test/deploy-canary.test.ts`). Not yet run against the live account.
 
 4. With `GITHUB_TOKEN` or `GH_TOKEN` set (a token that may write deployments on this repository), it records each
    target as a GitHub Deployment of the full commit (environment `purser-try` or `kit11`) with a success status

@@ -1,0 +1,84 @@
+// P04-018: the streaming secret scan (src/ops/streamSecrets.ts) for artifacts too large for memory, such as the 8 GB
+// workstation image. Built here with small windows, so a credential lands across a read boundary, inside a gzipped
+// layer inside an image tar: it is found once, at its path, never printed; a clean image has no finding; a broken or
+// too-deep archive is a finding, never a pass. Credential-shaped values are assembled at run time.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { scanFileStream, scanStream } from "../src/ops/streamSecrets.js";
+
+const AWS = ["AK", "IA", "Q".repeat(16)].join("");
+const PEM = ["-----BEGIN ", "PRIVATE KEY-----"].join("");
+
+function tar(files: Record<string, string | Buffer>): Buffer {
+  const parts: Buffer[] = [];
+  for (const [name, body] of Object.entries(files)) {
+    const data = Buffer.isBuffer(body) ? body : Buffer.from(body);
+    const h = Buffer.alloc(512);
+    h.write(name, 0, 100, "utf8");
+    h.write("0000644\0", 100); h.write("0000000\0", 108); h.write("0000000\0", 116);
+    h.write(`${data.length.toString(8).padStart(11, "0")}\0`, 124);
+    h.write("00000000000\0", 136);
+    h.write("        ", 148);
+    h.write("0", 156);
+    h.write("ustar\0", 257); h.write("00", 263);
+    parts.push(h, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  }
+  return Buffer.concat([...parts, Buffer.alloc(1024)]);
+}
+
+/** Feeds `b` in reads of `n` bytes, as a file stream would. */
+async function* reads(b: Buffer, n: number): AsyncIterable<Buffer> {
+  for (let i = 0; i < b.length; i += n) yield b.subarray(i, i + n);
+}
+
+const SMALL = { window: 4096, overlap: 256 };
+
+describe("streaming secret scan (P04-018, images larger than memory)", () => {
+  it("finds a key split across two windows once, inside a gzipped layer inside an image, and never prints it", async () => {
+    const filler = "x".repeat(4096 - 10);
+    const layer = gzipSync(tar({ "etc/purser/env": `${filler}AWS_KEY=${AWS}\n${"y".repeat(9000)}\n` }));
+    const image = tar({ "manifest.json": "[]", "blobs/sha256/abc": layer });
+    for (const read of [1, 7, 512, 100_000]) {
+      const f = await scanStream("image.tar", reads(image, read), SMALL);
+      expect(f.map((x) => `${x.where}: ${x.kind}`)).toEqual(["image.tar!/blobs/sha256/abc!/etc/purser/env: AWS access key id"]);
+      expect(JSON.stringify(f)).not.toContain(AWS);
+    }
+  });
+
+  it("finds every key in a long plain stream, each once, wherever the windows fall", async () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 40; i++) parts.push("z".repeat(997 + i * 13), i % 2 ? AWS : PEM);
+    const f = await scanStream("disk.raw", reads(Buffer.from(parts.join("\n")), 333), SMALL);
+    expect(f.filter((x) => x.kind === "AWS access key id")).toHaveLength(20);
+    expect(f.filter((x) => x.kind === "private key (PEM)")).toHaveLength(20);
+  });
+
+  it("a clean image has no finding; the same image with the key has one (read from disk as a stream)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-stream-"));
+    const clean = join(dir, "clean.tar"), dirty = join(dir, "dirty.tar.gz");
+    writeFileSync(clean, tar({ "usr/bin/purser": "#!/bin/sh\necho ok\n".repeat(2000) }));
+    writeFileSync(dirty, gzipSync(tar({ "usr/bin/purser": `#!/bin/sh\n${PEM}\n` })));
+    expect(await scanFileStream(clean, SMALL)).toEqual([]);
+    expect((await scanFileStream(dirty, SMALL)).map((x) => x.kind)).toEqual(["private key (PEM)"]);
+  });
+
+  it("refuses to pass what it cannot read: a truncated tar, a broken gzip, archives nested too deep", async () => {
+    const t = tar({ "a.txt": "a".repeat(2000) });
+    const cut = await scanStream("cut.tar", reads(t.subarray(0, 1200), 100), SMALL);
+    expect(cut.map((x) => x.kind)).toEqual(["unscannable: a tar entry runs past the end of the archive"]);
+    const gz = gzipSync(Buffer.from(`${"q".repeat(5000)}`));
+    const broken = await scanStream("bad.gz", reads(Buffer.concat([gz.subarray(0, 20), Buffer.alloc(600, 7)]), 64), SMALL);
+    expect(broken.some((x) => x.kind.startsWith("unscannable"))).toBe(true);
+    let deep: Buffer = Buffer.from(AWS);
+    for (let i = 0; i < 6; i++) deep = gzipSync(deep);
+    const d = await scanStream("deep.gz", reads(deep, 50), { ...SMALL, maxDepth: 4 });
+    expect(d.map((x) => x.kind)).toEqual(["unscannable: nested deeper than 4 archives"]);
+  });
+
+  it("the window must exceed the overlap", async () => {
+    await expect(scanStream("x", reads(Buffer.from("a"), 1), { window: 10, overlap: 10 })).rejects.toThrow(/window/);
+  });
+});
