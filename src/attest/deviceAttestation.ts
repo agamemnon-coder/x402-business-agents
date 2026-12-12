@@ -24,6 +24,7 @@
 // Everything from the laptop is data: parsed with zod, then checked; a field the policy does not name is refused.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { EventLogError, verifyBootLog, type FirmwareItem } from "./eventLog.js";
 import { checkEkCertificate, makeCredential, parsePublic, policyPcrDigest, replayIma, TPM_ALG, Tpm2Error, verifyQuote, type TpmPublic } from "./tpm2.js";
 
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -41,6 +42,13 @@ export const DevicePolicy = z.object({
   /** PCR 11: the TPM2_PolicyPCR digests systemd-measure signed for the blessed releases' "ready" phase. */
   pcr11_policies: z.array(hex64).min(1).max(64),
   ima: z.object({ required: z.boolean(), allow: z.record(z.string().max(4096), z.array(hex64).max(8)) }).strict().optional(),
+  /**
+   * P05-009, Measured Boot: the firmware's TCG event log must replay to the quoted firmware PCRs (4 and 7 at least,
+   * which the pcrs above must then hold), and each boot application measured there must be one of these SHA-256
+   * digests (the shim, the UKIs of the blessed releases); events of `refused_types` (e.g. 0x80000004, a driver such as
+   * an option ROM) are refused. src/attest/eventLog.ts.
+   */
+  boot_log: z.object({ required: z.boolean(), applications: z.array(hex64).min(1).max(64), refused_types: z.array(z.number().int().min(0).max(0xffffffff)).max(16).optional() }).strict().optional(),
   max_age_seconds: z.number().int().min(60).max(86400),
 }).strict();
 export type DevicePolicy = z.infer<typeof DevicePolicy>;
@@ -51,12 +59,14 @@ export const Evidence = z.object({
   signature: b64,
   pcrs: z.record(z.string().regex(/^([0-9]|1[0-9]|2[0-3])$/), hex64),
   ima: z.string().max(4 * 1024 * 1024).optional(),
+  /** The TCG event log (binary_bios_measurements), base64. */
+  boot_log: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(2 * 1024 * 1024).optional(),
 }).strict();
 export type Evidence = z.infer<typeof Evidence>;
 
-export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing";
+export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing" | "boot_log_missing" | "boot_log_mismatch" | "boot_log_not_allowed";
 export type Attestation =
-  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number }
+  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number; boot_applications?: string[]; firmware?: FirmwareItem[] }
   | { ok: false; code: AttestCode; reason: string };
 
 const refuse = (code: AttestCode, reason: string): Attestation => ({ ok: false, code, reason });
@@ -94,7 +104,22 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
         imaFiles = r.entries.length;
       }
     }
-    return { ok: true, device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles };
+    let bootApplications: string[] | undefined, firmware: FirmwareItem[] | undefined;
+    if (policy.boot_log) {
+      if (e.data.boot_log === undefined) { if (policy.boot_log.required) return refuse("boot_log_missing", "the boot event log is required"); }
+      else {
+        try {
+          const firmwarePcrs = Object.keys(policy.pcrs).map(Number);
+          const v = verifyBootLog({ log: Buffer.from(e.data.boot_log, "base64"), quoted, policy: { applications: policy.boot_log.applications, pcrs: firmwarePcrs, refusedTypes: policy.boot_log.refused_types ?? [] } });
+          bootApplications = v.applications;
+          firmware = v.firmware;
+        } catch (x) {
+          if (!(x instanceof EventLogError)) throw x;
+          return refuse(x.code === "not_allowed" ? "boot_log_not_allowed" : "boot_log_mismatch", `the boot event log: ${x.message}`);
+        }
+      }
+    }
+    return { ok: true, device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles, ...(bootApplications ? { boot_applications: bootApplications } : {}), ...(firmware ? { firmware } : {}) };
   } catch (x) {
     if (x instanceof Tpm2Error) return refuse("quote", `${x.code}: ${x.message}`);
     return refuse("bad_evidence", "the evidence could not be read");

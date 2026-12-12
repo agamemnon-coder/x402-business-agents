@@ -2,7 +2,9 @@
 // TLC printed (one per vector: the group, the guard's inputs, the model's verdict and its first refusal), and writes
 // formal/vectors/approval-guard.json (--write) or fails unless the committed file is exactly what TLC printed.
 // test/formal-approval-conformance.test.ts replays the vectors against the real guard functions.
-// Usage: npx tsx scripts/formal-vectors.ts <tlc-log> [--write]
+// With --model key it does the same for the key lifecycle model's recovery rules (formal/KeyVectors.tla, P19-006):
+// formal/vectors/key-recovery.json, replayed by test/formal-key-conformance.test.ts.
+// Usage: npx tsx scripts/formal-vectors.ts <tlc-log> [--write] [--model approval|key]
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,6 +12,20 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const VECTORS_FILE = join(ROOT, "formal/vectors/approval-guard.json");
+export const KEY_VECTORS_FILE = join(ROOT, "formal/vectors/key-recovery.json");
+
+/** What each model's vectors are: the file, the guard module they come from, and what the file says it is. */
+const MODELS = {
+  approval: {
+    file: VECTORS_FILE, guard: "formal/ApprovalGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: the model's execution guard (formal/ApprovalGuard.tla, Guard) evaluated by TLC on formal/ApprovalVectors.tla. Replayed against the real guard by test/formal-approval-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+  key: {
+    file: KEY_VECTORS_FILE, guard: "formal/KeyRecoveryGuard.tla", npm: "npm run formal -- --write-vectors",
+    what: "Conformance vectors: the key lifecycle model's recovery rules (formal/KeyRecoveryGuard.tla, the operators formal/PurserKeyRotation.tla runs) evaluated by TLC on formal/KeyVectors.tla. Replayed against src/passkey/pqLegRecovery.ts by test/formal-key-conformance.test.ts. Written by npm run formal; never by hand.",
+  },
+} as const;
+type Model = keyof typeof MODELS;
 
 /** A TLA+ value as TLC prints it: strings, booleans, integers, tuples << >>, sets { }, records [ f |-> v ]. */
 export type Tla = string | boolean | number | Tla[] | { set: Tla[] } | { [field: string]: Tla };
@@ -81,12 +97,12 @@ export function vectorsFromLog(log: string): { tlc: string; vectors: Vector[] } 
   return { tlc, vectors };
 }
 
-function render(tlc: string, vectors: Vector[]): string {
-  const guard = readFileSync(join(ROOT, "formal/ApprovalGuard.tla"));
+function render(tlc: string, vectors: Vector[], model: Model): string {
+  const guard = readFileSync(join(ROOT, MODELS[model].guard));
   const groups: Record<string, { vectors: number; pass: number }> = {};
   for (const v of vectors) { const g = (groups[v.group] ??= { vectors: 0, pass: 0 }); g.vectors++; if (v.pass) g.pass++; }
   return JSON.stringify({
-    what: "Conformance vectors: the model's execution guard (formal/ApprovalGuard.tla, Guard) evaluated by TLC on formal/ApprovalVectors.tla. Replayed against the real guard by test/formal-approval-conformance.test.ts. Written by npm run formal; never by hand.",
+    what: MODELS[model].what,
     tlc,
     guard_sha256: createHash("sha256").update(guard).digest("hex"),
     groups,
@@ -95,20 +111,26 @@ function render(tlc: string, vectors: Vector[]): string {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [logPath, flag] = process.argv.slice(2);
-  if (!logPath) { console.error("usage: formal-vectors.ts <tlc-log> [--write]"); process.exit(2); }
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--model");
+  const model = (at >= 0 ? args.splice(at, 2)[1] : "approval") as Model;
+  if (!(model in MODELS)) { console.error(`unknown model ${model}`); process.exit(2); }
+  const [logPath, flag] = args;
+  if (!logPath) { console.error("usage: formal-vectors.ts <tlc-log> [--write] [--model approval|key]"); process.exit(2); }
+  const { file, npm } = MODELS[model];
+  const name = file.slice(ROOT.length + 1);
   const { tlc, vectors } = vectorsFromLog(readFileSync(logPath, "utf8"));
-  const text = render(tlc, vectors);
+  const text = render(tlc, vectors, model);
   if (flag === "--write") {
-    writeFileSync(VECTORS_FILE, text);
-    console.log(`formal: wrote ${vectors.length} conformance vectors to formal/vectors/approval-guard.json`);
+    writeFileSync(file, text);
+    console.log(`formal: wrote ${vectors.length} conformance vectors to ${name}`);
   } else {
     let committed = "";
-    try { committed = readFileSync(VECTORS_FILE, "utf8"); } catch { /* missing */ }
+    try { committed = readFileSync(file, "utf8"); } catch { /* missing */ }
     if (committed !== text) {
-      console.error("formal: formal/vectors/approval-guard.json is not what TLC prints for formal/ApprovalVectors.tla; run npm run formal -- --write-vectors");
+      console.error(`formal: ${name} is not what TLC prints; run ${npm}`);
       process.exit(1);
     }
-    console.log(`formal: the ${vectors.length} committed conformance vectors are the model's`);
+    console.log(`formal: the ${vectors.length} committed conformance vectors of ${name} are the model's`);
   }
 }

@@ -14,7 +14,7 @@ const script = readFileSync(join(ROOT, "scripts/formal.sh"), "utf8");
 describe("scripts/formal.sh runs every committed configuration", () => {
   it("names each formal/*.cfg", () => {
     const unrun = readdirSync(FORMAL).filter((f) => f.endsWith(".cfg")).map((f) => f.slice(0, -4))
-      .filter((c) => !script.includes(c) && !/^(ApprovalMut|ApprovalExp|Bug|KeyBug)_/.test(c)); // these four families are listed by their suffix
+      .filter((c) => !script.includes(c) && !/^(ApprovalMut|ApprovalExp|Bug|KeyBug|KeyExp)_/.test(c)); // these five families are listed by their suffix
     expect(unrun).toEqual([]);
   });
 });

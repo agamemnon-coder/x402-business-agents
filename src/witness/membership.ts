@@ -8,9 +8,12 @@
 //             the signers version n pinned, so a new signer or witness comes in only by the keys already trusted.
 //   revoke    a witness leaves by a revocation in the version that drops it: its vkey, from when, and why. Revocations
 //             are only ever added (each version keeps every earlier one as it was), and a revoked key never comes back.
-//             A cosignature by a revoked witness counts only when it is dated before its revocation (src/witness/
-//             verify.ts): a key retired cleanly keeps its past cosignatures, a key that leaked from a date on is not
-//             believed after it.
+//             A cosignature by a revoked witness counts only when an independent time (Rekor, an RFC 3161 time-stamp)
+//             shows its batch existed before the revocation, and the cosignature is dated before the revocation and not
+//             before that time (src/witness/verify.ts): the key's own clock is never believed alone, since a leaked key
+//             can backdate. A revocation is matched by key ID, so a witness re-keyed under its name keeps its new key.
+//             A revocation's `from` is never after the version that carries it (a future date would keep a leaked key
+//             counting until then).
 //   quorum    how many of the current witnesses must cosign a head (at least one, at most the number listed).
 //
 // What is signed: SHA-256 of "purser/witness-list/v1\n" followed by the version's canonical JSON (RFC 8785, integers
@@ -106,6 +109,8 @@ function selfProblems(d: WitnessListDoc): string[] {
   }
   const gone = new Set<string>();
   for (const r of d.revoked) { try { gone.add(keyOf(r.vkey)); } catch (e) { out.push(`revoked ${r.label}: ${(e as Error).message}`); } }
+  // A revocation takes effect no later than the version that carries it: a future `from` keeps a leaked key counting.
+  for (const r of d.revoked) if (Date.parse(r.from) > Date.parse(d.at)) out.push(`revoked ${r.label}: from ${r.from}, after this version's date ${d.at} (a revocation cannot start in the future)`);
   for (const w of d.witnesses) { try { if (gone.has(keyOf(w.vkey))) out.push(`witness ${w.label}: its key was revoked and never comes back`); } catch { /* reported above */ } }
   if (d.quorum > d.witnesses.length) out.push(`a quorum of ${d.quorum} with ${d.witnesses.length} witness(es) listed`);
   if (d.threshold > d.signers.length) out.push(`a threshold of ${d.threshold} with ${d.signers.length} signer(s)`);

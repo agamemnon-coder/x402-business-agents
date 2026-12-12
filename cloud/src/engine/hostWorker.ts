@@ -44,6 +44,7 @@ import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
+import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { resendEmail } from "../alerts.js";
@@ -228,6 +229,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     earlyPayer: true,
     notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
   });
+  // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
+  // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
+  const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -354,7 +358,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
   // account found in it (src/policy/canary.ts) is this company's tamper alarm in the security log (./canaryAlarm.ts).
   // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
-  return { api: canaryReporting(keyLogging(anchoring(api, checkpoints), keyLog), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
+  // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
+  return { api: canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

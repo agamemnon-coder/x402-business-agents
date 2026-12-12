@@ -401,12 +401,6 @@ export default {
     // P17-034: an admin key gone from ADMIN_KEYS is recorded as removed, for good (./adminKeys.ts observeAdminKeys), also on
     // a day no admin request came: a rollback to a version from before the removal does not bring it back.
     await edge("admin_keys_observe_failed", async () => { await observeAdminKeys(env.sql, { adminKeys: b.ADMIN_KEYS, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "" }, new Date(), true); });
-    // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
-    // a company gone or of an export past its day is a finding; accounts and addresses are counted per place.
-    await edge("blob_sweep_failed", async () => {
-      const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
-      logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
-    });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).
@@ -433,5 +427,13 @@ export default {
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
     await guard();
+    // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
+    // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
+    // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
+    // key-expiry warnings, the evidence forwarding and the guard above have already run.
+    await edge("blob_sweep_failed", async () => {
+      const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
+      logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
+    });
   },
 };

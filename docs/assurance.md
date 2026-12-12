@@ -17,7 +17,8 @@ check it, the CI job that runs those tests on every push to `main` and every pul
 ([ci.yml](../.github/workflows/ci.yml)), and the record that shows it on a run or in a report. Test money only:
 the records are Airwallex sandbox, Alta (formerly Metal) testnet and test-world runs. Written on 19 November 2026;
 `test/assurance.test.ts` checks that every file linked here exists, that each function named is defined in the file
-it links to, and that each CI job named is one ci.yml runs.
+it links to, and that each CI job named is one ci.yml runs. Since 12 December [assurance-trace.json](assurance-trace.json) (`npm run assurance:trace`, P01-015) adds, per row, the
+last commit of each enforcing file and the first release that shipped it, or none yet (`test/assurance-trace.test.ts`).
 
 | Invariant | Enforced in | Tests | CI job | Record |
 |---|---|---|---|---|

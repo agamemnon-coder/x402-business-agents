@@ -358,7 +358,7 @@ export const ASSETS: Asset[] = [
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
     algorithm: { primitive: "signature", algorithmFamily: "ECDSA", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
-    uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/, /"ecdsa-p256-sha256"/, /@noble\/curves\/nist\.js/),
+    uses: has(/"ECDSA"/, /"ES256"/, /import \{[^}]*\bp256\b[^}]*\} from "@noble\/curves\/nist\.js"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/, /"ecdsa-p256-sha256"/),
     usedFor: "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in); Apple App Attest's attested key and its assertions, which vouch that Purser's genuine iOS app made an app-enclave leg (src/passkey/appAttest.ts; the leg itself is ML-DSA-65)",
     quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -50, -49, -48, RFC 9964; the highest level first) before ES256, and the verifiers check it, so a platform that ships one is used at once.",
     implementation: "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device",

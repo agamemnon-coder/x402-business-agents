@@ -22,7 +22,8 @@
 // log-key: a new head-log key; prints its vkey (public), for each witness's WITNESS_LOG_VKEYS.
 // The witnesses file (P14-009, src/witness/membership.ts): a chain of signed versions, checked from PURSER_WITNESS_GENESIS
 // (the SHA-256 of version 1); each later version signed by the keys the one before pinned, a witness leaving only by a
-// revocation, whose cosignatures count only before it. A plain list is read only while no genesis is pinned, and said
+// revocation, whose cosignatures count only before it and only on a batch an independent time (Rekor, TSA) dates
+// before it. A plain list is read only while no genesis is pinned, and said
 // to be unsigned. list-sign: appends a version, signed by the given keys, to the chain file and prints its hash.
 
 import { createPrivateKey } from "node:crypto";
@@ -127,7 +128,7 @@ if (cmd === "publish") {
   let loaded = noWitnesses;
   try { loaded = witnesses(); } catch (e) { fail(e); }
   const named = loaded.witnesses;
-  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey), quorum: loaded.quorum, revoked: loaded.revoked.map((r) => ({ vkey: r.vkey, from: r.from })) };
+  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey), quorum: loaded.quorum, revoked: loaded.revoked.map((r) => ({ vkey: r.vkey, from: r.from, reason: r.reason })) };
   const base = { salt: store.salt(ref!), receipts: store.receipts(ref!), batches: (d: string) => store.batch(d), trust };
   let r: WitnessVerifyResult;
   if (th) {

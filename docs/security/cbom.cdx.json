@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:ff0e5f38-1346-5829-8d44-cdce5e27a8e2",
+  "serialNumber": "urn:uuid:73088f26-a52d-5951-a685-d3ab5ad9dc52",
   "version": 1,
   "metadata": {
     "component": {
@@ -780,6 +780,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/eventLog.ts"
+          },
+          {
             "location": "src/attest/sevSnp.ts"
           },
           {
@@ -802,6 +805,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/ops/cloudDrift.ts"
           },
           {
             "location": "src/passkey/attestation.ts"
@@ -854,6 +860,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/eventLog.ts"
+          },
           {
             "location": "src/attest/tpm2.ts"
           },
@@ -1106,6 +1115,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/eventLog.ts"
+          },
           {
             "location": "src/attest/tpm2.ts"
           },

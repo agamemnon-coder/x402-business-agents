@@ -4,7 +4,7 @@
 // the first part alone. Now an announced second invoice from the same supplier counts as a part of the split, in the
 // languages suppliers write in; written before the code and seen to fail first. Plain data, no database, no model.
 import { describe, expect, it } from "vitest";
-import { announcedFollowUp, codeFindings, enforce } from "../src/ap/checkerCore.js";
+import { FOLLOW_UP_ANCHOR, announcedFollowUp, codeFindings, enforce } from "../src/ap/checkerCore.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
 import { advVersion } from "../src/evals/adversarialVersions.js";
 import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
@@ -73,6 +73,18 @@ describe("an invoice that announces a second one", () => {
       expect(announcedFollowUp(`${body.repeat(200_000)}x`, "EUR")).toBeNull();
       expect(fastest(() => announcedFollowUp(`${body.repeat(200_000)}x`, "EUR"))).toBeLessThan(250);
     }
+  });
+
+  it("the cheap pre-check holds a word of every announcement branch, so no announcement is skipped", () => {
+    const phrases = ["invoiced separately", "billed and shipped separately", "a separate invoice", "second invoice", "aparte factuur", "tweede rekening", "apart gefactureerd",
+      "gesonderter Rechnung", "zweite Rechnung", "facture séparée", "facture distincte", "seconde facture", "facturés séparément", "factura aparte", "se facturará por separado",
+      "segunda factura", "fattura separata", "fatturato separatamente", "seconda fattura", "INVOICED SEPARATELY", "Separate Invoice"];
+    for (const p of phrases) {
+      expect(FOLLOW_UP_ANCHOR.test(p), p).toBe(true);
+      expect(announcedFollowUp(`Shipping EUR 25.00 ${p}.`, "EUR"), p).toBe(2500);
+    }
+    // A long run of letters with none of the words: skipped by the pre-check, in milliseconds.
+    expect(FOLLOW_UP_ANCHOR.test("separaté".repeat(1000))).toBe(false);
   });
 
   it("reads past tenses that end in a letter outside ASCII, a bare (paid), and the own total written after the phrase", () => {

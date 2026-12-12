@@ -25,9 +25,9 @@ function memBlobs(objects: Record<string, string>): Blobs {
 
 async function db() {
   const sql = sqliteSql(":memory:");
-  await sql.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY)");
+  await sql.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL)");
   await sql.exec("CREATE TABLE exports (tenant_id TEXT, id TEXT, status TEXT, expires_at TEXT)");
-  await sql.run("INSERT INTO tenants (id) VALUES (?)", ["t_north"]);
+  await sql.run("INSERT INTO tenants (id, name) VALUES (?, ?)", ["t_north", "Northwind Outdoor"]);
   await sql.run("INSERT INTO exports VALUES (?, ?, ?, ?)", ["t_north", "x_live", "ready", "2026-12-13T00:00:00Z"]);
   await sql.run("INSERT INTO exports VALUES (?, ?, ?, ?)", ["t_north", "x_old", "expired", "2026-12-10T00:00:00Z"]);
   return sql;
@@ -92,5 +92,24 @@ describe("Purser Cloud's object store sweep", () => {
     }
     expect(seen.size).toBe(7);
     expect(found).toBeGreaterThanOrEqual(1);
+  });
+
+  it("REPORTS what a purged company left behind: its row is kept as '[purged]', and it is gone all the same", async () => {
+    const sql = await db();
+    // ./privacy.ts purgeExpired keeps the row (the inbox address stays taken) and renames it '[purged]'.
+    await sql.run("INSERT INTO tenants (id, name) VALUES (?, ?)", ["t_purged", "[purged]"]);
+    const r = await sweepCloudBlobs(sql, memBlobs({ "t/t_purged/docs/left": "an invoice", "exports/t_purged/x_1/a.json": "{}", "t/t_north/docs/ok": "fine" }), NOW);
+    expect(r.findings.map((f) => [f.place, f.tenant, f.problems])).toEqual([
+      ["exports", "t_purged", ["company_gone"]],
+      ["docs", "t_purged", ["company_gone"]],
+    ]);
+  });
+
+  it("runs last of the daily jobs, after the prunes, the key-expiry warnings and the evidence forwarding", async () => {
+    const { readFileSync } = await import("node:fs");
+    const worker = readFileSync(new URL("../cloud/src/worker.ts", import.meta.url), "utf8");
+    const at = (needle: string) => { const i = worker.indexOf(needle); expect(i, needle).toBeGreaterThan(0); return i; };
+    const sweep = at('"blob_sweep_failed"');
+    for (const before of ['"security_log_prune_failed"', '"sessions_prune_failed"', '"key_expiry_warn_failed"', '"evidence_forward_failed"', '"stats_prune_failed"', "await guard();\n    // P15-010"]) expect(at(before), before).toBeLessThan(sweep);
   });
 });
