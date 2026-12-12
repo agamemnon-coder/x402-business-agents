@@ -35,6 +35,7 @@ import { approvalOrigin } from "../executors/index.js";
 import { withOrigin } from "../provenance/origin.js";
 import { classifyTool, type FirewallConfig, type ToolClass } from "./classify.js";
 import { callTerms } from "./terms.js";
+import { reviewState } from "./review.js";
 
 /** The kind of proposal a held call is filed as; no other executor runs it (src/executors/index.ts says so). */
 export const FIREWALL_KIND = "mcp_firewall_call";
@@ -304,6 +305,12 @@ export function mcpFirewall(o: FirewallOptions) {
     if (q) {
       audit(db, "system", "mcp_firewall.refused", null, { tool: name.slice(0, 120), upstream: label, reason: q }, now());
       return refused(`Blocked by Purser's approval firewall: ${name} is quarantined because ${q}. Nothing was forwarded. The owner reads the new definition and accepts it before the tool is used again.`, { forwarded: false, blocked: true, quarantined: true });
+    }
+    // P12-010: a revoked upstream answers nothing; an overdue review holds no money or payee call (reads still pass).
+    const review = reviewState(db, o.upstreamId, now());
+    if (review.state === "revoked" || (review.state === "overdue" && c !== "read")) {
+      audit(db, "system", "mcp_firewall.refused", null, { tool: name.slice(0, 120), upstream: label, reason: review.why! }, now());
+      return refused(`Blocked by Purser's approval firewall: ${review.why}. Nothing was forwarded or filed; an approval stays kept. The owner reviews the upstream's tools (reviewUpstream) before ${review.state === "revoked" ? "any tool" : "a payment or a payee change"} goes through again.`, { forwarded: false, blocked: true });
     }
     if (c === "read") return (await upstream.callTool({ name, arguments: args })) as ToolResult;
     if (c === "blocked") {

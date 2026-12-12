@@ -1,6 +1,7 @@
 // npm run gameday: scripted, offline incident drills (docs/security/gamedays.md; src/gameday/).
 //
 //   npm run gameday -- <scenario>|all [--out <dir>] [--no-write]
+//   npm run gameday -- impact [<scenario>]   what a scenario takes, reaches and where it is stopped, as a Mermaid graph
 //
 // Scenarios: stolen-checkpoint-key, cloudflare-takeover, prompt-injection, lost-passkey, quantum-break. Each injects
 // its fault into a throwaway test world, runs the response its runbook prescribes, checks that every expected refusal
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SCENARIOS, type GamedayRecord, type ScenarioId } from "../gameday/drill.js";
 import { runGameday } from "../gameday/run.js";
+import { impactOf, SCENARIO_TAKES, toMermaid } from "../gameday/impact.js";
 
 const USAGE = `npm run gameday -- <${SCENARIOS.join("|")}|all> [--out <dir>] [--no-write]`;
 type Print = (line: string) => void;
@@ -27,6 +29,19 @@ export function summary(r: GamedayRecord, print: Print): void {
 }
 
 export async function run(argv: string[], print: Print = console.log, o: { now?: () => Date } = {}): Promise<number> {
+  // X-591-067: npm run gameday -- impact [<scenario>]: what it takes, reaches and where it is stopped, then the graph.
+  if (argv[0] === "impact") {
+    const name = argv[1];
+    if (name && !(name in SCENARIO_TAKES)) { print(`no such scenario; one of: ${Object.keys(SCENARIO_TAKES).join(", ")}`); return 2; }
+    if (name) {
+      const i = impactOf(name);
+      print(`impact ${name}: takes ${i.takes.join(", ")}; reaches ${i.reaches.join(", ") || "nothing"}; money ${i.reaches_money_unchecked ? "REACHED with no control on the way" : "not reached"}`);
+      for (const st of i.stops) print(`  stopped at ${st.edge} by ${st.control.fn} (${st.control.file}${st.control.invariant ? `, invariant ${st.control.invariant}` : ""}): ${st.control.says}`);
+      print(`  runbook: ${i.runbook}`);
+    }
+    print(toMermaid(name));
+    return 0;
+  }
   let out = "docs/evidence";
   let write = true;
   const names: string[] = [];

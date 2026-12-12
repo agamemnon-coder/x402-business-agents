@@ -8,7 +8,7 @@ to it through the vault's own checks. Test money only.
 
 | Part | What it does | Code |
 | --- | --- | --- |
-| Model | Reads each note's space (frontmatter `space`, else its top folder), date, author, status, confidence and links in both directions. A current note that nobody has confirmed for a year shows as **stale**. The model also marks notes a model wrote and notes marked `private` | `src/brain/model.ts` |
+| Model | Reads each note's space (frontmatter `space`, else its top folder), date, author, status, confidence and links in both directions. A current note that nobody has confirmed for a year shows as **stale**. The model also marks notes a model wrote and notes marked `private`, and names the fields a note typed by hand leaves out or writes in another form (source, date, author, confidence, status): the day's digest lists those notes for the owner to complete and `brain_overview` counts them by field (X-591-027) | `src/brain/model.ts` |
 | Forms | **Wheel**: time runs round the circle (a spoke per month, week or year) and each group is a ring. **Spheres**: one per group. **Clusters**: a cell per group and time bucket, the notes packed in it. **Bars**: one column per time bucket. **Grid** and **stream**: time left to right, one lane per group. The same notes always give the same picture | `src/brain/layout.ts` |
 | Graph | The default form: every note a point and every link a line, laid out by a force simulation that keeps breathing. Links inside a space pull hard and links across spaces pull gently, so each space gathers into its own cluster. Drag a point, pan, zoom; a click opens the note and lights what it rests on. Under reduced motion the layout is computed once and drawn still | `ui/brain-graph.js` |
 | System | Purser OS joins the graph (`brain.system`): the OS, its apps, the Security Center's defences and keys (a key is its name and state, nothing else), the vault, Sentinel with each detector, the findings it raised; the agents as they are (Reader, Checker, Coder, Payer, Vault, Sentinel, Guard, Defense research, Ask, Knowledge, Release: the data each hands the next, the code each runs on, the tasks each may run, and their runs from the signed audit log, done, refused or failed); the repository's areas and the website's pages (each checked to exist), linked from every note that names them; the notes the agents wrote, the spaces. What happens moves along the lines: Sentinel's sweep in cyan, an agent's recent write in amber with a ring where it lands, a finding's alarm in red climbing from its detector to the OS. The agents' pipeline hands on along its links (invoice fields, a checked proposal, a coded bill, the terms to sign), each audited run flies from its agent to its task in the colour of how it ended, the site reaches its pages and the repository its code. A part that is warned or alarmed breathes a ring. Zoomed out only the big parts are named; point at one and its neighbours are. Click an app to open it | `src/brain/system.ts`, `ui/brain-graph.js` |
@@ -143,6 +143,9 @@ Tests: `test/brain-health.test.ts` (the committed tracker included).
   - An agent can supersede only a note it wrote itself. Its fact stands beside the owner's note, and the owner decides.
 - **After each agents-hub task that finishes**, the agent's result becomes its own note: Sentinel's, the guard's and Defense's in `Security`, the others' in `Agents`.
 - **Only a person can confirm a note**, which makes a stale note current again.
+- **Near-duplicates** (X-591-029): `brain.duplicates` pairs notes whose words are nearly the same (TF-IDF cosine
+  0.85 or more), not only exact copies. `brain.merge` is the owner's click: the newer note is marked superseded by the
+  one kept, with a line saying so, and nothing is deleted. An agent merges only notes it wrote; nothing merges by itself.
 
 ## For an AI client: `purser-brain-mcp`
 
@@ -173,7 +176,8 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 
 ## Not done yet
 
-- **The money agents' decisions, live.** They stay in Purser Cloud until the workstation holds a read-only device key.
+- **The money agents' decisions** are read from Purser Cloud through the read-only connector (Flow); a dedicated
+  read-only device key for Sentinel's scores is still to come.
 - **Neural embeddings.** The space and "close in meaning" use local hashed TF-IDF vectors; a neural embedding model running on the device would also catch paraphrase.
 - **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).

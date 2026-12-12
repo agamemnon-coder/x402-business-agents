@@ -36,6 +36,9 @@ export interface GatherOptions {
   identityKeys?: { rows: IdentityKeyRow[]; source: string };
   /** An OSV-Scanner JSON output (osv-scanner --format json). */
   osv?: string;
+  /** CISA's KEV catalogue (its JSON feed) and FIRST's EPSS scores (the API's JSON), as `npm run threat-intel` saves them. */
+  kev?: string;
+  epss?: string;
   /** A vitest JSON report of the guards (vitest run test/quantum-margin.test.ts test/randomness.test.ts --reporter=json). */
   guards?: string;
   /** A Purser Cloud runtime signals export (GET /v1/security/signals). */
@@ -74,7 +77,7 @@ export function readSensors(o: GatherOptions, now: Date): { results: SensorResul
   const scope = scopeSensor(root, o.runs ? resolve(o.runs) : null);
   const results = [
     ...stewardSensors(facts, steward, now),
-    advisoriesSensor(root, o.osv ? resolve(o.osv) : null, resolve(root, "docs/security/vex/purser.openvex.json")),
+    advisoriesSensor(root, o.osv ? resolve(o.osv) : null, resolve(root, "docs/security/vex/purser.openvex.json"), { kev: o.kev ? resolve(o.kev) : null, epss: o.epss ? resolve(o.epss) : null }),
     guardsSensor(root, o.guards ? resolve(o.guards) : null),
     zeroTrustSensor(root, now),
     evalsSensor(root, now),

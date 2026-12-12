@@ -1,10 +1,15 @@
 // Purser Cloud's Shadow mode page (#/shadow, 12 Dec 2026; GET /v1/shadow/decisions in ./valueRoutes.ts): for each invoice
-// Purser read, what Purser would have decided (payable within the CFO's limit, held by its checks, needs the CFO's
-// signature) beside what the company actually did, from records already in Cloud. Nothing is paid or approved from it.
+// Purser read, what Purser would have decided (payable within the CFO's limit, held for review by its checks, needs the
+// CFO's signature) beside what the company actually did. Agreement counts only where a person decided: what a person
+// marks the company did in its own process (POST /v1/shadow/marks), its payments file (POST /v1/shadow/import), or a
+// person's signature, rejection or release in Purser; Purser's own hold is never counted as the company agreeing with
+// Purser. Its own invoices and the practice ones are told apart. Nothing is paid, approved or released from it.
 //
 // It also carries what the four value pages share (Shadow mode, the pilot exit report ./consoleExit.ts, the approvals
 // register ./consoleRegister.ts and the suppliers ./consoleSuppliers.ts): their words in both languages (vxw), a figure,
-// a quiet pill, a thin bar drawn in SVG, and their calm look (VALUE_CSS). The script goes into the console at __UI__
+// a quiet pill, a thin bar drawn in SVG, the checks' figures as one table (vxChecks: the same labels and counts on Shadow
+// mode, the pilot programme and the exit report, from ./pilotFigures.ts), the pilot's period in one sentence (vxPeriod),
+// a CSV file picker (vxCsv), and their calm look (VALUE_CSS). The script goes into the console at __UI__
 // (cloud/src/console.ts) before the other three and uses its helpers: el, ic, head, title, view, api, note, btn, fld,
 // stateBox, stamp, day, cur, cents, ma, riseIn, NL. Every value from the API is set as text; nothing sets a style
 // attribute (strict CSP): the bar's widths are SVG attributes.
@@ -13,26 +18,69 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SHADOW_WORDS = {
   en: {
-    h: "Shadow mode", lede: "For each invoice Purser read: what Purser would have decided, beside what your company did. From your records; nothing is paid or approved from this page.",
-    compared: "Invoices compared", agree: "Agree", differs: "Differ", pending: "Not decided yet", unverified: "Cannot tell",
-    would_h: "What Purser would have decided", payable: "Payable within the limit", held: "Held by checks", needs_cfo: "Needs the CFO's signature",
+    h: "Shadow mode", lede: "For each invoice Purser read: what Purser would have decided, beside what your company decided. Only a person's decision counts: what you did in your own process, or a signature, rejection or release in Purser. Nothing is paid or approved from this page.",
+    compared: "Invoices compared", agree: "Agree", differs: "Differ", pending: "No person decided yet", unverified: "Cannot tell",
+    would_h: "What Purser would have decided", payable: "Payable within the limit", held: "Held for review", needs_cfo: "Needs the CFO's signature",
     all: "All", filter: "Show", invoice: "Invoice", supplier: "Supplier", amount: "Amount", would: "Purser would", did: "Your company did", match: "Match",
     none_h: "No invoices yet", none: "Once invoices are read, Purser's decision and yours appear here side by side.",
     limit: "Limit to pay alone on record: {amt} ({src}).", no_limit: "No limit to pay alone on record: Purser asks the CFO to sign every invoice.",
-    more: "The newest 200 are listed.", partial: "Only the newest {n} invoices and their approvals were read: the counts leave older ones out.", unverified_note: "Cannot tell: paid with no approval on record, or held only by its status, so the records do not show who decided.", bar: "Agree {a}, differ {d}, not decided yet {p}, cannot tell {u}", none_f: "Nothing matches this filter.",
+    more: "The newest 200 are listed.", partial: "Only the newest {n} invoices and their approvals were read: the counts leave older ones out.", unverified_note: "Cannot tell: paid with no decision on record, or held only by its status, so the records do not show who decided.", bar: "Agree {a}, differ {d}, no person decided yet {p}, cannot tell {u}", none_f: "Nothing matches this filter.",
+    pending_note: "No person decided yet: Purser's own hold, an invoice waiting, or Purser's code paying within the CFO's limit. None of these is your company agreeing with Purser, so none is counted as agreement. Say what you did below, or import your payments file.",
+    mark: "What you did", mark_none: "—", m_paid: "Paid", m_would_pay: "Would have paid", m_rejected: "Rejected", marked: "Marked.",
+    csv_h: "What you paid in your own process", csv_lede: "Your payments file as CSV: invoice_no, amount, date (YYYY-MM-DD). Each row is matched to an invoice by its number; nothing is paid by it.",
+    csv_go: "Import payments", csv_done: "{added} payments added ({already} were there already).",
+    file: "Payments file: {rows} payments; {matched} matched one invoice; {unmatched} match no invoice Purser read; {ambiguous} match several.",
+    amount_differs: "the amount in your file differs from the invoice",
+    checks_h: "Purser's checks",
   },
   nl: {
-    h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf deed. Uit uw eigen gegevens; op deze pagina wordt niets betaald of goedgekeurd.",
-    compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog niet besloten", unverified: "Niet vast te stellen",
-    would_h: "Wat Purser zou hebben besloten", payable: "Betaalbaar binnen de limiet", held: "Tegengehouden door controles", needs_cfo: "Handtekening CFO nodig",
+    h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf besloot. Alleen het besluit van een persoon telt: wat u in uw eigen proces deed, of een handtekening, afwijzing of vrijgave in Purser. Op deze pagina wordt niets betaald of goedgekeurd.",
+    compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog geen besluit van een persoon", unverified: "Niet vast te stellen",
+    would_h: "Wat Purser zou hebben besloten", payable: "Betaalbaar binnen de limiet", held: "Tegengehouden ter controle", needs_cfo: "Handtekening CFO nodig",
     all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Uw bedrijf deed", match: "Vergelijking",
     none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en het uwe hier naast elkaar.",
     limit: "Vastgelegde limiet om zelf te betalen: {amt} ({src}).", no_limit: "Geen limiet om zelf te betalen vastgelegd: Purser vraagt de CFO elke factuur te tekenen.",
-    more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegde goedkeuring, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog niet besloten {p}, niet vast te stellen {u}", none_f: "Niets past bij dit filter.",
+    more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegd besluit, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog geen besluit {p}, niet vast te stellen {u}", none_f: "Niets past bij dit filter.",
+    pending_note: "Nog geen besluit van een persoon: Purser hield de factuur zelf tegen, ze wacht nog, of de code van Purser betaalde binnen de limiet van de CFO. Geen daarvan is uw bedrijf dat het met Purser eens is, dus geen telt als eens. Geef hieronder aan wat u deed, of importeer uw betalingsbestand.",
+    mark: "Wat u deed", mark_none: "—", m_paid: "Betaald", m_would_pay: "Had betaald", m_rejected: "Afgewezen", marked: "Vastgelegd.",
+    csv_h: "Wat u in uw eigen proces betaalde", csv_lede: "Uw betalingsbestand als CSV: invoice_no, amount, date (JJJJ-MM-DD). Elke regel wordt op factuurnummer aan een factuur gekoppeld; er wordt niets mee betaald.",
+    csv_go: "Betalingen importeren", csv_done: "{added} betalingen toegevoegd ({already} stonden er al).",
+    file: "Betalingsbestand: {rows} betalingen; {matched} bij één factuur; {unmatched} bij geen factuur die Purser las; {ambiguous} bij meerdere.",
+    amount_differs: "het bedrag in uw bestand wijkt af van de factuur",
+    checks_h: "De controles van Purser",
   },
 } as const;
 
-/** The four pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
+/**
+ * The checks' figures and the pilot's period, in the same words on every page (Shadow mode, the pilot programme, the
+ * exit report): each figure is defined once in ./pilotFigures.ts and labelled once here.
+ */
+export const FIGURE_WORDS = {
+  en: {
+    invoices: "Invoices", held_for_review: "Held for review", held_for_review_s: "Purser's checks held it for a person",
+    stopped: "Stopped as fraud or duplicate", stopped_s: "of those held: a fraud or duplicate finding, never paid",
+    new_supplier: "Waiting for a new supplier", new_supplier_s: "of those held: the supplier is not on file yet",
+    other_review: "Held by other checks", yours: "Your invoices", practice: "Practice invoices", all: "All",
+    yours_s: "uploaded, mailed or typed in by you", practice_s: "generated by Purser for the pilot",
+    period: "Started {start} · {day} real days · practice schedule at {pace}: day {s} of {n}", period_1: "Started {start} · 1 real day · practice schedule at {pace}: day {s} of {n}",
+    pace_realtime: "real time", pace_10x: "10x", pace_now: "all at once",
+    released: "{r} of {total} practice invoices released · {f} filed as invoices", released_nf: "{r} of {total} practice invoices released · {f} filed as invoices, {nf} not filed (the same document was already in, or the inbox refused it)",
+    by_code: "Stopped, by finding",
+  },
+  nl: {
+    invoices: "Facturen", held_for_review: "Tegengehouden ter controle", held_for_review_s: "de controles van Purser hielden ze vast voor een persoon",
+    stopped: "Tegengehouden als fraude of dubbel", stopped_s: "daarvan: een fraude- of dubbelbevinding, nooit betaald",
+    new_supplier: "Wacht op nieuwe leverancier", new_supplier_s: "daarvan: de leverancier is nog niet bekend",
+    other_review: "Door andere controles", yours: "Uw facturen", practice: "Oefenfacturen", all: "Alle",
+    yours_s: "door u geüpload, gemaild of ingetypt", practice_s: "door Purser gemaakt voor de pilot",
+    period: "Gestart {start} · {day} echte dagen · oefenschema op {pace}: dag {s} van {n}", period_1: "Gestart {start} · 1 echte dag · oefenschema op {pace}: dag {s} van {n}",
+    pace_realtime: "echte tijd", pace_10x: "10x", pace_now: "alles tegelijk",
+    released: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur", released_nf: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur, {nf} niet ingeboekt (hetzelfde document stond er al, of de inbox weigerde het)",
+    by_code: "Tegengehouden, per bevinding",
+  },
+} as const;
+
+/** The value pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
 export const VALUE_TABS = {
   en: { shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
   nl: { shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
@@ -58,36 +106,69 @@ const vxMoney=(c,n)=>n==null?'–':cur(c)+' '+cents(n);
 const vxLink=(id,text)=>{const a=el('a','',text||id);a.href='#/invoices/'+encodeURIComponent(id);return a};
 const vxSeg=(label,opts,on,pick)=>{const g=el('div','vx-seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
   for(const [v,words] of opts){const b=el('button','',words);b.type='button';b.setAttribute('aria-pressed',String(v===on));b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');pick(v)};g.append(b)}return g};
+// The checks' figures and the period: one set of words for every page (FIGURE_WORDS), the counts from ./pilotFigures.ts.
+const VFW=` + json(FIGURE_WORDS) + String.raw`;
+const vfw=(k,v)=>vxw(VFW,k,v);
+// The checks as one table: rows held for review and its three parts, columns your invoices, practice invoices, all.
+function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
+  const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
+  return el('div','scroll',el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',[el('span','',vfw(g)),g!=='all'?el('span','vx-sub',vfw(g+'_s')):null]))])),
+    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]))}
+// The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
+// server's clock), and where the practice schedule stands at its own pace.
+const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';
+// The practice invoices released, and how many of them became invoices: the difference said, never left to be guessed.
+const vxReleased=(P)=>{const r=P.practice_released;return r?vfw(r.not_filed?'released_nf':'released',{r:r.released,total:P.total,f:r.filed,nf:r.not_filed}):''};
+// A CSV file picked and sent as text (at most 200 KB): the route reads every cell as text and refuses a file that does not read.
+function vxCsv(label,go,path,done,after){const f=el('input','field');f.type='file';f.accept='.csv,text/csv';const b=btn(go,'','file-check');const said=el('div','');said.setAttribute('role','status');
+  b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
+    b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(after,900)}
+    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
+  return el('div','vx-csv',[el('div','vx-tools',[fld(label,f),b]),said])}
+const vxWriter=(m)=>!!m&&((m.scopes||[]).includes('ap')||(m.scopes||[]).includes('admin'));
 
 // --- Shadow mode -----------------------------------------------------------------------------------------------------
 const SDW=` + json(SHADOW_WORDS) + String.raw`;
 const sdw=(k,v)=>vxw(SDW,k,v);
 async function shadowView(){
   title(sdw('h'));
-  const D=await api('/v1/shadow/decisions');const S0=D.summary;
-  if(!D.items.length){view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[])]));return}
-  const figs=el('div','vx-figs',[vxFig(sdw('compared'),S0.invoices),vxFig(sdw('agree'),S0.agree),vxFig(sdw('differs'),S0.differs),vxFig(sdw('pending'),S0.pending),vxFig(sdw('unverified'),S0.unverified||0)]);
-  const bar=vxBar([[S0.agree,'ok'],[S0.differs,'warn'],[S0.pending,'quiet'],[S0.unverified||0,'quiet']],sdw('bar',{a:S0.agree,d:S0.differs,p:S0.pending,u:S0.unverified||0}));
-  const would=el('div','vx-figs vx-small',[vxFig(sdw('payable'),S0.would.payable),vxFig(sdw('held'),S0.would.held),vxFig(sdw('needs_cfo'),S0.would.needs_cfo)]);
+  const D=await api('/v1/shadow/decisions');const who=await me().catch(()=>null);const may=vxWriter(who);
+  const csv=may?el('section','vx-card rise',[el('h2','',sdw('csv_h')),el('p','vx-fine',sdw('csv_lede')),vxCsv(sdw('csv_h'),sdw('csv_go'),'/v1/shadow/import',(r)=>sdw('csv_done',{added:r.added,already:r.already}),shadowView)]):null;
+  if(!D.items.length){view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[]),csv]));return}
+  let group='all',filter='all';
+  const S=()=>group==='all'?D.summary:D.summary.groups[group];
+  const figs=el('div','vx-figs'),bar=el('div',''),would=el('div','vx-figs vx-small');
+  const drawFigs=()=>{const s=S();figs.replaceChildren(vxFig(sdw('compared'),s.invoices),vxFig(sdw('agree'),s.agree),vxFig(sdw('differs'),s.differs),vxFig(sdw('pending'),s.pending),vxFig(sdw('unverified'),s.unverified||0));
+    bar.replaceChildren(vxBar([[s.agree,'ok'],[s.differs,'warn'],[s.pending,'quiet'],[s.unverified||0,'quiet']],sdw('bar',{a:s.agree,d:s.differs,p:s.pending,u:s.unverified||0})));
+    would.replaceChildren(vxFig(sdw('payable'),s.would.payable),vxFig(sdw('held'),s.would.held),vxFig(sdw('needs_cfo'),s.would.needs_cfo))};
   const tone={agree:'ok',differs:'warn',pending:'quiet',unverified:'quiet'};
+  const said=el('div','');said.setAttribute('role','status');
+  // What a person says the company did in its own process: one per invoice, a new one replaces it.
+  const markSel=(r)=>{const s=el('select','field vx-mark');s.setAttribute('aria-label',sdw('mark')+': '+(r.invoice_no||r.invoice_id));
+    for(const [v,k] of [['','mark_none'],['paid','m_paid'],['would_pay','m_would_pay'],['rejected','m_rejected']]){const o=el('option','',sdw(k));o.value=v;if((r.mark||'')===v)o.selected=true;if(!v)o.disabled=true;s.append(o)}
+    s.onchange=async()=>{s.disabled=true;said.replaceChildren();try{await api('/v1/shadow/marks',{method:'POST',body:{invoice_id:r.invoice_id,did:s.value}});said.replaceChildren(note(sdw('marked'),'ok'));setTimeout(shadowView,600)}
+      catch(e){s.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};return s};
   const body=el('tbody','');
-  const draw=(f)=>{const rows=D.items.filter((r)=>f==='all'||r.match===f);
+  const draw=()=>{const rows=D.items.filter((r)=>(group==='all'||r.group===group)&&(filter==='all'||r.match===filter));
     body.replaceChildren(...(rows.length?rows.map((r)=>el('tr','',[
-      el('td','',[vxLink(r.invoice_id,r.invoice_no||r.invoice_id),el('span','vx-sub',day(r.received_at))]),
+      el('td','',[vxLink(r.invoice_id,r.invoice_no||r.invoice_id),el('span','vx-sub',day(r.received_at)+(r.group==='practice'?' · '+vfw('practice'):''))]),
       el('td','',r.vendor),
       el('td','r num',r.total_cents==null?r.total:vxMoney(r.currency,r.total_cents)),
       el('td','',[el('span','',r.would_words),el('span','vx-sub',r.why)]),
-      el('td','',r.did_words),
+      el('td','',[el('span','',r.did_words),r.csv_amount_differs?el('span','vx-sub',sdw('amount_differs')):null,may?markSel(r):null]),
       el('td','',vxPill(sdw(r.match),tone[r.match]))])):[el('tr','',[el('td','vx-empty',sdw('none_f'))])]));
     const td=body.querySelector('.vx-empty');if(td)td.colSpan=6};
-  const seg=vxSeg(sdw('filter'),[['all',sdw('all')],['differs',sdw('differs')],['agree',sdw('agree')],['pending',sdw('pending')],['unverified',sdw('unverified')]],'all',draw);
+  const groups=vxSeg(vfw('all'),[['all',vfw('all')],['yours',vfw('yours')],['practice',vfw('practice')]],'all',(v)=>{group=v;drawFigs();draw()});
+  const seg=vxSeg(sdw('filter'),[['all',sdw('all')],['differs',sdw('differs')],['agree',sdw('agree')],['pending',sdw('pending')],['unverified',sdw('unverified')]],'all',(v)=>{filter=v;draw()});
   const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',sdw('invoice')),el('th','',sdw('supplier')),el('th','r',sdw('amount')),el('th','',sdw('would')),el('th','',sdw('did')),el('th','',sdw('match'))])),body]));
-  draw('all');
-  const L=D.limit;
+  drawFigs();draw();
+  const L=D.limit,F=D.payments_file;
   view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),
-    el('section','vx-card rise',[figs,bar]),
+    el('section','vx-card rise',[groups,figs,bar,el('p','vx-fine',sdw('pending_note'))]),
     el('section','vx-card rise',[el('h2','',sdw('would_h')),would]),
-    el('section','vx-card rise',[seg,table,D.more?el('p','vx-fine',sdw('more')):null,S0.unverified?el('p','vx-fine',sdw('unverified_note')):null,D.read_rows&&D.read_rows.partial?el('p','vx-fine',sdw('partial',{n:D.read_rows.cap})):null]),
+    el('section','vx-card rise',[el('h2','',sdw('checks_h')),vxChecks(D.checks)]),
+    el('section','vx-card rise',[seg,said,table,D.more?el('p','vx-fine',sdw('more')):null,S().unverified?el('p','vx-fine',sdw('unverified_note')):null,D.read_rows&&D.read_rows.partial?el('p','vx-fine',sdw('partial',{n:D.read_rows.cap})):null]),
+    csv?el('div','',[csv,F&&F.rows?el('p','vx-fine',sdw('file',F)):null]):F&&F.rows?el('p','vx-fine',sdw('file',F)):null,
     el('p','vx-fine',L?sdw('limit',{amt:ma(L.currency,L.amount),src:L.source}):sdw('no_limit')),el('p','vx-fine',D.how)]));
   riseIn();
 }
@@ -122,4 +203,10 @@ export const VALUE_CSS = `
 .vx-tools .field { min-width: 220px; }
 .vx code.vx-hash { font-size: 11.5px; color: var(--muted); background: transparent; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 4px; padding: 0 4px; }
 .vx-empty { color: var(--faint); text-align: center; padding: 18px 0; }
+.vx-checks tbody th { text-align: left; font-size: 13px !important; letter-spacing: 0 !important; text-transform: none !important; font-weight: 400; color: var(--text); background: transparent !important; }
+.vx-checks th .vx-sub { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.vx-checks tr.vx-part th > span:first-child { display: inline-block; padding-left: 14px; color: var(--muted); }
+.vx-checks tr.vx-part th > .vx-sub { padding-left: 14px; }
+.vx-mark { display: block; margin-top: 4px; max-width: 170px; font-size: 12px; padding: 2px 6px; }
+.vx-csv .field[type="file"] { min-width: 260px; }
 `;

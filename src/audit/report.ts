@@ -7,6 +7,7 @@ import PDFDocument from "pdfkit";
 import { finalityView, NOT_CHECKED } from "../metal/finality.js";
 import type { DB } from "../db/open.js";
 import { verifyAuditChain, type AuditRowStored, type ChainCheck } from "./log.js";
+import type { ReportProvenance } from "./provenance.js";
 import { BLOCKED_STATUS, blockedApprovals } from "../policy/blocked.js";
 import { approverName, describe, kindTitle, modelName, parseReview, refundsUnder, REFUSAL_EVENTS, REFUSAL_WHAT, summarize } from "../dashboard/snapshot.js";
 
@@ -32,6 +33,8 @@ export interface ReportDecision {
 export interface AuditReport {
   generated_at: string;
   label: string;
+  /** What the report was made with (./provenance.ts, P14-026): set by the command that writes it; absent in tests. */
+  provenance?: ReportProvenance;
   chain: ChainCheck;
   /** "<seq>:<row hash>" of the last row: what `verify-log --anchor` checks later. */
   anchor: string;
@@ -195,6 +198,12 @@ export function reportLines(r: AuditReport): Line[] {
   const at = (iso: string | null) => (iso ? iso.replace("T", " ").replace(/\.\d{3}Z$|Z$/, " UTC") : "");
   L.push({ style: "title", text: "Northwind Outdoor: audit report" });
   L.push({ style: "text", text: `Generated ${at(r.generated_at)} from ${r.label}.` });
+  if (r.provenance) {
+    const p = r.provenance;
+    L.push({ style: "small", text: `Made with: commit ${p.commit ?? "unknown"}${p.dirty ? " (with uncommitted changes)" : ""}, version ${p.package_version ?? "unknown"}, Node ${p.node} on ${p.platform}; ${Object.entries(p.tools).map(([t, v]) => `${t} ${v}`).join(", ")}.` });
+    L.push({ style: "mono", text: `Lockfile SHA-256 ${p.lockfile_sha256 ?? "none"}` });
+    L.push({ style: "mono", text: `Ledger SHA-256 ${p.ledger_sha256 ?? "not read"}` });
+  }
   L.push({ style: "h2", text: "Audit chain" });
   L.push({ style: "text", text: r.chain.ok
     ? `Intact: ${r.chain.rows} entries, each linked to the one before by SHA-256; the database refuses edits and deletes.`

@@ -54,6 +54,52 @@ describe("the relay itself (worker/src/core.ts)", async () => {
     const h = await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW);
     expect((await send(relay(), { [RELAY_SIG_HEADER]: h }, body.replace("abc", "abd"))).status).toBe(401);
   });
+  it("refuse (P11-034): once the relay took a signed sync, the bearer token is refused for good", async () => {
+    const r = relay();
+    expect((await send(r, { authorization: `Bearer ${T}` })).status).toBe(200); // a runner from before
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    const after = await send(r, { authorization: `Bearer ${T}` });
+    expect(after.status).toBe(401);
+    expect(await after.text()).toMatch(/signed syncs only/);
+    // A fresh signature still goes through.
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+  });
+  it("the owner's way back for a runner from before signing: rotating the relay token; the same token stays signed-only", async () => {
+    const sql = sqlOver(new Database(":memory:"));
+    const NEW = "rotated-relay-token-for-tests-4242";
+    const r1 = new Relay(sql, { relayToken: T, now: () => t0 });
+    expect((await send(r1, { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    // The same storage after a restart with the same token: still refused.
+    expect((await send(new Relay(sql, { relayToken: T, now: () => t0 }), { authorization: `Bearer ${T}` })).status).toBe(401);
+    // After the owner rotates RELAY_TOKEN: the old runner, given the new token, syncs by bearer until it signs once.
+    const r2 = new Relay(sql, { relayToken: NEW, now: () => t0 });
+    expect((await send(r2, { authorization: `Bearer ${NEW}` })).status).toBe(200);
+    expect((await send(r2, { authorization: `Bearer ${T}` })).status).toBe(401);
+    expect((await send(r2, { [RELAY_SIG_HEADER]: await signRelayRequest(NEW, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    expect((await send(r2, { authorization: `Bearer ${NEW}` })).status).toBe(401);
+  });
+  it("refuse: a failed signature does not switch the bearer off, nor on", async () => {
+    const r = relay();
+    expect((await send(r, { [RELAY_SIG_HEADER]: await signRelayRequest(`${T}x`, "POST", "/api/runner/sync", body, NOW) })).status).toBe(401);
+    expect((await send(r, { authorization: `Bearer ${T}` })).status).toBe(200);
+    expect((await send(r, { authorization: `Bearer ${T}x` })).status).toBe(401);
+  });
+  it("refuse (12 Dec): a planned rotation (P04-022) never reopens the bearer: signed by the next token, the setting holds once it is promoted", async () => {
+    const sql = sqlOver(new Database(":memory:"));
+    const NEXT = "next-relay-token-for-tests-98765";
+    // Before the rotation: signed under T, so signed-only bound to T.
+    expect((await send(new Relay(sql, { relayToken: T, now: () => t0 }), { [RELAY_SIG_HEADER]: await signRelayRequest(T, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    // During it: the runner signs with NEXT.
+    const during = new Relay(sql, { relayToken: T, relayTokenNext: NEXT, now: () => t0 });
+    expect((await send(during, { [RELAY_SIG_HEADER]: await signRelayRequest(NEXT, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+    expect((await send(during, { authorization: `Bearer ${NEXT}` })).status).toBe(401);
+    // NEXT promoted to RELAY_TOKEN: still signed-only, the new token as a bearer is refused.
+    const after = new Relay(sql, { relayToken: NEXT, now: () => t0 });
+    const r = await send(after, { authorization: `Bearer ${NEXT}` });
+    expect(r.status).toBe(401);
+    expect(await r.text()).toMatch(/signed syncs only/);
+    expect((await send(after, { [RELAY_SIG_HEADER]: await signRelayRequest(NEXT, "POST", "/api/runner/sync", body, NOW) })).status).toBe(200);
+  });
   it("P04-022: during a rotation the next token is taken too; outside one it is refused", async () => {
     const NEXT = "next-relay-token-for-tests-98765";
     const rotating = () => new Relay(sqlOver(new Database(":memory:")), { relayToken: T, relayTokenNext: NEXT, now: () => t0 });

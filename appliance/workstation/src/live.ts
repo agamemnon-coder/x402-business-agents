@@ -44,6 +44,7 @@ import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
+import { answerProvenance, provenanceDetail, provenanceSha256, recording, type AnswerProvenance } from "./answerProvenance.js";
 import { agentFlow } from "./brain/flow.js";
 import { mergeProgress, pilotStatus } from "./pilot.js";
 import { sealedKeyAge } from "./keyAge.js";
@@ -51,7 +52,7 @@ import { MODELS, ModelId, byId, localChat } from "./llm.js";
 import { advisorPrompt } from "./advisor.js";
 import { mayEnd, processTable } from "./taskman.js";
 import { meetControl } from "./meet.js";
-import { parseEndpoints, parseTrace, vpnControl, wireguardName } from "./vpn.js";
+import { parseEndpoints, parseTrace, vpnControl, wireguardName, withPq } from "./vpn.js";
 import { lookup } from "node:dns/promises";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
@@ -62,6 +63,7 @@ import { devicesReader } from "./devices.js";
 import { readFirewall } from "./firewall.js";
 import { scanner } from "./scan.js";
 import { cloudWaiting as mapCloudWaiting } from "./approvalsView.js";
+import { waitForPhone } from "./phoneWait.js";
 import { readGithub } from "./stack/github.js";
 import { readCloudflare } from "./stack/cloudflare.js";
 import { parseMigrations } from "./stack/schema.js";
@@ -69,7 +71,7 @@ import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { explorer } from "./files/explorer.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
-import { parseRadios, RadioTarget, rfkillArgs } from "./radios.js";
+import { allRadiosOff, parseRadios, RadioTarget } from "./radios.js";
 import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
@@ -123,6 +125,12 @@ export function settings(): Settings { const s = Settings.safeParse(readJson(P.s
 function saveSettings(s: Settings): void { writeAtomic(P.settings, JSON.stringify(s, null, 2)); writeAtomic(P.fetchConf, renderFetchConf(s), 0o644); }
 function role(): Role { const r = z.object({ role: z.enum(["operator", "approver", "auditor"]) }).safeParse(readJson(P.role, null)); return r.success ? r.data.role : "operator"; }
 
+/** X-591-009: every answer shown carries its provenance record, and the record goes into the signed audit chain. */
+function withProvenance<T extends { ok: boolean }>(answer: T, p: AnswerProvenance): T & { provenance: AnswerProvenance; provenance_sha256: string } {
+  gatedAudit.append({ role: role(), action: "ai.answer", params: p, gate: "none", outcome: answer.ok ? "done" : "failed", detail: provenanceDetail(p) });
+  return { ...answer, provenance: p, provenance_sha256: provenanceSha256(p) };
+}
+
 /** The audit lives in purser-gated (its key, its file); purser-desk only appends claims and reads. */
 const gatedAudit: AuditLog = {
   append: (e) => { void askSocket(P.gate, { op: "audit", role: e.role, action: e.action, params: e.params ?? null, outcome: e.outcome, detail: e.detail.slice(0, 200) }); return { schema: "purser.ws-audit/v1", seq: 0, at: new Date().toISOString(), role: e.role, action: e.action, params_sha256: "0".repeat(64), gate: e.gate, outcome: e.outcome, detail: e.detail, prev_sha256: "0".repeat(64) }; },
@@ -141,6 +149,13 @@ async function cloudMcp(host: string, tool: string): Promise<unknown> {
   if (r.status !== 200) throw new Error(`Purser Cloud answered HTTP ${r.status}`);
   const res = (JSON.parse(r.body) as { result?: { structuredContent?: unknown; content?: { type: string; text?: string }[] } }).result;
   return res?.structuredContent ?? JSON.parse(res?.content?.find((c) => c.type === "text")?.text ?? "null");
+}
+
+/** X-591-119: the money agents' decisions from Purser Cloud's audit log, through the read-only connector; null when it cannot be read. */
+async function cloudDecisions(): Promise<unknown> {
+  const h = settings().cloud_host;
+  if (!h || !credential("purser-cloud")) return null;
+  return cloudMcp(h, "agent_decisions").catch(() => null);
 }
 
 function deployments(): { booted: unknown; staged: unknown; rollback: unknown } {
@@ -210,6 +225,7 @@ async function postureNow(): Promise<ReturnType<typeof posture>> {
     integrity: ig.success ? ig.data : null,
     seal: readJson<{ state: string; changed: string[] } | null>(P.seal, null),
     unlockKeys: (text(P.unlockKeys) ?? "").split("\n").filter((l) => /^[a-z_][a-z0-9_-]*:/.test(l)).length,
+    vpnPq: withPq(vpnControl().list(), (f) => readJson<unknown>(f, null), Date.now()).pq,
   }, Date.now());
 }
 
@@ -360,12 +376,14 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); const rec = recording(proxiedHttp), m = model(); const a = await ask(rec.http, claudeKey(), { question: q, model: m, state: await deskState(cloudWaiting), notes }); return ok(withProvenance(a, answerProvenance({ kind: "ask", requested: m, calls: rec.calls, text: a.text, sources: notes, at: new Date() }))); },
       "brain.view": async (b) => ok(brain.view(b)),
       "brain.living": async (b) => ok(brain.living(b)),
       "brain.recall": async (b) => ok(brain.recall(b)),
       "brain.remember": async (b) => brainReply(brain.remember(b)),
       "brain.link": async (b) => brainReply(brain.link(b)),
+      "brain.duplicates": async () => ok(brain.duplicates()),
+      "brain.merge": async (b) => brainReply(brain.merge(b)),
       "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "brain.version": async (b) => ok(brain.version(b)),
       "brain.answer": async (b) => ok(brain.answer(b)),
@@ -378,19 +396,22 @@ export function liveBackend(): DeskBackend {
         const sec = () => backend.reads.security().catch(() => null), aud = () => backend.reads.audit().catch(() => null);
         const security = await sec(), audit = await aud(), tracker = readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null);
         const ix = index();
-        return ok(await runAgent(proxiedHttp, claudeKey(), model(), {
+        const rec = recording(proxiedHttp), m = model();
+        const a = await runAgent(rec.http, claudeKey(), m, {
           reads: { state: () => backend.reads.state(), security: async () => security, status: () => backend.reads.status(), approvals: () => backend.reads.approvals(), cloud: () => backend.reads.cloud(), agents: () => backend.reads.agents(), releases: () => backend.reads.releases(), settings: () => backend.reads.settings(), audit: async () => audit },
           notes: (text) => notesForModel([...ix.notes.values()], text, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 8 }),
           health: () => brain.health({}, { security, audit, tracker }),
           graph: () => brain.system({}, { security, audit }),
           actions: () => actionsFor(role()).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
-        }, q.question, q.history));
+        }, q.question, q.history);
+        return ok(withProvenance(a, answerProvenance({ kind: "agent", requested: m, calls: rec.calls, text: a.text, sources: a.steps.map((st) => ({ id: st.tool })), at: new Date() })));
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
       /* Labs: the test environment, a second desk on a home of its own (bin/purser-desk-test.ts), started only now. */
       /* Radios (./radios.ts): off is one press as the user; on goes through the gate, with PIN and key. */
       "radios.status": async () => ok(parseRadios(run("rfkill", ["--json"]).stdout)),
-      "radios.off": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const r = run("rfkill", rfkillArgs(false, t)); return r.status === 0 ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode on" : "Turned off") : no("failed", `rfkill refused: ${r.stderr.trim().slice(0, 120)}`); },
+      /* X-591-134: /dev/rfkill is the gate's alone, so off goes through it too (no PIN: off only takes away). */
+      "radios.off": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const r = await askSocket(P.gate, { op: "radio.off", radio: t }).catch(() => ({ ok: false, reason: "the gate did not answer" })) as { ok: boolean; reason?: string }; return r.ok ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode on" : "Turned off") : no("failed", `not turned off: ${(r.reason ?? "the gate refused").slice(0, 120)}`); },
       "radios.on": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const g = await gated({ kind: "radio.on", radio: t }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "radio.on", radio: t }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode off" : "Turned on") : no("refused", r.reason ?? "the gate refused"); },
       /* Purser VPS (./vps.ts): reads with the sealed Contabo credentials; power and snapshots after PIN and key on the secure screen. */
       "vps.list": async () => ok(await vps().servers()),
@@ -413,7 +434,7 @@ export function liveBackend(): DeskBackend {
       "meet.lock": async () => { meet.lock(); return ok(null, "Camera and microphone off for every app"); },
       "taskman.read": async () => ok(tasks.read()),
       "taskman.end": async (b) => { const pid = z.object({ pid: z.number().int().min(2).max(4_194_304) }).parse(b).pid; const p = tasks.read().processes.find((x) => x.pid === pid); if (!p) return no("gone", "that process has already ended"); if (!mayEnd(p, process.getuid?.() ?? -1)) return no("refused", "only your own processes, never Purser's or the session's"); try { process.kill(pid, "SIGTERM"); } catch { return no("failed", "the process did not take the signal"); } return ok(null, `Asked ${p.name} (${pid}) to end`); },
-      "vpn.list": async () => ok({ ...vpn.list(), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),
+      "vpn.list": async () => ok({ ...withPq(vpn.list(), (f) => readJson<unknown>(f, null), Date.now()), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),
       // The address the internet sees, asked once of Cloudflare's trace page through purser-egress --fetch (on a click).
       "vpn.ip": async () => { if (!settings().vpn.ip_check) return no("off", "checking is off: turn it on here (one request to www.cloudflare.com each time you check)"); const r = await proxiedHttp({ method: "GET", url: "https://www.cloudflare.com/cdn-cgi/trace", headers: {} }); if (r.status !== 200) return no("failed", `Cloudflare answered HTTP ${r.status}`); return ok(parseTrace(r.body)); },
       // The kill switch: the VPN servers of the WireGuard files added here, resolved now, allowed; all else through the VPN.
@@ -466,7 +487,7 @@ export function liveBackend(): DeskBackend {
       "devices.read": async () => ok(devices.read()),
       "firewall.read": async () => ok(readFirewall()),
       /* The kill switch: only takes away (radios off as the user, the session locked), so no PIN; both logged. */
-      "panic.now": async () => { const a = spawnSync("rfkill", ["block", "all"], { timeout: 5000 }), l = lockSession(); return a.status === 0 && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a.status === 0 ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
+      "panic.now": async () => { const a = await allRadiosOff(async () => (await askSocket(P.gate, { op: "radio.off", radio: "all" }, 5000)) as { ok: boolean }, (u) => run("systemctl", ["start", u])), l = lockSession(); return a && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
       "passwords.code": async (b) => ok(pwVault.code(b)),
@@ -514,7 +535,14 @@ export function liveBackend(): DeskBackend {
         return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
       },
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
-      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null) })),
+      /* X-591-047: show a payment that waits for Face ID and wait for the phone; this machine never approves (./phoneWait.ts). */
+      "approvals.wait": async (b) => {
+        const id = z.object({ proposal_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/) }).parse(b).proposal_id;
+        const h = settings().cloud_host; if (!h) return no("no_cloud", "no Purser Cloud host is set (Welcome, step 1)");
+        const w = await waitForPhone({ proposalId: id, read: async () => mapCloudWaiting(await cloudMcp(h, "pending_approvals"), h) });
+        return ok(w, w.says);
+      },
+      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null), cloudDecisions: await cloudDecisions() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null), tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null) })),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),

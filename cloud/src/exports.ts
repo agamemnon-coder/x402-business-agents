@@ -9,9 +9,18 @@
 // the same signature may also come in the query (manifest_url, each part's url): that form is the trade-off for a
 // download a person clicks, and it is bounded: good once (its nonce is spent at the first download), for 15 minutes,
 // for one part of one export of one company; the cloud logs the route, never the query; pages send no Referer.
+//
+// The manifest is signed (12 Dec 2026; docs/security/post-quantum.md): Ed25519 AND ML-DSA-65 by the company's export
+// key (./pqSigning.ts), both over its canonical JSON (src/crypto/cloudExportManifest.ts), the parts' SHA-256 inside it;
+// npm run verify-cloud-export checks it and refuses one with either signature stripped. A cloud without the signing
+// secret still makes the export (the company's right to its data does not wait on a key), labelled unsigned: the
+// manifest names no signer, and the security event says sig_scheme "none".
 
+import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
+import { companySigner } from "./pqSigning.js";
 import { SECRET_COLUMNS } from "./privacy.js";
+import { dlpExportRow } from "../../src/lib/dlp.js";
 import type { Blobs, Sql } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 
@@ -60,7 +69,7 @@ function event(t: TenantDb, at: string, kind: string, actor: string, detail: Rec
 }
 
 /** Build a company's export into the store. Refused while another is open, and over the size limit (nothing is left). */
-export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number }> {
+export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number; sig_scheme: string }> {
   const t = new TenantDb(sql, tenantId);
   await sweepExports(sql, blobs, now, tenantId);
   const iso = now.toISOString();
@@ -93,7 +102,9 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export.
   for (const table of TENANT_TABLES) {
     const secret = SECRET_COLUMNS[table];
-    const rows = (await t.select<Record<string, unknown>>(table)).map((r) => { if (!secret) return r; const copy = { ...r }; delete copy[secret]; return copy; });
+    // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
+    // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
+    const rows = (await t.select<Record<string, unknown>>(table)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
     for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
       const slice = rows.slice(i, i + partRows);
       const bytes = enc.encode(JSON.stringify(slice));
@@ -105,8 +116,10 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   }
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const docs = await t.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
-  const manifest = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts,
+  const unsigned = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts,
     documents_to_fetch: docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` })) };
+  const signer = companySigner(tenantId, "exportManifest");
+  const manifest = signer ? signManifest(unsigned as Record<string, unknown>, signer) : unsigned;
   const mbytes = enc.encode(JSON.stringify(manifest));
   if (total + mbytes.byteLength > maxBytes) return fail();
   await blobs.put(partKey(tenantId, id, "manifest"), mbytes, { kind: "export" });
@@ -117,8 +130,8 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
     await removeParts(blobs, tenantId, id);
     throw new ExportRefused(409, "a person's data was erased while the export was being built; nothing was kept, ask for a new export");
   }
-  await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at })]);
-  return { id, expires_at, parts, bytes: total };
+  await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at, sig_scheme: signer ? signer.scheme : "none", ...(signer ? { key_id: signer.key_id } : {}) })]);
+  return { id, expires_at, parts, bytes: total, sig_scheme: signer ? signer.scheme : "none" };
 }
 
 const signed = (tenantId: string, id: string, part: string, exp: number, nonce: string) => `export|${tenantId}|${id}|${part}|${exp}|${nonce}`;

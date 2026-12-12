@@ -170,6 +170,18 @@ number derived from the commit, the timestamp from the commit's time). Making th
 byte-for-byte reproducible needs one change in release.yml, the owner's (below); until then only the tarball's badge
 is claimed.
 
+### What the npm bill leaves out (12 December, P17-010)
+
+`npm sbom` covers the Node runtime only. `npm run sbom:workspaces` writes a CycloneDX 1.6 bill for each of the 14 Rust
+workspaces, from its `Cargo.lock` (the Purser Key firmware, its probes and board target, the verified guard core and
+its WASM build, the zero-knowledge host, guest, statement and verifier, the STARK prover, the MPC-TLS notary, the
+post-quantum key host and the ML-DSA WASM build: each crate's `pkg:cargo` URL, Cargo's registry SHA-256 and its
+dependencies), and for the Python SDK (`purser-client`: no runtime dependency; the hash-pinned build tools, scope
+`excluded`), into [sbom/](sbom/). They are byte for byte what the lockfiles give (no timestamp; the serial number is
+derived from the content), and `test/sbom-workspaces.test.ts` fails when one is stale or a new `Cargo.lock` has none.
+Not covered yet: the Purser OS image (its package versions are resolved when mkosi builds it, so its bill comes from
+that build) and a release step that attaches these files (release.yml, the owner's).
+
 ### The change release.yml needs (owner)
 
 In the job `release`, step "Bill of materials (CycloneDX, runtime dependencies)", after `npm sbom ...`, normalise the

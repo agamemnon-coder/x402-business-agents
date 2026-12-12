@@ -687,3 +687,11 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:generic-api-key:12
 # test/cloud-keylog-revocations.test.ts in 1c7dc9b (P07-023): SECRET is base64 of "test-only-keylog-secret-not-secret", a fake value of the Worker secret's length; the file builds it differently since.
 1c7dc9b41e2e3385002b40f8503cf0567200f638:test/cloud-keylog-revocations.test.ts:generic-api-key:14
+# docs/security/ai-bom-signatures.json in 15fd731 (12 Dec): the "key" fields are the Sigstore trust root's ECDSA P-256 PUBLIC keys (SPKI, MFkw...), public by design.
+15fd731400f4bd5c04b620e71dffed09bc5ed9aa:docs/security/ai-bom-signatures.json:generic-api-key:11
+15fd731400f4bd5c04b620e71dffed09bc5ed9aa:docs/security/ai-bom-signatures.json:generic-api-key:18
+# src/crypto/compositeSig.ts in 15b0e27 (12 Dec): code comparing a pinned key's fields (pinned.ml_dsa_65 !== key.ml_dsa_65), no value.
+15b0e270908101edede898c079fd6ddeefec6c9a:src/crypto/compositeSig.ts:generic-api-key:110
+# test/cloud-oidc.test.ts in 18333ff (12 Dec): PEM templates around keys the test generates at run time (crypto.subtle.generateKey); no key is in the file.
+18333ff3dd68e2db63683cae62a9f633f53d21d5:test/cloud-oidc.test.ts:private-key:36
+18333ff3dd68e2db63683cae62a9f633f53d21d5:test/cloud-oidc.test.ts:private-key:172

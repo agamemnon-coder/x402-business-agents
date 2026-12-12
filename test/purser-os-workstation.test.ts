@@ -728,7 +728,7 @@ describe("the image's files", () => {
     const cr = JSON.parse(readFileSync(join(WS, "rootfs/etc/chromium/policies/managed/purser-cloud.json"), "utf8")) as Record<string, unknown>;
     expect(cr).toMatchObject({ NativeMessagingAllowlist: ["com.purser.pq_key_host"], ProxySettings: { ProxyServer: "127.0.0.1:8452" }, DeveloperToolsAvailability: 2 });
     expect(readFileSync(join(WS, "rootfs/etc/firewalld/zones/purser.xml"), "utf8")).toMatch(/target="DROP"/);
-    expect(readFileSync(join(WS, "rootfs/usr/lib/udev/rules.d/70-purser-security-keys.rules"), "utf8")).toMatch(/GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"/);
+    expect(readFileSync(join(WS, "rootfs/usr/lib/udev/rules.d/72-purser-security-keys.rules"), "utf8")).toMatch(/GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"/);
     const pol = JSON.parse(readFileSync(join(WS, "rootfs/etc/containers/policy.json"), "utf8")) as { transports: { docker: Record<string, { type: string }[]> } };
     expect(pol.transports.docker["ghcr.io/agamemnon-coder/purser-os-workstation"]![0]!.type).toBe("sigstoreSigned");
     expect(readFileSync(join(WS, "Containerfile"), "utf8")).toMatch(/FROM \$\{BASE\}[\s\S]*bootc container lint/);

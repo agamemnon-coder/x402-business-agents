@@ -7,6 +7,18 @@ again; `test/dependency-overrides.test.ts` fails when an override has no row, or
 otherwise come from Dependabot (`.github/dependabot.yml`; `solc` is left out there on purpose, see
 `src/lib/solc.ts`).
 
+## Who publishes them (12 December, P17-003)
+
+`npm run dependency-provenance` reads the npm registry's public metadata for every direct dependency and writes
+[evidence/dependency-provenance.json](evidence/dependency-provenance.json): the installed version, who published it,
+how many maintainers there are, whether it carries a provenance attestation, its repository, and the signals for a
+person's look: a publisher or maintainer who did not publish or maintain the version before (a hand-over, or a taken
+account; a move to trusted publishing with an attestation is not one), an attestation dropped since the version
+before, a version younger than Dependabot's five-day cooldown, a single maintainer. On 12 December: 48 direct
+dependencies, 25 with provenance, one to look at: `pdfkit@0.21.0`, published by a new account (`blikblum-dev`) that
+replaced the maintainer who published 0.17 to 0.20 (`blikblum`). `test/dependency-provenance.test.ts` holds the signals
+and that every direct dependency is in the record. No scheduled job refreshes it yet.
+
 ## Overrides
 
 | Package | Version | Why | Look again |

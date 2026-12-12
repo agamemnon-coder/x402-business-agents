@@ -64,7 +64,7 @@ describe("the connected tabs", () => {
     // Making or revoking a token on Connections redraws the menu at once.
     expect(html.match(/await draw\(\);connState\(true\)/g)).toHaveLength(2);
     // A tab the company does not have is left out of the phone's group pages too.
-    expect(html).toContain("return a&&!a.hidden});");
+    expect(html).toContain("return a&&!a.hidden&&!a.hasAttribute('data-more')});");
   });
   it("send Claude's page back to Connections when nothing is connected, and say what the AI can never do", () => {
     expect(fn("claudeView")).toContain("if(!c)return go('#/connections?at=claude');");

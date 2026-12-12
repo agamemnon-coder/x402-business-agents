@@ -19,7 +19,7 @@ import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 /** The frame's words, English and Dutch. */
 export const SHELL_WORDS = {
   en: {
-    g_overview: "Overview & reports", g_money: "Payments", g_agents: "Agents", g_rails: "Integrations", g_pilot: "Pilot", b_pilot: "Pilot", b_overview: "Overview", b_money: "Money",
+    g_overview: "Overview & reports", g_money: "Payments", g_agents: "Agents", g_rails: "Integrations", g_pilot: "Pilot", b_pilot: "Pilot", g_settings: "Settings", b_overview: "Overview", b_money: "Money",
     b_agents: "Agents", b_rails: "Connected", b_settings: "Settings", sections: "Sections", pages: "Pages", crumbs: "Breadcrumb", in_group: "Pages in {group}",
     demo_short: "Demo company · made-up data · test money", demo_leave: "Leave", due: "due {day}",
     per_month: "{amt} a month", flow_h: "How invoices flow to payment",
@@ -38,7 +38,7 @@ export const SHELL_WORDS = {
     rails_h: "Connected rails", live: "Live", net_h: "Connected", net_sub: "Amsterdam · the demo company", net_to: "Open Connections",
   },
   nl: {
-    g_overview: "Overzicht & rapporten", g_money: "Betalingen", g_agents: "Agents", g_rails: "Integraties", g_pilot: "Pilot", b_pilot: "Pilot", b_overview: "Overzicht", b_money: "Geld",
+    g_overview: "Overzicht & rapporten", g_money: "Betalingen", g_agents: "Agents", g_rails: "Integraties", g_pilot: "Pilot", b_pilot: "Pilot", g_settings: "Instellingen", b_overview: "Overzicht", b_money: "Geld",
     b_agents: "Agents", b_rails: "Gekoppeld", b_settings: "Instellingen", sections: "Onderdelen", pages: "Pagina's", crumbs: "Kruimelpad",
     in_group: "Pagina's in {group}", demo_short: "Demobedrijf · verzonnen gegevens · testgeld", demo_leave: "Verlaten",
     due: "vervalt {day}", per_month: "{amt} per maand", flow_h: "Van factuur naar betaling",
@@ -67,7 +67,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
   ["rails", ["airwallex", "claude", "connections"], "link-2"],
   // A pilot company's own pages (12 Dec 2026): shown only for it (console.ts menuTabs).
   ["pilot", ["pilot", "sandbox", "onboarding"], "flask"],
-  ["settings", ["settings"], "settings-2"],
+  ["settings", ["settings", "pq"], "settings-2"],
 ];
 
 /** Each page's icon in the menu. */
@@ -75,7 +75,7 @@ export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "layout-dashboard", invoices: "receipt", receivables: "arrow-down-left", cash: "coins", transactions: "arrow-left-right", books: "file-check", agents: "bot", tokenisation: "credit-card",
   airwallex: "landmark", claude: "sparkles", connections: "link-2", settings: "settings-2",
   shadow: "arrow-left-right", register: "file-check", suppliers: "users", exit: "file-text",
-  pilot: "sparkles", sandbox: "flask", onboarding: "circle-check",
+  pilot: "sparkles", sandbox: "flask", onboarding: "circle-check", pq: "shield-check",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -101,7 +101,7 @@ function navSync(){
     if(g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   // A group's pages, side by side under the top bar on a phone (a laptop has them in the sidebar).
   // A connected tab the company does not have yet (cloud/src/consoleCompany.ts) is left out.
-  const sn=$('#subnav');if(sn){const pages=(g?g[1]:[]).filter((k)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');return a&&!a.hidden});
+  const sn=$('#subnav');if(sn){const pages=(g?g[1]:[]).filter((k)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');return a&&!a.hidden&&!a.hasAttribute('data-more')});
     if(pages.length>1){const want=pages.join(',')+'|'+tab;if(sn.dataset.k!==want){sn.dataset.k=want;sn.setAttribute('aria-label',sw('in_group',{group:sw('b_'+g[0])}));
       sn.replaceChildren(...pages.map((k)=>{const src=document.querySelector('#tabs a[data-tab='+k+']');const a=el('a','',[ic(TAB_IC[k]),el('span','',src?src.textContent:k)]);a.href='#/'+k;if(k===tab)a.setAttribute('aria-current','page');return a}))}
       sn.hidden=false;const on=sn.querySelector('a[aria-current]');if(on&&sn.scrollWidth>sn.clientWidth)sn.scrollLeft=Math.max(0,on.offsetLeft-(sn.clientWidth-on.offsetWidth)/2)}else{sn.hidden=true;sn.dataset.k=''}}
@@ -183,6 +183,13 @@ function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
 `;
 
 export const SHELL_CSS = `
+/* A pilot company's menu (12 Dec): the eight pages a pilot needs, in the pilot's order; the others stay in the search. */
+.pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng:not(.sep) { display: none !important; }
+.pilot-nav #tabs a[data-tab=overview] { order: 1; } .pilot-nav #tabs a[data-tab=pilot] { order: 2; } .pilot-nav #tabs a[data-tab=invoices] { order: 3; }
+.pilot-nav #tabs a[data-tab=suppliers] { order: 4; } .pilot-nav #tabs a[data-tab=shadow] { order: 5; } .pilot-nav #tabs a[data-tab=register] { order: 6; }
+.pilot-nav #tabs a[data-tab=exit] { order: 7; } .pilot-nav #tabs .ng.sep { order: 8; } .pilot-nav #tabs a[data-tab=settings] { order: 9; }
+.pilot-nav .btabs a[data-group=agents], .pilot-nav .btabs a[data-group=rails] { display: none !important; }
+.pilot-nav .btabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 :root { --side: 248px; --hdr: 65px; --tabbar: 60px; }
 .abrand, .btabs, #ask-slot, #pask-fab .ask-ic { display: none; }
 #subnav[hidden] { display: none; }

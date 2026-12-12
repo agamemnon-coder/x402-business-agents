@@ -17,7 +17,9 @@ import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
 import { canaryTrips } from "../policy/canary.js";
 import { CRYPTO_POSTURE_DEGRADED, cryptoPosture } from "./cryptoPosture.js";
+import { lastMoneySliMiss, MONEY_SLI_ALERT } from "./moneySli.js";
 import { agentDrifts } from "./agentBaseline.js";
+import { configDriftAlert } from "./configDrift.js";
 import { unownedExceptions } from "../finance/exceptions.js";
 
 /** /health's alert for a canary account found (src/policy/canary.ts). */
@@ -91,6 +93,9 @@ export function health(db: DB, now = new Date()): Health {
   const notBuying = notBuyingSince(db);
   if (notBuying) alerts.push({ code: "sourcing_not_buying", severity: "warning", since: notBuying.since, words: `The Sourcing agent stopped buying stock checks: no supplier its mandate pays could serve (${notBuying.why}). Customers are turned away, and not charged, until it buys again. A supplier only over the cap needs a higher cap (the Treasury agent proposes one for your Face ID); a new supplier needs a new mandate.` });
 
+  // P20-008: the runner's security configuration changed since the committed manifest (./configDrift.ts).
+  const drift = configDriftAlert();
+  if (drift) alerts.push(drift);
   // X-PLAN-063: an agent doing far more than its usual day, or something it never did in its last 14 days: a warning only.
   for (const d of agentDrifts(db, now)) alerts.push({ code: "agent_behaviour_drift", severity: "warning", since: null,
     words: d.kind === "volume" ? `The ${d.agent} agent wrote ${d.last24h} audit rows in the last 24 hours, against ${d.median} on its median day of the 14 before.${d.events.length ? ` New kinds: ${d.events.slice(0, 5).join(", ")}.` : ""}`
@@ -161,6 +166,11 @@ export function health(db: DB, now = new Date()): Health {
   // wrote it into the ledger, or it predates the seal (npm run passkey -- seal, after comparing its fingerprint).
   const unsealed = has(db, "passkeys") ? unsealedPasskeys(db) : [];
   if (unsealed.length) alerts.push({ code: "passkey_unsealed", severity: "critical", since: null, words: `${unsealed.length} active passkey(s) (${unsealed.map((k) => `${k.label}, ${k.credential_id.slice(0, 8)}`).join("; ")}) carry no enrolment seal from this runner, so they approve nothing. If one was enrolled before the seal existed, compare its fingerprint with the phone and run npm run passkey -- seal; otherwise someone wrote it into the ledger: pull the emergency stop and run npm run verify.` });
+
+  // P20-032: the runner's daily money SLI measurement (./moneySli.ts recordMoneySli) missed one: a payment executed on
+  // other terms than signed, a reconciliation with differences or none for too long, or a bill paid twice.
+  const sliMiss = lastMoneySliMiss(db);
+  if (sliMiss) alerts.push({ code: MONEY_SLI_ALERT, severity: "critical", since: sliMiss.at, words: `The daily money SLI check missed ${sliMiss.missed.join(", ").replace(/_/g, " ")}${sliMiss.ids.length ? ` (${sliMiss.ids.slice(0, 5).join(", ")})` : ""}; npm run slo:money says which, and docs/ops/slo.md what to do.` });
 
   // Integrity keys unset (posture review, 4 Dec; ./cryptoPosture.ts): an allowed state, so not an alarm that turns
   // /health red, but never silent: a field and two metrics a scraper can alarm on.

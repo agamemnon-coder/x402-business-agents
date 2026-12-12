@@ -5,6 +5,7 @@
 // it, and none is made for a device reported lost. Breaks if the key reaches any other route or another device, if an
 // admin key or a session can still spend a laptop's nonces or post its quotes, if a key or an un-stepped-up owner can
 // make one, or if a lost report leaves it working. Refusals first.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES } from "../cloud/src/auth.js";
@@ -21,7 +22,7 @@ const NOW = new Date("2026-12-04T12:00:00Z");
 const LAPTOP = "purser-n2-thinkpad", OTHER = "purser-n4-thinkpad";
 const ROUTE = "/v1/security/device-attest-keys";
 const policy = (device = LAPTOP): DevicePolicy => ({
-  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"),
+  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), ek_name: `000b${createHash("sha256").update(device).digest("hex")}`,
   pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900,
 });
 

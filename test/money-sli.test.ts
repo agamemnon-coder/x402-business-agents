@@ -2,21 +2,23 @@
 // approval correctness (every executed payment ran on terms whose hash the approval signed), reconciliation (every run
 // in the window found no difference, and none was more than three hours late) and pay-once (no bill paid twice). The
 // objective of each is all of them: one miss is a breach, named by its id, never averaged away.
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { moneySli } from "../src/ops/moneySli.js";
+import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
+import { lastMoneySliMiss, MONEY_SLI_ALERT, moneySli, recordMoneySli } from "../src/ops/moneySli.js";
+import { health } from "../src/ops/health.js";
 
 const NOW = new Date("2026-12-11T12:00:00Z");
 const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-function executed(db: DB, id: string, o: { signed?: string; tamper?: boolean; at?: Date } = {}): void {
-  const terms = JSON.stringify({ kind: "invoice_payment", proposal_id: id, amount: "10.00" });
-  const h = sha(terms);
-  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, 'invoice_payment', ?, ?, 'treasury', 'EXECUTED', ?, ?)")
-    .run(id, o.tamper ? terms.replace("10.00", "99.00") : terms, h, NOW.toISOString(), (o.at ?? ago(24)).toISOString());
+function executed(db: DB, id: string, o: { signed?: string; tamper?: boolean; at?: Date; kind?: string } = {}): void {
+  // Stored as JSON.stringify writes it (not in canonical key order), hashed as the approval hashes it (termsHash).
+  const t = { total: "10.00", schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id, expires_at: "2099-01-01T00:00:00Z" } as unknown as Terms;
+  const terms = JSON.stringify(t);
+  const h = termsHash(t);
+  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'EXECUTED', ?, ?)")
+    .run(id, o.kind ?? "refund_batch", o.tamper ? terms.replace("10.00", "99.00") : terms, h, NOW.toISOString(), (o.at ?? ago(24)).toISOString());
   if (o.signed !== "none") db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'cfo', 'passkey', 'x', ?)").run(id, o.signed ?? h, (o.at ?? ago(24)).toISOString());
 }
 const reconciled = (db: DB, at: Date, differences = 0) => audit(db, "system", "reconcile.done", null, { checked: 3, differences }, at);
@@ -43,8 +45,10 @@ describe("money SLIs (P20-032)", () => {
     const db = openDb(":memory:");
     executed(db, "P-ok"); executed(db, "P-none", { signed: "none" }); executed(db, "P-other", { signed: "f".repeat(64) }); executed(db, "P-tamper", { tamper: true });
     executed(db, "P-old", { signed: "none", at: ago(24 * 40) });
+    // Terms of another kind than the proposal run as (the approval checks it too): a miss.
+    executed(db, "P-swap", { kind: "invoice_payment" });
     const s = moneySli(db, NOW);
-    expect(s.approval_correctness).toMatchObject({ executed: 4, correct: 1, misses: ["P-none", "P-other", "P-tamper"] });
+    expect(s.approval_correctness).toMatchObject({ executed: 5, correct: 1, misses: ["P-none", "P-other", "P-swap", "P-tamper"] });
     expect(s.met.approval_correctness).toBe(false);
   });
 
@@ -68,5 +72,25 @@ describe("money SLIs (P20-032)", () => {
     const s = moneySli(db, NOW);
     expect(s.pay_once).toMatchObject({ paid_twice: ["INV-1"] });
     expect(s.met.pay_once).toBe(false);
+  });
+
+  it("the runner's daily measurement is recorded; a miss is a critical alarm on health until a later one meets every SLI (P20-032)", () => {
+    const db = openDb(":memory:");
+    const rec = (at: Date) => recordMoneySli(db, at, (event, payload) => audit(db, "system", event, null, payload, at));
+    executed(db, "P-1");
+    for (let h = 30; h >= 0; h -= 2) reconciled(db, ago(h));
+    rec(NOW);
+    expect(lastMoneySliMiss(db)).toBeNull();
+    expect(health(db, NOW).alerts.map((a) => a.code)).not.toContain(MONEY_SLI_ALERT);
+    // A payment that ran on other terms than the signature: the next measurement misses, named.
+    executed(db, "P-2", { tamper: true });
+    rec(new Date(NOW.getTime() + 60_000));
+    expect(lastMoneySliMiss(db)).toMatchObject({ missed: ["approval_correctness"], ids: ["P-2"] });
+    const alarm = health(db, new Date(NOW.getTime() + 60_000)).alerts.find((a) => a.code === MONEY_SLI_ALERT);
+    expect(alarm).toMatchObject({ severity: "critical", words: expect.stringMatching(/approval correctness \(P-2\)/) });
+    // It clears only when a later measurement meets every SLI.
+    db.prepare("UPDATE proposals SET status = 'REJECTED' WHERE proposal_id = 'P-2'").run();
+    rec(new Date(NOW.getTime() + 120_000));
+    expect(lastMoneySliMiss(db)).toBeNull();
   });
 });

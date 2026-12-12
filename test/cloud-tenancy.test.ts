@@ -107,6 +107,9 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
       "GET /v1/engine/proposals/{id}/bank-file", "GET /v1/engine/proposals/{id}/dossier",
+      // 12 Dec (P07-020): confirming or cancelling a lost laptop's TPM re-enrolment; the engine is the caller's own
+      // company's, so another company's re-enrolment is not in it (test/cloud-tenancy-matrix.test.ts).
+      "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",
       // 4 Dec (verify-fixes): confirming or cancelling the recovery of a lost post-quantum key, an owner's after a fresh
       // passkey assertion. The engine is the caller's own company's, so another company's recovery is not in it.
       "POST /v1/engine/passkey/pq/recovery/{id}/confirm", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
@@ -126,8 +129,10 @@ describe("two companies", () => {
     for (const r of withId) {
       const engine = r.path.startsWith("/v1/engine/");
       const recovery = r.path.startsWith("/v1/engine/passkey/pq/recovery/");
+      // 12 Dec: a lost laptop's re-enrolment (P07-020) takes a fresh passkey assertion too.
+      const reenrol = r.path.startsWith("/v1/engine/notary/devices/reenrolments/");
       const id = r.path.includes("/keys/") ? bIds.key : r.path.includes("/users/") ? bIds.user : r.path.includes("/mail/") ? bIds.mail
-        : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : recovery ? "R-00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
+        : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : recovery ? "R-00000000000000b0" : reenrol ? "NR-00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
       const path = r.path.replace(/\{\w+\}/, id!);
       const res = await c.req(r.method, path, { key: A.key, ...(r.method === "POST" ? { body: r.path.endsWith("/done") ? { status: "done" } : {} } : {}) });
       expect([403, 404, 409], `${r.method} ${path}: ${res.status} ${JSON.stringify(res.json)}`).toContain(res.status);
@@ -136,11 +141,12 @@ describe("two companies", () => {
       // A's signed-in owner passes the gate a key does not (the passkey routes are for a session): B's invoice and
       // proposal are not there for A either, exactly like ones that do not exist.
       // A recovery route takes a fresh passkey assertion first: A's owner gives one, so the lookup itself is what refuses.
-      const up = recovery ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
+      const up = recovery || reenrol ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
       const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
-      if (recovery) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
+      if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);
+      else if (recovery) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
       else expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe((r.path.endsWith("/pay") || r.path.endsWith("/payout/simulate")) && r.path.includes("/proposals/") ? 403 : 404);
       expect(JSON.stringify(signedIn.json)).not.toContain("Bergtex");
     }

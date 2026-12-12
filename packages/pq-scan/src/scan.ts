@@ -118,13 +118,21 @@ export function scanRepository(repo: string, config: ScanConfig = EMPTY_CONFIG, 
     const lang = languageOf(f)!;
     counts[lang]++;
     const text = readFileSync(f, "utf8");
+    // A hybrid this file builds from its parts (.pq-scan.json composites): each part's use here is the hybrid's.
+    const partOf = new Map<string, string>();
+    for (const [ref, c] of Object.entries(config.composites ?? {})) if (c.files.some((re) => re.test(rel))) for (const p of c.parts) partOf.set(p, ref);
+    const here = new Map<string, number>();
     for (const a of catalogue) {
       const line = uses(a, lang, text, rel, config.patterns[a.ref] ?? []);
       if (line === null) continue;
-      const list = occurrences.get(a.ref) ?? [];
-      list.push({ location: rel, line });
-      occurrences.set(a.ref, list);
+      const ref = partOf.get(a.ref) ?? a.ref;
+      here.set(ref, Math.min(here.get(ref) ?? line, line));
       if (a.ref === TLS_REF && MLKEM_GROUP.test(text)) hybridTls.add(rel);
+    }
+    for (const [ref, line] of here) {
+      const list = occurrences.get(ref) ?? [];
+      list.push({ location: rel, line });
+      occurrences.set(ref, list);
     }
   }
   return { root, config, occurrences, files: counts, skippedLarge, hybridTls };

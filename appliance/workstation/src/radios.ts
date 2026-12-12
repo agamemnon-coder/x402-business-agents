@@ -31,3 +31,14 @@ export function parseRadios(json: string): Radios {
 export function rfkillArgs(on: boolean, target: unknown): string[] {
   return [on ? "unblock" : "block", RadioTarget.parse(target)];
 }
+
+/**
+ * Every radio off (the kill switch, X-591-134): through the gate, which owns /dev/rfkill; when it does not answer or
+ * refuses, by starting purser-radios-off.service (root, rfkill block all; polkit lets the desktop user start it). Answers
+ * which way worked, or null when neither did.
+ */
+export async function allRadiosOff(askGate: () => Promise<{ ok: boolean }>, startUnit: (unit: string) => { status: number | null }): Promise<"gate" | "unit" | null> {
+  const g = await askGate().catch(() => ({ ok: false }));
+  if (g.ok) return "gate";
+  return startUnit("purser-radios-off.service").status === 0 ? "unit" : null;
+}

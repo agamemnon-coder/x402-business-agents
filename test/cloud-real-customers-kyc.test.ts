@@ -120,6 +120,6 @@ describe("KYC onboarding through Airwallex's hosted flow", () => {
     expect(r).toEqual({ accountId: "acct_newco000001", status: "SUBMITTED" });
     await c.req("POST", "/v1/airwallex/account", { key: t.session, body: OPEN });
     await c.req("POST", "/v1/airwallex/account/refresh", { key: t.session });
-    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM awx_accounts"))).not.toMatch(/date_of_birth|identification|1985/);
+    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM awx_accounts"))).not.toMatch(/date_of_birth|identification|1985-01-01|X1234567|first_name/); // the full values: a random request id can hold "1985"
   });
 });

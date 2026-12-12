@@ -1,5 +1,9 @@
 // Purser Cloud's Pilot programme page (#/pilot, 12 Dec 2026; cloud/src/pilotProgram.ts): a pilot company follows 100
-// test invoices end to end. Claude's reads against the allowance of 100 (a progress bar), whether Claude reads here at
+// test invoices end to end. It opens with the pilot's steps for a real company (12 Dec): bring your suppliers, send your
+// invoices (upload or mail), Purser checks, the CFO signs one payment with a passkey (a link to the invoice waiting for
+// the CFO: the passkey on that invoice's own page is the only way to approve, test money on the sandbox engine), and the
+// report. Your invoices and the practice ones are counted apart; the checks' figures and the period read as they do on
+// Shadow mode and the exit report (./consoleShadow.ts vxChecks, vxPeriod, from ./pilotFigures.ts). Claude's reads against the allowance of 100 (a progress bar), whether Claude reads here at
 // all (and if not, what the operator sets: names, never a value), the drip's 30 days (released against scheduled per
 // pilot day), the pace (an owner or the CFO sets it), time saved (measured by Purser's own clock, against a manual
 // baseline that is an assumption and says so), the fraud and duplicate cases stopped, and where each invoice went:
@@ -7,7 +11,49 @@
 // limit a payment waits for the CFO's passkey over its exact terms, as everywhere.
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) and uses its helpers: el, ic, t, head, title,
-// view, api, note, btn, fld, tile, dcard, stamp, riseIn, ME, Expired. Every value is set as text.
+// view, api, note, btn, fld, tile, dcard, stamp, riseIn, ME, Expired, and the value pages' shared parts (vxw, vfw, vxChecks,
+// vxPeriod, vxReleased, vxMoney, vxPill). Every value is set as text.
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+export const PILOT_WORDS = {
+  en: {
+    steps_h: "The pilot, step by step", next: "Next", done: "Done", open: "Open",
+    s1: "Bring your suppliers", s1_done: "{n} on your list · {f} on file", s1_todo: "Import your supplier list (CSV) so Purser knows who you pay.",
+    s2: "Send invoices (upload or mail)", s2_done: "{y} of yours · {p} practice", s2_todo: "Upload your own invoices or mail them to your Purser address. The practice invoices come by themselves.",
+    s3: "Purser checks", s3_done: "{n} invoices · {h} held for review · {s} stopped as fraud or duplicate", s3_todo: "Every invoice is read and checked as it comes in.",
+    s4: "CFO signs one with a passkey", s4_done: "{n} signed with the CFO's passkey", s4_todo: "The CFO signs one payment's exact terms with Face ID or a security key.",
+    s5: "Report", s5_s: "What the pilot measured, from your own records.",
+    sign_h: "Sign your first payment", sign_wait: "{inv} from {vendor}, {amt}, waits for the CFO's signature. Open it: the CFO signs its exact terms with the passkey on that page.",
+    sign_file: "{inv} from {vendor}, {amt}, passed Purser's checks. Open it, file it for approval, then the CFO signs its exact terms with the passkey.",
+    sign_none: "No invoice is ready to sign yet: one shows here once an invoice passes the checks.", sign_go: "Open the invoice",
+    sign_cfo: "You are the CFO: you sign it.", sign_ask: "Ask your CFO to sign it: only the CFO's passkey approves.",
+    sign_rule: "Test money on the sandbox engine. The passkey over the exact terms is the only way to approve: there is no shortcut, here or anywhere.",
+    sign_done: "The CFO has signed {n} with the passkey: each is in the approvals register.", reg: "Approvals register", practice_tag: "practice invoice", yours_tag: "your invoice",
+    checks_h: "Purser's checks", checks_sub: "The same figures as on Shadow mode and the pilot report.",
+    t_yours: "Your invoices", t_practice: "Practice invoices", t_measured: "median {m} · {n} measured", t_unmeasured: "time not measured yet",
+    t_saved: "Time saved", t_saved_s: "{min} minutes at {a} minutes an invoice by hand (assumption)", t_saved_none: "no measured invoice yet",
+    flow_from: "From this company's {n} invoices as they stand now; above the limit nothing is paid without the CFO's passkey over the exact terms.",
+  },
+  nl: {
+    steps_h: "De pilot, stap voor stap", next: "Volgende", done: "Klaar", open: "Open",
+    s1: "Breng uw leveranciers mee", s1_done: "{n} op uw lijst · {f} bekend", s1_todo: "Importeer uw leverancierslijst (CSV) zodat Purser weet wie u betaalt.",
+    s2: "Stuur facturen (upload of mail)", s2_done: "{y} van u · {p} oefen", s2_todo: "Upload uw eigen facturen of mail ze naar uw Purser-adres. De oefenfacturen komen vanzelf.",
+    s3: "Purser controleert", s3_done: "{n} facturen · {h} tegengehouden ter controle · {s} tegengehouden als fraude of dubbel", s3_todo: "Elke factuur wordt bij binnenkomst gelezen en gecontroleerd.",
+    s4: "CFO tekent er één met een passkey", s4_done: "{n} getekend met de passkey van de CFO", s4_todo: "De CFO tekent de exacte voorwaarden van één betaling met Face ID of een beveiligingssleutel.",
+    s5: "Rapport", s5_s: "Wat de pilot heeft gemeten, uit uw eigen gegevens.",
+    sign_h: "Teken uw eerste betaling", sign_wait: "{inv} van {vendor}, {amt}, wacht op de handtekening van de CFO. Open hem: de CFO tekent de exacte voorwaarden met de passkey op die pagina.",
+    sign_file: "{inv} van {vendor}, {amt}, kwam door de controles van Purser. Open hem, dien hem in ter goedkeuring, daarna tekent de CFO de exacte voorwaarden met de passkey.",
+    sign_none: "Nog geen factuur klaar om te tekenen: er verschijnt er hier een zodra een factuur door de controles komt.", sign_go: "Open de factuur",
+    sign_cfo: "U bent de CFO: u tekent hem.", sign_ask: "Vraag uw CFO hem te tekenen: alleen de passkey van de CFO keurt goed.",
+    sign_rule: "Testgeld op de sandbox-engine. De passkey over de exacte voorwaarden is de enige manier om goed te keuren: er is geen kortere weg, hier of elders.",
+    sign_done: "De CFO tekende er {n} met de passkey: elk staat in het register van goedkeuringen.", reg: "Register goedkeuringen", practice_tag: "oefenfactuur", yours_tag: "uw factuur",
+    checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
+    t_yours: "Uw facturen", t_practice: "Oefenfacturen", t_measured: "mediaan {m} · {n} gemeten", t_unmeasured: "tijd nog niet gemeten",
+    t_saved: "Tijd bespaard", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
+    flow_from: "Uit de {n} facturen van dit bedrijf zoals ze nu staan; boven de limiet wordt niets betaald zonder de passkey van de CFO over de exacte voorwaarden.",
+  },
+} as const;
 
 export const PILOT_JS = String.raw`
 // --- The pilot programme (12 Dec 2026) --------------------------------------------------------------------------------
@@ -24,6 +70,28 @@ function ppTimeline(P){
     el('tbody','',P.timeline.map((d)=>el('tr','',[el('td','',String(d.day)),el('td','r',String(d.scheduled)),el('td','r',String(d.released))])))])]);
   return el('div','',[cols,el('ul','klegend pp-lg',[el('li','',[el('i','sch'),t('cs.pp.scheduled')]),el('li','',[el('i','rel'),t('cs.pp.released')])]),tbl])}
 const ppSecs=(ms)=>ms==null?'–':ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
+const PPW=` + json(PILOT_WORDS) + String.raw`;
+const ppw=(k,v)=>vxw(PPW,k,v);
+// The pilot's steps for a real company, each with where it stands and a link; the first one not done is the next.
+function ppSteps(P,who){const S=P.steps,go=(href,label)=>{const a=el('a','btn',[label||ppw('open')]);a.href=href;return a};
+  const steps=[
+    [ppw('s1'),S.suppliers.listed>0,S.suppliers.listed>0?ppw('s1_done',{n:S.suppliers.listed,f:S.suppliers.on_file}):ppw('s1_todo'),'#/suppliers'],
+    [ppw('s2'),S.invoices.yours>0,S.invoices.yours>0||S.invoices.practice>0?ppw('s2_done',{y:S.invoices.yours,p:S.invoices.practice}):ppw('s2_todo'),'#/invoices'],
+    [ppw('s3'),S.checks.checked>0,S.checks.checked>0?ppw('s3_done',{n:S.checks.checked,h:S.checks.held_for_review,s:S.checks.stopped}):ppw('s3_todo'),'#/shadow'],
+    [ppw('s4'),S.sign.signed>0,S.sign.signed>0?ppw('s4_done',{n:S.sign.signed}):ppw('s4_todo'),S.sign.next?'#/invoices/'+encodeURIComponent(S.sign.next.invoice_id):'#/register'],
+    [ppw('s5'),false,ppw('s5_s'),'#/exit']];
+  const next=steps.findIndex((x)=>!x[1]);
+  const ol=el('ol','pp-steps',steps.map(([h,done,sub,href],i)=>{const li=el('li',done?'done':i===next?'next':'',[el('span','pp-n',done?'✓':String(i+1)),el('div','',[el('b','',h),el('span','pp-s',sub)]),go(href)]);
+    if(i===next)li.setAttribute('aria-current','step');return li}));
+  // Step four, guided: the invoice waiting for the CFO (or ready to file for the CFO), a link to its own page; nothing approves here.
+  const N=S.sign.next,amt=N&&N.total_cents!=null?vxMoney(N.currency,N.total_cents):'';
+  const sign=el('div','pp-sign',[el('h3','',ppw('sign_h')),
+    S.sign.signed>0?el('p','',ppw('sign_done',{n:S.sign.signed})):null,
+    N?el('p','',[ppw(N.step==='sign'?'sign_wait':'sign_file',{inv:N.invoice_no||N.invoice_id,vendor:N.vendor,amt}),' ',vxPill(ppw(N.group==='practice'?'practice_tag':'yours_tag'),'')]):el('p','sub',ppw('sign_none')),
+    N?el('p','sub',who&&who.role==='cfo'?ppw('sign_cfo'):ppw('sign_ask')):null,
+    el('div','pp-links',[N?(()=>{const a=el('a','btn primary',[ic('scan-face'),ppw('sign_go')]);a.href='#/invoices/'+encodeURIComponent(N.invoice_id);return a})():null,go('#/register',ppw('reg'))]),
+    el('p','fine',ppw('sign_rule'))]);
+  return el('section','card dcard rise pp-stepcard',[el('div','dh',[el('h2','',ppw('steps_h'))]),ol,sign])}
 async function pilotView(){
   title(t('cs.pp.h'));
   const P=await api('/v1/pilot/program');
@@ -44,8 +112,8 @@ async function pilotView(){
     const go=btn(t('cs.pp.start'),'primary','sparkles');go.onclick=()=>act(go,'/v1/pilot/program/start',{pace:pace.value});
     drip.push(el('p','',t('cs.pp.not_started')),may?el('div','form-row',[fld(t('cs.pp.pace'),pace)]):null,may?el('div','row2',[go]):note(t('cs.pp.who')));
   }else{
-    drip.push(el('p','pp-big',[el('b','num',String(P.released)),' / '+P.total+' · '+t('cs.pp.day_of',{day:P.pilot_day,days:P.timeline.length})]),ppBar(P.released,P.total,t('cs.pp.released_a11y',{n:P.released,max:P.total})),
-      el('p','sub',t('cs.pp.started',{at:stamp(P.started_at),pace:P.pace_words[P.pace]||P.pace})));
+    drip.push(el('p','pp-big',[el('b','num',String(P.released)),' / '+P.total]),ppBar(P.released,P.total,t('cs.pp.released_a11y',{n:P.released,max:P.total})),
+      el('p','sub',vxReleased(P)),el('p','sub',vxPeriod(P.period)),el('p','sub',P.pace_words[P.pace]||P.pace));
     if(P.stopped_words)drip.push(note(P.stopped_words,P.stopped==='failed'?'bad':'warn'));
     if(may&&P.released<P.total){const seg=el('div','ml-seg pp-pace');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.pp.pace'));
       for(const v of P.paces){const b=el('button','',P.pace_words[v]);b.type='button';b.setAttribute('aria-pressed',String(P.pace===v));b.onclick=()=>act(b,'/v1/pilot/program/pace',{pace:v});seg.append(b)}
@@ -57,15 +125,17 @@ async function pilotView(){
   const T=P.time_saved,A=T.assumption;
   const mins=el('input','field');mins.type='number';mins.min='1';mins.max='240';mins.value=String(A.manual_minutes_per_invoice);mins.disabled=!may;
   const save=btn(t('cs.pp.save'),'','check');save.onclick=()=>act(save,'/v1/pilot/program/assumption',{manual_minutes:Math.max(1,Math.min(240,Math.round(Number(mins.value)||1)))});
-  const hours=T.minutes_saved==null?'–':(T.minutes_saved/60).toFixed(1)+' h';
+  const hours=T.minutes_saved==null?'–':(T.minutes_saved/60).toFixed(1)+' h',G=T.groups;
+  const meas=(m)=>m.invoices?ppw('t_measured',{m:ppSecs(m.median_ms),n:m.invoices}):ppw('t_unmeasured');
+  // Your invoices and the practice ones apart; held for review and stopped labelled as on Shadow mode and the report.
   const tiles=el('div','tiles pp-tiles',[
-    tile(t('cs.pp.handled'),'file-text',String(T.invoices_handled),t('cs.pp.handled_sub'),'k-sky'),
-    tile(t('cs.pp.measured'),'clock',ppSecs(T.measured.median_ms),t('cs.pp.measured_sub',{n:T.measured.invoices,mean:ppSecs(T.measured.mean_ms)}),'k-ok'),
-    tile(t('cs.pp.saved'),'sparkles',hours,T.minutes_saved==null?t('cs.pp.saved_none'):t('cs.pp.saved_sub',{min:T.minutes_saved,a:A.manual_minutes_per_invoice}),'k-vio'),
-    tile(t('cs.pp.stopped'),'shield-check',P.stopped_cases.total==null?'–':String(P.stopped_cases.total),t('cs.pp.stopped_sub',{sent:P.stopped_cases.fraud_sent,held:P.stopped_cases.fraud_held}),'k-wait')]);
-  const codes=Object.entries(P.stopped_cases.by_code||{});
-  const saved=[tiles,el('div','pp-assume',[el('span','pill tmoney',A.label),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',A.what+'. '+T.how+'.'),el('p','fine',T.measured.how+'.'),
-    codes.length?el('ul','plain pp-codes',codes.map(([c,n])=>el('li','',[el('code','idc',c),' '+n]))):null];
+    tile(ppw('t_yours'),'file-text',String(G.yours.invoices_handled),meas(G.yours.measured),'k-sky'),
+    tile(ppw('t_practice'),'file-text',String(G.practice.invoices_handled),meas(G.practice.measured),'k-ok'),
+    tile(vfw('held_for_review'),'shield-check',String(P.checks.all.held_for_review),vfw('stopped')+': '+P.checks.all.stopped,'k-wait'),
+    tile(ppw('t_saved'),'sparkles',hours,T.minutes_saved==null?ppw('t_saved_none'):ppw('t_saved_s',{min:T.minutes_saved,a:A.manual_minutes_per_invoice}),'k-vio')]);
+  const codes=Object.entries(P.checks.all.by_code||{});
+  const saved=[tiles,el('div','pp-assume',[el('span','pill tmoney',A.label),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',A.what+'. '+T.how+'.'),el('p','fine',T.measured.how+'.')];
+  const checks=[vxChecks(P.checks),codes.length?el('ul','plain pp-codes',codes.map(([c,n])=>el('li','',[el('code','idc',c),' '+n]))):null];
   // Where each invoice went.
   const L=P.links,link=(href,icon,key)=>{const a=el('a','btn',[ic(icon),t(key)]);a.href=href;return a};
   const where=[el('div','pp-links',[link(L.invoices,'file-text','cs.pp.l_invoices'),link(L.books,'landmark','cs.pp.l_books'),link(L.vat,'receipt','cs.pp.l_vat'),link(L.transactions,'arrow-left-right','cs.pp.l_tx'),link(L.cash,'coins','cs.pp.l_cash')]),
@@ -75,9 +145,9 @@ async function pilotView(){
     where.push(el('div','scroll',el('table','table',[el('thead','',[el('tr','',[el('th','','#'),el('th','',t('cs.pp.scenario')),el('th','',t('cs.pp.invoice')),el('th','',t('cs.pp.status')),el('th','',t('cs.pp.findings')),el('th','r',t('cs.pp.took'))])]),tb])))}
   // The path every invoice takes, drawn from this company's own releases: dots run along it; the counts are the records'.
   const flow=(()=>{const NS='http://www.w3.org/2000/svg',S2=(n,a,txt)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,String(a[k]));if(txt!=null)e.textContent=txt;return e};
-    const st={};for(const r of P.releases){const k=r.status||'filing';st[k]=(st[k]||0)+1}
-    const held=st.blocked||0,review=(st.needs_review||0)+(st.needs_vendor||0),ready=(st.ready||0)+(st.waiting_cfo||0)+(st.approved||0),paid=st.paid||0;
-    const N=[['INBOX',String(P.released),'released'],['READ',String(R.used),'by Claude · rest by the parser'],['CHECKS',String(review),'to review'],['CFO PASSKEY',String(ready),'ready or waiting'],['PAID',String(paid),'test money'],['BOOKS · VAT',String(paid),'journal entries'],['CASH · FX','13 wk','forecast']];
+    // From the records as they stand now (every invoice, yours and practice), the checks' figures as on every page.
+    const st=P.statuses||{},C=P.checks.all,ready=(st.ready||0)+(st.waiting_cfo||0)+(st.approved||0),paid=st.paid||0;
+    const N=[['INBOX',String(C.invoices),'invoices'],['READ',String(R.used),'by Claude · rest by the parser'],['CHECKS',String(C.held_for_review),'held for review'],['CFO PASSKEY',String(ready),'ready or waiting'],['PAID',String(paid),'test money'],['BOOKS · VAT',String(paid),'journal entries'],['CASH · FX','13 wk','forecast']];
     const W=1200,H=230,y=86,x0=70,dx=(W-140)/(N.length-1),svg=S2('svg',{viewBox:'0 0 '+W+' '+H,class:'pp-flow',role:'img','aria-label':'How each invoice goes through Purser'});
     const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
     const line=(d,cls,dur,n)=>{svg.append(S2('path',{d:d,class:cls}));if(still)return;for(let i=0;i<n;i++){const c=S2('circle',{r:2.2,class:'pp-dot'});const m=S2('animateMotion',{dur:dur+'s',repeatCount:'indefinite',path:d,begin:(i*dur/n).toFixed(2)+'s'});c.append(m);svg.append(c)}};
@@ -85,12 +155,13 @@ async function pilotView(){
     const hx=x0+2*dx;line('M'+hx+' '+(y+26)+' C'+hx+' '+(y+70)+' '+(hx+40)+' '+(y+92)+' '+(hx+dx*0.9)+' '+(y+100),'pp-edge held',3.2,1);
     N.forEach((n,i)=>{const x=x0+i*dx;svg.append(S2('circle',{cx:x,cy:y,r:22,class:'pp-node'+(i===3?' key':'')}));svg.append(S2('circle',{cx:x,cy:y,r:3,class:'pp-core'}));
       svg.append(S2('text',{x:x,y:y-38,class:'pp-k','text-anchor':'middle'},n[0]));svg.append(S2('text',{x:x,y:y+52,class:'pp-v','text-anchor':'middle'},n[1]));svg.append(S2('text',{x:x,y:y+70,class:'pp-s','text-anchor':'middle'},n[2]))});
-    svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},'HELD · '+held+' · never paid'));
-    return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · how each invoice goes'),svg,el('p','fine','From this company\'s last '+P.releases.length+' released invoices; above the limit nothing is paid without the CFO\'s passkey over the exact terms.')]);
+    svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},'STOPPED AS FRAUD OR DUPLICATE · '+C.stopped+' · never paid'));
+    return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · how each invoice goes'),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.lede')),said,flow,
+  view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.lede')),said,ppSteps(P,who),flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
     dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
+    dcard('pp-checks',ppw('checks_h'),ppw('checks_sub'),el('div','',checks)),
     dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)));
   riseIn();
 }
@@ -119,6 +190,16 @@ async function menuPagesCard(){
 `;
 
 export const PILOT_CSS = `
+.pp-steps { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.pp-steps li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 6px 10px; padding: 12px; border: 1px solid rgba(186, 198, 220, .14); border-radius: 10px; }
+.pp-steps li > .btn { grid-column: 2; justify-self: start; }
+.pp-steps li b { display: block; font-weight: 500; font-size: 13.5px; } .pp-steps .pp-s { display: block; font-size: 12px; color: rgba(214, 222, 236, .6); margin-top: 3px; }
+.pp-steps .pp-n { width: 24px; height: 24px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 12px; border: 1px solid rgba(186, 198, 220, .3); color: rgba(222, 228, 240, .8); }
+.pp-steps li.done .pp-n { border-color: rgba(52, 211, 153, .6); color: #34d399; } .pp-steps li.next { border-color: rgba(243, 237, 224, .55); }
+.pp-sign .pp-links .btn.primary { background: #f3ede0 !important; color: #0b1220 !important; border-color: #f3ede0 !important; } .pp-sign .pp-links .btn.primary svg { opacity: 1; }
+.pp-sign { border-top: 1px solid rgba(186, 198, 220, .12); padding-top: 12px; } .pp-sign h3 { margin: 0 0 6px; font-weight: 500; font-size: 14px; }
+.pp-stepcard, .pp-checks { background: rgba(8, 14, 28, .72) !important; border: 1px solid rgba(186, 198, 220, .12) !important; border-radius: 12px !important; box-shadow: none !important; margin-bottom: 16px; }
+.pp-stepcard h2, .pp-checks h2 { font-weight: 400 !important; font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .78) !important; }
 .pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .pp-big { font-size: 15px; color: var(--muted); margin: 0 0 6px; } .pp-big b { font-size: 30px; color: var(--text); letter-spacing: -0.02em; }
 .pp-bar { display: block; height: 10px; border-radius: 999px; background: var(--sunken); overflow: hidden; margin: 4px 0 10px; }

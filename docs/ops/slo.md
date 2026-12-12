@@ -39,7 +39,10 @@ Measured over a rolling 30 days, from outside (the monitor below), for the hoste
 | 6 | **Pay once**: bills paid more than once (a negotiated invoice counts as its original's bill), counted apart from the ledger's own unique index and trigger | **0** | **None** | as above |
 
 Why 4 to 6 (P20-032): they are what a payment system must get right, so their objective is every one, with no error
-budget; `npm run slo:money` reads them from the ledger and exits 1 on a miss, naming the ids. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
+budget; `npm run slo:money` reads them from the ledger and exits 1 on a miss, naming the ids. The runner measures them
+itself too (12 Dec): an hour after it starts, then daily, recorded as `ops.money_sli` in the audit log; a miss raises
+the critical alarm `money_sli_missed` on `/health`, naming the ids, until a later measurement meets every one
+(`src/cli/relay.ts` sloTick, `test/money-sli.test.ts`). No production month is measured yet. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
 the first thing every AI client connected to Purser's MCP server does; `/try` is the page a prospect opens first.
 
 ## Error budget policy

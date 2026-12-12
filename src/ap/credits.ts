@@ -23,7 +23,11 @@ export const creditCounts = (i: ApInvoiceRow) => creditNote(i) && !!i.credit_acc
 export const creditUnverified = (i: ApInvoiceRow) => creditNote(i) && !i.credit_accepted_at;
 
 /** A person accepts a credit note (checked with the supplier): from now on it is set against that supplier's invoices. */
-export function acceptCreditNote(db: DB, id: string, who: string, note: string, now = new Date()): ApInvoiceRow {
+/**
+ * `gate`, when given, runs after every check and before the write, only when something changes: the local page's
+ * terminal code (src/servers/payables.ts); it throws to refuse.
+ */
+export function acceptCreditNote(db: DB, id: string, who: string, note: string, now = new Date(), gate?: () => void): ApInvoiceRow {
   const inv = apInvoice(db, id);
   if (!inv) throw new Error(`no payables invoice ${id}`);
   if (inv.doc_kind !== "credit_note") throw new Error(`${id} is not a credit note`);
@@ -32,6 +36,7 @@ export function acceptCreditNote(db: DB, id: string, who: string, note: string, 
   const why = cleanText(note, 300);
   if (!by || !why) throw new Error("say who accepts the credit note and how it was checked with the supplier");
   if (inv.credit_accepted_at) return inv;
+  gate?.();
   db.transaction(() => {
     db.prepare("UPDATE ap_invoices SET credit_accepted_at = ?, credit_accepted_by = ?, updated_at = ? WHERE id = ? AND credit_accepted_at IS NULL").run(now.toISOString(), by, now.toISOString(), id);
     audit(db, "human", "ap.credit_accepted", id, { by, note: why, vendor: inv.vendor, amount: `${inv.currency} ${inv.total}` }, now);

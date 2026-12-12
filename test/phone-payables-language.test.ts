@@ -79,7 +79,10 @@ describe("a payables payment on the phone", () => {
 
   it("the relay ships the phone's words with the page, in both languages", () => {
     const pages = buildPages({});
-    expect(pages.client.startsWith("globalThis.PURSER_PHRASES = ")).toBe(true);
+    // 12 Dec: the page's Trusted Types policy comes first (test/trusted-types-pages.test.ts), then the phone's words.
+    const [policy, ...rest] = pages.client.split("\n");
+    expect(policy!.startsWith("try{if(window.trustedTypes")).toBe(true);
+    expect(rest.join("\n").startsWith("globalThis.PURSER_PHRASES = ")).toBe(true);
     expect(pages.client).toContain("\"ph.why_single\":\"Een leverancier wordt alleen met jouw Face ID");
     expect(pages.client).toContain("\"ph.why_single\":\"A supplier is paid from the Airwallex account only with your Face ID.\"");
   });

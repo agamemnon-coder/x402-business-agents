@@ -120,3 +120,98 @@ export function linkInvoiceToOrder(db: DB, invoiceId: string, vendor: string, te
   const cents = o.currency === currency && /^\d{1,12}\.\d{2}$/.test(total) ? toCents(total) : Math.max(0, o.ordered_cents - drawn(db, o.po_no, invoiceId));
   db.prepare("INSERT OR IGNORE INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, ?, ?, ?)").run(invoiceId, o.po_no, cents, now.toISOString());
 }
+
+// ---- Import from an ERP's export (P13-011) ------------------------------------------------------------------------
+//
+// Orders typed one by one do not scale past a few a month. `importPurchaseOrdersCsv` takes the purchase orders an
+// accounting system or ERP exports as CSV (Exact Online, AFAS, Twinfield, Xero and QuickBooks all export them): a header
+// row naming at least po_no, vendor, currency and amount (and, optionally, received: what arrived against it), one order
+// a row. The file is data from outside: every row is checked as one typed by hand would be (zod, the same rules), and
+// the whole file goes in, or nothing does: one bad row, or an order already recorded, refuses the file with the rows'
+// numbers. Each order and receipt is in the audit log as `po.added` and `po.received`, with the import named.
+
+export const PO_IMPORT_MAX_ROWS = 5_000;
+const HEADERS: Record<string, string[]> = {
+  po_no: ["po_no", "po", "po number", "order", "order number", "ordernummer", "inkoopordernummer", "purchase order"],
+  vendor: ["vendor", "supplier", "leverancier", "crediteur", "contact"],
+  currency: ["currency", "valuta", "currency code"],
+  amount: ["amount", "total", "bedrag", "totaal", "order total"],
+  received: ["received", "ontvangen", "received amount"],
+};
+
+/** RFC 4180 CSV: fields in double quotes may hold commas, quotes ("") and line breaks; a comma or semicolon separates. */
+export function parseCsv(text: string): string[][] {
+  const t = text.replace(/^\uFEFF/, "");
+  const first = t.split(/\r?\n/, 1)[0] ?? "";
+  const sep = (first.match(/;/g) ?? []).length > (first.match(/,/g) ?? []).length ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i]!;
+    if (quoted) {
+      if (ch === '"') { if (t[i + 1] === '"') { field += '"'; i++; } else quoted = false; } else field += ch;
+    } else if (ch === '"' && field === "") quoted = true;
+    else if (ch === sep) { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && t[i + 1] === "\n") i++; row.push(field); field = ""; if (row.some((f) => f.trim() !== "")) rows.push(row); row = []; }
+    else field += ch;
+  }
+  if (quoted) throw new PoRefused("the CSV ends inside a quoted field");
+  row.push(field);
+  if (row.some((f) => f.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+/** "1850.00", "1850,00" or "1850": an amount as the rules take it ("1850.00"); thousands separators are refused, not guessed. */
+const amountOf = (v: string): string => {
+  const s = v.trim();
+  const m = /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(s);
+  return m ? `${m[1]}.${(m[2] ?? "").padEnd(2, "0")}` : s;
+};
+
+/**
+ * Imports a CSV export of purchase orders, all or nothing. Returns what was added. Refused (PoRefused, nothing
+ * written): no header with the four columns, too many rows, any row that fails the rules or repeats an order number,
+ * or an order already recorded.
+ */
+export function importPurchaseOrdersCsv(db: DB, csv: string, a: { by: string; source: string }, now: Date): { added: number; received: number } {
+  if (csv.length > 5 * 1024 * 1024) throw new PoRefused("the file is larger than 5 MB");
+  const rows = parseCsv(csv);
+  if (rows.length < 2) throw new PoRefused("the CSV has no orders (a header row, then one order a row)");
+  const head = rows[0]!.map((h) => h.trim().toLowerCase());
+  const col = (k: string) => head.findIndex((h) => HEADERS[k]!.includes(h));
+  const at = { po_no: col("po_no"), vendor: col("vendor"), currency: col("currency"), amount: col("amount"), received: col("received") };
+  const lacking = (["po_no", "vendor", "currency", "amount"] as const).filter((k) => at[k] < 0);
+  if (lacking.length) throw new PoRefused(`the header names no column for ${lacking.join(", ")}`);
+  if (rows.length - 1 > PO_IMPORT_MAX_ROWS) throw new PoRefused(`at most ${PO_IMPORT_MAX_ROWS} orders in one file`);
+  const by = `${a.by.slice(0, 50)} (import: ${a.source.replace(/[^\w .-]/g, "").slice(0, 25)})`;
+  const problems: string[] = [];
+  const orders: { o: z.infer<typeof NewOrder>; received: string | null; line: number }[] = [];
+  const seen = new Set<string>();
+  rows.slice(1).forEach((r, i) => {
+    const line = i + 2, cell = (j: number) => (j >= 0 ? (r[j] ?? "").trim() : "");
+    const o = NewOrder.safeParse({ po_no: cell(at.po_no), vendor: cell(at.vendor), currency: cell(at.currency).toUpperCase(), amount: amountOf(cell(at.amount)), by });
+    if (!o.success) { problems.push(`row ${line}: ${o.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ")}`); return; }
+    if (toCents(o.data.amount) <= 0) { problems.push(`row ${line}: an order is for more than nothing`); return; }
+    const key = o.data.po_no.toUpperCase();
+    if (seen.has(key)) { problems.push(`row ${line}: order ${o.data.po_no} is in the file twice`); return; }
+    seen.add(key);
+    if (db.prepare("SELECT 1 FROM purchase_orders WHERE upper(po_no) = upper(?)").get(o.data.po_no)) { problems.push(`row ${line}: purchase order ${o.data.po_no} is already recorded`); return; }
+    const rec = cell(at.received);
+    let received: string | null = null;
+    if (rec !== "" && amountOf(rec) !== "0.00") {
+      if (!AMOUNT.safeParse(amountOf(rec)).success) { problems.push(`row ${line}: received is not an amount like 1850.00`); return; }
+      if (toCents(amountOf(rec)) > toCents(o.data.amount)) { problems.push(`row ${line}: more received than ordered`); return; }
+      received = amountOf(rec);
+    }
+    orders.push({ o: o.data, received, line });
+  });
+  if (problems.length) throw new PoRefused(`nothing was imported: ${problems.slice(0, 10).join(" | ")}${problems.length > 10 ? ` (and ${problems.length - 10} more)` : ""}`);
+  let received = 0;
+  db.transaction(() => {
+    for (const x of orders) {
+      addPurchaseOrder(db, x.o, now);
+      if (x.received) { recordReceipt(db, { po_no: x.o.po_no, amount: x.received, by }, now); received++; }
+    }
+  })();
+  return { added: orders.length, received };
+}

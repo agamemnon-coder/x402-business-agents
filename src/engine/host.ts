@@ -51,6 +51,7 @@ import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
+import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
@@ -908,6 +909,18 @@ export class EngineHost {
   }
 
   /**
+   * The company's money SLIs over the window (X-PLAN-103; src/ops/moneySli.ts, docs/ops/slo.md 4 to 6): approval
+   * correctness, reconciliation and pay once, measured from this engine's own ledger. Reads only.
+   */
+  moneySlo(days?: number): Promise<MoneySli> {
+    return this.act(async () => {
+      const { moneySli, SLI_WINDOW_DAYS } = await import("../ops/moneySli.js");
+      const d = typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= 366 ? days : SLI_WINDOW_DAYS;
+      return moneySli(this.deps.db, this.now(), d);
+    });
+  }
+
+  /**
    * A change in the Security settings area (src/policy/securitySettings.ts): what tightens is written at once and
    * audited; what loosens is refused without `freshPasskey`, and with it goes as a policy change the CFO signs with the
    * passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
@@ -1389,6 +1402,52 @@ export class EngineHost {
         audit(this.deps.db, "human", "notary.device_registered", out.device, { key_id: out.key_id, policy_id: out.policy_id }, this.now());
         return { ok: true as const, ...out };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * The dual-authorised re-enrolment of a lost laptop's TPM (src/notary/deviceFeed.ts, P07-020): an owner asks, a
+   * second, different person (the Cloud route checks who may) confirms within a day, and only then is the policy pinned.
+   * Each step is in the audit log.
+   */
+  notaryReenrolRequest(a: { key_id: string; policy: unknown; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { requestReenrolment } = await import("../notary/deviceFeed.js");
+      try {
+        const out = requestReenrolment(this.deps.db, { key_id: a.key_id, policy: a.policy }, a.by, this.now());
+        audit(this.deps.db, "human", "notary.device_reenrol_requested", out.device, { reenrolment_id: out.reenrolment_id, lost_device: out.lost_device, by: a.by.person }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { confirmReenrolment } = await import("../notary/deviceFeed.js");
+      try {
+        const out = confirmReenrolment(this.deps.db, a.reenrolment_id, a.by, this.now(), { owners: a.owners });
+        audit(this.deps.db, "human", "notary.device_reenrolled", out.device, { reenrolment_id: a.reenrolment_id, lost_device: out.lost_device, key_id: out.key_id, policy_id: out.policy_id, requested_by: out.requested_by, confirmed_by: out.confirmed_by }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryReenrolCancel(a: { reenrolment_id: string; by: { person: string; name: string } }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { cancelReenrolment } = await import("../notary/deviceFeed.js");
+      try {
+        const out = cancelReenrolment(this.deps.db, a.reenrolment_id, a.by, this.now());
+        audit(this.deps.db, "human", "notary.device_reenrol_cancelled", out.cancelled, { by: a.by.person }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** X-591-053: every pinned laptop with the engine's own last verdict on its TPM quote and whether its key counts now. */
+  notaryDeviceView(): Promise<import("../notary/deviceFeed.js").DeviceAttestationView[]> {
+    return this.act(async () => {
+      const { deviceAttestationView } = await import("../notary/deviceFeed.js");
+      return deviceAttestationView(this.deps.db, this.now());
     });
   }
 

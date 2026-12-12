@@ -21,7 +21,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 5,
+    "medium": 6,
     "low": 11,
     "info": 16
   },
@@ -63,6 +63,26 @@
           "Watch for the partner's post-quantum option (ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts))",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsassa-pss-sha256",
+      "kind": "classical-asset",
+      "severity": "medium",
+      "subject": "RSASSA-PSS (RSA-2048+, SHA-256)",
+      "title": "Classical-only asset RSASSA-PSS (RSA-2048+, SHA-256); target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSASSA-PSS (RSA-2048+, SHA-256) (crypto/algorithm/rsassa-pss-sha256), signature, classical 112 bits, NIST quantum category 0, used in 1 file(s)",
+        "RSASSA-PSS (RSA-2048+, SHA-256) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Move RSASSA-PSS (RSA-2048+, SHA-256) to ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+        "steps": [
+          "Design the hybrid (ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)) for each of the 1 file(s) the CBOM lists",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
         ]
       }
     },
@@ -188,7 +208,7 @@
       "subject": "ECDSA secp256k1",
       "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 19 file(s)",
         "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -208,7 +228,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 72 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 73 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],

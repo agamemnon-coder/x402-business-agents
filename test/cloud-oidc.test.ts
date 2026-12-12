@@ -7,7 +7,7 @@
 // checked for Google and Microsoft; Apple answers by form_post and is paid with an ES256 client secret; the JWKS is
 // fetched on first use and cached, never at module load.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { forgetJwks, verifyIdToken, type OidcEnv } from "../cloud/src/oidc.js";
+import { CLIENT_ASSERTION_TYPE, forgetJwks, microsoftClientAssertion, verifyIdToken, type OidcEnv } from "../cloud/src/oidc.js";
 import { oidcOf } from "../cloud/src/worker.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -20,6 +20,10 @@ class FakeIdp {
   kid = "test-kid-1";
   apple!: CryptoKeyPair;
   applePem = "";
+  /** X-PLAN-008: the certificate credential registered on Microsoft's app registration (RSA, PS256). */
+  msCert!: CryptoKeyPair;
+  msCertPem = "";
+  msThumb = b64u(new Uint8Array(32).fill(7));
   calls: { url: string; form: Record<string, string> }[] = [];
   codes = new Map<string, { provider: string; claims: Record<string, unknown>; challenge: string | null }>();
   n = 0;
@@ -28,6 +32,20 @@ class FakeIdp {
     this.apple = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", this.apple.privateKey));
     this.applePem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
+    this.msCert = await crypto.subtle.generateKey({ name: "RSA-PSS", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    this.msCertPem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(new Uint8Array(await crypto.subtle.exportKey("pkcs8", this.msCert.privateKey))).toString("base64")}\n-----END PRIVATE KEY-----`;
+  }
+  /** Microsoft's check of a client assertion: PS256 by the registered certificate, for this endpoint and client, unspent and current. */
+  seenJti = new Set<string>();
+  async assertionOk(url: string, form: Record<string, string>): Promise<boolean> {
+    if (form.client_assertion_type !== CLIENT_ASSERTION_TYPE || form.client_secret !== undefined) return false;
+    const [h, b, sig] = (form.client_assertion ?? "").split(".");
+    const head = JSON.parse(Buffer.from(h ?? "", "base64url").toString() || "{}") as Record<string, unknown>;
+    const p = JSON.parse(Buffer.from(b ?? "", "base64url").toString() || "{}") as Record<string, unknown>;
+    const ok = head.alg === "PS256" && head["x5t#S256"] === this.msThumb && await crypto.subtle.verify({ name: "RSA-PSS", saltLength: 32 }, this.msCert.publicKey, Buffer.from(sig ?? "", "base64url"), enc.encode(`${h}.${b}`));
+    if (!ok || p.aud !== url || p.iss !== "microsoft-client-id" || p.sub !== "microsoft-client-id" || typeof p.jti !== "string" || this.seenJti.has(p.jti)) return false;
+    this.seenJti.add(p.jti);
+    return typeof p.exp === "number" && typeof p.iat === "number" && p.exp - p.iat <= 600;
   }
   async sign(claims: Record<string, unknown>, header: Record<string, unknown> = { alg: "RS256", kid: this.kid, typ: "JWT" }): Promise<string> {
     const h = b64u(JSON.stringify(header)), b = b64u(JSON.stringify(claims));
@@ -63,6 +81,8 @@ class FakeIdp {
       const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, this.apple.publicKey, Buffer.from(s!, "base64url"), enc.encode(`${h}.${b}`));
       const p = JSON.parse(Buffer.from(b!, "base64url").toString()) as Record<string, unknown>;
       if (!ok || p.iss !== "TEAM123456" || p.sub !== "com.example.purser.web" || p.aud !== "https://appleid.apple.com") return json(400, { error: "invalid_client" });
+    } else if (c.provider === "microsoft" && form.client_assertion !== undefined) {
+      if (!(await this.assertionOk(url, form))) return json(401, { error: "invalid_client" });
     } else if (form.client_secret !== `${c.provider}-secret-not-real`) return json(401, { error: "invalid_client" });
     const claims = this.tamper ? this.tamper(c.claims) : c.claims;
     this.tamper = null;
@@ -122,6 +142,46 @@ async function signIn(slug: string, provider: string, sub: string, o: { browser?
   const q = await back(provider, idp.issue(provider, url, { ...claimsFor(provider, sub), ...o.claims }), new URL(url).searchParams.get("state")!);
   return { start: s, res: await c.req("POST", `/v1/auth/oidc/${provider}/finish`, { body: { code: q.get("code"), state: q.get("state"), browser_secret: o.browser ?? s.json.browser_secret } }) };
 }
+
+describe("Microsoft by private_key_jwt (X-PLAN-008)", () => {
+  const withCert = (over: Partial<{ thumbprintS256: string; privateKeyPem: string }> = {}) => {
+    c.env.oidc = { ...c.env.oidc!, clients: { ...c.env.oidc!.clients, microsoft: { clientId: "microsoft-client-id", tenant: "organizations", certificate: { thumbprintS256: idp.msThumb, privateKeyPem: idp.msCertPem, ...over } } } };
+  };
+  it("signs in with a signed client assertion, and never sends a client secret", async () => {
+    withCert();
+    await link(a, "microsoft", "ms-cert-1");
+    const r = await signIn("company-a", "microsoft", "ms-cert-1");
+    expect(r.res.status, JSON.stringify(r.res.json)).toBe(200);
+    const tokenCalls = idp.calls.filter((x) => x.url.endsWith("/oauth2/v2.0/token"));
+    expect(tokenCalls.length).toBeGreaterThan(0);
+    for (const t of tokenCalls) { expect(t.form.client_secret).toBeUndefined(); expect(t.form.client_assertion_type).toBe(CLIENT_ASSERTION_TYPE); }
+  });
+  it("refuses: a key that is not an RSA PKCS#8 key, or a malformed thumbprint, signs no one in and never falls back to the secret", async () => {
+    await expect(microsoftClientAssertion({ clientId: "x", certificate: { thumbprintS256: idp.msThumb, privateKeyPem: idp.applePem } }, "https://login.microsoftonline.com/organizations/oauth2/v2.0/token", new Date())).rejects.toThrow(/RSA PKCS#8/);
+    await expect(microsoftClientAssertion({ clientId: "x", certificate: { thumbprintS256: "short", privateKeyPem: idp.msCertPem } }, "https://t.example/token", new Date())).rejects.toThrow(/thumbprint/);
+    withCert({ privateKeyPem: idp.applePem });
+    const s = await c.req("POST", "/v1/auth/oidc/microsoft/start", { body: { tenant: "company-a" } });
+    const url = s.json.url as string;
+    const q = await back("microsoft", idp.issue("microsoft", url, claimsFor("microsoft", "ms-cert-2")), new URL(url).searchParams.get("state")!);
+    const r = await c.req("POST", "/v1/auth/oidc/microsoft/finish", { body: { code: q.get("code"), state: q.get("state"), browser_secret: s.json.browser_secret } });
+    expect(r.status).not.toBe(200);
+    expect(idp.calls.filter((x) => x.url.endsWith("/oauth2/v2.0/token"))).toEqual([]);
+  });
+  it("refuses an assertion signed by another key: Microsoft answers invalid_client", async () => {
+    const other = await crypto.subtle.generateKey({ name: "RSA-PSS", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    withCert({ privateKeyPem: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(new Uint8Array(await crypto.subtle.exportKey("pkcs8", other.privateKey))).toString("base64")}\n-----END PRIVATE KEY-----` });
+    const s = await c.req("POST", "/v1/auth/oidc/microsoft/start", { body: { tenant: "company-a" } });
+    const url = s.json.url as string;
+    const q = await back("microsoft", idp.issue("microsoft", url, claimsFor("microsoft", "ms-cert-3")), new URL(url).searchParams.get("state")!);
+    const r = await c.req("POST", "/v1/auth/oidc/microsoft/finish", { body: { code: q.get("code"), state: q.get("state"), browser_secret: s.json.browser_secret } });
+    expect(r.status).toBe(502);
+  });
+  it("the Worker takes the certificate over the secret when both are set", () => {
+    const env = oidcOf({ OIDC_MICROSOFT_CLIENT_ID: "m", OIDC_MICROSOFT_CLIENT_SECRET: "s", OIDC_MICROSOFT_CERT_THUMBPRINT_S256: "t", OIDC_MICROSOFT_CERT_KEY: "k" } as never)!;
+    expect(env.clients.microsoft).toMatchObject({ clientId: "m", certificate: { thumbprintS256: "t", privateKeyPem: "k" } });
+    expect(env.clients.microsoft!.clientSecret).toBeUndefined();
+  });
+});
 
 describe("the providers", () => {
   it("are off unless all of a provider's settings are there", () => {

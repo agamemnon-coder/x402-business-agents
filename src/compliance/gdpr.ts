@@ -67,7 +67,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries"], recipients: ["cloudflare"], retention: BOOKS,
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
@@ -75,7 +75,10 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
     // 30 Nov (the merge): the AP clerk's work on held invoices, the ERP's approved bills, the money routes' replays.
     // 4 Dec: a changed payee's cooling-off and the shared fraud-intelligence checks of a payment.
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions"],
+    // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
+    // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
+    // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
+    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -84,7 +87,7 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
     data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients; v1.7.0: a bank file's names and IBANs, an open-banking initiation's redirect, a held MCP call's arguments",
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
-    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "ap2_issuer_keys", "bank_key_manifests"],
+    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {

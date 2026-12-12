@@ -41,6 +41,12 @@ export interface IdpClient {
   tenant?: string;
   /** Apple: the team id, the Sign in with Apple key's id and its private key (PKCS#8 PEM, from the .p8 file). */
   apple?: { teamId: string; keyId: string; privateKeyPem: string };
+  /**
+   * Microsoft, X-PLAN-008 (D36): the certificate credential registered on the app registration, for private_key_jwt.
+   * Its SHA-256 thumbprint (x5t#S256, base64url of SHA-256 over the certificate's DER) and its RSA private key (PKCS#8
+   * PEM). Set, the token request carries a signed client assertion and never the client secret.
+   */
+  certificate?: { thumbprintS256: string; privateKeyPem: string };
 }
 
 export interface OidcEnv {
@@ -217,10 +223,34 @@ export async function appleClientSecret(c: IdpClient, now: Date): Promise<string
   return `${head}.${body}.${toB64u(sig)}`;
 }
 
+export const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+/**
+ * Microsoft's private_key_jwt client assertion (RFC 7523; Microsoft identity platform "certificate credentials"): a
+ * PS256 JWT { aud: the token endpoint, iss = sub: the client id, a fresh jti, five minutes } with the certificate's
+ * x5t#S256 in its header. A key that is not an RSA PKCS#8 key, or a thumbprint that is not 43 base64url characters,
+ * is refused: sign-in never falls back to the secret.
+ */
+export async function microsoftClientAssertion(c: IdpClient, tokenEndpoint: string, now: Date): Promise<string> {
+  const cert = c.certificate;
+  if (!cert || !/^[A-Za-z0-9_-]{43}$/.test(cert.thumbprintS256)) throw new OidcRefused(404, "the Microsoft certificate credential is not set up (its SHA-256 thumbprint and private key)");
+  let key: CryptoKey;
+  try { key = await crypto.subtle.importKey("pkcs8", pemToDer(cert.privateKeyPem), { name: "RSA-PSS", hash: "SHA-256" }, false, ["sign"]); } catch { throw new OidcRefused(404, "the Microsoft certificate's private key does not load (an RSA PKCS#8 key is expected)"); }
+  const iat = Math.floor(now.getTime() / 1000);
+  const head = b64uText(JSON.stringify({ alg: "PS256", typ: "JWT", "x5t#S256": cert.thumbprintS256 }));
+  const body = b64uText(JSON.stringify({ aud: tokenEndpoint, iss: c.clientId, sub: c.clientId, jti: crypto.randomUUID(), nbf: iat, iat, exp: iat + 300 }));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, new TextEncoder().encode(`${head}.${body}`)));
+  return `${head}.${body}.${toB64u(sig)}`;
+}
+
 async function idTokenFor(env: OidcEnv, provider: IdpName, client: IdpClient, code: string, verifier: string | null, origin: string, now: Date): Promise<string> {
   const idp = idpOf(provider, client);
-  const secret = provider === "apple" ? await appleClientSecret(client, now) : client.clientSecret ?? "";
-  const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUriOf(origin, provider), client_id: client.clientId, client_secret: secret });
+  const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUriOf(origin, provider), client_id: client.clientId });
+  // X-PLAN-008: Microsoft with a certificate registered authenticates by a signed assertion, and the secret is never sent.
+  if (provider === "microsoft" && client.certificate) {
+    form.set("client_assertion_type", CLIENT_ASSERTION_TYPE);
+    form.set("client_assertion", await microsoftClientAssertion(client, idp.token, now));
+  } else form.set("client_secret", provider === "apple" ? await appleClientSecret(client, now) : client.clientSecret ?? "");
   if (verifier) form.set("code_verifier", verifier);
   let res: Response;
   if (!egressAllowed(idp.token)) throw new OidcRefused(502, "the provider's token endpoint is at an address Purser does not call");

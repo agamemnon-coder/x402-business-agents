@@ -69,7 +69,9 @@ const engineSnapshot = async () => JSON.stringify([(await c.req("GET", "/v1/engi
 function bValue(path: string, param: string): string | null {
   if (param === "id") {
     const ID_BY_PREFIX: [string, string][] = [
-      ["/v1/engine/passkey/pq/recovery/", "R-00000000000000b0"], ["/v1/engine/proposals/", b.proposal!], ["/v1/engine/invoices/", b.engineInvoice!],
+      ["/v1/engine/passkey/pq/recovery/", "R-00000000000000b0"],
+      // A lost laptop's re-enrolment (P07-020): an id of its form; B's engine holds none, so it answers like a missing one.
+      ["/v1/engine/notary/devices/reenrolments/", "rbravoBRAVObravoBRAVObr"], ["/v1/engine/proposals/", b.proposal!], ["/v1/engine/invoices/", b.engineInvoice!],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],

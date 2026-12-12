@@ -1,0 +1,74 @@
+// An untrusted PDF's text read in a separate, locked-down process (P11-026), instead of a worker thread of this one.
+// The worker thread (./pdfText.ts) shares this process's memory, environment and file access; a pdf.js exploit there
+// would sit next to the runner's keys. Here each PDF gets its own Node process that:
+//   - starts with an EMPTY environment (no key, token or path of the runner's reaches it);
+//   - runs under Node's permission model (--permission): it may read only the PDF library's own files, may write
+//     nothing, start no process or worker thread, load no native addon and use no inspector;
+//   - has a heap limit (--max-old-space-size) and is killed (SIGKILL) when it takes longer than the time allowed;
+//   - takes the PDF on stdin and answers one line of JSON on stdout, nothing else; its answer is parsed with zod.
+// What it does not do: Node 22's permission model does not restrict the network, so the sandbox is the empty
+// environment and the file and process limits, not a network namespace (Purser OS reads PDFs in a DisposableVM
+// instead, which has none: ./pdfTextPurserOs.ts). Chosen with PURSER_PDF_READER=process (src/cli/payables.ts, the
+// runner's start), through usePdfReader; the decode budget (./pdfText.ts checkDecodedSize) is still checked first.
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import { PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfReader } from "./pdfText.js";
+
+/** The most bytes of answer taken from the reading process (a text layer longer than this is refused, not cut). */
+const MAX_ANSWER = 8 * 1024 * 1024;
+
+// The reading process's code, plain JavaScript: the PDF from stdin, one JSON line out.
+const CHILD = `(async () => {
+  const chunks = []; for await (const c of process.stdin) chunks.push(c);
+  const bytes = new Uint8Array(Buffer.concat(chunks));
+  const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
+  try {
+    const lib = await import(process.argv[1]);
+    const maxPages = Number(process.argv[2]);
+    const pdf = await lib.getDocumentProxy(bytes);
+    if (pdf.numPages > maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + maxPages + " read");
+    const { text, totalPages } = await lib.extractText(pdf, { mergePages: true });
+    out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages });
+  } catch (e) { out({ ok: false, error: String((e && e.message) || e).slice(0, 300) }); }
+})();`;
+
+const Answer = z.union([z.strictObject({ ok: z.literal(true), text: z.string(), pages: z.number().int().min(0) }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
+
+let unpdfPath: string | null = null;
+const UNPDF = (): string => (unpdfPath ??= createRequire(import.meta.url).resolve("unpdf").replace(/index\.cjs$/, "index.mjs"));
+
+/** The command line of the reading process: what it may read, and nothing more. */
+export function readerArgs(unpdf = UNPDF(), heapMb = PDF_WORKER_HEAP_MB): string[] {
+  const pkg = dirname(dirname(unpdf));
+  return ["--permission", `--allow-fs-read=${pkg}`, `--max-old-space-size=${heapMb}`, "--disallow-code-generation-from-strings", "-e", CHILD, pathToFileURL(unpdf).href];
+}
+
+/** A PdfReader that reads each PDF in its own locked-down process (usePdfReader(processPdfReader())). */
+export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?: string } = {}): PdfReader {
+  const timeoutMs = o.timeoutMs ?? PDF_MAX_MS;
+  return (bytes, maxPages) => new Promise((resolve, reject) => {
+    const child = spawn(o.node ?? process.execPath, [...readerArgs(UNPDF(), o.heapMb), String(maxPages)], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let out = "", done = false, size = 0;
+    const finish = (f: () => void) => { if (!done) { done = true; clearTimeout(timer); f(); } };
+    const timer = setTimeout(() => finish(() => { child.kill("SIGKILL"); reject(new Error(`reading the PDF took longer than ${timeoutMs / 1000} s; it was stopped`)); }), timeoutMs);
+    child.stdout.setEncoding("utf8").on("data", (c: string) => {
+      size += c.length;
+      if (size > MAX_ANSWER) finish(() => { child.kill("SIGKILL"); reject(new Error("the PDF's text is longer than the reader takes")); });
+      else out += c;
+    });
+    child.stderr.resume();
+    child.on("error", (e) => finish(() => reject(new Error(`the PDF reader could not start: ${e.message.slice(0, 120)}`))));
+    child.on("close", (code, signal) => finish(() => {
+      const line = out.split("\n").find((l) => l.trim() !== "");
+      const a = line ? Answer.safeParse((() => { try { return JSON.parse(line) as unknown; } catch { return null; } })()) : null;
+      if (!a?.success) { reject(new Error(signal || code !== 0 ? `the PDF reader stopped (${signal ?? `exit ${code}`}); a PDF that needs more than ${o.heapMb ?? PDF_WORKER_HEAP_MB} MB is refused` : "the PDF reader's answer did not parse")); return; }
+      if (!a.data.ok) { reject(new Error(a.data.error)); return; }
+      resolve({ text: a.data.text, pages: a.data.pages });
+    }));
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(Buffer.from(bytes));
+  });
+}

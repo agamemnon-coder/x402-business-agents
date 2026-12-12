@@ -249,7 +249,17 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   credit with no open invoice left is listed as owed back. Paying one is refused whatever its status.
   Only a credit note a person accepted counts (`POST /api/payables/invoices/:id/accept-credit`, with who and how it
   was checked with the supplier): until then it is listed apart as an unverified credit and lowers nothing (red team round
-  4: anyone who could mail the inbox could otherwise zero a supplier's open invoices).
+  4: anyone who could mail the inbox could otherwise zero a supplier's open invoices). Since 12 Dec (X-PLAN-001, ASVS
+  V1.2.4) it also takes the code `POST .../accept-credit-code` shows in the terminal that runs the page (six digits, ten
+  minutes, three tries, used once), as a supplier's verification does: the page's form token alone, which any local
+  process can fetch, accepts nothing.
+- **Quarantine (12 December, P11-029):** a file the malware scan refuses (`src/lib/fileScan.ts`, and the signature
+  scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
+  (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --
+  quarantine` lists them for a person, who deletes one or keeps it as evidence (`-- quarantine delete|keep <Q-id> --by
+  <name> --note "<why>"`). Nothing releases one into the payables: the supplier sends a clean copy. Held files are
+  purged after 30 days, kept ones after a year, and at most 200 are held (the oldest go first).
+  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`.
 - **E-mail:** at most 20 PDFs per e-mail (the rest refused with the reason), one bad attachment does not stop the others,
   an e-mail inside an e-mail is not opened. A PDF over 200 pages or taking over 10 s is refused; models get at most
   50,000 characters (the checks still read the whole text).
@@ -283,7 +293,11 @@ person; nothing is guessed.
 - **PDFs** are read in a worker thread with a 256 MB heap, stopped after 10 s (a busy pdf.js cannot be interrupted on
   the main thread). Before that, the compressed streams are inflated against a budget (64 MB together, deflate inside
   deflate included): a deflate bomb is refused with the reason and the process stays up. The watched folder checks a
-  file's size before reading it.
+  file's size before reading it. With `PURSER_PDF_READER=process` (12 Dec, P11-026) each PDF is read in its own Node
+  process instead: an empty environment (no key of the runner's reaches it), Node's permission model (it may read only
+  the PDF library's files, write nothing, start no process, generate no code from strings), the same heap limit, killed
+  after 10 s, and its one-line answer parsed with zod (`src/ap/pdfTextProcess.ts`, `test/pdf-process-reader.test.ts`).
+  Node 22's permission model does not restrict the network; Purser OS reads PDFs in a DisposableVM, which has none.
 - **The page:** a malformed file name is a 400; a document is served with `default-src 'none'; sandbox`. Recording that
   a person verified a new supplier's bank details needs a code shown only in the terminal that runs the page
   (`POST .../verify-code`, six digits, ten minutes, three tries, used once) and the IBAN's last four characters typed

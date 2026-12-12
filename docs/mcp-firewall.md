@@ -187,6 +187,16 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   (`acceptServerChange`); an approval stays kept. The server is asked again just before an approved call is forwarded. A new version of the same server is recorded
   (`mcp_firewall.server_version_changed`) and passes: each tool's definition has its own pin. A name is what the server
   says of itself, not a signature: it catches a swap, not a server built to impersonate.
+- **A person reviews each upstream every 90 days, and can cut it off (12 Dec, P12-010).** `npm run -s mcp:firewall --
+  review --upstream <id> --by <name> --note "<what you checked>"` records who looked, when, why and what they saw (the
+  server pin and every tool pin, `mcp_firewall_reviews`). A review is due 90 days after the last one, or after the
+  server was first pinned: once overdue, reads still pass but no money or payee call is held or forwarded, audited
+  `mcp_firewall.refused`, until the next review. `-- revoke` refuses every call, reads too, until a new review; `--
+  status` says where the upstream stands. MCP has no signed server identity yet, so a review is a person's check of
+  what answers, not a proof of who (`src/mcpFirewall/review.ts`, `test/mcp-firewall-review.test.ts`). The review and
+  the revocation are rows in the runner's ledger, written by a command on the runner's machine: a local process that
+  can write the ledger can also record a review and lift a revocation. That reopens reads and lets money or payee calls
+  be held again; it never pays: every held call still needs the CFO's passkey over its exact terms.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.

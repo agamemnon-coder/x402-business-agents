@@ -1,0 +1,637 @@
+{
+  "schema": "purser.dependency-provenance/v1",
+  "as_of": "2026-12-12",
+  "source": "registry.npmjs.org (public metadata)",
+  "young_days": 5,
+  "rows": [
+    {
+      "name": "@anthropic-ai/sdk",
+      "version": "1.14.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-24T21:07:30.509Z",
+      "maintainers": 15,
+      "provenance": true,
+      "repository": "git+https://github.com/anthropics/anthropic-sdk-typescript.git",
+      "previous": "1.13.0",
+      "signals": []
+    },
+    {
+      "name": "@metalntwx/metal-agent",
+      "version": "0.3.3",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-23T03:15:50.376Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git+https://github.com/mx56db/metal.git",
+      "previous": "0.3.2",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@metalntwx/metal-pay",
+      "version": "0.3.4",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-27T01:40:52.479Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git+https://github.com/mx56db/metal.git",
+      "previous": "0.3.3",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@metalntwx/metal-ts",
+      "version": "0.3.2",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-15T23:43:38.678Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git+https://github.com/mx56db/metal.git",
+      "previous": "0.3.1",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.2",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-23T18:11:38.362Z",
+      "maintainers": 5,
+      "provenance": true,
+      "repository": "git+https://github.com/modelcontextprotocol/typescript-sdk.git",
+      "previous": "1.32.1",
+      "signals": []
+    },
+    {
+      "name": "@noble/curves",
+      "version": "1.9.7",
+      "kind": "runtime",
+      "published_by": "paulmillr",
+      "published_at": "2025-08-15T14:38:36.878Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/paulmillr/noble-curves.git",
+      "previous": "1.9.6",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "1.8.0",
+      "kind": "runtime",
+      "published_by": "paulmillr",
+      "published_at": "2025-04-21T21:24:05.654Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/paulmillr/noble-hashes.git",
+      "previous": "1.7.2",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@noble/post-quantum",
+      "version": "0.7.1",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-08-27T15:55:03.167Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/paulmillr/noble-post-quantum.git",
+      "previous": "0.7.0",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@simplewebauthn/server",
+      "version": "14.1.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-06T20:23:38.684Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/MasterKale/SimpleWebAuthn.git",
+      "previous": "14.0.3",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@webpqc/hqc",
+      "version": "0.1.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-12-03T20:21:44.638Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/dajiaji/webpqc.git",
+      "previous": "0.0.1",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@x402/core",
+      "version": "2.32.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-20T18:33:27.430Z",
+      "maintainers": 3,
+      "provenance": true,
+      "repository": "https://github.com/x402-foundation/x402",
+      "previous": "2.31.0",
+      "signals": []
+    },
+    {
+      "name": "@x402/express",
+      "version": "2.32.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-20T18:44:46.528Z",
+      "maintainers": 3,
+      "provenance": true,
+      "repository": "https://github.com/x402-foundation/x402",
+      "previous": "2.31.0",
+      "signals": []
+    },
+    {
+      "name": "@x402/fetch",
+      "version": "2.32.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-20T18:44:20.178Z",
+      "maintainers": 3,
+      "provenance": true,
+      "repository": "https://github.com/x402-foundation/x402",
+      "previous": "2.31.0",
+      "signals": []
+    },
+    {
+      "name": "better-sqlite3",
+      "version": "13.2.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-14T09:20:22.715Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git://github.com/WiseLibs/better-sqlite3.git",
+      "previous": "13.1.1",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "express",
+      "version": "5.3.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-09T12:56:54.505Z",
+      "maintainers": 5,
+      "provenance": true,
+      "repository": "git+https://github.com/expressjs/express.git",
+      "previous": "4.22.3",
+      "signals": []
+    },
+    {
+      "name": "express-rate-limit",
+      "version": "8.7.5",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-18T23:02:52.085Z",
+      "maintainers": 2,
+      "provenance": true,
+      "repository": "git+https://github.com/express-rate-limit/express-rate-limit.git",
+      "previous": "8.7.4",
+      "signals": []
+    },
+    {
+      "name": "http-message-sig",
+      "version": "0.3.0",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-08-31T13:58:02.473Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/cloudflare/web-bot-auth.git",
+      "previous": "0.2.0",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "pdfkit",
+      "version": "0.21.0",
+      "kind": "runtime",
+      "published_by": "blikblum-dev",
+      "published_at": "2026-11-20T03:58:22.664Z",
+      "maintainers": 4,
+      "provenance": false,
+      "repository": "git+https://github.com/foliojs/pdfkit.git",
+      "previous": "0.20.2",
+      "signals": [
+        "maintainer_changed"
+      ]
+    },
+    {
+      "name": "qrcode",
+      "version": "1.5.4",
+      "kind": "runtime",
+      "published_by": "soldair",
+      "published_at": "2024-08-05T21:52:58.518Z",
+      "maintainers": 2,
+      "provenance": false,
+      "repository": "git://github.com/soldair/node-qrcode.git",
+      "previous": "1.5.3",
+      "signals": []
+    },
+    {
+      "name": "unpdf",
+      "version": "2.2.3",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-26T13:58:23.454Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/unjs/unpdf.git",
+      "previous": "2.2.2",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "viem",
+      "version": "2.58.8",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-11-26T23:58:36.425Z",
+      "maintainers": 2,
+      "provenance": true,
+      "repository": "https://github.com/wevm/viem.git",
+      "previous": "2.58.7",
+      "signals": []
+    },
+    {
+      "name": "zod",
+      "version": "4.6.7",
+      "kind": "runtime",
+      "published_by": "github actions",
+      "published_at": "2026-10-12T16:29:37.778Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/colinhacks/zod.git",
+      "previous": "4.6.6",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@eslint/js",
+      "version": "10.0.1",
+      "kind": "dev",
+      "published_by": "eslintbot",
+      "published_at": "2026-02-06T22:34:56.290Z",
+      "maintainers": 2,
+      "provenance": false,
+      "repository": "git+https://github.com/eslint/eslint.git",
+      "previous": "9.39.2",
+      "signals": []
+    },
+    {
+      "name": "@ethereumjs/common",
+      "version": "10.1.3",
+      "kind": "dev",
+      "published_by": "holgerd77",
+      "published_at": "2026-08-21T12:55:03.498Z",
+      "maintainers": 4,
+      "provenance": false,
+      "repository": "git+https://github.com/ethereumjs/ethereumjs-monorepo.git",
+      "previous": "10.1.2",
+      "signals": []
+    },
+    {
+      "name": "@ethereumjs/evm",
+      "version": "10.1.3",
+      "kind": "dev",
+      "published_by": "holgerd77",
+      "published_at": "2026-08-21T12:54:29.026Z",
+      "maintainers": 4,
+      "provenance": false,
+      "repository": "git+https://github.com/ethereumjs/ethereumjs-monorepo.git",
+      "previous": "10.1.2",
+      "signals": []
+    },
+    {
+      "name": "@ethereumjs/util",
+      "version": "10.1.3",
+      "kind": "dev",
+      "published_by": "holgerd77",
+      "published_at": "2026-08-21T12:55:59.275Z",
+      "maintainers": 4,
+      "provenance": false,
+      "repository": "git+https://github.com/ethereumjs/ethereumjs-monorepo.git",
+      "previous": "10.1.2",
+      "signals": []
+    },
+    {
+      "name": "@openzeppelin/contracts",
+      "version": "5.6.1",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-02-27T15:02:34.830Z",
+      "maintainers": 6,
+      "provenance": true,
+      "repository": "git+https://github.com/OpenZeppelin/openzeppelin-contracts.git",
+      "previous": "5.6.0",
+      "signals": []
+    },
+    {
+      "name": "@types/better-sqlite3",
+      "version": "9.6.0",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2026-08-01T06:19:40.247Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "7.6.13",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@types/express",
+      "version": "5.0.6",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2025-12-01T20:35:51.488Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "4.17.25",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@types/node",
+      "version": "26.6.11",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2026-11-26T00:49:59.710Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "24.19.4",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@types/pdfkit",
+      "version": "0.17.7",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2026-10-22T12:06:30.417Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "0.17.6",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@types/pngjs",
+      "version": "6.0.5",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2024-05-02T19:35:34.759Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "6.0.4",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@types/qrcode",
+      "version": "1.5.6",
+      "kind": "dev",
+      "published_by": "types",
+      "published_at": "2025-10-24T04:28:45.136Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "previous": "1.5.5",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "@vitest/coverage-v8",
+      "version": "5.1.2",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-11-25T11:50:54.136Z",
+      "maintainers": 4,
+      "provenance": true,
+      "repository": "git+https://github.com/vitest-dev/vitest.git",
+      "previous": "5.1.1",
+      "signals": []
+    },
+    {
+      "name": "ajv",
+      "version": "8.20.0",
+      "kind": "dev",
+      "published_by": "esp",
+      "published_at": "2026-04-24T15:22:16.529Z",
+      "maintainers": 2,
+      "provenance": false,
+      "repository": "git+https://github.com/ajv-validator/ajv.git",
+      "previous": "6.15.0",
+      "signals": []
+    },
+    {
+      "name": "eslint",
+      "version": "10.16.0",
+      "kind": "dev",
+      "published_by": "eslintbot",
+      "published_at": "2026-11-27T16:23:21.440Z",
+      "maintainers": 2,
+      "provenance": false,
+      "repository": "git+https://github.com/eslint/eslint.git",
+      "previous": "10.15.0",
+      "signals": []
+    },
+    {
+      "name": "fast-check",
+      "version": "4.11.0",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-11-21T22:44:30.307Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/dubzzz/fast-check.git",
+      "previous": "4.10.3",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "jsqr",
+      "version": "1.4.0",
+      "kind": "dev",
+      "published_by": "jefff",
+      "published_at": "2021-04-24T03:17:20.646Z",
+      "maintainers": 2,
+      "provenance": false,
+      "repository": "git+https://github.com/cozmo/jsQR.git",
+      "previous": "1.3.1",
+      "signals": []
+    },
+    {
+      "name": "knip",
+      "version": "6.49.0",
+      "kind": "dev",
+      "published_by": "webpro",
+      "published_at": "2026-11-27T20:21:35.059Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git+https://github.com/webpro-nl/knip.git",
+      "previous": "6.48.0",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "node-seal",
+      "version": "7.0.0",
+      "kind": "dev",
+      "published_by": "s0l0ist",
+      "published_at": "2025-11-08T22:07:23.821Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/s0l0ist/node-seal.git",
+      "previous": "6.0.3",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "playwright",
+      "version": "1.65.1",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-11-13T21:15:10.738Z",
+      "maintainers": 5,
+      "provenance": true,
+      "repository": "git+https://github.com/microsoft/playwright.git",
+      "previous": "1.65.0",
+      "signals": []
+    },
+    {
+      "name": "pngjs",
+      "version": "7.0.0",
+      "kind": "dev",
+      "published_by": "lukeapage",
+      "published_at": "2023-02-20T06:59:21.772Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git://github.com/pngjs/pngjs.git",
+      "previous": "6.0.0",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "solc",
+      "version": "0.8.36",
+      "kind": "dev",
+      "published_by": "nikola-matic",
+      "published_at": "2026-07-09T09:21:35.323Z",
+      "maintainers": 6,
+      "provenance": false,
+      "repository": "git+https://github.com/ethereum/solc-js.git",
+      "previous": "0.8.35",
+      "signals": []
+    },
+    {
+      "name": "tsx",
+      "version": "4.23.15",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-09-20T07:22:17.792Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/privatenumber/tsx.git",
+      "previous": "4.23.14",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
+      "name": "typescript",
+      "version": "6.0.3",
+      "kind": "dev",
+      "published_by": "typescript-bot",
+      "published_at": "2026-04-16T23:38:27.905Z",
+      "maintainers": 7,
+      "provenance": false,
+      "repository": "git+https://github.com/microsoft/TypeScript.git",
+      "previous": "6.0.2",
+      "signals": []
+    },
+    {
+      "name": "typescript-eslint",
+      "version": "8.74.0",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-11-23T17:06:58.945Z",
+      "maintainers": 2,
+      "provenance": true,
+      "repository": "https://github.com/typescript-eslint/typescript-eslint.git",
+      "previous": "8.73.0",
+      "signals": []
+    },
+    {
+      "name": "vitest",
+      "version": "5.1.2",
+      "kind": "dev",
+      "published_by": "github actions",
+      "published_at": "2026-11-25T11:52:10.118Z",
+      "maintainers": 5,
+      "provenance": true,
+      "repository": "git+https://github.com/vitest-dev/vitest.git",
+      "previous": "5.1.1",
+      "signals": []
+    },
+    {
+      "name": "yaml",
+      "version": "2.9.1",
+      "kind": "dev",
+      "published_by": "eemeli",
+      "published_at": "2026-09-11T20:30:10.905Z",
+      "maintainers": 1,
+      "provenance": false,
+      "repository": "git+https://github.com/eemeli/yaml.git",
+      "previous": "2.9.0",
+      "signals": [
+        "single_maintainer"
+      ]
+    }
+  ],
+  "to_look_at": [
+    "pdfkit@0.21.0: maintainer_changed"
+  ]
+}

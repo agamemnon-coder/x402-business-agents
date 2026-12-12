@@ -1,0 +1,4 @@
+{ "title": "test fixture shaped like CISA's KEV feed, made-up CVE ids", "catalogVersion": "2099.01.01", "vulnerabilities": [
+  { "cveID": "CVE-2099-0001", "vendorProject": "fixture", "product": "fixture", "dateAdded": "2099-01-01", "knownRansomwareCampaignUse": "Known" },
+  { "cveID": "CVE-2099-9999", "vendorProject": "fixture", "product": "other", "dateAdded": "2099-01-02", "knownRansomwareCampaignUse": "Unknown" }
+] }

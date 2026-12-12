@@ -14,6 +14,7 @@ import { CATALOGUE, Task, type TaskKind } from "./hub.js";
 import { credentialIdB64u, type OutwardPrompt, OutwardAnswer, verifyTouch } from "./prompt.js";
 import type { Lockout, Touch } from "../../shell/src/auth.js";
 import { ROLES } from "./config.js";
+import { RadioTarget } from "./radios.js";
 
 const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOGUE[k].gate === "pin+key");
 
@@ -42,6 +43,9 @@ export const GatedRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("execute"), action: z.unknown(), content: Content.optional(), grant: z.string().regex(/^[0-9a-f]{32}$/) }),
   z.strictObject({ op: z.literal("audit"), role: z.enum([...ROLES, "system"]), action: z.string().regex(/^[a-z][a-z0-9_.]{1,60}$/), params: z.unknown(), outcome: z.enum(["done", "refused", "failed", "started"]), detail: z.string().max(200) }),
   z.strictObject({ op: z.literal("audit.read") }),
+  // X-591-134: turning a radio OFF only takes away, so the gate does it on request with no PIN; /dev/rfkill is the
+  // gate's alone (no uaccess), so no program running as the owner can turn one on, or off, by itself.
+  z.strictObject({ op: z.literal("radio.off"), radio: RadioTarget }),
 ]);
 
 /** What the secure screen shows for an action. A secret's value is never shown or logged: only its name. */
@@ -71,6 +75,8 @@ export interface GatedDeps {
   audit: AuditLog;
   now?: () => number;
   requestId?: () => string;
+  /** Turns a radio (or every radio) off: rfkill block, as the gate (X-591-134). Absent: refused. */
+  radioOff?: (radio: string) => void;
 }
 
 export function createGated(d: GatedDeps) {
@@ -138,6 +144,15 @@ export function createGated(d: GatedDeps) {
       case "execute": return execute(r.data.action, r.data.grant, r.data.content);
       case "audit": d.audit.append({ role: r.data.role, action: r.data.action, params: r.data.params ?? null, gate: "none", outcome: r.data.outcome, detail: r.data.detail }); return { ok: true };
       case "audit.read": return { ok: true, lines: d.audit.lines().slice(-500) };
+      case "radio.off": {
+        if (!d.radioOff) return { ok: false, code: "unavailable", reason: "this gate turns no radio off" };
+        try { d.radioOff(r.data.radio); } catch (e) {
+          d.audit.append({ role: "operator", action: "radio.off", params: { radio: r.data.radio }, gate: "none", outcome: "failed", detail: (e as Error).message });
+          return { ok: false, code: "failed", reason: (e as Error).message.slice(0, 200) };
+        }
+        d.audit.append({ role: "operator", action: "radio.off", params: { radio: r.data.radio }, gate: "none", outcome: "done", detail: r.data.radio === "all" ? "airplane mode on" : `${r.data.radio} off` });
+        return { ok: true };
+      }
     }
   }
   return { authorize, execute, handle };

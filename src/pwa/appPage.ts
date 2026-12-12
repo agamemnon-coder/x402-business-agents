@@ -6,6 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { withAppHead } from "./manifest.js";
+import { ttDefaultJs } from "../ui/trustedTypes.js";
 
 /**
  * Subresource Integrity for the start page's one script (4 Dec; docs/security/code-transparency.md): the browser runs
@@ -50,8 +51,9 @@ export function appStartPage(iconVersion: string): string {
 }
 
 /** /assets/app.js: the start page's one script. The link is read here and goes nowhere but the dashboard's "#". */
+// Trusted Types (P11-007): the default policy first (src/ui/trustedTypes.ts), letting only the service worker's URL through.
 export const APP_START_SCRIPT = `"use strict";
-(function () {
+${ttDefaultJs(["/sw.js"])}(function () {
   var VIEW = /(?:^#|&)view=([0-9a-f]{32})(?:&|$)/, RUNNER = /(?:^#|&)runner=([A-Za-z0-9_-]{80,200})(?:&|$)/;
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
   var kept = "";

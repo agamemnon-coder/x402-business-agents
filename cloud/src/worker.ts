@@ -8,7 +8,12 @@ import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
-import { resealAll, useFieldKey } from "./sealedFields.js";
+import { fieldKeyring, resealAll, useFieldKey } from "./sealedFields.js";
+import { useCloudPqSecret } from "./pqSigning.js";
+import { loadCompositePq } from "../../src/crypto/compositeSig.js";
+import { loadXwing } from "../../src/crypto/xwingLean.js";
+import { runSecurityCheckpoints } from "./securityCheckpoints.js";
+import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek.js";
 import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
@@ -125,6 +130,21 @@ export interface Bindings {
   /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
   OAUTH_TOKEN_KEY_PREVIOUS?: string;
   /**
+   * The post-quantum layer of each company's data keys (12 Dec 2026; ./tenantDek.ts): an X-Wing (X25519 + ML-KEM-768)
+   * key, 32 random bytes in base64. Set: every data key is wrapped hybrid (new ones at once, the rest on use and by the
+   * daily job). The previous one only during its rotation. Unset: data keys stay wrapped by OAUTH_TOKEN_KEY alone.
+   */
+  PURSER_DEK_PQ_KEY?: string;
+  PURSER_DEK_PQ_KEY_PREVIOUS?: string;
+  /**
+   * "1": no data key wrapped classically only (w1) is read or written for any company (./tenantDek.ts): the no-downgrade
+   * anchor outside the database. The owner sets it once the daily job logs tenant_deks_hybrid_wrapped with
+   * classical_left 0.
+   */
+  PURSER_DEK_CLASSICAL_REFUSED?: string;
+  /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
+  PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
+  /**
    * Purser's own IAM principal for companies' AWS KMS keys (./tenantKeys.ts, docs/security/byok.md): an access key
    * allowed only kms:GenerateDataKey and kms:Decrypt, on keys in other accounts whose key policy names it. Both secrets;
    * unset: "Your own key" does not offer AWS KMS.
@@ -164,6 +184,9 @@ export interface Bindings {
   OIDC_GOOGLE_CLIENT_SECRET?: string;
   OIDC_MICROSOFT_CLIENT_ID?: string;
   OIDC_MICROSOFT_CLIENT_SECRET?: string;
+  /** X-PLAN-008: the certificate credential for private_key_jwt (secrets): its x5t#S256 thumbprint and RSA PKCS#8 key. */
+  OIDC_MICROSOFT_CERT_THUMBPRINT_S256?: string;
+  OIDC_MICROSOFT_CERT_KEY?: string;
   /** "common" (the default), "organizations" or one directory's id. */
   OIDC_MICROSOFT_TENANT?: string;
   /** Apple: the Services ID, the team id, the Sign in with Apple key's id and its private key (the .p8 file's text). */
@@ -225,7 +248,10 @@ export function connectOf(b: Bindings): ConnectEnv | undefined {
 export function oidcOf(b: Bindings): OidcEnv | undefined {
   const clients: OidcEnv["clients"] = {
     ...(b.OIDC_GOOGLE_CLIENT_ID && b.OIDC_GOOGLE_CLIENT_SECRET ? { google: { clientId: b.OIDC_GOOGLE_CLIENT_ID, clientSecret: b.OIDC_GOOGLE_CLIENT_SECRET } } : {}),
-    ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
+    // With the certificate credential set, Microsoft uses private_key_jwt and the client secret is not read (X-PLAN-008).
+    ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256 && b.OIDC_MICROSOFT_CERT_KEY
+      ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, certificate: { thumbprintS256: b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256, privateKeyPem: b.OIDC_MICROSOFT_CERT_KEY }, tenant: b.OIDC_MICROSOFT_TENANT || "common" } }
+      : b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
     ...(b.OIDC_APPLE_CLIENT_ID && b.OIDC_APPLE_TEAM_ID && b.OIDC_APPLE_KEY_ID && b.OIDC_APPLE_PRIVATE_KEY ? { apple: { clientId: b.OIDC_APPLE_CLIENT_ID, apple: { teamId: b.OIDC_APPLE_TEAM_ID, keyId: b.OIDC_APPLE_KEY_ID, privateKeyPem: b.OIDC_APPLE_PRIVATE_KEY } } } : {}),
   };
   return Object.keys(clients).length ? { clients, fetch: (i, init) => fetch(i, init) } : undefined;
@@ -246,11 +272,22 @@ export function integrityOf(b: Bindings): IntegrityKeys {
   return k;
 }
 
+/** The post-quantum code this isolate's secrets call for, loaded once (a dynamic import; src/crypto/compositeSig.ts, xwingLean.ts). */
+async function cloudPqLibs(b: Bindings): Promise<void> {
+  if (b.PURSER_CLOUD_CHECKPOINT_KEY) await loadCompositePq();
+  if (b.PURSER_DEK_PQ_KEY) await loadXwing();
+}
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
   // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
   useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
+  // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the hybrid wrap of each company's data keys, and the
+  // composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
+  useDekPqKey(b.PURSER_DEK_PQ_KEY ?? null, b.PURSER_DEK_PQ_KEY_PREVIOUS ?? null);
+  useDekClassicalRefused(b.PURSER_DEK_CLASSICAL_REFUSED === "1");
+  useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
   // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
@@ -285,6 +322,7 @@ export default {
     if (toHttps) return toHttps;
     // The passkeys' relying party and the same-origin check follow the request's host when it is allowed (./hostOrigin.ts).
     const env = forRequest(envOf(b), req);
+    await cloudPqLibs(b);
     // Work that may finish after the answer (approval alerts after a runner's push, final review S4).
     if (ctx) env.waitUntil = (p) => ctx.waitUntil(p);
     const res = await handle(req, env);
@@ -298,6 +336,7 @@ export default {
   },
   async email(msg: InboundEmail, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
@@ -311,6 +350,7 @@ export default {
   /** INBOX_QUEUE's consumer: each e-mail filed into the company's engine, retried later, or marked refused. */
   async queue(batch: { messages: readonly QueuedMessage[] }, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
@@ -318,6 +358,7 @@ export default {
   },
   async scheduled(event: unknown, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and after the
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
@@ -379,6 +420,21 @@ export default {
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
       logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, rewrapped: r.rewrapped, rotated: r.rotated, destroyed: r.destroyed, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+    });
+    // 12 Dec 2026: every company's data key wrapped hybrid (X-Wing inside the KEK's wrap; ./tenantDek.ts), and each
+    // company marked hybrid once none is left classical only; nothing without PURSER_DEK_PQ_KEY.
+    await edge("dek_hybrid_wrap_failed", async () => {
+      const ring = await fieldKeyring();
+      if (!ring) return;
+      const r = await hybridWrapDeks(env.sql, ring, new Date());
+      logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
+      // A company just marked had its data keys rotated: its values move under the new ones now (./sealedFields.ts).
+      if (r.rotated) await resealAll(env.sql, new Date());
+    });
+    // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
+    await edge("security_checkpoints_failed", async () => {
+      const r = await runSecurityCheckpoints(env.sql, new Date());
+      if (r.made || r.failed) logEvent(r.failed ? "warn" : "info", "security_checkpoints", r);
     });
     // Signed audit checkpoints on a schedule (./engine/checkpoints.ts, controls L1): every company's engine opened, so a
     // quiet company's chain is signed and its anchor moved (signed) too; one without the key fails closed and is logged.

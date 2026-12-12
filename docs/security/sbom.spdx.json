@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "x402-business-agents@1.8.1",
-  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-1.8.1-2aa95a39-7876-47a5-8706-0c7f404d00f7",
+  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-1.8.1-218a179d-b857-4f33-bcd9-aa9d2468a033",
   "creationInfo": {
-    "created": "2026-12-10T19:58:32.049Z",
+    "created": "2026-12-12T17:45:03.382Z",
     "creators": [
       "Tool: npm/cli-10.9.9"
     ]
@@ -4698,6 +4698,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.7",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.8.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.8.1",
       "relationshipType": "DEPENDENCY_OF"
     },

@@ -55,6 +55,22 @@ stateDiagram-v2
   runs out, or at the first authorisation it did not expect. A charge outside a window is declined by Airwallex with
   `CARD_INACTIVE` before money moves. Tested against the Issuing stand-in, not yet against the live sandbox; the limits
   of this control are in [security.md](security.md#agent-cards-frozen-by-default-19-november-fifth-round).
+- **A real-time answer, fail safe (12 December, P13-026).** Where the rail asks the card's owner before it approves a
+  charge (a remote authorisation request), `src/policy/remoteAuth.ts` answers it: APPROVED only for the purchase a
+  window Purser opened expects (its merchant, its exact amount in cents, in the card's currency, inside the window, not
+  used by an earlier authorisation) while the policy still allows the card; DECLINED for everything else. One window
+  approves one purchase: the decision and its record are one immediate transaction, and an approval already given in
+  the window counts as its use before Airwallex's webhook reports the transaction. The request's HMAC is checked first,
+  its signed timestamp must be within five minutes (an older one is a replay). The same transaction id asked again is
+  answered from its earlier record only when that record is under five minutes old and the request is the same charge
+  (the card's agent, the amount in cents, the currency, the merchant), and an approval only while the policy still
+  allows the card; anything else under an id already answered is DECLINED, and every repeat is recorded. That lookup
+  is made inside the same immediate transaction, so two requests with one id at once get at most one approval, and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
+  that throws or one reached after 1.5 seconds (even a synchronous one) is DECLINED, and each answer is audited
+  (`card.remote_auth`). Tested with the
+  Issuing stand-in (`test/card-remote-auth.test.ts`). Not wired to a live endpoint: remote authorisation is a feature
+  Airwallex enables per account, and the relay passes webhooks on after answering them, so the synchronous route waits
+  on that.
 - **The card is the guardrail.** The agent does not check its own limit before buying, on purpose: even an agent that
   ignores its policy cannot spend past the card. `npm run cards -- buy packwise-pro` (45.00 EUR on a 30.00 card)
   is declined by Airwallex with `LIMIT_EXCEEDED`. The decline is in the audit log and shown red on the dashboard.

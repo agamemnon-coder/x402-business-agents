@@ -10,15 +10,16 @@
 //                         its original's bill), counted apart from the ledger's own unique index and trigger
 //
 // The objective of each is all of them: one miss is a breach, named by its id, never averaged into a percentage.
-import { createHash } from "node:crypto";
+import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal } from "../lib/invoiceKey.js";
+import { termsHash, type Terms } from "../lib/terms.js";
 
 export const SLI_WINDOW_DAYS = 30;
 /** The longest a reconciliation may come after the one before (src/ops/health.ts raises reconciliation_stale after it). */
 const RECONCILE_MAX_GAP_HOURS = 3;
 
-interface MoneySli {
+export interface MoneySli {
   window: { from: string; to: string; days: number };
   approval_correctness: { executed: number; correct: number; misses: string[] };
   reconciliation: { runs: number; clean: number; with_differences: string[]; longest_gap_hours: number | null };
@@ -26,17 +27,21 @@ interface MoneySli {
   met: { approval_correctness: boolean; reconciliation: boolean; pay_once: boolean };
 }
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
 export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
   const from = new Date(now.getTime() - days * 86_400_000).toISOString();
   const to = now.toISOString();
 
-  const executed = db.prepare(`SELECT p.proposal_id, p.terms_json, p.terms_sha256, a.decision, a.approved_sha256 FROM proposals p
+  const executed = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, p.terms_sha256, a.decision, a.approved_sha256 FROM proposals p
     LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'EXECUTED' AND p.created_at >= ? AND p.created_at <= ? ORDER BY p.proposal_id`)
-    .all(from, to) as { proposal_id: string; terms_json: string; terms_sha256: string; decision: string | null; approved_sha256: string | null }[];
-  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || sha256(p.terms_json) !== p.terms_sha256).map((p) => p.proposal_id);
+    .all(from, to) as { proposal_id: string; kind: string; terms_json: string; terms_sha256: string; decision: string | null; approved_sha256: string | null }[];
+  // The stored terms hashed as the approval hashed them: their canonical form (src/lib/terms.ts), not the JSON text as
+  // stored, whose key order is not the canonical one (review, 12 Dec: every real payment read as a miss).
+  const storedHash = (json: string): string | null => { try { return termsHash(JSON.parse(json) as Terms); } catch { return null; } };
+  // The terms' own kind must be the proposal's, as the approval checks it (src/policy/approvals.ts).
+  const kindOf = (json: string): string | null => { try { return String((JSON.parse(json) as { kind?: unknown }).kind); } catch { return null; } };
+  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || storedHash(p.terms_json) !== p.terms_sha256 || kindOf(p.terms_json) !== p.kind).map((p) => p.proposal_id);
 
   const runs = (db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'reconcile.done' AND ts >= ? AND ts <= ? ORDER BY ts, seq").all(from, to) as { seq: number; ts: string; payload_json: string }[])
     .map((r) => { let d: number; try { const v = (JSON.parse(r.payload_json) as { differences?: unknown }).differences; d = typeof v === "number" ? v : 1; } catch { d = 1; } return { id: `reconcile#${r.seq}`, at: Date.parse(r.ts), differences: d }; });
@@ -65,4 +70,38 @@ export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
       pay_once: paidTwice.length === 0,
     },
   };
+}
+
+/** How often the runner measures the money SLIs itself (P20-032): daily. */
+export const MONEY_SLI_EVERY_MS = 24 * 3_600_000;
+export const MONEY_SLI_EVENT = "ops.money_sli";
+/** The audit event's alert code when the last measurement missed an SLI (src/ops/health.ts raises it). */
+export const MONEY_SLI_ALERT = "money_sli_missed";
+
+/**
+ * The runner's daily measurement (src/cli/relay.ts, every MONEY_SLI_EVERY_MS): the money SLIs over their window,
+ * recorded in the audit log (ops.money_sli: what was met, and the ids of any miss), so a miss is an alarm on /health
+ * until a later measurement meets every SLI again. Reads only, apart from that one row.
+ */
+export function recordMoneySli(db: DB, now: Date, audit: (event: string, payload: Json) => void): MoneySli {
+  const s = moneySli(db, now);
+  audit(MONEY_SLI_EVENT, {
+    window_days: s.window.days, met: s.met,
+    approval_misses: s.approval_correctness.misses.slice(0, 20), reconciliation_with_differences: s.reconciliation.with_differences.slice(0, 20), paid_twice: s.pay_once.paid_twice.slice(0, 20),
+    executed: s.approval_correctness.executed, reconciliation_runs: s.reconciliation.runs, paid_bills: s.pay_once.paid_bills,
+  });
+  return s;
+}
+
+/** The latest recorded measurement's misses, or null when it met every SLI (or none was recorded). */
+export function lastMoneySliMiss(db: DB): { at: string; missed: string[]; ids: string[] } | null {
+  if (!has(db, "audit_log")) return null;
+  const r = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? ORDER BY seq DESC LIMIT 1").get(MONEY_SLI_EVENT) as { ts: string; payload_json: string } | undefined;
+  if (!r) return null;
+  let p: { met?: Record<string, unknown>; approval_misses?: unknown; reconciliation_with_differences?: unknown; paid_twice?: unknown };
+  try { p = JSON.parse(r.payload_json) as typeof p; } catch { return { at: r.ts, missed: ["unreadable"], ids: [] }; }
+  const missed = Object.entries(p.met ?? {}).filter(([, v]) => v !== true).map(([k]) => k);
+  if (!missed.length) return null;
+  const ids = [p.approval_misses, p.reconciliation_with_differences, p.paid_twice].flatMap((x) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []));
+  return { at: r.ts, missed, ids };
 }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:bf046ce3-290e-5e86-a03c-b2d25ebb1937",
+  "serialNumber": "urn:uuid:8d8df9e6-9dad-5bad-8365-012f7e79d6fc",
   "version": 1,
   "metadata": {
     "component": {
@@ -96,6 +96,9 @@
             "location": "src/ap/checkerAgent.ts"
           },
           {
+            "location": "src/ap/fileQuarantine.ts"
+          },
+          {
             "location": "src/ap/inbox.ts"
           },
           {
@@ -144,6 +147,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/audit/provenance.ts"
+          },
+          {
             "location": "src/audit/seal.ts"
           },
           {
@@ -181,6 +187,12 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/cloudExportManifest.ts"
+          },
+          {
+            "location": "src/crypto/compositeSig.ts"
           },
           {
             "location": "src/crypto/falcon.ts"
@@ -376,9 +388,6 @@
           },
           {
             "location": "src/openBanking/pis.ts"
-          },
-          {
-            "location": "src/ops/moneySli.ts"
           },
           {
             "location": "src/ops/offsiteBackup.ts"
@@ -673,6 +682,12 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/securityCheckpoints.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "cloud/src/try/botCheck.ts"
@@ -1296,6 +1311,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/compositeSig.ts"
+          },
+          {
             "location": "src/crypto/pqChannelRequest.ts"
           },
           {
@@ -1332,7 +1350,13 @@
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/pqSigning.ts"
+          },
+          {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "worker/src/webPush.ts"
@@ -1593,6 +1617,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/crypto/compositeSig.ts"
+          },
+          {
             "location": "src/crypto/frost/dkg.ts"
           },
           {
@@ -1827,6 +1854,9 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/compositeSig.ts"
           },
           {
             "location": "src/crypto/pqCa.ts"
@@ -2152,6 +2182,9 @@
             "location": "src/crypto/pqenc/kems.ts"
           },
           {
+            "location": "src/crypto/xwingLean.ts"
+          },
+          {
             "location": "src/fraudintel/evaluator.ts"
           },
           {
@@ -2159,6 +2192,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -2179,7 +2215,7 @@
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+          "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited); in Purser Cloud's Worker (12 Dec 2026, the hybrid wrap of each company's data keys, cloud/src/tenantDek.ts) the same KEM from @noble/post-quantum's ML-KEM-768, @noble/curves' X25519 and @noble/hashes' SHA3-256 and SHAKE256, combined exactly as the draft writes it (src/crypto/xwingLean.ts), held byte for byte to the library's X-Wing"
         }
       ]
     },
@@ -2266,6 +2302,9 @@
         "occurrences": [
           {
             "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/crypto/pqReadiness.ts"
           },
           {
             "location": "src/fraudintel/evaluator.ts"
@@ -3226,6 +3265,50 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pss-sha256",
+      "name": "RSASSA-PSS (RSA-2048+, SHA-256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "2048+",
+          "cryptoFunctions": [
+            "sign"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.10"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "cloud/src/oidc.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm. Microsoft's certificate credentials choose RSA; the assertion lives five minutes and authenticates a sign-in that is read only and never approves (a passkey does). It moves when Entra accepts a post-quantum credential."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "signing the PS256 client assertion (private_key_jwt, RFC 7523) with which Purser Cloud authenticates to Microsoft Entra's token endpoint once the owner registers a certificate credential (cloud/src/oidc.ts microsoftClientAssertion, X-PLAN-008): the client secret is then never sent"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/algorithm/rsassa-pss-4096-sha384",
       "name": "RSASSA-PSS (RSA-4096, SHA-384)",
       "cryptoProperties": {
@@ -3461,6 +3544,9 @@
             "location": "src/compliance/screening.ts"
           },
           {
+            "location": "src/crypto/pqReadiness.ts"
+          },
+          {
             "location": "src/crypto/steward/policy.ts"
           },
           {
@@ -3621,6 +3707,9 @@
           },
           {
             "location": "src/airwallex/webhooks.ts"
+          },
+          {
+            "location": "src/ap/fileQuarantine.ts"
           },
           {
             "location": "src/ap/pdfTextPurserOs.ts"
@@ -3962,6 +4051,9 @@
             "location": "cloud/src/exports.ts"
           },
           {
+            "location": "cloud/src/oidc.ts"
+          },
+          {
             "location": "cloud/src/privacy.ts"
           },
           {
@@ -3993,6 +4085,9 @@
           },
           {
             "location": "cloud/src/tryPage.ts"
+          },
+          {
+            "location": "cloud/src/valueRoutes.ts"
           },
           {
             "location": "worker/src/core.ts"
@@ -4435,6 +4530,9 @@
             "location": "src/crypto/pqCa.ts"
           },
           {
+            "location": "src/crypto/pqReadiness.ts"
+          },
+          {
             "location": "src/icc/pqTransport.ts"
           },
           {
@@ -4448,6 +4546,12 @@
           },
           {
             "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "src/ops/runnerStart.ts"
+          },
+          {
+            "location": "src/ops/startGate.ts"
           },
           {
             "location": "notary/src/dialout.ts"
@@ -4560,6 +4664,7 @@
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",
+        "crypto/algorithm/rsassa-pss-sha256",
         "crypto/algorithm/rsassa-pss-4096-sha384",
         "crypto/algorithm/ecdsa-p384",
         "crypto/algorithm/kms-symmetric-wrap",

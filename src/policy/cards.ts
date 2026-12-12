@@ -116,7 +116,7 @@ const haltCardWords = (db: DB, now: Date, stop: string): string | null => {
  */
 export const CARD_WINDOW_MS = 2 * 60_000;
 /** How far apart Airwallex's clock and ours may be when an authorisation is matched to a window. */
-const WINDOW_SKEW_MS = 60_000;
+export const WINDOW_SKEW_MS = 60_000;
 export interface CardWindow { agent: string; amount: string; merchant: string; until: string; why: string }
 
 /** The window open on this card at `now`, if any: the newest window event for it is an opening that has not run out. */
@@ -219,7 +219,7 @@ export async function chargeInWindow(db: DB, sim: IssuingSim, agent: string, a: 
  * the window of a EUR 1.00 purchase was approved by Airwallex and taken for the purchase). One that does not fit is
  * unexpected: the window closes, and the card is frozen again.
  */
-function expectedByWindow(db: DB, agent: string, transactionId: string, amountCents: number, at: Date): boolean {
+export function expectedByWindow(db: DB, agent: string, transactionId: string, amountCents: number, at: Date): boolean {
   const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'card.window_opened' AND ts <= ? ORDER BY seq DESC LIMIT 20")
     .all(agent, new Date(at.getTime() + WINDOW_SKEW_MS).toISOString()) as { ts: string; payload_json: string }[];
   const fits = rows.filter((r) => {

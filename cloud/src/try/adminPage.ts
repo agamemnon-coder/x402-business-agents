@@ -114,7 +114,7 @@ button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--fg
 export function adminPageHeaders(nonce: string): Record<string, string> {
   return {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`,
     "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex",
     // Security scan, 14 Nov: the same frame as the other pages.
     "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "DENY", "cross-origin-opener-policy": "same-origin",
