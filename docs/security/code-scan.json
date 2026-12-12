@@ -2,8 +2,8 @@
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
   "network": 199,
-  "process": 143,
-  "file-write": 468,
+  "process": 147,
+  "file-write": 473,
   "dynamic-code": 15,
   "time-literal": 53,
   "opaque-blob": 0,
@@ -55,6 +55,9 @@
   "src/ap/checkerAgent.ts": {
    "dynamic-code": 1
   },
+  "src/ap/fileQuarantine.ts": {
+   "file-write": 3
+  },
   "src/ap/inbox.ts": {
    "file-write": 2
   },
@@ -62,6 +65,9 @@
    "dynamic-code": 1
   },
   "src/ap/pdfText.ts": {
+   "process": 2
+  },
+  "src/ap/pdfTextProcess.ts": {
    "process": 2
   },
   "src/ap/pdfTextPurserOs.ts": {
@@ -76,6 +82,9 @@
   },
   "src/apworld/render.ts": {
    "time-literal": 1
+  },
+  "src/audit/provenance.ts": {
+   "process": 2
   },
   "src/autonomy/sourcingProfile.ts": {
    "network": 1
@@ -186,7 +195,7 @@
    "file-write": 1
   },
   "src/cli/auditReport.ts": {
-   "file-write": 1
+   "file-write": 3
   },
   "src/cli/autonomyRecord.ts": {
    "file-write": 4
