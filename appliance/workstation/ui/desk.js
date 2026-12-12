@@ -62,10 +62,10 @@
   /** Four families, dark and quiet: security in deep red, Purser's money and agents in navy, the work apps in black, the
    *  system in white. Each: the tile's two colours, its hairline, its glyph's two colours, and the page's accent. */
   var FAMILY = {
-    red: { bg: ["#4a0d18", "#14040a"], edge: "#ff8a8f", glyph: ["#ffe4e6", "#ff6b70"], accent: ["#ff6b70", "#c2414a"] },
-    navy: { bg: ["#173a72", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"], accent: ["#7cc4ff", "#4fa6ff"] },
-    black: { bg: ["#25272e", "#030305"], edge: "#ffffff", glyph: ["#ffffff", "#aeb7c8"], accent: ["#c9d2e3", "#7cc4ff"] },
-    white: { bg: ["#ffffff", "#c9d4e6"], edge: "#ffffff", glyph: ["#0f2244", "#3e63dd"], accent: ["#c6e2ff", "#7cc4ff"] },
+    red: { name: "Security", bg: ["#22102a", "#070614"], edge: "#ff6b70", glyph: ["#ffd3d5", "#ff6b70"], accent: ["#ff6b70", "#c2414a"] },
+    navy: { name: "Money and agents", bg: ["#14315f", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"], accent: ["#7cc4ff", "#4fa6ff"] },
+    black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
+    white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
   };
   var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
   var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
@@ -177,7 +177,7 @@
   function sbar() {
     var b = document.getElementById("sbar"); if (!b) return;
     var cells = h("div", { cls: "sb-cells" }), clock = h("span", { cls: "sb-clock" });
-    b.textContent = ""; b.appendChild(h("span", { cls: "sb-mark", text: "PURSER OS" })); b.appendChild(cells); b.appendChild(h("span", { cls: "sb-tm", text: "TEST MONEY ONLY" })); b.appendChild(clock);
+    b.textContent = ""; b.appendChild(h("span", { cls: "sb-mark", text: "PURSER OS" })); b.appendChild(cells); b.appendChild(clock);
     function cell(k, v, lv) { cells.appendChild(h("span", { cls: "sb-cell" }, h("i", { cls: "sb-dot " + lv }), h("span", { cls: "sb-k", text: k }), h("b", { text: String(v) }))); }
     function paint() {
       read("state").then(function (r) {
@@ -244,7 +244,7 @@
     o.textContent = "";
     o.appendChild(h("div", { cls: "hq", role: "dialog", "aria-label": "Purser OS" },
       h("canvas", { id: "home-net", cls: "hq-net", "aria-hidden": "true" }),
-      h("header", { cls: "hq-strip" }, h("span", { cls: "hq-brand" }, h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" }), "PURSER OS"), h("span", { cls: "hq-mid", text: (SAMPLE ? "SAMPLE DATA · " : "") + "TEST MONEY ONLY" }), ui("pick", [icon("search"), "Search", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "hq-search" }), utc, ui("pick", "Enter the desk", close, { cls: "hq-enter" })),
+      h("header", { cls: "hq-strip" }, h("span", { cls: "hq-brand" }, h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" }), "PURSER OS"), h("span", { cls: "hq-mid", text: "WORKSTATION" }), ui("pick", [icon("search"), "Search", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "hq-search" }), utc, ui("pick", "Enter the desk", close, { cls: "hq-enter" })),
       h("section", { cls: "hq-time" }, clock, date, h("div", { cls: "hq-hello", text: greet + "." })),
       widget,
       h("div", { cls: "hq-foot" }, dock, h("div", { cls: "hq-hint", text: "⊞ Windows key or Ctrl+Space: every app · Ctrl K: every action · Esc: the desk" }))));
@@ -256,11 +256,15 @@
   function launcher() {
     var o = document.getElementById("overlay"), grid = h("div", { cls: "lx-grid" }), tiles = [], sec = null, n = 0;
     var close = function () { o.hidden = true; o.textContent = ""; o.onclick = null; o.classList.remove("lx-on"); };
-    APPS.forEach(function (a) {
-      var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
-      if (a[2]) { sec = h("div", { cls: "lx-sec" }, h("h3", { text: a[2] }), h("div", { cls: "lx-row" })); grid.appendChild(sec); }
-      var b = ui("pick", [logo(a[0], 58), h("span", { text: a[1] })], function () { close(); go(a[0]); }, { cls: "lx-app", title: act2.hint || a[1], style: "animation-delay:" + (n++ * 14) + "ms" });
-      tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); sec.lastChild.appendChild(b);
+    // By cluster: security, money and agents, work, system; each cluster in its own colour.
+    ["red", "navy", "black", "white"].forEach(function (fam) {
+      var apps = APPS.filter(function (a) { return ACTIONS["open." + a[0]] && (FAMILY_OF[a[0]] || "navy") === fam; }); if (!apps.length) return;
+      sec = h("div", { cls: "lx-sec lx-" + fam }, h("h3", { text: FAMILY[fam].name.toUpperCase() }), h("div", { cls: "lx-row" })); grid.appendChild(sec);
+      apps.forEach(function (a) {
+        var act2 = ACTIONS["open." + a[0]];
+        var b = ui("pick", [logo(a[0], 58), h("span", { text: a[1] })], function () { close(); go(a[0]); }, { cls: "lx-app", title: act2.hint || a[1], style: "animation-delay:" + (n++ * 14) + "ms" });
+        tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); sec.lastChild.appendChild(b);
+      });
     });
     var q = h("input", { cls: "lx-q", type: "search", placeholder: "Find an app", "aria-label": "Find an app" });
     var filter = function () { var v = q.value.toLowerCase().trim(), first = null; tiles.forEach(function (t) { var hit = !v || t.key.indexOf(v) >= 0; t.el.hidden = !hit; if (hit && !first) first = t; }); Array.prototype.forEach.call(grid.children, function (sx) { sx.hidden = !Array.prototype.some.call(sx.lastChild.children, function (c) { return !c.hidden; }); }); return first; };

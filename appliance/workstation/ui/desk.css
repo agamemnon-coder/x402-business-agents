@@ -806,3 +806,6 @@ body::after { opacity: .35; }
 .lx-app[hidden], .lx-sec[hidden] { display: none; }
 .rail-apps { background: none !important; border: 0 !important; }
 .logo { border-radius: 0; }
+.sample { display: none !important; }
+.lx-sec h3 { display: flex; align-items: center; gap: 8px; } .lx-sec h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; }
+.lx-red h3::before { background: #ff6b70; box-shadow: 0 0 8px #ff6b70; } .lx-navy h3::before { background: #7cc4ff; box-shadow: 0 0 8px #7cc4ff; } .lx-black h3::before { background: #c6e2ff; } .lx-white h3::before { background: #2dd4bf; box-shadow: 0 0 8px #2dd4bf; }
