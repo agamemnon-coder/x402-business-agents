@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { NODES, EDGES, CATALOGUE, runTask, type Executors, type Task } from "./hub.js";
 import type { AuditLog } from "./audit.js";
-import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } from "./claude.js";
+import { acceptModel, answerAuditEntry, ask, CREDENTIAL, listModels, sealSecret, type ModelList } from "./claude.js";
 import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
 import type { DeskBackend, Reply } from "./desk.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
@@ -360,7 +360,7 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); const m = model(); const a = await ask(proxiedHttp, claudeKey(), { question: q, model: m, state: await deskState(cloudWaiting), notes }); /* X-PLAN-064: the hash of the words shown, in the signed audit log. */ const rec = answerAuditEntry(a, m); if (rec) gatedAudit.append({ role: role(), ...rec }); return ok(a); },
       "brain.view": async (b) => ok(brain.view(b)),
       "brain.living": async (b) => ok(brain.living(b)),
       "brain.recall": async (b) => ok(brain.recall(b)),
