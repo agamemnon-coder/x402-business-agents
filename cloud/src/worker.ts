@@ -164,6 +164,9 @@ export interface Bindings {
   OIDC_GOOGLE_CLIENT_SECRET?: string;
   OIDC_MICROSOFT_CLIENT_ID?: string;
   OIDC_MICROSOFT_CLIENT_SECRET?: string;
+  /** X-PLAN-008: the certificate credential for private_key_jwt (secrets): its x5t#S256 thumbprint and RSA PKCS#8 key. */
+  OIDC_MICROSOFT_CERT_THUMBPRINT_S256?: string;
+  OIDC_MICROSOFT_CERT_KEY?: string;
   /** "common" (the default), "organizations" or one directory's id. */
   OIDC_MICROSOFT_TENANT?: string;
   /** Apple: the Services ID, the team id, the Sign in with Apple key's id and its private key (the .p8 file's text). */
@@ -225,7 +228,10 @@ export function connectOf(b: Bindings): ConnectEnv | undefined {
 export function oidcOf(b: Bindings): OidcEnv | undefined {
   const clients: OidcEnv["clients"] = {
     ...(b.OIDC_GOOGLE_CLIENT_ID && b.OIDC_GOOGLE_CLIENT_SECRET ? { google: { clientId: b.OIDC_GOOGLE_CLIENT_ID, clientSecret: b.OIDC_GOOGLE_CLIENT_SECRET } } : {}),
-    ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
+    // With the certificate credential set, Microsoft uses private_key_jwt and the client secret is not read (X-PLAN-008).
+    ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256 && b.OIDC_MICROSOFT_CERT_KEY
+      ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, certificate: { thumbprintS256: b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256, privateKeyPem: b.OIDC_MICROSOFT_CERT_KEY }, tenant: b.OIDC_MICROSOFT_TENANT || "common" } }
+      : b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
     ...(b.OIDC_APPLE_CLIENT_ID && b.OIDC_APPLE_TEAM_ID && b.OIDC_APPLE_KEY_ID && b.OIDC_APPLE_PRIVATE_KEY ? { apple: { clientId: b.OIDC_APPLE_CLIENT_ID, apple: { teamId: b.OIDC_APPLE_TEAM_ID, keyId: b.OIDC_APPLE_KEY_ID, privateKeyPem: b.OIDC_APPLE_PRIVATE_KEY } } } : {}),
   };
   return Object.keys(clients).length ? { clients, fetch: (i, init) => fetch(i, init) } : undefined;

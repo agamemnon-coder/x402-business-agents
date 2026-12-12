@@ -157,6 +157,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `EXACT_OAUTH_CLIENT_SECRET` | Exact Online OAuth client secret | Worker secret | maintainer | 1 year |
 | `OIDC_GOOGLE_CLIENT_SECRET` | Sign in with Google: the OAuth client secret | Worker secret | maintainer | 1 year |
 | `OIDC_MICROSOFT_CLIENT_SECRET` | Sign in with Microsoft: the client secret | Worker secret | maintainer | at most 2 years (Microsoft's limit) |
+| `OIDC_MICROSOFT_CERT_KEY` | Sign in with Microsoft by `private_key_jwt` (X-PLAN-008): the RSA private key (PKCS#8 PEM) of the certificate credential on the app registration; set, the client secret is not read or sent | Worker secret | maintainer | the certificate's life; at once on suspicion |
+| `OIDC_MICROSOFT_CERT_THUMBPRINT_S256` | Its certificate's SHA-256 thumbprint (`x5t#S256`, base64url): public, kept beside the key | Worker secret | maintainer | with the certificate |
 | `OIDC_APPLE_PRIVATE_KEY` | Sign in with Apple: the private key (.p8) that signs the client-secret JWT | Worker secret | maintainer | 1 year, by a new key at Apple |
 | `PASS_KEY_PEM` | Apple Wallet passes: the private key of the company's Pass Type ID certificate, which signs each agent card's pass (cloud/src/walletPass.ts); with `PASS_CERT_PEM`, `PASS_WWDR_PEM`, `PASS_TYPE_ID` and `TEAM_ID` (public) | Worker secret | maintainer | yearly, with the Pass Type ID certificate (Apple: one year) |
 | `OIDC_APPLE_KEY_ID` | Public: the id of that Apple key, named in the JWT's header | Worker secret or var | maintainer | with its private key |
