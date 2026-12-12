@@ -83,7 +83,14 @@ The record holds the model, the SHA-256 of the prompt and tools it ran on, the S
 SHA-256 of exactly the words shown. The answer's done event carries the same `answer_sha256` and names the record. So
 an answer quoted later (in an e-mail, a screenshot, a ticket) can be checked against what Purser recorded: hash the
 words, compare. The record is written before the answer counts; if it cannot be written, the answer is taken back.
-Tests: `test/ask-company.test.ts`. Not done: Purser OS's local answers carry no such record yet.
+Tests: `test/ask-company.test.ts`.
+
+Purser OS's answers (X-591-009, 12 December): every answer of the workstation's Ask and of Purser's agent carries a
+record (`appliance/workstation/src/answerProvenance.ts`, `purser.ws-answer-provenance/v1`): the model asked, the model
+each request was answered by (a different one is flagged, `model_matches: false`), the SHA-256 of each exact request
+body, the SHA-256 of exactly the words shown, and the notes or tools it drew on by id and hash. The record is appended to
+the workstation's hybrid-signed, hash-chained audit as an `ai.answer` line whose `params_sha256` is the record's own hash,
+so quoted words are checked by hashing them and finding that line. Tests: `test/ws-answer-provenance.test.ts`.
 
 ## The AI bill of materials
 

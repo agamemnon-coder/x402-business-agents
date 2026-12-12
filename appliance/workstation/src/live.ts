@@ -44,6 +44,7 @@ import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
+import { answerProvenance, provenanceDetail, provenanceSha256, recording, type AnswerProvenance } from "./answerProvenance.js";
 import { agentFlow } from "./brain/flow.js";
 import { mergeProgress, pilotStatus } from "./pilot.js";
 import { sealedKeyAge } from "./keyAge.js";
@@ -122,6 +123,12 @@ const run = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args, { 
 export function settings(): Settings { const s = Settings.safeParse(readJson(P.settings, null)); return s.success ? s.data : defaults(); }
 function saveSettings(s: Settings): void { writeAtomic(P.settings, JSON.stringify(s, null, 2)); writeAtomic(P.fetchConf, renderFetchConf(s), 0o644); }
 function role(): Role { const r = z.object({ role: z.enum(["operator", "approver", "auditor"]) }).safeParse(readJson(P.role, null)); return r.success ? r.data.role : "operator"; }
+
+/** X-591-009: every answer shown carries its provenance record, and the record goes into the signed audit chain. */
+function withProvenance<T extends { ok: boolean }>(answer: T, p: AnswerProvenance): T & { provenance: AnswerProvenance; provenance_sha256: string } {
+  gatedAudit.append({ role: role(), action: "ai.answer", params: p, gate: "none", outcome: answer.ok ? "done" : "failed", detail: provenanceDetail(p) });
+  return { ...answer, provenance: p, provenance_sha256: provenanceSha256(p) };
+}
 
 /** The audit lives in purser-gated (its key, its file); purser-desk only appends claims and reads. */
 const gatedAudit: AuditLog = {
@@ -360,7 +367,7 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); const rec = recording(proxiedHttp), m = model(); const a = await ask(rec.http, claudeKey(), { question: q, model: m, state: await deskState(cloudWaiting), notes }); return ok(withProvenance(a, answerProvenance({ kind: "ask", requested: m, calls: rec.calls, text: a.text, sources: notes, at: new Date() }))); },
       "brain.view": async (b) => ok(brain.view(b)),
       "brain.living": async (b) => ok(brain.living(b)),
       "brain.recall": async (b) => ok(brain.recall(b)),
@@ -378,13 +385,15 @@ export function liveBackend(): DeskBackend {
         const sec = () => backend.reads.security().catch(() => null), aud = () => backend.reads.audit().catch(() => null);
         const security = await sec(), audit = await aud(), tracker = readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null);
         const ix = index();
-        return ok(await runAgent(proxiedHttp, claudeKey(), model(), {
+        const rec = recording(proxiedHttp), m = model();
+        const a = await runAgent(rec.http, claudeKey(), m, {
           reads: { state: () => backend.reads.state(), security: async () => security, status: () => backend.reads.status(), approvals: () => backend.reads.approvals(), cloud: () => backend.reads.cloud(), agents: () => backend.reads.agents(), releases: () => backend.reads.releases(), settings: () => backend.reads.settings(), audit: async () => audit },
           notes: (text) => notesForModel([...ix.notes.values()], text, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 8 }),
           health: () => brain.health({}, { security, audit, tracker }),
           graph: () => brain.system({}, { security, audit }),
           actions: () => actionsFor(role()).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
-        }, q.question, q.history));
+        }, q.question, q.history);
+        return ok(withProvenance(a, answerProvenance({ kind: "agent", requested: m, calls: rec.calls, text: a.text, sources: a.steps.map((st) => ({ id: st.tool })), at: new Date() })));
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
       /* Labs: the test environment, a second desk on a home of its own (bin/purser-desk-test.ts), started only now. */
