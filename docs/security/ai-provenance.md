@@ -97,7 +97,12 @@ Tests: `test/ask-company.test.ts`. Not done: Purser OS's local answers carry no 
 
 `test/ai-bom.test.ts` holds the committed file to the code and the lockfiles, so a model or a package that changes without a new record fails CI.
 
-Not done: npm's registry signatures (`npm audit signatures`) are not checked here, because that needs the network. The integrity hash pins the bytes; it does not prove who published them.
+The registry's signatures, since 12 December: `npm run ai-bom:signatures -- --write` (with the network) fetches the
+registry's keys and each AI package version's signatures, verifies them (ECDSA P-256 over `name@version:integrity`, as
+`npm audit signatures` does; `src/lib/npmSignature.ts`) and records the keys, the signatures and the result in
+[`ai-bom-signatures.json`](ai-bom-signatures.json). `test/ai-bom-signatures.test.ts` verifies every recorded signature
+again offline and fails when a package of the AI-BOM has no record at its version and integrity, so a bump needs a fresh
+verification. The registry's provenance attestations (Sigstore) are not checked here.
 
 ## Threat model
 

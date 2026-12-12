@@ -230,6 +230,7 @@
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
     "ai-bom": "tsx scripts/ai-bom.ts",
+    "ai-bom:signatures": "tsx scripts/ai-bom-signatures.ts",
     "os:cbom": "tsx scripts/os-cbom.ts",
     "os:advisories": "tsx scripts/os-advisories.ts",
     "store:sweep": "tsx src/cli/storeSweep.ts",
