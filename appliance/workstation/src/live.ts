@@ -69,7 +69,7 @@ import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { explorer } from "./files/explorer.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
-import { parseRadios, RadioTarget, rfkillArgs } from "./radios.js";
+import { parseRadios, RadioTarget } from "./radios.js";
 import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
@@ -390,7 +390,8 @@ export function liveBackend(): DeskBackend {
       /* Labs: the test environment, a second desk on a home of its own (bin/purser-desk-test.ts), started only now. */
       /* Radios (./radios.ts): off is one press as the user; on goes through the gate, with PIN and key. */
       "radios.status": async () => ok(parseRadios(run("rfkill", ["--json"]).stdout)),
-      "radios.off": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const r = run("rfkill", rfkillArgs(false, t)); return r.status === 0 ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode on" : "Turned off") : no("failed", `rfkill refused: ${r.stderr.trim().slice(0, 120)}`); },
+      /* X-591-134: /dev/rfkill is the gate's alone, so off goes through it too (no PIN: off only takes away). */
+      "radios.off": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const r = await askSocket(P.gate, { op: "radio.off", radio: t }).catch(() => ({ ok: false, reason: "the gate did not answer" })) as { ok: boolean; reason?: string }; return r.ok ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode on" : "Turned off") : no("failed", `not turned off: ${(r.reason ?? "the gate refused").slice(0, 120)}`); },
       "radios.on": async (b) => { const t = z.object({ radio: RadioTarget }).parse(b).radio; const g = await gated({ kind: "radio.on", radio: t }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "radio.on", radio: t }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(parseRadios(run("rfkill", ["--json"]).stdout), t === "all" ? "Airplane mode off" : "Turned on") : no("refused", r.reason ?? "the gate refused"); },
       /* Purser VPS (./vps.ts): reads with the sealed Contabo credentials; power and snapshots after PIN and key on the secure screen. */
       "vps.list": async () => ok(await vps().servers()),
@@ -466,7 +467,7 @@ export function liveBackend(): DeskBackend {
       "devices.read": async () => ok(devices.read()),
       "firewall.read": async () => ok(readFirewall()),
       /* The kill switch: only takes away (radios off as the user, the session locked), so no PIN; both logged. */
-      "panic.now": async () => { const a = spawnSync("rfkill", ["block", "all"], { timeout: 5000 }), l = lockSession(); return a.status === 0 && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a.status === 0 ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
+      "panic.now": async () => { const a = await askSocket(P.gate, { op: "radio.off", radio: "all" }, 5000).catch(() => ({ ok: false })) as { ok: boolean }, l = lockSession(); return a.ok && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a.ok ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
       "passwords.code": async (b) => ok(pwVault.code(b)),

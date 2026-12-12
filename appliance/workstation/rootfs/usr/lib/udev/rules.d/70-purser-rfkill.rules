@@ -1,4 +1,6 @@
-# Radios (X-591-134): /dev/rfkill belongs to the gate's group, so purser-gated can turn a radio on after the owner's PIN
-# and key; the person at the seat keeps uaccess, so turning radios off stays one press. A radio turned on any other way
-# is turned off again by the guard (appliance/shell/src/guard.ts, "radio-unblocked").
-KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0660", TAG+="uaccess"
+# Radios (X-591-134): /dev/rfkill belongs to the gate's group alone, so only purser-gated changes a radio: on after the
+# owner's PIN and key, off on request with no PIN (it only takes away: one press, the kill switch too). No uaccess for
+# the person at the seat: a program running as the owner cannot unblock a radio by itself, nor keep one on. Readable by
+# all (0664), so the radios' state (rfkill --json) still shows. A radio turned on any other way is turned off again by
+# the guard (appliance/shell/src/guard.ts, "radio-unblocked").
+KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0664", TAG-="uaccess"

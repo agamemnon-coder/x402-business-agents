@@ -31,3 +31,32 @@ describe("radios", () => {
     expect(readFileSync("appliance/workstation/bin/purser-gated.ts", "utf8")).toContain('case "radio.on"');
   });
 });
+
+// X-591-134: /dev/rfkill is the gate's alone; the gate turns a radio off on request with no PIN, and nothing on.
+describe("radios: only the gate changes a radio (X-591-134)", () => {
+  it("the device has no uaccess for the seat: the gate's group writes, everyone reads", () => {
+    const rule = readFileSync("appliance/workstation/rootfs/usr/lib/udev/rules.d/70-purser-rfkill.rules", "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
+    expect(rule).toEqual(['KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0664", TAG-="uaccess"']);
+  });
+
+  it("the gate turns a radio off with no PIN, audited; a radio it does not know, or 'on' this way, is refused", async () => {
+    const { createGated } = await import("../appliance/workstation/src/gated.js");
+    const { createAudit } = await import("../appliance/workstation/src/audit.js");
+    const { newHybridKeys } = await import("../appliance/shell/src/admin.js");
+    const audit = createAudit(newHybridKeys());
+    const off: string[] = [];
+    let prompted = 0;
+    const g = createGated({ state: () => ({ pinRecord: null, key: null, lockout: { failures: 0, lockouts: 0, locked_until: 0 } }), saveLockout: () => undefined, phrase: ["a", "b", "c"], audit,
+      prompt: async () => { prompted++; return null; }, execute: async () => ({ summary: "x" }), radioOff: (r) => { off.push(r); } });
+    expect(await g.handle(JSON.stringify({ op: "radio.off", radio: "wlan" }))).toEqual({ ok: true });
+    expect(await g.handle(JSON.stringify({ op: "radio.off", radio: "all" }))).toEqual({ ok: true });
+    expect(off).toEqual(["wlan", "all"]);
+    expect(prompted).toBe(0);
+    for (const bad of [{ op: "radio.off", radio: "0; reboot" }, { op: "radio.on", radio: "wlan" }, { op: "radio.off", radio: "wlan", on: true }]) expect(await g.handle(JSON.stringify(bad))).toMatchObject({ ok: false, code: "not_in_api" });
+    expect(off).toEqual(["wlan", "all"]);
+    expect(audit.lines().map((l) => (JSON.parse(l) as { entry: { action: string; outcome: string } }).entry).map((e) => `${e.action}:${e.outcome}`)).toEqual(["radio.off:done", "radio.off:done"]);
+    // A gate without the hook turns nothing off.
+    const bare = createGated({ state: () => ({ pinRecord: null, key: null, lockout: { failures: 0, lockouts: 0, locked_until: 0 } }), saveLockout: () => undefined, phrase: ["a", "b", "c"], audit, prompt: async () => null, execute: async () => ({ summary: "x" }) });
+    expect(await bare.handle(JSON.stringify({ op: "radio.off", radio: "all" }))).toMatchObject({ ok: false, code: "unavailable" });
+  });
+});
