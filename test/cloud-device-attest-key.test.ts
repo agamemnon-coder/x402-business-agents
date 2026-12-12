@@ -21,7 +21,7 @@ const NOW = new Date("2026-12-04T12:00:00Z");
 const LAPTOP = "purser-n2-thinkpad", OTHER = "purser-n4-thinkpad";
 const ROUTE = "/v1/security/device-attest-keys";
 const policy = (device = LAPTOP): DevicePolicy => ({
-  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"),
+  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), ek_name: parsePublic(fx("ek.tss")).name.toString("hex"),
   pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900,
 });
 

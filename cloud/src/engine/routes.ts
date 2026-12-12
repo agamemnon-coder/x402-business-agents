@@ -126,6 +126,7 @@ const PqLegRecoveryConfirm = z.object({ assertion: Credential }).strict();
 const RECOVERY_ID = /^R-[0-9a-f]{16}$/;
 /** The attestation feed (src/notary/deviceFeed.ts): the engine checks the policy and the evidence itself, strictly. */
 const NotaryDeviceRegister = z.object({ key_id: z.string().regex(/^[0-9a-f]{16,64}$/), policy: z.record(z.string(), z.unknown()) }).strict();
+const REENROL_ID = /^r[A-Za-z0-9_-]{22}$/;
 const NotaryAttest = z.object({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), evidence: z.record(z.string(), z.unknown()) }).strict();
 const DEVICE = /^[a-z0-9-]{1,64}$/;
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
@@ -285,6 +286,19 @@ async function deviceOwner(c: EngineCtx): Promise<string> {
   if (who.role !== "owner") throw new AuthError(403, "only an owner of this company pins a laptop's attestation policy");
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return who.user;
+}
+
+/**
+ * A lost laptop's re-enrolment (P07-020): an owner asks or cancels; the second person who confirms is an owner or the
+ * CFO. Each signed in with their own passkey (not a Google, Microsoft or Apple sign-in) and after a fresh assertion.
+ */
+async function reenrolPerson(c: EngineCtx, roles: readonly string[]): Promise<{ person: string; name: string }> {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "a lost laptop is re-enrolled by people signed in with their own passkeys; a key cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to re-enrol a laptop");
+  if (!roles.includes(who.role ?? "")) throw new AuthError(403, roles.length === 1 ? "only an owner of this company asks for or cancels a laptop's re-enrolment" : "only an owner or the CFO of this company confirms a laptop's re-enrolment");
+  if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+  return { person: who.user, name: await displayName(c, who.user) };
 }
 
 /** A signed-in owner after a fresh passkey assertion, never a key: who reveals what an agent was asked (an intent commitment opened). */
@@ -548,6 +562,32 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "notary.device_registered", { person: user, device: out.device, key: out.key_id.slice(0, 16) });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id });
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments", summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared: a new device name, a new AK, the same TPM (its EK Name, ek_name). Nothing is pinned yet: a second, different person (another account and another name), an owner or the CFO, confirms within a day (POST .../reenrolments/{id}/confirm). The lost laptop's own name and its old AK are refused for good. Every owner is told. Answers { reenrolment_id, device, lost_device, expires_at }; 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const by = await reenrolPerson(c, ["owner"]);
+      const b = await kit.body(c, NotaryDeviceRegister, 64_000);
+      const out = await e.notaryReenrolRequest({ key_id: b.key_id, policy: b.policy, by });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "notary.device_reenrol_requested", { person: by.person, device: out.device, lost_device: out.lost_device, reenrolment: out.reenrolment_id, confirm_by: out.expires_at });
+      return json(200, { reenrolment_id: out.reenrolment_id, device: out.device, lost_device: out.lost_device, expires_at: out.expires_at });
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/confirm", summary: "Confirm a lost laptop's re-enrolment (P07-020): the second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person). Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person).", need: "read", run: on(async (c, e) => {
+      const by = await reenrolPerson(c, ["owner", "cfo"]);
+      const id = c.params[0] ?? "";
+      if (!REENROL_ID.test(id)) return err(404, "no such re-enrolment");
+      const out = await e.notaryReenrolConfirm({ reenrolment_id: id, by });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "notary.device_reenrolled", { person: by.person, device: out.device, lost_device: out.lost_device, key: out.key_id.slice(0, 16), requested_by: out.requested_by, reenrolment: id });
+      return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id, lost_device: out.lost_device });
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/cancel", summary: "Cancel a lost laptop's re-enrolment that waits (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 404 for a malformed id, 409 when it is not waiting.", need: "admin", run: on(async (c, e) => {
+      const by = await reenrolPerson(c, ["owner"]);
+      const id = c.params[0] ?? "";
+      if (!REENROL_ID.test(id)) return err(404, "no such re-enrolment");
+      const out = await e.notaryReenrolCancel({ reenrolment_id: id, by });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "notary.device_reenrol_cancelled", { person: by.person, reenrolment: id });
+      return json(200, out);
     }) },
     { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "read", run: on(async (c, e) => {
       const device = c.params[0] ?? "";

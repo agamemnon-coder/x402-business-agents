@@ -101,6 +101,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
 | Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
 | Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | admin |
+| Ask to re-enrol a laptop reported lost (a signed-in owner, fresh passkey assertion; a second person confirms) | `POST /v1/engine/notary/devices/reenrolments` | yes | yes | no | no | no | no | admin |
+| Confirm a lost laptop's re-enrolment as the second person (the route itself then admits only an owner or the CFO, signed in with their own passkey, fresh assertion, never the person who asked; never a key) | `POST /v1/engine/notary/devices/reenrolments/{id}/confirm` | yes | yes | yes | yes | yes | yes | read |
+| Cancel a lost laptop's re-enrolment that waits (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/notary/devices/reenrolments/{id}/cancel` | yes | yes | no | no | no | no | admin |
 
 Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
 on a held invoice (notes, call-backs: the record names a person), take a signed-in person only (a key is refused

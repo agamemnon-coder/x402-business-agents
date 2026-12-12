@@ -221,11 +221,20 @@ with `notary_key_ids: []`).
 
 **A lost laptop is not enrolled again by one owner (P07-020, 12 Dec 2026).** The engine refuses to pin a device policy
 for a laptop reported lost, under its own name (the same or a new N2 key) and under a new name whose policy carries a
-lost laptop's TPM attestation key (its AK Name): `src/notary/deviceFeed.ts registerNotaryDevice`. A laptop that comes
-back is enrolled again only after `purser-lost-wipe` or the owner cleared its TPM (a new AK), under a new device name,
-as a new device. The dual-authorised re-enrolment (two people, each with their own passkey, over the same
-re-enrolment) is still open: it needs the owner's decision on who the second person is in a company with one owner.
-Tested: test/notary-attestation-feed.test.ts ("one owner re-enrolling a lost laptop").
+lost laptop's TPM attestation key (its AK Name): `src/notary/deviceFeed.ts registerNotaryDevice`. Those two are refused
+for good. A new policy also names the TPM itself (`ek_name`, the EK's Name from the enrolment, `enrolChallenge`'s
+`ekName`); one without it is not pinned. TPM2_Clear (`purser-lost-wipe`) gives the laptop a new AK but keeps its EK, so a
+lost laptop that comes back is recognised: its TPM with a new AK, under a new device name, is re-enrolled only by **two
+different people**: an owner asks (`POST /v1/engine/notary/devices/reenrolments`), and another person, an owner or the
+CFO, confirms within a day (`POST /v1/engine/notary/devices/reenrolments/{id}/confirm`), each signed in with their own
+passkey after a fresh assertion; another account under the same display name is the same person; any owner can cancel
+one that waits. Every pinning rule is checked again when it is confirmed, in one transaction with the pin. Every owner
+is told of each step, and each is in the engine's audit log. Tested: test/notary-attestation-feed.test.ts ("one owner
+re-enrolling a lost laptop", "only when a second, different person confirms", the routes). The EK Name in a policy is
+what the owner posts from the laptop's enrolment; the engine does not yet run the enrolment's credential activation
+itself, which needs the ThinkPad TPM maker's EK root pinned from a real laptop's chain (hardware), so the EK binding
+holds an honest enrolment to the TPM it was made on, not a dishonest owner. The Cloud/phone page for the report is
+still open.
 
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and

@@ -30,6 +30,13 @@ export const DevicePolicy = z.object({
   device: z.string().regex(/^[a-z0-9-]{1,64}$/),
   /** The AK's Name (nameAlg || H(TPMT_PUBLIC)), hex, pinned at enrolment. */
   ak_name: z.string().regex(/^000b[0-9a-f]{64}$/),
+  /**
+   * The EK's Name (nameAlg || H(TPMT_PUBLIC)), hex, from the same enrolment (enrolChallenge's ekName: the EK whose
+   * certificate chained to a pinned maker and under which the AK activated its credential). It identifies the TPM
+   * itself: TPM2_Clear gives the laptop a new AK but keeps its EK, so a lost laptop's TPM is still recognised when it
+   * comes back with a new AK (P07-020). Optional in a policy pinned before it existed; required to pin a new one.
+   */
+  ek_name: z.string().regex(/^000b[0-9a-f]{64}$/).optional(),
   /** Firmware PCRs and their allowed values (more than one while a firmware update rolls out). */
   pcrs: z.record(z.string().regex(/^(0|1|2|3|4|5|6|7)$/), z.array(hex64).min(1).max(8)),
   /** PCR 11: the TPM2_PolicyPCR digests systemd-measure signed for the blessed releases' "ready" phase. */
@@ -96,12 +103,12 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
 }
 
 /** The enrolment challenge: a secret, and the credential the laptop's TPM must activate (tpm2_activatecredential -i). */
-export function enrolChallenge(o: { ekPublic: Uint8Array; ekCertDer: Uint8Array; ekChainPem: readonly string[]; ekRootSpkiSha256: readonly string[]; akPublic: Uint8Array; now: Date }): { secret: Buffer; credential: Buffer; akName: string } {
+export function enrolChallenge(o: { ekPublic: Uint8Array; ekCertDer: Uint8Array; ekChainPem: readonly string[]; ekRootSpkiSha256: readonly string[]; akPublic: Uint8Array; now: Date }): { secret: Buffer; credential: Buffer; akName: string; ekName: string } {
   const ek = parsePublic(o.ekPublic);
   checkEkCertificate(ek, o.ekCertDer, o.ekChainPem, o.ekRootSpkiSha256, o.now);
   const ak = parsePublic(o.akPublic);
   const secret = randomBytes(32);
-  return { secret, credential: makeCredential(ek, ak.name, secret).tpm2toolsFile, akName: ak.name.toString("hex") };
+  return { secret, credential: makeCredential(ek, ak.name, secret).tpm2toolsFile, akName: ak.name.toString("hex"), ekName: ek.name.toString("hex") };
 }
 export const checkActivation = (secret: Buffer, answer: Buffer) => answer.length === secret.length && timingSafeEqual(answer, secret);
 

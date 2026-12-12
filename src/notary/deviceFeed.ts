@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS notary_device_policies (device TEXT PRIMARY KEY, poli
 CREATE TABLE IF NOT EXISTS notary_attest_nonces (nonce TEXT PRIMARY KEY, device TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);`;
 
 export const RegisterDevice = z.strictObject({ key_id: z.string().regex(/^[0-9a-f]{16,64}$/), policy: DevicePolicy });
+type RegisterDevice = z.infer<typeof RegisterDevice>;
 export const AttestInput = z.strictObject({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), evidence: z.unknown() });
 const Device = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
@@ -39,33 +40,134 @@ const policyOf = (db: DB, device: string): DevicePolicy | null => {
   return r ? DevicePolicy.parse(JSON.parse(r.policy_json)) : null;
 };
 
+/** A lost laptop's TPM, by the policy pinned for it: its AK Name and (when the policy has it) its EK Name. */
+function lostTpms(db: DB): { device: string; ak_name: string; ek_name: string | null }[] {
+  const out: { device: string; ak_name: string; ek_name: string | null }[] = [];
+  for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies").all() as { device: string; policy_json: string }[]) {
+    if (!deviceLostRefusal(db, row.device)) continue;
+    const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
+    if (pinned.success) out.push({ device: row.device, ak_name: pinned.data.ak_name, ek_name: pinned.data.ek_name ?? null });
+  }
+  return out;
+}
+
+/**
+ * Every rule of pinning a policy, checked in the caller's transaction; `reenrolment` is a dual-authorised re-enrolment
+ * (two different people), the only thing that lets a lost laptop's TPM (its EK) be pinned again, with a new AK.
+ * Answers the lost laptop whose TPM this is, or null.
+ */
+function checkPin(db: DB, r: RegisterDevice, o: { reenrolment: boolean }): { lostDevice: string | null; had: { policy_id: string } | undefined } {
+  db.exec(TABLES);
+  const lost = deviceLostRefusal(db, r.policy.device);
+  if (lost) throw new Error(`${lost}; a lost laptop is not enrolled again under its name`);
+  const id = policyId(r.policy);
+  const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;
+  if (had && had.policy_id !== id) throw new Error(`${r.policy.device} already has another attestation policy pinned (${had.policy_id}): a device's policy is pinned once`);
+  // A new pin names the TPM itself (its EK), so a lost laptop that comes back with a new AK is still recognised.
+  if (!had && !r.policy.ek_name) throw new Error("the policy names no EK (ek_name, from the laptop's enrolment): a new laptop is pinned with its TPM's EK Name");
+  let lostDevice: string | null = null;
+  for (const t of lostTpms(db)) {
+    // A lost laptop's AK is never trusted again, by anyone: whoever held the laptop may have used it.
+    if (t.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${t.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
+    if (t.ek_name !== null && t.ek_name === r.policy.ek_name) lostDevice = t.device;
+  }
+  if (lostDevice && !o.reenrolment) throw new Error(`this TPM (its EK) is ${lostDevice}'s, which was reported lost: re-enrolling it takes two people (POST /v1/engine/notary/devices/reenrolments, then a second person confirms), never one owner alone`);
+  let elsewhere: { device: string } | undefined;
+  try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }
+  if (elsewhere && elsewhere.device !== r.policy.device) throw new Error(`notary key ${r.key_id.slice(0, 16)} is already pinned to ${elsewhere.device}`);
+  return { lostDevice, had };
+}
+
+function pin(db: DB, r: RegisterDevice, now: Date, o: { reenrolment: boolean }): { device: string; key_id: string; policy_id: string } {
+  const { had } = checkPin(db, r, o);
+  const id = policyId(r.policy);
+  if (!had) db.prepare("INSERT INTO notary_device_policies (device, policy_json, policy_id, registered_at) VALUES (?, ?, ?, ?)").run(r.policy.device, JSON.stringify(r.policy), id, now.toISOString());
+  registerDeviceKey(db, r.key_id, r.policy.device, now);
+  return { device: r.policy.device, key_id: r.key_id, policy_id: id };
+}
+
 /**
  * Step 1: pin a laptop's device policy and the notary key on it. Refused: another policy for the device, or the key
- * elsewhere; and a laptop reported lost (P07-020), under its own name or under another one with the same TPM
- * attestation key (AK Name): re-enrolling a lost laptop is not one owner's call. Until the dual-authorised
- * re-enrolment exists (docs/security/purser-os-hardening.md, 10), a lost laptop is enrolled again only after its TPM
- * was cleared (a new AK) and under a new device name.
+ * elsewhere; a new policy that names no EK; and a laptop reported lost (P07-020): under its own name, under another
+ * name with the same TPM attestation key (AK Name), or with the same TPM (EK Name) and a new AK. The last one is the
+ * only one that can be enrolled again, and only by two people (requestReenrolment, then confirmReenrolment).
  */
 export function registerNotaryDevice(db: DB, input: unknown, now: Date): { device: string; key_id: string; policy_id: string } {
   const r = RegisterDevice.parse(input);
-  const id = policyId(r.policy);
+  return db.transaction(() => pin(db, r, now, { reenrolment: false }))();
+}
+
+// ---- Dual-authorised re-enrolment of a lost laptop's TPM (P07-020) ----------------------------------------------
+//
+// A laptop reported lost that comes back (found, or repaired) is enrolled again only after its TPM was cleared
+// (purser-lost-wipe, or the owner's TPM2_Clear: a new AK) and under a new device name. Its EK stays the same, so the
+// engine recognises it, and pinning it takes two different people: an owner asks (requestReenrolment), and another
+// person, an owner or the CFO, each signed in with their own passkey (the Cloud route checks that), confirms within a
+// day (confirmReenrolment). Another account under the same display name counts as the same person. Any owner may
+// cancel one that is waiting. The lost laptop's own name and its old AK are refused for good, with or without two people.
+
+export const REENROL_TTL_MS = 24 * 3_600_000;
+const MAX_OPEN_REENROL = 4;
+const REENROL_TABLE = "CREATE TABLE IF NOT EXISTS notary_reenrolments (id TEXT PRIMARY KEY, device TEXT NOT NULL, key_id TEXT NOT NULL, policy_json TEXT NOT NULL, lost_device TEXT NOT NULL, requested_by TEXT NOT NULL, requested_name TEXT NOT NULL, requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, confirmed_by TEXT, confirmed_at TEXT, cancelled_by TEXT, cancelled_at TEXT)";
+export const ReenrolmentId = z.string().regex(/^r[A-Za-z0-9_-]{22}$/);
+/** Who acts: the Cloud's person id and their display name (two accounts under one name are one person). */
+export const ReenrolPerson = z.strictObject({ person: z.string().min(1).max(128), name: z.string().min(1).max(200) });
+export type ReenrolPerson = z.infer<typeof ReenrolPerson>;
+const samePerson = (a: { person: string; name: string }, b: { person: string; name: string }) => a.person === b.person || a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
+/** An owner asks to re-enrol a lost laptop's TPM with a new AK under a new name; nothing is pinned yet. */
+export function requestReenrolment(db: DB, input: unknown, by: ReenrolPerson, now: Date): { reenrolment_id: string; device: string; lost_device: string; expires_at: string } {
+  const r = RegisterDevice.parse(input);
+  const who = ReenrolPerson.parse(by);
   return db.transaction(() => {
-    db.exec(TABLES);
-    const lost = deviceLostRefusal(db, r.policy.device);
-    if (lost) throw new Error(`${lost}; a lost laptop is not enrolled again under its name`);
-    for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies").all() as { device: string; policy_json: string }[]) {
-      if (row.device === r.policy.device || !deviceLostRefusal(db, row.device)) continue;
-      const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
-      if (pinned.success && pinned.data.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
-    }
-    const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;
-    if (had && had.policy_id !== id) throw new Error(`${r.policy.device} already has another attestation policy pinned (${had.policy_id}): a device's policy is pinned once`);
-    let elsewhere: { device: string } | undefined;
-    try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }
-    if (elsewhere && elsewhere.device !== r.policy.device) throw new Error(`notary key ${r.key_id.slice(0, 16)} is already pinned to ${elsewhere.device}`);
-    if (!had) db.prepare("INSERT INTO notary_device_policies (device, policy_json, policy_id, registered_at) VALUES (?, ?, ?, ?)").run(r.policy.device, JSON.stringify(r.policy), id, now.toISOString());
-    registerDeviceKey(db, r.key_id, r.policy.device, now);
-    return { device: r.policy.device, key_id: r.key_id, policy_id: id };
+    db.exec(REENROL_TABLE);
+    const { lostDevice, had } = checkPin(db, r, { reenrolment: true });
+    if (!lostDevice) throw new Error("this TPM is no lost laptop's: pin it with POST /v1/engine/notary/devices");
+    if (had) throw new Error(`${r.policy.device} is pinned already: a re-enrolled laptop takes a new device name`);
+    const iso = now.toISOString();
+    const open = (db.prepare("SELECT COUNT(*) AS n FROM notary_reenrolments WHERE confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > ?").get(iso) as { n: number }).n;
+    if (open >= MAX_OPEN_REENROL) throw new Error(`${open} re-enrolments are waiting: confirm or cancel one first`);
+    const id = `r${secureRandomB64u(16)}`;
+    const expires = new Date(now.getTime() + REENROL_TTL_MS).toISOString();
+    db.prepare("INSERT INTO notary_reenrolments (id, device, key_id, policy_json, lost_device, requested_by, requested_name, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, r.policy.device, r.key_id, JSON.stringify(r.policy), lostDevice, who.person, who.name, iso, expires);
+    return { reenrolment_id: id, device: r.policy.device, lost_device: lostDevice, expires_at: expires };
+  })();
+}
+
+type ReenrolRow = { id: string; device: string; key_id: string; policy_json: string; lost_device: string; requested_by: string; requested_name: string; expires_at: string; confirmed_at: string | null; cancelled_at: string | null };
+const waiting = (db: DB, id: string, now: Date): ReenrolRow => {
+  db.exec(REENROL_TABLE);
+  const row = db.prepare("SELECT * FROM notary_reenrolments WHERE id = ?").get(ReenrolmentId.parse(id)) as ReenrolRow | undefined;
+  if (!row || row.confirmed_at || row.cancelled_at || !(row.expires_at > now.toISOString())) throw new Error("no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
+  return row;
+};
+
+/**
+ * The second person confirms: another account and another name than the one who asked. Every rule of pinning is
+ * checked again now (a laptop reported lost since, a key pinned elsewhere since), and the pin and the confirmation are
+ * one transaction: confirmed once, or not at all.
+ */
+export function confirmReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date): { device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } {
+  const who = ReenrolPerson.parse(by);
+  return db.transaction(() => {
+    const row = waiting(db, id, now);
+    if (samePerson(who, { person: row.requested_by, name: row.requested_name })) throw new Error("the person who asked cannot confirm: a lost laptop is re-enrolled by two different people");
+    const r = RegisterDevice.parse({ key_id: row.key_id, policy: JSON.parse(row.policy_json) });
+    const took = db.prepare("UPDATE notary_reenrolments SET confirmed_by = ?, confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL AND cancelled_at IS NULL").run(who.person, now.toISOString(), row.id).changes;
+    if (took !== 1) throw new Error("no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
+    const out = pin(db, r, now, { reenrolment: true });
+    return { ...out, lost_device: row.lost_device, requested_by: row.requested_by, confirmed_by: who.person };
+  })();
+}
+
+/** Any owner cancels a re-enrolment that waits (one they did not ask for, say). */
+export function cancelReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date): { cancelled: string } {
+  const who = ReenrolPerson.parse(by);
+  return db.transaction(() => {
+    const row = waiting(db, id, now);
+    db.prepare("UPDATE notary_reenrolments SET cancelled_by = ?, cancelled_at = ? WHERE id = ?").run(who.person, now.toISOString(), row.id);
+    return { cancelled: row.id };
   })();
 }
 

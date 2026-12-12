@@ -4986,6 +4986,87 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/reenrolments":
+    post:
+      operationId: requestNotaryDeviceReenrolment
+      tags:
+        - Engine (payments)
+      summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared: a new device name, a new AK, the same TPM (its EK Name, ek_name). Nothing is pinned yet: a second, different person (another account and another name), an owner or the CFO, confirms within a day (POST .../reenrolments/{id}/confirm). The lost laptop's own name and its old AK are refused for good. Every owner is told. Answers { reenrolment_id, device, lost_device, expires_at }; 403 for a caller who is not an owner, 409 with the reason."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/reenrolments/{id}/confirm":
+    post:
+      operationId: confirmNotaryDeviceReenrolment
+      tags:
+        - Engine (payments)
+      summary: "Confirm a lost laptop's re-enrolment (P07-020): the second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person). Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/reenrolments/{id}/cancel":
+    post:
+      operationId: cancelNotaryDeviceReenrolment
+      tags:
+        - Engine (payments)
+      summary: "Cancel a lost laptop's re-enrolment that waits (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 404 for a malformed id, 409 when it is not waiting."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/notary/devices/{device}/nonce":
     post:
       operationId: notaryDeviceAttestationNonce
