@@ -261,6 +261,13 @@ P13-011. A company records its purchase orders and what arrives against them:
 - `npm run po -- add <po_no> <vendor> <currency> <amount>`
 - `npm run po -- receive <po_no> <amount>`
 - `npm run po -- close <po_no>`
+- `npm run po -- import <orders.csv> [--source <system>]` (12 Dec): the purchase orders an accounting system or ERP
+  exports as CSV (Exact Online, AFAS, Twinfield, Xero and QuickBooks all export them; the header names `po_no`, `vendor`,
+  `currency`, `amount` and optionally `received`, in English or Dutch, comma or semicolon). Each row meets the rules an
+  order typed by hand meets, and the file goes in whole or not at all (one bad row, a repeat or an order already
+  recorded refuses it, naming the rows); each order and receipt is audited with the import named. Tests:
+  [`purchase-orders-import.test.ts`](../../test/purchase-orders-import.test.ts). Not yet in Purser Cloud, and no ERP is
+  read directly (each needs its partner API).
 
 The code is [`purchaseOrders.ts`](../../src/ap/purchaseOrders.ts).
 
