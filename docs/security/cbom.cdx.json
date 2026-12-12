@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f883268b-4d5d-5b3d-9cd8-356e00b68244",
+  "serialNumber": "urn:uuid:e4644fa4-40b5-5f15-b44c-4da0262539ea",
   "version": 1,
   "metadata": {
     "component": {
@@ -474,6 +474,9 @@
             "location": "src/proof/tamperMatrix.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/provenance/aiPins.ts"
           },
           {
@@ -798,6 +801,9 @@
             "location": "src/passkey/attestation.ts"
           },
           {
+            "location": "src/passkey/mds.ts"
+          },
+          {
             "location": "src/pwa/appPage.ts"
           }
         ]
@@ -859,6 +865,9 @@
           },
           {
             "location": "src/passkey/attestation.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/time/roughtime.ts"
@@ -1281,6 +1290,9 @@
             "location": "src/crypto/rotation/event.ts"
           },
           {
+            "location": "src/crypto/rotation/host.ts"
+          },
+          {
             "location": "src/fraudintel/client.ts"
           },
           {
@@ -1668,6 +1680,9 @@
             "location": "src/proof/bundle.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           },
           {
@@ -1835,6 +1850,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -1966,6 +1984,9 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/witness/tlog.ts"
           },
           {
@@ -2047,6 +2068,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -2982,6 +3006,9 @@
           },
           {
             "location": "src/proof/figureTrace.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "src/redteam/authenticator.ts"
