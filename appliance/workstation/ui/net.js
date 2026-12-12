@@ -11,8 +11,10 @@
     var h = k.h, data = null, hover = null, seen = false, t0 = 0, nodes = [], links = [];
     var map = h("canvas", { cls: "nt-map", role: "img", "aria-label": "Connections map" }), radar = h("canvas", { cls: "nt-radar", role: "img", "aria-label": "Wi-Fi radar" }), tip = h("div", { cls: "nt-tip", hidden: true });
     var tiles = h("div", { cls: "nt-tiles" }), listen = h("table", { cls: "nt-table" }), conns = h("table", { cls: "nt-table" }), wlist = h("div", { cls: "nt-wifi" }), note = h("p", { cls: "faint nt-note" });
+    var fwc = h("canvas", { cls: "fw-chart", role: "img", "aria-label": "Refused packets per minute" }), fwsum = h("div", { cls: "fw-sum" }), fwsrc = h("div", { cls: "fw-list" }), fwport = h("div", { cls: "fw-list" }), fwfeed = h("div", { cls: "fw-list mono" }), fw = null, fwShown = [];
     var card = function (t, body, cls) { return h("section", { cls: "nt-card " + (cls || "") }, h("div", { cls: "nt-h", text: t }), body); };
     box.appendChild(h("div", { cls: "nt" }, tiles, note, h("div", { cls: "nt-top" }, card("CONNECTIONS MAP", h("div", { cls: "nt-mapwrap" }, map, tip), "big"), card("WI-FI RADAR", h("div", null, radar, wlist))),
+      card("FIREWALL · REFUSED IN THE LAST HOUR", h("div", { cls: "fw" }, h("div", { cls: "fw-chartwrap" }, fwc, fwsum), h("div", { cls: "fw-side" }, h("div", { cls: "fw-h", text: "Top sources" }), fwsrc, h("div", { cls: "fw-h", text: "Top ports" }), fwport), h("div", { cls: "fw-feed" }, h("div", { cls: "fw-h", text: "Latest" }), fwfeed)), "fwcard"),
       h("div", { cls: "nt-bottom" }, card("CONNECTIONS", conns), card("LISTENING", listen))));
     function layout() {
       nodes = []; links = []; if (!data) return;
@@ -64,7 +66,24 @@
         g.fillStyle = "rgba(214,226,246,.75)"; g.font = "400 10px Inter, system-ui, sans-serif"; g.textAlign = "left"; g.fillText(w.ssid || "(hidden)", x + 9, y - 6);
       });
     }
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (!t0) t0 = t; drawMap(t); drawRadar(t); requestAnimationFrame(frame); }
+    function drawFw(t) {
+      var f = fit(fwc), g = f.g, W = f.W, H = f.H; g.clearRect(0, 0, W, H); if (!fw) return;
+      var pm = fw.perMinute, max = Math.max.apply(null, pm.concat([4])), bw = W / 60;
+      for (var y = 1; y <= 3; y++) { g.strokeStyle = "rgba(124,196,255,.07)"; g.beginPath(); g.moveTo(0, H - 18 - (H - 30) * y / 3); g.lineTo(W, H - 18 - (H - 30) * y / 3); g.stroke(); }
+      pm.forEach(function (n, i) { fwShown[i] = (fwShown[i] || 0) + (n - (fwShown[i] || 0)) * 0.08; var bh = (H - 30) * fwShown[i] / max, x = i * bw + 1, hot = n >= max * 0.7 && n > 0;
+        var gr = g.createLinearGradient(0, H - 18 - bh, 0, H - 18); gr.addColorStop(0, hot ? "#ff6b70" : "#7cc4ff"); gr.addColorStop(1, hot ? "rgba(255,107,112,.15)" : "rgba(124,196,255,.12)"); g.fillStyle = gr;
+        g.beginPath(); if (g.roundRect) g.roundRect(x, H - 18 - bh, bw - 2, bh, [3, 3, 0, 0]); else g.rect(x, H - 18 - bh, bw - 2, bh); g.fill(); });
+      var last = 59 * bw + bw / 2, pr = 4 + 3 * Math.abs(Math.sin(t / 500)); g.strokeStyle = "rgba(255,107,112,.6)"; g.beginPath(); g.arc(last, H - 22 - (H - 30) * (fwShown[59] || 0) / max, pr, 0, Math.PI * 2); g.stroke();
+      var sx = ((t / 6000) % 1) * W; g.strokeStyle = "rgba(45,212,191,.25)"; g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, H - 18); g.stroke();
+      g.fillStyle = "rgba(214,226,246,.45)"; g.font = "400 10px Inter, system-ui"; g.textAlign = "left"; g.fillText("−60 min", 0, H - 4); g.textAlign = "right"; g.fillText("now", W, H - 4); g.textAlign = "center"; g.fillText("−30", W / 2, H - 4);
+    }
+    function paintFw() {
+      fwsum.textContent = ""; [["Refused", fw.total, "bad"], ["Inbound", fw.byDir.in, ""], ["Outbound", fw.byDir.out, fw.byDir.out ? "bad" : ""], ["Forwarded", fw.byDir.fwd, ""]].forEach(function (x) { fwsum.appendChild(h("div", { cls: "fw-s " + x[2] }, h("b", { text: String(x[1]) }), h("span", { text: x[0] }))); });
+      var bars = function (el, xs, label) { el.textContent = ""; var m = xs.length ? xs[0].n : 1; xs.forEach(function (x) { var s = h("s"); s.style.width = (100 * x.n / m) + "%"; el.appendChild(h("div", { cls: "fw-row" }, h("span", { cls: "mono", text: label(x) }), h("i", null, s), h("b", { text: String(x.n) }))); }); if (!xs.length) el.appendChild(h("div", { cls: "faint", text: "Nothing refused." })); };
+      bars(fwsrc, fw.sources, function (x) { return x.key; }); bars(fwport, fw.ports, function (x) { return x.key + " " + x.service; });
+      fwfeed.textContent = ""; fw.recent.slice(0, 12).forEach(function (d) { fwfeed.appendChild(h("div", { cls: "fw-ev " + d.dir }, h("span", { text: d.at.slice(11, 19) }), h("b", { text: d.dir.toUpperCase() }), h("span", { text: d.src + " → " + (d.dport === null ? "?" : d.dport) + "/" + d.proto }))); });
+    }
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (!t0) t0 = t; drawMap(t); drawRadar(t); drawFw(t); requestAnimationFrame(frame); }
     map.addEventListener("mousemove", function (e) { var r = map.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 16; nodes.forEach(function (n) { if (!n.p) return; var d = Math.hypot(n.p[0] - x, n.p[1] - y); if (d < bd) { bd = d; best = n; } }); hover = best; tip.hidden = !best; if (best) { tip.textContent = ""; tip.appendChild(h("b", { text: best.kind === "end" ? best.c.remote + ":" + best.c.rport : best.label })); if (best.kind === "end") tip.appendChild(h("span", { text: best.c.service + " · " + best.c.scope + (best.c.encrypted === false ? " · plain text" : best.c.encrypted ? " · encrypted" : "") + " · " + best.c.process })); if (best.kind === "proc") tip.appendChild(h("span", { text: best.n + " connection(s)" })); tip.style.left = (x + 14) + "px"; tip.style.top = (y + 10) + "px"; } });
     map.addEventListener("mouseleave", function () { hover = null; tip.hidden = true; });
     function paint() {
@@ -81,7 +100,8 @@
       layout();
     }
     var load = function () { if (seen && !box.isConnected) return clearInterval(timer); k.call("net.read", {}, function (r) { if (r && r.ok) { data = r.data; paint(); } }); };
-    var timer = setInterval(load, 4000); load(); requestAnimationFrame(frame);
+    var loadFw = function () { k.call("firewall.read", {}, function (r) { if (r && r.ok) { fw = r.data; paintFw(); } }); };
+    var timer = setInterval(function () { load(); loadFw(); }, 4000); load(); loadFw(); requestAnimationFrame(frame);
   }
   window.PurserNet = { mount: mount };
 })();

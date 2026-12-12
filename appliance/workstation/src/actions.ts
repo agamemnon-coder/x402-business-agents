@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "firewall.read", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -42,6 +42,8 @@ const OPEN: Action[] = [
   ["pulse", "Pulse", ALL, "This machine live: CPU per core, memory, load, network and disk, temperatures, battery, the heaviest processes"],
   ["net", "Net", ALL, "Every connection of this machine and the process that holds it; the Wi-Fi around it; open networks and plain text marked"],
   ["journal", "Journal", ALL, "The system log, live, by priority, unit and words"],
+  ["scan", "Scan", ALL, "A security scan of this machine from real answers: protections, network, devices, passwords, the guard, your session; scored, signed, kept"],
+  ["devices", "Devices", ALL, "USB devices and USBGuard's verdict on each, the battery's health and charge limit, how long the boot took"],
   ["forge", "Forge", ALL, "Tools on this machine: hashes, encodings, UUIDs, a JWT taken apart, CIDR ranges, Unix time"],
   ["passwords", "Passwords", OP, "Passwords, logins, one-time codes and secure notes, sealed with the post-quantum envelope; a generator, a health check, import and export"],
   ["pilot", "Pilot", ALL, "Where the pilot stands: acceptance tests A1 to A7 from the committed record, the onboarding steps, the rollback"],
@@ -58,7 +60,7 @@ const OPEN: Action[] = [
 const TASKS: Action[] = (Object.keys(CATALOGUE) as TaskKind[]).map((k) => ({ id: `task.${k}`, label: CATALOGUE[k].label, app: k.startsWith("release") || k === "ci.status" ? "releases" : k.startsWith("social") ? "socials" : k.startsWith("kb") ? "kb" : "agents", kind: "task", roles: CATALOGUE[k].roles, gate: CATALOGUE[k].gate, hint: CATALOGUE[k].does }));
 
 const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
-  "approvals.send_to_vault": { label: "Approve on the vault's screen", app: "approvals", roles: ["approver", "operator"], gate: "none", hint: "Sends the exact terms to the vault; you confirm there, with your key" },
+  "approvals.send_to_vault": { label: "Open in Purser Cloud to sign", app: "approvals", roles: ["approver", "operator"], gate: "none", hint: "Opens Purser Cloud, where the CFO signs the exact terms with Face ID; this window cannot approve" },
   "approvals.refresh": { label: "Refresh approvals", app: "approvals", roles: ["approver", "operator", "auditor"], gate: "none", hint: "Reads the approvals waiting in Purser Cloud" },
   "cloud.open_console": { label: "Open the Purser Cloud console", app: "cloud", roles: ALL, gate: "none", hint: "In a confined browser profile that reaches only the Cloud host" },
   "cloud.sign_in": { label: "Sign in to Purser Cloud (passkey)", app: "cloud", roles: ALL, gate: "none", hint: "Single sign-on with your passkey, in the confined browser" },
@@ -104,6 +106,13 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "forge.pqverify": { label: "Verify an ML-DSA-65 signature", app: "forge", roles: ALL, gate: "none", hint: "Any public key and signature over exactly this text" },
   "net.read": { label: "Read the connections and the Wi-Fi", app: "net", roles: ALL, gate: "none", hint: "/proc/net and NetworkManager's last scan; nothing is sent, no name looked up" },
   "journal.read": { label: "Read the system log", app: "journal", roles: ALL, gate: "none", hint: "journalctl as you: by priority, unit and words" },
+  "devices.read": { label: "Read the USB devices, the battery and the boot", app: "devices", roles: ALL, gate: "none", hint: "usbguard list-devices, /sys/class/power_supply and systemd-analyze; nothing is changed" },
+  "scan.start": { label: "Start a security scan", app: "scan", roles: ALL, gate: "none", hint: "reads only; each check runs on its own" },
+  "scan.step": { label: "Run one check of the scan", app: "scan", roles: ALL, gate: "none", hint: "the check's real answer, or 'not checked'" },
+  "scan.finish": { label: "Finish the scan: score, save, sign", app: "scan", roles: ALL, gate: "none", hint: "saved under ~/.local/share/purser/scans, signed with ML-DSA-65" },
+  "scan.list": { label: "The scans so far", app: "scan", roles: ALL, gate: "none", hint: "the score of each, newest first" },
+  "scan.get": { label: "Open a scan's report", app: "scan", roles: ALL, gate: "none", hint: "and check its signature" },
+  "firewall.read": { label: "Read the firewall's refusals", app: "net", roles: ALL, gate: "none", hint: "the kernel's purser-nft lines of the last hour, per minute, by source and port" },
   "panic.now": { label: "Kill switch: radios off, screen locked", app: "security", roles: ALL, gate: "none", hint: "Every radio off and the session locked at once; only takes away, so no PIN is asked" },
   "forge.time": { label: "Convert Unix time", app: "forge", roles: ALL, gate: "none", hint: "Seconds or milliseconds to a date and back" },
   "passwords.list": { label: "List the passwords", app: "passwords", roles: OP, gate: "none", hint: "Titles, users and sites; never a password" },

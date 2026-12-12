@@ -9,12 +9,12 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | Idea | What | Cost | Status |
 | --- | --- | --- | --- |
 | System monitor ("Pulse") | CPU per core, memory, swap, load, disks, network rx/tx, temperatures, battery, uptime, the heaviest processes; live graphs | S: `/proc`, `/sys`, no root | **Built** |
-| Connections map | Every open socket of this machine: process, remote host, port, encrypted or not; the firewall's drops beside it | M: `ss`, the nft log; the guard's view, read-only | Built ("Net": sockets, processes, scope, plain text marked, listening and exposed ports, the Wi-Fi radar; the firewall drops next) |
+| Connections map | Every open socket of this machine: process, remote host, port, encrypted or not; the firewall's drops beside it | M: `ss`, the nft log; the guard's view, read-only | Built ("Net": sockets, processes, scope, plain text marked, listening and exposed ports, the Wi-Fi radar, the firewall's refusals of the last hour) |
 | Journal viewer | `journalctl` by unit and priority, live, with the sealed journal's verify result | S | Built ("Journal": priority, unit, words, live; the sealed verify next) |
-| Boot measurements | The TPM event log and PCRs as a timeline: what was measured at boot, what changed since the last boot | M: `tpm2_eventlog` | Candidate |
+| Boot measurements | The TPM event log and PCRs as a timeline: what was measured at boot, what changed since the last boot | M: `tpm2_eventlog` | Partly built (Devices: systemd-analyze phases and the slowest units; the TPM event log next) |
 | Update timeline | `bootc status` and the image history: which signed image is booted, which is staged, rollback in one press (gated) | S | Candidate |
-| USB devices | USBGuard's devices and rules; allow one with the PIN and the key | S | Candidate |
-| Power and battery | Wear, cycles, charge limit (ThinkPad `charge_control_end_threshold`), what drains | S | Candidate |
+| USB devices | USBGuard's devices and rules; allow one with the PIN and the key | S | Built (Devices: USBGuard's verdict per device, risky ones marked; allowing one stays purser-usb-enrol) |
+| Power and battery | Wear, cycles, charge limit (ThinkPad `charge_control_end_threshold`), what drains | S | Built (Devices: charge, wear, cycles, charge limit, the draw) |
 
 ## Tools
 
@@ -34,7 +34,7 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | --- | --- | --- | --- |
 | Command centre widgets | The opening screen's widget, and more: the agents' last decisions, the pilot's verdict, the next approval | S | Partly built |
 | Focus mode | Notifications held, the radios off, a timer; ends with a summary of what waited | S | Candidate |
-| World clock | The team's and the partners' time zones (Amsterdam, Hamburg, Singapore for Airwallex) | S | Candidate |
+| World clock | The team's and the partners' time zones (Amsterdam, Hamburg, Singapore for Airwallex) | S | Built (the opening screen: Amsterdam, London, New York, Singapore, Tokyo) |
 | Local model | Brain and Ask offline with a local model (`purser-llm`, llama.cpp on the loopback, weights hash-pinned) | L | On the list (X-591-055) |
 | Git and CI watcher | The repository's pull requests and CI on the desk, read-only, from GitHub's API with a read-only token | M | Candidate |
 
@@ -42,7 +42,9 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 
 | Idea | What | Cost | Status |
 | --- | --- | --- | --- |
-| Live threat map | The firewall's refused packets on the globe, by country of the address, red (X-591-049) | M | Candidate |
+| Security scan ("Scan") | A scan of this machine like an antivirus suite's report: protections, network, devices, passwords, the guard, the session; scored, signed with ML-DSA-65, kept, printed as a PDF. No malware scanner in the image, and the report says so | M | Built |
+| Malware scan | ClamAV in the image, its signatures fetched through the egress proxy, a scan of Downloads and removable media | M: an egress rule and the signature size | Candidate |
+| Live threat map | The firewall's refused packets on the globe, by country of the address, red (X-591-049) | M | Partly built (Net and the command centre: the firewall's refusals per minute, by source and port; on the globe next) |
 | Canary files | Decoy credentials whose reading raises the guard (exists: `honeyfile-read`); a page that shows them and their reads | S | Candidate |
 | Kill switch | One press: radios off, the vault's relay stopped, the screen locked (each already a guard action) | S | Built (radios off, screen locked; the relay stop next) |
 | Secure messages | End-to-end, post-quantum hybrid messages with other Purser OS machines (X-591-128) | XL | Open |

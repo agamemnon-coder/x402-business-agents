@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Scan
+Comment=A security scan of this machine: scored, signed, kept; print it as a PDF
+Exec=/usr/libexec/purser/purser-app scan
+Icon=os.purser.Scan
+Terminal=false
+Categories=System;Security;
+Keywords=scan;security;antivirus;report;vulnerability;audit;
+StartupWMClass=os.purser.Scan
+X-GNOME-UsesNotifications=false

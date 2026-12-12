@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Devices
+Comment=USB devices and USBGuard's verdict, the battery's health, the boot's time
+Exec=/usr/libexec/purser/purser-app devices
+Icon=os.purser.Devices
+Terminal=false
+Categories=System;HardwareSettings;
+Keywords=usb;usbguard;battery;power;boot;devices;
+StartupWMClass=os.purser.Devices
+X-GNOME-UsesNotifications=false

@@ -11461,6 +11461,15 @@
    "owner": "code",
    "priority": "P3",
    "effort": "M"
+  },
+  {
+   "id": "X-591-142",
+   "title": "Purser OS: Scan (security scan from real answers, scored, ML-DSA-65 signed, history, print to PDF), Devices (USBGuard, battery, boot), the firewall's refusals; dead zones closed (credentials imported when present, guard state readable, firewalld logs refusals, usbguard list for the desktop group, journal ACL, lock by session id, Approvals mapped from Cloud's fields, defense and Sentinel shown as absent rather than empty)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/scan.ts, appliance/workstation/src/devices.ts, appliance/workstation/src/firewall.ts, appliance/workstation/src/approvalsView.ts, test/purser-os-scan.test.ts, test/purser-os-devices-firewall.test.ts, test/purser-os-approvals-view.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
   }
  ]
 }

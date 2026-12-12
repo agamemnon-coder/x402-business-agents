@@ -44,6 +44,15 @@
     pulse: ["M4 19h16", "M4 15l4-5 4 3 4-7 4 4"],
     net: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M5 5l5 5", "M19 5l-5 5", "M5 19l5-5", "M19 19l-5-5", "M4 4h2v2h-2z", "M18 4h2v2h-2z", "M4 18h2v2h-2z", "M18 18h2v2h-2z"],
     journal: ["M5 4h14v16H5z", "M8 8h8", "M8 12h8", "M8 16h5"],
+    scan: ["M3 7V5a2 2 0 0 1 2-2h2", "M17 3h2a2 2 0 0 1 2 2v2", "M21 17v2a2 2 0 0 1-2 2h-2", "M7 21H5a2 2 0 0 1-2-2v-2", "M7 12h10"],
+    u_kbd: ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"],
+    u_disk: ["M6 3h9l3 3v15H6z", "M9 3v5h6V3"],
+    u_cam: ["M4 7h4l2-2h4l2 2h4v12H4z", "M12 10a3 3 0 1 0 0 6a3 3 0 0 0 0-6z"],
+    u_hub: ["M12 3v18", "M12 8l-5 4v3", "M12 8l5 4v3", "M5 15h4v4H5z", "M15 15h4v4h-4z"],
+    u_key: ["M14 3a5 5 0 1 1-4.6 7L3 16.4V21h4v-2h2v-2h2l1.4-1.4A5 5 0 0 1 14 3z", "M16 7h.01"],
+    u_net: ["M4 8h16", "M4 16h16", "M8 4l-4 4 4 4", "M16 12l4 4-4 4"],
+    u_dev: ["M6 4h12v16H6z", "M10 17h4"],
+    devices: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"],
     forge: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
     passwords: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
     pilot: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"],
@@ -71,7 +80,7 @@
     black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
     white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
   };
-  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
   var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
@@ -128,6 +137,8 @@
     var gate = a.gate === "pin+key" ? secure(a.label) : null;
     api("/api/call", { id: id, body: body || null }).then(function (r) { if (gate) gate.remove(); finish(r, done); });
   }
+  /** A background read of an ungated call for a widget: no toast either way (the widget shows its own state). */
+  function peek(id, body, done) { var a = ACTIONS["call." + id]; if (!a || a.gate !== "none") return; api("/api/call", { id: id, body: body || null }).then(done); }
   /** Hand a file to a call that takes one (/api/upload, larger than other requests): Files only. */
   function upload(id, body, done) { var a = ACTIONS["call." + id]; if (!a) return; api("/api/upload", { id: id, body: body }).then(function (r) { finish(r, done); }); }
   function task(t, done) {
@@ -154,7 +165,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     if (WINDOW) return;
@@ -216,7 +227,10 @@
     var hr = new Date().getHours(), greet = hr < 6 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     var clock = h("div", { cls: "hq-clock" }), date = h("div", { cls: "hq-date" }), utc = h("span", { cls: "hq-utc" });
     var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
-    tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); }, 1000));
+    // The world clock: the team's and the partners' cities (Airwallex in Singapore), local time only, nothing fetched.
+    var CITIES = [["Amsterdam", "Europe/Amsterdam"], ["London", "Europe/London"], ["New York", "America/New_York"], ["Singapore", "Asia/Singapore"], ["Tokyo", "Asia/Tokyo"]], world = h("div", { cls: "hq-world" });
+    var wtick = function () { var d = new Date(); world.textContent = ""; CITIES.forEach(function (c) { var t; try { t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: c[1] }); } catch { return; } var hh = Number(t.slice(0, 2)), day = hh >= 7 && hh < 19; world.appendChild(h("div", { cls: "hq-city" + (day ? " day" : "") }, h("i"), h("span", { text: c[0].toUpperCase() }), h("b", { text: t }))); }); };
+    wtick(); tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); if (new Date().getSeconds() === 0) wtick(); }, 1000));
     // The command centre: one widget.
     var post = h("span", { cls: "cc-post", text: "READING…" }), head = h("div", { cls: "cc-head" }, h("span", { cls: "cc-title", text: "COMMAND CENTRE" }), post);
     var cells = h("div", { cls: "cc-cells" }), next = h("div", { cls: "cc-next" }), feed = h("div", { cls: "cc-feed" });
@@ -238,8 +252,18 @@
       var es = r && r.ok && r.data && r.data.entries ? r.data.entries.slice(-3).reverse() : [];
       es.forEach(function (e) { feed.appendChild(h("div", { cls: "cc-ev " + (e.outcome === "done" ? "ok" : e.outcome === "refused" || e.outcome === "failed" ? "bad" : "info") }, h("i"), h("b", { text: String(e.at || "").slice(11, 16) }), h("span", { text: String(e.action || "") }), h("em", { text: String(e.outcome || "") }))); });
     });
+    // The firewall's last hour as a line in the widget.
+    var fwc = h("canvas", { cls: "cc-fw", role: "img", "aria-label": "Firewall refusals, last hour" }), fwn = h("b", { text: "—" }), fwRow = ACTIONS["call.firewall.read"] ? h("div", { cls: "cc-fwrow" }, h("span", { cls: "cc-k" }, h("i"), "FIREWALL · 1 H"), fwc, fwn) : null;
+    if (fwRow) peek("firewall.read", {}, function (r) {
+      if (!r || !r.ok) { fwn.textContent = "not readable"; return; }
+      if (!r || !r.ok) return; var pm = r.data.perMinute, n = 0; fwn.textContent = r.data.total + " refused";
+      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = fwc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, n / 50);
+        g.clearRect(0, 0, W, H); g.beginPath(); pm.forEach(function (v, i) { var x = W * i / 59, y = H - 2 - (H - 4) * v / max * k2; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.strokeStyle = "#ff8a8e"; g.lineWidth = 1.5; g.stroke(); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = "rgba(255,107,112,.12)"; g.fill();
+        if (n < 60) window.requestAnimationFrame(draw); };
+      window.requestAnimationFrame(draw);
+    });
     var kill = ACTIONS["call.panic.now"] ? ui("pick", [h("span", { cls: "cc-kill-dot" }), "Kill switch", h("em", { text: "radios off · screen locked" })], function () { call("panic.now", {}, function () { read("state"); }); }, { cls: "cc-kill" }) : null;
-    var widget = h("section", { cls: "cc" }, head, cells, next, kill, h("div", { cls: "cc-sub", text: "AUDIT · LAST THREE" }), feed, ACTIONS["open.security"] ? ui("pick", ["Open the Security Center", h("span", { text: "→" })], function () { open("security"); }, { cls: "cc-more" }) : null);
+    var widget = h("section", { cls: "cc" }, head, cells, fwRow, next, kill, h("div", { cls: "cc-sub", text: "AUDIT · LAST THREE" }), feed, ACTIONS["open.security"] ? ui("pick", ["Open the Security Center", h("span", { text: "→" })], function () { open("security"); }, { cls: "cc-more" }) : null);
     // The dock: the start button, then six apps.
     var dock = h("nav", { cls: "hq-dock", "aria-label": "Dock" });
     dock.appendChild(ui("pick", [logo("apps", 46)], function () { close(); launcher(); }, { cls: "hq-start", title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps" }));
@@ -250,7 +274,7 @@
     o.appendChild(h("div", { cls: "hq", role: "dialog", "aria-label": "Purser OS" },
       h("canvas", { id: "home-net", cls: "hq-net", "aria-hidden": "true" }),
       h("header", { cls: "hq-strip" }, h("span", { cls: "hq-brand" }, h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" }), "PURSER OS"), h("span", { cls: "hq-mid", text: "WORKSTATION" }), ui("pick", [icon("search"), "Search", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "hq-search" }), utc, ui("pick", "Enter the desk", close, { cls: "hq-enter" })),
-      h("section", { cls: "hq-time" }, clock, date, h("div", { cls: "hq-hello", text: greet + "." })),
+      h("section", { cls: "hq-time" }, clock, date, h("div", { cls: "hq-hello", text: greet + "." }), world),
       widget,
       h("div", { cls: "hq-foot" }, dock, h("div", { cls: "hq-hint", text: "⊞ Windows key or Ctrl+Space: every app · Ctrl K: every action · Esc: the desk" }))));
     o.classList.add("home-on"); o.hidden = false;
@@ -366,6 +390,7 @@
         box.appendChild(h("div", { cls: "card" }, d.guard.findings.length ? t : h("p", { cls: "muted", text: "No findings." })));
       } else if (sub === "defense") {
         box.appendChild(head("Defense", "Read-only research on your own systems only, in the Firecracker sandbox, with your own Claude connection. Off until you switch it on; every scan needs your PIN and key."));
+        if (d.defense.available === false) { box.appendChild(h("div", { cls: "card" }, h("p", { cls: "muted", text: d.defense.why }))); return box; }
         var tg = h("select", { "aria-label": "Target" }); d.defense.targets.forEach(function (x) { tg.appendChild(h("option", { value: x[0], text: x[1] })); });
         box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Target" }), tg, act("task.defense.scan", function () { task({ kind: "defense.scan", target: tg.value }); }, { icon: "play", primary: true })));
         var ft = h("table", null, h("tr", null, h("th", { text: "Severity" }), h("th", { text: "Target" }), h("th", { text: "Finding" })));
@@ -437,18 +462,18 @@
   function viewApprovals() {
     return read("approvals").then(function (r) {
       var box = h("div", { cls: "stack" });
-      box.appendChild(head("Approvals", "Payments above the CFO's limit. Purser sends the exact terms to the vault; the vault hashes them itself and shows them on its own screen, where you check your three words and touch your security key. This window cannot approve.", act("call.approvals.refresh", function () { route(); })));
+      box.appendChild(head("Approvals", "Payments above the CFO's limit, as Purser Cloud lists them. The CFO signs SHA-256 of the exact terms with Face ID in Purser Cloud; the executor pays only terms whose hash matches. This window cannot approve.", act("call.approvals.refresh", function () { route(); })));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
       var d = r.data;
       box.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot " + lvl(d.vault.vault) }), h("div", null, h("b", { text: "Vault " + d.vault.vault + ". " }), "Key host " + d.vault.key_host + " · security key " + d.vault.fido2 + " · N2 " + d.vault.n2 + " · " + d.vault.pending + " on its screen now. The strongest setup is still N2 on separate hardware.")));
       if (!d.waiting.length) box.appendChild(empty("No approvals waiting."));
       d.waiting.forEach(function (p) {
         box.appendChild(h("div", { cls: "card appr" },
-          h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + " · expires " + p.expires_at.slice(11, 16) + " UTC" })),
-            h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, h("div", { cls: "amount", text: p.currency + " " + p.amount }), h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee })),
+          h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + (p.expires_at ? " · expires " + p.expires_at.slice(11, 16) + " UTC" : p.due ? " · due " + p.due : p.filed_at ? " · filed " + p.filed_at.slice(0, 16).replace("T", " ") + " UTC" : "") })),
+            h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, p.amount ? h("div", { cls: "amount", text: (p.currency || "") + " " + p.amount }) : h("div", { cls: "muted", text: "Amount: in Purser Cloud" }), p.payee ? h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee }) : null),
             h("div", { cls: "muted", style: "margin-top:2px", text: p.memo }),
-            h("div", { cls: "hash", style: "margin-top:8px", text: "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" })),
-          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id }); }, { primary: true, icon: "lock" })));
+            h("div", { cls: "hash", style: "margin-top:8px", text: p.terms_sha256 ? "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" : "terms SHA-256: computed from the exact terms when the CFO signs" })),
+          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id, kind: p.kind || "invoice" }); }, { primary: true, icon: "lock" })));
       });
       return box;
     });
@@ -464,10 +489,11 @@
       var d = r.data;
       box.appendChild(h("div", { cls: "grid g4" },
         h("div", { cls: "card" }, h("div", { cls: "faint", text: "Health" }), h("div", { style: "margin-top:8px" }, pill(lvl(d.health.state), d.health.label)), h("div", { cls: "faint mono", style: "margin-top:8px", text: d.host })),
-        h("div", { cls: "card row", style: "justify-content:space-around" }, ring(d.sentinel.design, "#6ea8ff", "Design"), ring(d.sentinel.operation, "#34d399", "Operation")),
+        h("div", { cls: "card row", style: "justify-content:space-around" }, d.sentinel.design === null ? h("div", null, h("div", { cls: "faint", text: "Sentinel scores" }), h("p", { cls: "muted", style: "font-size:12.5px", text: "Not available on this machine: the console shows them." })) : ring(d.sentinel.design, "#6ea8ff", "Design"), d.sentinel.operation === null ? null : ring(d.sentinel.operation, "#34d399", "Operation")),
         h("div", { cls: "card" }, h("div", { cls: "faint", text: "Approvals waiting" }), h("div", { style: "font-size:40px;font-weight:720;letter-spacing:-.03em", cls: d.approvals_waiting ? "warn-t" : "", text: String(d.approvals_waiting) }), act("open.approvals", function () { go("approvals"); })),
-        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Session" }), h("div", { style: "margin-top:8px" }, pill(d.session.signed_in ? "ok" : "off", d.session.signed_in ? "Signed in with a passkey" : "Not signed in")), h("div", { cls: "faint", style: "font-size:12px;margin-top:8px", text: d.session.note }))));
+        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Session" }), h("div", { style: "margin-top:8px" }, d.session ? pill(d.session.signed_in ? "ok" : "off", d.session.signed_in ? "Signed in with a passkey" : "Not signed in") : pill("off", "Not known from here")), h("div", { cls: "faint", style: "font-size:12px;margin-top:8px", text: d.session ? d.session.note : "The confined browser profile holds the session; this machine does not read it." }))));
       var sg = h("table", null, h("tr", null, h("th", { text: "Signal" }), h("th", { text: "State" }), h("th", { text: "Detail" })));
+      if (!d.signals.length) sg.appendChild(h("tr", null, h("td", { colspan: "3", cls: "muted", text: "None reported to this machine." })));
       d.signals.forEach(function (x) { sg.appendChild(h("tr", null, h("td", { text: x.name }), h("td", null, pill(lvl(x.level), x.state)), h("td", { cls: "muted", text: x.detail }))); });
       box.appendChild(h("div", { cls: "grid g2" }, h("div", { cls: "card" }, h("h2", { text: "Runtime signals" }), sg), h("div", { cls: "card" }, h("h2", { text: "Sentinel's next steps" }), h("ol", { cls: "muted" }, d.sentinel.next.map(function (n) { return h("li", { text: n, style: "margin-bottom:6px" }); })), act("task.cloud.status", function () { task({ kind: "cloud.status" }, function () { route(); }); }))));
       return box;
@@ -504,7 +530,7 @@
       box.appendChild(h("div", { cls: "hub" }, h("div", { cls: "card", style: "padding:6px" }, g), side));
       var n = d.nodes.filter(function (x) { return x.id === selId; })[0] || d.nodes[0];
       side.appendChild(h("div", null, h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + lvl(n.state) }), n.group), h("h2", { style: "font-size:20px;margin:6px 0 4px", text: n.label }), h("p", { cls: "muted", style: "margin:0", text: n.desc })));
-      side.appendChild(kv([["State", n.state, lvl(n.state)], ["Last run", n.last || "never"], ["Runs today", String(n.runs)]]));
+      side.appendChild(kv([["State", n.state, lvl(n.state)], ["Last run", n.last || "never"], ["Runs today", n.runs === null ? "not known" : String(n.runs)]]));
       var tasksFor = d.tasks.filter(function (t) { return t.node === n.id; });
       if (tasksFor.length) side.appendChild(h("div", { cls: "stack", style: "gap:8px" }, h("div", { cls: "faint", style: "font-size:12px;letter-spacing:.1em;text-transform:uppercase", text: "Tasks (from the catalogue)" }), tasksFor.map(function (t) { return taskButton(t, d); })));
       else side.appendChild(h("p", { cls: "faint", text: n.id === "vault" ? "No task: approvals happen on the vault's own screen (Approvals)." : "No task from here: it runs inside Purser Cloud's engine." }));
@@ -615,6 +641,18 @@
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Journal" }), h("p", { cls: "lede", style: "margin:0", text: "The system log, as journalctl gives it to you: by priority, by unit, by words." })));
     window.PurserJournal.mount(box, { h: h, call: call, ui: ui });
+    return Promise.resolve(box);
+  }
+  function viewDevices() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Devices" }), h("p", { cls: "lede", style: "margin:0", text: "What is plugged in and what USBGuard said about it, the battery's health, how long the boot took. Read only." })));
+    window.PurserDevices.mount(box, { h: h, call: call, icon: icon });
+    return Promise.resolve(box);
+  }
+  function viewScan() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Scan" }), h("p", { cls: "lede", style: "margin:0", text: "A security scan of this machine: its protections, its network, its devices, your passwords and your session. Every answer is read now; what cannot be read is said, never assumed." })));
+    window.PurserScan.mount(box, { h: h, ui: ui, call: call, go: go, icon: icon, titles: TITLES });
     return Promise.resolve(box);
   }
   function viewForge() {
@@ -827,8 +865,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

@@ -32,6 +32,10 @@ import { samplePulse } from "../src/pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/forge.js";
 import { sampleNet } from "../src/net.js";
 import { sampleJournal } from "../src/journal.js";
+import { sampleDevices } from "../src/devices.js";
+import { sampleFirewall } from "../src/firewall.js";
+import { scanner } from "../src/scan.js";
+import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
@@ -127,6 +131,15 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   ] });
   filesVault.add({ name: "Pilot contract (draft).md", type: "text/markdown", data: Buffer.from("# Pilot contract (draft)\n\nThree weeks, test money only. Sample file.\n").toString("base64"), folder: "Pilot" });
   filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
+  // The sample scan: the same scanner over the sample machine's answers, in a fresh temporary directory (renders, tests).
+  const sampleScans = scanner({ dir: join(tmpdir(), `purser-sample-scans-${process.pid}-${randomBytes(4).toString("hex")}`), now: () => new Date(now), sign: (text) => pqSign({ text }, new Uint8Array(32).fill(1)), inputs: {
+    posture: async () => posture({ uptime: null, firewall: { state: "running", zone: "purser", perService: "active" }, boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "lockdown=integrity" }, updates: { booted: { version: "45.20261204.0", signed: true }, staged: null, timer: "active", lastCheck: "08:00", available: null }, vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" }, usbguard: "active", auditd: "active", selinux: "Enforcing", integrity: null, seal: { state: "ok", changed: [] }, unlockKeys: 0 }, now),
+    net: async () => sampleNet(new Date(now)), devices: async () => sampleDevices(now), firewall: async () => sampleFirewall(now),
+    passwords: async () => pwVault.health(), guard: async () => ({ findings: [] }),
+    session: async () => ({ lockEnabled: true, idleSeconds: 300, autologin: false, sshd: false }),
+  } });
+  const hasId = (b: unknown) => typeof b === "object" && b !== null && "id" in b;
+  const fullSampleScan = async () => { const st = sampleScans.start(); for (const c of st.checks) await sampleScans.step({ id: st.id, check: c.id }); return sampleScans.finish({ id: st.id }); };
   let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
   const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
   const sampleServers: Server[] = [
@@ -296,6 +309,14 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "forge.pqverify": async (b) => { const s = pqSign({ text: "sample" }, new Uint8Array(32).fill(1)); return ok(pqVerify(filled(b, { text: "sample", publicKey: s.publicKey, signature: s.signature }))); },
       "net.read": async () => ok(sampleNet(new Date(now))),
       "journal.read": async () => ok(sampleJournal(now)),
+      "devices.read": async () => ok(sampleDevices(now)),
+      "scan.start": async () => ok(sampleScans.start()),
+      // An empty body (the registry test's) gets a scan of its own, so every call answers on the sample machine.
+      "scan.step": async (b) => ok(await sampleScans.step(hasId(b) ? b : { id: sampleScans.start().id, check: "posture" })),
+      "scan.finish": async (b) => ok(hasId(b) ? sampleScans.finish(b) : await fullSampleScan()),
+      "scan.list": async () => ok(sampleScans.list()),
+      "scan.get": async (b) => ok(sampleScans.get(hasId(b) ? b : { id: (sampleScans.list()[0] ?? await fullSampleScan()).id })),
+      "firewall.read": async () => ok(sampleFirewall(now)),
       "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),

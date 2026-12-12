@@ -9,8 +9,10 @@ Group=purser-gate
 SupplementaryGroups=purser-vaultctl
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-gated.mjs
 LoadCredentialEncrypted=purser-audit-key:/etc/credstore.encrypted/purser-audit-key.cred
-LoadCredentialEncrypted=purser-github-dispatch:/etc/credstore.encrypted/purser-github-dispatch.cred
-LoadCredentialEncrypted=purser-linkedin:/etc/credstore.encrypted/purser-linkedin.cred
+# Sealed later, through the gate itself: imported when present (/etc/credstore.encrypted), skipped when not, so the gate
+# starts on a fresh machine. The audit key is required: firstboot makes it.
+ImportCredential=purser-github-dispatch
+ImportCredential=purser-linkedin
 StateDirectory=purser-gate
 NoNewPrivileges=yes
 ProtectSystem=strict
