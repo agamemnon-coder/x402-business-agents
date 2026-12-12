@@ -25,6 +25,11 @@ steps your records show done, and what each open one still lacks). Receivables, 
 the pilot's accounts payable and are left out of the menu; an owner shows them in Settings → Menu. Hiding a page only
 changes the menu: nothing is switched off.
 
+**Finding invoices.** On Invoices, search a supplier or an invoice number, sort by date, amount or due date, and
+filter by status, supplier and dates. The totals are per currency; a total in one currency appears only when Purser
+has recorded a rate for each other currency (from its FX advisor), and it says which rate and when. Without one there is
+no converted total: Purser does not guess a rate.
+
 **Paying several invoices.** On Invoices, tick the ready ones (at most 20) and choose **Pay selected**. Purser plans
 each as on its own and makes one batch; the panel shows, per invoice, whether it is in the batch or why not. The batch
 waits for the CFO's passkey over the exact terms of every line: nothing is paid before that, also below the limit.

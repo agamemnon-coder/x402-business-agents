@@ -978,6 +978,14 @@ the invoice says so.
   (Receivables, Agents, Tokenisation) are left out of a pilot company's menu until an owner shows them (Settings,
   Menu; `POST /v1/company/pages`); every other company sees them until an owner hides them. Only the menu changes:
   their routes stay. Tests: `test/cloud-console-menu.test.ts`.
+- **Finding invoices (12 Dec 2026, `cloud/src/invoiceList.ts`):** the Invoices list searches the supplier or the
+  invoice number (case and accents aside), sorts by date (the issue date, else the day received), amount or due date,
+  either way, and filters by status (the chips), supplier and a date range, over the invoices read so far (Load more
+  reads on). Its totals are per currency, in integer cents. A converted total into the largest currency is shown only
+  when every other currency has a rate Purser recorded, the FX advisor's conversions in `GET /v1/treasury` (the newest
+  for the pair, either way round; the rate follows from the recorded buy and sell amounts), and it names each rate,
+  its time and its proposal, marked indicative; otherwise there is none, and the currencies without a rate are said.
+  No rate is made up. Tests: `test/console-invoice-list.test.ts`.
 - **Pay selected (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
   ready ones shown) and **Pay selected** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
   each invoice is planned as on its own, the batch waits for one passkey signature over every line's exact terms (the

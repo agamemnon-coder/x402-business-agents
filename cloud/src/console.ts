@@ -64,6 +64,7 @@ import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
+import { INVOICE_LIST_JS } from "./invoiceList.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
 const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
@@ -71,6 +72,13 @@ const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevr
   "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins"];
 
 const EXTRA_CSS = `
+/* Search, sort and filters on Invoices (12 Dec 2026): the same calm. */
+.ilist-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0 0 10px; }
+.ilist-tools input[type=search] { flex: 1 1 220px; min-width: 0; }
+.ilist-tools .field { font-weight: 400; } .ilist-d { display: grid; gap: 2px; } .ilist-d .sub { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.ilist-tot { margin: 0 0 12px; } .ilist-tot p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 4px 0; }
+.ilist-tot b.num { font-weight: 300; font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ilist-cv { color: var(--muted); font-weight: 300; padding-left: 10px; border-left: 1px solid var(--border); }
 /* Pay selected on Invoices (12 Dec 2026): calm, as the pilot page: hairlines, light weights, no coloured fills. */
 .card.list.selectable > .selrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--border); }
 .card.list.selectable > .selrow:first-child { border-top: 0; }
@@ -1022,6 +1030,29 @@ async function invoicesView(q,embed){
   // did with each invoice it was given.
   const SEL=new Set(),canSel=write,BATCH_MAX=20;const selBar=el('div','selbar');selBar.hidden=true;const selOut=el('div','selout');selOut.setAttribute('role','status');
   let all=[];let cursor=null;let filter=q&&FILTERS.some(f=>f[0]===q.get('f'))?q.get('f'):'all';
+  // Search, sort and filters (12 Dec 2026; ./invoiceList.ts): over the invoices read so far ("Load more" reads on).
+  // The status filter is the chips; totals per currency of what is shown, and a converted total only at a rate Purser
+  // recorded (GET /v1/treasury, the FX advisor's conversions), named with its time; never a rate of its own.
+  const Q={text:'',supplier:'',from:'',to:'',sort:'',dir:'desc'};let FXR=null;
+  const qText=el('input','field');qText.type='search';qText.placeholder=t('cs.il.search');qText.setAttribute('aria-label',t('cs.il.search'));qText.oninput=()=>{Q.text=qText.value;draw()};
+  const qSup=el('select','field');qSup.setAttribute('aria-label',t('supplier'));qSup.onchange=()=>{Q.supplier=qSup.value;draw()};
+  const qFrom=el('input','field');qFrom.type='date';qFrom.setAttribute('aria-label',t('cs.il.from'));qFrom.onchange=()=>{Q.from=qFrom.value;draw()};
+  const qTo=el('input','field');qTo.type='date';qTo.setAttribute('aria-label',t('cs.il.to'));qTo.onchange=()=>{Q.to=qTo.value;draw()};
+  const qSort=el('select','field');qSort.setAttribute('aria-label',t('cs.il.sort'));
+  for(const v of ['filed','date_desc','date_asc','amount_desc','amount_asc','due_asc','due_desc']){const o=el('option','',t('cs.il.sort.'+v));o.value=v;qSort.append(o)}
+  qSort.onchange=()=>{const v=qSort.value;if(v==='filed'){Q.sort='';Q.dir='desc'}else{const [k,d]=v.split('_');Q.sort=k;Q.dir=d}draw()};
+  const qClear=btn(t('cs.il.clear'),'','x');qClear.onclick=()=>{Object.assign(Q,{text:'',supplier:'',from:'',to:'',sort:'',dir:'desc'});qText.value='';qSup.value='';qFrom.value='';qTo.value='';qSort.value='filed';draw()};
+  const tools=el('div','ilist-tools',[qText,qSup,el('label','ilist-d',[el('span','sub',t('cs.il.from')),qFrom]),el('label','ilist-d',[el('span','sub',t('cs.il.to')),qTo]),qSort,qClear]);
+  const totals=el('div','ilist-tot');totals.setAttribute('aria-live','polite');
+  function drawSuppliers(){const want=qSup.value;const names=invoiceSuppliers(all);qSup.replaceChildren(el('option','',t('cs.il.supplier_all')),...names.map((n)=>{const o=el('option','',n);o.value=n;return o}));qSup.firstChild.value='';qSup.value=names.includes(want)?want:'';Q.supplier=qSup.value}
+  async function rates(){if(FXR)return FXR;try{const tr=await api('/v1/treasury');FXR=(tr&&tr.treasury&&tr.treasury.fx&&tr.treasury.fx.proposals)||[]}catch(e){if(e instanceof Expired)throw e;FXR=[]}return FXR}
+  function drawTotals(shown){const ct=currencyTotals(shown);if(!ct.rows.length){totals.replaceChildren();return}
+    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',cur(r[0])+'\u00a0'+cents(r[1])))]);
+    totals.replaceChildren(line,ct.skipped?el('p','sub',t('cs.il.skipped',{n:ct.skipped})):null);
+    if(ct.rows.length<2)return;
+    rates().then((fx)=>{if(!totals.isConnected||totals.firstChild!==line)return;const cv=convertedTotal(ct.rows,fx);if(!cv)return;
+      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',cur(cv.target)+'\u00a0'+cents(cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
+        :el('p','sub',t('cs.il.no_rate',{missing:cv.missing.join(', '),target:cv.target})))},()=>undefined)}
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
   // Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
   // (amber), paid (green), stopped (rose), each its total and count, and one bar of their shares; a cell filters the list.
@@ -1039,7 +1070,9 @@ async function invoicesView(q,embed){
     list.replaceChildren();
     if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
-    const shown=all.filter(FILTERS.find(f=>f[0]===filter)[2]).slice().reverse();
+    const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
+    const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
+    drawTotals(shown);
     list.classList.toggle('selectable',canSel);
     list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
     for(const i of shown)list.append(canSel?selRow(i):invoiceRow(i));
@@ -1081,17 +1114,17 @@ async function invoicesView(q,embed){
       catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
-  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;draw()}
+  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
   more.onclick=()=>page();
   // The first page again, drawn once it has come (no empty list in between); one reload at a time, and one more if asked meanwhile.
   let reloading=null,again=false;
   function reload(){if(reloading){again=true;return reloading}
-    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;draw()}while(again)}
+    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}while(again)}
       catch(e){if(!(e instanceof Expired))list.before(note(e.message,'bad'))}finally{reloading=null}})();
     return reloading}
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,selBar,selOut,list,more])].filter(Boolean);
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,tools,totals,selBar,selOut,list,more])].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
@@ -2544,7 +2577,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
