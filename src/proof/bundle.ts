@@ -286,6 +286,9 @@ function pvDerToRaw(d) {
 }
 // "1850.00" as cents, or null for anything else.
 function pvCents(s) { var m = /^(\d+)\.(\d{2})$/.exec(String(s)); return m ? Number(m[1]) * 100 + Number(m[2]) : null; }
+// A ledger line's amount: whole, non-negative cents as a JSON number, else NaN, so the entry does not balance (the second
+// verifier, src/proof/verifyIndependent.ts, found "| 0" counting 413.5 cents as 413 and 2^32 as 0).
+function pvCent(v) { return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : NaN; }
 function pvMoney(c) { var n = Math.abs(c); return (c < 0 ? "-" : "") + Math.floor(n / 100) + "." + String(n % 100).padStart(2, "0"); }
 
 // Anything at all is answered with checks, never a throw: a failure while reading the file is a failed check.
@@ -495,11 +498,11 @@ function pvVerify(b) {
     var es = b.ledger.entries, bad = null, i = 0, sums = [];
     es.forEach(function (e) {
       var by = {};
-      (Array.isArray(e.lines) ? e.lines : []).forEach(function (l) { by[l.currency] = (by[l.currency] || 0) + (l.debit_cents | 0) - (l.credit_cents | 0); });
+      (Array.isArray(e.lines) ? e.lines : []).forEach(function (l) { by[l.currency] = (by[l.currency] || 0) + pvCent(l.debit_cents) - pvCent(l.credit_cents); });
       var off = Object.keys(by).filter(function (c) { return by[c] !== 0; });
       var dr = (e.lines || []).reduce(function (s, l) { return s + (l.debit_cents | 0); }, 0);
       sums.push("entry " + e.entry_id + " " + pvMoney(dr) + " = " + pvMoney(dr - off.reduce(function (s, c) { return s + by[c]; }, 0)));
-      if (!bad && ((e.lines || []).length < 2 || off.length)) bad = "entry " + e.entry_id + " does not balance (" + off.map(function (c) { return c + " " + pvMoney(by[c]); }).join(", ") + ")";
+      if (!bad && ((e.lines || []).length < 2 || off.length)) bad = "entry " + e.entry_id + " does not balance (" + off.map(function (c) { return c + " " + (by[c] === by[c] ? pvMoney(by[c]) : "an amount that is not whole cents"); }).join(", ") + ")";
     });
     // A refusal books nothing: no entry of this invoice may be the true answer then; a payment must have its entries.
     // Only for an invoice never paid: when the decision says it had a transfer before the refusal (nightly fuzz,

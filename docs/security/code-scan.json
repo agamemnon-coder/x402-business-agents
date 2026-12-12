@@ -5,7 +5,7 @@
   "process": 143,
   "file-write": 467,
   "dynamic-code": 15,
-  "time-literal": 52,
+  "time-literal": 53,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -848,6 +848,9 @@
   },
   "src/proof/bundle.ts": {
    "dynamic-code": 1
+  },
+  "src/proof/verifyIndependent.ts": {
+   "time-literal": 1
   },
   "src/pwa/sw.ts": {
    "network": 2
