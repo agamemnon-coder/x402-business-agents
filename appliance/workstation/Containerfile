@@ -76,7 +76,9 @@ RUN set -eux; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
     systemd-sysusers; \
-    chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.d/10-purser-base.conf "/etc/usbguard/IPCAccessControl.d/:purser-desktop"; \
+    chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.d/10-purser-base.conf; \
+    # The desktop group may list USB devices, nothing else (usbguard's ":group" file; the colon cannot be in the repository, Windows refuses it).
+    install -D -m 0600 /usr/share/purser/usbguard/ipc-purser-desktop.conf "/etc/usbguard/IPCAccessControl.d/:purser-desktop"; \
     chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
     if [ "$PROFILE" = full ]; then \
