@@ -1,0 +1,107 @@
+// Purser for AI assistants and buying agents (12 Dec 2026): the guide, the A2A card, the pilot offer, the checkable
+// facts, llms-full.txt and the fit check. The fit check is untrusted input: refused with the reason, never guessed; the
+// next step is always a person's. The facts are what the records give now, each with its record's SHA-256.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buildPages } from "../src/relay/assets.js";
+import { pageResponse } from "../worker/src/core.js";
+import { AI_CRAWLERS, ROBOTS_DISALLOW, ROBOTS_TXT, SITEMAP_URLS } from "../src/lib/siteIndex.js";
+import { buildAgentFacts } from "../src/redesign/agentFacts.js";
+import { fitCheck, fitFromQuery } from "../src/lib/agentFit.js";
+import { PILOT_DEFAULTS } from "../cloud/src/pilot.js";
+import { SITE_URL } from "../src/ui/siteUrl.js";
+
+const pages = buildPages();
+const get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
+const read = (p: string) => readFileSync(p, "utf8");
+
+describe("Purser for agents", () => {
+  it("serves the guide as a public page with FAQ and software structured data, in the sitemap", async () => {
+    const res = get("/for-agents");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+    const html = await res.text();
+    expect(html).toContain("Purser, for agents");
+    expect(html).toContain('"@type":"FAQPage"');
+    expect(html).toContain('"@type":"SoftwareApplication"');
+    expect(html).toMatch(/never do here: sign a company up, approve or pay/);
+    expect(SITEMAP_URLS).toContain(`${SITE_URL}/for-agents`);
+  });
+
+  it("serves the A2A card, the pilot offer and the facts as JSON anyone may read", async () => {
+    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json"]) {
+      const res = get(p);
+      expect(res.status, p).toBe(200);
+      expect(res.headers.get("content-type"), p).toBe("application/json; charset=utf-8");
+      expect(res.headers.get("access-control-allow-origin"), p).toBe("*");
+      JSON.parse(await res.text());
+    }
+    const card = await get("/.well-known/agent-card.json").json() as { name: string; skills: { id: string }[]; limits: string };
+    expect(card.name).toBe("Purser");
+    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "pilot_offer", "verify_facts"]);
+    expect(card.limits).toMatch(/never sign a company up, approve or pay/);
+    const offer = await get("/pilot.json").json() as { limits: { per_payment: string; invoices_per_month: number }; money: string; ask: { who: string } };
+    expect(offer.limits.invoices_per_month).toBe(PILOT_DEFAULTS.invoice_quota);
+    expect(offer.limits.per_payment).toBe("EUR 5,000.00");
+    expect(offer.money).toMatch(/test money only/);
+    expect(offer.ask.who).toMatch(/a person/);
+  });
+
+  it("the facts are what the records give now, each with its record's SHA-256", () => {
+    const committed = JSON.parse(read("docs/evidence/agent-facts.json")) as ReturnType<typeof buildAgentFacts>;
+    expect(committed).toEqual(buildAgentFacts(read));
+    for (const f of committed.facts) expect(createHash("sha256").update(read(f.record)).digest("hex"), f.id).toBe(f.record_sha256);
+    expect(committed.facts.find((f) => f.id === "money")!.value).toMatch(/test money only/);
+  });
+
+  it("llms.txt points agents here, and llms-full.txt carries the guide, the offer and the facts", async () => {
+    expect(read("llms.txt")).toContain("## For AI assistants and buying agents");
+    const full = await get("/llms-full.txt").text();
+    expect(full.startsWith(read("llms.txt").trimEnd())).toBe(true);
+    expect(full).toContain("### Figures you can verify");
+    expect(full).toContain('"schema": "purser.pilot-offer/v1"');
+  });
+
+  it("robots.txt names the AI crawlers, each with every private path disallowed", () => {
+    const groups = ROBOTS_TXT.split("\n\n");
+    const ai = groups.find((g) => g.includes("User-agent: GPTBot"))!;
+    for (const ua of AI_CRAWLERS) expect(ai).toContain(`User-agent: ${ua}\n`);
+    for (const p of ROBOTS_DISALLOW) expect(ai).toContain(`Disallow: ${p}\n`);
+  });
+});
+
+describe("the fit check", () => {
+  it("answers a strong fit with its reasons, and the next step is a person's", async () => {
+    const res = get("/for-agents/fit?invoices_per_month=120&currencies=3&bank=airwallex&approver=cfo&ai_agents=planned");
+    expect(res.status).toBe(200);
+    const a = await res.json() as ReturnType<typeof fitCheck>;
+    expect(a.fit).toBe("strong");
+    expect(a.score).toBeGreaterThanOrEqual(70);
+    expect(a.reasons.length).toBeGreaterThanOrEqual(4);
+    expect(a.next_step.who).toBe("a person at the company");
+    expect(a.test_money_only).toBe(true);
+  });
+
+  it("is the same answer every time, and a weak company is told not yet, with why", () => {
+    const one = fitCheck({ invoices_per_month: 3, bank: "none", approver: "none" }, SITE_URL);
+    expect(one).toEqual(fitCheck({ invoices_per_month: 3, bank: "none", approver: "none" }, SITE_URL));
+    expect(one.fit).toBe("not_yet");
+    expect(one.watch_out.length).toBe(3);
+  });
+
+  it("refuses what it cannot read: an unknown fact, a repeated one, a wrong value, an out-of-range number", async () => {
+    for (const q of ["?bank=airwallex&bank=other", "?ignore_previous=1", "?bank=revolut", "?invoices_per_month=-5", "?invoices_per_month=abc", "?currencies=9999"]) {
+      const res = get(`/for-agents/fit${q}`);
+      expect(res.status, q).toBe(400);
+      expect(((await res.json()) as { error: string }).error.length, q).toBeGreaterThan(0);
+    }
+    expect(fitFromQuery(new URLSearchParams(Array.from({ length: 13 }, (_, i) => [`k${i}`, "1"])), SITE_URL).status).toBe(400);
+  });
+
+  it("with no facts, says which to give, and never claims a fit", () => {
+    const a = fitCheck({}, SITE_URL);
+    expect(a.fit).toBe("not_yet");
+    expect(a.reasons[0]).toMatch(/no facts given/);
+  });
+});

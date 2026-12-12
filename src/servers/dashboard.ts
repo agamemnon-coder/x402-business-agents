@@ -65,6 +65,7 @@ import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
+import { forAgentsPage } from "../redesign/forAgents.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
 const AGENTS_JSON = JSON.stringify(Object.fromEntries(Object.entries(AGENT_DISPLAY).map(([id, a]) => [id, a.name])));
@@ -358,6 +359,9 @@ export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
 /** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
 export const PILOT_SCOPE_PAGE = pilotScopePage();
 export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
+/** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
+export const FOR_AGENTS_PAGE = forAgentsPage();
+export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
 /**
  * /status (12 Nov), under "More" too (src/redesign/status.ts). Its one small script reads the site's own /health, so its
  * policy names that script and the style by hash and allows requests to the site itself only (connect-src 'self').

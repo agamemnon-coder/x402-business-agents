@@ -23,6 +23,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/airwallex", "/airwallex/calls", "/alta", "/visa", "/claude",
   // 30 Nov audit: the pages under "More" added after 20 Nov (For companies, its printable sheet, Privacy), public too.
   "/business", "/one-pager", "/privacy",
+  // 12 Dec 2026: the guide for AI assistants and buying agents (src/redesign/forAgents.ts).
+  "/for-agents",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
@@ -59,9 +61,21 @@ export const SITEMAP_XML = [
  */
 export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "/approve/", "/enrol", "/policy", "/try/sign", "/try/verify", "/app", "/offline", "/go", "/tools/"];
 
-/** /robots.txt: every crawler, the private paths disallowed, the sitemap named. */
+/**
+ * The AI crawlers named in /robots.txt (12 Dec 2026, the owner: half of the traffic is bots; welcome them to the public
+ * pages). Each gets the same rules as every crawler: a named group replaces "*" for that crawler (RFC 9309, 2.2.1), so
+ * the private paths are disallowed in each group again.
+ */
+export const AI_CRAWLERS: readonly string[] = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot", "Amazonbot", "meta-externalagent", "DuckAssistBot", "MistralAI-User"];
+
+/** /robots.txt: every crawler, then the AI crawlers by name, each with the private paths disallowed; the sitemap named. */
 export const ROBOTS_TXT = [
   "User-agent: *",
+  ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
+  "Allow: /",
+  "",
+  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json.",
+  ...AI_CRAWLERS.map((ua) => `User-agent: ${ua}`),
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",

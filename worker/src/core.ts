@@ -7,6 +7,8 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit } from "../../src/ui/buildStamp.js";
 import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
+import { fitFromQuery } from "../../src/lib/agentFit.js";
+import { SITE_URL } from "../../src/ui/siteUrl.js";
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
@@ -64,6 +66,8 @@ export interface Pages {
   versions?: Record<string, string>;
   /** /proof.json: the runs, guarantees and agents' limits as data (src/redesign/agentData.ts); absent in older bundles. */
   proofJson?: string;
+  /** For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts). */
+  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string };
   /** /receipt-sample.json: one signed receipt, byte for byte, to verify offline; absent in older bundles. */
   receiptSample?: string;
   /** /t0-readback.json: T:0's read-back of Purser's journal entries, byte for byte (docs/runs/2026-11-14-t0-readback.json); absent in older bundles. */
@@ -329,6 +333,18 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
   if (path === "/enrol") return spcPage(page(pages.enrol, pages.csp.enrol));
   if (path === "/policy") return page(pages.policy, pages.csp.policy);
   if (path === "/llms.txt" && pages.llms) return new Response(pages.llms, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+  // For AI assistants and buying agents (12 Dec 2026): the guide, the A2A card, the pilot offer, the checkable facts,
+  // llms-full.txt, and the fit check (fixed rules on the query, parsed with zod; nothing stored).
+  const ag = pages.agentGuide;
+  if (ag) {
+    const json = (b: string, status = 200) => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } });
+    if (path === "/for-agents") return page(ag.page, ag.csp);
+    if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") return json(ag.card);
+    if (path === "/pilot.json") return json(ag.pilot);
+    if (path === "/facts.json") return json(ag.facts);
+    if (path === "/llms-full.txt" && ag.llmsFull) return new Response(ag.llmsFull, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+    if (path === "/for-agents/fit") { const r = fitFromQuery(url.searchParams, SITE_URL); return json(JSON.stringify(r.body, null, 2), r.status); }
+  }
   if (path === "/proof.json" && pages.proofJson) return new Response(pages.proofJson, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   if (path === "/receipt-sample.json" && pages.receiptSample) return new Response(pages.receiptSample, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   // The sample proof bundles, for a visitor with no file of their own to drop on /verify. Only the names the build carries.
