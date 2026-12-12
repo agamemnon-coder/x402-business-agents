@@ -31,7 +31,9 @@ function seed(): Uint8Array {
   if (!existsSync(seedFile)) refuse(`${seedFile} is missing: run purser-vpn-pqpsk keygen ${iface} first. Until then the VPN is classical only`);
   const st = statSync(seedFile);
   if ((st.mode & 0o077) !== 0) refuse(`${seedFile} can be read by others (mode ${(st.mode & 0o777).toString(8)}): chmod 600 it, or make a new key`);
-  if (st.uid !== 0) refuse(`${seedFile} is not root's (owner ${st.uid}): chown root it`);
+  // Owned by the account that runs this (root, as purser-vpn-pq@.service runs it): no other account placed or can swap it.
+  const me = process.getuid?.() ?? 0;
+  if (st.uid !== me) refuse(`${seedFile} is not owned by the account running this (owner ${st.uid}, not ${me}): chown it${me === 0 ? " to root" : ""}`);
   const s = readFileSync(seedFile);
   if (s.length !== 64) refuse(`${seedFile} is not a 64-byte ML-KEM-768 seed`);
   return new Uint8Array(s);
