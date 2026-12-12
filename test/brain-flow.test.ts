@@ -3,7 +3,7 @@
 // state, runs and findings in one timeline, newest first; the Cloud's decisions said to be out of reach, not drawn.
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { agentFlow, GATES } from "../appliance/workstation/src/brain/flow.js";
+import { agentFlow, GATES, JOURNEY_PAY, JOURNEY_TAMPER } from "../appliance/workstation/src/brain/flow.js";
 import { CATALOGUE, NODES } from "../appliance/workstation/src/hub.js";
 
 const f = agentFlow({
@@ -55,5 +55,31 @@ describe("the agents' flow", () => {
     expect(e.agents.find((a) => a.id === "osagent")).toMatchObject({ lane: "assist", mind: "claude" });
     expect(e.events).toEqual([]);
     expect(e.sentence).toMatch(/none is running now/);
+  });
+
+  it("the walk-through visits the money lane in order and passes every money gate where it stands", () => {
+    const agents = JOURNEY_PAY.filter((x) => x.kind === "agent").map((x) => x.at);
+    expect(agents).toEqual(["invoice", "reader", "checker", "coder", "payer", "vault", "rail", "payer"]);
+    const money = GATES.filter((g) => g.id !== "alarm").map((g) => g.id);
+    expect(JOURNEY_PAY.filter((x) => x.kind === "gate").map((x) => x.at)).toEqual(money);
+    // Each gate step sits between the agents of the hand-off it stands on.
+    for (let i = 0; i < JOURNEY_PAY.length; i++) {
+      const st = JOURNEY_PAY[i]!; if (st.kind !== "gate") continue;
+      const before = [...JOURNEY_PAY.slice(0, i)].reverse().find((x) => x.kind === "agent")!.at, after = JOURNEY_PAY.slice(i).find((x) => x.kind === "agent")!.at;
+      expect(f.links.find((l) => l.from === before && l.to === after)!.gates, `${st.at} on ${before}>${after}`).toContain(st.at);
+    }
+    expect(JOURNEY_PAY.every((x) => x.outcome === "pass")).toBe(true);
+    expect(f.journey.pay).toHaveLength(JOURNEY_PAY.length);
+  });
+
+  it("one cent changed: the tamper walk stops at the execution guard, refused, before the bank", () => {
+    const last = JOURNEY_TAMPER.at(-1)!;
+    expect(last).toMatchObject({ at: "hash", kind: "gate", outcome: "refuse" });
+    expect(JOURNEY_TAMPER.some((x) => x.at === "rail" || x.at === "once")).toBe(false);
+    expect(JOURNEY_TAMPER.filter((x) => x.outcome === "refuse")).toHaveLength(1);
+  });
+
+  it("names no figure: the walk-through has no amount in it", () => {
+    for (const x of [...JOURNEY_PAY, ...JOURNEY_TAMPER]) expect(/[€$£]\s?\d|\d+[.,]\d\d\b/.test(x.says + x.title), x.title).toBe(false);
   });
 });

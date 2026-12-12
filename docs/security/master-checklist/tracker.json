@@ -11247,6 +11247,26 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-120",
+   "title": "A walk-through of one invoice through every money-path gate, and the same with one cent changed, refused at the execution guard, shown step by step (the design, no figure)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts JOURNEY_PAY, JOURNEY_TAMPER; ui/brain-flow.js journey, token; ui/brain.js flowStep; test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-121",
+   "title": "The agents' flow explorable in depth: a camera that flies to an agent or a gate, keyboard walk between agents, a clickable timeline, per-lane activity, still under reduced motion",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain-flow.js (fly, focus, keydown, tickBoxes, spark)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

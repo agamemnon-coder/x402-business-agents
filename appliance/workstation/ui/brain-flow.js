@@ -1,42 +1,54 @@
-// Purser Brain, the agents' flow (BRAIN.md, "Flow"): which AI agent does what, live.
+// Purser Brain, the agents' flow (BRAIN.md, "Flow"): which AI agent does what, live, with depth.
 //   - Four lanes: agentic banking (invoice, Reader, Checker, Coder, Payer, Vault, the bank rail), Sentinel and the guard,
-//     Knowledge and Ask, Release. Each agent a card: its state (running ones breathe), what it does, what thinks in it
-//     (Claude, code, a person, the rail), its runs and its last activity.
-//   - The hand-offs as curves with what flows along them; comets travel each one, faster into an agent that is running.
-//   - On the money lane the money path's checks stand as gates; a gate flashes as a comet passes it. Hover a gate for
-//     its invariant and the function that holds it.
-//   - Underneath, one timeline of what the agents did (the hub's activity and logs, the audit log's runs, Sentinel's
-//     findings), drifting past; under reduced motion it stands still and so do the comets.
-// Canvas only, built from data (no markup strings, Trusted Types); names drawn are text, never parsed.
-/* global document, window, requestAnimationFrame, cancelAnimationFrame */
+//     Knowledge, Ask and Purser's agent, Release. Each agent a card that lifts when pointed at: its state (a running one
+//     breathes and sends sparks), what it does, what thinks in it (Claude, code, a person, the rail), runs, last activity.
+//   - The hand-offs are curves with what flows; comets travel each, faster into a running agent. The money path's
+//     checks stand as gates on the money lane and flash as a comet passes.
+//   - A camera: click an agent or a gate and it flies there, the rest dims; Escape or the overview flies back. Arrow keys
+//     walk from agent to agent, Enter opens one.
+//   - The walk-through: one invoice, a glowing token, goes along the money lane step by step, the camera following;
+//     each agent lights, each gate opens with its check; at the vault the CFO's signature is drawn. "One cent changed"
+//     walks the same way and is refused at the execution guard. It is the design shown, not a payment: no figure.
+//   - Underneath: one timeline of what the agents did, drifting past, each item clickable; per lane a line of activity.
+// Under reduced motion nothing drifts: the walk-through steps without flight. Canvas only, built from data.
+/* global document, window, requestAnimationFrame, cancelAnimationFrame, setTimeout, clearTimeout */
 "use strict";
 (function () {
   var LANE = { money: "#8ab4ff", security: "#5eead4", assist: "#b39dfc", ship: "#f0b45a" };
   var MIND = { claude: ["Claude", "#d6c8ff"], code: ["code", "#9aa7bd"], person: ["a person", "#f0b45a"], rail: ["the rail", "#7ee0b5"] };
   var STATE = { running: "#8ef0a0", ok: "#5eead4", ready: "#5eead4", waiting: "#f0b45a", failed: "#ff5c7a", unknown: "#6c7288" };
   var LEVEL = { ok: "#5eead4", warn: "#f0b45a", bad: "#ff5c7a" };
-  // Where each agent sits: its column on the money lane's grid of seven.
   var COL = { invoice: 0, reader: 1, checker: 2, coder: 3, payer: 4, vault: 5, rail: 6, sentinel: 1, guard: 3, defense: 5, knowledge: 2, ask: 4, osagent: 6, release: 1 };
-  var CARD_W = 148, CARD_H = 66;
+  var ORDER = ["invoice", "reader", "checker", "coder", "payer", "vault", "rail", "sentinel", "guard", "defense", "knowledge", "ask", "osagent", "release"];
 
   function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
   function rgba(hex, a) { var v = parseInt(hex.slice(1), 16); return "rgba(" + (v >> 16) + "," + ((v >> 8) & 255) + "," + (v & 255) + "," + a + ")"; }
+  function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
   function create(canvas, o) {
-    var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, flow = null, pos = {}, links = [], comets = [], flashes = {}, raf = 0, running = false, last = 0, hover = null, picked = null;
-    var laneY = {}, ticker = 0;
+    var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, flow = null, pos = {}, links = [], comets = [], sparks = [], flashes = {}, lift = {};
+    var raf = 0, running = false, last = 0, hover = null, picked = null, laneY = {}, ticker = 0, tickBoxes = [], CARD_W = 148, CARD_H = 66;
+    var cam = { x: 0, y: 0, k: 1, tx: 0, ty: 0, tk: 1 }, mouse = [0, 0], stars = [];
+    var walk = null, walkTimer = 0;
+    canvas.tabIndex = 0;
 
-    function set(f) { flow = f; comets = []; links = []; layout(); f.links.forEach(function (l, i) { for (var k = 0; k < (l.gates.length ? 3 : 2); k++) comets.push({ l: i, t: hash(l.from + l.to + k), v: 0.12 + hash(l.to + k) * 0.08 }); }); if (o.reduced) draw(); else start(); }
-
+    // ---- data and layout ----------------------------------------------------------------------------------------------
+    function set(f) {
+      flow = f; layout(); comets = [];
+      links.forEach(function (k, i) { if (k) for (var j = 0; j < (k.l.gates.length ? 3 : 2); j++) comets.push({ l: i, t: hash(k.l.from + k.l.to + j), v: 0.11 + hash(k.l.to + j) * 0.08 }); });
+      if (!stars.length) for (var s = 0; s < 140; s++) stars.push({ x: hash("x" + s), y: hash("y" + s), z: 0.2 + hash("z" + s) * 0.8 });
+      if (!cam.set) { overview(true); cam.set = true; }
+      if (o.reduced) draw(); else start();
+    }
     function layout() {
       var r = canvas.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
       W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr);
       if (!flow) return;
-      var left = 26, right = 20, top = 76, bottom = 64, lanes = flow.lanes, weights = { money: 1.2, security: 1, assist: 0.9, ship: 0.85 };
-      var total = lanes.reduce(function (s, l) { return s + weights[l.id]; }, 0), y = top, avail = H - top - bottom;
-      lanes.forEach(function (l) { var h = avail * weights[l.id] / total; laneY[l.id] = [y, y + h]; y += h; });
+      var left = 26, right = 20, top = 80, bottom = 70, weights = { money: 1.25, security: 1, assist: 0.95, ship: 0.8 };
+      var total = flow.lanes.reduce(function (s, l) { return s + weights[l.id]; }, 0), y = top, avail = H - top - bottom;
+      flow.lanes.forEach(function (l) { var h = avail * weights[l.id] / total; laneY[l.id] = [y, y + h]; y += h; });
       var step = (W - left - right) / 7;
-      CARD_W = Math.max(88, Math.min(170, step - 12));
+      CARD_W = Math.max(88, Math.min(172, step - 12));
       pos = {};
       flow.agents.forEach(function (a) { var b = laneY[a.lane]; pos[a.id] = { x: left + (COL[a.id] !== undefined ? COL[a.id] : 3) * step + (step - CARD_W) / 2, y: (b[0] + b[1]) / 2 - CARD_H / 2 + 8, a: a }; });
       links = flow.links.map(function (l) {
@@ -49,153 +61,286 @@
       });
     }
     function bez(p, t) { var u = 1 - t; return [u * u * u * p[0][0] + 3 * u * u * t * p[1][0] + 3 * u * t * t * p[2][0] + t * t * t * p[3][0], u * u * u * p[0][1] + 3 * u * u * t * p[1][1] + 3 * u * t * t * p[2][1] + t * t * t * p[3][1]]; }
-    function gateT(link, i) { return (i + 1) / (link.l.gates.length + 1); }
-    /** Where gate i of a link is drawn: on the curve, or for a short hand-off on one lane, in a strip under the cards. */
+    function gateT(k, i) { return (i + 1) / (k.l.gates.length + 1); }
     function strip(k) { return Math.abs(k.p[3][1] - k.p[0][1]) < 2 && k.p[3][0] - k.p[0][0] < 90; }
-    function gatePos(k, i) {
-      if (!strip(k)) return bez(k.p, gateT(k, i));
-      var n = k.l.gates.length, mid = (k.p[0][0] + k.p[3][0]) / 2;
-      return [mid + (i - (n - 1) / 2) * 30, k.p[0][1] + CARD_H / 2 + 30];
-    }
+    function gatePos(k, i) { if (!strip(k)) return bez(k.p, gateT(k, i)); var n = k.l.gates.length, mid = (k.p[0][0] + k.p[3][0]) / 2; return [mid + (i - (n - 1) / 2) * 30, k.p[0][1] + CARD_H / 2 + 30]; }
+    function gateWhere(id) { for (var j = 0; j < links.length; j++) { var k = links[j]; if (k) { var i = k.l.gates.indexOf(id); if (i >= 0) return { k: k, i: i, p: gatePos(k, i) }; } } return null; }
+    function gateOf(id) { for (var i = 0; i < flow.gates.length; i++) if (flow.gates[i].id === id) return flow.gates[i]; return null; }
+    function centre(id) { var p = pos[id]; return p ? [p.x + CARD_W / 2, p.y + CARD_H / 2] : null; }
 
-    // ---- drawing --------------------------------------------------------------------------------------------------
+    // ---- the camera ------------------------------------------------------------------------------------------------------
+    function fly(x, y, k, now) { cam.tx = x; cam.ty = y; cam.tk = k; if (now || o.reduced) { cam.x = x; cam.y = y; cam.k = k; } }
+    function overview(now) { picked = null; fly(W / 2, H / 2, 1, now); if (o.reduced) draw(); }
+    function toWorld(x, y) { return [(x - W / 2) / cam.k + cam.x, (y - H / 2) / cam.k + cam.y]; }
+    function focus(id) { var c = centre(id); if (!c) return; picked = id; fly(c[0], c[1] + 30, Math.min(1.9, Math.max(1.35, 260 / CARD_W)), false); if (o.reduced) draw(); }
+
+    // ---- drawing ---------------------------------------------------------------------------------------------------------
     function draw() {
       if (!flow) return;
-      var r = canvas.getBoundingClientRect(); if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) layout();
+      var r = canvas.getBoundingClientRect(); if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { layout(); if (!picked && !walk) overview(true); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-      var bg = ctx.createRadialGradient(W * 0.55, H * 0.35, 0, W * 0.55, H * 0.35, Math.max(W, H) * 0.8); bg.addColorStop(0, "rgba(40,36,80,.20)"); bg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-      // header
-      ctx.font = "600 12px system-ui, sans-serif"; ctx.fillStyle = "rgba(236,238,248,.92)"; ctx.textAlign = "left"; ctx.fillText("Who does what", 20, 28);
-      ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "rgba(160,168,192,.75)"; ctx.fillText(flow.sentence, 20, 46);
-      var lx = W - 20; ctx.textAlign = "right";
-      ["claude", "code", "person", "rail"].reverse().forEach(function (k) { var m = MIND[k], w = ctx.measureText(m[0]).width; ctx.fillStyle = "rgba(170,178,200,.8)"; ctx.fillText(m[0], lx, 28); ctx.fillStyle = m[1]; ctx.beginPath(); ctx.arc(lx - w - 8, 24, 3.5, 0, 6.2832); ctx.fill(); lx -= w + 26; });
-      if (flow.cloud.decisions !== "readable") { ctx.textAlign = "left"; ctx.fillStyle = "rgba(240,180,90,.8)"; ctx.fillText("The money agents' own decisions are in Purser Cloud: not readable on this machine yet", 20, 62); }
-      // lanes
-      flow.lanes.forEach(function (l, i) {
-        var b = laneY[l.id]; if (!b) return;
-        if (i) { ctx.strokeStyle = "rgba(150,160,200,.08)"; ctx.beginPath(); ctx.moveTo(16, b[0]); ctx.lineTo(W - 16, b[0]); ctx.stroke(); }
-        var g = ctx.createLinearGradient(0, b[0], 0, b[1]); g.addColorStop(0, rgba(LANE[l.id], 0.06)); g.addColorStop(1, rgba(LANE[l.id], 0)); ctx.fillStyle = g; ctx.fillRect(16, b[0] + 4, W - 32, b[1] - b[0] - 8);
-        ctx.fillStyle = rgba(LANE[l.id], 0.95); ctx.fillRect(16, b[0] + 8, 2, b[1] - b[0] - 16);
-        var n = flow.agents.filter(function (a) { return a.lane === l.id; }).length;
-        ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = rgba(LANE[l.id], 0.95); var lab = l.label.toUpperCase(); ctx.fillText(lab, 26, b[0] + 20);
-        ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "rgba(140,148,170,.7)"; ctx.fillText(n + " agent" + (n === 1 ? "" : "s"), 34 + ctx.measureText(lab).width * 1.08, b[0] + 20);
+      // depth: a starfield that moves less than the world, and a soft light that follows the pointer
+      stars.forEach(function (s) {
+        var px = (s.x * W - (cam.x - W / 2) * s.z * 0.25 - (mouse[0] - W / 2) * s.z * 0.02 + W * 4) % W, py = (s.y * H - (cam.y - H / 2) * s.z * 0.25 - (mouse[1] - H / 2) * s.z * 0.02 + H * 4) % H;
+        ctx.fillStyle = "rgba(180,190,230," + (0.08 + 0.25 * s.z) + ")"; ctx.fillRect(px, py, s.z * 1.4, s.z * 1.4);
       });
-      // links, then what is written on them, then the comets
+      var bg = ctx.createRadialGradient(mouse[0] || W * 0.55, mouse[1] || H * 0.35, 0, mouse[0] || W * 0.55, mouse[1] || H * 0.35, Math.max(W, H) * 0.7); bg.addColorStop(0, "rgba(46,40,96,.22)"); bg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // the world, through the camera
+      ctx.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * (W / 2 - cam.x * cam.k), dpr * (H / 2 - cam.y * cam.k));
+      lanes(); edges(); motion(); gates(); flow.agents.forEach(function (a) { card(pos[a.id]); }); token();
+
+      // fixed: the header and the timeline
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      header(); timeline();
+    }
+    function header() {
+      var g = ctx.createLinearGradient(0, 0, 0, 72); g.addColorStop(0, "rgba(0,0,0,.92)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 72);
+      ctx.font = "600 13px system-ui, sans-serif"; ctx.fillStyle = "rgba(236,238,248,.95)"; ctx.textAlign = "left"; ctx.fillText("Who does what", 20, 26);
+      ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "rgba(160,168,192,.78)"; ctx.fillText(fit(flow.sentence, W - 360), 20, 44);
+      if (flow.cloud.decisions !== "readable") { ctx.fillStyle = "rgba(240,180,90,.8)"; ctx.fillText(fit("The money agents' own decisions are in Purser Cloud: not readable on this machine yet", W - 40), 20, 60); }
+      var lx = W - 20; ctx.textAlign = "right";
+      ["claude", "code", "person", "rail"].reverse().forEach(function (k) { var m = MIND[k], w = ctx.measureText(m[0]).width; ctx.fillStyle = "rgba(170,178,200,.8)"; ctx.fillText(m[0], lx, 26); ctx.fillStyle = m[1]; ctx.beginPath(); ctx.arc(lx - w - 8, 22, 3.5, 0, 6.2832); ctx.fill(); lx -= w + 26; });
+    }
+    function lanes() {
+      flow.lanes.forEach(function (l) {
+        var b = laneY[l.id]; if (!b) return;
+        var g = ctx.createLinearGradient(0, b[0], 0, b[1]); g.addColorStop(0, rgba(LANE[l.id], 0.07)); g.addColorStop(1, rgba(LANE[l.id], 0)); ctx.fillStyle = g; round(16, b[0] + 4, W - 32, b[1] - b[0] - 8, 12); ctx.fill();
+        ctx.strokeStyle = rgba(LANE[l.id], 0.12); ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = rgba(LANE[l.id], 0.95); ctx.fillRect(16, b[0] + 14, 2, b[1] - b[0] - 28);
+        var n = flow.agents.filter(function (a) { return a.lane === l.id; }).length;
+        ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = rgba(LANE[l.id], 0.95); var lab = l.label.toUpperCase(); ctx.fillText(lab, 28, b[0] + 22);
+        var lw = ctx.measureText(lab).width;
+        ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "rgba(140,148,170,.75)"; ctx.fillText(n + " agent" + (n === 1 ? "" : "s"), 36 + lw, b[0] + 22);
+        spark(l.id, 96 + lw, b[0] + 12, 90, 14);
+      });
+    }
+    /** A lane's activity: its events by hour over the last day, as a small line. */
+    function spark(lane, x, y, w, h) {
+      var ids = {}; flow.agents.forEach(function (a) { if (a.lane === lane) ids[a.id] = 1; });
+      var bins = [], i; for (i = 0; i < 24; i++) bins.push(0);
+      var newest = 0; flow.events.forEach(function (e) { if (e.at.length > 5) newest = Math.max(newest, Date.parse(e.at) || 0); });
+      flow.events.forEach(function (e) { if (!ids[e.agent] || e.at.length <= 5) return; var hrs = Math.floor((newest - Date.parse(e.at)) / 3600000); if (hrs >= 0 && hrs < 24) bins[23 - hrs]++; });
+      var max = Math.max.apply(null, bins); if (!max) return;
+      ctx.strokeStyle = rgba(LANE[lane], 0.7); ctx.lineWidth = 1; ctx.beginPath();
+      bins.forEach(function (v, j) { var px = x + j * w / 23, py = y + h - v / max * h; if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.stroke();
+    }
+    function edges() {
       links.forEach(function (k) {
         if (!k) return;
-        var hot = picked && (k.l.from === picked || k.l.to === picked);
-        var g = ctx.createLinearGradient(k.p[0][0], k.p[0][1], k.p[3][0], k.p[3][1]); g.addColorStop(0, rgba(k.col, hot ? 0.75 : 0.32)); g.addColorStop(1, rgba(LANE[pos[k.l.to].a.lane] || k.col, hot ? 0.75 : 0.32));
+        var dim = (picked && k.l.from !== picked && k.l.to !== picked) || (walk && !walkOn(k));
+        var hot = !dim && (picked || walk);
+        var g = ctx.createLinearGradient(k.p[0][0], k.p[0][1], k.p[3][0], k.p[3][1]); g.addColorStop(0, rgba(k.col, dim ? 0.08 : hot ? 0.8 : 0.32)); g.addColorStop(1, rgba(LANE[pos[k.l.to].a.lane] || k.col, dim ? 0.08 : hot ? 0.8 : 0.32));
         ctx.strokeStyle = g; ctx.lineWidth = hot ? 1.8 : 1.1; ctx.beginPath(); ctx.moveTo(k.p[0][0], k.p[0][1]); ctx.bezierCurveTo(k.p[1][0], k.p[1][1], k.p[2][0], k.p[2][1], k.p[3][0], k.p[3][1]); ctx.stroke();
-        var mid = bez(k.p, k.l.gates.length ? 0.5 / (k.l.gates.length + 1) + 0.02 : 0.5);
-        if (hover === "link:" + k.l.from + ">" + k.l.to || (hot || pos[k.l.from].a.lane === pos[k.l.to].a.lane) && k.l.gates.length === 0) { ctx.font = "10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(190,198,222,.72)"; ctx.fillText(short(k.l.data, 30), mid[0], mid[1] - 8); }
+        if (hover === "link:" + k.l.from + ">" + k.l.to || (hot || pos[k.l.from].a.lane === pos[k.l.to].a.lane) && !dim && k.l.gates.length === 0) { var mid = bez(k.p, 0.5); ctx.font = "10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(190,198,222,.78)"; ctx.fillText(short(k.l.data, 30), mid[0], mid[1] - 8); }
       });
+    }
+    function motion() {
       ctx.globalCompositeOperation = "lighter";
       comets.forEach(function (c) {
         var k = links[c.l]; if (!k) return;
-        for (var j = 7; j >= 0; j--) { var t = c.t - j * 0.012; if (t < 0) continue; var q = bez(k.p, t); ctx.fillStyle = rgba(j ? k.col : "#ffffff", j ? 0.5 * (1 - j / 8) : 0.95); ctx.beginPath(); ctx.arc(q[0], q[1], j ? 2.2 * (1 - j / 10) : 2.1, 0, 6.2832); ctx.fill(); }
-        var h = bez(k.p, c.t), gl = ctx.createRadialGradient(h[0], h[1], 0, h[0], h[1], 10); gl.addColorStop(0, rgba(k.col, 0.55)); gl.addColorStop(1, rgba(k.col, 0)); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(h[0], h[1], 10, 0, 6.2832); ctx.fill();
+        var dim = (picked && k.l.from !== picked && k.l.to !== picked) || (walk && !walkOn(k)), a = dim ? 0.15 : 1;
+        for (var j = 7; j >= 0; j--) { var t = c.t - j * 0.012; if (t < 0) continue; var q = bez(k.p, t); ctx.fillStyle = rgba(j ? k.col : "#ffffff", a * (j ? 0.5 * (1 - j / 8) : 0.95)); ctx.beginPath(); ctx.arc(q[0], q[1], j ? 2.2 * (1 - j / 10) : 2.1, 0, 6.2832); ctx.fill(); }
+        var h = bez(k.p, c.t), gl = ctx.createRadialGradient(h[0], h[1], 0, h[0], h[1], 10); gl.addColorStop(0, rgba(k.col, 0.55 * a)); gl.addColorStop(1, rgba(k.col, 0)); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(h[0], h[1], 10, 0, 6.2832); ctx.fill();
       });
+      sparks.forEach(function (s) { ctx.fillStyle = rgba(s.col, Math.max(0, s.life)); ctx.beginPath(); ctx.arc(s.x, s.y, 1.4, 0, 6.2832); ctx.fill(); });
       ctx.globalCompositeOperation = "source-over";
-      // gates on their links
+    }
+    function gates() {
       links.forEach(function (k) {
         if (!k) return;
         k.l.gates.forEach(function (gid, i) {
-          var p = gatePos(k, i), f = flashes[k.l.from + ">" + k.l.to + ":" + gid] || 0, g = gateOf(gid);
-          if (strip(k)) { var m0 = bez(k.p, 0.5); ctx.strokeStyle = "rgba(94,234,212," + (0.25 + 0.6 * f) + ")"; ctx.setLineDash([2, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(p[0], p[1] - 9); ctx.stroke(); ctx.setLineDash([]); }
-          if (f > 0) { ctx.globalCompositeOperation = "lighter"; var gl = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 26); gl.addColorStop(0, "rgba(94,234,212," + 0.55 * f + ")"); gl.addColorStop(1, "rgba(94,234,212,0)"); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.2832); ctx.fill(); ctx.globalCompositeOperation = "source-over"; }
-          hex(p[0], p[1], 9); ctx.fillStyle = "rgba(8,14,18,.95)"; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(gid === "alarm" ? "#ff5c7a" : "#5eead4", 0.65 + 0.35 * f); ctx.stroke();
-          ctx.fillStyle = gid === "alarm" ? "#ff8aa0" : "#5eead4"; ctx.font = "700 8px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("✓", p[0], p[1] + 3);
-          if (g) { var sp = strip(k), ly = p[1] + 21 + (sp && i % 2 ? 11 : 0); ctx.font = "9.5px system-ui, sans-serif"; ctx.fillStyle = hover === "gate:" + gid ? "rgba(236,255,250,.98)" : "rgba(150,226,210,.78)"; ctx.fillText(sp ? fit(g.label, 92) : short(g.label, 26), p[0], ly); }
+          var p = gatePos(k, i), key = k.l.from + ">" + k.l.to + ":" + gid, f = flashes[key] || 0, g = gateOf(gid), bad = gid === "alarm" || (walk && walk.refused === gid);
+          var dim = (picked && k.l.from !== picked && k.l.to !== picked && picked !== "gate:" + gid) || (walk && !walkOn(k) && (!walkStep() || walkStep().at !== gid));
+          var col = bad ? "#ff5c7a" : "#5eead4", shake = walk && walk.refused === gid && !o.reduced ? Math.sin(last / 30) * 2 * Math.max(0, 1 - walk.since) : 0;
+          ctx.globalAlpha = dim ? 0.25 : 1;
+          if (strip(k)) { var m0 = bez(k.p, 0.5); ctx.strokeStyle = rgba(col, 0.25 + 0.6 * f); ctx.setLineDash([2, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(p[0], p[1] - 10); ctx.stroke(); ctx.setLineDash([]); }
+          if (f > 0) { ctx.globalCompositeOperation = "lighter"; var gl = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 30); gl.addColorStop(0, rgba(col, 0.6 * f)); gl.addColorStop(1, rgba(col, 0)); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p[0], p[1], 30, 0, 6.2832); ctx.fill(); ctx.strokeStyle = rgba(col, f); ctx.beginPath(); ctx.arc(p[0], p[1], 10 + (1 - f) * 22, 0, 6.2832); ctx.stroke(); ctx.globalCompositeOperation = "source-over"; }
+          hex(p[0] + shake, p[1], 10); var hg = ctx.createLinearGradient(p[0], p[1] - 10, p[0], p[1] + 10); hg.addColorStop(0, "rgba(16,26,30,.98)"); hg.addColorStop(1, "rgba(6,10,12,.98)"); ctx.fillStyle = hg; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(col, 0.65 + 0.35 * f); ctx.stroke();
+          ctx.fillStyle = col; ctx.font = "700 9px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(walk && walk.refused === gid ? "✕" : "✓", p[0] + shake, p[1] + 3);
+          if (g) { var sp = strip(k), ly = p[1] + 22 + (sp && i % 2 ? 11 : 0); ctx.font = "9.5px system-ui, sans-serif"; ctx.fillStyle = hover === "gate:" + gid || picked === "gate:" + gid ? "rgba(236,255,250,.98)" : rgba(col, 0.8); ctx.fillText(sp ? fit(g.label, 92) : short(g.label, 26), p[0], ly); }
+          ctx.globalAlpha = 1;
         });
       });
-      // cards
-      flow.agents.forEach(function (a) { card(pos[a.id]); });
-      // the timeline
-      timeline();
     }
     function hex(x, y, r) { ctx.beginPath(); for (var i = 0; i < 6; i++) { var t = Math.PI / 6 + i * Math.PI / 3; if (i) ctx.lineTo(x + r * Math.cos(t), y + r * Math.sin(t)); else ctx.moveTo(x + r * Math.cos(t), y + r * Math.sin(t)); } ctx.closePath(); }
-    /** Text cut to a width in pixels, at the current font. */
     function fit(s, w) { if (ctx.measureText(s).width <= w) return s; var lo = 0, hi = s.length; while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (ctx.measureText(s.slice(0, mid) + "…").width <= w) lo = mid; else hi = mid - 1; } return s.slice(0, lo) + "…"; }
     function short(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
-    function gateOf(id) { for (var i = 0; i < flow.gates.length; i++) if (flow.gates[i].id === id) return flow.gates[i]; return null; }
+    function round(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
     function card(p) {
       if (!p) return; var a = p.a, col = LANE[a.lane], sel = picked === a.id, hov = hover === "agent:" + a.id, run = a.state === "running";
-      var breathe = run && !o.reduced ? (Math.sin(last / 380) + 1) / 2 : 0;
-      if (run || sel) { ctx.globalCompositeOperation = "lighter"; var g0 = ctx.createRadialGradient(p.x + CARD_W / 2, p.y + CARD_H / 2, 10, p.x + CARD_W / 2, p.y + CARD_H / 2, CARD_W * 0.8); g0.addColorStop(0, rgba(run ? "#8ef0a0" : col, 0.10 + 0.10 * breathe)); g0.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g0; ctx.fillRect(p.x - 40, p.y - 40, CARD_W + 80, CARD_H + 80); ctx.globalCompositeOperation = "source-over"; }
-      round(p.x, p.y, CARD_W, CARD_H, 10);
-      var g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + CARD_H); g.addColorStop(0, "rgba(22,25,38,.96)"); g.addColorStop(1, "rgba(10,12,18,.96)"); ctx.fillStyle = g; ctx.fill();
-      ctx.lineWidth = sel ? 1.6 : 1; ctx.strokeStyle = rgba(col, sel ? 0.95 : hov ? 0.7 : 0.35 + 0.3 * breathe); ctx.stroke();
-      ctx.fillStyle = rgba(col, 0.9); ctx.fillRect(p.x + 10, p.y, CARD_W - 20, 1.5);
+      var step = walkStep(), here = step && step.kind === "agent" && step.at === a.id, dim = (picked && !sel && !near(a.id)) || (walk && !here && !walkVisited(a.id));
+      var L = lift[a.id] || 0, breathe = run && !o.reduced ? (Math.sin(last / 380 + hash(a.id) * 6) + 1) / 2 : 0;
+      var x = p.x, y = p.y - L * 4, w = CARD_W, h = CARD_H;
+      ctx.globalAlpha = dim ? 0.28 : 1;
+      // depth: a shadow that grows as the card lifts
+      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 14 + L * 18; ctx.shadowOffsetY = 6 + L * 8; round(x, y, w, h, 11); ctx.fillStyle = "rgba(14,16,24,1)"; ctx.fill(); ctx.restore();
+      if (run || sel || here) { ctx.globalCompositeOperation = "lighter"; var g0 = ctx.createRadialGradient(x + w / 2, y + h / 2, 10, x + w / 2, y + h / 2, w * 0.85); g0.addColorStop(0, rgba(here ? "#ffffff" : run ? "#8ef0a0" : col, (here ? 0.16 : 0.10) + 0.10 * breathe)); g0.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g0; ctx.fillRect(x - 50, y - 50, w + 100, h + 100); ctx.globalCompositeOperation = "source-over"; }
+      round(x, y, w, h, 11);
+      var g = ctx.createLinearGradient(x, y, x + w * 0.3, y + h); g.addColorStop(0, "rgba(30,34,52,.98)"); g.addColorStop(1, "rgba(10,12,18,.98)"); ctx.fillStyle = g; ctx.fill();
+      ctx.lineWidth = sel || here ? 1.6 : 1; ctx.strokeStyle = rgba(here ? "#ffffff" : col, sel || here ? 0.95 : hov ? 0.75 : 0.32 + 0.3 * breathe); ctx.stroke();
+      // a glass sheen along the top
+      var sh = ctx.createLinearGradient(x, y, x, y + h * 0.5); sh.addColorStop(0, "rgba(255,255,255,.07)"); sh.addColorStop(1, "rgba(255,255,255,0)"); round(x + 1, y + 1, w - 2, h * 0.5, 10); ctx.fillStyle = sh; ctx.fill();
+      ctx.fillStyle = rgba(col, 0.95); ctx.fillRect(x + 12, y, w - 24, 1.5);
       var sc = STATE[a.state] || STATE.unknown;
-      ctx.fillStyle = sc; ctx.beginPath(); ctx.arc(p.x + 14, p.y + 17, 3.6, 0, 6.2832); ctx.fill();
-      if (run && !o.reduced) { ctx.strokeStyle = rgba(sc, 0.6 * (1 - breathe)); ctx.beginPath(); ctx.arc(p.x + 14, p.y + 17, 4 + 6 * breathe, 0, 6.2832); ctx.stroke(); }
-      var m = MIND[a.mind] || MIND.code, wide = CARD_W >= 128, mw;
+      ctx.fillStyle = sc; ctx.beginPath(); ctx.arc(x + 14, y + 17, 3.6, 0, 6.2832); ctx.fill();
+      if (run && !o.reduced) { ctx.strokeStyle = rgba(sc, 0.6 * (1 - breathe)); ctx.beginPath(); ctx.arc(x + 14, y + 17, 4 + 6 * breathe, 0, 6.2832); ctx.stroke(); }
+      var m = MIND[a.mind] || MIND.code, wide = w >= 128, mw;
       ctx.font = "9.5px system-ui, sans-serif";
-      if (wide) { mw = ctx.measureText(m[0]).width + 10; round(p.x + CARD_W - mw - 8, p.y + 9, mw, 15, 7); ctx.fillStyle = rgba(m[1], 0.14); ctx.fill(); ctx.fillStyle = m[1]; ctx.textAlign = "center"; ctx.fillText(m[0], p.x + CARD_W - mw / 2 - 8, p.y + 20); }
-      else { ctx.strokeStyle = m[1]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x + CARD_W - 12, p.y + 17, 3.4, 0, 6.2832); ctx.stroke(); mw = 6; }
-      ctx.textAlign = "left"; ctx.font = "600 12px system-ui, sans-serif"; ctx.fillStyle = "rgba(240,242,250,.96)"; ctx.fillText(fit(a.label, CARD_W - 34 - mw), p.x + 24, p.y + 21);
-      ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "rgba(170,178,200,.82)"; ctx.fillText(fit(a.does, CARD_W - 22), p.x + 12, p.y + 39);
-      ctx.fillStyle = "rgba(130,138,160,.8)"; ctx.fillText(fit((a.state === "unknown" ? "" : a.state + " · ") + (a.runs ? a.runs + " runs" : a.tasks.length + " task" + (a.tasks.length === 1 ? "" : "s")) + (a.last ? " · " + a.last : ""), CARD_W - 22), p.x + 12, p.y + 55);
-    }
-    function round(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
-    function timeline() {
-      var y = H - 40; ctx.fillStyle = "rgba(10,12,18,.9)"; ctx.fillRect(0, y - 14, W, 54); ctx.strokeStyle = "rgba(150,160,200,.10)"; ctx.beginPath(); ctx.moveTo(0, y - 14); ctx.lineTo(W, y - 14); ctx.stroke();
-      ctx.font = "500 10px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(150,158,180,.75)"; ctx.fillText("WHAT THEY DID", 20, y + 6);
-      if (!flow.events.length) { ctx.fillStyle = "rgba(130,138,160,.7)"; ctx.font = "11px system-ui, sans-serif"; ctx.fillText("Nothing yet on this machine.", 130, y + 6); return; }
-      ctx.save(); ctx.beginPath(); ctx.rect(120, y - 14, W - 120, 54); ctx.clip();
-      var x = 130 - ticker, i = 0, span = 0, items = flow.events.map(function (e) { var ag = pos[e.agent]; return { e: e, who: ag ? ag.a.label : e.agent }; });
-      ctx.font = "11px system-ui, sans-serif";
-      items.forEach(function (it) { span += ctx.measureText(it.e.at.slice(-8, -3) + "  " + it.who + "  " + it.e.text).width + 48; });
-      while (x < W && i < items.length * 3) {
-        var it = items[i % items.length], at = it.e.at.length > 5 ? it.e.at.slice(11, 16) : it.e.at;
-        ctx.fillStyle = LEVEL[it.e.level] || LEVEL.ok; ctx.beginPath(); ctx.arc(x, y + 2, 3, 0, 6.2832); ctx.fill();
-        ctx.fillStyle = "rgba(130,138,160,.85)"; ctx.fillText(at, x + 9, y + 6); var w1 = ctx.measureText(at).width;
-        ctx.fillStyle = rgba(LANE[(pos[it.e.agent] || { a: { lane: "assist" } }).a.lane], 0.95); ctx.fillText(it.who, x + 15 + w1, y + 6); var w2 = ctx.measureText(it.who).width;
-        ctx.fillStyle = "rgba(205,210,226,.88)"; ctx.fillText(short(it.e.text, 60), x + 21 + w1 + w2, y + 6);
-        x += 48 + w1 + w2 + ctx.measureText(short(it.e.text, 60)).width; i++;
+      if (wide) { mw = ctx.measureText(m[0]).width + 10; round(x + w - mw - 8, y + 9, mw, 15, 7); ctx.fillStyle = rgba(m[1], 0.14); ctx.fill(); ctx.fillStyle = m[1]; ctx.textAlign = "center"; ctx.fillText(m[0], x + w - mw / 2 - 8, y + 20); }
+      else { ctx.strokeStyle = m[1]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x + w - 12, y + 17, 3.4, 0, 6.2832); ctx.stroke(); mw = 6; }
+      ctx.textAlign = "left"; ctx.font = "600 12px system-ui, sans-serif"; ctx.fillStyle = "rgba(242,244,252,.97)"; ctx.fillText(fit(a.label, w - 34 - mw), x + 24, y + 21);
+      ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "rgba(172,180,202,.85)"; ctx.fillText(fit(a.does, w - 22), x + 12, y + 39);
+      ctx.fillStyle = "rgba(130,138,160,.82)"; ctx.fillText(fit((a.state === "unknown" ? "" : a.state + " · ") + (a.runs ? a.runs + " runs" : a.tasks.length + " task" + (a.tasks.length === 1 ? "" : "s")) + (a.last ? " · " + a.last : ""), w - 22), x + 12, y + 55);
+      // zoomed in on it: what it may run, under the card
+      if (sel && cam.k > 1.2 && a.tasks.length) {
+        ctx.font = "9.5px system-ui, sans-serif"; var ty = y + h + 14;
+        a.tasks.slice(0, 4).forEach(function (t, i) { var lab = (t.gate === "pin+key" ? "🔒 " : "▸ ") + t.label, tw = Math.min(w + 40, ctx.measureText(lab).width + 14); round(x, ty + i * 19, tw, 16, 8); ctx.fillStyle = "rgba(24,28,42,.95)"; ctx.fill(); ctx.strokeStyle = rgba(col, 0.35); ctx.stroke(); ctx.fillStyle = "rgba(220,226,240,.9)"; ctx.fillText(fit(lab, tw - 12), x + 7, ty + i * 19 + 11); });
       }
-      ctx.restore();
-      if (span && ticker > span) ticker -= span;
+      // the vault while the walk-through is there: the CFO's signature, drawn as rings closing
+      if (here && a.id === "vault" && walk) { var k = Math.min(1, walk.since / 1.2); for (var r = 0; r < 3; r++) { ctx.strokeStyle = rgba("#f0b45a", 0.8 - r * 0.2); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 22 + r * 9, -Math.PI / 2 + r, -Math.PI / 2 + r + k * 6.2832 * (0.6 + r * 0.15)); ctx.stroke(); } if (k >= 1) { ctx.fillStyle = "#f0b45a"; ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("signed: SHA-256 of the exact terms", x + w / 2, y - 10); } }
+      ctx.globalAlpha = 1;
+    }
+    function near(id) { return links.some(function (k) { return k && ((k.l.from === picked && k.l.to === id) || (k.l.to === picked && k.l.from === id)); }); }
+
+    // ---- the walk-through ------------------------------------------------------------------------------------------------
+    function walkStep() { return walk ? walk.steps[walk.i] : null; }
+    function walkVisited(id) { if (!walk) return false; for (var i = 0; i <= walk.i; i++) if (walk.steps[i].kind === "agent" && walk.steps[i].at === id) return true; return false; }
+    function walkOn(k) { if (!walk) return false; var prev = null, i; for (i = walk.i; i >= 0; i--) if (walk.steps[i].kind === "agent") { prev = walk.steps[i].at; break; } var next = null; for (i = walk.i; i < walk.steps.length; i++) if (walk.steps[i].kind === "agent") { next = walk.steps[i].at; break; } return (k.l.from === prev && k.l.to === next) || (k.l.from === prev && walkStep().kind === "gate" && k.l.gates.indexOf(walkStep().at) >= 0); }
+    function stepPos(s) { if (s.kind === "agent") return centre(s.at); var w = gateWhere(s.at); return w ? w.p : null; }
+    function journey(mode) {
+      if (!flow) return; clearTimeout(walkTimer);
+      walk = { steps: flow.journey[mode === "tamper" ? "tamper" : "pay"], i: 0, since: 0, from: null, refused: null, mode: mode, at: stepPos(flow.journey.pay[0]) };
+      picked = null; enter();
+      if (o.reduced) { var tickStep = function () { if (!walk) return; if (walk.i < walk.steps.length - 1) { walk.i++; walk.since = 9; enter(); draw(); walkTimer = setTimeout(tickStep, 2600); } }; draw(); walkTimer = setTimeout(tickStep, 2600); }
+    }
+    function enter() {
+      var s = walkStep(), p = stepPos(s); walk.from = walk.at || p; walk.to = p; walk.since = o.reduced ? 9 : 0;
+      if (s.kind === "gate" && s.outcome === "refuse") walk.refused = s.at;
+      if (p) fly(p[0], p[1] + 20, Math.min(1.6, Math.max(1.25, 230 / CARD_W)), false);
+      if (o.onStep) o.onStep(s, walk.i, walk.steps.length, walk.mode);
+    }
+    function token() {
+      if (!walk || !walk.to) return;
+      var t = Math.min(1, walk.since / 1.1), e = ease(t), from = walk.from || walk.to, x = from[0] + (walk.to[0] - from[0]) * e, y = from[1] + (walk.to[1] - from[1]) * e;
+      walk.at = [x, y];
+      var refused = walk.refused && t >= 1, col = refused ? "#ff5c7a" : "#ffffff";
+      ctx.globalCompositeOperation = "lighter";
+      var gl = ctx.createRadialGradient(x, y, 0, x, y, 26); gl.addColorStop(0, rgba(refused ? "#ff5c7a" : "#d6c8ff", 0.7)); gl.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, 26, 0, 6.2832); ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+      // the invoice: a small document with a folded corner
+      round(x - 7, y - 9, 14, 18, 2); ctx.fillStyle = refused ? "rgba(60,10,20,.95)" : "rgba(250,250,255,.96)"; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = refused ? "#ff5c7a" : "rgba(80,70,140,.8)"; for (var i = 0; i < 3; i++) ctx.fillRect(x - 4, y - 4 + i * 4, i === 2 ? 5 : 8, 1.2);
+      if (refused) { ctx.save(); ctx.translate(x, y - 26); ctx.rotate(-0.12); ctx.strokeStyle = "#ff5c7a"; ctx.lineWidth = 1.6; round(-34, -9, 68, 18, 3); ctx.stroke(); ctx.fillStyle = "#ff5c7a"; ctx.font = "700 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("REFUSED", 0, 4); ctx.restore(); }
     }
 
-    // ---- motion -------------------------------------------------------------------------------------------------------
+    function timeline() {
+      var y = H - 44; ctx.fillStyle = "rgba(8,10,16,.94)"; ctx.fillRect(0, y - 16, W, 60); ctx.strokeStyle = "rgba(150,160,200,.12)"; ctx.beginPath(); ctx.moveTo(0, y - 16); ctx.lineTo(W, y - 16); ctx.stroke();
+      ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(150,158,180,.8)"; ctx.fillText("WHAT THEY DID", 20, y + 6);
+      tickBoxes = [];
+      if (!flow.events.length) { ctx.fillStyle = "rgba(130,138,160,.7)"; ctx.font = "11px system-ui, sans-serif"; ctx.fillText("Nothing yet on this machine.", 130, y + 6); return; }
+      ctx.save(); ctx.beginPath(); ctx.rect(120, y - 16, W - 120, 60); ctx.clip();
+      ctx.font = "11px system-ui, sans-serif";
+      var widths = flow.events.map(function (e) { var who = pos[e.agent] ? pos[e.agent].a.label : e.agent, at = e.at.length > 5 ? e.at.slice(11, 16) : e.at; return 52 + ctx.measureText(at + who + short(e.text, 60)).width; });
+      var span = widths.reduce(function (a, b) { return a + b; }, 0); if (span && ticker > span) ticker -= span;
+      var x = 130 - (o.reduced ? 0 : ticker), i = 0;
+      while (x < W && i < flow.events.length * 3) {
+        var idx = i % flow.events.length, e = flow.events[idx], who = pos[e.agent] ? pos[e.agent].a.label : e.agent, at = e.at.length > 5 ? e.at.slice(11, 16) : e.at, txt = short(e.text, 60);
+        if (x + widths[idx] > 120) {
+          var hot = hover === "event:" + idx;
+          if (hot) { round(x - 8, y - 9, widths[idx] - 10, 22, 11); ctx.fillStyle = "rgba(40,44,66,.9)"; ctx.fill(); }
+          ctx.fillStyle = LEVEL[e.level] || LEVEL.ok; ctx.beginPath(); ctx.arc(x, y + 2, 3, 0, 6.2832); ctx.fill();
+          ctx.fillStyle = "rgba(130,138,160,.85)"; ctx.fillText(at, x + 9, y + 6); var w1 = ctx.measureText(at).width;
+          ctx.fillStyle = rgba(LANE[(pos[e.agent] || { a: { lane: "assist" } }).a.lane], 0.95); ctx.fillText(who, x + 15 + w1, y + 6); var w2 = ctx.measureText(who).width;
+          ctx.fillStyle = "rgba(205,210,226,.9)"; ctx.fillText(txt, x + 21 + w1 + w2, y + 6);
+          tickBoxes.push({ x0: x - 8, x1: x - 18 + widths[idx], y0: y - 9, y1: y + 13, idx: idx });
+        }
+        x += widths[idx]; i++;
+      }
+      ctx.restore();
+    }
+
+    // ---- motion ----------------------------------------------------------------------------------------------------------------
     function frame(t) {
       var dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
       if (!document.body.contains(canvas)) { stop(); return; }
-      comets.forEach(function (c) {
-        var k = links[c.l]; if (!k) return;
-        var to = pos[k.l.to] && pos[k.l.to].a, before = c.t;
-        c.t += c.v * dt * (to && to.state === "running" ? 2.2 : 1);
-        k.l.gates.forEach(function (gid, i) { var gt = gateT(k, i); if (before < gt && c.t >= gt) flashes[k.l.from + ">" + k.l.to + ":" + gid] = 1; });
-        if (c.t > 1) c.t -= 1;
+      var c = 1 - Math.pow(0.002, dt); cam.x += (cam.tx - cam.x) * c; cam.y += (cam.ty - cam.y) * c; cam.k += (cam.tk - cam.k) * c;
+      comets.forEach(function (cm) {
+        var k = links[cm.l]; if (!k) return;
+        var to = pos[k.l.to] && pos[k.l.to].a, before = cm.t;
+        cm.t += cm.v * dt * (to && to.state === "running" ? 2.2 : 1);
+        k.l.gates.forEach(function (gid, i) { var gt = gateT(k, i); if (before < gt && cm.t >= gt) flashes[k.l.from + ">" + k.l.to + ":" + gid] = Math.max(flashes[k.l.from + ">" + k.l.to + ":" + gid] || 0, 0.8); });
+        if (cm.t > 1) cm.t -= 1;
       });
-      for (var key in flashes) { flashes[key] = Math.max(0, flashes[key] - dt * 1.6); }
-      ticker += dt * 38;
+      for (var key in flashes) flashes[key] = Math.max(0, flashes[key] - dt * 1.5);
+      flow.agents.forEach(function (a) { var target = hover === "agent:" + a.id || picked === a.id ? 1 : 0; lift[a.id] = (lift[a.id] || 0) + (target - (lift[a.id] || 0)) * Math.min(1, dt * 10); });
+      // a running agent sends sparks
+      flow.agents.forEach(function (a) { if (a.state === "running" && Math.random() < dt * 6) { var ce = centre(a.id); var ang = Math.random() * 6.2832; sparks.push({ x: ce[0] + Math.cos(ang) * CARD_W * 0.5, y: ce[1] + Math.sin(ang) * CARD_H * 0.5, vx: Math.cos(ang) * 18, vy: Math.sin(ang) * 18 - 6, life: 1, col: "#8ef0a0" }); } });
+      sparks = sparks.filter(function (s) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 0.9; return s.life > 0; });
+      if (walk) {
+        var before2 = walk.since; walk.since += dt;
+        var s = walkStep();
+        if (before2 < 1.1 && walk.since >= 1.1 && s.kind === "gate") { var gw = gateWhere(s.at); if (gw) flashes[gw.k.l.from + ">" + gw.k.l.to + ":" + s.at] = 1; }
+        if (walk.since > 3.2 && !walk.refused && walk.i < walk.steps.length - 1) { walk.i++; enter(); }
+      }
+      ticker += dt * 36;
       draw(); raf = requestAnimationFrame(frame);
     }
     function start() { if (running || o.reduced) return; running = true; last = 0; raf = requestAnimationFrame(frame); }
     function stop() { running = false; cancelAnimationFrame(raf); }
 
-    // ---- interaction: hover a card, a gate or a link; click a card or a gate --------------------------------------------
-    function hit(x, y) {
+    // ---- interaction --------------------------------------------------------------------------------------------------------
+    function hit(sx, sy) {
       if (!flow) return null;
-      for (var i = 0; i < flow.agents.length; i++) { var p = pos[flow.agents[i].id]; if (p && x >= p.x && x <= p.x + CARD_W && y >= p.y && y <= p.y + CARD_H) return { kind: "agent", id: p.a.id, obj: p.a }; }
-      for (var j = 0; j < links.length; j++) { var k = links[j]; if (!k) continue; for (var g = 0; g < k.l.gates.length; g++) { var q = gatePos(k, g); if ((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y) < 196) return { kind: "gate", id: k.l.gates[g], obj: gateOf(k.l.gates[g]) }; } }
-      for (var m = 0; m < links.length; m++) { var l = links[m]; if (!l) continue; for (var s = 0; s <= 20; s++) { var b = bez(l.p, s / 20); if ((b[0] - x) * (b[0] - x) + (b[1] - y) * (b[1] - y) < 64) return { kind: "link", id: l.l.from + ">" + l.l.to, obj: l.l }; } }
+      for (var b = 0; b < tickBoxes.length; b++) { var tb = tickBoxes[b]; if (sx >= tb.x0 && sx <= tb.x1 && sy >= tb.y0 && sy <= tb.y1) return { kind: "event", id: String(tb.idx), obj: flow.events[tb.idx] }; }
+      if (sy > H - 60 || sy < 66) return null;
+      var w = toWorld(sx, sy), x = w[0], y = w[1];
+      for (var i = 0; i < flow.agents.length; i++) { var p = pos[flow.agents[i].id]; if (p && x >= p.x && x <= p.x + CARD_W && y >= p.y - 4 && y <= p.y + CARD_H) return { kind: "agent", id: p.a.id, obj: p.a }; }
+      for (var j = 0; j < links.length; j++) { var k = links[j]; if (!k) continue; for (var g = 0; g < k.l.gates.length; g++) { var q = gatePos(k, g); if ((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y) < 225) return { kind: "gate", id: k.l.gates[g], obj: gateOf(k.l.gates[g]) }; } }
+      for (var m = 0; m < links.length; m++) { var l = links[m]; if (!l) continue; for (var s = 0; s <= 24; s++) { var bb = bez(l.p, s / 24); if ((bb[0] - x) * (bb[0] - x) + (bb[1] - y) * (bb[1] - y) < 64) return { kind: "link", id: l.l.from + ">" + l.l.to, obj: l.l }; } }
       return null;
     }
+    var drag = null;
+    canvas.addEventListener("mousedown", function (e) { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false }; });
+    window.addEventListener("mouseup", function () { var d = drag; setTimeout(function () { if (drag === d) drag = null; }, 0); });
     canvas.addEventListener("mousemove", function (e) {
-      var r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, h = hit(x, y), key = h ? h.kind + ":" + h.id : null;
-      canvas.style.cursor = h && h.kind !== "link" ? "pointer" : "default";
+      var r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; mouse = [x, y];
+      if (drag && e.buttons) { drag.moved = drag.moved || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4; fly(drag.cx - (e.clientX - drag.x) / cam.k, drag.cy - (e.clientY - drag.y) / cam.k, cam.k, true); if (o.reduced) draw(); return; }
+      var h = hit(x, y), key = h ? h.kind + ":" + h.id : null;
+      canvas.style.cursor = h && h.kind !== "link" ? "pointer" : drag ? "grabbing" : "grab";
       if (key !== hover) { hover = key; if (o.reduced) draw(); }
       if (o.onHover) o.onHover(h, x, y);
     });
     canvas.addEventListener("mouseleave", function () { hover = null; if (o.onHover) o.onHover(null); if (o.reduced) draw(); });
-    canvas.addEventListener("click", function (e) { var r = canvas.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top); picked = h && h.kind === "agent" ? h.id : null; if (o.onPick) o.onPick(h); if (o.reduced) draw(); });
-    window.addEventListener("resize", function () { if (flow) { layout(); if (o.reduced) draw(); } });
+    canvas.addEventListener("click", function (e) {
+      if (drag && drag.moved) return;
+      var r = canvas.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
+      if (!h) { stopWalk(); overview(false); if (o.onPick) o.onPick(null); return; }
+      if (h.kind === "event") { var ag = h.obj.agent; if (pos[ag]) { focus(ag); if (o.onPick) o.onPick({ kind: "agent", id: ag, obj: pos[ag].a }); } return; }
+      if (h.kind === "agent") focus(h.id);
+      if (h.kind === "gate") { var gw = gateWhere(h.id); if (gw) { picked = "gate:" + h.id; fly(gw.p[0], gw.p[1], 1.8, false); flashes[gw.k.l.from + ">" + gw.k.l.to + ":" + h.id] = 1; } }
+      if (o.onPick) o.onPick(h); if (o.reduced) draw();
+    });
+    canvas.addEventListener("wheel", function (e) { e.preventDefault(); var k = Math.max(0.6, Math.min(3, cam.tk * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); fly(cam.tx, cam.ty, k, o.reduced); if (o.reduced) draw(); }, { passive: false });
+    canvas.addEventListener("keydown", function (e) {
+      if (!flow) return;
+      if (e.key === "Escape") { stopWalk(); overview(false); if (o.onPick) o.onPick(null); return; }
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault(); var ids = ORDER.filter(function (id) { return pos[id]; }), i = ids.indexOf(picked), n = ids[(i + (e.key === "ArrowRight" ? 1 : ids.length - 1) + (i < 0 ? 1 : 0)) % ids.length];
+        focus(n); if (o.onPick) o.onPick({ kind: "agent", id: n, obj: pos[n].a });
+      }
+    });
+    window.addEventListener("resize", function () { if (flow) { layout(); if (!picked && !walk) overview(true); if (o.reduced) draw(); } });
+    function stopWalk() { clearTimeout(walkTimer); walk = null; if (o.onStep) o.onStep(null); }
 
-    return { set: set, start: start, stop: stop, redraw: function () { layout(); draw(); }, pick: function (id) { picked = id; if (o.reduced) draw(); } };
+    return {
+      set: set, start: start, stop: stop,
+      redraw: function () { layout(); if (!picked && !walk) overview(true); draw(); },
+      journey: journey, overview: function () { stopWalk(); overview(false); },
+      pick: function (id) { if (pos[id]) focus(id); },
+    };
   }
 
   window.PurserBrainFlow = { create: create };

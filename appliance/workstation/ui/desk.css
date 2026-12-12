@@ -244,3 +244,14 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .bd-weak li { margin: 2px 0 8px; }
 .bd-why { display: block; color: #8f95aa; font-size: 11px; padding-left: 18px; }
 .bd-fix { display: block; color: #b8a6ff; font-size: 11px; padding-left: 18px; }
+.bf-bar { position: absolute; top: 70px; right: 16px; display: flex; gap: 6px; z-index: 2; }
+.bf-bar button { background: rgba(12,14,22,.88) !important; border: 1px solid #2a3045 !important; backdrop-filter: blur(6px); }
+.bf-caption { position: absolute; left: 50%; transform: translateX(-50%); bottom: 74px; max-width: min(640px, 86%); background: rgba(10,12,20,.92); border: 1px solid #2a3045; border-left: 3px solid #d6c8ff; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 10px 40px rgba(0,0,0,.6); backdrop-filter: blur(8px); z-index: 2; color: #cdd2e2; font-size: 12.5px; }
+.bf-caption b { color: #f2f0ff; font-size: 14px; font-weight: 600; }
+.bf-caption .bf-step { color: #8f95aa; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.bf-caption .bf-note { color: #f0b45a; font-size: 11px; margin-top: 2px; }
+.bf-caption.bf-gate { border-left-color: #5eead4; }
+.bf-caption.bf-refuse { border-left-color: #ff5c7a; }
+.bf-caption.bf-refuse b { color: #ff8aa0; }
+@media (prefers-reduced-motion: no-preference) { .bf-caption { animation: bf-in .35s ease-out; } }
+@keyframes bf-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }

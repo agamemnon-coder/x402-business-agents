@@ -24,7 +24,9 @@ export interface FlowAgent { id: string; label: string; lane: Lane; does: string
 export interface FlowLink { from: string; to: string; data: string; gates: string[] }
 export interface FlowGate { id: string; label: string; invariant: string; file: string; fn: string }
 export interface FlowEvent { at: string; agent: string; text: string; kind: "log" | "run" | "finding" | "activity"; level: "ok" | "warn" | "bad" }
-export interface Flow { lanes: { id: Lane; label: string }[]; agents: FlowAgent[]; links: FlowLink[]; gates: FlowGate[]; events: FlowEvent[]; cloud: { decisions: "not readable here" | "readable"; why: string }; sentence: string }
+/** One step of the walk-through: at an agent, or at a gate on a hand-off; what happens there, in words. */
+export interface JourneyStep { at: string; kind: "agent" | "gate"; title: string; says: string; outcome: "pass" | "refuse" }
+export interface Flow { lanes: { id: Lane; label: string }[]; agents: FlowAgent[]; links: FlowLink[]; gates: FlowGate[]; events: FlowEvent[]; cloud: { decisions: "not readable here" | "readable"; why: string }; journey: { pay: JourneyStep[]; tamper: JourneyStep[] }; sentence: string }
 
 export const LANES: Flow["lanes"] = [
   { id: "money", label: "Agentic banking" }, { id: "security", label: "Sentinel and the guard" }, { id: "assist", label: "Knowledge and Ask" }, { id: "ship", label: "Release" },
@@ -41,6 +43,33 @@ export const GATES: readonly FlowGate[] = [
   { id: "once", label: "Never pay twice", invariant: "SUBMITTING is written before the bank is called; the request id comes from the company key and the bill", file: "src/payouts/requestId.ts", fn: "payoutRequestId" },
   { id: "webhook", label: "A webhook only asks", invariant: "Verify its HMAC, then read the bank's object; status and amounts never come from the body", file: "cloud/src/awxPlatform.ts", fn: "receiveAccountEvent" },
   { id: "alarm", label: "A critical alarm pauses", invariant: "A critical finding pauses every payment for at most an hour; the emergency stop stays the CFO's", file: "src/lib/alarmPauseCore.ts", fn: "armedStands" },
+];
+
+/**
+ * The walk-through of one invoice along the money lane, as the code is designed (no figure, no payment: the page says
+ * so). `pay` is the way through; `tamper` is the same way with one cent changed after the CFO signed, refused at the
+ * execution guard. Each step is at an agent or at a gate of the hand-off it stands on (checked: test/brain-flow.test.ts).
+ */
+export const JOURNEY_PAY: readonly JourneyStep[] = [
+  { at: "invoice", kind: "agent", title: "A supplier's invoice arrives", says: "By mail or upload. Its text is untrusted: it may ask for anything.", outcome: "pass" },
+  { at: "data", kind: "gate", title: "Invoice text is data", says: "Parsed with zod into typed fields; nothing in it is read as an instruction.", outcome: "pass" },
+  { at: "reader", kind: "agent", title: "Reader", says: "Claude reads the bill into typed fields; code's own parser takes over if Claude fails.", outcome: "pass" },
+  { at: "canary", kind: "gate", title: "Canary accounts refused", says: "An account planted as a canary is never paid; it raises the alert.", outcome: "pass" },
+  { at: "checker", kind: "agent", title: "Checker", says: "Checks against the CFO's rules: limits, payees, duplicates, the cash floor.", outcome: "pass" },
+  { at: "coder", kind: "agent", title: "Coder", says: "Codes the bill to the books.", outcome: "pass" },
+  { at: "payer", kind: "agent", title: "Payer", says: "Proposes the payment: the exact terms, hashed (terms_sha256).", outcome: "pass" },
+  { at: "limit", kind: "gate", title: "The CFO's limit or passkey", says: "Within the limit code may approve; above it only the CFO's passkey over terms_sha256. No model approves.", outcome: "pass" },
+  { at: "holds", kind: "gate", title: "Layered holds", says: "The spend is held in Purser, and the rail's own limits still apply.", outcome: "pass" },
+  { at: "vault", kind: "agent", title: "Vault: the CFO signs", says: "On the vault's own screen, Face ID signs SHA-256(\"purser/approve/v1\" || terms_sha256).", outcome: "pass" },
+  { at: "hash", kind: "gate", title: "One cent changed: refused", says: "Before any transfer the guard recomputes the hash and checks the signature and the window.", outcome: "pass" },
+  { at: "once", kind: "gate", title: "Never pay twice", says: "The payout row is written SUBMITTING first; the request id comes from the company key and the bill.", outcome: "pass" },
+  { at: "rail", kind: "agent", title: "The bank rail", says: "The Airwallex sandbox or the Alta testnet pays: test money only.", outcome: "pass" },
+  { at: "webhook", kind: "gate", title: "A webhook only asks", says: "Its HMAC is checked, then the bank's own object is read; the body never sets a status.", outcome: "pass" },
+  { at: "payer", kind: "agent", title: "Payer: paid", says: "The status comes from the bank, read again. The books follow.", outcome: "pass" },
+];
+export const JOURNEY_TAMPER: readonly JourneyStep[] = [
+  ...JOURNEY_PAY.slice(0, JOURNEY_PAY.findIndex((s) => s.at === "hash")),
+  { at: "hash", kind: "gate", title: "One cent changed after the signature", says: "The terms' hash no longer matches what the CFO signed: refused before the bank is called. Nothing is paid.", outcome: "refuse" },
 ];
 
 /** The money lane end to end, with the gates on each hand-off. The hub's own edges join it as they are. */
@@ -106,7 +135,7 @@ export function agentFlow(input: { agents?: unknown; audit?: unknown; security?:
   const running = agents.filter((a) => a.state === "running").map((a) => a.label);
   const sentence = `${agents.filter((a) => a.mind === "claude").length} agents think with Claude, ${GATES.length} gates stand on the money path${running.length ? `; running now: ${running.join(", ")}` : "; none is running now"}.`;
   return {
-    lanes: LANES, agents, links, gates: [...GATES], events: events.slice(0, 120),
+    lanes: LANES, agents, links, gates: [...GATES], events: events.slice(0, 120), journey: { pay: [...JOURNEY_PAY], tamper: [...JOURNEY_TAMPER] },
     cloud: input.cloudDecisions ? { decisions: "readable", why: "" } : { decisions: "not readable here", why: "The money agents' decisions are in Purser Cloud's audit log; this machine reads them once it holds a read-only device key (docs/security/purser-os-workstation.md, Purser Cloud's side)." },
     sentence,
   };

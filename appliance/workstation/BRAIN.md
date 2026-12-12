@@ -39,7 +39,22 @@ checked to exist by `test/brain-flow.test.ts`:
 | A webhook only asks | rail → Payer | `receiveAccountEvent` (`cloud/src/awxPlatform.ts`) |
 | A critical alarm pauses | Sentinel → Payer | `armedStands` (`src/lib/alarmPauseCore.ts`) |
 
-A gate flashes as a comet passes it; hover one for its invariant, click it for where it stands. Click a card for what the
+A gate flashes as a comet passes it; hover one for its invariant, click it for where it stands.
+
+**The camera.** Click an agent or a gate and the camera flies there, the rest dims; an agent opened close shows what it
+may run under its card. Drag to pan, scroll to zoom, Escape or "Overview" to fly back; the arrow keys walk from agent to
+agent. The stars behind move slower than the lanes, so the picture has depth; a card lifts when pointed at, a running
+agent breathes and sends sparks, each lane draws its activity over the last day.
+
+**The walk-through.** "Walk an invoice through" sends one invoice, a glowing token, along the money lane step by step,
+the camera following and a caption saying each step: the text read as data, the Reader, the canary check, the Checker,
+the Coder, the Payer's terms, the CFO's limit or passkey, the holds, the vault where the CFO's signature is drawn closing
+around it, the execution guard, never pay twice, the rail, the webhook that only asks, the Payer told the bank's own
+state. "Change one cent after the signature" walks the same way and is refused at the execution guard: the gate turns
+red and shakes, the token is stamped REFUSED, the caption says nothing was paid. Both are the design shown, not a payment:
+they name no figure (`JOURNEY_PAY`, `JOURNEY_TAMPER` in `src/brain/flow.ts`; `test/brain-flow.test.ts` checks every gate
+step stands on the hand-off it names, the tamper walk stops before the bank, and no amount appears). Under reduced
+motion the walk steps without flight. Click a card for what the
 agent takes and hands on, what it may run (each the registry's own gated button), what it did and where its code is.
 Underneath, one timeline drifts past: the hub's activity and logs, the audit log's runs, Sentinel's findings. Under
 reduced motion everything stands still.

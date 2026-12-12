@@ -67,6 +67,13 @@
     var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
     var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them", hidden: true });
     var fcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "Which AI agent does what: the lanes, the hand-offs, the money path's gates, and what they did", hidden: true });
+    // The flow's own controls: the walk-through of one invoice, the same with one cent changed, back to the overview;
+    // and the caption that says each step (it is the design shown, not a payment).
+    var flowCaption = h("div", { cls: "bf-caption", role: "status", "aria-live": "polite", hidden: true });
+    var flowBar = h("div", { cls: "bf-bar", hidden: true },
+      ui("pick", "▶ Walk an invoice through", function () { if (flowEngine) flowEngine.journey("pay"); }),
+      ui("pick", "✕ Change one cent after the signature", function () { if (flowEngine) flowEngine.journey("tamper"); }),
+      ui("pick", "Overview", function () { if (flowEngine) flowEngine.overview(); }));
     var tip = h("div", { cls: "bs-tip", hidden: true });
     var list = h("div", { cls: "bs-list", hidden: true });
     var status = h("div", { cls: "bs-status", role: "status" });
@@ -81,7 +88,7 @@
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "bs" }, canvas, gcanvas, fcanvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
+    var stage = h("div", { cls: "bs" }, canvas, gcanvas, fcanvas, flowBar, flowCaption, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
@@ -130,8 +137,19 @@
     }
     /** The agents' flow: which agent does what, from the hub's read, the audit log and Sentinel (brain.flow). */
     function loadFlow() {
-      if (!flowEngine) flowEngine = window.PurserBrainFlow.create(fcanvas, { reduced: reduced, onPick: flowPick, onHover: flowHover });
+      if (!flowEngine) flowEngine = window.PurserBrainFlow.create(fcanvas, { reduced: reduced, onPick: flowPick, onHover: flowHover, onStep: flowStep });
       call("brain.flow", {}, function (r) { if (r && r.ok) { flowEngine.set(r.data); flowData = r.data; paint(); } });
+    }
+    /** The walk-through's caption: which step, what happens there; the refusal in red. */
+    function flowStep(st, i, n, mode) {
+      flowCaption.textContent = "";
+      if (!st) { flowCaption.hidden = true; return; }
+      flowCaption.hidden = false;
+      flowCaption.className = "bf-caption" + (st.outcome === "refuse" ? " bf-refuse" : st.kind === "gate" ? " bf-gate" : "");
+      flowCaption.appendChild(h("span", { cls: "bf-step", text: (mode === "tamper" ? "One cent changed · " : "") + "Step " + (i + 1) + " of " + n + (st.kind === "gate" ? " · a gate" : "") }));
+      flowCaption.appendChild(h("b", { text: st.title }));
+      flowCaption.appendChild(h("span", { text: st.says }));
+      if (i === n - 1) flowCaption.appendChild(h("span", { cls: "bf-note", text: st.outcome === "refuse" ? "Nothing was paid. This is the design shown, not a payment." : "The design shown, step by step: not a payment, no figure." }));
     }
     var flowData = null, MINDS = { claude: "Claude thinks in it; code checks what it says", code: "code, no model", person: "a person decides", rail: "the bank rail (test money)" };
     function flowHover(hh, x, y) {
@@ -340,6 +358,7 @@
       if (listMode) return drawList();
       status.hidden = false;
       if (g) { if (engine) engine.redraw(); return; }
+      flowBar.hidden = !fl || listMode; if (!fl) flowCaption.hidden = true;
       if (fl) { status.hidden = true; return; }
       geo = size();
       var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
