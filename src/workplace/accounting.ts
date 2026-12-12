@@ -31,7 +31,7 @@ const NO_REFS: RefResolver = { vendor: () => null, invoice: () => null };
  * Each contact, then each journal entry: checked against the model first, looked for (so a second run or a lost answer
  * never makes a second one), then sent. One failure never stops the others; each outcome says what happened.
  */
-export async function pushBooked(c: BooksPush, items: { vendors?: Vendor[]; journals?: JournalEntry[] }): Promise<PushOutcome[]> {
+export async function pushBooked(c: BooksPush, items: { vendors?: Vendor[]; journals?: JournalEntry[] }, o: { closedThrough?: string | null } = {}): Promise<PushOutcome[]> {
   const out: PushOutcome[] = [];
   const one = async (kind: "vendor" | "journal", o: Vendor | JournalEntry, problems: string[], push: () => Promise<string>) => {
     if (problems.length) { out.push({ kind, id: o.id, outcome: "invalid", detail: problems.join("; ") }); return; }
@@ -44,7 +44,10 @@ export async function pushBooked(c: BooksPush, items: { vendors?: Vendor[]; jour
     }
   };
   for (const v of items.vendors ?? []) await one("vendor", v, validateVendor(v), () => c.pushVendor(v));
-  for (const j of items.journals ?? []) await one("journal", j, validateJournal(j), () => c.pushJournalEntry(j));
+  // P13-042: a closed month stays closed in the accounting system too: an entry dated in it is refused, never sent. A late
+  // correction goes as a reversal in an open month (src/ledger/core.ts postingDay), as the ledger itself posts it.
+  const closed = (j: JournalEntry) => (o.closedThrough && j.date.slice(0, 7) <= o.closedThrough ? [`dated ${j.date}, in a period closed through ${o.closedThrough}: post a reversal in an open month`] : []);
+  for (const j of items.journals ?? []) await one("journal", j, [...validateJournal(j), ...closed(j)], () => c.pushJournalEntry(j));
   return out;
 }
 

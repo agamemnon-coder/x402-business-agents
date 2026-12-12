@@ -4,7 +4,8 @@
 // Prints where and which kind, never a value; exits 1 when anything is found, so a scheduled run raises an alert.
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
-import { sweepDatabase, sweepDirectory, type Finding } from "../security/storeSweep.js";
+import { sweepDatabase, sweepDirectory } from "../security/storeSweep.js";
+import type { Finding } from "../security/sweepText.js";
 
 const args = process.argv.slice(2);
 const dbs: string[] = [], dirs: string[] = [];

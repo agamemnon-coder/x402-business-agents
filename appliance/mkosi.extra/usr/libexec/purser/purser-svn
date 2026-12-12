@@ -1,0 +1,54 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# P07-008: the security version, kept outside the mutable disk.
+#
+#   purser-svn raise   after a boot is blessed (purser-version-floor.service): the TPM's NV counter 0x1500101 rises to
+#                      this image's SECURITY_VERSION; it never goes down (a TPM counter only goes up)
+#   purser-svn check   (purser-health-check) this image's SECURITY_VERSION must not be below the counter
+#
+# SECURITY_VERSION is a small whole number in os-release (appliance/security-version, raised by hand in a release that
+# fixes a security bug). The version floor on the state partition (purser-update-verify) still refuses an older
+# release; this counter is the part that the disk does not hold: editing or wiping /var does not lower it, so an old
+# release booted on trial is not blessed. What it does not do: an old release that was blessed before the counter rose
+# carries the old health check and does not ask the counter (it still unseals under the signed PCR 11 policy).
+set -euo pipefail
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+INDEX=0x1500101
+MAX_STEPS=64
+
+svn="$(sed -n 's/^SECURITY_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
+[[ "$svn" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "FAIL  this image has no valid SECURITY_VERSION ('${svn}')"; exit 1; }
+count() { printf '%d' "$((16#$(tpm2_nvread -C o -s 8 "$INDEX" | od -An -tx1 -v | tr -d ' \n')))"; }
+
+case "${1:-}" in
+raise)
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then
+        tpm2_nvdefine -C o -s 8 -a "nt=counter|ownerread|ownerwrite|no_da" "$INDEX" >/dev/null
+    fi
+    # A newly defined counter starts at the highest value any counter on this TPM held, not at 0: count, do not assume.
+    n="$(count)"
+    steps=0
+    while [ "$n" -lt "$svn" ]; do
+        [ "$steps" -lt "$MAX_STEPS" ] || { echo "purser-svn: more than $MAX_STEPS steps to $svn; stopped" >&2; exit 1; }
+        tpm2_nvincrement -C o "$INDEX"
+        n="$(count)"
+        steps=$((steps + 1))
+    done
+    echo "purser-svn: security version in the TPM is $n (this image: $svn)"
+    ;;
+check)
+    # The TPM must answer at all: a TPM out of reach is unknown (exit 3), never "nothing counted".
+    tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer"; exit 3; }
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo "ok    no security version counted yet (this image: $svn)"; exit 0; fi
+    n="$(count)"
+    if [ "$svn" -lt "$n" ]; then
+        echo "FAIL  this image's security version $svn is below $n, which this machine's TPM holds (an older release)"
+        exit 1
+    fi
+    echo "ok    security version $svn (TPM: $n)"
+    ;;
+*)
+    echo "usage: purser-svn raise | check" >&2
+    exit 2
+    ;;
+esac

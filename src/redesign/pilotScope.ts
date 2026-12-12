@@ -15,8 +15,8 @@ export interface AnnexAnswers {
 
 export const ANNEX_FIELDS = ["company", "flows", "rails", "perPayment", "monthly", "currency", "approvers", "weeks", "start", "success", "exit"] as const;
 
-const FLOWS: [string, string][] = [["supplier-invoices", "Supplier invoices read, checked and proposed for payment"], ["cards", "Agent cards for software and subscriptions"], ["x402", "Agent-to-agent payments on a testnet (x402)"]];
-const RAILS: [string, string][] = [["airwallex-sandbox", "Airwallex sandbox"], ["alta-testnet", "Alta (formerly Metal) testnet"], ["simulated-bank", "Purser's simulated bank"]];
+const FLOWS: [string, string][] = [["supplier-invoices", "Supplier invoices read, checked and proposed for payment"], ["cards", "Agent cards for software and subscriptions (after the sandbox pilot)"], ["x402", "Agent-to-agent payments on a testnet, x402 (after the sandbox pilot)"]];
+const RAILS: [string, string][] = [["airwallex-sandbox", "Airwallex sandbox"], ["alta-testnet", "Alta (formerly Metal) testnet (after the sandbox pilot)"], ["simulated-bank", "Purser's simulated bank"]];
 const SUCCESS: [string, string][] = [
   ["no-wrong-payment", "No payment that differs from what the approver signed"],
   ["approval-time", "Time from invoice received to CFO approval"],
@@ -69,6 +69,7 @@ export function annexMarkdown(a: AnnexAnswers): string {
     "",
     `- Above this amount, every payment needs the approver's passkey over its exact terms: **${money(per)}**`,
     `- Cap on all payments in a month: **${money(month)}**`,
+    "- The sandbox pilot's own caps, set by Purser in euros: 5,000 a payment, 20,000 a day, 100,000 a month, 250,000 in all.",
     ...(per !== null && month !== null && month < per ? ["", "> Note: the monthly cap is lower than one payment's limit. Settle which one holds."] : []),
     "",
     "## 4. Who approves",

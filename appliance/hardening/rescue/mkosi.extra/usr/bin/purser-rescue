@@ -24,6 +24,32 @@ mount_esp() {
 }
 ukis() { find "$ESP/EFI/Linux" -maxdepth 1 -name 'purser-appliance_*.efi' -printf '%f\n' | sort -V; }
 version_of() { sed -E 's/^purser-appliance_([0-9.]+)(\+[0-9]+(-[0-9]+)?)?\.efi$/\1/' <<<"$1"; }
+# P07-009: a rollback or a re-enrol is a recovery exception. It is counted in the machine's TPM counter 0x1500100 (the
+# one a factory reset counts in; it only goes up) and written to the record on the machine's ESP, which the installed
+# system's purser-recovery-check compares with the count on every boot. Counted first, so a step that dies half way
+# shows as a count without its line, never the other way round; a TPM that does not count stops the step.
+INDEX=0x1500100
+count_up() {
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then
+        tpm2_nvdefine -C o -s 8 -a "nt=counter|ownerread|ownerwrite|no_da" "$INDEX" >/dev/null || return 1
+    fi
+    tpm2_nvincrement -C o "$INDEX" || return 1
+    printf '%d\n' "$((16#$(tpm2_nvread -C o -s 8 "$INDEX" | od -An -tx1 -v | tr -d ' \n')))"
+}
+write_line() {
+    local v
+    v="$(sed -n 's/^IMAGE_VERSION=//p' "${PURSER_RESCUE_OS_RELEASE:-/usr/lib/os-release}" | tr -d '"' | tail -1)"
+    mkdir -p "$ESP/purser"
+    printf '%s %s version=rescue-%s count=%s\n' "${PURSER_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" "$1" "${v:-unknown}" "$2" >>"$ESP/purser/recovery.log"
+    sync
+}
+record() {
+    mount_esp
+    [ -n "${PURSER_RESCUE_ESP:-}" ] || mount -o remount,rw "$ESP"
+    local n
+    n="$(count_up)" || die "the TPM did not count this recovery; nothing was changed"
+    write_line "$1" "$n"
+}
 open_root() {
     [ -e /dev/mapper/purser-rescue-root ] || systemd-cryptsetup attach purser-rescue-root "$ROOT_PART" - recovery-key-only,readonly ||
         die "the state partition did not open (recovery key)"
@@ -47,8 +73,10 @@ rollback)
     newest="${list[-1]}"
     base="purser-appliance_$(version_of "$newest")"
     [ "$newest" != "$base+0.efi" ] || die "$newest is already marked bad"
+    n="$(count_up)" || die "the TPM did not count this rollback; nothing was changed"
     mv "$ESP/EFI/Linux/$newest" "$ESP/EFI/Linux/$base+0.efi"
     sync
+    write_line rescue-rollback "$n"
     say "marked $base bad; the next boot starts $(version_of "${list[-2]}"). The version floor is not lowered: the newer release can be installed again."
     ;;
 export-logs)
@@ -62,6 +90,7 @@ re-enrol)
     pub=/run/purser-rescue/usr/lib/purser/tpm2-pcr-public-key.pem
     mkdir -p /run/purser-rescue/usr && mount -o ro "$(ls /dev/disk/by-partlabel/purser-appliance_* | grep -v verity | tail -1)" /run/purser-rescue/usr 2>/dev/null || true
     [ -f "$pub" ] || die "the installed /usr's PCR public key was not found"
+    record rescue-re-enrol
     say "type the recovery key when asked, then choose the new disk PIN"
     systemd-cryptenroll "$ROOT_PART" --wipe-slot=tpm2 --tpm2-device=auto --tpm2-with-pin=yes \
         --tpm2-public-key="$pub" --tpm2-public-key-pcrs=11

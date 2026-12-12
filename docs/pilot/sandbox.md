@@ -52,5 +52,6 @@ the CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.
 
 ## Not in this part
 
-The Pilot tab, the 25/50/75/100 pop-ups, the welcome, reports and feedback are part 2 (issue #591). Alta testnet and
+The Pilot tab, the 25/50/75/100 pop-ups, the welcome and reports are part 2 (issue #591). Feedback is built
+(`POST /v1/feedback`, the console's Feedback card), and so is the onboarding progress (`GET /v1/pilot/progress`). Alta testnet and
 the Visa sandbox as pilot rails are follow-ups.

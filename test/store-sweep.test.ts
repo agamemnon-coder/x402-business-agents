@@ -3,7 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { sweepDatabase, sweepDirectory, sweepText } from "../src/security/storeSweep.js";
+import { sweepDatabase, sweepDirectory } from "../src/security/storeSweep.js";
+import { sweepText } from "../src/security/sweepText.js";
 
 // Made at run time, so no scanner takes the test for a leak.
 const KEY = ["sk", "ant", "api03", "Zq".repeat(12)].join("-");

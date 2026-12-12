@@ -14,7 +14,6 @@
 // page asks for the passkey; the PQ authenticator extension's native host there is purser-vault-nm (vaultNm.ts), which
 // passes the exact terms to the vault; the vault shows them on VT 9 and signs only after the touch.
 import { MODEL_CALLS_PER_DAY, takeModelCall } from "./modelBudget.js";
-import { noteSignature } from "./noteSig.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,8 +26,8 @@ import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } 
 import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
 import type { DeskBackend, Reply } from "./desk.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
-import { buildIndex, DOCS_PREFIX, loadVault, search, writeNote, writeUntrustedNote } from "./kb.js";
-import { syncIgnore, untrustedSource } from "./kbGuard.js";
+import { buildIndex, loadVault, search, writeNote, writeUntrustedNote } from "./kb.js";
+import { isPrivate, syncIgnore, untrustedSource } from "./kbGuard.js";
 import { draftNotes, dryRun, gitMergeLog, readReleases, type ReleaseView } from "./releases.js";
 import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
 import { findWindows, bookmarksToHtml } from "./migrate.js";
@@ -36,6 +35,9 @@ import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
 import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
+import { brainService } from "./brain/service.js";
+import { noteTaskResult } from "./brain/agentNotes.js";
+import { notesForModel } from "./brain/forModel.js";
 import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
 
 const HOME = homedir();
@@ -162,6 +164,9 @@ export function liveBackend(): DeskBackend {
   const drafts = () => z.array(Draft).catch([]).parse(readJson(P.drafts, []));
   const saveDrafts = (d: Draft[]) => writeAtomic(P.drafts, JSON.stringify(d, null, 1));
   const index = () => buildIndex(loadVault(P.kb, existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null));
+  // Purser Brain (./brain/service.ts): the same vault and docs, writes signed with the note key.
+  const brain = brainService({ vault: P.kb, docs: existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null, now: () => new Date(), sign: { keyFile: P.noteKey } });
+  const brainReply = (r: { ok: boolean; reason?: string }) => (r.ok ? ok(r) : no("refused", r.reason ?? "refused"));
   const ghRead = async (): Promise<ReleaseView> => { const t = credential("purser-github-read"); if (!t) throw new Error("no GitHub read token is sealed (Settings)"); return readReleases(proxiedHttp, settings().github.repo, t); };
   const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
   const model = () => { const m = settings().claude.model; if (!m) throw new Error("choose your model in Settings, Claude"); return m; };
@@ -181,7 +186,7 @@ export function liveBackend(): DeskBackend {
     "ci.status": async () => { const v = await ghRead(); return { summary: `CI on main: ${v.ci.filter((c) => c.state === "success").length} green, ${v.ci.filter((c) => c.state === "failure").length} failing`, data: v.ci }; },
     "cloud.status": async () => { const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set"); const d = (await cloudMcp(h, "pending_approvals")) as { invoices?: unknown[]; proposals?: unknown[] }; cloudWaiting = (d?.invoices?.length ?? 0) + (d?.proposals?.length ?? 0); return { summary: `${cloudWaiting} waiting in Purser Cloud` }; },
     "release.dry_run": async (t) => { const v = await ghRead(); const pkg = (p: string) => readJson<{ version?: string } | null>(join(P.repo, p, "package.json"), null)?.version ?? null; return { summary: `Dry run for ${t.tag}`, data: { tag: t.tag, ...dryRun(t.tag, v, { sdk: pkg("sdk"), mcp: pkg("packages/mcp") }) } }; },
-    "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path)).slice(0, 12).map((n) => ({ id: n.path, text: n.body, untrusted: untrustedSource(n.frontmatter) })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); const w = writeUntrustedNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`, "model"); if (!w.ok) throw new Error(`the summary was not written: ${w.reason}`); return { summary: "Summary written to Summaries/ (marked as written by a model)", data: a }; },
+    "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !isPrivate(n.path, n.frontmatter) && (!t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path))).slice(0, 12).map((n) => ({ id: n.path, text: n.body, untrusted: untrustedSource(n.frontmatter) })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); const w = writeUntrustedNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`, "model"); if (!w.ok) throw new Error(`the summary was not written: ${w.reason}`); return { summary: "Summary written to Summaries/ (marked as written by a model)", data: a }; },
     "defense.scan": (t) => viaGate(t),
     "release.publish_dry_run": (t) => viaGate(t),
     "release.dispatch": (t) => viaGate(t),
@@ -236,6 +241,7 @@ export function liveBackend(): DeskBackend {
       },
       agents: async () => ({ nodes: NODES.map((n) => ({ ...n, state: "ok", last: null, runs: 0, log: [] })), edges: EDGES, tasks: (Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]).map((k) => ({ kind: k, ...CATALOGUE[k] })), activity: [], targets: TARGETS.map((t) => [t, t]), tags: (await ghRead().catch(() => null))?.tags.map((t) => t.name) ?? [] }),
       releases: async () => { const v = await ghRead(); const since = v.releases[0]?.tag ?? "v1.0-submission"; let log: string; try { log = gitMergeLog(P.repo, since); } catch { log = ""; } return { view: v, notes: draftNotes(log, since, settings().github.repo), dry_run: null }; },
+      brain: async () => brain.read(),
       kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
       socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
       settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
@@ -254,7 +260,13 @@ export function liveBackend(): DeskBackend {
       "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
       "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
       "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
-      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body, untrusted: untrustedSource(ix.notes.get(h.path)!.frontmatter) ?? (!h.path.startsWith(DOCS_PREFIX) && noteSignature(P.noteKey, P.kb, h.path, readFileSync(join(P.kb, h.path), "utf8")) === "invalid" ? "outside" : null) })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const ix = index(); /* The brain's recall: current notes first, never a private or superseded note (./brain/forModel.ts). */ const notes = notesForModel([...ix.notes.values()], q, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 6 }); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "brain.view": async (b) => ok(brain.view(b)),
+      "brain.living": async (b) => ok(brain.living(b)),
+      "brain.recall": async (b) => ok(brain.recall(b)),
+      "brain.remember": async (b) => brainReply(brain.remember(b)),
+      "brain.link": async (b) => brainReply(brain.link(b)),
+      "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
@@ -278,6 +290,8 @@ export function liveBackend(): DeskBackend {
     },
     task: (raw, pin) => runTask({
       executors, audit: gatedAudit, role,
+      // What each agent learned, as its own (untrusted) note in the brain (./brain/agentNotes.ts).
+      onDone: (t, c, summary) => { noteTaskResult(P.kb, { kind: t.kind, node: c.node, label: c.label, summary }, new Date(), { keyFile: P.noteKey }); },
       authorize: async (t: Task) => { const g = await gated(t, contentFor(t)); if (g.ok && g.grant) { grants.set(JSON.stringify(t), g.grant); return { ok: true }; } return { ok: false, code: "no_touch", reason: g.reason ?? "refused on the secure screen" }; },
     }, raw, pin),
   };

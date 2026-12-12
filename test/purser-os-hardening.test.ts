@@ -550,13 +550,19 @@ describe("11. The signed rescue USB", { timeout: 360_000 }, () => {
   });
   it("rollback marks the newest slot bad (boot counter +0) and refuses when there is nothing to fall back to", () => {
     const esp = temp(); mkdirSync(join(esp, "EFI/Linux"), { recursive: true });
-    const run = () => spawnSync("bash", [H("rescue/mkosi.extra/usr/bin/purser-rescue"), "rollback"], { encoding: "utf8", env: { ...process.env, PURSER_RESCUE_ESP: esp } });
+    // A stand-in TPM that counts (the rollback is counted first, P07-009; test/purser-rescue-record.test.ts).
+    const bin = temp(), nv = join(bin, "nv");
+    for (const [name, body] of [["tpm2_nvreadpublic", `[ -f ${nv} ]`], ["tpm2_nvdefine", `echo 0 > ${nv}`], ["tpm2_nvincrement", `echo $(( $(cat ${nv}) + 1 )) > ${nv}`], ["tpm2_nvread", `printf '\\000\\000\\000\\000\\000\\000\\000\\001'`]] as const) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755);
+    }
+    const run = () => spawnSync("bash", [H("rescue/mkosi.extra/usr/bin/purser-rescue"), "rollback"], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PURSER_RESCUE_ESP: esp } });
     writeFileSync(join(esp, "EFI/Linux/purser-appliance_45.2.efi"), "");
     expect(run().status).toBe(1);
     writeFileSync(join(esp, "EFI/Linux/purser-appliance_45.10+2-1.efi"), "");
     const r = run();
     expect(r.status, r.stderr).toBe(0);
     expect(readdirSync(join(esp, "EFI/Linux")).sort()).toEqual(["purser-appliance_45.10+0.efi", "purser-appliance_45.2.efi"]);
+    expect(readFileSync(join(esp, "purser/recovery.log"), "utf8")).toMatch(/ rescue-rollback version=rescue-\S+ count=1\n$/);
     expect(run().stderr).toMatch(/already marked bad/);
   });
 });

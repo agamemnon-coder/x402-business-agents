@@ -28,7 +28,7 @@ export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl"
 
 export type Severity = "critical" | "high" | "medium" | "low";
 const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read"] as const;
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Signals {
@@ -43,6 +43,12 @@ export interface Signals {
   defense: DefenseFinding[];
   /** Reads of the decoy credentials (/etc/purser/honey/, audit key purser-honey) in the last ten minutes. */
   honey_reads?: number;
+  /** purser-recovery-record check: every recovery the TPM counted has its line (true), one has none (false), unknown (null). */
+  recovery_ok?: boolean | null;
+  /** purser-svn check: this image is not below the TPM's security version (true), it is (false), unknown (null). */
+  svn_ok?: boolean | null;
+  /** P06-031: the managed files that differ from what settingsd writes for settings.json; null when unknown. */
+  drift?: string[] | null;
 }
 export const DefenseFinding = z.strictObject({
   schema: z.literal("purser.defense-finding/v1"),
@@ -89,6 +95,11 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   for (const d of s.defense) if (!last.defense_seen.includes(d.id)) f("defense-finding", d.severity, `Defense research: ${d.title}`, d.id);
   // X-PLAN-051: nothing honest reads a decoy credential; a read is someone looking where keys are kept.
   if ((s.honey_reads ?? 0) > 0) f("honeyfile-read", "critical", `${s.honey_reads} read(s) of a decoy credential in /etc/purser/honey/ in 10 minutes`);
+  // P07-009 / P07-008: the TPM-anchored records. Unknown (no TPM answer) is not a finding; false is.
+  if (s.recovery_ok === false) f("recovery-record", "critical", "a recovery the TPM counted has no line in the record on the ESP: the record was edited");
+  if (s.svn_ok === false) f("security-version", "critical", "this image is below the security version the TPM holds: an older release is running");
+  // P06-031: a managed file changed by anyone but settingsd. An alert: the owner looks, and Settings writes it again.
+  if (s.drift && s.drift.length) f("config-drift", "high", `${s.drift.length} managed file(s) differ from what Settings writes: ${s.drift.slice(0, 5).join(", ")}`);
   return out;
 }
 
@@ -107,6 +118,7 @@ export function plan(findings: readonly Finding[]): { auto: Planned[]; proposals
     if (f.kind === "selftest-regression" && f.severity === "critical") { add(auto, "lock_screen", f, "the boot chain no longer verifies"); add(proposals, "drop_link", f, "stop co-signing until the boot chain verifies again"); }
     if (f.kind === "firewall-spike" && f.severity === "high") add(proposals, "drop_link", f, "a flood of refused traffic");
     if (f.kind === "honeyfile-read") { add(auto, "lock_screen", f, "someone read a decoy credential"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
+    if (f.kind === "recovery-record" || f.kind === "security-version") { add(auto, "lock_screen", f, f.kind === "recovery-record" ? "the recovery record was edited" : "an older release is running"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
   }
   return { auto, proposals };
 }
@@ -142,7 +154,16 @@ export function collect(env: GuardEnv): Signals {
   // The decoys' reads: the audit records under the purser-honey key, one SYSCALL record per read.
   const honey = env.run(["ausearch", "-k", "purser-honey", "-ts", "recent", "--format", "raw"]);
   const honeyReads = honey.status === 0 ? lines(honey.stdout).filter((l) => l.startsWith("type=SYSCALL")).length : 0;
-  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads };
+  // P06-031: settingsd compares the managed files with what it writes (purser-settingsd --drift, read-only); the guard
+  // imports nothing of the settings. A JSON list of paths; anything else is unknown.
+  let drift: string[] | null = null;
+  const d = env.run(["/usr/libexec/purser/purser-settingsd", "--drift"]);
+  if (d.status === 0) { try { const v = JSON.parse(d.stdout) as unknown; if (Array.isArray(v) && v.every((x) => typeof x === "string")) drift = v.map((x) => x.slice(0, 200)).slice(0, 100); } catch { /* unknown */ } }
+  // 0 holds, 1 fails; anything else (3: the TPM did not answer, 127: not installed) is unknown.
+  const tri = (cmd: string[]): boolean | null => { const st = env.run(cmd).status; return st === 0 ? true : st === 1 ? false : null; };
+  const recoveryOk = tri(["/usr/libexec/purser/purser-recovery-record", "check"]);
+  const svnOk = tri(["/usr/libexec/purser/purser-svn", "check"]);
+  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift };
 }
 
 export function loadState(root: string): State {

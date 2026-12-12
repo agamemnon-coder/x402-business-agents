@@ -243,9 +243,13 @@ export function pilotSpendSql(caps: PilotCaps | null, tenantId: string, kind: st
 }
 
 /** The pilot's test money as the console and GET /v1/sandbox show it: caps, what moved, the balance left. */
-export async function pilotMoney(sql: Sql, tenantId: string, now: Date): Promise<null | (PilotCaps & PilotUse & { balance_cents: number; currency_note: string })> {
+/**
+ * The pilot's money for its pages. `caps` and `used` each under their own name: PilotCaps and PilotUse share day_cents
+ * and month_cents, so in the flat fields (kept for older readers) those two are the use, not the caps.
+ */
+export async function pilotMoney(sql: Sql, tenantId: string, now: Date): Promise<null | (PilotCaps & PilotUse & { caps: PilotCaps; used: PilotUse; balance_cents: number; currency_note: string })> {
   const mode = await companyMode(sql, tenantId);
   if (!mode?.caps) return null;
   const use = await pilotUse(sql, tenantId, now);
-  return { ...mode.caps, ...use, balance_cents: Math.max(0, mode.caps.budget_cents - use.total_cents), currency_note: "cents of test money at the shared Airwallex sandbox; EUR, USD and GBP are counted together, as the deployment's own caps count them" };
+  return { ...mode.caps, ...use, caps: { ...mode.caps }, used: { ...use }, balance_cents: Math.max(0, mode.caps.budget_cents - use.total_cents), currency_note: "cents of test money at the shared Airwallex sandbox; EUR, USD and GBP are counted together, as the deployment's own caps count them" };
 }

@@ -671,3 +671,12 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 13586f51be5fadfce902afb5d6c53e1ff5621266:appliance/hardening/pins.env:generic-api-key:10
 # src/ops/startGate.ts in 9843693a lists the runner's secret NAMES (RUNNER_SECRETS), no value: the generic-api-key rule matches "AIRWALLEX_API_KEY", "…".
 9843693a0f3bc5097abcaa589afa79c08b914016:src/ops/startGate.ts:generic-api-key:27
+# fuzz/corpus/jcs-canonical/P-0001.json and P-0002.json in 5ab8729: the JCS fuzz target's seeds are the same test/fixtures/proposals.json terms, pretty-printed; credential_hash and replaces_credential_hash are public keccak hashes of mandate credentials, not secrets (checked for both seeds).
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0001.json:generic-api-key:22
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0001.json:generic-api-key:23
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0001.json:generic-api-key:36
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0001.json:generic-api-key:37
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:22
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:23
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:36
+5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:37

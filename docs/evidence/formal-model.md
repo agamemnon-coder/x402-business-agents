@@ -348,6 +348,37 @@ The safety bounds take longer (`Approval`: 82 s on 2 workers by TLC's clock, 4 D
 running `bash scripts/formal.sh --approval-bounds` with `TLC_WORKERS=4`, Java 21 and the jar cached on its checksum
 would keep them checked without slowing pull requests.
 
+## The key lifecycle model (11 December 2026)
+
+[formal/PurserKeyRotation.tla](../../formal/PurserKeyRotation.tla) models how hybrid approval keys are enrolled, rotated
+and revoked (P19-006). Each key signs with a classical leg and an ML-DSA leg. The adversary is a quantum one: it forges
+the classical leg of any signature, and never the ML-DSA leg of a key it does not hold.
+
+Its rules:
+
+- the first key comes only through the owner's out-of-band enrolment window;
+- a new key becomes active only on a signature of an active key with both legs, and a signer signs only the key its own
+  device shows;
+- a revocation is signed the same way and never leaves the company without an active key;
+- a revoked key approves nothing.
+
+Properties: `NoAttackerKey` (every active key is the owner's), `NoRevokedApproval`, `OwnerKeepsControl`,
+`RevokedStaysRevoked`.
+
+| Run | Result |
+| --- | --- |
+| `PurserKeyRotation.cfg` (3 key slots, every control on) | holds: 62 distinct states (280 generated), depth 8 |
+| `KeyBug_classical_only` (a rotation or revocation on the classical leg alone) | caught: `NoAttackerKey` violated at depth 4 |
+| `KeyBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated at depth 6 |
+| `KeyBug_no_owner_confirm` (the first key without the out-of-band window) | caught: `NoAttackerKey` violated at depth 4 |
+| `KeyBug_revoke_last` (the last active key revoked) | caught: `OwnerKeepsControl` violated at depth 3 |
+
+Measured with TLC v1.7.4 on 2 workers on 11 December; `scripts/formal.sh` runs all five, so CI's `formal` job checks them.
+
+**What it is not:** a model of the protocol, not of the code. No conformance vectors tie it to `passkeyFinish`
+(`cloud/src/engine/routes.ts`, `src/engine/host.ts`) yet, as `formal/vectors/approval-guard.json` does for the approval
+guard. The recovery by two platform admins and the cooling-off of a new key are not in it.
+
 ## Run it
 
 ```sh

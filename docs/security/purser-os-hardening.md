@@ -242,7 +242,8 @@ rescue signature never passes as a release, nor the other way (tested).
 it does not reach: `purser-recovery-record.service` runs on the factory-reset boot only, counts the reset in the TPM's
 NV counter `0x1500100` (a TPM counter only goes up) and adds a line with that count to `/efi/purser/recovery.log`. On
 every boot `purser-recovery-check.service` compares the two: fewer lines than counts means a line was taken away, and
-says so in the journal. The rescue USB's `rollback` does not write to this record yet.
+says so in the journal. The rescue USB's `rollback` and `re-enrol` count and record themselves the same way
+(`rescue-rollback`, `rescue-re-enrol`), counted first; a TPM that does not count stops them before they change anything.
 
 ## 12. Platform passkeys
 

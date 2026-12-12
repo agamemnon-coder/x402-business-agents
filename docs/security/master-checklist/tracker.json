@@ -1872,8 +1872,8 @@
    "id": "P06-031",
    "title": "Endpoint protection, file integrity checks and baseline drift alerts",
    "status": "partial",
-   "evidence": "appliance/workstation/Containerfile (AIDE); test/purser-os-ws-hardening.test.ts; appliance/mkosi.extra/usr/lib/systemd/system/purser-guard.timer",
-   "gap": "AIDE is on the Workstation only; the main appliance has verity and Guard but no drift alert to the owner.",
+   "evidence": "appliance/workstation/Containerfile (AIDE); test/purser-os-ws-hardening.test.ts; appliance/mkosi.extra/usr/lib/systemd/system/purser-guard.timer; the guard compares every file Settings decides with what settingsd's render() writes for settings.json (content, mode, presence) each minute; a difference is a config-drift finding that alerts the owner (appliance/shell/src/settingsd.ts configDrift, purser-settingsd --drift read by appliance/shell/src/guard.ts, which imports nothing of the settings; test/purser-os-guard-drift.test.ts)",
+   "gap": "Settings-managed files are checked for drift on the appliance; other files under /etc are not baselined, and the alert stays on the device (no off-device pipeline).",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -1971,9 +1971,9 @@
   {
    "id": "P06-041",
    "title": "Kernel CVE tracking, supported version lifecycle and emergency patch testing",
-   "status": "open_code",
-   "evidence": ".github/workflows/osv-scanner.yml (npm only)",
-   "gap": "No tracking of kernel and Fedora package CVEs against packages.lock and no emergency patch rehearsal.",
+   "status": "partial",
+   "evidence": "scripts/os-advisories.ts (npm run os:advisories): Fedora's security advisories since the pinned updates compose, for the image's packages, kernel marked; docs/security/os-advisories.json (11 Dec: 8 days behind, 69 security advisories since, 2 for named packages, 1 kernel); test/os-advisories.test.ts; the first run found a kernel and a Chromium advisory, and the updates pin moved from Fedora-45-updates-20261203.0 to 20261211.0 the same day (appliance/pins/inputs.env), after which none is open",
+   "gap": "Advisories are tracked against the named packages (dependencies once packages.lock is written) and not scheduled; the pin move is rehearsed, the image built from it is not (needs the build machine).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1981,9 +1981,9 @@
   {
    "id": "P06-042",
    "title": "Host vulnerability scanning with documented safe policy",
-   "status": "open_code",
-   "evidence": "appliance/scripts/sbom.sh",
-   "gap": "The OS SBOM exists but is not scanned for vulnerabilities in CI or on the device.",
+   "status": "partial",
+   "evidence": "scripts/os-advisories.ts matches the image's packages against Fedora's security advisories (updateinfo, checked against repomd.xml); --check exits 1 on Critical or Important",
+   "gap": "Matched by Fedora advisory, not a CVE database scan of the SBOM; not in CI (needs the network) or on the device.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -2102,8 +2102,8 @@
    "id": "P07-008",
    "title": "Security-version monotonicity and anti-rollback state outside mutable disk",
    "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/system/purser-version-floor.service; docs/security/appliance.md#known-limits",
-   "gap": "Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter.",
+   "evidence": "appliance/mkosi.extra/usr/lib/systemd/system/purser-version-floor.service; docs/security/appliance.md#known-limits; appliance/security-version and SECURITY_VERSION in os-release; appliance/mkosi.extra/usr/libexec/purser/purser-svn raises the TPM NV counter 0x1500101 when a boot is blessed (purser-version-floor.service) and purser-health-check fails an image below it (test/purser-os-svn.test.ts); the guard checks it every minute (security-version finding, critical)",
+   "gap": "The security version is kept in a TPM NV counter and checked before a boot is blessed; an old UKI that was blessed before carries the old check and still unseals (no TPM2_PolicyNV in the seal policy); not run on hardware yet.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2112,8 +2112,8 @@
    "id": "P07-009",
    "title": "Explicit recovery exception protocol with audit trail; never silently bypass trust checks",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf; appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record with purser-recovery-record.service and purser-recovery-check.service (a factory reset is counted in a TPM NV counter and written to a record on the ESP; every boot checks each count has its line), test/purser-os-recovery-record.test.ts",
-   "gap": "A factory reset is counted and recorded; the rescue USB's rollback is not recorded yet, and the record is not signed or sent off the machine.",
+   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf; appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record with purser-recovery-record.service and purser-recovery-check.service (a factory reset is counted in a TPM NV counter and written to a record on the ESP; every boot checks each count has its line), test/purser-os-recovery-record.test.ts; the rescue USB's rollback and re-enrol count in the same TPM counter and write the same record, and stop when the TPM does not count (test/purser-rescue-record.test.ts); the guard checks the record every minute and a missing line is a critical finding: alert and lock now, drop the link on the PIN and key (appliance/shell/src/guard.ts, test/purser-os-guard-recovery.test.ts)",
+   "gap": "Factory reset, rescue rollback and re-enrol are counted, recorded and watched by the guard; the record is not signed or sent off the machine.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4162,8 +4162,8 @@
    "id": "P12-029",
    "title": "Data-loss prevention for financial/PII information in prompts",
    "status": "partial",
-   "evidence": "src/lib/redact.ts; src/claude/reader.ts; docs/security/SECURITY-MAPPING.md (residual risk)",
-   "gap": "Secrets are redacted; IBANs and personal data necessarily reach the reader and the /try reader is not redacted; no PII DLP layer.",
+   "evidence": "src/lib/redact.ts; src/claude/reader.ts; docs/security/SECURITY-MAPPING.md (residual risk); src/lib/modelMinimise.ts: every model call site minimises its prompt (keys redacted, IBANs to their last four, cards, e-mail addresses and phone numbers replaced), held by test/model-minimise.test.ts",
+   "gap": "Every model call is minimised except the invoice readers (the runner's and /try's), which keep the account they read because checking it against the one on file is their task.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4782,8 +4782,8 @@
    "id": "P13-042",
    "title": "Period locks, corrections via reversal and audit trail rather than silent editing",
    "status": "partial",
-   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md",
-   "gap": "Month/year locks work in the ledger; not yet checked for every writer outside it (an ERP push of a late correction).",
+   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts)",
+   "gap": "Month and year locks hold in the ledger and in the books push; the runner's other exports (DATEV, CSV) are not checked against the lock.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5272,8 +5272,8 @@
    "id": "P15-010",
    "title": "PII and secret discovery in logs, backups, prompts, metrics and object stores",
    "status": "partial",
-   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts)",
-   "gap": "The runner's stores are swept on demand; Purser Cloud's D1 tables and R2 objects are not swept yet, and no schedule runs the sweep.",
+   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts)",
+   "gap": "The runner's stores on demand and Purser Cloud's D1 log tables daily are swept; R2 objects (blobs, exports) are not swept.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6352,8 +6352,8 @@
    "id": "P18-014",
    "title": "Fuzz parser, API, crypto encodings, PDF/OCR, canonicalization, state machines",
    "status": "partial",
-   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md",
-   "gap": "Five coverage-guided targets; JCS canonicalization, proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
+   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts)",
+   "gap": "Six coverage-guided targets, JCS canonicalization among them; proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6642,8 +6642,8 @@
    "id": "P19-006",
    "title": "Formal specification of hybrid enrollment, authorization, key rotation and recovery",
    "status": "partial",
-   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy",
-   "gap": "Hybrid authorization and upgrade modelled; enrollment, key rotation and recovery protocols are not.",
+   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh)",
+   "gap": "Hybrid authorization, upgrade, and key enrolment, rotation and revocation are modelled; recovery and cooling-off are not, and the key model has no conformance vectors to the code.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -9382,8 +9382,8 @@
    "id": "X-PLAN-050",
    "title": "Detection rules",
    "status": "partial",
-   "evidence": "src/sentinel/layers.ts; src/sentinel/sensors/",
-   "gap": "Sentinel scores layers and sensors; no tuned detection rules over shipped logs.",
+   "evidence": "src/sentinel/layers.ts; src/sentinel/sensors/; Sentinel Guard's correlation rules over the company's own events (src/guard/detectors.ts): 11 Dec account-takeover (a recovery or approval-key change, then a payee change and payments within a day), alert-silencing (alert target or chat hook removed, then a payee change) and tamper-alarm, each tied to the playbook's hold, freeze and step-up (test/guard-takeover.test.ts)",
+   "gap": "Correlation rules run on Purser Cloud's own events; none is tuned on a real company's history yet, and shipped logs outside Purser are not ruled on.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10162,8 +10162,8 @@
    "id": "X-591-011",
    "title": "Purser Brain: local-first Markdown, Obsidian-compatible, read and written by agents and Ask",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; os.purser.Knowledge.desktop",
-   "gap": "Obsidian-compatible vault with search, backlinks and Ask citations exists; agents and Ask do not write notes back.",
+   "evidence": "appliance/workstation/src/kb.ts; os.purser.Knowledge.desktop; appliance/workstation/src/brain/ (model, memory, service), appliance/workstation/BRAIN.md",
+   "gap": "The brain reads and writes the vault; no cross-device sync.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10172,8 +10172,8 @@
    "id": "X-591-012",
    "title": "Brain graph view: from the globe to cluster to note, filters by area/time/status, semantic search",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js",
-   "gap": "Basic graph and backlinks exist; no zoom hierarchy, filters or search by meaning.",
+   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words)",
+   "gap": "Filters, forms, pan and zoom exist; search by meaning is word-based (TF-IDF), not embeddings.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10181,9 +10181,9 @@
   {
    "id": "X-591-013",
    "title": "Notes written by agents after each task, deduplicated, linked, old or contradicted ones marked",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No agent writes notes; no deduplication, supersede or marking logic.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts remember (deduplicated, supersede and link), src/brain/agentNotes.ts (each hub task's result as its agent's note)",
+   "gap": "Agents write notes after each task, deduplicated, superseding only their own; marking old notes stale is by age (a year unconfirmed).",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10281,9 +10281,9 @@
   {
    "id": "X-591-023",
    "title": "Brain: time slider to replay growth and see what was known on a date",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built; notes keep no versioned history for replay.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket)",
+   "gap": "The slider replays notes by date; notes keep no versioned history of their text.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10322,8 +10322,8 @@
    "id": "X-591-027",
    "title": "Each note carries source, date, author, confidence and status",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts",
-   "gap": "The fields are typed when present, not yet required on every note.",
+   "evidence": "appliance/workstation/src/kb.ts NOTE_FIELDS and frontmatterRefusal: source, date (YYYY-MM-DD), author, confidence (low, medium, high) and status (current, superseded, disputed) each in one form, refused otherwise on write; test/purser-os-brain.test.ts; appliance/workstation/src/brain/model.ts reads source, date, author, confidence and status of every note; memory.remember writes them all",
+   "gap": "Written on every brain note; notes typed by hand may still leave fields out.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10331,9 +10331,9 @@
   {
    "id": "X-591-028",
    "title": "Brain: contradiction detection flagged for the owner",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts contradictions (current notes of a space with different claims about one subject), shown in the Brain and over MCP",
+   "gap": "Contradictions are found by declared subject and claim, not by reading the text.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10341,9 +10341,9 @@
   {
    "id": "X-591-029",
    "title": "Brain: link suggestions and duplicate merging, accepted by owner or rule",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/related.ts (TF-IDF link suggestions, accepted with one click)",
+   "gap": "Link suggestions exist; duplicate merging is by exact fact (content hash), not by similarity.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10351,9 +10351,9 @@
   {
    "id": "X-591-030",
    "title": "Brain: decay of unconfirmed notes, shown faded until re-checked",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/model.ts (a current note unconfirmed for a year reads stale and is drawn faded; confirm makes it current)",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10361,9 +10361,9 @@
   {
    "id": "X-591-031",
    "title": "Brain: daily digest of what was learned, changed and waits on the owner",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/memory.ts digest (learned, superseded, waiting on the owner), on the Brain page",
+   "gap": "The digest is on the page; it is not sent anywhere.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10411,9 +10411,9 @@
   {
    "id": "X-591-036",
    "title": "Brain scale: incremental layout, clusters collapsed, measured with 10,000 notes",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No graph renderer or 10,000-note measurement exists.",
+   "status": "partial",
+   "evidence": "test/brain-model.test.ts (10,000 notes through the model, five layouts and the answers within 4 s); kb.ts link resolution by lookup",
+   "gap": "Measured on the model and layouts; the canvas has not been measured with 10,000 notes on the ThinkPad.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10451,9 +10451,9 @@
   {
    "id": "X-591-040",
    "title": "Brain accessibility: keyboard navigation, list view, screen-reader labels, reduced motion",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No graph UI to make accessible yet; list view and labels not built.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js list view (table, keyboard, captions), reduced motion respected",
+   "gap": "List view and reduced motion exist; no screen-reader audit has been run.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10461,9 +10461,9 @@
   {
    "id": "X-591-041",
    "title": "One local API and MCP server for the brain (remember, recall, link, supersede, ask), scoped per agent",
-   "status": "open_code",
-   "evidence": "appliance/workstation/src/kb.ts (file reads only)",
-   "gap": "No brain API or MCP server.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/kb.ts (file reads only); appliance/workstation/src/brain/mcp.ts and bin/purser-brain-mcp.ts (recall, note, overview, contradictions, remember, link), test/brain-mcp.test.ts",
+   "gap": "The MCP server exists; there is no separate HTTP API beyond purser-desk's own calls.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10471,9 +10471,9 @@
   {
    "id": "X-591-042",
    "title": "Sentinel writes scores, findings and advisories as brain notes; security layer on the graph",
-   "status": "open_code",
-   "evidence": "src/sentinel/briefing.ts",
-   "gap": "Not built.",
+   "status": "partial",
+   "evidence": "src/sentinel/briefing.ts; appliance/workstation/src/brain/agentNotes.ts (Sentinel's, the guard's and Defense's task results as notes in the Security space)",
+   "gap": "Sentinel's task results become notes; its scores are not yet a graph layer of their own.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"

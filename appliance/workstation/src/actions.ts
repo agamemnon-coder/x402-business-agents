@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -34,6 +34,7 @@ const OPEN: Action[] = [
   ["agents", "Agents hub", ALL, "Purser's agents as a graph; start a task from the catalogue"],
   ["releases", "Release centre", ["operator", "auditor"], "Tags, releases, CI, notes from merged pull requests"],
   ["kb", "Knowledge", ALL, "The Markdown vault: search, backlinks, graph, the repository's docs"],
+  ["brain", "Brain", ALL, "Every note as one picture, by time, space and link; where each line comes from"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings: Claude, integrations, the companion, network"],
   ["welcome", "Welcome", ALL, "First run: Purser Cloud, keys, the vault, moving from Windows"],
@@ -53,6 +54,12 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "kb.open": { label: "Open note", app: "kb", roles: ALL, gate: "none", hint: "With its backlinks" },
   "kb.save": { label: "Save note", app: "kb", roles: ["operator", "approver"], gate: "none", hint: "Plain Markdown in ~/Purser/Knowledge" },
   "kb.new_note": { label: "New note", app: "kb", roles: ["operator", "approver"], gate: "none", hint: "A new Markdown note" },
+  "brain.view": { label: "Arrange the brain", app: "brain", roles: ALL, gate: "none", hint: "Wheel, spheres, bars, grid or stream; filtered by space, status, author, dates or words" },
+  "brain.living": { label: "Read a living file", app: "brain", roles: ALL, gate: "none", hint: "Each line of a note with where it comes from" },
+  "brain.recall": { label: "Recall", app: "brain", roles: ALL, gate: "none", hint: "Current notes first, weighted by confidence and recency" },
+  "brain.remember": { label: "Remember", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "One note per fact; a changed fact supersedes the old one, both kept" },
+  "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
+  "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "social.draft": { label: "Draft a post with Claude", app: "socials", roles: OP, gate: "none", hint: "Claude proposes; you edit and decide" },
   "social.edit": { label: "Save draft", app: "socials", roles: OP, gate: "none", hint: "Editing clears any confirmation" },
   "social.discard": { label: "Discard draft", app: "socials", roles: OP, gate: "none", hint: "Deletes the draft from this machine" },

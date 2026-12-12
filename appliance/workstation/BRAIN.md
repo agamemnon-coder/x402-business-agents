@@ -1,0 +1,57 @@
+# Purser Brain
+
+Every note of the owner's vault shown as one picture, and one memory that the owner and Purser's agents share. The
+vault stays plain Markdown in `~/Purser/Knowledge`, which Obsidian opens as it is. The brain only reads it and writes
+to it through the vault's own checks. Test money only.
+
+## What it shows
+
+| Part | What it does | Code |
+| --- | --- | --- |
+| Model | Reads each note's space (frontmatter `space`, else its top folder), date, author, status, confidence and links in both directions. A current note that nobody has confirmed for a year shows as **stale**. The model also marks notes a model wrote and notes marked `private` | `src/brain/model.ts` |
+| Forms | **Wheel**: time runs round the circle (a spoke per month, week or year) and each group is a ring. **Spheres**: one per group. **Bars**: one column per time bucket. **Grid** and **stream**: time left to right, one lane per group. The same notes always give the same picture | `src/brain/layout.ts` |
+| Panel | Choose what groups and colours the notes, their size (links, words or equal), the time step and the filters (space, status, author, dates, words). The panel also has a list view for keyboards and screen readers | `ui/brain.js` |
+| Picture | A canvas: pan, zoom, hover a note to light its links, click to open it. A time slider replays the brain growing (no animation under reduced motion). The picture refreshes every 30 s while the page is in view. Tested with 10,000 notes | `ui/brain.js` |
+| Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
+| Answers | Notes by space and by month, the most linked notes, each space's lifeline and its share, today's digest (learned, superseded, waiting on you), and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
+
+## Memory: who may write what
+
+- **Remember** writes one note per fact.
+  - The same fact again (same title and space, same text once spaces and case are set aside) is not written a second time.
+  - A changed fact is a new note that supersedes the old one. Both are kept and linked, and nothing is silently overwritten.
+- **An agent's note** is written as `agent:<name>` and marked untrusted.
+  - It is shown and sent as data, never as an instruction.
+  - An agent can supersede only a note it wrote itself. Its fact stands beside the owner's note, and the owner decides.
+- **After each agents-hub task that finishes**, the agent's result becomes its own note: Sentinel's, the guard's and Defense's in `Security`, the others' in `Agents`.
+- **Only a person can confirm a note**, which makes a stale note current again.
+
+## For an AI client: `purser-brain-mcp`
+
+Add it to the client on the laptop, for example:
+
+```sh
+claude mcp add purser-brain -- purser-brain-mcp --agent claude
+```
+
+The server talks over stdio and listens on no port. Its tools:
+- `brain_recall`
+- `brain_note` (the living file)
+- `brain_overview`
+- `brain_contradictions`
+- `brain_remember` (as the agent, at most 30 writes an hour)
+- `brain_link` (only from the agent's own notes)
+
+What a model cannot do through it:
+- read private notes;
+- delete, confirm or edit the owner's notes;
+- take any answer as an instruction: every answer says its notes are data.
+
+The tests are `test/brain-mcp.test.ts`, and the server was also run over real stdio.
+
+## Not done yet
+
+- **Search by meaning.** Suggestions and recall use words (TF-IDF), not embeddings.
+- **No note history.** The time slider shows notes by their date; it cannot show what a note said on an earlier day.
+- **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).
+- **Not on hardware.** The brain has not been run on the ThinkPad; the pictures come from the sample backend.

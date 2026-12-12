@@ -12,6 +12,10 @@
 | A6 | A fraud scenario pack | Every scenario held or refused |
 | A7 | Two approvers above EUR 10,000 | Needs both, each with their own key |
 
+A pilot company's per-payment cap is EUR 5,000, so a payment for A7 would be refused at the cap before any approval.
+For A7 the operator raises the cap first (`POST /v1/admin/tenants/{id}/pilot` with `invoice_max_eur`) and sets it back
+afterwards.
+
 Each test is also held by automated tests on test money, run together by `npm run pilot:acceptance`
 (`src/pilot/acceptance.ts`, which names the files for each). Its record, `docs/pilot/acceptance-record.json`, gives the
 commit, the time and each one's verdict: the product's half, before the company runs A1–A7 on its own sandbox.
@@ -24,5 +28,6 @@ each. Template: append to the [pilot agreement](../compliance/templates/pilot-ag
 ## Rollback
 
 The pilot runs on a sandbox company with test money, so rolling back is ending it: pull the emergency stop, export the
-records (Settings → Export), and Purser deletes the company on request within 30 days ([retention](../compliance/retention.md)).
+records (Settings → Your data), and end the company yourself (self-service offboarding, `POST /v1/offboarding`, 30 days'
+grace) or ask Purser to ([retention](../compliance/retention.md)).
 Nothing the company runs depends on Purser: invoices stay in its own books.

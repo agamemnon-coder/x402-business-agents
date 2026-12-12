@@ -50,8 +50,9 @@ for f in /usr/bin/su /usr/bin/pkexec /usr/bin/chfn /usr/bin/chsh /usr/bin/newgrp
 done
 
 # 5. Identity: "Purser OS" in os-release (and so in the UKI's .osrel: the boot menu entry), the base distribution
-#    still visible to tools (ID, VERSION_ID), the paths and partition labels unchanged (IMAGE_ID, IMAGE_VERSION).
-"$SRCDIR/purser/appliance/scripts/brand-os-release.sh" /usr/lib/os-release
+#    still visible to tools (ID, VERSION_ID), the paths and partition labels unchanged (IMAGE_ID, IMAGE_VERSION), and
+#    the security version (SECURITY_VERSION, appliance/security-version; purser-svn, P07-008).
+"$SRCDIR/purser/appliance/scripts/brand-os-release.sh" /usr/lib/os-release "$SRCDIR/purser/appliance/security-version"
 
 # 6. usbguard-daemon refuses its configuration and rule files unless only root can read them (0600: USBGuard's
 #    Daemon::checkFilePermissions); git keeps 0644, so set it here, inside the verity-protected /usr.

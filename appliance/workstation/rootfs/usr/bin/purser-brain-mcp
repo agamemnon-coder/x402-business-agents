@@ -1,0 +1,3 @@
+#!/bin/sh
+# Purser Brain as an MCP server over stdio for the owner's AI client (appliance/workstation/bin/purser-brain-mcp.ts).
+exec /usr/bin/node /usr/lib/purser/workstation/purser-brain-mcp.mjs "$@"

@@ -26,7 +26,7 @@ export const PORT = 8470;
 export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]], view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`;
 export { CSP };
 
-export const READS = ["state", "security", "status", "approvals", "cloud", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const READS = ["state", "security", "status", "approvals", "cloud", "agents", "releases", "kb", "brain", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type ReadId = (typeof READS)[number];
 
 export type Reply = { ok: true; data?: unknown; message?: string; open?: string } | { ok: false; code: string; message: string };
@@ -47,7 +47,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "brain.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;

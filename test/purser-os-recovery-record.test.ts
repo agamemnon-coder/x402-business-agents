@@ -12,13 +12,13 @@ const UNIT = "appliance/mkosi.extra/usr/lib/systemd/system/purser-recovery-recor
 const CHECK_UNIT = "appliance/mkosi.extra/usr/lib/systemd/system/purser-recovery-check.service";
 
 /** A stand-in TPM: tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvincrement and tpm2_nvread over a file holding the count. */
-function machine(o: { defined?: boolean; count?: number; incrementFails?: boolean } = {}) {
+function machine(o: { defined?: boolean; count?: number; incrementFails?: boolean; tpmDown?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "recov-"));
   const bin = join(dir, "bin"), esp = join(dir, "esp"), nv = join(dir, "nv"), calls = join(dir, "calls");
   spawnSync("mkdir", ["-p", bin, esp]);
   if (o.defined ?? true) writeFileSync(nv, String(o.count ?? 0));
   const tool = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> ${calls}\n${body}\n`); chmodSync(join(bin, name), 0o755); };
-  tool("tpm2_nvreadpublic", `[ -f ${nv} ]`);
+  tool("tpm2_nvreadpublic", o.tpmDown ? "exit 1" : `[ -z "$1" ] && exit 0; [ -f ${nv} ]`);
   tool("tpm2_nvdefine", `echo 0 > ${nv}`);
   tool("tpm2_nvincrement", o.incrementFails ? "exit 1" : `[ -f ${nv} ] || exit 1; echo $(( $(cat ${nv}) + 1 )) > ${nv}`);
   // The TPM answers a counter as 8 bytes, big-endian.
@@ -64,6 +64,11 @@ describe("the recovery record (P07-009)", () => {
     const r = m.run("check");
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/2 recovery event\(s\) counted by the TPM, 1 in the record/);
+  });
+
+  it("check: a TPM that does not answer is unknown (exit 3), never a pass", () => {
+    const r = machine({ count: 2, tpmDown: true }).run("check");
+    expect(r.status).toBe(3);
   });
 
   it("runs on the factory-reset boot only, and the check on every boot", () => {

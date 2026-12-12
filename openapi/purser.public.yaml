@@ -1916,6 +1916,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/progress":
+    get:
+      operationId: pilotProgress
+      tags:
+        - Company
+      summary: "A pilot company's onboarding progress (docs/pilot/onboarding-checklist.md), from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. Any signed-in person or key of the company."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/sessions":
     get:
       operationId: listSessions

@@ -26,6 +26,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
   "approval_key.added": "An approval key was added",
+  "policy.signed": "A policy change was signed with the passkey",
   "approval_key.replaced": "An approval key was replaced",
   "approval_key.removed": "An approval key was removed",
   "approval_key.revoke_pending": "An approval key from before a recovery is not revoked yet",

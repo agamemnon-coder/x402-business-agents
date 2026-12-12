@@ -2,6 +2,10 @@
 
 For the company and for Purser, in order. Test money only.
 
+`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 3 to 7 and 10 are done or
+open, and an open step names the records it lacks. Steps 1, 2, 8 and 9 are marked outside: no record in Purser Cloud
+can show them, so they are ticked off by hand. The answer gives kinds and counts only, never who.
+
 | # | Step | Who | Done when |
 |---|---|---|---|
 | 1 | Pilot request on /business; intro call | Company, Purser | Scope agreed: flows, limits, people |

@@ -34,6 +34,9 @@ export const FINDING_KINDS = [
   "sentinel-drift", // Purser Sentinel's drift alarms (src/sentinel/alarms.ts), and the guard's own canary
   "supply-chain-alert", // advisories on dependencies, as recorded
   "injection-campaign", // documents flagged for prompt injection, canary trips, suspected invoice fraud
+  "account-takeover", // an owner recovery or an approval key added or removed, then a payee change or new payee within a day
+  "alert-silencing", // an alert target or chat hook removed, then a payee change within a day: the owners muted first
+  "tamper-alarm", // the audit chain's tamper alarm, or the engine's audit checkpoints started afresh
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 

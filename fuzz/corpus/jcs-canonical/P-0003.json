@@ -1,0 +1,88 @@
+{
+ "schema": "kit11.approval-terms/v1",
+ "kind": "refund_batch",
+ "proposal_id": "P-0003",
+ "expires_at": "2026-10-29T07:34:24Z",
+ "dispute_id": "D-89719658",
+ "customer": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+ "refunds": [
+  {
+   "sale_id": "5",
+   "payment_id": "refund-5",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "6",
+   "payment_id": "refund-6",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "8",
+   "payment_id": "refund-8",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "9",
+   "payment_id": "refund-9",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "11",
+   "payment_id": "refund-11",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "12",
+   "payment_id": "refund-12",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "14",
+   "payment_id": "refund-14",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "15",
+   "payment_id": "refund-15",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  },
+  {
+   "sale_id": "16",
+   "payment_id": "refund-16",
+   "to": "0x5ab2a56a249ff9d0892846a8ac40aa65f1ccdbb7",
+   "amount": "0.05"
+  }
+ ],
+ "total": "0.45",
+ "reason": "customer request: refund all; evidence shows the orders were placed and the data correct",
+ "evidence": [
+  {
+   "type": "dispute_email",
+   "ref": "fixtures/kestrel-dispute-email.txt",
+   "sha256": "89719658fdd8859035ac2aaac28fdb13d9de5419da56d28c543c62d88e5ada48"
+  },
+  {
+   "type": "supplier_corrections",
+   "ref": "fixtures/feedstock-corrections.txt",
+   "sha256": "1e2b5996a6a3d4eb234a36970e7b2f6505eb7ce72471d76d53303b07ef89bf20"
+  },
+  {
+   "type": "order_verification",
+   "ref": "12 orders, verifyMandatePayment",
+   "sha256": "f41dad2d0c0e78c3ebd6ce61ccd1368697b137e4b2e865d1363d8cc03be257d7"
+  },
+  {
+   "type": "data_check",
+   "ref": "6 fields compared",
+   "sha256": "cc677c841f7781bfc44338f54de4441e9fb46f090dc13a92c94df2d7940298f6"
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+  "format": "purser.os-advisories/v1",
+  "pinned_compose": "Fedora-45-updates-20261211.0",
+  "latest_compose": "Fedora-45-updates-20261211.0",
+  "days_behind": 0,
+  "packages_matched_from": "the 78 packages mkosi.conf and its profiles name (dependencies are matched once pins/packages.lock is written)",
+  "security_advisories_since_pin": 0,
+  "affecting_image": 0,
+  "by_severity": {
+    "Critical": 0,
+    "Important": 0,
+    "Moderate": 0,
+    "Low": 0,
+    "None": 0
+  },
+  "kernel": [],
+  "advisories": []
+}
