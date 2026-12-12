@@ -10,10 +10,10 @@
 //                         its original's bill), counted apart from the ledger's own unique index and trigger
 //
 // The objective of each is all of them: one miss is a breach, named by its id, never averaged into a percentage.
-import { createHash } from "node:crypto";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal } from "../lib/invoiceKey.js";
+import { termsHash, type Terms } from "../lib/terms.js";
 
 export const SLI_WINDOW_DAYS = 30;
 /** The longest a reconciliation may come after the one before (src/ops/health.ts raises reconciliation_stale after it). */
@@ -27,7 +27,6 @@ export interface MoneySli {
   met: { approval_correctness: boolean; reconciliation: boolean; pay_once: boolean };
 }
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
 export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
@@ -37,7 +36,10 @@ export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
   const executed = db.prepare(`SELECT p.proposal_id, p.terms_json, p.terms_sha256, a.decision, a.approved_sha256 FROM proposals p
     LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'EXECUTED' AND p.created_at >= ? AND p.created_at <= ? ORDER BY p.proposal_id`)
     .all(from, to) as { proposal_id: string; terms_json: string; terms_sha256: string; decision: string | null; approved_sha256: string | null }[];
-  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || sha256(p.terms_json) !== p.terms_sha256).map((p) => p.proposal_id);
+  // The stored terms hashed as the approval hashed them: their canonical form (src/lib/terms.ts), not the JSON text as
+  // stored, whose key order is not the canonical one (review, 12 Dec: every real payment read as a miss).
+  const storedHash = (json: string): string | null => { try { return termsHash(JSON.parse(json) as Terms); } catch { return null; } };
+  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || storedHash(p.terms_json) !== p.terms_sha256).map((p) => p.proposal_id);
 
   const runs = (db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'reconcile.done' AND ts >= ? AND ts <= ? ORDER BY ts, seq").all(from, to) as { seq: number; ts: string; payload_json: string }[])
     .map((r) => { let d: number; try { const v = (JSON.parse(r.payload_json) as { differences?: unknown }).differences; d = typeof v === "number" ? v : 1; } catch { d = 1; } return { id: `reconcile#${r.seq}`, at: Date.parse(r.ts), differences: d }; });

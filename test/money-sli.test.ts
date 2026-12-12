@@ -2,20 +2,21 @@
 // approval correctness (every executed payment ran on terms whose hash the approval signed), reconciliation (every run
 // in the window found no difference, and none was more than three hours late) and pay-once (no bill paid twice). The
 // objective of each is all of them: one miss is a breach, named by its id, never averaged away.
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { lastMoneySliMiss, MONEY_SLI_ALERT, moneySli, recordMoneySli } from "../src/ops/moneySli.js";
 import { health } from "../src/ops/health.js";
 
 const NOW = new Date("2026-12-11T12:00:00Z");
 const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 function executed(db: DB, id: string, o: { signed?: string; tamper?: boolean; at?: Date } = {}): void {
-  const terms = JSON.stringify({ kind: "invoice_payment", proposal_id: id, amount: "10.00" });
-  const h = sha(terms);
+  // Stored as JSON.stringify writes it (not in canonical key order), hashed as the approval hashes it (termsHash).
+  const t = { total: "10.00", schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id, expires_at: "2099-01-01T00:00:00Z" } as unknown as Terms;
+  const terms = JSON.stringify(t);
+  const h = termsHash(t);
   db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, 'invoice_payment', ?, ?, 'treasury', 'EXECUTED', ?, ?)")
     .run(id, o.tamper ? terms.replace("10.00", "99.00") : terms, h, NOW.toISOString(), (o.at ?? ago(24)).toISOString());
   if (o.signed !== "none") db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'cfo', 'passkey', 'x', ?)").run(id, o.signed ?? h, (o.at ?? ago(24)).toISOString());
