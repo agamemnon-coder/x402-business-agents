@@ -888,7 +888,7 @@ const ASK_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", 
 
 /** The page's policy: its own nonce, this origin only, and framed only by this origin (the button's panel). */
 export const askCsp = (n: string) =>
-  `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`;
+  `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types 'none'`;
 
 /**
  * The button (/ask/button.js, and inlined at the end of the console's one script): a floating button and the dialog

@@ -190,7 +190,8 @@ const COUNTDOWN_JS = `
  * local approvals page's last 'unsafe-inline', docs/security.md). An injected <script> or style attribute does not run.
  */
 const cspHash = (text: string): string => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
-export const APPROVALS_CSP = `default-src 'none'; style-src ${cspHash(CSS)}; script-src ${cspHash(COUNTDOWN_JS)}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
+// Trusted Types (P11-007): the countdown writes textContent only, so no policy is allowed and every DOM sink refuses a string.
+export const APPROVALS_CSP = `default-src 'none'; style-src ${cspHash(CSS)}; script-src ${cspHash(COUNTDOWN_JS)}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`;
 
 function renderPage(db: DB, csrf: string, flash?: { kind: "ok" | "err"; text: string }): string {
   expireDue(db);

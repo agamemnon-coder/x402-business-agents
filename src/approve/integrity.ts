@@ -39,6 +39,9 @@ export function phoneCsp(script: string, style: string): string {
     // The installed app (src/pwa/): its manifest and its service worker, both from this origin only.
     "manifest-src 'self'", "worker-src 'self'",
     "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+    // Trusted Types (P11-007): the script's first statement is the default policy (src/ui/trustedTypes.ts), which lets
+    // only "/sw.js" through as a script URL (the installed app's service worker) and no HTML or script string at all.
+    "require-trusted-types-for 'script'", "trusted-types default",
   ].join("; ");
 }
 
