@@ -12,6 +12,10 @@
 //                         tightens (read from the audit log too); it is meant to become a signed policy change.
 //   revalidation          revalidateLegs(db, a newer BLOB): a leg whose model's MDS status became revoked or compromised
 //                         is revoked (the passkey then approves nothing until a new leg is bound: the requirement stays).
+//   refresh               refreshMds(db, BLOB, CRLs): a new BLOB is verified with its CAs' CRLs required, never older
+//                         than the last one applied (a replayed BLOB would hide a revocation), recorded, and applied
+//                         with revalidateLegs; a status change that revokes a leg is audited as an alarm
+//                         (mds.status_changed). `npm run mds:refresh` runs it (P08-007, 12 Dec 2026).
 //
 // Ready for when keys ship. On 4 December 2026 Yubico's ML-DSA YubiKey is a public beta, "not production use"
 // (yubico.com/pqc-beta-program); the FIDO Metadata Service BLOB no 305 lists one model whose getInfo includes -49
@@ -23,7 +27,7 @@
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { verifyPackedAttestation, type VerifiedAttestation } from "./attestation.js";
-import { mdsEntry, statusRefusal, type MdsBlob } from "./mds.js";
+import { mdsEntry, statusRefusal, verifyMdsBlob, type MdsBlob } from "./mds.js";
 import type { AttestationCheck } from "./webauthn.js";
 import { revokeLegRow } from "./pqLegRevoke.js";
 
@@ -103,4 +107,25 @@ export function revalidateLegs(db: DB, mds: MdsBlob, now = new Date()): string[]
     out.push(r.credential_id);
   }
   return out;
+}
+
+/** What refreshMds did: the BLOB applied and the legs it revoked. */
+export interface MdsRefresh { no: number; nextUpdate: string; previous: number | null; revoked: string[] }
+
+/**
+ * Applies a newly fetched MDS BLOB (P08-007): verified against the pinned roots with its signing chain's CRLs required,
+ * refused when its number is below the last BLOB applied (a replayed older BLOB would undo a revocation), recorded as the
+ * company's current BLOB, then revalidateLegs. A leg revoked by a status change raises mds.status_changed (audited, for
+ * the owner's alerts). Throws MdsError (from verifyMdsBlob) or Error with the reason; nothing is recorded on a refusal.
+ */
+export function refreshMds(db: DB, a: { jws: string; crls: readonly Uint8Array[]; roots?: readonly string[]; now: Date }): MdsRefresh {
+  const blob = verifyMdsBlob(a.jws, { ...(a.roots ? { roots: a.roots } : {}), now: a.now, crls: a.crls, requireCrls: true });
+  ensureAttestationTables(db);
+  const had = db.prepare("SELECT value FROM pq_policy WHERE key = 'mds_no'").get() as { value: string } | undefined;
+  const previous = had ? Number(had.value) : null;
+  if (previous !== null && blob.no < previous) throw new Error(`MDS BLOB no ${blob.no} is older than no ${previous}, already applied: refused (a replayed BLOB could hide a revocation)`);
+  db.prepare("INSERT INTO pq_policy (key, value, at) VALUES ('mds_no', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at").run(String(blob.no), a.now.toISOString());
+  const revoked = revalidateLegs(db, blob, a.now);
+  if (revoked.length) audit(db, "system", "mds.status_changed", null, { mds_no: blob.no, legs_revoked: revoked.length, credential_ids: revoked.map((c) => c.slice(0, 16)) }, a.now);
+  return { no: blob.no, nextUpdate: blob.nextUpdate, previous, revoked };
 }
