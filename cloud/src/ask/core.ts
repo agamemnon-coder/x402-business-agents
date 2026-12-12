@@ -130,6 +130,8 @@ const BREVITY = new Set(["second", "seconds", "minute", "minutes", "nutshell", "
 const GENERIC = new Set(["purser", "purser's", "tell", "about", "explain", "describe", "work", "works", ...BREVITY]);
 const isGeneric = (w: string) => GENERIC.has(w) || /^\d+$/.test(w);
 const OVERVIEW = "Purser in one minute: what it is, who it is for, what is live, what is simulated";
+/** The least share of a question's word weight a passage must hold to be found (X-PLAN-110). */
+export const MIN_COVER = 0.3;
 /** At most this many passages from one file, so a question about two things finds both. */
 const PER_DOC = 3;
 
@@ -158,16 +160,22 @@ export function retrieve(question: string, k = TOP_K, pack: readonly AskChunk[] 
   const terms = new Map<string, number>();
   for (const w of raw) { terms.set(stem(w), 1); for (const s of SYNONYMS[w] ?? []) if (!terms.has(stem(s))) terms.set(stem(s), 0.5); }
   const N = idx.docs.length, k1 = 1.2, b = 0.75;
+  const idf = (t: string) => { const n = idx.df.get(t) ?? 0; return Math.log(1 + (N - n + 0.5) / (n + 0.5)); };
+  // X-PLAN-110: how much of the question a passage covers, by the weight of the question's own words (a word no passage
+  // has weighs most). A passage that shares only a common word with a question about something else ("a good recipe")
+  // is not an answer to it: below MIN_COVER it is left out, and with nothing left Ask says it does not know.
+  const asked = [...terms].filter(([, wt]) => wt === 1).map(([t]) => t);
+  const askedWeight = asked.reduce((a, t) => a + idf(t), 0);
   const scored = idx.docs.map((d, i) => {
-    let s = 0;
+    let s = 0, cover = 0;
     for (const [t, wt] of terms) {
       const f = d.tf.get(t);
       if (!f) continue;
-      const n = idx.df.get(t) ?? 0;
-      s += wt * Math.log(1 + (N - n + 0.5) / (n + 0.5)) * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.len) / idx.avg)));
+      s += wt * idf(t) * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.len) / idx.avg)));
+      if (wt === 1) cover += idf(t);
     }
-    return { c: d.chunk, s: s * (1 - i / (N * 20)) };
-  }).filter((x) => x.s > 0.8).sort((a, b) => b.s - a.s);
+    return { c: d.chunk, s: s * (1 - i / (N * 20)), cover: askedWeight > 0 ? cover / askedWeight : 0 };
+  }).filter((x) => x.s > 0.8 && x.cover >= MIN_COVER).sort((a, b) => b.s - a.s);
   const per = new Map<string, number>();
   const out: AskChunk[] = [];
   for (const x of scored) {

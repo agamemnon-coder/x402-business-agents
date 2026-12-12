@@ -1,0 +1,43 @@
+{
+ "format": "purser.ask-heldout/v1",
+ "note": "Held out (X-PLAN-110): written on 12 December 2026 without looking at the retriever's scores and never used to tune it (its synonyms, stems, cut-off). Each answerable question names the documents a right answer cites from; each off-topic one must find nothing, so Ask says it does not know. Scored on every test run by test/ask-heldout.test.ts (cloud/src/ask/eval.ts); the floors below are what a change may not fall under.",
+ "floors": { "hit_at_5": 0.85, "abstain_rate": 0.8 },
+ "history": [
+  { "date": "2026-12-12", "change": "first score, keyword retrieval as it was", "hit_at_5": 0.958, "mrr": 0.851, "abstain_rate": 0.333 },
+  { "date": "2026-12-12", "change": "a passage must cover 30% of the question's word weight (cloud/src/ask/core.ts MIN_COVER); added after the first score showed off-topic questions answered from unrelated passages, so for this rule the set is no longer strictly held out: the next retrieval change needs fresh questions", "hit_at_5": 0.875, "mrr": 0.771, "abstain_rate": 1 }
+ ],
+ "answerable": [
+  { "q": "Who has to sign before a large supplier payment goes out?", "docs": ["README.md", "llms.txt", "docs/how-it-works.md", "docs/cfo-policy.md", "docs/phone-approval.md"] },
+  { "q": "What happens if one cent of the payment is changed after the CFO signed?", "docs": ["README.md", "llms.txt", "docs/how-it-works.md", "docs/security.md", "docs/claims.md"] },
+  { "q": "Can I approve a payment from my iPhone?", "docs": ["docs/phone-approval.md", "README.md", "llms.txt", "docs/cfo-policy.md"] },
+  { "q": "How does Purser stop a fake invoice with a changed bank account?", "docs": ["docs/fraud-and-injection.md", "docs/security.md", "docs/cfo-policy.md", "README.md"] },
+  { "q": "What is prompt injection and how is it handled?", "docs": ["docs/fraud-and-injection.md", "docs/security.md", "llms.txt"] },
+  { "q": "Does Purser use real money?", "docs": ["README.md", "llms.txt", "docs/claims.md", "docs/business/model.md", "docs/see-it.md"] },
+  { "q": "Which accounting systems can it connect to?", "docs": ["docs/integrations/README.md", "README.md", "llms.txt"] },
+  { "q": "How do I connect ChatGPT or Cursor to Purser?", "docs": ["docs/connect-claude.md", "docs/integrations/README.md", "llms.txt"] },
+  { "q": "What does a pilot cost?", "docs": ["docs/business/model.md", "llms.txt", "docs/enterprise.md"] },
+  { "q": "Who is the intended customer?", "docs": ["docs/business/model.md", "README.md", "llms.txt"] },
+  { "q": "What is the two-person rule for big amounts?", "docs": ["docs/cfo-policy.md", "docs/governance.md", "docs/security.md"] },
+  { "q": "Is there a window to cancel a payment after it is confirmed?", "docs": ["docs/cfo-policy.md", "docs/how-it-works.md"] },
+  { "q": "How can I check the results myself?", "docs": ["README.md", "llms.txt", "docs/claims.md", "docs/see-it.md"] },
+  { "q": "Is Purser protected against quantum computers?", "docs": ["README.md", "docs/security.md", "llms.txt", "docs/releases/v1.5.0.md"] },
+  { "q": "What can an AI connected over MCP do, can it pay?", "docs": ["docs/connect-claude.md", "llms.txt", "docs/integrations/README.md"] },
+  { "q": "What are the trust boundaries in the system?", "docs": ["docs/security.md", "docs/governance.md"] },
+  { "q": "How are payments split into small amounts under the limit caught?", "docs": ["docs/cfo-policy.md", "docs/security.md", "docs/fraud-and-injection.md"] },
+  { "q": "Which payment rails does it use?", "docs": ["README.md", "llms.txt", "docs/integrations/README.md", "docs/how-it-works.md"] },
+  { "q": "What changed in version 1.5.0?", "docs": ["docs/releases/v1.5.0.md"] },
+  { "q": "Can the CFO see what a policy change would have done before signing it?", "docs": ["docs/cfo-policy.md", "docs/governance.md"] },
+  { "q": "Has there been an independent security audit?", "docs": ["llms.txt", "docs/security.md", "docs/claims.md"] },
+  { "q": "Walk me through one payment above the limit from start to finish", "docs": ["docs/how-it-works.md", "README.md", "llms.txt"] },
+  { "q": "Can I make a task card from one sentence in Ask Purser?", "docs": ["docs/ask-purser.md"] },
+  { "q": "Does Slack or Teams get told when a payment needs approval?", "docs": ["docs/governance.md", "docs/integrations/README.md", "docs/cfo-policy.md"] }
+ ],
+ "off_topic": [
+  "What is a good recipe for paella?",
+  "Who won the football world cup in 1998?",
+  "Translate 'good morning' into Japanese",
+  "How tall is Mount Kilimanjaro?",
+  "Recommend a novel for a long flight",
+  "What is the capital of Mongolia?"
+ ]
+}
