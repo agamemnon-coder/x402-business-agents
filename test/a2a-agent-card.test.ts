@@ -51,11 +51,13 @@ describe("the A2A Agent Card", () => {
     const card = agentCard(ORIGIN) as Card;
     const doc = openApi(ORIGIN) as { paths: Record<string, Record<string, { operationId: string; "x-purser-needs": string }>> };
     const ops = new Map(Object.values(doc.paths).flatMap((m) => Object.values(m)).map((o) => [o.operationId, o["x-purser-needs"]]));
-    expect(AGENT_SKILLS.map((s) => s.id)).toEqual(["read-books", "pending-approvals", "propose-payment", "proposal-status"]);
+    expect(AGENT_SKILLS.map((s) => s.id)).toEqual(["read-books", "pending-approvals", "propose-payment", "proposal-status", "agent-spend-check", "agent-kya", "agent-trust"]);
     for (const s of AGENT_SKILLS) {
       for (const op of s["x-purser"].operations) {
         expect(ops.has(op), op).toBe(true);
-        expect(["read", s["x-purser"].effect === "proposes" ? "propose" : "read"]).toContain(ops.get(op));
+        // The agent-to-agent skills are public (A2A message/send, the agent's own signature on a spend), never more.
+        const allowed = s["x-purser"].a2a ? ["public"] : ["read", s["x-purser"].effect === "proposes" ? "propose" : "read"];
+        expect(allowed).toContain(ops.get(op));
       }
       expect(JSON.stringify(s)).not.toMatch(/"approve|approve_|\/approve/);
     }

@@ -8212,6 +8212,92 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/agents/a2a":
+    post:
+      operationId: agentToAgentMessage
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                jsonrpc:
+                  type: string
+                  const: "2.0"
+                id:
+                  anyOf:
+                    - type: string
+                      maxLength: 200
+                    - type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                method:
+                  type: string
+                  maxLength: 100
+                params:
+                  type: object
+                  properties:
+                    message:
+                      type: object
+                      properties:
+                        role:
+                          type: string
+                          const: user
+                        messageId:
+                          type: string
+                          maxLength: 200
+                        kind:
+                          type: string
+                          const: message
+                        parts:
+                          minItems: 1
+                          maxItems: 4
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              kind:
+                                type: string
+                                maxLength: 20
+                              data: {}
+                              text:
+                                type: string
+                                maxLength: 2000
+                            required:
+                              - kind
+                            additionalProperties: {}
+                      required:
+                        - role
+                        - messageId
+                        - parts
+                      additionalProperties: {}
+                  required:
+                    - message
+                  additionalProperties: {}
+              required:
+                - jsonrpc
+                - id
+                - method
+              additionalProperties: false
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents/asks":
     get:
       operationId: listAgentAsks
@@ -8240,7 +8326,7 @@ paths:
       operationId: approveAgentAsk
       tags:
         - Agent passports (A2A)
-      summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey (at or above the company's four-eyes limit, or when it cannot be read, then a second, different person: an owner or another CFO): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop."
+      summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop."
       parameters:
         - name: id
           in: path
