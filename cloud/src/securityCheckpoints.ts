@@ -133,7 +133,7 @@ export async function makeSecurityCheckpoint(sql: Sql, tenantId: string, now: Da
   if ((last?.n ?? null) !== (checked?.n ?? null) || (last && checked && (last.id !== checked.id || last.head !== checked.head))) {
     return { made: false, reason: "raced" };
   }
-  const next = await extend(sql, tenantId, last ? { events: last.events, head: last.head } : { events: 0, head: GENESIS });
+  const next = await extend(sql, tenantId, checked ? { events: checked.events, head: checked.head } : { events: 0, head: GENESIS });
   // New events other than the record of the last checkpoint itself (which the next one covers, whenever it comes).
   const fresh = next.others > 0;
   const old = !last || now.getTime() - Date.parse(last.at) >= SECURITY_CHECKPOINT_EVERY_MS;
