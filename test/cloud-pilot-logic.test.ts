@@ -13,6 +13,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { PILOT_JS } from "../cloud/src/consolePilot.js";
+import { EXIT_JS } from "../cloud/src/consoleExit.js";
+import { SHADOW_JS } from "../cloud/src/consoleShadow.js";
 import { SHELL_CSS } from "../cloud/src/consoleShell.js";
 import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
 import { runPilotDrip } from "../cloud/src/pilotProgram.js";
@@ -33,6 +35,52 @@ interface Prog {
   period: { day: number }; started_at: string; pilot_day: number;
 }
 const H = (ch: string) => ch.repeat(64);
+
+
+/**
+ * The three pages' own scripts (Shadow mode, the pilot programme, the exit report), run against a small stand-in for the
+ * page (elements that keep their children and text) with the routes' answers: what each page renders, as text rows.
+ */
+interface FakeEl { tag: string; cls: string; kids: FakeEl[]; text: string; attrs: Record<string, string>; [k: string]: unknown }
+function renderPages(answers: Record<string, unknown>, who: unknown): Record<"shadow" | "pilot" | "exit", FakeEl> {
+  const mk = (tag: string, cls = "", kids?: unknown): FakeEl => {
+    const e: FakeEl = { tag, cls, kids: [], text: "", attrs: {}, style: {}, dataset: {}, hidden: false, disabled: false, children: [] as FakeEl[] };
+    const add = (k: unknown): void => { if (k == null || k === false) return; if (Array.isArray(k)) { k.forEach(add); return; } if (typeof k === "object") e.kids.push(k as FakeEl); else e.kids.push({ ...mk("#text"), text: String(k) }); };
+    Object.assign(e, {
+      append: (...k: unknown[]) => add(k), replaceChildren: (...k: unknown[]) => { e.kids = []; add(k); }, setAttribute: (a: string, v: string) => { e.attrs[a] = v; },
+      removeAttribute: () => undefined, querySelector: () => null, querySelectorAll: () => [], insertBefore: (k: unknown) => add(k), set textContent(v: string) { e.kids = []; e.text = String(v); }, get textContent() { return e.text; },
+    });
+    add(kids);
+    return e;
+  };
+  const roots: Record<string, FakeEl> = {};
+  let current = "";
+  const env: Record<string, unknown> = {
+    el: (tag: string, cls?: string, kids?: unknown) => mk(tag, cls, kids), ic: () => mk("i"), t: (k: string) => k, head: (h: string, sub: string, tools?: unknown) => mk("div", "head", [h, sub, tools]),
+    title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false,
+    btn: (label: string) => mk("button", "btn", label), fld: (label: string, c: unknown) => mk("div", "", [label, c]), note: (text: string) => mk("p", "note", text),
+    stateBox: (_k: string, _i: string, a: string, b: string) => mk("div", "state", [a, b]), stamp: (x: string) => x, day: (x: string) => String(x).slice(0, 10), cur: (c: string) => c, cents: (n: number) => (n / 100).toFixed(2), ma: (c: string, a: string) => `${c} ${a}`,
+    riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
+    document: { querySelector: () => null, querySelectorAll: () => [], createElementNS: (_n: string, tag: string) => mk(tag) }, window: { print: () => undefined, matchMedia: () => ({ matches: true }) }, matchMedia: () => ({ matches: true }),
+    setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
+  };
+  const src = `${SHADOW_JS}\n${EXIT_JS}\n${PILOT_JS}\nreturn { shadowView, exitView, pilotView };`;
+  const views = new Function(...Object.keys(env), src)(...Object.values(env)) as Record<string, () => Promise<void>>;
+  const run = async (name: string, fn: string) => { current = name; await views[fn]!(); };
+  return { run, roots } as unknown as Record<"shadow" | "pilot" | "exit", FakeEl>;
+}
+/** An element's text rows: each table row's cells joined by "|", and every other text line. */
+function rowsOf(e: FakeEl): string[] {
+  const text = (x: FakeEl): string => x.text + x.kids.map(text).join(" ");
+  const out: string[] = [];
+  const walk = (x: FakeEl): void => {
+    if (x.tag === "tr") { out.push(x.kids.map((k) => text(k).replace(/\s+/g, " ").trim()).join("|")); return; }
+    if (x.text) out.push(x.text);
+    x.kids.forEach(walk);
+  };
+  walk(e);
+  return out;
+}
 
 describe("Shadow mode: only a person's decision counts", () => {
   let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -235,6 +283,38 @@ describe("the pilot's figures, defined once and the same on every page", () => {
     expect(prog.time_saved.groups.yours.minutes_saved).toBeNull();
     // Nobody decided anything: Purser's own holds are never agreement.
     expect(shadow.summary.agree).toBe(0);
+  });
+
+
+  it("renders the same figures under the same labels on Shadow mode, the pilot programme and the exit report, in one state", async () => {
+    const prog = (await c.req("GET", "/v1/pilot/program", { key: P.session })).json;
+    const shadow = (await c.req("GET", "/v1/shadow/decisions", { key: P.session })).json;
+    const who = (await c.req("GET", "/v1/me", { key: P.session })).json;
+    const pages = renderPages({ "/v1/pilot/program": prog, "/v1/shadow/decisions": shadow }, who) as unknown as { run(name: string, fn: string): Promise<void>; roots: Record<string, FakeEl> };
+    await pages.run("shadow", "shadowView"); await pages.run("pilot", "pilotView"); await pages.run("exit", "exitView");
+    const rows = Object.fromEntries(Object.entries(pages.roots).map(([k, v]) => [k, rowsOf(v)])) as Record<string, string[]>;
+    const C = (prog as unknown as Prog).checks;
+    // The checks' table: the same rows, word for word and number for number, on all three pages.
+    const table = (r: string[]) => r.filter((x) => /^(Invoices|Held for review|Stopped as fraud or duplicate|Waiting for a new supplier|Held by other checks)\b/.test(x) && x.split("|").length === 4);
+    expect(table(rows.shadow!)).toHaveLength(5);
+    expect(table(rows.pilot!)).toEqual(table(rows.shadow!));
+    expect(table(rows.exit!)).toEqual(table(rows.shadow!));
+    expect(table(rows.shadow!)).toContain(`Held for review Purser's checks held it for a person|${C.yours.held_for_review}|${C.practice.held_for_review}|${C.all.held_for_review}`);
+    // The exit report's groups and the pilot page's step say the same counts with the same words.
+    expect(rows.exit).toContain(`Invoices|${C.yours.invoices}|${C.practice.invoices}`);
+    expect(rows.exit).toContain(`Held for review|${C.yours.held_for_review}|${C.practice.held_for_review}`);
+    expect(rows.exit).toContain(`Stopped as fraud or duplicate|${C.yours.stopped}|${C.practice.stopped}`);
+    expect(rows.pilot!.join("\n")).toContain(`${C.all.invoices} invoices · ${C.all.held_for_review} held for review · ${C.all.stopped} stopped as fraud or duplicate`);
+    // Released is not invoices: where they differ, the pages say how many were not filed and why.
+    const R = (prog as unknown as { practice_released: { released: number; filed: number; not_filed: number } }).practice_released;
+    expect(R.released).toBe(R.filed + R.not_filed);
+    const said = R.not_filed ? `${R.filed} filed as invoices, ${R.not_filed} not filed` : `${R.filed} filed as invoices`;
+    expect(rows.exit!.join("\n")).toContain(said);
+    expect(rows.pilot!.join("\n")).toContain(said);
+    // The period, once, in the same words on both pilot pages.
+    const period = (r: string[]) => r.find((x) => x.startsWith("Started "));
+    expect(period(rows.pilot!)).toMatch(/^Started \S+ · \d+ real days? · practice schedule at 10x: day \d+ of 30$/);
+    expect(period(rows.exit!)).toBe(period(rows.pilot!));
   });
 
   it("follows each fraud case to where it stands, says the ones not stopped exactly, and counts a pass as a miss", async () => {

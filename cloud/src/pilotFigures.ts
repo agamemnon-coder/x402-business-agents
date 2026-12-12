@@ -164,7 +164,8 @@ export async function fraudFigures(sql: Sql, tenantId: string, invoices: readonl
   const cases = rel.map((r): FraudCase => {
     const inv = r.invoice_id ? byId.get(r.invoice_id) : undefined;
     let outcome: FraudOutcome;
-    if (!r.invoice_id) outcome = r.filed === "refused" ? "refused" : "same_document";
+    // No invoice filed, or the same document again (the inbox answers with the invoice it already had): not filed again.
+    if (!r.invoice_id || r.filed === "duplicate_document") outcome = r.filed === "refused" ? "refused" : "same_document";
     else if (!inv) outcome = "not_in_records";
     else if (inv.status === "paid") outcome = "paid";
     else if (stoppedAsFraud(inv)) outcome = "stopped";
@@ -215,7 +216,7 @@ const measuredOf = (xs: number[]): Measured => ({ invoices: xs.length, median_ms
  * company's own from Claude's read of it with its checks (a document no practice invoice came from).
  */
 export async function measuredTime(sql: Sql, tenantId: string): Promise<{ all: Measured; yours: Measured; practice: Measured }> {
-  const practice = (await sql.all<{ ms: number }>("SELECT ms FROM pilot_releases WHERE tenant_id = ? AND ms IS NOT NULL AND invoice_id IS NOT NULL", [tenantId])).map((r) => Number(r.ms));
+  const practice = (await sql.all<{ ms: number }>("SELECT ms FROM pilot_releases WHERE tenant_id = ? AND ms IS NOT NULL AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId])).map((r) => Number(r.ms));
   const yours = (await sql.all<{ ms: number }>(`SELECT ms FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' AND ms IS NOT NULL
     AND doc NOT IN (SELECT doc FROM pilot_releases WHERE tenant_id = ? AND doc IS NOT NULL) AND doc NOT IN (SELECT doc FROM sandbox_generated WHERE tenant_id = ? AND doc IS NOT NULL)`, [tenantId, tenantId, tenantId])).map((r) => Number(r.ms));
   return { all: measuredOf([...practice, ...yours]), yours: measuredOf(yours), practice: measuredOf(practice) };

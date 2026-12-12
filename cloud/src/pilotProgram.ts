@@ -277,13 +277,18 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const sy = minutesSaved(handled.yours, manual, measured.yours.mean_ms), sp = minutesSaved(handled.practice, manual, measured.practice.mean_ms);
   const saved = { all: sy === null && sp === null ? null : (sy ?? 0) + (sp ?? 0), yours: sy, practice: sp };
   const signed = await db.count("audit_rows", { event: "proposal.approved" });
+  const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
   const listed = await db.count("supplier_list");
   const onFile = await db.count("vendors");
   return {
     pilot, test_money: true,
     started: !!p?.started_at, started_at: p?.started_at ?? null, pace: p?.pace ?? null, paces: PACES,
     pace_words: { realtime: "real time: 100 invoices over 30 days", "10x": "10x: over 3 days", now: "now: the rest at once (a few minutes)" },
-    total, released, due_now: Math.min(total, dueCount(offsets, clock)), pilot_day: pilotDay,
+    total, released,
+    // The practice invoices released and how many became invoices (a release can file none: the same document again,
+    // or refused by the inbox), so a page never shows "released" and "invoices" as if they were one figure.
+    practice_released: { released, filed: releasedFiled, not_filed: released - releasedFiled },
+    due_now: Math.min(total, dueCount(offsets, clock)), pilot_day: pilotDay,
     // The pilot's period, the same on every page: its start, the calendar day it is on, the schedule's own day.
     period: p?.started_at ? periodOf(p.started_at, now, pilotDay ?? 1, PILOT_DAYS, p.pace) : null,
     stopped: p?.stopped ?? null, stopped_words: p?.stopped ? STOPPED_WORDS[p.stopped] ?? p.stopped : null,

@@ -12,7 +12,7 @@
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) and uses its helpers: el, ic, t, head, title,
 // view, api, note, btn, fld, tile, dcard, stamp, riseIn, ME, Expired, and the value pages' shared parts (vxw, vfw, vxChecks,
-// vxPeriod, vxSchedule, vxMoney, vxPill). Every value is set as text.
+// vxPeriod, vxReleased, vxMoney, vxPill). Every value is set as text.
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -21,7 +21,7 @@ export const PILOT_WORDS = {
     steps_h: "The pilot, step by step", next: "Next", done: "Done", open: "Open",
     s1: "Bring your suppliers", s1_done: "{n} on your list · {f} on file", s1_todo: "Import your supplier list (CSV) so Purser knows who you pay.",
     s2: "Send invoices (upload or mail)", s2_done: "{y} of yours · {p} practice", s2_todo: "Upload your own invoices or mail them to your Purser address. The practice invoices come by themselves.",
-    s3: "Purser checks", s3_done: "{n} checked · {h} held for review · {s} stopped as fraud or duplicate", s3_todo: "Every invoice is read and checked as it comes in.",
+    s3: "Purser checks", s3_done: "{n} invoices · {h} held for review · {s} stopped as fraud or duplicate", s3_todo: "Every invoice is read and checked as it comes in.",
     s4: "CFO signs one with a passkey", s4_done: "{n} signed with the CFO's passkey", s4_todo: "The CFO signs one payment's exact terms with Face ID or a security key.",
     s5: "Report", s5_s: "What the pilot measured, from your own records.",
     sign_h: "Sign your first payment", sign_wait: "{inv} from {vendor}, {amt}, waits for the CFO's signature. Open it: the CFO signs its exact terms with the passkey on that page.",
@@ -30,7 +30,7 @@ export const PILOT_WORDS = {
     sign_cfo: "You are the CFO: you sign it.", sign_ask: "Ask your CFO to sign it: only the CFO's passkey approves.",
     sign_rule: "Test money on the sandbox engine. The passkey over the exact terms is the only way to approve: there is no shortcut, here or anywhere.",
     sign_done: "The CFO has signed {n} with the passkey: each is in the approvals register.", reg: "Approvals register", practice_tag: "practice invoice", yours_tag: "your invoice",
-    released: "{n} of {total} practice invoices released", checks_h: "Purser's checks", checks_sub: "The same figures as on Shadow mode and the pilot report.",
+    checks_h: "Purser's checks", checks_sub: "The same figures as on Shadow mode and the pilot report.",
     t_yours: "Your invoices", t_practice: "Practice invoices", t_measured: "median {m} · {n} measured", t_unmeasured: "time not measured yet",
     t_saved: "Time saved", t_saved_s: "{min} minutes at {a} minutes an invoice by hand (assumption)", t_saved_none: "no measured invoice yet",
     flow_from: "From this company's {n} invoices as they stand now; above the limit nothing is paid without the CFO's passkey over the exact terms.",
@@ -39,7 +39,7 @@ export const PILOT_WORDS = {
     steps_h: "De pilot, stap voor stap", next: "Volgende", done: "Klaar", open: "Open",
     s1: "Breng uw leveranciers mee", s1_done: "{n} op uw lijst · {f} bekend", s1_todo: "Importeer uw leverancierslijst (CSV) zodat Purser weet wie u betaalt.",
     s2: "Stuur facturen (upload of mail)", s2_done: "{y} van u · {p} oefen", s2_todo: "Upload uw eigen facturen of mail ze naar uw Purser-adres. De oefenfacturen komen vanzelf.",
-    s3: "Purser controleert", s3_done: "{n} gecontroleerd · {h} tegengehouden ter controle · {s} als fraude of dubbel", s3_todo: "Elke factuur wordt bij binnenkomst gelezen en gecontroleerd.",
+    s3: "Purser controleert", s3_done: "{n} facturen · {h} tegengehouden ter controle · {s} tegengehouden als fraude of dubbel", s3_todo: "Elke factuur wordt bij binnenkomst gelezen en gecontroleerd.",
     s4: "CFO tekent er één met een passkey", s4_done: "{n} getekend met de passkey van de CFO", s4_todo: "De CFO tekent de exacte voorwaarden van één betaling met Face ID of een beveiligingssleutel.",
     s5: "Rapport", s5_s: "Wat de pilot heeft gemeten, uit uw eigen gegevens.",
     sign_h: "Teken uw eerste betaling", sign_wait: "{inv} van {vendor}, {amt}, wacht op de handtekening van de CFO. Open hem: de CFO tekent de exacte voorwaarden met de passkey op die pagina.",
@@ -48,7 +48,7 @@ export const PILOT_WORDS = {
     sign_cfo: "U bent de CFO: u tekent hem.", sign_ask: "Vraag uw CFO hem te tekenen: alleen de passkey van de CFO keurt goed.",
     sign_rule: "Testgeld op de sandbox-engine. De passkey over de exacte voorwaarden is de enige manier om goed te keuren: er is geen kortere weg, hier of elders.",
     sign_done: "De CFO tekende er {n} met de passkey: elk staat in het register van goedkeuringen.", reg: "Register goedkeuringen", practice_tag: "oefenfactuur", yours_tag: "uw factuur",
-    released: "{n} van {total} oefenfacturen vrijgegeven", checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
+    checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
     t_yours: "Uw facturen", t_practice: "Oefenfacturen", t_measured: "mediaan {m} · {n} gemeten", t_unmeasured: "tijd nog niet gemeten",
     t_saved: "Tijd bespaard", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
     flow_from: "Uit de {n} facturen van dit bedrijf zoals ze nu staan; boven de limiet wordt niets betaald zonder de passkey van de CFO over de exacte voorwaarden.",
@@ -113,7 +113,7 @@ async function pilotView(){
     drip.push(el('p','',t('cs.pp.not_started')),may?el('div','form-row',[fld(t('cs.pp.pace'),pace)]):null,may?el('div','row2',[go]):note(t('cs.pp.who')));
   }else{
     drip.push(el('p','pp-big',[el('b','num',String(P.released)),' / '+P.total]),ppBar(P.released,P.total,t('cs.pp.released_a11y',{n:P.released,max:P.total})),
-      el('p','sub',ppw('released',{n:P.released,total:P.total})),el('p','sub',vxPeriod(P.period)),el('p','sub',vxSchedule(P.period)+' · '+(P.pace_words[P.pace]||P.pace)));
+      el('p','sub',vxReleased(P)),el('p','sub',vxPeriod(P.period)),el('p','sub',P.pace_words[P.pace]||P.pace));
     if(P.stopped_words)drip.push(note(P.stopped_words,P.stopped==='failed'?'bad':'warn'));
     if(may&&P.released<P.total){const seg=el('div','ml-seg pp-pace');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.pp.pace'));
       for(const v of P.paces){const b=el('button','',P.pace_words[v]);b.type='button';b.setAttribute('aria-pressed',String(P.pace===v));b.onclick=()=>act(b,'/v1/pilot/program/pace',{pace:v});seg.append(b)}
