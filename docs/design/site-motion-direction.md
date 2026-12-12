@@ -9,13 +9,14 @@ other product's words, layout or assets. Purser's own content, figures and recor
 - **One continuous flow on scroll.** The hero starts with Purser's globe. As the visitor scrolls, thin luminous ribbons
   leave the globe and run down the page, behind the sections: the money's path, from the agent to the CFO's Face ID to
   the bank. The ribbons bend with the scroll (scroll-linked, never scroll-jacked), slow and smooth.
-- **Liquid, glass, light.** Dark navy surfaces, soft glows in Purser's light blue (and a quiet second hue for the
-  agents), frosted glass cards with a hairline border. No hard blocks.
+- **Purser's own colours, only.** The owner: "not green, keep the same colours; it is the level of detail and how clean it
+  is, really enterprise grade". Dark navy surfaces, soft glows in Purser's light blue, from the site's existing tokens.
+  Frosted glass cards with a hairline border. No hard blocks, and no new hue from the reference.
 - **Thin type with one accent.** Headings in a light weight. One word per heading in an *italic* accent: "Agents
   *spend*. You *sign*." Body text is short; most sections have one line and a visual.
 - **Numbers as calm figures.** Large and light, with a thin line or bar under them, each tied to its record as today.
 - **A soft wipe between chapters.** At two or three key moments (for example "the CFO signs" → "agent to agent" →
-  "start a pilot"), one full-width band of colour sweeps through. It is calm and quick, and only shown when
+  "start a pilot"), one full-width band in Purser's light blue or navy sweeps through. It is calm and quick, and only shown when
   prefers-reduced-motion is off.
 - **/try as the climax.**
   - Two demos to choose from: "The CFO *signs*" and "Agent to *agent*".
