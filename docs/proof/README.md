@@ -69,6 +69,33 @@ flowchart LR
   class NO stop
 ```
 
+## A second verifier
+
+The checks above are one piece of code, so a bug in it would be in both the browser and the command line. A second
+verifier, written separately from the format and these checks, is held to the same verdict:
+[src/proof/verifyIndependent.ts](../../src/proof/verifyIndependent.ts). It shares none of the first one's code paths:
+
+| Step | The first (/verify, `npm run verify-bundle`) | The second |
+|---|---|---|
+| Shape | hand-written type tests | zod |
+| SHA-256, base64url | WebCrypto, `atob` | `node:crypto`, `Buffer` |
+| COSE key | a hand-written CBOR reader | @simplewebauthn's CBOR decoder |
+| ES256, RS256 | WebCrypto, a hand-converted DER signature | @noble/curves P-256 over the DER signature; `node:crypto` for RSA |
+| Purser's Ed25519 + ML-DSA-65/87 | WebCrypto, and the ML-DSA verifier handed in | @noble/curves Ed25519, @noble/post-quantum ML-DSA |
+
+[test/proof-verifier-differential.test.ts](../../test/proof-verifier-differential.test.ts) runs both over the two
+samples, bundles signed in the test (ES256, RS256 and ML-DSA-65 passkeys; unsigned, and countersigned by Purser with
+Ed25519 + ML-DSA-65 and + ML-DSA-87), every change the tamper matrix makes to them, and 2,420 seeded random changes
+anywhere in the files, some countersigned again by Purser after the change. They must give the same verdict, the same
+answer on every check both make, and the same state for Purser's signature. Downgrades both refuse: the ML-DSA half
+taken off, the suite relabelled, another company's key, a passkey signature replayed over other terms.
+
+What it found (12 December 2026): the first verifier's ledger balance counted each line's amount with `| 0`, so 413.5
+cents counted as 413, and 2^32 cents as 0. The entry's hash still failed, so no changed file was accepted, but the
+balance check said so wrongly. Each line's amount must now be whole, non-negative cents (`pvCent`). The second
+verifier does not check the STARK proof, the AP2 mandate chain or the AI provenance a bundle may carry; each has its
+own verifier.
+
 ## The two samples here
 
 `try-paid.json` and `try-refused.json` come from the deployed site, on 15 November 2026:

@@ -69,7 +69,7 @@ export const MUTANTS: TextMutant[] = [
   { id: "asked-missing", what: "missing asked terms pass", from: "if (xc === null) { add(\"asked terms\", false,", to: "if (xc === null) { add(\"asked terms\", true," },
   { id: "asked-canonical", what: "the asked terms' canonical text not compared", from: "if (x.canonical !== xc) {", to: "if (false) {" },
   // The ledger
-  { id: "ledger-sign", what: "credits added instead of subtracted", from: "(l.debit_cents | 0) - (l.credit_cents | 0)", to: "(l.debit_cents | 0) + (l.credit_cents | 0)" },
+  { id: "ledger-sign", what: "credits added instead of subtracted", from: "pvCent(l.debit_cents) - pvCent(l.credit_cents)", to: "pvCent(l.debit_cents) + pvCent(l.credit_cents)" },
   { id: "ledger-one-line", what: "a one-line entry accepted (< 2 to < 1)", from: "(e.lines || []).length < 2 || off.length", to: "(e.lines || []).length < 1 || off.length" },
   { id: "ledger-balance-forced", what: "balance result ignored", from: "add(\"ledger balance\", !bad,", to: "add(\"ledger balance\", true," },
   { id: "ledger-none-paid", what: "a payment with no entries passes", from: "mayBeNone = String(b.decision.outcome) === \"refused\";", to: "mayBeNone = true;" },
