@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { defaults, renderNft, renderUptimeEgressConf, type Settings } from "../src/config.js";
 
 const HERE = join(import.meta.dirname, "..");
-export const PROGRAMS = ["purser-killswitch", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test"] as const;
+export const PROGRAMS = ["purser-killswitch", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test", "purser-vpn-pqpsk"] as const;
 
 export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   rmSync(out, { recursive: true, force: true });

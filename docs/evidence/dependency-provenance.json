@@ -85,6 +85,20 @@
       ]
     },
     {
+      "name": "@noble/hashes",
+      "version": "1.8.0",
+      "kind": "runtime",
+      "published_by": "paulmillr",
+      "published_at": "2025-04-21T21:24:05.654Z",
+      "maintainers": 1,
+      "provenance": true,
+      "repository": "git+https://github.com/paulmillr/noble-hashes.git",
+      "previous": "1.7.2",
+      "signals": [
+        "single_maintainer"
+      ]
+    },
+    {
       "name": "@noble/post-quantum",
       "version": "0.7.1",
       "kind": "runtime",

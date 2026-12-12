@@ -10,7 +10,6 @@
 //   - Requests have no tools. Machine state and notes go in as data inside tags, credential-shaped strings cut out, and
 //     the answer is text: citations are kept only when they name a note that was actually sent.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { redact } from "../../shell/src/admin.js";
 import { MODEL_RE } from "../../shell/src/assistant.js";
@@ -97,18 +96,14 @@ export function buildAsk(o: { question: string; model: string; state?: unknown; 
 }
 
 const Reply = z.object({ content: z.array(z.object({ type: z.string() }).passthrough()), model: z.string().max(100).optional(), stop_reason: z.string().nullable().optional() }).passthrough();
-/**
- * `answer_sha256` (X-PLAN-064): SHA-256 of the exact words shown (`text`, UTF-8), so a later copy of an answer can be
- * checked against the workstation's signed audit log (ask.answered, answerAuditEntry); null when there is no answer.
- */
-export interface Answer { ok: boolean; text: string; citations: string[]; dropped: string[]; flagged: string[]; answer_sha256: string | null }
+export interface Answer { ok: boolean; text: string; citations: string[]; dropped: string[]; flagged: string[] }
 
 /** The answer as text, its citations kept only when they name a note that was sent, any non-text block dropped and flagged. */
 export function parseAnswer(status: number, body: string, sent: readonly Note[], secrets: readonly string[] = []): Answer {
-  if (status !== 200) return { ok: false, text: `The API answered HTTP ${status}.`, citations: [], dropped: [], flagged: [], answer_sha256: null };
+  if (status !== 200) return { ok: false, text: `The API answered HTTP ${status}.`, citations: [], dropped: [], flagged: [] };
   const r = Reply.safeParse((() => { try { return JSON.parse(body) as unknown; } catch { return null; } })());
-  if (!r.success) return { ok: false, text: "The answer did not parse.", citations: [], dropped: [], flagged: [], answer_sha256: null };
-  if (r.data.stop_reason === "refusal") return { ok: false, text: "Claude declined to answer this one.", citations: [], dropped: [], flagged: [], answer_sha256: null };
+  if (!r.success) return { ok: false, text: "The answer did not parse.", citations: [], dropped: [], flagged: [] };
+  if (r.data.stop_reason === "refusal") return { ok: false, text: "Claude declined to answer this one.", citations: [], dropped: [], flagged: [] };
   const flagged = r.data.content.filter((c) => c.type !== "text" && c.type !== "thinking").map((c) => `${c.type} dropped`);
   let text = r.data.content.filter((c) => c.type === "text").map((c) => String((c as { text?: unknown }).text ?? "")).join("\n").trim();
   const ids = new Set(sent.map((n) => n.id));
@@ -119,8 +114,7 @@ export function parseAnswer(status: number, body: string, sent: readonly Note[],
   // Notes were sent, the answer names none of them and does not say it does not know: shown with a flag, so a person
   // reads it as unsupported (X-591-026).
   if (sent.length && !citations.length && !/^I don['’]t know\b/i.test(text)) flagged.push("no note cited");
-  const shown = redact(text, secrets).slice(0, 8000);
-  return { ok: true, text: shown, citations, dropped, flagged, answer_sha256: createHash("sha256").update(shown, "utf8").digest("hex") };
+  return { ok: true, text: redact(text, secrets).slice(0, 8000), citations, dropped, flagged };
 }
 
 export async function ask(http: Http, key: string, o: { question: string; model: string; state?: unknown; notes?: readonly Note[] }): Promise<Answer> {
@@ -128,15 +122,6 @@ export async function ask(http: Http, key: string, o: { question: string; model:
     const r = await http({ method: "POST", url: `${API}/v1/messages`, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": VERSION }, body: buildAsk(o, [key]) });
     return parseAnswer(r.status, r.body, o.notes ?? [], [key]);
   } catch (e) {
-    return { ok: false, text: `The API could not be reached: ${redact((e as Error).message, [key]).slice(0, 160)}`, citations: [], dropped: [], flagged: [], answer_sha256: null };
+    return { ok: false, text: `The API could not be reached: ${redact((e as Error).message, [key]).slice(0, 160)}`, citations: [], dropped: [], flagged: [] };
   }
-}
-
-/**
- * The signed audit log's record of one answer shown (X-PLAN-064, as Ask Purser in Purser Cloud records answer_sha256):
- * the hash of the words shown and the model, never the words or the question. Null when there was no answer.
- */
-export function answerAuditEntry(a: Answer, model: string): { action: "ask.answered"; gate: "none"; outcome: "done"; params: { answer_sha256: string; model: string; citations: string[] }; detail: string } | null {
-  if (!a.ok || !a.answer_sha256) return null;
-  return { action: "ask.answered", gate: "none", outcome: "done", params: { answer_sha256: a.answer_sha256, model: model.slice(0, 100), citations: a.citations.slice(0, 12) }, detail: `answer sha256 ${a.answer_sha256}, ${model.slice(0, 60)}` };
 }

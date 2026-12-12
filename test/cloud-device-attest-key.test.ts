@@ -22,8 +22,7 @@ const NOW = new Date("2026-12-04T12:00:00Z");
 const LAPTOP = "purser-n2-thinkpad", OTHER = "purser-n4-thinkpad";
 const ROUTE = "/v1/security/device-attest-keys";
 const policy = (device = LAPTOP): DevicePolicy => ({
-  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), // One TPM is one device: another laptop has its own EK.
-  ek_name: device === LAPTOP ? parsePublic(fx("ek.tss")).name.toString("hex") : `000b${createHash("sha256").update(device).digest("hex")}`,
+  schema: "purser.device-attestation-policy/v1", device, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), ek_name: `000b${createHash("sha256").update(device).digest("hex")}`,
   pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900,
 });
 

@@ -172,8 +172,27 @@ describe("the partial language stubs, weak algorithms and the walk's limits", ()
     expect(why({ patterns: { "crypto/algorithm/csprng": ["("] } })).toMatch(/is not a regular expression/);
     expect(why({ owners: { "crypto/algorithm/rsa": "nobody" } })).toMatch(/owners.crypto\/algorithm\/rsa is not one of self, platform, partner, chain/);
     expect(why({ hybridWith: { "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-99" } })).toMatch(/is not an asset the scanner knows/);
+    expect(why({ composites: { "crypto/algorithm/x-wing": { files: ["^a\\.ts$"], parts: ["crypto/algorithm/nope"] } } })).toMatch(/is not another asset the scanner knows/);
+    expect(why({ composites: { "crypto/algorithm/x-wing": { files: ["^a\\.ts$"], parts: ["crypto/algorithm/x-wing"] } } })).toMatch(/is not another asset the scanner knows/);
+    expect(why({ composites: { "crypto/algorithm/x-wing": { files: ["("], parts: ["crypto/algorithm/x25519"] } } })).toMatch(/is not a regular expression/);
+    expect(why({ composites: { "crypto/algorithm/x-wing": { parts: ["crypto/algorithm/x25519"], also: 1 } } })).toMatch(/unknown key "also"/);
     expect(why([])).toBe(".pq-scan.json is not a JSON object");
     expect(why({ $comment: "x", roots: ["src"] })).toBe("accepted");
+  });
+
+  it("a hybrid a file builds from its parts (composites) counts there as the hybrid, and only there", () => {
+    const repo = tempRepo({
+      "src/xwing.ts": 'import { x25519 } from "@noble/curves/ed25519.js";\nimport { ml_kem768 } from "@noble/post-quantum/ml-kem.js";\nexport const k = (s: Uint8Array) => [ml_kem768.keygen(s), x25519.getPublicKey(s)];\n',
+      "src/dh.ts": 'import { x25519 } from "@noble/curves/ed25519.js";\nexport const s = (a: Uint8Array, b: Uint8Array) => x25519.getSharedSecret(a, b);\n',
+    });
+    const config = parseConfig({ composites: { "crypto/algorithm/x-wing": { files: ["^src/xwing\\.ts$"], parts: ["crypto/algorithm/x25519", "crypto/algorithm/ml-kem-768"] } } });
+    const r = scanRepository(repo, config);
+    expect(r.occurrences.get("crypto/algorithm/x-wing")?.map((o) => `${o.location}:${o.line}`)).toEqual(["src/xwing.ts:2"]);
+    // X25519 elsewhere is still X25519, classical; ML-KEM-768 is not reported apart from the X-Wing that holds it.
+    expect(r.occurrences.get("crypto/algorithm/x25519")?.map((o) => o.location)).toEqual(["src/dh.ts"]);
+    expect(r.occurrences.get("crypto/algorithm/ml-kem-768")).toBeUndefined();
+    const plain = scanRepository(repo);
+    expect(plain.occurrences.get("crypto/algorithm/x25519")?.map((o) => o.location)).toEqual(["src/dh.ts", "src/xwing.ts"]);
   });
 
   it("every catalogue asset has a unique ref, a quantum note, and a JavaScript or path detector", () => {

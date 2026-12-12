@@ -4,9 +4,11 @@
 // signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
 import { z } from "zod";
+import { WEBHOOK_PQ_HEADER, webhookPqHeader } from "../../src/crypto/compositeSig.js";
 import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
 import { randomToken } from "./crypto.js";
+import { companySigner } from "./pqSigning.js";
 import { egressAllowed, egressProblem } from "./egress.js";
 import { logEvent } from "./log.js";
 import { MAIL_QUOTA } from "./mail.js";
@@ -167,7 +169,11 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   }
   const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
   const t = Math.floor(now.getTime() / 1000);
-  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}` };
+  // Beside the HMAC (12 Dec 2026; docs/security/post-quantum.md): ML-DSA-65 by the company's webhook key (./pqSigning.ts)
+  // over the same `${t}.${body}`, published at GET /v1/pq/keys. A receiver may check either; without the signing secret
+  // the header is left out, never filled with anything weaker.
+  const pq = companySigner(tenantId, "webhook");
+  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}`, ...(pq ? { [WEBHOOK_PQ_HEADER]: webhookPqHeader(pq, t, body) } : {}) };
   let status = 0;
   for (let attempt = 1; attempt <= HOOK_ATTEMPTS; attempt++) {
     try {

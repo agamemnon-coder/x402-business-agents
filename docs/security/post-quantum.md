@@ -44,6 +44,9 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Admin SSH (N1, N2, the appliance) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512` only; host and user keys Ed25519 | Key exchange **post-quantum hybrid** in every committed config, `go-live:status` checks it; signatures classical, waiting on OpenSSH ([below](#admin-ssh)) |
 | Release tags and their tree | A detached attestation: Ed25519 **and** ML-DSA-87 **and** SLH-DSA-SHA2-192s over the tag object, the commit and a SHA-256 of every file | Code and checks since 4 Dec 2026 (`npm run verify-release`, the appliance's update check); no key made yet, so no release carries one ([below](#release-attestation-tags-and-trees)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
+| Each company's data keys at rest (Purser Cloud) | AES-256-GCM under the Worker's key, **and** inside it AES-256-GCM under a key from a fresh X-Wing encapsulation (X25519 + ML-KEM-768, FIPS 203) to `PURSER_DEK_PQ_KEY`: both secrets needed | Since 12 Dec 2026 once the key is set ([below](#purser-clouds-own-records)): new data keys hybrid at once, old ones on use and by the daily job; no downgrade once the owner sets `PURSER_DEK_CLASSICAL_REFUSED` (the database's per-company mark is defence in depth only). No key set in a deployment yet |
+| Purser Cloud's staged exports (the company's archive), security-event checkpoints | Ed25519 **and** ML-DSA-65, both must verify, by the company's own key | Since 12 Dec 2026 ([below](#purser-clouds-own-records)); `npm run verify-cloud-export` refuses a manifest with either signature stripped; earlier exports unsigned, labelled |
+| Purser Cloud's outbound webhooks | HMAC-SHA256 under the customer's secret, **and** ML-DSA-65 by the company's webhook key (`x-purser-signature-pq`, key at `GET /v1/pq/keys`) | Since 12 Dec 2026: the customer can check either; without the signing secret the HMAC alone, never a weaker header |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
 | Hybrid post-quantum approval (the default: a post-quantum leg for a passkey with PRF) | The passkey's ES256 **and** an ML-DSA-87 leg (FIPS 204, category 5) over the same challenge, the leg a software key wrapped under the passkey's PRF output | **Post-quantum hybrid** for every key whose passkey gives a PRF output, since 4 Dec 2026; one without stays "classical (no post-quantum leg)", labelled; a new company requires hybrid approvals ([below](#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)) |
@@ -455,6 +458,13 @@ handshake (TLS alert 40, handshake failure) on the same day. Limits, said plainl
 - One day's reading from one place. The nightly workflow repeats it (informational: a partner without ML-KEM does
   not fail it; only our own hosts do).
 
+**Set at start, and said when it cannot be (12 December 2026).** The runner's entry (`src/ops/runnerStart.ts`) now
+calls `ensurePqTls()` before the start gate and before anything connects, so every outbound connection of the process
+offers the list above, not only the partner clients that call it. Rule 5 of the start gate (`pqKexWarnings` in
+`src/ops/startGate.ts`) warns on every start when this Node's OpenSSL has no ML-KEM group, or when
+`tls.DEFAULT_ECDH_CURVE` was set elsewhere to a list without X25519MLKEM768: "outbound TLS uses classical key exchange
+only". A warning, not a refusal: a partner reached classically still works. Tests: `test/pq-start-gate.test.ts`.
+
 ### Outbound: the Workers to partners
 
 Purser Cloud (`purser-cloud`, `purser-try`) and the relay (`kit11`) run as Cloudflare Workers, the two public ones on
@@ -650,6 +660,8 @@ with touch and PIN.
 | N2, the ThinkPad (server) | [`node-linux/ssh/50-purser-node.conf`](../../node-linux/ssh/50-purser-node.conf) | Fedora 45 ships 10.6p1 ([linux-node.md](linux-node.md)) |
 | The appliance (server, remote-admin profile only) | `appliance/mkosi.profiles/remote-admin/.../10-purser.conf` | OpenSSH 10.x in Fedora 45. **sshd is off by default**: `10-purser.preset` disables `sshd.service` and `sshd.socket` |
 | The owner's client | [`ops/go-live/ssh/admin-ssh_config`](../../ops/go-live/ssh/admin-ssh_config) | 9.9 or later: `mlkem768x25519-sha256` arrived in 9.9 and became the default in 10.0 ([openssh.com/pq.html](https://www.openssh.org/pq.html)); `sntrup761x25519-sha512` was 9.0's default |
+| Purser OS Workstation, system-wide client (since 12 Dec 2026) | [`appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf`](../../appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf) | OpenSSH 10.x in Fedora 45; read before Fedora's crypto-policy drop-ins, so every `ssh` and `git` over SSH on the machine refuses a server without a hybrid exchange |
+| Purser OS Workstation, server (sshd off in Silverblue; not enabled) | [`appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf`](../../appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf) | the same; keys only |
 
 `npm run go-live:status` has a layer for this (`ssh-pq`, `ops/go-live/sshPq.ts`). It reads `staged` while every
 committed file is post-quantum only and the appliance keeps sshd off. It reads **`wrong`** (exit 1) if any of these
@@ -667,6 +679,69 @@ What a machine actually runs is checked on that machine: `sshd -V` and `sshd -T 
 What stays classical: the host keys and the owner's FIDO key sign with Ed25519, because OpenSSH has no post-quantum
 signature in any release through 10.6. Forging one needs a quantum computer at connection time, not later, and the
 Crypto Steward lists it as waiting on OpenSSH.
+
+## Purser Cloud's own records
+
+*12 December 2026. Test money only. Code: `src/crypto/compositeSig.ts`, `src/crypto/xwingLean.ts`, `cloud/src/pqSigning.ts`, `cloud/src/tenantDek.ts`,
+`cloud/src/exports.ts`, `cloud/src/monitor.ts`, `cloud/src/securityCheckpoints.ts`; tests: `test/cloud-pq.test.ts`,
+`test/pq-cloud-composite.test.ts`.*
+
+What Purser Cloud keeps and sends for a company, beside the engine's ledger:
+
+- **Composite signatures.** Ed25519 and ML-DSA-65 over the same bytes; a record counts only when both verify, and one
+  with either signature stripped, its scheme changed or its signer swapped is refused. Each company has its own key
+  per purpose (export manifests, security-event checkpoints, webhooks), a 32-byte seed derived with HKDF-SHA256 from
+  `PURSER_CLOUD_CHECKPOINT_KEY` (no new secret) with the purpose and the company's id. One company's key signs nothing
+  that verifies as another's. `GET /v1/pq/keys` gives the public keys to pin; during a rotation of the secret
+  (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set) it gives the old keys as `previous` too, and both verify; only the
+  current one signs. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
+  denies a fault or side channel a repeated signing), Ed25519 deterministically.
+- **Exports and the archive.** The staged export's manifest (the parts' SHA-256 inside it) is signed this way.
+  `npm run verify-cloud-export -- <manifest.json> --parts <dir> --keys <keys.json>` checks it offline: VALID only with
+  both signatures, the pinned key and, given the parts, every part present and matching its hash (a listed part
+  missing from the folder is NOT VALID). Without the secret an export is still made,
+  labelled unsigned (`sig_scheme` `none`), and never valid.
+- **Webhooks.** Beside `x-purser-signature` (HMAC-SHA256), `x-purser-signature-pq: t=<seconds>,kid=<16 hex>,ml-dsa-65=<base64url>`:
+  ML-DSA-65 over `${t}.${raw body}` under the FIPS 204 context `purser.cloud-webhook/v1`. A receiver may check either;
+  `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check (key id, five-minute window, signature).
+- **Security-event checkpoints.** Each company's security events (sign-ins, keys, exports, recoveries, settings) are
+  hash-chained in order; the daily job signs a checkpoint over the chain's head whenever there are new events, or a
+  day has passed, each naming the one before. A changed, removed or slipped-in event, a stripped signature, a checkpoint
+  cut out of the chain, or a newest one not signed by this cloud's key for the company (current, or previous during a
+  rotation) is refused. The job verifies the whole chain before it signs another: over a chain or an event that does
+  not verify it signs nothing, and says so (an error line, a tamper alarm, a security event of the company), so a
+  tampered log is never laundered under a fresh signature. Each checkpoint made is also a security event
+  (`security.checkpoint_signed`, its number and id), which the company's evidence sink and signed webhook receive: a copy
+  of every signed head outside Purser's database. Checkpoints deleted while those records remain are refused; a company
+  with events and no checkpoint is shown as not protected, never as hybrid. What Purser Cloud alone does not stop: a
+  writer of the database who deletes the newest checkpoints together with every event after the one left (their
+  records included), or all of a company's checkpoints and security events: the chain ends earlier or starts afresh, and
+  only the copies outside (the evidence sink, the webhook's receiver) show it. The engine's anchors carry the same limit.
+- **Data keys at rest.** The data keys were already wrapped with AES-256-GCM, which no known quantum attack breaks. The
+  hybrid wrap adds a second, independent secret with a post-quantum KEM: with `PURSER_DEK_PQ_KEY` set (32 random bytes,
+  an X-Wing decapsulation key), each data key is wrapped inside under a key derived from a fresh X-Wing encapsulation,
+  outside under the Worker's key as before. New keys are hybrid at once; an old one is wrapped again when next used and
+  by the daily job (`PURSER_DEK_PQ_KEY_PREVIOUS` moves keys off an old post-quantum key). Once none of a company's keys
+  is classical only, the daily job marks it (`tenant_pq_policy`; only the job marks, after a deploy's old isolates,
+  which still wrap classically, are gone) and rotates its data keys, so what it seals next is under a key that never
+  had a classical-only wrapping. **The no-downgrade guarantee rests on a Worker setting, not on the database:** once the
+  job logs `tenant_deks_hybrid_wrapped` with `classical_left` 0, the owner sets `PURSER_DEK_CLASSICAL_REFUSED=1`, and from
+  then on a classical-only wrapping is refused for every company, read or written. The mark in the database refuses one
+  for its company too, but only as defence in depth: someone who can write the database and holds `OAUTH_TOKEN_KEY` can
+  delete the mark and plant a classical wrapping, which without the setting would open (and be wrapped again). Without
+  the post-quantum key, a marked company (or every company under the setting) gets no new data key rather than a
+  classical one; a malformed key fails only what needs it, never every request. Copies of the old classical wrappings
+  stay in the database's backups (D1 Time Travel, 30 days) until they expire: with `OAUTH_TOKEN_KEY` such a backup opens
+  what the old keys sealed then. A company with its own KMS key keeps that key's AES-256 wrap; no layer is added
+  inside the customer's KMS.
+  X-Wing here is `src/crypto/xwingLean.ts` (ML-KEM-768 and X25519 combined exactly as the draft writes it, so the
+  Worker's bundle carries no other hybrid), held to the draft's own vectors (draft-11, key generation, encapsulation
+  and decapsulation) and byte for byte to the X-Wing of `src/crypto/pqenc/kems.ts`, a changed ciphertext included.
+
+The console's **Post-quantum** page (Settings, `GET /v1/pq`) shows, for the signed-in company and from its records,
+which of these is hybrid, partly hybrid, classical or not set up, beside the sign-in passkeys (classical), the approval
+signatures and their post-quantum leg (the engine's `approval.pq_required`), the runner's sync channel and the engine's
+audit checkpoints.
 
 ## Release signature (SLH-DSA)
 
@@ -1625,6 +1700,19 @@ every CI run: either step without its review fails the build. The core already r
 the sealed-backup and anchor-seal suites while the switch keeps them off (`REACHED_WHILE_OFF`); that list only shrinks.
 The FHE and MPC-TLS prototypes were listed before the rule, each behind its own opt-in that is off by default; putting
 either on the money path needs the review too. No review is on record today, so nothing experimental is enabled.
+
+## Readiness report
+
+`npm run pq:report` (`src/crypto/pqReadiness.ts`, `src/cli/pqReport.ts`) lists every use of cryptography Purser has in
+one place, read from the [CBOM](cbom.cdx.json), Purser OS's [CBOM](os-cbom.json) and the committed configuration (each
+SSH file, checked line by line; the appliance's Rosenpass tunnel; the Workstation's ML-KEM pre-shared key and crypto
+policy; Firefox; the runner's TLS groups), as post-quantum, hybrid, symmetric (nothing Shor's algorithm breaks) or
+classical only. Each classical-only use carries its reason and its plan. The record is
+[`docs/evidence/pq-readiness.json`](../evidence/pq-readiness.json), with a summary in
+[`pq-readiness.md`](../evidence/pq-readiness.md). The report refuses to be written, and `test/pq-readiness-report.test.ts`
+fails, when a new classical-only use has no listed reason, when a configuration falls back to a classical exchange, when
+a status line is one it does not understand, or when a reason is left for a use that is gone. After `npm run cbom` or
+`npm run os:cbom` changes a status, run it again.
 
 ## Transition plan
 

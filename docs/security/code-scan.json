@@ -3,7 +3,7 @@
  "totals": {
   "network": 201,
   "process": 147,
-  "file-write": 473,
+  "file-write": 474,
   "dynamic-code": 15,
   "time-literal": 53,
   "opaque-blob": 0,
@@ -403,6 +403,9 @@
    "file-write": 4
   },
   "src/cli/payables.ts": {
+   "file-write": 1
+  },
+  "src/cli/pqReport.ts": {
    "file-write": 1
   },
   "src/cli/precedentEval.ts": {

@@ -182,7 +182,7 @@ describe("the console", () => {
   it("has the tabs in order, Invoices and Books apart, and says what Purser Cloud is", () => {
     // 22 Nov: in their groups (cloud/src/consoleShell.ts): Overview; Money; Agents and tokens; payment rails; Settings.
     // 12 Dec 2026: a pilot company's own group (Pilot programme, Sandbox, Onboarding progress), hidden for every other.
-    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "shadow", "register", "suppliers", "exit", "invoices", "receivables", "cash", "transactions", "books", "agents", "tokenisation", "airwallex", "claude", "connections", "pilot", "sandbox", "onboarding", "settings"]);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "shadow", "register", "suppliers", "exit", "invoices", "receivables", "cash", "transactions", "books", "agents", "tokenisation", "airwallex", "claude", "connections", "pilot", "sandbox", "onboarding", "settings", "pq"]);
     // 21 Nov: the Claude tab (hidden until Claude is connected) sits in the Connected group beside Airwallex.
     expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "rails", "pilot"]);
     expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "rails", "pilot", "settings"]);

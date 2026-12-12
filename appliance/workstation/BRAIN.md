@@ -143,6 +143,9 @@ Tests: `test/brain-health.test.ts` (the committed tracker included).
   - An agent can supersede only a note it wrote itself. Its fact stands beside the owner's note, and the owner decides.
 - **After each agents-hub task that finishes**, the agent's result becomes its own note: Sentinel's, the guard's and Defense's in `Security`, the others' in `Agents`.
 - **Only a person can confirm a note**, which makes a stale note current again.
+- **Near-duplicates** (X-591-029): `brain.duplicates` pairs notes whose words are nearly the same (TF-IDF cosine
+  0.85 or more), not only exact copies. `brain.merge` is the owner's click: the newer note is marked superseded by the
+  one kept, with a line saying so, and nothing is deleted. An agent merges only notes it wrote; nothing merges by itself.
 
 ## For an AI client: `purser-brain-mcp`
 
@@ -173,7 +176,8 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 
 ## Not done yet
 
-- **The money agents' decisions, live.** They stay in Purser Cloud until the workstation holds a read-only device key.
+- **The money agents' decisions** are read from Purser Cloud through the read-only connector (Flow); a dedicated
+  read-only device key for Sentinel's scores is still to come.
 - **Neural embeddings.** The space and "close in meaning" use local hashed TF-IDF vectors; a neural embedding model running on the device would also catch paraphrase.
 - **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).

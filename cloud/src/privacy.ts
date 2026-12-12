@@ -8,6 +8,7 @@
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
 import type { EngineApi } from "./engine/api.js";
+import { dlpExportRow } from "../../src/lib/dlp.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
@@ -48,7 +49,9 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
   for (const t of TENANT_TABLES) {
     const rows = await db.select<Record<string, unknown>>(t);
     const secret = SECRET_COLUMNS[t];
-    out[t] = secret ? rows.map((r) => { const copy = { ...r }; delete copy[secret]; return copy; }) : rows;
+    // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
+    // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
+    out[t] = rows.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(t, copy); });
   }
   // Made on first use (./deviceLost.ts): the company's revoked device keys, when it ever reported a laptop lost.
   try { out.device_revocations = await sql.all("SELECT key_id, kind, device, revoked_at, report_sha256, by_user FROM device_revocations WHERE tenant_id = ? ORDER BY revoked_at, key_id", [tenantId]); } catch (e) {
@@ -290,7 +293,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations"] as const;
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "tenant_pq_policy", "security_checkpoints"] as const;
 
 /**
  * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays. A

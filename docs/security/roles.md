@@ -50,17 +50,24 @@ anyone who reads may see what is to be signed; only `approve` signs it.
 ## The matrix
 
 `yes`: the role's session may call the route. `no`: refused with 403. The API key column names the scope a key needs,
-or `never`. "owner (no CFO)" is an owner of a company without a CFO who can sign in. `test/cloud-roles.test.ts` reads
+`never`, or `none (session only)` for a route no key may call whatever its scopes (cloud/src/stepUp.ts
+`SESSION_ONLY_ROUTES`). "owner (no CFO)" is an owner of a company without a CFO who can sign in. `test/cloud-roles.test.ts` reads
 this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the route table's `need`).
 
 | Action | Route | owner | owner (no CFO) | cfo | accountant | viewer | clerk | API key |
 |---|---|---|---|---|---|---|---|---|
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
+| The remote attestation view: each Purser OS laptop's last verdict and whether its notary key counts (X-591-053) | `GET /v1/engine/notary/devices` | yes | yes | no | no | no | no | admin |
 | See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
 | The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
 | Suppliers: invoice counts and totals per currency | `GET /v1/suppliers/summary` | yes | yes | yes | yes | yes | yes | read |
+| Post-quantum: what is hybrid, classical or not set up for the company, from its records | `GET /v1/pq` | yes | yes | yes | yes | yes | yes | read |
+| Post-quantum: the company's public keys to pin (export manifests, security-event checkpoints, webhooks) | `GET /v1/pq/keys` | yes | yes | yes | yes | yes | yes | read |
+| Shadow mode: say what the company did with an invoice in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/marks` | yes | yes | no | no | no | yes | none (session only) |
+| Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
+| Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
@@ -99,11 +106,11 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
-| Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | admin |
-| Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | admin |
+| Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
+| Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | none (session only) |
 | See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
 | Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
-| Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | admin |
+| Set the networks the company's API keys may call from (a signed-in owner, fresh passkey assertion) | `POST /v1/security/ip-allowlist` | yes | yes | no | no | no | no | none (session only) |
 | Ask to re-enrol a laptop reported lost (a signed-in owner, fresh passkey assertion; a second person confirms) | `POST /v1/engine/notary/devices/reenrolments` | yes | yes | no | no | no | no | admin |
 | Confirm a lost laptop's re-enrolment as the second person (the route itself then admits only an owner or the CFO, signed in with their own passkey, fresh assertion, never the person who asked; never a key) | `POST /v1/engine/notary/devices/reenrolments/{id}/confirm` | yes | yes | yes | yes | yes | yes | read |
 | Cancel a lost laptop's re-enrolment that waits (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/notary/devices/reenrolments/{id}/cancel` | yes | yes | no | no | no | no | admin |

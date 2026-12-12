@@ -25,6 +25,17 @@ drills whose defence is weakened on purpose and must then read "not contained":
 
 Runbooks with no drill yet (10 December, P20-025): [supplier-fraud.md](runbooks/supplier-fraud.md), [hardware-theft.md](runbooks/hardware-theft.md), [account-takeover.md](runbooks/account-takeover.md).
 
+## What a scenario affects (X-591-067)
+
+`npm run gameday -- impact [<scenario>]` prints what a game day or runbook scenario takes, everything it reaches, the
+control that stops each path (its function, file and money-path invariant) and its runbook, then the graph as Mermaid
+(`src/gameday/impact.ts`). Five things reach "money moves" with no Purser control on the way, and they are listed, not
+hidden (`RESIDUAL`): the Airwallex key and the sealing key that opens it, code inside the runner (a compromised
+dependency), the CFO's own passkey device (its signature is the authority: revoke it at once), and the Cloudflare
+account, which holds the relay's sandbox payout key as a Worker secret (the formal model's `no_tpm` assumption).
+`test/gameday-impact.test.ts` fails when an edge adds a sixth, when a control's function is not in its file, or when a
+game day or runbook has no scenario.
+
 ## The record
 
 `purser.gameday/v1`, one file per scenario and day in `docs/evidence/`:

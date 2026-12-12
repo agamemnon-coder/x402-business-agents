@@ -14,8 +14,8 @@ otherwise come from Dependabot (`.github/dependabot.yml`; `solc` is left out the
 how many maintainers there are, whether it carries a provenance attestation, its repository, and the signals for a
 person's look: a publisher or maintainer who did not publish or maintain the version before (a hand-over, or a taken
 account; a move to trusted publishing with an attestation is not one), an attestation dropped since the version
-before, a version younger than Dependabot's five-day cooldown, a single maintainer. On 12 December: 47 direct
-dependencies, 24 with provenance, one to look at: `pdfkit@0.21.0`, published by a new account (`blikblum-dev`) that
+before, a version younger than Dependabot's five-day cooldown, a single maintainer. On 12 December: 48 direct
+dependencies, 25 with provenance, one to look at: `pdfkit@0.21.0`, published by a new account (`blikblum-dev`) that
 replaced the maintainer who published 0.17 to 0.20 (`blikblum`). `test/dependency-provenance.test.ts` holds the signals
 and that every direct dependency is in the record. No scheduled job refreshes it yet.
 

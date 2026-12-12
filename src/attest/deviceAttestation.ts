@@ -9,7 +9,11 @@
 //      manufacturer), as read from its EK certificate's chain at enrolment, never assumed;
 //   3. makeCredential: a random secret, encrypted so that only that TPM can recover it, and only for that AK;
 //   4. the laptop answers with TPM2_ActivateCredential's result; checkActivation compares it in constant time;
-//   5. the AK's Name is pinned in the policy (ak_name). From then on only quotes by that AK count.
+//   5. the AK's Name is pinned in the policy (ak_name). From then on only quotes by that AK count. The EK's Name is
+//      pinned beside it (ek_name, P05-033): clearing the TPM gives a new AK but keeps the EK (the endorsement seed
+//      survives TPM2_Clear), so the EK is what names the chip. A re-enrolment (a new AK for the same device) is
+//      accepted only from the EK the device first enrolled with (reenrolChallenge), and a laptop reported lost is not
+//      enrolled again under any name while its EK is the same (src/notary/deviceFeed.ts registerNotaryDevice).
 // Attestation (each link handshake and at least every max_age_seconds):
 //   N1 sends a fresh 32-byte nonce; the laptop answers with tpm2_quote over the policy's PCRs (sha256 bank) with that
 //   nonce, the PCR values, and (optional) the IMA list; attestDevice checks the quote (src/attest/tpm2.ts), then
@@ -31,13 +35,8 @@ export const DevicePolicy = z.object({
   device: z.string().regex(/^[a-z0-9-]{1,64}$/),
   /** The AK's Name (nameAlg || H(TPMT_PUBLIC)), hex, pinned at enrolment. */
   ak_name: z.string().regex(/^000b[0-9a-f]{64}$/),
-  /**
-   * The EK's Name (nameAlg || H(TPMT_PUBLIC)), hex, from the same enrolment (enrolChallenge's ekName: the EK whose
-   * certificate chained to a pinned maker and under which the AK activated its credential). It identifies the TPM
-   * itself: TPM2_Clear gives the laptop a new AK but keeps its EK, so a lost laptop's TPM is still recognised when it
-   * comes back with a new AK (P07-020). Optional in a policy pinned before it existed; required to pin a new one.
-   */
-  ek_name: z.string().regex(/^000b[0-9a-f]{64}$/).optional(),
+  /** The EK's Name, hex, pinned at enrolment (P05-033): the TPM itself, which a cleared TPM keeps. Optional for policies pinned before it. */
+  ek_name: z.string().regex(/^000[bc][0-9a-f]{64}(?:[0-9a-f]{32})?$/).optional(),
   /** Firmware PCRs and their allowed values (more than one while a firmware update rolls out). */
   pcrs: z.record(z.string().regex(/^(0|1|2|3|4|5|6|7)$/), z.array(hex64).min(1).max(8)),
   /** PCR 11: the TPM2_PolicyPCR digests systemd-measure signed for the blessed releases' "ready" phase. */
@@ -128,12 +127,43 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
 }
 
 /** The enrolment challenge: a secret, and the credential the laptop's TPM must activate (tpm2_activatecredential -i). */
-export function enrolChallenge(o: { ekPublic: Uint8Array; ekCertDer: Uint8Array; ekChainPem: readonly string[]; ekRootSpkiSha256: readonly string[]; akPublic: Uint8Array; now: Date }): { secret: Buffer; credential: Buffer; akName: string; ekName: string } {
+type EnrolInput = { ekPublic: Uint8Array; ekCertDer: Uint8Array; ekChainPem: readonly string[]; ekRootSpkiSha256: readonly string[]; akPublic: Uint8Array; now: Date };
+export function enrolChallenge(o: EnrolInput): { secret: Buffer; credential: Buffer; akName: string; ekName: string } {
   const ek = parsePublic(o.ekPublic);
   checkEkCertificate(ek, o.ekCertDer, o.ekChainPem, o.ekRootSpkiSha256, o.now);
   const ak = parsePublic(o.akPublic);
   const secret = randomBytes(32);
   return { secret, credential: makeCredential(ek, ak.name, secret).tpm2toolsFile, akName: ak.name.toString("hex"), ekName: ek.name.toString("hex") };
+}
+
+/**
+ * The device policy an enrolment pins (P05-033): the AK and the EK names come from enrolChallenge (the verifier's own
+ * parse of what the laptop sent, never the laptop's word), the rest from the owner's choice of firmware values,
+ * blessed releases and max age. Parsed, so a policy that does not hold is never pinned.
+ */
+export function enrolledPolicy(challenge: { akName: string; ekName: string }, o: Omit<DevicePolicy, "schema" | "ak_name" | "ek_name">): DevicePolicy {
+  return DevicePolicy.parse({ schema: "purser.device-attestation-policy/v1", ...o, ak_name: challenge.akName, ek_name: challenge.ekName });
+}
+
+/**
+ * Why a re-enrolment of a pinned device (a new AK, after a TPM clear or a lost AK) is refused, or null (P05-033): the
+ * EK must be the one pinned at its first enrolment, and a device reported lost is never re-enrolled this way. A policy
+ * pinned before ek_name existed has no EK to compare: refused too (enrol afresh with the owner present).
+ */
+export function ekBindingRefusal(ekPublic: Uint8Array, pinned: DevicePolicy, o: { reportedLost?: boolean } = {}): string | null {
+  if (o.reportedLost) return `${pinned.device} was reported lost: it is not re-enrolled`;
+  if (!pinned.ek_name) return `${pinned.device}'s policy pins no EK: a re-enrolment cannot be bound to its TPM; enrol it afresh with the owner present`;
+  let ek: TpmPublic;
+  try { ek = parsePublic(ekPublic); } catch (x) { return `the EK: ${(x as Error).message}`; }
+  if (ek.name.toString("hex") !== pinned.ek_name) return `the EK is not the TPM ${pinned.device} enrolled with: a re-enrolment comes from the same chip`;
+  return null;
+}
+
+/** The re-enrolment challenge: as enrolChallenge, but only for the EK the device's pinned policy names. */
+export function reenrolChallenge(o: EnrolInput & { pinned: DevicePolicy; reportedLost?: boolean }): { secret: Buffer; credential: Buffer; akName: string; ekName: string } {
+  const why = ekBindingRefusal(o.ekPublic, o.pinned, { reportedLost: o.reportedLost });
+  if (why) throw new Tpm2Error("ek_untrusted", why);
+  return enrolChallenge(o);
 }
 export const checkActivation = (secret: Buffer, answer: Buffer) => answer.length === secret.length && timingSafeEqual(answer, secret);
 

@@ -63,16 +63,18 @@ describe("Shadow mode: GET /v1/shadow/decisions", () => {
     const by = Object.fromEntries(d.items.map((i) => [i.invoice_id, i]));
     expect(Object.keys(by).sort()).toEqual(["AP-0001", "AP-0002", "AP-0003", "AP-0004", "AP-0005", "AP-0006"]);
     expect(d.limit).toMatchObject({ currency: "EUR", amount: "250.00" });
-    expect(by["AP-0001"]).toMatchObject({ would: "payable", did: "paid_alone", match: "agree", total_cents: 12000 });
+    // Paid by Purser's code within the CFO's limit: no person decided, so it is no agreement (12 Dec, the pilot's logic).
+    expect(by["AP-0001"]).toMatchObject({ would: "payable", did: "paid_alone", match: "pending", total_cents: 12000 });
     expect(by["AP-0002"]).toMatchObject({ would: "needs_cfo", did: "paid_signed", match: "agree", total_cents: 130950 });
     expect(by["AP-0003"]).toMatchObject({ would: "needs_cfo", did: "rejected", match: "agree" });
-    expect(by["AP-0004"]).toMatchObject({ would: "held", did: "held", match: "agree" });
+    // Held by Purser's checks and nobody decided yet: Purser's own hold is not the company agreeing with Purser.
+    expect(by["AP-0004"]).toMatchObject({ would: "held", did: "held", match: "pending" });
     expect(by["AP-0004"]!.why).toContain("possible_fraud");
     // Held by Purser's checks, paid after a person cleared it: the company did otherwise.
     expect(by["AP-0005"]).toMatchObject({ would: "held", did: "paid_signed", match: "differs" });
     // Not a plain amount: no cents guessed; not decided yet.
     expect(by["AP-0006"]).toMatchObject({ did: "open", match: "pending", total_cents: null, vendor: "<img src=x onerror=alert(1)>" });
-    expect(d.summary).toMatchObject({ invoices: 6, agree: 4, differs: 1, pending: 1, would: { payable: 1, held: 2, needs_cfo: 3 } });
+    expect(d.summary).toMatchObject({ invoices: 6, agree: 2, differs: 1, pending: 3, would: { payable: 1, held: 2, needs_cfo: 3 } });
     // B sees its own invoice only.
     const b = (await c.req("GET", "/v1/shadow/decisions", { key: B.key })).json as unknown as { items: { invoice_id: string }[] };
     expect(b.items.map((i) => i.invoice_id)).toEqual(["AP-B1"]);
@@ -92,7 +94,7 @@ describe("Shadow mode: GET /v1/shadow/decisions", () => {
     expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null)).toMatchObject({ would: "needs_cfo", did: "open", match: "pending" });
     expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null).why).toMatch(/no limit/);
     expect(shadowOf({ status: "ready", currency: "USD", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "needs_cfo" });
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "unverified" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "pending" });
     // Payable within the limit, but held by a person: the company did otherwise.
     expect(shadowOf({ status: "needs_review", currency: "EUR", total: "10.00" }, { findings: [{ code: "x", level: "warn" }] }, new Set(["proposal.within_limit"]), null)).toMatchObject({ would: "held" });
     // A malformed finding beside a good one: the good one still holds the invoice and is named.
@@ -187,11 +189,11 @@ describe("the console's value pages", () => {
       expect(html).toContain(`'${path}':${fn}`);
       expect(html).toContain(`async function ${fn}(`);
     }
-    expect(html).toContain("const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot)");
+    expect(html).toContain("const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)");
   });
 
   it("the exit report shows only the pilot's own figures, and labels the baseline an assumption", () => {
-    for (const f of ["T.invoices_handled", "R.used", "C.total", "C.fraud_held", "T.measured.median_ms", "T.minutes_saved", "A.manual_minutes_per_invoice", "A.label"]) expect(EXIT_JS).toContain(f);
+    for (const f of ["G.yours.invoices_handled", "G.practice.invoices_handled", "R.used", "F.outcomes.stopped", "C[g].held_for_review", "C[g].stopped", "m.median_ms", "gcol(g).minutes_saved", "A.manual_minutes_per_invoice", "A.label", "vxPeriod(P.period)"]) expect(EXIT_JS).toContain(f);
     expect(EXIT_JS).toContain("vxPill(xrw('assumption'),'warn')");
     expect(EXIT_JS).toContain("window.print()");
     expect(html).toMatch(/@media print \{\s*body:has\(\.xr\)/);
@@ -213,7 +215,9 @@ describe("what the records cannot show is not counted as agreement (money-path r
     const limit = { currency: "EUR", cents: 25000 };
     expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(), limit)).toMatchObject({ would: "needs_cfo", did: "paid", match: "unverified" });
     expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(["proposal.approved"]), limit)).toMatchObject({ did: "paid_signed", match: "agree" });
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit)).toMatchObject({ would: "held", did: "held", match: "unverified" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit)).toMatchObject({ would: "held", did: "held", match: "pending" });
+    // Held only by its status, and a person decided: what was held is read from the same records, so it cannot be told.
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit, { mark: "rejected" })).toMatchObject({ did: "marked_rejected", match: "unverified" });
   });
 
   it("counts them apart in the summary and says when the rows read were capped", async () => {

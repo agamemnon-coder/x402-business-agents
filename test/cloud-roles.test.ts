@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { hasScope, oidcSession, SCOPES, scopesOf, type Role } from "../cloud/src/auth.js";
+import { sessionOnly } from "../cloud/src/stepUp.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -43,7 +44,8 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
       const need = route!.need as "read" | "sync" | "admin" | "propose" | "approve" | "ap";
       for (const col of COLUMNS) expect(`${r.route} ${col.head}: ${r.cells[col.head]}`).toBe(`${r.route} ${col.head}: ${hasScope(scopesOf(col.role, { companyHasCfo: col.hasCfo }), need) ? "yes" : "no"}`);
       // A key never holds "ap" (the clerk's): admin covers it, so the column names admin.
-      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : need === "ap" ? "admin" : need}`);
+      // A session-only route (cloud/src/stepUp.ts SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES) is refused to every key.
+      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : sessionOnly(r.route) ? "none (session only)" : need === "ap" ? "admin" : need}`);
     }
     // Every route that approves is in the matrix, and no key may hold the scope.
     const approving = ROUTES.filter((x) => x.need === "approve").map((x) => `${x.method} ${x.path}`).sort();

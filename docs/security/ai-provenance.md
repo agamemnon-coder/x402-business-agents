@@ -83,10 +83,15 @@ The record holds the model, the SHA-256 of the prompt and tools it ran on, the S
 SHA-256 of exactly the words shown. The answer's done event carries the same `answer_sha256` and names the record. So
 an answer quoted later (in an e-mail, a screenshot, a ticket) can be checked against what Purser recorded: hash the
 words, compare. The record is written before the answer counts; if it cannot be written, the answer is taken back.
-Tests: `test/ask-company.test.ts`. Purser OS's own Ask does the same since 12 December (X-PLAN-064): each answer shown
-carries `answer_sha256`, the SHA-256 of the exact words shown (after redaction), and the workstation's signed, chained
-audit log (Ed25519 and ML-DSA-65, purser-gated) records it as `ask.answered` with the model and the notes cited, never
-the words or the question (`appliance/workstation/src/claude.ts` answerAuditEntry, `test/os-answer-provenance.test.ts`).
+Tests: `test/ask-company.test.ts`.
+
+Purser OS's answers (X-591-009, 12 December): every answer of the workstation's Ask and of Purser's agent carries a
+record (`appliance/workstation/src/answerProvenance.ts`, `purser.ws-answer-provenance/v1`): the model asked, the model
+each request was answered by (a different one is flagged, `model_matches: false`), the SHA-256 of each exact request
+body, the SHA-256 of exactly the words shown, and the notes or tools it drew on by id and hash. The record is appended to
+the workstation's hybrid-signed, hash-chained audit as an `ai.answer` line whose `params_sha256` is the record's own hash,
+so quoted words are checked by hashing them (the words shown, after redaction) and finding that line. Tests:
+`test/ws-answer-provenance.test.ts`, `test/os-answer-provenance.test.ts`.
 
 ## The AI bill of materials
 
@@ -100,7 +105,12 @@ the words or the question (`appliance/workstation/src/claude.ts` answerAuditEntr
 
 `test/ai-bom.test.ts` holds the committed file to the code and the lockfiles, so a model or a package that changes without a new record fails CI.
 
-Not done: npm's registry signatures (`npm audit signatures`) are not checked here, because that needs the network. The integrity hash pins the bytes; it does not prove who published them.
+The registry's signatures, since 12 December: `npm run ai-bom:signatures -- --write` (with the network) fetches the
+registry's keys and each AI package version's signatures, verifies them (ECDSA P-256 over `name@version:integrity`, as
+`npm audit signatures` does; `src/lib/npmSignature.ts`) and records the keys, the signatures and the result in
+[`ai-bom-signatures.json`](ai-bom-signatures.json). `test/ai-bom-signatures.test.ts` verifies every recorded signature
+again offline and fails when a package of the AI-BOM has no record at its version and integrity, so a bump needs a fresh
+verification. The registry's provenance attestations (Sigstore) are not checked here.
 
 ## Threat model
 

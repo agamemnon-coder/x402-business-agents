@@ -7,7 +7,7 @@
 // always), so a sensitive write added without it fails here too.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
-import { ALWAYS_STEP_UP_ROUTES, SESSION_ONLY_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 
 // 30 Nov (the merge): "ap", the AP clerk's work on invoices (upload, notes, call-backs; cloud/src/auth.ts hasScope: an
@@ -104,11 +104,18 @@ describe("every API route states its auth requirement", () => {
 describe("sensitive settings are step-up routes", () => {
   it("lists only routes that exist and need admin (or approve: the approver's own passkey and security key, docs/security/roles.md)", () => {
     const table = new Map(ROUTES.map((r) => [key(r), r]));
+    // 12 Dec: the company's supplier list is the AP clerk's too, so it needs ap (admin covers it), with a fresh passkey
+    // assertion and never a key. (What the company did, and its payments file, are session writes without a step-up:
+    // SESSION_WRITE_ROUTES.)
+    const AP_STEP_UP = new Set(["POST /v1/suppliers/import"]);
+    const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
-      expect(k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : "admin", k).toBe(table.get(k)!.need);
+      expect(needOf(k), k).toBe(table.get(k)!.need);
     }
-    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe("admin");
+    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : "admin");
+    for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe("ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
   });
 

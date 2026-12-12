@@ -110,6 +110,26 @@ export function link(vault: string, from: string, to: string, now = new Date(), 
   return w.ok ? { ok: true } : w;
 }
 
+/**
+ * The owner merges a near-duplicate into the note kept (X-591-029): `drop` is marked superseded by `keep`, with a line
+ * saying so; nothing is deleted (the vault's git keeps both), and `keep` is not changed. Refused: the same note twice, a
+ * note that is not there, one already superseded, and `by` an agent merging a note it did not write (an agent never
+ * retires what a person wrote; the owner's click is the only way).
+ */
+export function merge(vault: string, keep: string, drop: string, now: Date, o: { by?: string; sign?: Sign } = {}): { ok: true } | { ok: false; reason: string } {
+  if (keep === drop) return { ok: false, reason: "a note is not merged into itself" };
+  let keepText: string, dropText: string;
+  try { keepText = readFileSync(join(vault, keep), "utf8"); } catch { return { ok: false, reason: `no note ${keep}` }; }
+  try { dropText = readFileSync(join(vault, drop), "utf8"); } catch { return { ok: false, reason: `no note ${drop}` }; }
+  const kf = parseFrontmatter(keepText).data, df = parseFrontmatter(dropText).data;
+  if (kf.status === "superseded" || df.status === "superseded") return { ok: false, reason: "a superseded note is not merged" };
+  const by = o.by ?? "owner";
+  if (by.startsWith("agent:") && String(df.author ?? "owner") !== by) return { ok: false, reason: "an agent merges only notes it wrote; the owner merges the rest" };
+  const ref = keep.split("/").pop()!.replace(/\.md$/, "");
+  const marked = `${setFrontmatter(dropText, { status: "superseded", superseded_by: JSON.stringify(`[[${ref}]]`), merged_into: JSON.stringify(`[[${ref}]]`), updated: day(now) }).trimEnd()}\n\nMerged into [[${ref}]] (a near-duplicate).\n`;
+  return writeNote(vault, drop, marked, o.sign);
+}
+
 export function confirm(vault: string, path: string, now: Date, sign?: Sign): { ok: true } | { ok: false; reason: string } {
   let text: string;
   try { text = readFileSync(join(vault, path), "utf8"); } catch { return { ok: false, reason: `no note ${path}` }; }

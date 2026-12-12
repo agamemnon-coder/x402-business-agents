@@ -21,6 +21,7 @@ import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { egressAllowed } from "./egress.js";
+import { dlpText } from "../../src/lib/dlp.js";
 import { hookUrl, MonitorRefused, notify, type Outbound } from "./monitor.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
@@ -89,7 +90,10 @@ export function noLinks(s: string): string {
     .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b(?:\/\S*)?/gi, "(link removed)");
 }
 /** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
-const plain = (s: string, n = 80) => clip(noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim(), n);
+// P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
+// markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
+// ntfy, WhatsApp or an inbox in them.
+const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
 
 /** The alert as plain text (WhatsApp, the e-mail's text part): five short lines. */
 export function alertText(a: ApprovalAlert): string {
