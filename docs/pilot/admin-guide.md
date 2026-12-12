@@ -20,6 +20,10 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Review access regularly: the People table shows each person's last sign-in and status (active, invited,
   deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys and status.
 
+**Paying several invoices.** On Invoices, tick the ready ones (at most 20) and choose **Pay selected**. Purser plans
+each as on its own and makes one batch; the panel shows, per invoice, whether it is in the batch or why not. The batch
+waits for the CFO's passkey over the exact terms of every line: nothing is paid before that, also below the limit.
+
 **Sessions.** Owners and the CFO are signed out after 15 minutes without activity, accountants, viewers and AP clerks
 after 30; nobody stays signed in longer than 8 hours. The console warns two minutes before. Approving a payment or
 changing policy, people or keys asks for your passkey again however recently you used the console.

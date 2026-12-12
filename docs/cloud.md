@@ -966,6 +966,13 @@ the invoice says so.
   terms. After the signature: the conversion and the transfer, each with its request_id from the signed terms and
   `metadata.approval_sha256`; the sandbox simulation moves the transfer to PAID. The transfer id is on the invoice in full.
 - **Pay all ready:** one batch proposal, one signature over its totals and lines; at Airwallex one batch transfer.
+- **Pay selected (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
+  ready ones shown) and **Pay selected** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
+  each invoice is planned as on its own, the batch waits for one passkey signature over every line's exact terms (the
+  CFO's, or an owner's in a company with no CFO; above the limit nothing is paid without it), a key or a session alone
+  approves nothing, and one cent changed is refused. The panel shows what the batch did per invoice: in the batch with
+  its line's proposal (then its status once signed), or not, with the engine's reason. Tests:
+  `test/cloud-pay-selected.test.ts`.
 - **Money in:** a deposit simulation into the USD global account, booked (held in suspense until named).
 - **Agent cards:** not part of these actions; they have their own gateway (`AwxCards`, below).
 

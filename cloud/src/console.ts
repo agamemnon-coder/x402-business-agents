@@ -71,6 +71,16 @@ const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevr
   "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins"];
 
 const EXTRA_CSS = `
+/* Pay selected on Invoices (12 Dec 2026): calm, as the pilot page: hairlines, light weights, no coloured fills. */
+.card.list.selectable > .selrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--border); }
+.card.list.selectable > .selrow:first-child { border-top: 0; }
+.card.list.selectable > .selrow > .row { border-top: 0; }
+.card.list.selectable > .selrow.th { position: sticky; top: var(--top, 0); z-index: 3; background: color-mix(in srgb, var(--sunken) 70%, var(--surface)); }
+.selcb { display: flex; justify-content: center; } .selcb input { width: 16px; height: 16px; accent-color: var(--text); }
+.selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.selbar .sub { font-weight: 400; letter-spacing: .01em; margin-right: auto; }
+.selpanel h2 { font-weight: 400; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.seltbl td.num { font-variant-numeric: tabular-nums; font-weight: 300; white-space: nowrap; } .seltbl .pill { font-weight: 400; }
 .pdfframe { display: block; width: 100%; max-width: 820px; height: 600px; border: 0; background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 8px 24px -8px rgba(16,24,40,.18); }
 .idps { display: grid; gap: 8px; margin-top: 10px; }
 ul.plain { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -995,6 +1005,11 @@ async function invoicesView(q,embed){
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
   // With an engine: the panel "At work" for everyone, the upload for who may manage the company (an owner).
   const eng=await engineStatus();const write=!!eng&&(await me()).scopes.includes('admin');
+  // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
+  // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
+  // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
+  // did with each invoice it was given.
+  const SEL=new Set(),canSel=write,BATCH_MAX=20;const selBar=el('div','selbar');selBar.hidden=true;const selOut=el('div','selout');selOut.setAttribute('role','status');
   let all=[];let cursor=null;let filter=q&&FILTERS.some(f=>f[0]===q.get('f'))?q.get('f'):'all';
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
   // Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
@@ -1014,9 +1029,46 @@ async function invoicesView(q,embed){
     if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const shown=all.filter(FILTERS.find(f=>f[0]===filter)[2]).slice().reverse();
-    list.append(rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
-    for(const i of shown)list.append(invoiceRow(i));
+    list.classList.toggle('selectable',canSel);
+    list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
+    for(const i of shown)list.append(canSel?selRow(i):invoiceRow(i));
+    drawSel();
   }
+  // A ready invoice's tick box beside its row (the row stays the link to the invoice); other rows keep the space.
+  function selRow(i){const box=el('span','selcb');
+    if(i.status==='ready'){const cb=el('input','');cb.type='checkbox';cb.checked=SEL.has(i.id);cb.setAttribute('aria-label',t('cs.sel.select',{id:i.invoice_no||i.id}));
+      cb.onchange=()=>{if(cb.checked){if(SEL.size>=BATCH_MAX){cb.checked=false;selOut.replaceChildren(note(t('cs.sel.max',{n:BATCH_MAX}),'warn'));return}SEL.add(i.id)}else SEL.delete(i.id);drawSel()};box.append(cb)}
+    return el('div','selrow',[box,invoiceRow(i)])}
+  function selHead(shown){const ready=shown.filter((i)=>i.status==='ready').slice(0,BATCH_MAX);const box=el('span','selcb');
+    if(ready.length){const cb=el('input','');cb.type='checkbox';cb.checked=ready.every((i)=>SEL.has(i.id));cb.setAttribute('aria-label',t('cs.sel.all'));
+      cb.onchange=()=>{SEL.clear();if(cb.checked)for(const i of ready)SEL.add(i.id);draw()};box.append(cb)}
+    return el('div','selrow th',[box,rowHead()])}
+  function drawSel(){if(!canSel)return;const n=SEL.size;selBar.hidden=!n;if(!n){selBar.replaceChildren();return}
+    const pay=btn(t('cs.sel.pay',{n}),'primary','wallet');pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
+    selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
+  // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
+  // not, with the engine's reason.
+  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
+    const tb=el('tbody','');
+    for(const id of ids){const i=by.get(id)||{},x=plan.get(id);
+      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?cur(i.currency)+'\u00a0'+amount(i.total):'–'),
+        el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
+        el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
+    return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
+  async function paySelected(b){const ids=[...SEL];b.disabled=true;selOut.replaceChildren();let r;
+    try{r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})}
+    catch(e){if(e instanceof Expired)return;b.disabled=false;selOut.replaceChildren(el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:(e.body&&e.body.not_planned)||[]},null)]));return}
+    const p=r.proposal;SEL.clear();draw();
+    // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
+    const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
+    const panel=el('div','card panel selpanel');
+    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),st?null:sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info'));
+    if(sign)sign.onclick=async()=>{sign.disabled=true;
+      try{const a=await awxSign(p);const st={};
+        for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
+        show(st,[note(a.message,a.status==='approved'?'ok':'bad')]);AWX.p=null;await reload()}
+      catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+    show(null);selOut.replaceChildren(panel)}
   let gen=0;
   async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;draw()}
   more.onclick=()=>page();
@@ -1028,7 +1080,7 @@ async function invoicesView(q,embed){
     return reloading}
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,list,more])].filter(Boolean);
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,selBar,selOut,list,more])].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
