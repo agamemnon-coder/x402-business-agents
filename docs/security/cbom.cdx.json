@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:42985a02-abe0-573b-926f-a9aa8e0a1d85",
+  "serialNumber": "urn:uuid:30eff641-bd04-52b1-b447-994b050b6520",
   "version": 1,
   "metadata": {
     "component": {
@@ -496,6 +496,9 @@
           },
           {
             "location": "src/recovery/drill.ts"
+          },
+          {
+            "location": "src/redesign/agentFacts.ts"
           },
           {
             "location": "src/redesign/verifyTerms.ts"
