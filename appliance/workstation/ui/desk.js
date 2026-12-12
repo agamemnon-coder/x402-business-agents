@@ -4,7 +4,7 @@
 // purser-desk's /api/actions, so the palette, the server and the page agree) or a local control (ui(): tabs, the
 // palette, a note in a list), and test/purser-os-workstation.test.ts holds both lists. Status is shown as the device
 // says it; nothing is green without a live answer.
-/* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event, URLSearchParams */
+/* global document, window, location, fetch, setInterval, clearInterval, setTimeout, matchMedia, Event, URLSearchParams */
 "use strict";
 (function () {
   var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -140,6 +140,7 @@
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     if (WINDOW) return;
+    r.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "26", height: "26" }), "Home"], home, { title: "Home", "aria-label": "Home", cls: "rail-home" }));
     r.appendChild(ui("nav", [logo("apps", 28), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));
     APPS.forEach(function (a) {
       if (!ACTIONS["open." + a[0]]) return;
@@ -186,6 +187,39 @@
   document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette, .launcher")) { o.hidden = true; o.textContent = ""; } } });
 
   /** The command palette: every action of the role, searchable; Enter takes it. */
+  /** The opening screen: the time, a greeting, what the hub's state says, a search, every app as a large logo, a dock. */
+  var DOCK = ["security", "approvals", "brain", "files", "office", "pilot"];
+  function home() {
+    var o = document.getElementById("overlay");
+    var close = function () { o.hidden = true; o.textContent = ""; o.classList.remove("home-on"); document.removeEventListener("keydown", esc); };
+    var open = function (app) { close(); go(app); };
+    var esc = function (e) { if (e.key === "Escape") close(); };
+    var hr = new Date().getHours(), greet = hr < 6 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    var clock = h("div", { cls: "home-clock" }), date = h("div", { cls: "home-date" });
+    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); };
+    tick(); var t = setInterval(function () { if (o.hidden) clearInterval(t); else tick(); }, 10000);
+    var chips = h("div", { cls: "home-chips" });
+    read("state").then(function (r) {
+      var d = r && r.ok ? r.data : null; if (!d) { chips.appendChild(h("span", { cls: "home-chip bad", text: "The hub is not answering" })); return; }
+      var chip = function (lv, k, v) { chips.appendChild(h("span", { cls: "home-chip " + lv }, h("i"), h("b", { text: k }), String(v))); };
+      if (d.guard) chip(d.guard.state === "ok" ? "ok" : "bad", "Guard", d.guard.state);
+      if (d.vault) chip(d.vault.state === "ready" ? "ok" : "warn", "Vault", d.vault.state);
+      if (d.approvals) chip(d.approvals.waiting ? "info" : "ok", "Approvals", d.approvals.waiting + " waiting");
+      if (d.update) chip(d.update.due ? "warn" : "ok", "Update", d.update.due ? "due" : "current");
+    });
+    var grid = h("div", { cls: "home-grid" }), i = 0;
+    APPS.forEach(function (a) { if (!ACTIONS["open." + a[0]]) return; grid.appendChild(ui("pick", [logo(a[0], 64), h("span", { text: a[1] })], function () { open(a[0]); }, { cls: "home-app", style: "animation-delay:" + (i++ * 22) + "ms", title: (ACTIONS["open." + a[0]] || {}).hint || a[1] })); });
+    var dock = h("div", { cls: "home-dock" });
+    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 46)], function () { open(k); }, { cls: "home-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
+    var search = ui("pick", [icon("search"), "Search apps and actions", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "home-search" });
+    o.textContent = "";
+    o.appendChild(h("div", { cls: "home", role: "dialog", "aria-label": "Purser OS" },
+      h("div", { cls: "home-top" }, h("div", null, clock, date), h("div", { cls: "home-hello" }, h("b", { text: greet + "." }), h("span", { text: (SAMPLE ? "Sample data · " : "") + "Signed in as " + ROLE + " · test money only" }), chips)),
+      search, grid, dock,
+      ui("pick", ["Enter the desk", h("kbd", { text: "Esc" })], close, { cls: "home-enter" })));
+    o.classList.add("home-on"); o.hidden = false;
+    document.addEventListener("keydown", esc);
+  }
   /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
   function launcher() {
     var o = document.getElementById("overlay"), grid = h("div", { cls: "launcher-grid" }), sec = null;
@@ -727,6 +761,8 @@
   api("/api/actions").then(function (r) {
     if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
     frame(); route();
+    // The opening screen: on the desk (not in an app's own window) when no app was asked for.
+    if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
   });
   window.__purserDesk = { actions: function () { return ACTIONS; } };
 })();
