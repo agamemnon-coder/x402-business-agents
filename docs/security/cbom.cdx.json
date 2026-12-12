@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:e4644fa4-40b5-5f15-b44c-4da0262539ea",
+  "serialNumber": "urn:uuid:ed653bbc-ad45-52b7-af12-a4636966d4dc",
   "version": 1,
   "metadata": {
     "component": {
@@ -603,6 +603,9 @@
             "location": "src/witness/heads.ts"
           },
           {
+            "location": "src/witness/membership.ts"
+          },
+          {
             "location": "src/witness/ots.ts"
           },
           {
@@ -622,6 +625,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/blobSweep.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -1702,6 +1708,9 @@
           },
           {
             "location": "src/witness/keys.ts"
+          },
+          {
+            "location": "src/witness/membership.ts"
           },
           {
             "location": "src/witness/tlog.ts"
