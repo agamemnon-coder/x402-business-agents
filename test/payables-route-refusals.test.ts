@@ -143,7 +143,20 @@ describe("payables routes: a credit note counts only once a person accepts it", 
     expect(notCredit.json.error).toBe("AP-0001 is not a credit note");
     expect(apInvoice(db, "AP-0001")!.credit_accepted_at).toBeNull();
 
-    const ok = await post("/api/payables/invoices/AP-0002/accept-credit", { by: "Anna", note: "called the supplier; they confirmed it" });
+    // X-PLAN-001: without the code shown in the terminal that runs the page, nothing is accepted (the page token alone
+    // is what any local process can fetch); a wrong code neither.
+    const noCode = await post("/api/payables/invoices/AP-0002/accept-credit", { by: "Anna", note: "called the supplier; they confirmed it" });
+    expect(noCode.status).toBe(403);
+    expect(noCode.json.error).toMatch(/ask for a verification code first/);
+    expect(apInvoice(db, "AP-0002")!.credit_accepted_at).toBeNull();
+    expect((await post("/api/payables/invoices/AP-0001/accept-credit-code")).status).toBe(409); // not a credit note
+    expect((await post("/api/payables/invoices/AP-0002/accept-credit-code")).status).toBe(200);
+    const code = /is (\d{6})\./.exec(notes.at(-1) ?? "")?.[1] ?? "";
+    expect(notes.at(-1)).toMatch(/accept credit note AP-0002/);
+    const wrong = await post("/api/payables/invoices/AP-0002/accept-credit", { by: "Anna", note: "called the supplier; they confirmed it", code: code === "000000" ? "000001" : "000000" });
+    expect(wrong.status).toBe(403);
+    expect(apInvoice(db, "AP-0002")!.credit_accepted_at).toBeNull();
+    const ok = await post("/api/payables/invoices/AP-0002/accept-credit", { by: "Anna", note: "called the supplier; they confirmed it", code });
     expect(ok.status).toBe(200);
     expect(ok.json).toMatchObject({ id: "AP-0002", credit_accepted_by: "Anna", payable: false });
     const audited = db.prepare("SELECT actor, subject FROM audit_log WHERE event = 'ap.credit_accepted'").all();

@@ -322,11 +322,26 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
     } catch (e) { fail(res, e); }
   });
   // A person accepts a credit note they checked with the supplier: only then is it set against that supplier's invoices.
+  // It changes what is paid, so like a supplier's verification it takes the code shown in the terminal that runs this
+  // page (X-PLAN-001, ASVS V1.2.4: a step-up on the local pages too): a local process that can fetch the page's form
+  // token cannot read the terminal, so it cannot accept a credit note on its own.
+  app.post("/api/payables/invoices/:id/accept-credit-code", (req, res) => {
+    const id = String(req.params.id);
+    const inv = apInvoice(db, id);
+    if (!inv) { res.status(404).json({ error: `no payables invoice ${id}` }); return; }
+    if (inv.doc_kind !== "credit_note") { res.status(409).json({ error: `${id} is not a credit note` }); return; }
+    if (inv.credit_accepted_at) { res.status(409).json({ error: `${id} is accepted already` }); return; }
+    try {
+      const code = issueCode(`credit:${id}`);
+      notify(`Payables: the code to accept credit note ${id} (${inv.vendor} ${inv.invoice_no}, ${inv.currency} ${inv.total}) is ${code}. It works once, for 10 minutes.`);
+      res.json({ ok: true, shown: "in the terminal that runs this page" });
+    } catch (e) { res.status(429).json({ error: (e as Error).message, code: "code_refused" }); }
+  });
   app.post("/api/payables/invoices/:id/accept-credit", express.json({ limit: "10kb" }), (req, res) => {
     try {
-      const b = (req.body ?? {}) as { by?: unknown; note?: unknown };
+      const b = (req.body ?? {}) as { by?: unknown; note?: unknown; code?: unknown };
       const id = String(req.params.id);
-      acceptCreditNote(db, id, typeof b.by === "string" ? b.by : "", typeof b.note === "string" ? b.note : "", opts.inbox.now?.() ?? new Date());
+      acceptCreditNote(db, id, typeof b.by === "string" ? b.by : "", typeof b.note === "string" ? b.note : "", opts.inbox.now?.() ?? new Date(), () => takeCode(`credit:${id}`, b.code, () => true, ""));
       res.json(publicInvoice(apInvoice(db, id)!));
     } catch (e) { fail(res, e); }
   });
