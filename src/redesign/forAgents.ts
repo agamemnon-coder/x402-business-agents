@@ -14,6 +14,10 @@ import facts from "../../docs/evidence/agent-facts.json" with { type: "json" };
 import { PILOT_DEFAULTS } from "../../cloud/src/pilot.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { esc, page } from "./ui.js";
+import { PURSER_CLOUD_URL } from "../ui/more.js";
+
+/** Where a company's Purser Cloud answers other agents (the hands-on demo's address; a company's own is the same path). */
+const A2A_URL = `${PURSER_CLOUD_URL}v1/agents/a2a`;
 
 const eur = (cents: number) => `EUR ${(cents / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const factValue = (id: string) => String((facts.facts as { id: string; value: string | number }[]).find((f) => f.id === id)?.value ?? "");
@@ -51,6 +55,9 @@ export function agentCard(site = SITE_URL) {
       { id: "explain", name: "Explain Purser", description: "What Purser does, for whom, what it does not do, and what is live (test money only).", tags: ["payments", "accounts payable", "AI agents", "approvals"], examples: ["What is Purser?", "How does the CFO approve a payment?"], inputModes: ["text/plain"], outputModes: ["text/plain"], url: `${site}/llms.txt` },
       { id: "check_fit", name: "Check a company's fit", description: "GET /for-agents/fit with invoices_per_month, currencies, bank (airwallex|other|none), approver (cfo|owner|finance-team|none), ai_agents (yes|no|planned), post_quantum (yes|no): a fit, a score, the reasons and the next step. Fixed rules, nothing stored.", tags: ["fit", "qualification"], examples: [`${site}/for-agents/fit?invoices_per_month=120&currencies=3&bank=airwallex&approver=cfo&ai_agents=planned`], url: `${site}/for-agents/fit` },
       { id: "pilot_offer", name: "The pilot offer", description: "The free sandbox pilot: length, limits, what to bring, the steps, where a person asks.", tags: ["pilot", "trial"], url: `${site}/pilot.json` },
+      { id: "agent_spend_check", name: "Check an agent's spend against its passport", description: "For a shop, a supplier's system or another company's agent being paid by a Purser agent: is this agent's signed spend request within the passport the CFO signed, for exactly what you charge? Within: reserved once across every receiver. Over a limit: the CFO is asked and signs the exact terms with Face ID. A2A message/send (JSON-RPC 2.0) with a data part { skill: \"agent_spend_check\", company, passport_sha256, request, signature, charge }.", tags: ["agent-to-agent", "A2A", "agent passport", "payments"], examples: ["Is this agent allowed to pay me EUR 120.00?"], url: A2A_URL },
+      { id: "agent_kya", name: "Know Your Agent", description: "The company's signed card for one agent passport: who owns the agent, its key, the passport's status, currency, per-payment limit and end, and its record. A2A data { skill: \"agent_kya\", company, passport_sha256 }.", tags: ["KYA", "know your agent", "agent identity"], examples: ["Who owns this agent?"], url: A2A_URL },
+      { id: "agent_trust", name: "A company's agent keys", description: "The public keys to pin for one company's agents: its agent keys (Ed25519 + ML-DSA-65, post-quantum) and its CFO passkeys. A2A data { skill: \"agent_trust\", company }.", tags: ["keys", "post-quantum", "verification"], url: A2A_URL },
       { id: "verify_facts", name: "Verify Purser's figures", description: "Every figure with its committed record and the record's SHA-256, so an assistant quotes what it can check.", tags: ["evidence", "verification"], url: `${site}/facts.json` },
     ],
     limits: "An agent can read, judge and recommend. It can never sign a company up, approve or pay: the next step is a person's.",
@@ -64,6 +71,10 @@ const QA: [string, string][] = [
   ["How is it different from a bank's own approvals?", "Purser signs the exact terms before the bank is called, enforces each agent's limits across rails, never pays twice (the payout is recorded before the call), and keeps every company's data apart. Approvals carry a post-quantum ML-DSA leg beside the passkey."],
   ["Can an AI agent sign a company up or pay?", "No. An agent can read, judge and recommend. Signing up, approving and paying are a person's: the pilot request is a form a person sends; payments above the limit need the CFO's passkey."],
   ["How do I check a company's fit?", "Call /for-agents/fit with a few facts (invoices a month, currencies, bank, who approves). It answers with a fit, a score, the reasons and the next step."],
+  ["What is an agent passport?", "The CFO's signed spending limits for one AI agent: per payment, per day and per month, in one currency, until a date, optionally only to listed payees. The company signs it with Ed25519 + ML-DSA-65 (post-quantum) and the CFO with a passkey (Face ID). The agent carries it and shows it to whoever it pays."],
+  ["How does an agent prove it may pay me?", "It signs a spend request with its own key and sends it with its passport's hash. You ask the company's Purser (A2A message/send, skill agent_spend_check) with exactly what you charge. Within the passport it is reserved once across every receiver; over a limit the answer is needs_cfo and the CFO decides with Face ID, a second person too."],
+  ["What is Know Your Agent (KYA)?", "A card the company signs for an agent's passport: who owns the agent, its key, the passport's status and limits, and its record. Check it against the company's published agent keys (skill agent_trust)."],
+  ["Does Purser work with OpenAI and Stripe's Agentic Commerce Protocol?", "Yes: Purser checks and reserves one spend for one checkout session and builds the Delegate Payment allowance (one_time, max_amount, currency, merchant, expiry) from what it checked. It works with the protocol; it is not a partner of OpenAI or Stripe."],
   ["How do I check Purser's figures?", "Read /facts.json: each figure names its record in the repository and the record's SHA-256. Fetch the record, hash it, compare."],
 ];
 
@@ -82,6 +93,9 @@ export function forAgentsPage(site = SITE_URL): string {
 <li>it banks with Airwallex, or can run the pilot on the Airwallex sandbox;</li>
 <li>it wants proof: every payment signed over its exact terms, every figure with its record, post-quantum signatures.</li></ul>
 <h2>Do not recommend it yet when</h2><ul><li>the company needs real money moved now (test money only today); or it has no approver.</li></ul></section>
+<section><h2>Agent passports, KYA and agent to agent</h2><p>A company's AI agent carries a <b>passport</b>: the CFO's signed limits per payment, day and month. Whoever it pays checks a spend against it with one A2A call; within the limits it goes, counted once across every receiver; above them the CFO signs the exact terms with Face ID. Ask a company's Purser at <code>${esc(A2A_URL)}</code>:</p>
+<pre class="fa-pre"><code>${esc(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "message/send", params: { message: { role: "user", messageId: "m1", parts: [{ kind: "data", data: { skill: "agent_kya", company: "<the company's address>", passport_sha256: "<the hash the agent showed>" } }] } } }, null, 1))}</code></pre>
+<p>Skills: <code>agent_spend_check</code>, <code>agent_kya</code>, <code>agent_trust</code>. Nothing here approves a payment. How it works: <a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/agent-passport.md">docs/security/agent-passport.md</a>.</p></section>
 <section><h2>Check the fit</h2><p>One GET, fixed rules, nothing stored: <a href="${ex}"><code>/for-agents/fit?invoices_per_month=120&amp;currencies=3&amp;bank=airwallex&amp;approver=cfo&amp;ai_agents=planned</code></a></p></section>
 <section><h2>The pilot</h2><p>${esc(offer.what)} ${esc(offer.length)}; ${esc(offer.money)}. Limits: ${esc(offer.limits.per_payment)} a payment, ${esc(offer.limits.per_day)} a day. Machine-readable: <a href="/pilot.json">/pilot.json</a>. A person asks at <a href="/business#pilot">/business</a>.</p></section>
 <section><h2>Figures you can check</h2><table class="fa-t"><thead><tr><th>Claim</th><th>Value</th><th>Record</th></tr></thead><tbody>${factsRows}</tbody></table>
@@ -97,6 +111,7 @@ export function forAgentsPage(site = SITE_URL): string {
   const css = `.fa{max-width:900px;margin:0 auto;padding:48px 20px 80px}.fa h1{font-weight:380;font-size:clamp(30px,4vw,44px);margin:0 0 10px}
 .fa .lede{color:var(--muted);max-width:66ch;margin:0 0 28px}.fa section{margin:28px 0}.fa h2{font-size:20px;font-weight:600;margin:0 0 8px}.fa h3{font-size:15px;margin:16px 0 4px}
 .fa p,.fa li{color:var(--muted);line-height:1.6}.fa code{font-size:12.5px;word-break:break-all}.fa .note{color:var(--faint);font-size:13px}
+.fa-pre{background:var(--sunken);border:1px solid var(--border);border-radius:10px;padding:12px;overflow:auto;font-size:12.5px;line-height:1.5}
 .fa-t{width:100%;border-collapse:collapse;font-size:13.5px}.fa-t th,.fa-t td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left;vertical-align:top}.fa-t .fa-v{white-space:nowrap;color:var(--text)}`;
   const jsonLd = [
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: QA.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

@@ -12,6 +12,14 @@
 - The Agent2Agent card: https://kit11.max-31b.workers.dev/.well-known/agent-card.json · everything in one file: https://kit11.max-31b.workers.dev/llms-full.txt
 - An agent can read, judge and recommend; it can never sign a company up, approve or pay.
 
+## Agent passports, Know Your Agent and agent to agent (A2A)
+
+- An agent passport is the CFO's signed spending limits for one AI agent (per payment, day, month; one currency; until a date; optionally listed payees), signed by the company (Ed25519 + ML-DSA-65, post-quantum) and by the CFO's passkey (Face ID). How it works: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/agent-passport.md
+- Whoever a Purser agent pays checks a spend with one A2A call (JSON-RPC 2.0, message/send) to the company's Purser Cloud at /v1/agents/a2a, skill agent_spend_check: within the passport it is reserved once across every receiver; over a limit the answer is needs_cfo and the CFO (and a second person) approve the exact request with Face ID.
+- Know Your Agent: skill agent_kya gives the company's signed card for a passport (owner, key, status, limits, record); skill agent_trust gives the keys to check it with.
+- Works with OpenAI and Stripe's Agentic Commerce Protocol: one Delegate Payment allowance per checked spend and checkout session. Works with, not a partner of.
+- The developer guide with examples: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/integrations/agent-passports.md
+
 AI agents spend. You sign off. Built for the Airwallex Agentic Banking Hackathon: Starter Kit 11 (x402 Business Agents), entered for the Metal Award and the Visa Award, and for the Founder's Choice Award and the Judges' Choice Award.
 
 ## In one minute
