@@ -62,16 +62,16 @@ describe("an invoice that announces a second one", () => {
   });
 
   it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
+    // The fastest of three runs: a backtracking regex is slow every time, a busy CI runner or a GC pause only once
+    // (the bound stays 250 ms; it failed at 256 and 267 ms on a shared runner with nothing slow in the code).
+    const fastest = (f: () => void) => Math.min(...[0, 1, 2].map(() => { const t0 = performance.now(); f(); return performance.now() - t0; }));
     for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000)]) {
-      const t0 = performance.now();
-      announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR");
-      expect(performance.now() - t0).toBeLessThan(250);
+      expect(fastest(() => announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR"))).toBeLessThan(250);
     }
     // Letter runs with no announcement before them reach FOLLOW_UP's own words (money-path review, round 3).
     for (const body of ["separaté", "fatturaté", "gesonderté", "zweité", "facturaré"]) {
-      const t0 = performance.now();
       expect(announcedFollowUp(`${body.repeat(200_000)}x`, "EUR")).toBeNull();
-      expect(performance.now() - t0).toBeLessThan(250);
+      expect(fastest(() => announcedFollowUp(`${body.repeat(200_000)}x`, "EUR"))).toBeLessThan(250);
     }
   });
 
