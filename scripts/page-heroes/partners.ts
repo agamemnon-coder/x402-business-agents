@@ -35,11 +35,11 @@ export const FACTS = {
   },
   enterprise: {
     // cloud/src/claude/mcp.ts READ_TOOLS and toolsFor; cloud/src/consoleShell.ts SHELL_WORDS.en; docs/cloud.md's alerts.
-    readTools: 15, proposeTools: 2, groups: ["Overview", "Money", "Agents", "Connected", "Settings"], alerts: ["e-mail", "Slack", "Teams"],
+    readTools: 15, proposeTools: 2, groups: ["Overview", "Money", "Agents", "Connected", "Pilot", "Settings"], alerts: ["e-mail", "Slack", "Teams"],
   },
   goLive: {
     // docs/go-live.md's own table: its rows by status.
-    items: 19, done: 5, doneNotExercised: 1, partly: 9, open: 4,
+    items: 19, done: 6, doneNotExercised: 1, partly: 8, open: 4,
     openItems: [
       ["WAF and edge rate limits", "Max (Cloudflare dashboard)"],
       ["Airwallex production account", "Max"],

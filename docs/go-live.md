@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 6 done, 9 partly, 4 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 7 done, 8 partly, 4 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
 
 ## How to read it
 

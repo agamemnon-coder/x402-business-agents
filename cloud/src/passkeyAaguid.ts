@@ -21,6 +21,7 @@
 // owner. Every query carries the tenant id (./tenant.ts TenantDb).
 
 import { z } from "zod";
+import { attestationAaguid } from "../../worker/src/webauthn.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -52,11 +53,7 @@ export async function registrationAaguid(credential: unknown): Promise<string | 
   try {
     const att = (credential as { response?: { attestationObject?: unknown } } | null)?.response?.attestationObject;
     if (typeof att !== "string" || att.length > 64_000) return null;
-    // Loaded on use: the Worker's static graph holds nothing of the engine's WebAuthn code (test/cloud-engine-bundle.test.ts).
-    const { convertAAGUIDToString, decodeAttestationObject, isoBase64URL, parseAuthenticatorData } = await import("@simplewebauthn/server/helpers");
-    const authData = decodeAttestationObject(isoBase64URL.toBuffer(att)).get("authData");
-    const a = parseAuthenticatorData(authData);
-    return a.aaguid ? convertAAGUIDToString(a.aaguid) : null;
+    return await attestationAaguid(att);
   } catch { return null; }
 }
 
