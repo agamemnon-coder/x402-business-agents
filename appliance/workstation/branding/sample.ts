@@ -223,6 +223,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "brain.confirm": async () => ok(null, "Confirmed (sample: nothing written)"),
       "brain.version": async () => ok({ text: null, diff: [], sample: true }),
       "brain.answer": async (b) => ok(brain.answer({ kind: "stream", ...((b ?? {}) as object) })),
+      "brain.system": async (b) => ok(brain.system(b, await backend.reads.security())),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
       "kb.open": async (b) => {
         const p = String((b as { path?: unknown } | null)?.path ?? "");

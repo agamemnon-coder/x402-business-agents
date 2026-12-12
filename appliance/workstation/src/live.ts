@@ -196,7 +196,7 @@ export function liveBackend(): DeskBackend {
     "kb.sync": async () => { const remote = settings().kb.sync_remote; if (!remote) throw new Error("no sync remote is set"); /* X-591-014: private notes stay on this laptop: ignored, and out of the index before anything is added. */ const notes = loadVault(P.kb, null); writeFileSync(join(P.kb, ".gitignore"), syncIgnore(notes)); const priv = syncIgnore(notes).split("\n").filter((l) => l.startsWith("/") && l.endsWith(".md")).map((l) => l.slice(1)); if (priv.length) run("git", ["-C", P.kb, "rm", "-q", "--cached", "--ignore-unmatch", "--", ...priv]); run("git", ["-C", P.kb, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", "Private"]); for (const a of [["add", "-A"], ["commit", "-q", "-m", `Purser notes ${new Date().toISOString()}`, "--allow-empty"], ["push", "-q", remote, "HEAD"]]) { const r = run("git", ["-C", P.kb, ...a]); if (r.status !== 0 && a[0] !== "commit") throw new Error(`git ${a[0]} failed`); } return { summary: "Knowledge base pushed" }; },
   };
 
-  return {
+  const backend: DeskBackend = {
     role,
     reads: {
       state: () => deskState(cloudWaiting),
@@ -270,6 +270,8 @@ export function liveBackend(): DeskBackend {
       "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "brain.version": async (b) => ok(brain.version(b)),
       "brain.answer": async (b) => ok(brain.answer(b)),
+      /* The whole OS as one graph: the Security Center's own read, names and levels only (./brain/system.ts). */
+      "brain.system": async (b) => ok(brain.system(b, await backend.reads.security().catch(() => null))),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
@@ -298,4 +300,5 @@ export function liveBackend(): DeskBackend {
       authorize: async (t: Task) => { const g = await gated(t, contentFor(t)); if (g.ok && g.grant) { grants.set(JSON.stringify(t), g.grant); return { ok: true }; } return { ok: false, code: "no_touch", reason: g.reason ?? "refused on the secure screen" }; },
     }, raw, pin),
   };
+  return backend;
 }

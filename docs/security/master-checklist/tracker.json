@@ -11137,6 +11137,26 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-109",
+   "title": "Brain as a living graph: a force layout that keeps moving, a cluster per space, drag, pan and zoom; still under reduced motion",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain-graph.js (grid repulsion, springs, hubs apart); ui/brain.js Graph form; appliance/workstation/BRAIN.md",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-110",
+   "title": "The whole OS in one graph with the notes: apps, defences, keys (names only), vault, Sentinel and detectors, findings, agents, spaces; security made visible as motion (sweep, writes, alarms)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts systemGraph; brain.system in src/actions.ts, src/live.ts, branding/sample.ts; ui/brain-graph.js pulses and rings; test/brain-system.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

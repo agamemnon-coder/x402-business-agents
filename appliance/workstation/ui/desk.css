@@ -228,3 +228,5 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .brain .btn.primary { background: #241f3d; border-color: #3a3166; color: #efeaff; }
 .bp-arr { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; color: #8f95aa; font-size: 11px; }
 .bp-arr input { width: 100%; accent-color: #b8a6ff; }
+.bs > canvas { position: absolute; inset: 0; }
+.brain [hidden] { display: none !important; }

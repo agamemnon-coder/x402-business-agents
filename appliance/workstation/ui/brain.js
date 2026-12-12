@@ -16,7 +16,7 @@
 (function () {
   // A calm palette for a black field: each space a hue, all at the same quiet lightness, so no space shouts.
   var PALETTE = ["#8ab4ff", "#5eead4", "#f0b45a", "#f48fb1", "#b39dfc", "#67d3f0", "#f59f6b", "#b5e36b", "#e59bf5", "#9aa7bd"];
-  var FORMS = [["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
+  var FORMS = [["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
   var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["quiet", "Quiet", ""]];
   var GROUPS = [["space", "Space"], ["author", "Author"], ["status", "Status"], ["kind", "Kind"], ["confidence", "Confidence"]];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -24,10 +24,10 @@
 
   function mount(box, k) {
     var h = k.h, ui = k.ui, act = k.act, call = k.call, read = k.read, reduced = k.reduced;
-    var opt = { form: "wheel", group: "space", colour: "space", size: "links", time: "month", edges: true };
+    var opt = { form: "graph", group: "space", colour: "space", size: "links", time: "month", edges: true };
     var filt = {}, view = null, answer = null, answerKind = "quiet", colours = {}, hover = null, selected = null, trail = {}, cutoff = null;
     var zoom = 1, panX = 0, panY = 0, listMode = false, detail = 0.6, swap = false, counts = true;
-    var from = null, anim = 1, sprites = {};
+    var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null;
 
     // ---- the panel: sections of quiet controls --------------------------------------------------------------------
     function section(title, body) { return h("section", { cls: "bp-sec" }, h("h3", { text: title }), body); }
@@ -56,7 +56,7 @@
       h("div", { cls: "bp-head" }, h("b", { text: "purser" }), h("span", { text: "brain" })),
       q,
       section("Arrangement", h("label", { cls: "bp-arr" }, h("span", { text: "Overview" }), detailIn, h("span", { text: "Detail" }))),
-      section("Form", [seg(FORMS, opt.form, function (v) { opt.form = v; answerKind = "quiet"; answer = null; load(); }), toggle("Counts", counts, function (v) { counts = v; paint(); }), toggle("Links", opt.edges, function (v) { opt.edges = v; load(); })]),
+      section("Form", [seg(FORMS, opt.form, function (v) { opt.form = v; answerKind = "quiet"; answer = null; question.textContent = ""; sentence.textContent = ""; load(); }, 4), toggle("System: the whole OS", system, function (v) { system = v; load(); }), toggle("Counts", counts, function (v) { counts = v; paint(); }), toggle("Links", opt.edges, function (v) { opt.edges = v; load(); })]),
       section("Answers", [seg(ANSWERS.map(function (a) { return [a[0], a[1]]; }), "quiet", function (v) { answerKind = v; if (v === "quiet") { answer = null; question.textContent = ""; sentence.textContent = ""; paint(); } else loadAnswer(); }, 4), question, sentence]),
       section("Axes", [select("Across", [["month", "Month"], ["week", "Week"], ["year", "Year"]], opt.time, function (v) { opt.time = v; load(); }), select("Rings · bands", GROUPS, opt.group, function (v) { opt.group = v; load(); }), h("div", { cls: "bp-row" }, ui("pick", "Swap", function () { swap = !swap; paint(); }), h("span", { cls: "faint", text: "across ⇄ down" }))]),
       section("What shows", [select("Colour", GROUPS, opt.colour, function (v) { opt.colour = v; colours = {}; load(); }), legend, select("Size", [["links", "Connections"], ["words", "Words"], ["equal", "Equal"]], opt.size, function (v) { opt.size = v; load(); }), select("Filter", [["", "None"], ["current", "Current"], ["stale", "Stale"], ["superseded", "Superseded"], ["disputed", "Disputed"]], "", function (v) { filt.status = v || undefined; load(); }), h("div", { cls: "bp-row" }, dFrom, dTo), toggle("List view", false, function (v) { listMode = v; paint(); })]),
@@ -65,6 +65,7 @@
 
     // ---- the stage ----------------------------------------------------------------------------------------------
     var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
+    var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them", hidden: true });
     var tip = h("div", { cls: "bs-tip", hidden: true });
     var list = h("div", { cls: "bs-list", hidden: true });
     var status = h("div", { cls: "bs-status", role: "status" });
@@ -79,7 +80,7 @@
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "bs" }, canvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
+    var stage = h("div", { cls: "bs" }, canvas, gcanvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
@@ -101,7 +102,8 @@
     // ---- loading ---------------------------------------------------------------------------------------------------
     function load() {
       status.textContent = "Arranging your record…";
-      call("brain.view", Object.assign({}, opt, filt), function (r) {
+      var graph = opt.form === "graph";
+      call("brain.view", Object.assign({}, opt, filt, graph ? { form: "spheres" } : {}), function (r) {
         if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
         var old = {};
         if (view) view.points.forEach(function (p) { old[p.id] = p; });
@@ -110,8 +112,46 @@
         slider.max = String(Math.max(0, view.buckets.length - 1)); slider.value = slider.max;
         status.textContent = view.shown + " of " + view.total + " notes";
         drawSpaces(); drawLegend(); drawHist();
+        if (graph) {
+          if (!system) { sys = null; feed(); }
+          else call("brain.system", filt, function (x) { sys = x && x.ok ? x.data : null; feed(); });
+        }
         if (answerKind !== "quiet") loadAnswer(); else tick();
       });
+    }
+    /** The living graph's data: the notes with their links, and with System on, Purser OS beside them. */
+    function feed() {
+      if (!view || opt.form !== "graph") return;
+      if (!engine) engine = window.PurserBrainGraph.create(gcanvas, { reduced: reduced, onPick: graphPick, onHover: graphHover });
+      var nodes = view.points.map(function (p) { return { id: p.id, label: view.notes[p.id].title, colour: colourOf(p.colour), group: view.notes[p.id].space }; });
+      var edges = view.edges.slice();
+      if (sys) {
+        sys.nodes.forEach(function (n) { nodes.push({ id: n.id, label: n.label, kind: n.kind, level: n.level, colour: n.kind === "space" && opt.colour === "space" ? colourOf(n.label) : undefined }); });
+        edges = edges.concat(sys.edges);
+      }
+      engine.set({ nodes: nodes, edges: edges, writes: sys ? sys.writes : [] });
+      engine.filter(cutoff ? function (id) { var n = view.notes[id]; return !!(n && n.date && n.date.slice(0, cutoff.length) <= cutoff); } : null);
+      if (selected) engine.select(selected, trail);
+      paint();
+    }
+    var KINDS = { os: "the operating system", app: "an app", defence: "a defence", vault: "the vault", key: "a key (its name and state only)", sentinel: "Sentinel, the guard", detector: "a Sentinel detector", finding: "a finding Sentinel raised", agent: "an agent", space: "a space" };
+    function graphHover(n, x, y) {
+      if (!n) { tip.hidden = true; return; }
+      tip.hidden = false; tip.textContent = "";
+      if (n.sys) { tip.appendChild(h("b", { text: n.label })); tip.appendChild(h("span", { text: " " + (KINDS[n.kind] || n.kind) + (n.level !== "ok" ? " · " + n.level : "") + " · " + n.deg + " links" })); }
+      else { var d = view.notes[n.id]; tip.appendChild(h("b", { text: d.title })); tip.appendChild(h("span", { text: " " + d.space + (d.date ? " · " + d.date : "") + (d.status !== "current" ? " · " + d.status : "") + (d.untrusted ? " · written by a model" : "") + " · " + (d.links + d.backlinks) + " links" })); }
+      tip.style.left = (x + 14) + "px"; tip.style.top = (y + 14) + "px";
+    }
+    function graphPick(n) {
+      if (!n) { clearSel(); return; }
+      if (!n.sys) { openNote(n.id); return; }
+      selected = null; trail = {}; engine.select(n.id, {});
+      selInfo.textContent = "";
+      selInfo.appendChild(h("b", { text: n.label }));
+      selInfo.appendChild(h("span", { text: " " + (KINDS[n.kind] || n.kind) + (n.level !== "ok" ? ", " + n.level : "") }));
+      if (n.kind === "app" && n.label !== "brain") selInfo.appendChild(ui("pick", "Open " + n.label, function () { window.location.hash = "#" + n.label; }));
+      if (n.kind === "space") selInfo.appendChild(ui("pick", "Only this space", function () { filt.space = n.label; load(); }));
+      selInfo.appendChild(ui("close", "Clear", clearSel));
     }
     function loadAnswer() {
       var a = ANSWERS.filter(function (x) { return x[0] === answerKind; })[0];
@@ -147,7 +187,9 @@
       var i = Number(slider.value);
       cutoff = i >= view.buckets.length - 1 ? null : view.buckets[i];
       status.textContent = cutoff ? "The record up to " + cutoff : view.shown + " of " + view.total + " notes";
-      drawHist(); paint();
+      drawHist();
+      if (engine && opt.form === "graph") engine.filter(cutoff ? function (id) { var n = view.notes[id]; return !!(n && n.date && n.date.slice(0, cutoff.length) <= cutoff); } : null);
+      paint();
     }
     function visible(p) { if (!cutoff) return true; var n = view.notes[p.id]; return !!(n && n.date && n.date.slice(0, cutoff.length) <= cutoff); }
 
@@ -161,8 +203,11 @@
     // ---- painting: points, links, frames, labels --------------------------------------------------------------------
     function paint() {
       if (!view) return;
-      list.hidden = !listMode; canvas.hidden = listMode;
+      var g = opt.form === "graph" && !(answer && answerKind !== "quiet");
+      list.hidden = !listMode; canvas.hidden = listMode || g; gcanvas.hidden = listMode || !g;
+      if (engine) { if (g && !listMode) engine.start(); else engine.stop(); }
       if (listMode) return drawList();
+      if (g) { if (engine) engine.redraw(); return; }
       geo = size();
       var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
       c.fillStyle = "#000"; c.fillRect(0, 0, geo.w, geo.h);
@@ -361,7 +406,7 @@
     window.addEventListener("resize", function () { paint(); });
     document.addEventListener("keydown", function (e) { if (!document.body.contains(box)) return; if (e.key === "Escape") clearSel(); if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); } });
 
-    function clearSel() { selected = null; trail = {}; selInfo.textContent = ""; paint(); }
+    function clearSel() { selected = null; trail = {}; selInfo.textContent = ""; if (engine) engine.select(null, {}); paint(); }
 
     function drawList() {
       list.textContent = "";
@@ -379,6 +424,7 @@
         if (!r || !r.ok) return;
         var d = r.data;
         (d.rests_on || []).forEach(function (x) { trail[x.id] = x.depth; });
+        if (engine) engine.select(id, trail);
         selInfo.textContent = "";
         selInfo.appendChild(h("b", { text: String((d.rests_on || []).length) }));
         selInfo.appendChild(h("span", { text: " " + (d.title || d.path) + " and what it rests on" }));

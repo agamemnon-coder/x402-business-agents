@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
+import { systemGraph } from "./system.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
@@ -78,6 +79,12 @@ export function brainService(o: BrainServiceOptions) {
       const l = layout(notes, { form: f.form, colour: f.colour as GroupBy, group: f.group as GroupBy, size: f.size, time: f.time });
       const edges = f.edges ? notes.flatMap((n) => n.links.filter((t) => keep.has(t)).map((t) => [n.id, t] as const)).slice(0, EDGE_CAP) : [];
       return { ...l, edges, total: all.length, shown: notes.length, notes: Object.fromEntries(notes.map((n) => [n.id, brief(n)])) };
+    },
+    /** The whole OS as one graph beside the notes (the same filters as a view); `security` is the Security Center's read. */
+    system(body: unknown, security: unknown) {
+      const f = ViewBody.parse(body ?? {});
+      const raw = load();
+      return systemGraph(filtered(brainNotes(raw, o.now()), f, raw), security, o.now());
     },
     /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
     answer(body: unknown) {
