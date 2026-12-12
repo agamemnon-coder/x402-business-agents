@@ -20,10 +20,10 @@ export const SUPPLIERS_WORDS = {
     supplier: "Supplier", status: "Status", totals: "Totals", last: "Last invoice", held: "{n} held", paid: "{n} paid", not_on_file: "not on file", on_your_list: "on your list · not on file yet",
     unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
     none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.",
-    acct_matches: "account ••{l4} as on your list", acct_differs: "account differs from your list (••{l4})",
+    acct_matches: "account ••{l4} as on your list (listed by {by}, {at})", acct_differs: "account differs from your list (••{l4}, listed by {by}, {at})",
     imp_h: "Bring your suppliers", imp_lede: "A CSV with the columns name, iban and country (a full IBAN, or only its last four). A full IBAN is checked and kept only as its last four and a hash; never stored.",
-    imp_rule: "On your list is not on file: a new supplier's first invoice still waits for a person to check its bank details with the supplier and for the CFO's passkey. The list lets Purser say whether an invoice's account matches the one you gave.",
-    imp_file: "Supplier list (CSV)", imp_go: "Import suppliers", imp_done: "{added} added, {updated} updated: {listed} on your list.",
+    imp_rule: "On your list is not on file: a new supplier's first invoice still waits for a person to check its bank details with the supplier and for the CFO's passkey. The list lets Purser say whether an invoice's account matches the one you gave. An import never changes a listed account.",
+    imp_file: "Supplier list (CSV)", imp_go: "Import suppliers", imp_done: "{added} added, {unchanged} already on the list: {listed} on your list.",
   },
   nl: {
     h: "Leveranciers", lede: "Wie u facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
@@ -31,10 +31,10 @@ export const SUPPLIERS_WORDS = {
     supplier: "Leverancier", status: "Status", totals: "Totalen", last: "Laatste factuur", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "niet bekend", on_your_list: "op uw lijst · nog niet bekend",
     unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of u uw lijst aanlevert.",
     none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.",
-    acct_matches: "rekening ••{l4} zoals op uw lijst", acct_differs: "rekening wijkt af van uw lijst (••{l4})",
+    acct_matches: "rekening ••{l4} zoals op uw lijst (vastgelegd door {by}, {at})", acct_differs: "rekening wijkt af van uw lijst (••{l4}, vastgelegd door {by}, {at})",
     imp_h: "Breng uw leveranciers mee", imp_lede: "Een CSV met de kolommen name, iban en country (een volledige IBAN, of alleen de laatste vier tekens). Een volledige IBAN wordt gecontroleerd en alleen als laatste vier en een hash bewaard; nooit opgeslagen.",
     imp_rule: "Op uw lijst is niet bekend: de eerste factuur van een nieuwe leverancier wacht nog steeds tot een persoon de bankgegevens met de leverancier heeft gecontroleerd en op de passkey van de CFO. Met de lijst kan Purser zeggen of de rekening op een factuur overeenkomt met die u gaf.",
-    imp_file: "Leverancierslijst (CSV)", imp_go: "Leveranciers importeren", imp_done: "{added} toegevoegd, {updated} bijgewerkt: {listed} op uw lijst.",
+    imp_file: "Leverancierslijst (CSV)", imp_go: "Leveranciers importeren", imp_done: "{added} toegevoegd, {unchanged} stonden er al: {listed} op uw lijst.",
   },
 } as const;
 
@@ -58,7 +58,7 @@ async function suppliersView(){
     if(!D.items.length){const td=el('td','vx-empty',suw('none_q',{q:term}));td.colSpan=5;body.replaceChildren(el('tr','',[td]));return}
     // The status once, as a pill: on file (its status there), on your list, or not on file; a listed one's account below it.
     const pill=(s)=>s.on_file?vxPill(s.status.replace(/_/g,' '),''):s.status==='on_your_list'?vxPill(suw('on_your_list'),''):vxPill(suw('not_on_file'),'warn');
-    const acct=(s)=>!s.listed||s.listed.account==='not_compared'?null:el('span','vx-sub'+(s.listed.account==='differs'?' su-warn':''),suw(s.listed.account==='matches'?'acct_matches':'acct_differs',{l4:s.listed.iban_last4}));
+    const acct=(s)=>!s.listed||s.listed.account==='not_compared'?null:el('span','vx-sub'+(s.listed.account==='differs'?' su-warn':''),suw(s.listed.account==='matches'?'acct_matches':'acct_differs',{l4:s.listed.iban_last4,by:s.listed.listed_by,at:day(s.listed.listed_at)}));
     body.replaceChildren(...D.items.map((s)=>el('tr','',[
       el('td','',s.name),
       el('td','',[pill(s),acct(s)]),

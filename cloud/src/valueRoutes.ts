@@ -310,7 +310,11 @@ function columns(header: string[], want: Record<string, readonly string[]>, opti
   return out;
 }
 
-const cellText = (s: string | undefined, max: number) => clean(s ?? "", max);
+/**
+ * A cell's text, control characters made spaces; null when it is longer than `max`, so an over-long name or number is
+ * refused, never cut short (two names cut to the same text would merge two suppliers).
+ */
+const cellText = (s: string | undefined, max: number): string | null => { const t = clean(s ?? "", 100_000); return t.length > max ? null : t; };
 /** An amount as integer cents: digits, and a point or a comma before at most two decimals; nothing else. */
 export function amountCents(s: string): number | null {
   const m = /^(\d{1,13})(?:[.,](\d{1,2}))?$/.exec(s.trim());
@@ -327,8 +331,9 @@ export async function importPayments(db: TenantDb, caller: Caller, csv: string, 
   const col = columns(rows[0]!, { invoice_no: ["invoice_no", "invoice", "invoice_number", "number", "factuurnummer"], amount: ["amount", "total", "bedrag"], date: ["date", "paid_on", "paid", "datum"] });
   const wrong: string[] = [];
   const parsed = rows.slice(1).map((r, i) => {
-    const no = cellText(r[col.invoice_no!], 120), amt = amountCents(r[col.amount!] ?? ""), day = (r[col.date!] ?? "").trim();
-    if (!no || !/[A-Za-z0-9]/.test(no)) wrong.push(`row ${i + 2}: no invoice number`);
+    const cell = cellText(r[col.invoice_no!], 120), no = cell ?? "", amt = amountCents(r[col.amount!] ?? ""), day = (r[col.date!] ?? "").trim();
+    if (cell === null) wrong.push(`row ${i + 2}: the invoice number is longer than 120 characters`);
+    else if (!no || !/[A-Za-z0-9]/.test(no)) wrong.push(`row ${i + 2}: no invoice number`);
     if (amt === null) wrong.push(`row ${i + 2}: the amount is digits with at most two decimals, like 1309.50`);
     if (!isDay(day)) wrong.push(`row ${i + 2}: the date is YYYY-MM-DD`);
     return { no, amt, day };
@@ -403,43 +408,51 @@ export function ibanValid(iban: string): boolean {
 export const SUPPLIERS_MAX = 1000;
 
 /**
- * The company's supplier list from a CSV (name, IBAN or its last four, country): added or, for a name already on the
- * list, updated. A full IBAN is checked (mod 97) and kept only as its last four and its account hash: never stored. A
- * supplier on the list is not on file: its first invoice still waits for a person's check and the CFO's passkey over
- * the new payee (src/ap/vendors.ts), as every new supplier's does.
+ * The company's supplier list from a CSV (name, IBAN or its last four, country): new names added; a name already on the
+ * list with the same account and country is left as it is. An account (or country) that differs from the one listed is
+ * refused, never overwritten: a list whose account an import could swap would show a fraudster's account as "as on your
+ * list"; a changed bank account is checked and called back on its own page. A full IBAN is checked (mod 97, its country
+ * against the one given) and kept only as its last four and its account hash: never stored, never in an answer. Over-long
+ * names are refused, not cut. A supplier on the list is not on file: its first invoice still waits for a person's check
+ * and the CFO's passkey over the new payee (src/ap/vendors.ts), as every new supplier's does.
  */
-export async function importSuppliers(db: TenantDb, caller: Caller, csv: string, now: Date): Promise<{ rows: number; added: number; updated: number; listed: number; on_file_rule: string }> {
+export async function importSuppliers(db: TenantDb, caller: Caller, csv: string, now: Date): Promise<{ rows: number; added: number; unchanged: number; listed: number; on_file_rule: string }> {
   const user = valuePerson(caller);
   const rows = csvRows(csv);
   if (rows.length < 2) throw new BadRequest("the file has no suppliers under its header row (name, iban, country); nothing was imported");
   if (rows.length - 1 > SUPPLIERS_MAX) throw new BadRequest(`at most ${SUPPLIERS_MAX} suppliers in one file; nothing was imported`);
   const col = columns(rows[0]!, { name: ["name", "supplier", "leverancier", "naam"], iban: ["iban", "iban_last4", "account", "rekening"], country: ["country", "land"] }, ["country"]);
+  const have = new Map((await db.select<ListRow>("supplier_list", {}, { limit: READ_ROWS })).map((r) => [r.name_key, r] as const));
   const wrong: string[] = [];
-  const parsed: { name: string; k: string; country: string; last4: string; sha: string | null }[] = [];
+  const parsed = new Map<string, { name: string; k: string; country: string; last4: string; sha: string | null; row: number }>();
+  const same = (a: { last4: string; sha: string | null; country: string }, b: { iban_last4?: string; last4?: string; iban_sha256?: string | null; sha?: string | null; country: string }) =>
+    a.last4 === (b.iban_last4 ?? b.last4) && a.sha === ((b.iban_sha256 ?? b.sha) ?? null) && a.country === b.country;
   for (const [i, r] of rows.slice(1).entries()) {
-    const name = cellText(r[col.name!], 140), acct = (r[col.iban!] ?? "").replace(/[\s-]/g, "").toUpperCase();
+    const n = i + 2, name = cellText(r[col.name!], 140), acct = (r[col.iban!] ?? "").replace(/[\s-]/g, "").toUpperCase();
     let country = col.country! >= 0 ? (r[col.country!] ?? "").trim().toUpperCase() : "";
-    const n = i + 2;
+    if (name === null) { wrong.push(`row ${n}: the name is longer than 140 characters`); continue; }
     if (!name) { wrong.push(`row ${n}: no name`); continue; }
     let last4: string, sha: string | null = null;
     if (/^[A-Z0-9]{4}$/.test(acct)) last4 = acct;
-    else if (ibanValid(acct)) { last4 = acct.slice(-4); sha = await accountSha(acct); if (!country) country = acct.slice(0, 2); }
-    else { wrong.push(`row ${n}: the account is a full IBAN (its check digits are wrong or it is cut short) or its last four characters`); continue; }
+    else if (ibanValid(acct)) {
+      if (country && country !== acct.slice(0, 2)) { wrong.push(`row ${n}: the country is not the IBAN's own (its first two letters)`); continue; }
+      last4 = acct.slice(-4); sha = await accountSha(acct); country = acct.slice(0, 2);
+    } else { wrong.push(`row ${n}: the account is a full IBAN (its check digits are wrong or it is cut short) or its last four characters`); continue; }
     if (!/^[A-Z]{2}$/.test(country)) { wrong.push(`row ${n}: the country is two letters, like NL`); continue; }
-    parsed.push({ name, k: key(name), country, last4, sha });
+    const p = { name, k: key(name), country, last4, sha, row: n };
+    const twice = parsed.get(p.k), listed = have.get(p.k);
+    if (twice && !same(p, twice)) { wrong.push(`row ${n}: the same supplier as row ${twice.row} with another account or country`); continue; }
+    if (listed && !same(p, listed)) { wrong.push(`row ${n}: listed on ${listed.imported_at.slice(0, 10)} with another account or country; an import never changes a listed account (a changed bank account is checked and called back on its own page)`); continue; }
+    parsed.set(p.k, p);
   }
   if (wrong.length) throw new BadRequest(`${wrong.slice(0, 5).join("; ")}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ""}; nothing was imported`);
-  const once = [...new Map(parsed.map((p) => [p.k, p] as const)).values()];
-  const have = new Map((await db.select<ListRow>("supplier_list", {}, { limit: READ_ROWS })).map((r) => [r.name_key, r] as const));
-  const fresh = once.filter((p) => !have.has(p.k));
+  const fresh = [...parsed.values()].filter((p) => !have.has(p.k));
   if (have.size + fresh.length > SUPPLIERS_MAX) throw new BadRequest(`the list would hold more than ${SUPPLIERS_MAX} suppliers; nothing was imported`);
   const at = now.toISOString();
-  await db.apply([db.callerGuard(caller, at), ...once.map((p) => have.has(p.k)
-    ? db.update("supplier_list", { id: have.get(p.k)!.id }, { name: p.name, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user })
-    : db.insert("supplier_list", { id: `sl_${crypto.randomUUID()}`, name: p.name, name_key: p.k, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user }))]);
+  if (fresh.length) await db.apply([db.callerGuard(caller, at), ...fresh.map((p) => db.insert("supplier_list", { id: `sl_${crypto.randomUUID()}`, name: p.name, name_key: p.k, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user }))]);
   return {
-    rows: parsed.length, added: fresh.length, updated: once.length - fresh.length, listed: have.size + fresh.length,
-    on_file_rule: "On your list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee.",
+    rows: rows.length - 1, added: fresh.length, unchanged: parsed.size - fresh.length, listed: have.size + fresh.length,
+    on_file_rule: "On your list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee. A listed account is never changed by an import.",
   };
 }
 
@@ -486,12 +499,15 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     if (s.last.last4) return s.listed.iban_last4 === s.last.last4 ? "matches" : "differs";
     return "not_compared";
   };
+  // Who listed each supplier, by name (an erased person is said as such, never their old name).
+  const names = new Map<string, string>();
+  for (const u of new Set(list.map((l) => l.imported_by))) { const p = await db.one<{ display_name: string; erased_at: string | null }>("users", { id: u }); names.set(u, !p ? "a person no longer here" : p.erased_at ? "an erased person" : clean(p.display_name, 120)); }
   const all = [...sups.values()].filter((s) => !needle || key(s.name).includes(needle))
     .sort((a, b) => (b.last?.received_at ?? "").localeCompare(a.last?.received_at ?? "") || a.name.localeCompare(b.name));
   return {
     items: all.slice(0, VALUE_LIST_CAP).map((s) => ({
       name: s.name, on_file: s.on_file, vendor_id: s.vendor_id, status: s.status, invoices: s.invoices, held: s.held, paid: s.paid, unreadable_totals: s.unreadable,
-      listed: s.listed ? { country: s.listed.country, iban_last4: s.listed.iban_last4, account: account(s) } : null,
+      listed: s.listed ? { country: s.listed.country, iban_last4: s.listed.iban_last4, account: account(s), listed_by: names.get(s.listed.imported_by) ?? "a person no longer here", listed_at: s.listed.imported_at } : null,
       totals: [...s.totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([currency, t]) => ({ currency, cents: t.cents, amount: fromCents(t.cents), count: t.count })),
       last_invoice: s.last ? { invoice_id: s.last.invoice_id, invoice_no: s.last.invoice_no, received_at: s.last.received_at, currency: s.last.currency, total: s.last.total, status: s.last.status } : null,
     })),
@@ -510,6 +526,9 @@ const refused = (kit: { json(status: number, body: unknown): Response }, e: unkn
   throw e;
 };
 
+/** The request bodies the OpenAPI document shows (cloud/src/app.ts BODIES). */
+export const VALUE_BODIES: Record<string, z.ZodType> = { "POST /v1/shadow/marks": ShadowMark, "POST /v1/shadow/import": CsvBody, "POST /v1/suppliers/import": CsvBody };
+
 export function valueRoutes<C extends ValueCtx>(kit: ValueKit<C>): ValueRoute<C>[] {
   return [
     { method: "GET", path: "/v1/shadow/decisions", summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held for review by its checks, or needs the CFO's signature, with why) beside what the company did, and whether they agree. Agreement counts only where a person decided: in the company's own process (a mark, POST /v1/shadow/marks, or its payments file, POST /v1/shadow/import) or in Purser (the CFO signed, a person rejected or released a hold); Purser's own hold and its code paying within the limit are `pending`, never agreement. Each item's `group` (yours or practice: the invoices Purser generated); the counts, per group too; `checks`, the checks' figures defined once (held for review, stopped as fraud or duplicate, new supplier; the same as GET /v1/pilot/program's); the payments file's rows matched; the limit to pay alone the company's authority map states (null when none). Reads only.", need: "read", run: async (c) =>
@@ -517,13 +536,13 @@ export function valueRoutes<C extends ValueCtx>(kit: ValueKit<C>): ValueRoute<C>
     { method: "POST", path: "/v1/shadow/marks", summary: "What the company did with one invoice in its own process, as a signed-in person says (a key is refused, 403): { invoice_id, did: paid, would_pay or rejected }; one per invoice, a new one replaces it. An invoice not in the company's records is 404 not_found; more than 1,000 marks and payments, 409 marks_full. It pays, approves and releases nothing: Shadow mode compares Purser with it.", need: "ap", run: async (c) => {
       try { return kit.json(200, await markInvoice(c.db!, c.caller!, await kit.body(c, ShadowMark, 1000), c.now)); } catch (e) { return refused(kit, e); }
     } },
-    { method: "POST", path: "/v1/shadow/import", summary: "The company's payments file, from a signed-in person (a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns invoice_no, amount and date (YYYY-MM-DD); a comma or a semicolon between cells. Each row is recorded as paid in the company's own process (amount in integer cents) and matched to an invoice by its number in Shadow mode; a row seen before is not added again. Any row that does not read (no number, an amount that is not digits with at most two decimals, a date that is not a day) refuses the whole file (400, the rows named); nothing is paid or approved by it.", need: "ap", run: async (c) =>
+    { method: "POST", path: "/v1/shadow/import", summary: "The company's payments file, from a signed-in person with a fresh passkey assertion (session only: a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns invoice_no, amount and date (YYYY-MM-DD); a comma or a semicolon between cells. Each row is recorded as paid in the company's own process (amount in integer cents) and matched to an invoice by its number in Shadow mode; a row seen before is not added again. Any row that does not read (no number, an amount that is not digits with at most two decimals, a date that is not a day) refuses the whole file (400, the rows named); nothing is paid or approved by it.", need: "ap", run: async (c) =>
       kit.json(200, await importPayments(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now)) },
     { method: "GET", path: "/v1/approvals/register", summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await approvalsRegister(c.db!, c.url.searchParams)) },
     { method: "GET", path: "/v1/suppliers/summary", summary: "The suppliers, from the company's suppliers on file, its own supplier list and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, on_your_list, or not_on_file), and for a listed one its country, the account's last four and whether the last invoice's account matches it (by the account's hash when both have one, else its last four); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await suppliersSummary(c.db!, c.url.searchParams)) },
-    { method: "POST", path: "/v1/suppliers/import", summary: "The company's supplier list, from a signed-in person (a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns name, iban and country (a full IBAN, checked by its check digits and kept only as its last four and the account's SHA-256, or its last four; the country, two letters, may come from the IBAN). A name already listed is updated. Any row that does not read refuses the whole file (400, the rows named). On the list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee (src/ap/vendors.ts); nothing is paid, approved or added at the bank by it.", need: "ap", run: async (c) =>
+    { method: "POST", path: "/v1/suppliers/import", summary: "The company's supplier list, from a signed-in person with a fresh passkey assertion (session only: a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns name, iban and country (a full IBAN, checked by its check digits and kept only as its last four and the account's SHA-256, or its last four; the country, two letters, may come from the IBAN). A name already listed is updated. Any row that does not read refuses the whole file (400, the rows named). On the list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee (src/ap/vendors.ts); nothing is paid, approved or added at the bank by it.", need: "ap", run: async (c) =>
       kit.json(200, await importSuppliers(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now)) },
   ];
 }

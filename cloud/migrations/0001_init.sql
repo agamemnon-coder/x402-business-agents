@@ -733,7 +733,7 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
--- The pilot made for a real company's records (12 Dec 2026, 0029_pilot_logic.sql; cloud/src/pilotFigures.ts): the
+-- The pilot made for a real company's records (12 Dec 2026, 0032_pilot_logic.sql; cloud/src/pilotFigures.ts): the
 -- company's own supplier list (never a full IBAN; on it is not on file), what the company did with each invoice in its
 -- own process (Shadow mode's comparison), and the invoices the sandbox tools generated (practice, apart from its own).
 CREATE TABLE IF NOT EXISTS supplier_list (tenant_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL, country TEXT NOT NULL, iban_last4 TEXT NOT NULL, iban_sha256 TEXT, imported_at TEXT NOT NULL, imported_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, name_key));

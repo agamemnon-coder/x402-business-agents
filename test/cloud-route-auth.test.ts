@@ -104,11 +104,16 @@ describe("every API route states its auth requirement", () => {
 describe("sensitive settings are step-up routes", () => {
   it("lists only routes that exist and need admin (or approve: the approver's own passkey and security key, docs/security/roles.md)", () => {
     const table = new Map(ROUTES.map((r) => [key(r), r]));
+    // 12 Dec: the pilot's three statements (what the company did, its payments file, its supplier list) are the AP
+    // clerk's too, so they need ap (admin covers it), with the same fresh passkey assertion and never a key.
+    const AP_STEP_UP = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/suppliers/import"]);
+    const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
-      expect(k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : "admin", k).toBe(table.get(k)!.need);
+      expect(needOf(k), k).toBe(table.get(k)!.need);
     }
-    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe("admin");
+    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : "admin");
+    for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
   });
 

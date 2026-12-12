@@ -102,7 +102,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
-import { valueRoutes } from "./valueRoutes.js";
+import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
@@ -383,7 +383,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -2158,8 +2158,10 @@ export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: bo
       summary: r.summary,
       ...(params.length ? { parameters: params } : {}),
       ...(reqBody ? { requestBody: { required: true, content: { "application/json": { schema: jsonSchemaOf(reqBody) } } } } : {}),
-      security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : [{ bearer: [r.need] }],
+      // A session-only route (./stepUp.ts SESSION_ONLY_ROUTES): a signed-in person's passkey session; a key is refused.
+      security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? [{ session: [r.need] }] : [{ bearer: [r.need] }],
       "x-purser-needs": r.need,
+      ...(SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-session-only": true } : {}),
       ...(isInternal(r.path, r.need) ? { "x-internal": true } : {}),
       ...(ASSERTION_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" : "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" }
         : ALWAYS_STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": "always: a signed-in owner, passkey checked in the last five minutes" }
@@ -2175,7 +2177,7 @@ export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: bo
     servers: [{ url: origin }],
     ...(o.readOnly ? {} : { tags: Object.entries(TAG_DESCRIPTIONS).filter(([name]) => !o.publicOnly || !INTERNAL_TAGS.has(name)).map(([name, description]) => ({ name, description })) }),
     "x-purser-safety": "A key reads (read) and files an invoice's payment for the CFO's approval (propose). No key approves: approving needs the approve scope, a signed-in CFO's (an owner's only in a company with no CFO), and their passkey over the exact terms (POST /v1/engine/proposals/{id}/approve refuses every key).",
-    components: { responses: Object.fromEntries(Object.entries(ERRORS).map(([name, [, description]]) => [name, ERROR(description)])), schemas: { ...API_SCHEMAS, Error: { type: "object", required: ["error", "code"], properties: { error: { type: "string", description: "What went wrong, for a person" }, code: { type: "string", enum: [...Object.values(CODES), "step_up_required"], description: "Stable, for a program" } } } }, securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "An API key (pck_...; scopes read, sync, admin, propose; never approve) or a passkey session (pcs....; its role's scopes: a CFO's carry approve, docs/security/roles.md)" }, platformAdmin: { type: "http", scheme: "bearer" } } },
+    components: { responses: Object.fromEntries(Object.entries(ERRORS).map(([name, [, description]]) => [name, ERROR(description)])), schemas: { ...API_SCHEMAS, Error: { type: "object", required: ["error", "code"], properties: { error: { type: "string", description: "What went wrong, for a person" }, code: { type: "string", enum: [...Object.values(CODES), "step_up_required"], description: "Stable, for a program" } } } }, securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "An API key (pck_...; scopes read, sync, admin, propose; never approve) or a passkey session (pcs....; its role's scopes: a CFO's carry approve, docs/security/roles.md)" }, platformAdmin: { type: "http", scheme: "bearer" }, session: { type: "http", scheme: "bearer", description: "A passkey session only (pcs....), with its role's scopes; an API key is refused with 403 whatever its scopes (x-purser-session-only)" } } },
     paths,
   };
 }

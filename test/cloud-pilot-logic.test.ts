@@ -10,7 +10,9 @@
 //   - The pilot page's "sign your first payment" step is a link to the invoice; nothing on it approves.
 //   - A pilot company's menu: eight pages, the rest one search away.
 // Refusals: a key, a role without ap, another company's invoice, a body that does not fit, a file with a bad row.
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LAZY_TENANT_TABLES, purgeExpired } from "../cloud/src/privacy.js";
 import { consolePage } from "../cloud/src/console.js";
 import { PILOT_JS } from "../cloud/src/consolePilot.js";
 import { EXIT_JS } from "../cloud/src/consoleExit.js";
@@ -22,7 +24,13 @@ import { accountSha, csvRows, ibanValid } from "../cloud/src/valueRoutes.js";
 import { accountKey } from "../src/payouts/routes.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { SUPPLIERS } from "../src/sandbox/generator.js";
-import { addPerson, ORIGIN, RP, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+/**
+ * The three writes are session-only step-up routes (cloud/src/stepUp.ts): a signed-in person's passkey checked in the
+ * last five minutes. The test's sessions are older on the test clock, so each write carries a fresh step-up token.
+ */
+const up = (c: TestCloud, t: { session: string; ownerPasskey?: TestTenant["ownerPasskey"]; passkey?: TestTenant["ownerPasskey"] }) => stepUpHeaders(c, t.session, (t.ownerPasskey ?? t.passkey)!);
 
 const DAY = 86_400_000;
 /** The parts of GET /v1/pilot/program and GET /v1/shadow/decisions these tests read. */
@@ -109,7 +117,7 @@ describe("Shadow mode: only a person's decision counts", () => {
     expect(d.summary.groups.yours.invoices).toBe(3);
     // The company marks what it did in its own process: it paid the fraud case, rejected the other, paid the clean one.
     for (const [id, did] of [["AP-1", "paid"], ["AP-2", "rejected"], ["AP-3", "would_pay"]] as const) {
-      const r = await c.req("POST", "/v1/shadow/marks", { key: A.session, body: { invoice_id: id, did } });
+      const r = await c.req("POST", "/v1/shadow/marks", { key: A.session, headers: await up(c, A), body: { invoice_id: id, did } });
       expect(r.status, id).toBe(200);
     }
     d = await shadow(A);
@@ -118,7 +126,7 @@ describe("Shadow mode: only a person's decision counts", () => {
     expect(by["AP-2"]).toMatchObject({ did: "marked_rejected", match: "agree" });
     expect(by["AP-3"]).toMatchObject({ did: "marked_would_pay", match: "agree" });
     // A new mark replaces the old one: one per invoice.
-    expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, body: { invoice_id: "AP-1", did: "rejected" } })).status).toBe(200);
+    expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, headers: await up(c, A), body: { invoice_id: "AP-1", did: "rejected" } })).status).toBe(200);
     expect((await c.env.sql.all("SELECT id FROM shadow_marks WHERE tenant_id = ? AND invoice_id = 'AP-1'", [A.id])).length).toBe(1);
     expect((await shadow(A)).items.find((i) => i.invoice_id === "AP-1")).toMatchObject({ did: "marked_rejected", match: "agree" });
   });
@@ -135,26 +143,42 @@ describe("Shadow mode: only a person's decision counts", () => {
     expect((await c.req("POST", "/v1/shadow/marks", { key: cfo.session, body })).status).toBe(403);
     expect((await c.req("POST", "/v1/shadow/marks", { body })).status).toBe(401);
     // B cannot mark A's invoice: it is not in B's records.
-    const other = await c.req("POST", "/v1/shadow/marks", { key: B.session, body });
+    const other = await c.req("POST", "/v1/shadow/marks", { key: B.session, headers: await up(c, B), body });
     expect(other.status).toBe(404);
     expect(other.json.code).toBe("not_found");
     for (const bad of [{ invoice_id: "AP-3", did: "approved" }, { invoice_id: "AP-3", did: "paid", note: "x" }, { invoice_id: "<b>", did: "paid" }, { invoice_id: "AP-3" }]) {
-      expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, body: bad })).status, JSON.stringify(bad)).toBe(400);
+      expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, headers: await up(c, A), body: bad })).status, JSON.stringify(bad)).toBe(400);
     }
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks", []))!.n).toBe(before);
     // The AP clerk may say what the company did.
-    expect((await c.req("POST", "/v1/shadow/marks", { key: clerk.session, body })).status).toBe(200);
+    expect((await c.req("POST", "/v1/shadow/marks", { key: clerk.session, headers: await up(c, clerk), body })).status).toBe(200);
+  });
+
+  it("refuses the payments file to an admin key, a viewer, an accountant and the CFO; nothing is written", async () => {
+    const count = async () => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks", []))!.n;
+    const before = await count();
+    const csv = "invoice_no,amount,date\nBT-3,50.00,2026-11-20\n";
+    const admin = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "admin key two", scopes: ["admin"] } })).json.api_key as string;
+    const viewer = await addPerson(c, "alpha", A.session, "viewer", "Viewer two");
+    const accountant = await addPerson(c, "alpha", A.session, "accountant", "Accountant two");
+    const cfo = await addPerson(c, "alpha", A.session, "cfo", "CFO two");
+    for (const [who, key] of [["admin key", admin], ["viewer", viewer.session], ["accountant", accountant.session], ["cfo", cfo.session]] as const) {
+      const r = await c.req("POST", "/v1/shadow/import", { key, body: { csv } });
+      expect(r.status, who).toBe(403);
+    }
+    expect((await c.req("POST", "/v1/shadow/import", { body: { csv } })).status).toBe(401);
+    expect(await count()).toBe(before);
   });
 
   it("imports the company's payments file: matched by invoice number, an amount that differs said, a bad row refuses the whole file", async () => {
     await invoice(B, "AP-B1", { no: "INV-77", total: "1309.50", status: "ready" });
     await invoice(B, "AP-B2", { no: "INV-78", total: "10.00", status: "needs_review", findings: [{ code: "possible_duplicate", level: "review" }] });
     const csv = "invoice_no;amount;date\r\ninv-77;1309,50;2026-11-20\r\n\"INV-78\";12.00;2026-11-21\r\nNOT-SEEN;5;2026-11-22\r\n";
-    const r = await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv } });
+    const r = await c.req("POST", "/v1/shadow/import", { key: B.session, headers: await up(c, B), body: { csv } });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ rows: 3, added: 3, already: 0 });
     // The same file again adds nothing.
-    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv } })).json).toMatchObject({ added: 0, already: 3 });
+    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, headers: await up(c, B), body: { csv } })).json).toMatchObject({ added: 0, already: 3 });
     const d = await shadow(B);
     const by = Object.fromEntries(d.items.map((i) => [i.invoice_id, i]));
     expect(by["AP-B1"]).toMatchObject({ did: "csv_paid", match: "agree", csv_amount_differs: false });
@@ -164,11 +188,11 @@ describe("Shadow mode: only a person's decision counts", () => {
     // A row that does not read: the whole file is refused, its rows named, nothing added.
     const n = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks WHERE tenant_id = ?", [B.id]))!.n;
     for (const bad of ["invoice_no,amount,date\nX-1,12.345,2026-11-20\n", "invoice_no,amount,date\nX-1,=1+1,2026-11-20\n", "invoice_no,amount,date\nX-1,10,20-11-2026\n", "number,sum\nX-1,10\n", "invoice_no,amount,date\n"]) {
-      const b = await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv: bad } });
+      const b = await c.req("POST", "/v1/shadow/import", { key: B.session, headers: await up(c, B), body: { csv: bad } });
       expect(b.status, bad).toBe(400);
       expect(String(b.json.error), bad).toMatch(/nothing was imported/);
     }
-    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv: "x".repeat(200_001) } })).status).toBe(400);
+    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, headers: await up(c, B), body: { csv: "x".repeat(200_001) } })).status).toBe(400);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks WHERE tenant_id = ?", [B.id]))!.n).toBe(n);
     // A's records are A's: B's file matched none of A's invoices, and A sees no payments file.
     expect((await shadow(A)).payments_file.rows).toBe(0);
@@ -194,16 +218,16 @@ describe("the supplier list: brought by the company, never a full IBAN, never on
   it("imports names, last fours and hashes; a listed supplier's invoice still waits for a person and the CFO", async () => {
     const newOnes = SUPPLIERS.filter((s) => !s.onFile);
     const csv = ["name,iban,country", ...newOnes.map((s) => `"${s.name}",${s.iban},`), "Kleine Leverancier BV,4300,NL"].join("\n");
-    const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv } });
+    const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv } });
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ rows: newOnes.length + 1, added: newOnes.length + 1, updated: 0 });
+    expect(r.json).toMatchObject({ rows: newOnes.length + 1, added: newOnes.length + 1, unchanged: 0 });
     expect(String(r.json.on_file_rule)).toMatch(/not on file/);
     // Never the full IBAN: the last four and the account's hash only.
     const rows = await c.env.sql.all<Record<string, unknown>>("SELECT * FROM supplier_list WHERE tenant_id = ?", [S.id]);
     for (const s of newOnes) expect(JSON.stringify(rows)).not.toContain(s.iban.replace(/\s/g, ""));
     expect(rows.find((x) => x.name === "Kleine Leverancier BV")).toMatchObject({ iban_last4: "4300", iban_sha256: null, country: "NL" });
-    // Importing again updates by name; nothing is doubled.
-    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv } })).json).toMatchObject({ added: 0, updated: newOnes.length + 1 });
+    // Importing the same list again changes nothing and doubles nothing.
+    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv } })).json).toMatchObject({ added: 0, unchanged: newOnes.length + 1 });
     // Generated invoices from those suppliers: a listed one is still held as a new supplier, and nothing went on file.
     const g = await c.req("POST", "/v1/sandbox/generate", { key: S.session, body: { pack: "mixed", n: 12, seed: "listed-suppliers" } });
     expect(g.status).toBe(201);
@@ -224,13 +248,53 @@ describe("the supplier list: brought by the company, never a full IBAN, never on
     expect(sum.listed).toBe(newOnes.length + 1);
     const seen = sum.items.find((x) => listed.has(x.name) && x.listed && x.listed.account !== "not_compared");
     expect(seen).toBeDefined();
-    expect(seen).toMatchObject({ status: "on_your_list", on_file: false, listed: { account: "matches" } });
+    expect(seen).toMatchObject({ status: "on_your_list", on_file: false, listed: { account: "matches", listed_by: "Owner" } });
+    expect((seen!.listed as unknown as { listed_at: string }).listed_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const shadow = (await c.req("GET", "/v1/shadow/decisions", { key: S.session })).json as unknown as { summary: { groups: { practice: { invoices: number }; yours: { invoices: number } } } };
     expect(shadow.summary.groups.practice.invoices).toBeGreaterThan(0);
     expect(shadow.summary.groups.yours.invoices).toBe(0);
     // Another company sees none of it.
     expect(((await c.req("GET", "/v1/suppliers/summary", { key: O.session })).json as unknown as { listed: number }).listed).toBe(0);
   }, 120_000);
+
+  it("never lets an import change a listed account: a clerk's re-import with another IBAN is refused, the list unchanged", async () => {
+    const first = "name,iban,country\nVeldhoek Leveranties BV,NL91ABNA0417164300,NL\n";
+    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv: first } })).status).toBe(200);
+    const before = await c.env.sql.all("SELECT * FROM supplier_list WHERE tenant_id = ? ORDER BY id", [S.id]);
+    const clerk = await addPerson(c, "sandco", S.session, "clerk");
+    // Another valid IBAN for the same name (in other case and spacing): refused whole, the IBAN never in the answer.
+    for (const csv of ["name,iban,country\nveldhoek  leveranties bv,DE89370400440532013000,DE\n", "name,iban,country\nVeldhoek Leveranties BV,4301,NL\n", "name,iban,country\nVeldhoek Leveranties BV,4300,NL\n"]) {
+      const r = await c.req("POST", "/v1/suppliers/import", { key: clerk.session, headers: await up(c, clerk), body: { csv } });
+      expect(r.status, csv).toBe(400);
+      expect(String(r.json.error)).toMatch(/never changes a listed account/);
+      expect(JSON.stringify(r.json)).not.toMatch(/DE89370400440532013000|NL91ABNA0417164300/);
+    }
+    // Two rows of one file naming one supplier with two accounts: refused too.
+    const two = await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv: "name,iban,country\nNieuw BV,NL91ABNA0417164300,NL\nNieuw BV,DE89370400440532013000,DE\n" } });
+    expect(two.status).toBe(400);
+    expect(String(two.json.error)).toMatch(/another account/);
+    expect(await c.env.sql.all("SELECT * FROM supplier_list WHERE tenant_id = ? ORDER BY id", [S.id])).toEqual(before);
+  });
+
+  it("refuses an over-long name rather than cutting it, a country that is not the IBAN's, and never echoes an IBAN", async () => {
+    const before = (await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length;
+    const long = "A".repeat(140);
+    for (const [csv, why] of [
+      [`name,iban,country\n${long}B,4300,NL\n${long}C,4301,NL\n`, /longer than 140/],
+      ["name,iban,country\nGrens BV,NL91ABNA0417164300,DE\n", /not the IBAN's own/],
+      ["name,iban,country\nTypo BV,NL91ABNA0417164301,NL\n", /check digits/],
+    ] as const) {
+      const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv } });
+      expect(r.status, csv).toBe(400);
+      expect(String(r.json.error)).toMatch(why);
+      expect(JSON.stringify(r.json)).not.toMatch(/NL91ABNA041716430[01]/);
+    }
+    expect((await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length).toBe(before);
+    // A payments file's over-long invoice number is refused, not cut.
+    const p = await c.req("POST", "/v1/shadow/import", { key: S.session, headers: await up(c, S), body: { csv: `invoice_no,amount,date\n${"9".repeat(121)},10,2026-11-20\n` } });
+    expect(p.status).toBe(400);
+    expect(String(p.json.error)).toMatch(/longer than 120/);
+  });
 
   it("refuses a key, a role without ap and a file with a row that does not read; nothing is written", async () => {
     const before = (await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length;
@@ -240,11 +304,11 @@ describe("the supplier list: brought by the company, never a full IBAN, never on
     expect((await c.req("POST", "/v1/suppliers/import", { key: admin, body: { csv: good } })).status).toBe(403);
     expect((await c.req("POST", "/v1/suppliers/import", { key: acc.session, body: { csv: good } })).status).toBe(403);
     for (const bad of ["name,iban,country\nAcme BV,NL91ABNA0417164301,NL\n", "name,iban,country\nAcme BV,12,NL\n", "name,iban,country\n,NL91ABNA0417164300,NL\n", "name,iban,country\nAcme BV,4300,Netherlands\n", "supplier_name,account_no\nAcme,4300\n"]) {
-      const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv: bad } });
+      const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv: bad } });
       expect(r.status, bad).toBe(400);
       expect(String(r.json.error)).toMatch(/nothing was imported/);
     }
-    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv: good, extra: 1 } })).status).toBe(400);
+    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, headers: await up(c, S), body: { csv: good, extra: 1 } })).status).toBe(400);
     expect((await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length).toBe(before);
   });
 });
@@ -358,6 +422,73 @@ describe("the pilot's figures, defined once and the same on every page", () => {
     expect(PILOT_JS).not.toMatch(/\/approve|\/pay'|method:'POST',body:\{proposal/);
     // Nothing was approved by reading it.
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ? AND event = 'proposal.approved'", [P.id]))!.n).toBe(0);
+  });
+});
+
+describe("what the company brings stays data", () => {
+  let c: TestCloud, F: TestTenant;
+  beforeAll(async () => { c = testCloud(); F = await c.tenant("formula-co"); }, 60_000);
+  afterAll(() => c.close());
+
+  it("keeps names and invoice numbers that start with = + - @ as plain text in every answer and on every page", async () => {
+    const evil = ["=HYPERLINK(\"http://evil.example\")", "+cmd|' /C calc'!A0", "-2+3", "@SUM(1+1)"];
+    const csv = ["name,iban,country", ...evil.map((n, i) => `"${n.replace(/"/g, '""')}",${String(4300 + i)},NL`)].join("\n");
+    expect((await c.req("POST", "/v1/suppliers/import", { key: F.session, headers: await up(c, F), body: { csv } })).status).toBe(200);
+    const pay = ["invoice_no,amount,date", ...evil.map((n, i) => `"${n.replace(/"/g, '""')}",${10 + i},2026-11-20`)].join("\n");
+    expect((await c.req("POST", "/v1/shadow/import", { key: F.session, headers: await up(c, F), body: { csv: pay } })).status).toBe(200);
+    for (const [i, n] of evil.entries()) {
+      const body = { id: `AP-F${i}`, vendor: n, invoice_no: n, currency: "EUR", total: "10.00", status: "ready", findings: [], received_at: "2026-11-02T09:00:00Z" };
+      await c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, '2026-12-31', 'EUR', '10.00', 'ready', ?, '2026-11-02T09:00:00Z', '2026-11-02T09:00:00Z', 1, ?, 'x')",
+        [F.id, `AP-F${i}`, n, n, H(String(i)), JSON.stringify(body)]);
+    }
+    // Stored and answered exactly as given: text, never evaluated or rewritten (a spreadsheet export escapes it).
+    const sup = (await c.req("GET", "/v1/suppliers/summary", { key: F.session })).json as unknown as { items: { name: string }[] };
+    for (const n of evil) expect(sup.items.map((x) => x.name)).toContain(n);
+    const sh = (await c.req("GET", "/v1/shadow/decisions", { key: F.session })).json as unknown as { items: { vendor: string; invoice_no: string; did: string }[] };
+    for (const n of evil) expect(sh.items.find((x) => x.invoice_no === n)).toMatchObject({ vendor: n, did: "csv_paid" });
+    // On the page: set as text only; the pages' scripts never write markup.
+    for (const js of [SHADOW_JS, EXIT_JS, PILOT_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+    const pages = renderPages({ "/v1/shadow/decisions": sh }, { scopes: ["read"] }) as unknown as { run(name: string, fn: string): Promise<void>; roots: Record<string, FakeEl> };
+    await pages.run("shadow", "shadowView");
+    const text = rowsOf(pages.roots.shadow!).join("\n");
+    for (const n of evil) expect(text).toContain(n);
+    // The approvals register's CSV, the one spreadsheet export, makes each such cell inert.
+    const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
+    expect(html).toContain(`const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;`);
+  });
+
+  it("purges the pilot's tables with a closed company, and only that company's", async () => {
+    const O = await c.tenant("other-formula-co");
+    for (const t of [F, O]) {
+      await c.env.sql.run("INSERT INTO pilot_program (tenant_id, id, pace, total, released, manual_minutes, updated_at) VALUES (?, 'main', 'realtime', 100, 0, 12, '2026-11-01T00:00:00Z')", [t.id]);
+      await c.env.sql.run("INSERT INTO pilot_releases (tenant_id, seq, released_at, scenario, fraud, filed, invoice_id) VALUES (?, 0, '2026-11-01T00:00:00Z', 'clean', 0, 'email', 'AP-1')", [t.id]);
+      await c.env.sql.run("INSERT INTO claude_reads (tenant_id, doc, reader, started_at) VALUES (?, 'abcdef0123456789', 'claude', '2026-11-01T00:00:00Z')", [t.id]);
+      await c.env.sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, at) VALUES (?, 'AP-2', 'clean', 0, '2026-11-01T00:00:00Z')", [t.id]);
+    }
+    expect((await c.req("POST", "/v1/close", { key: F.key })).status).toBe(200);
+    const purged = await purgeExpired(c.env.sql, c.env.blobs, new Date(c.clock.now.getTime() + 400 * DAY));
+    expect(purged).toContain(F.id);
+    expect(purged).not.toContain(O.id);
+    for (const table of ["pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "supplier_list", "shadow_marks"]) {
+      expect((await c.env.sql.all(`SELECT 1 FROM ${table} WHERE tenant_id = ?`, [F.id])).length, table).toBe(0);
+    }
+    for (const table of ["pilot_program", "pilot_releases", "claude_reads", "sandbox_generated"]) {
+      expect((await c.env.sql.all(`SELECT 1 FROM ${table} WHERE tenant_id = ?`, [O.id])).length, table).toBe(1);
+    }
+    expect(LAZY_TENANT_TABLES).toEqual(expect.arrayContaining(["pilot_program", "pilot_releases", "claude_reads", "sandbox_generated"]));
+  });
+});
+
+describe("the migrations", () => {
+  it("use each number once, the pilot's after next-8's 0029 to 0031", () => {
+    const files = readdirSync("cloud/migrations").filter((f) => f.endsWith(".sql"));
+    const numbers = files.map((f) => f.slice(0, 4));
+    // Each number once, but for the two 0002s that shipped before this rule (0002_edge.sql and 0002_try_extras.sql).
+    expect(numbers.filter((n, i) => numbers.indexOf(n) !== i)).toEqual(["0002"]);
+    expect(files.filter((f) => f.startsWith("0002_"))).toEqual(["0002_edge.sql", "0002_try_extras.sql"]);
+    expect(files.filter((f) => f.startsWith("0032_"))).toEqual(["0032_pilot_logic.sql"]);
+    expect(files.some((f) => f.includes("pilot_logic") && !f.startsWith("0032_"))).toBe(false);
+    expect(readFileSync("cloud/migrations/0001_init.sql", "utf8")).toContain("0032_pilot_logic.sql");
   });
 });
 

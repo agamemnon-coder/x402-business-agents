@@ -1,4 +1,4 @@
--- The pilot made for a real company's records (12 Dec 2026; cloud/src/pilotFigures.ts, cloud/src/valueRoutes.ts): the
+-- The pilot made for a real company's records (12 Dec 2026; numbered 0032 after next-8's 0029 to 0031; cloud/src/pilotFigures.ts, cloud/src/valueRoutes.ts): the
 -- company's own supplier list, what the company says it did with each invoice in its current process, and which
 -- invoices the sandbox tools generated (so "your invoices" and "practice invoices" are counted apart). The same tables
 -- are in 0001_init.sql for a new database. Every row carries the company's id, and every query names it.

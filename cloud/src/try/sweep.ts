@@ -42,7 +42,8 @@ export async function sweepTry(a: {
       ]);
       // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
       // checkpoint resets and keys, and any waiting alert target; each one on its own.
-      for (const table of ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations"]) {
+      // The pilot's tables (12 Dec: its programme, releases, Claude's reads and the sandbox tools' invoices) the same way.
+      for (const table of ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated"]) {
         try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch { /* no such table yet */ }
       }
       swept.push(id);
