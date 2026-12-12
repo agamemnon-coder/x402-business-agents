@@ -11416,6 +11416,15 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-137",
+   "title": "Brain command centre and Purser Print: one posture from every weak spot, agent, gate and note, printed or saved as PDF from the machine's own reads",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/command.ts, test/brain-command.test.ts, appliance/workstation/ui/print.js",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

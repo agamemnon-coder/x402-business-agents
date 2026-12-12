@@ -380,3 +380,22 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .vps-acts { flex-wrap: wrap; gap: 6px; }
 .vps-side { position: sticky; top: 8px; } .vps-snaps li { margin: 6px 0; font-size: 13px; }
 @media (max-width: 1100px) { .vps { grid-template-columns: 1fr; } }
+/* Purser Print (print.js): reports as paper */
+.pr { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.pr-list { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; }
+.pr-item { text-align: left; background: var(--card, #11151f); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 10px 12px; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font: inherit; }
+.pr-item span { font-size: 12px; opacity: .65; } .pr-item.on { border-color: #8ab4ff; box-shadow: inset 3px 0 0 #8ab4ff; }
+.pr-bar-top { gap: 8px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+.pr-paper { background: #fff; color: #111; max-width: 860px; margin: 0 auto; padding: 48px 56px; border-radius: 4px; box-shadow: 0 10px 40px rgba(0,0,0,.45); font: 11pt/1.45 system-ui, sans-serif; }
+.pr-paper h1 { font-size: 22pt; margin: 6px 0 4px; } .pr-paper h2 { font-size: 13pt; margin: 22px 0 6px; border-bottom: 2px solid #111; padding-bottom: 3px; }
+.pr-head { display: flex; justify-content: space-between; font-size: 9pt; color: #555; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+.pr-lede { color: #555; margin: 2px 0 8px; } .pr-big { font-size: 18pt; font-weight: 700; margin: 4px 0; }
+.pr-table, .pr-kv { border-collapse: collapse; width: 100%; font-size: 9pt; } .pr-table th, .pr-table td, .pr-kv th, .pr-kv td { border: 1px solid #ddd; padding: 3px 6px; text-align: left; vertical-align: top; }
+.pr-table th, .pr-kv th { background: #f2f4f8; font-weight: 600; } .pr-kv th { width: 30%; }
+.pr-bars { display: flex; flex-direction: column; gap: 3px; font-size: 9pt; } .pr-bar { display: grid; grid-template-columns: 160px 1fr 40px; gap: 8px; align-items: center; }
+.pr-bar i { background: #eef1f6; height: 10px; display: block; } .pr-bar b { display: block; height: 10px; background: #3b5bdb; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-bar b.critical { background: #e03131; } .pr-bar b.high { background: #e8590c; } .pr-bar b.medium { background: #f08c00; } .pr-bar b.low { background: #3b5bdb; } .pr-bar em { font-style: normal; text-align: right; }
+.pr-foot { margin-top: 28px; border-top: 1px solid #ddd; padding-top: 6px; font-size: 8pt; color: #666; }
+.pr-sec { break-inside: auto; } .pr-table tr { break-inside: avoid; }
+@media print { body.printing .print-area .pr-paper { box-shadow: none; max-width: none; padding: 0; border-radius: 0; } }
+@media (max-width: 900px) { .pr { grid-template-columns: 1fr; } .pr-list { position: static; } }

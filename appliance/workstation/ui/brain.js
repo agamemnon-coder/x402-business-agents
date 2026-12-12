@@ -16,7 +16,7 @@
 (function () {
   // A calm palette for a black field: each space a hue, all at the same quiet lightness, so no space shouts.
   var PALETTE = ["#8ab4ff", "#5eead4", "#f0b45a", "#f48fb1", "#b39dfc", "#67d3f0", "#f59f6b", "#b5e36b", "#e59bf5", "#9aa7bd"];
-  var FORMS = [["flow", "Flow"], ["space", "Space"], ["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
+  var FORMS = [["command", "Command"], ["flow", "Flow"], ["space", "Space"], ["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
   var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["weak", "Weak", "Where is this machine weak, worst first?"], ["dead", "Dead", "What does nothing reach?"], ["quiet", "Quiet", ""]];
   var GROUPS = [["space", "Space"], ["author", "Author"], ["status", "Status"], ["kind", "Kind"], ["confidence", "Confidence"]];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -24,10 +24,10 @@
 
   function mount(box, k) {
     var h = k.h, ui = k.ui, act = k.act, call = k.call, read = k.read, reduced = k.reduced;
-    var opt = { form: "flow", group: "space", colour: "space", size: "links", time: "month", edges: true };
+    var opt = { form: "command", group: "space", colour: "space", size: "links", time: "month", edges: true };
     var filt = {}, view = null, answer = null, answerKind = "quiet", colours = {}, hover = null, selected = null, trail = {}, cutoff = null;
     var zoom = 1, panX = 0, panY = 0, listMode = false, detail = 0.6, swap = false, counts = true;
-    var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null, flowEngine = null, spaceEngine = null;
+    var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null, flowEngine = null, spaceEngine = null, cmdEngine = null;
 
     // ---- the panel: sections of quiet controls --------------------------------------------------------------------
     function section(title, body) { return h("section", { cls: "bp-sec" }, h("h3", { text: title }), body); }
@@ -56,6 +56,7 @@
       h("div", { cls: "bp-head" }, h("b", { text: "purser" }), h("span", { text: "brain" })),
       q,
       section("Arrangement", h("label", { cls: "bp-arr" }, h("span", { text: "Overview" }), detailIn, h("span", { text: "Detail" }))),
+      section("Report", [ui("pick", "Print / PDF: brain report", function () { window.PurserPrint.printReport(k, "brain"); })]),
       section("Form", [seg(FORMS, opt.form, function (v) { opt.form = v; answerKind = "quiet"; answer = null; question.textContent = ""; sentence.textContent = ""; load(); }, 4), toggle("System: the whole OS", system, function (v) { system = v; load(); }), toggle("Counts", counts, function (v) { counts = v; paint(); }), toggle("Links", opt.edges, function (v) { opt.edges = v; load(); })]),
       section("Answers", [seg(ANSWERS.map(function (a) { return [a[0], a[1]]; }), "quiet", function (v) { answerKind = v; if (v !== "weak" && v !== "dead") { healthBox.textContent = ""; if (engine) engine.mark({}); } if (v === "quiet") { answer = null; question.textContent = ""; sentence.textContent = ""; paint(); } else loadAnswer(); }, 4), question, sentence]),
       section("Axes", [select("Across", [["month", "Month"], ["week", "Week"], ["year", "Year"]], opt.time, function (v) { opt.time = v; load(); }), select("Rings · bands", GROUPS, opt.group, function (v) { opt.group = v; load(); }), h("div", { cls: "bp-row" }, ui("pick", "Swap", function () { swap = !swap; paint(); }), h("span", { cls: "faint", text: "across ⇄ down" }))]),
@@ -67,6 +68,7 @@
     var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
     var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them", hidden: true });
     var scanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain's vector space: every note embedded here, in 3-D, with its clusters and nearest notes", hidden: true });
+    var ccanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The command centre: the threat level and its reasons, a radar of the weak spots by sector, the counts, the pulse, the gates and the feed", hidden: true });
     var fcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "Which AI agent does what: the lanes, the hand-offs, the money path's gates, and what they did", hidden: true });
     // The flow's own controls: the walk-through of one invoice, the same with one cent changed, back to the overview;
     // and the caption that says each step (it is the design shown, not a payment).
@@ -89,7 +91,7 @@
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "bs" }, canvas, gcanvas, fcanvas, scanvas, flowBar, flowCaption, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
+    var stage = h("div", { cls: "bs" }, canvas, gcanvas, ccanvas, fcanvas, scanvas, flowBar, flowCaption, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
@@ -118,10 +120,11 @@
     // ---- loading ---------------------------------------------------------------------------------------------------
     function load() {
       status.textContent = "Arranging your record…";
+      if (opt.form === "command") { loadCommand(); }
       if (opt.form === "flow") { loadFlow(); }
       if (opt.form === "space") { loadSpace(); }
       var graph = opt.form === "graph";
-      call("brain.view", Object.assign({}, opt, filt, graph || opt.form === "flow" || opt.form === "space" ? { form: "spheres" } : {}), function (r) {
+      call("brain.view", Object.assign({}, opt, filt, graph || opt.form === "flow" || opt.form === "space" || opt.form === "command" ? { form: "spheres" } : {}), function (r) {
         if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
         var old = {};
         if (view) view.points.forEach(function (p) { old[p.id] = p; });
@@ -149,6 +152,17 @@
       tip.appendChild(h("span", { text: " " + hh.note.space + (hh.note.date ? " · " + hh.note.date : "") + (hh.note.untrusted ? " · written by a model" : "") }));
       if (hh.cluster) tip.appendChild(h("span", { cls: "bs-tip-row", text: "Cluster: " + hh.cluster.terms.join(", ") }));
       if (hh.near.length) tip.appendChild(h("span", { cls: "bs-tip-row", text: hh.near.length + " nearest, cosine " + hh.near.map(function (n) { return n[1].toFixed(2); }).join(", ") }));
+      tip.style.left = (x + 14) + "px"; tip.style.top = (y + 14) + "px";
+    }
+    /** The command centre: the posture from every weak spot, agent, gate and note (brain.command). */
+    function loadCommand() {
+      if (!cmdEngine) cmdEngine = window.PurserBrainCommand.create(ccanvas, { reduced: reduced, onHover: cmdHover, onPick: function (b) { if (b) { sentence.textContent = b.severity + " · " + b.at + ": " + b.title; } } });
+      call("brain.command", {}, function (r) { if (r && r.ok) { cmdEngine.set(r.data); sentence.textContent = r.data.sentence; paint(); } else status.textContent = (r && r.message) || "The command centre did not answer"; });
+    }
+    function cmdHover(b, x, y) {
+      if (!b) { tip.hidden = true; return; }
+      tip.hidden = false; tip.textContent = "";
+      tip.appendChild(h("b", { text: b.title })); tip.appendChild(h("span", { cls: "bs-tip-row", text: b.severity + " · " + b.at }));
       tip.style.left = (x + 14) + "px"; tip.style.top = (y + 14) + "px";
     }
     /** The agents' flow: which agent does what, from the hub's read, the audit log and Sentinel (brain.flow). */
@@ -365,18 +379,19 @@
 
     // ---- painting: points, links, frames, labels --------------------------------------------------------------------
     function paint() {
-      if (!view && opt.form !== "flow" && opt.form !== "space") return;
+      if (!view && opt.form !== "flow" && opt.form !== "space" && opt.form !== "command") return;
       var chart = answer && answerKind !== "quiet" && answerKind !== "weak" && answerKind !== "dead";
-      var g = opt.form === "graph" && !chart, fl = opt.form === "flow" && !chart, sp = opt.form === "space" && !chart;
-      list.hidden = !listMode; canvas.hidden = listMode || g || fl || sp; gcanvas.hidden = listMode || !g; fcanvas.hidden = listMode || !fl; scanvas.hidden = listMode || !sp;
+      var g = opt.form === "graph" && !chart, fl = opt.form === "flow" && !chart, sp = opt.form === "space" && !chart, cm = opt.form === "command" && !chart;
+      list.hidden = !listMode; canvas.hidden = listMode || g || fl || sp || cm; ccanvas.hidden = listMode || !cm; gcanvas.hidden = listMode || !g; fcanvas.hidden = listMode || !fl; scanvas.hidden = listMode || !sp;
       if (spaceEngine) { if (sp && !listMode) { spaceEngine.start(); spaceEngine.redraw(); } else spaceEngine.stop(); }
       if (engine) { if (g && !listMode) engine.start(); else engine.stop(); }
+      if (cmdEngine) { if (cm && !listMode) { cmdEngine.start(); cmdEngine.redraw(); } else cmdEngine.stop(); }
       if (flowEngine) { if (fl && !listMode) { flowEngine.redraw(); flowEngine.start(); } else flowEngine.stop(); }
       if (listMode) return drawList();
       status.hidden = false;
       if (g) { if (engine) engine.redraw(); return; }
       flowBar.hidden = !fl || listMode; if (!fl) flowCaption.hidden = true;
-      if (fl || sp) { status.hidden = true; return; }
+      if (fl || sp || cm) { status.hidden = true; return; }
       geo = size();
       var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
       c.fillStyle = "#000"; c.fillRect(0, 0, geo.w, geo.h);

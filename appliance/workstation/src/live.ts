@@ -326,6 +326,11 @@ export function liveBackend(): DeskBackend {
       "office.compute": async (b) => ok(office.compute(b)),
       "office.export": async (b) => ok(office.export(b)),
       "brain.space": async (b) => ok(brain.space(b)),
+      /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
+      "brain.command": async () => {
+        const security = await backend.reads.security().catch(() => null), audit = await backend.reads.audit().catch(() => null);
+        return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
+      },
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null) })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null), tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null) })),

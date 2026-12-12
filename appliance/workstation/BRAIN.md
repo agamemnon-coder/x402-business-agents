@@ -17,6 +17,21 @@ to it through the vault's own checks. Test money only.
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
 | Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
+## Command: the posture on one screen
+
+The Brain opens on its command centre (`brain.command`, `src/brain/command.ts`, `ui/brain-command.js`): every weak spot,
+every agent and its events, the money path's gates and the notes folded into one picture.
+
+| Part | What it is | How it is made |
+| --- | --- | --- |
+| Threat level | 0 to 100, with a posture (calm, guarded, elevated, high, severe) and the reasons that make it, largest first | Five bands that fill with diminishing returns and add up to 100: critical weak spots 40, high 25, medium and low 20, the agents' bad and warning events 10, contradictions and disputed notes 5. A hundred medium findings never read as one critical |
+| Radar | Each weak spot a blip in its sector (money path, keys and crypto, agents and models, OS and image, network and partners, owner and operations); the worse, the nearer the centre; the sweep lights each as it passes | The sector from the spot's place and title; the place in its sector from a hash, so the same spot sits in the same place every time |
+| Tiles | Weak spots, dead zones, agents active, gates, notes current, notes from outside, subjects found, contradictions | Counts of what was read here; no amount |
+| Pulse, gates, feed | What the notes learned and changed over 28 days; the gates standing; what the agents did, newest first | The same reads as Flow and Weak spots |
+
+"Print / PDF: brain report" in the panel prints the same picture as paper (Purser Print, [PRINT.md](PRINT.md)).
+Test: `test/brain-command.test.ts`.
+
 ## Space: the brain's vectors
 
 The second form (`brain.space`, `src/brain/embed.ts`, `ui/brain-space.js`). Every note is embedded on this machine and

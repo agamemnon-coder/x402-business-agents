@@ -9,6 +9,8 @@ import { mentionsOf, systemGraph } from "./system.js";
 import { closest, space, type Space } from "./embed.js";
 import { isPrivate } from "../kbGuard.js";
 import { health } from "./health.js";
+import { command } from "./command.js";
+import type { Flow } from "./flow.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
@@ -116,6 +118,13 @@ export function brainService(o: BrainServiceOptions) {
       const notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
       const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       return health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);
+    },
+    /** The command centre (./command.ts): weak spots, agents, gates, the vector space and the notes as one posture. */
+    command(input: { security?: unknown; audit?: unknown; tracker?: unknown; flow: Flow; clusters: number }) {
+      const raw = load(), notes = brainNotes(raw, o.now());
+      const mentions = new Map(raw.map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
+      const h = health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);
+      return command({ health: h, flow: input.flow, notes, contradictions: contradictions(notes, raw).length, clusters: input.clusters, now: o.now() });
     },
     /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
     answer(body: unknown) {

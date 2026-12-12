@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Print
+Comment=Reports of the OS from its own reads: the brain, the agents, the servers, the files; print or save as PDF
+Exec=/usr/libexec/purser/purser-app print
+Icon=os.purser.Print
+Terminal=false
+Categories=Office;Utility;
+Keywords=print;pdf;report;brain;export;paper;
+StartupWMClass=os.purser.Print
+X-GNOME-UsesNotifications=false
