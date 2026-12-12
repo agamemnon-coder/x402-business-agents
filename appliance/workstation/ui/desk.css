@@ -1313,3 +1313,13 @@ input[type="file"]::file-selector-button:hover { border-color: rgba(124,196,255,
 .fx [hidden] { display: none !important; }
 .fx-mini, .fx-pane button[data-ui="pick"] { background: transparent !important; border: 1px solid var(--e-line-2) !important; color: var(--e-text) !important; box-shadow: none !important; }
 .fx-mini:hover { border-color: rgba(124, 196, 255, .4) !important; background: rgba(124, 196, 255, .06) !important; }
+/* The Security Center's hero: the globe as an operations console; the tiles quiet (the dot carries the state) */
+.hero { min-height: 520px !important; }
+.hero h1 { font-weight: 300 !important; font-size: 34px !important; letter-spacing: -.02em !important; }
+.hero .grad { background: none !important; color: var(--e-accent) !important; -webkit-text-fill-color: currentColor; }
+.hero .tile .k::before { content: none !important; }
+.hero .tile .k { font: 500 10px ui-monospace, monospace !important; letter-spacing: .14em !important; color: var(--e-faint) !important; }
+.hero .tile .v { font-weight: 400 !important; font-size: 15px !important; color: var(--e-text) !important; }
+.hero .tile { backdrop-filter: none !important; }
+.hero canvas { inset: 0 0 0 380px !important; width: calc(100% - 380px) !important; }
+.grid.g4 .card.low div[style*="font-weight:650"] { font-weight: 400 !important; }

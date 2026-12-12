@@ -21,11 +21,13 @@ import type { TaskResult } from "./hub.js";
 
 export const PORT = 8470;
 
-/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts): this ThinkPad with its vault and N2, and N1;
- *  each green only when the page's live answer says so (data-live). Wrapped so the page can draw it once the Home
- *  view exists (the CSP allows no inline script). */
+/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts) as an operations console: this ThinkPad with its
+ *  vault and N2, and N1, each green only when the page's live answer says so (data-live); around it, the machine's live
+ *  connections from net.read as arcs to a ring of endpoints placed by scope and service (never geolocated), and the
+ *  firewall's refusals as pulses (data-orbit, written by the page). Wrapped so the page can draw it once the Home view
+ *  exists (the CSP allows no inline script). */
 const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
-export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"], signals: true })}};\n`
+export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 240, live: "#globe", console: "#globe" })}};\n`
   // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
   + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`;
 export { CSP };
