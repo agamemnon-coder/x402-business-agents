@@ -240,6 +240,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/approvals/register": "listApprovalDecisions",
   "GET /v1/suppliers/summary": "listSupplierSummaries",
   "GET /v1/company/pages": "getCompanyPages",
+  "GET /v1/pq": "getPostQuantumStatus",
+  "GET /v1/pq/keys": "getPostQuantumKeys",
   "POST /v1/company/pages": "setCompanyPages",
   "GET /v1/access-review.csv": "getAccessReviewCsv",
   "POST /v1/users/{id}/deactivate": "deactivateUser",

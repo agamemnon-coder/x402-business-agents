@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:dfeebe71-0585-56f9-a0c0-b34b523f6b9c",
+  "serialNumber": "urn:uuid:6142f832-54b1-5357-9231-60c4143d8057",
   "version": 1,
   "metadata": {
     "component": {
@@ -181,6 +181,12 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/cloudExportManifest.ts"
+          },
+          {
+            "location": "src/crypto/compositeSig.ts"
           },
           {
             "location": "src/crypto/falcon.ts"
@@ -673,6 +679,12 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/securityCheckpoints.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "cloud/src/try/botCheck.ts"
@@ -1296,6 +1308,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/compositeSig.ts"
+          },
+          {
             "location": "src/crypto/pqChannelRequest.ts"
           },
           {
@@ -1332,7 +1347,13 @@
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/pqSigning.ts"
+          },
+          {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "worker/src/webPush.ts"
@@ -1593,6 +1614,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/crypto/compositeSig.ts"
+          },
+          {
             "location": "src/crypto/frost/dkg.ts"
           },
           {
@@ -1827,6 +1851,9 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/compositeSig.ts"
           },
           {
             "location": "src/crypto/pqCa.ts"
@@ -2152,6 +2179,9 @@
             "location": "src/crypto/pqenc/kems.ts"
           },
           {
+            "location": "src/crypto/xwingLean.ts"
+          },
+          {
             "location": "src/fraudintel/evaluator.ts"
           },
           {
@@ -2159,6 +2189,9 @@
           },
           {
             "location": "src/notary/link.ts"
+          },
+          {
+            "location": "cloud/src/tenantDek.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -2179,7 +2212,7 @@
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+          "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited); in Purser Cloud's Worker (12 Dec 2026, the hybrid wrap of each company's data keys, cloud/src/tenantDek.ts) the same KEM from @noble/post-quantum's ML-KEM-768, @noble/curves' X25519 and @noble/hashes' SHA3-256 and SHAKE256, combined exactly as the draft writes it (src/crypto/xwingLean.ts), held byte for byte to the library's X-Wing"
         }
       ]
     },

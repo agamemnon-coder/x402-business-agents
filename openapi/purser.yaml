@@ -7598,6 +7598,52 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/pq":
+    get:
+      operationId: getPostQuantumStatus
+      tags:
+        - Company
+      summary: "What is post-quantum for the company, from its own records: sign-in passkeys, approval signatures and their post-quantum leg, the runner's sync channel, the data keys' wrapping, the export manifests' signatures, the webhooks' signatures, the engine's audit checkpoints and the security-event checkpoints; each { id, state (hybrid, partial, classical, off or broken), now, from, count?, since?, key_id? }, and the counts per state. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pq/keys":
+    get:
+      operationId: getPostQuantumKeys
+      tags:
+        - Company
+      summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the old secret during its rotation (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS), else null. Public keys only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
       operationId: listConnectorTokens

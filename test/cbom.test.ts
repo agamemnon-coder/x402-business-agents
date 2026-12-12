@@ -19,7 +19,7 @@ function files(dir: string): string[] {
 }
 
 /** @noble/post-quantum's modules: the asset each import means (ml-dsa.js: none by itself, the parameter set's name does). */
-const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"], ["/ml-kem.js", "ML-KEM-1024"]]);
+const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"], ["/ml-kem.js", null]]);
 
 /**
  * Token (regex over the source) → the asset it means, or a function of the match; null: the token alone names no asset
@@ -45,14 +45,18 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   // alone): the import itself names none.
   [/\bml_dsa(44|65|87)\b/g, (m) => `ML-DSA-${m[1]}`],
   [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
-  // @noble/curves' ed25519 module holds several curves: what a file imports from it names the asset.
-  [/import \{([^}]*)\} from "@noble\/curves\/ed25519\.js"/g, (m) => (/\bed25519\b/.test(m[1]!) ? "Ed25519" : /\bristretto255\b/.test(m[1]!) ? "VOPRF(ristretto255, SHA-512)" : /\bx25519\b/.test(m[1]!) ? "X25519" : null)],
+  // ML-KEM by the parameter set the file names (12 Dec 2026: src/crypto/xwingLean.ts imports the module for ML-KEM-768,
+  // X-Wing's lattice half, as its X25519 import below says).
+  [/\bml_kem1024\b/g, () => "ML-KEM-1024"],
+  // @noble/curves' ed25519 module holds several curves: what a file imports from it names the asset (X25519 only ever
+  // inside X-Wing, src/crypto/xwingLean.ts, whose SHA3-256 and SHAKE256 from @noble/hashes are X-Wing's too).
+  [/import \{([^}]*)\} from "@noble\/curves\/ed25519\.js"/g, (m) => (/\bed25519\b/.test(m[1]!) ? "Ed25519" : /\bristretto255\b/.test(m[1]!) ? "VOPRF(ristretto255, SHA-512)" : /\bx25519\b/.test(m[1]!) ? "X-Wing (ML-KEM-768 + X25519)" : null)],
   // An ML-DSA key's OID (RFC 9881) in quotes: where a raw key becomes an SPKI, to fingerprint it or to hand it to the
   // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
   [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
   // @noble/curves' nist module: the curve the file imports names the asset (src/proof/verifyIndependent.ts: p256 for ES256).
   [/import \{([^}]*)\} from "@noble\/curves\/nist\.js"/g, (m) => (/\bp256\b/.test(m[1]!) ? "ECDSA P-256" : `unknown nist curve in ${m[1]!.trim()}`)],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" || m[2] === "/nist.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" || m[2] === "/nist.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : m[0].includes("@noble/hashes/sha3.js") ? null : `unknown noble ${m[1]}`)],
   [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
   // Pre-standard (4 Dec 2026): HQC of the specification v5.1 by its library, Falcon round 3 by its module (above).
   [/"@webpqc\/hqc"/g, () => "HQC-256 (specification v5.1)"],

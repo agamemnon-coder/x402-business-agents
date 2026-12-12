@@ -106,6 +106,7 @@ import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, ref
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { valueRoutes } from "./valueRoutes.js";
+import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
@@ -1825,7 +1826,7 @@ export const ROUTES: Route[] = [
     need(c.caller!, "read");
     const x = await stageExport(c.env.sql, c.env.blobs, c.caller!.tenantId, c.caller!.principal, c.now, { ...(c.env.exportPartRows ? { partRows: c.env.exportPartRows } : {}), ...(c.env.exportMaxBytes !== undefined ? { maxBytes: c.env.exportMaxBytes } : {}) });
     const l = await signedLink(c.env.origin, c.env.sessionSecret, c.caller!.tenantId, x.id, "manifest", c.now);
-    return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
+    return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, sig_scheme: x.sig_scheme, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
   } },
   { method: "GET", path: "/v1/export/staged/{id}", summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
@@ -1878,6 +1879,9 @@ export const ROUTES: Route[] = [
 
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records.
   ...valueRoutes<Ctx>({ json }),
+
+  // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
+  ...pqRoutes<Ctx>({ json }),
 
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),

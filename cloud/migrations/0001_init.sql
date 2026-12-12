@@ -745,3 +745,10 @@ CREATE TABLE IF NOT EXISTS people_access (tenant_id TEXT NOT NULL, user_id TEXT 
 -- The pages a company's console menu shows (12 Dec 2026, 0031_console_pages.sql; cloud/src/consolePages.ts): non_ap
 -- shows or hides Receivables, Agents and Tokenisation in the menu (their routes stay). No row: hidden for a pilot company.
 CREATE TABLE IF NOT EXISTS console_pages (tenant_id TEXT NOT NULL, id TEXT NOT NULL, non_ap INTEGER NOT NULL CHECK (non_ap IN (0, 1)), updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+
+-- Post-quantum in Purser Cloud (12 Dec 2026; cloud/migrations/0033_cloud_pq.sql adds these to an older database).
+-- tenant_pq_policy: a company whose data keys are all wrapped hybrid (X-Wing inside the KEK's wrap; cloud/src/tenantDek.ts);
+-- from then on a classical-only wrapping is refused (no downgrade). security_checkpoints: signed checkpoints (Ed25519 +
+-- ML-DSA-65) over the company's security events, each chained to the one before (cloud/src/securityCheckpoints.ts).
+CREATE TABLE IF NOT EXISTS tenant_pq_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, deks_hybrid_at TEXT NOT NULL, set_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS security_checkpoints (tenant_id TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), id TEXT NOT NULL, at TEXT NOT NULL, events INTEGER NOT NULL CHECK (events >= 0), head TEXT NOT NULL, statement TEXT NOT NULL, sig_ed25519 TEXT NOT NULL, sig_ml_dsa_65 TEXT NOT NULL, key_id TEXT NOT NULL, PRIMARY KEY (tenant_id, n));

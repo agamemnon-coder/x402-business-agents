@@ -86,6 +86,11 @@ carries its signing secret once. Every event is a POST with `x-purser-signature:
 `v1` is HMAC-SHA256 over `` `${t}.${body}` `` under that secret. Check the signature and that `t` is recent before you
 trust a body. Up to three attempts per event; after 20 failed deliveries in a row the webhook turns itself off.
 
+Since 12 December 2026 an event also carries `x-purser-signature-pq: t=<unix seconds>,kid=<16 hex>,ml-dsa-65=<base64url>`
+where the cloud has its signing secret: ML-DSA-65 (FIPS 204, post-quantum) over the same `` `${t}.${body}` `` under the
+context `purser.cloud-webhook/v1`, by your company's own key, published at `GET /v1/pq/keys` (`webhook`). Check either
+signature; `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check ([post-quantum.md](security/post-quantum.md#purser-clouds-own-records)).
+
 The business events come from the runner's pushes (`POST /v1/sync`): Purser compares each invoice before and after the
 push and raises an event only for a change that push made, so a replayed push raises nothing.
 
