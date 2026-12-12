@@ -37,9 +37,6 @@ export async function noteSignIn(sql: Sql, tenantId: string, userId: string, now
     [tenantId, userId, iso, iso]);
 }
 
-/** The SQL clause a query over `users u` adds: the person is not deactivated. */
-export const NOT_DEACTIVATED = "NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)";
-
 interface Person { id: string; role: Role; erased_at: string | null; display_name: string }
 
 const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
