@@ -1,0 +1,57 @@
+# Purser OS: what else a tech person would want
+
+A long list, sorted by what it gives and what it costs, each judged against the rules the Workstation keeps: local
+first, nothing outward without the PIN and the key, no money path through it, no third-party package in the signed
+image without a reason. **Built** marks what is in the image now; the rest is a candidate.
+
+## Seeing the machine
+
+| Idea | What | Cost | Status |
+| --- | --- | --- | --- |
+| System monitor ("Pulse") | CPU per core, memory, swap, load, disks, network rx/tx, temperatures, battery, uptime, the heaviest processes; live graphs | S: `/proc`, `/sys`, no root | **Built** |
+| Connections map | Every open socket of this machine: process, remote host, port, encrypted or not; the firewall's drops beside it | M: `ss`, the nft log; the guard's view, read-only | Candidate |
+| Journal viewer | `journalctl` by unit and priority, live, with the sealed journal's verify result | S | Candidate |
+| Boot measurements | The TPM event log and PCRs as a timeline: what was measured at boot, what changed since the last boot | M: `tpm2_eventlog` | Candidate |
+| Update timeline | `bootc status` and the image history: which signed image is booted, which is staged, rollback in one press (gated) | S | Candidate |
+| USB devices | USBGuard's devices and rules; allow one with the PIN and the key | S | Candidate |
+| Power and battery | Wear, cycles, charge limit (ThinkPad `charge_control_end_threshold`), what drains | S | Candidate |
+
+## Tools
+
+| Idea | What | Cost | Status |
+| --- | --- | --- | --- |
+| Toolbox ("Forge") | Hashes (SHA-256, SHA3-512, BLAKE2b), base64 and hex, a JWT decoder that never verifies with a key it does not hold, UUID v4 and v7, Unix time, CIDR, password entropy; all local | S | **Built** |
+| Post-quantum signer | Sign and verify a text or a file with ML-DSA-65, the key on this machine; see the signature's size beside Ed25519's | M | Candidate |
+| QR codes, offline | Make a QR code (a Wi-Fi network, a link, a TOTP set-up) without a web service | M: an encoder in code | Candidate |
+| SSH and age keys | Make, list and back up SSH and age keys; the private halves sealed like Passwords | M | Candidate |
+| Secure clipboard | History of the last 20 copies, secrets left out (a copy from Passwords never enters it), cleared at lock | M: needs the session's clipboard | Candidate |
+| Screenshot and record | Region screenshots and screen recordings with a redaction brush before saving | M: GNOME's portal | Candidate |
+| Scratchpad terminal | A terminal in the Purser palette (Ptyxis is in the image; a profile, not an app) | S | Candidate |
+
+## Work and focus
+
+| Idea | What | Cost | Status |
+| --- | --- | --- | --- |
+| Command centre widgets | The opening screen's widget, and more: the agents' last decisions, the pilot's verdict, the next approval | S | Partly built |
+| Focus mode | Notifications held, the radios off, a timer; ends with a summary of what waited | S | Candidate |
+| World clock | The team's and the partners' time zones (Amsterdam, Hamburg, Singapore for Airwallex) | S | Candidate |
+| Local model | Brain and Ask offline with a local model (`purser-llm`, llama.cpp on the loopback, weights hash-pinned) | L | On the list (X-591-055) |
+| Git and CI watcher | The repository's pull requests and CI on the desk, read-only, from GitHub's API with a read-only token | M | Candidate |
+
+## Security you can see
+
+| Idea | What | Cost | Status |
+| --- | --- | --- | --- |
+| Live threat map | The firewall's refused packets on the globe, by country of the address, red (X-591-049) | M | Candidate |
+| Canary files | Decoy credentials whose reading raises the guard (exists: `honeyfile-read`); a page that shows them and their reads | S | Candidate |
+| Kill switch | One press: radios off, the vault's relay stopped, the screen locked (each already a guard action) | S | Candidate |
+| Secure messages | End-to-end, post-quantum hybrid messages with other Purser OS machines (X-591-128) | XL | Open |
+
+## Rejected, and why
+
+| Idea | Why not |
+| --- | --- |
+| Face unlock (Howdy) | Not in Fedora; a third-party package in the signed image; spoofable. Fingerprint (fprintd) instead |
+| An "uncensored" local model | No guard rails on the machine that holds the keys |
+| Browser extensions store | The browser is hardened by policy; each extension is a new way in |
+| Crypto-wallet app | Not Purser's: the rails are the Airwallex sandbox and the Alta testnet, test money only |

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Pulse
+Comment=This machine live: CPU, memory, network, disk, temperatures, processes
+Exec=/usr/libexec/purser/purser-app pulse
+Icon=os.purser.Pulse
+Terminal=false
+Categories=System;Utility;
+Keywords=monitor;cpu;memory;system;processes;temperature;
+StartupWMClass=os.purser.Pulse
+X-GNOME-UsesNotifications=false

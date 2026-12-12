@@ -28,6 +28,8 @@ import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
 import { pilotStatus } from "../src/pilot.js";
 import { generate, passwordVault } from "../src/passwords/vault.js";
+import { samplePulse } from "../src/pulse.js";
+import { cidr, encode, hash, jwt, time, uuids } from "../src/forge.js";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
@@ -44,6 +46,9 @@ export const SAMPLE_KB = join(import.meta.dirname, "sample-kb");
 const TARGET_LABELS: Record<string, string> = { "appliance-config": "This machine's configuration", "appliance-logs": "This machine's logs (7 days)", repo: "The Purser repository", hosts: "Purser's own hosts" };
 
 export type Variant = "healthy" | "incident";
+
+/** A call's body, or the sample's own when the body is empty (the registry test calls every call with {}). */
+const filled = (b: unknown, d: object) => (b && typeof b === "object" && Object.keys(b).length ? b : d);
 
 export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
   const iso = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
@@ -276,6 +281,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "vps.snapshots": async () => ok(sampleSnaps),
       "vps.snapshot": async (b) => { const name = String((b as { name?: unknown } | null)?.name ?? "sample snapshot").slice(0, 30); sampleSnaps.unshift({ id: `snap-${sampleSnaps.length + 1}`, name, description: "Made from Purser OS (sample)", created: new Date(now).toISOString().slice(0, 10), autoDelete: "" }); return ok(null, "Sample: snapshot asked for"); },
       "vps.rdp": async () => ok({ filename: "Purser-N1-sample.rdp", content: rdpFile(sampleServers[0]!) }),
+      "pulse.read": async () => ok(samplePulse(Date.now())),
+      "forge.hash": async (b) => ok(hash(filled(b, { text: "abc" }))),
+      "forge.encode": async (b) => ok(encode(filled(b, { text: "hello", as: "base64", dir: "encode" }))),
+      "forge.uuid": async (b) => ok(uuids(b)),
+      "forge.jwt": async (b) => ok(jwt(filled(b, { token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzYW1wbGUiLCJleHAiOjE3MDAwMDAwMDB9.c2ln" }))),
+      "forge.cidr": async (b) => ok(cidr(filled(b, { range: "10.0.0.0/24" }))),
+      "forge.time": async (b) => ok(time(b)),
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
       "passwords.code": async (b) => ok(pwVault.code({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),

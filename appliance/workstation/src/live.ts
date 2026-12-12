@@ -40,6 +40,8 @@ import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
 import { pilotStatus } from "./pilot.js";
 import { generate, passwordVault } from "./passwords/vault.js";
+import { pulseSampler } from "./pulse.js";
+import { cidr, encode, hash, jwt, time, uuids } from "./forge.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
@@ -212,6 +214,7 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
+  const pulse = pulseSampler();
   const pwVault = passwordVault({ dir: P.passwords, keyFile: P.passwordsKey, now: () => new Date() });
   const vps = () => { if (!settings().contabo.enabled) throw new Error("the VPS integration is off (Settings)"); const raw = credential("purser-contabo"); if (!raw) throw new Error("no Contabo credentials are sealed (VPS, Connect)"); return contabo(proxiedHttp, ContaboCreds.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")))); };
   const office = officeStore({ dir: P.office, now: () => new Date() });
@@ -319,6 +322,14 @@ export function liveBackend(): DeskBackend {
       "vps.snapshot": async (b) => { const x = z.object({ instance: InstanceId, name: z.string() }).parse(b); const g = await gated({ kind: "vps.snapshot", ...x }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "vps.snapshot", ...x }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); await vps().snapshot(x.instance, x.name); return ok(null, "Snapshot asked for"); },
       "vps.rdp": async (b) => { const id = z.object({ instance: InstanceId }).parse(b).instance; const s = (await vps().servers()).find((x) => x.id === id); return s ? ok({ filename: `${s.name.replace(/[^\w.-]+/g, "-") || "server"}.rdp`, content: rdpFile(s) }) : no("not_found", "no such server"); },
       /* Passwords (./passwords/vault.ts): sealed with the post-quantum envelope; the list never carries a secret. */
+      /* Pulse and Forge (./pulse.ts, ./forge.ts): this machine's numbers, and small local tools. */
+      "pulse.read": async () => ok(pulse.read()),
+      "forge.hash": async (b) => ok(hash(b)),
+      "forge.encode": async (b) => ok(encode(b)),
+      "forge.uuid": async (b) => ok(uuids(b)),
+      "forge.jwt": async (b) => ok(jwt(b)),
+      "forge.cidr": async (b) => ok(cidr(b)),
+      "forge.time": async (b) => ok(time(b)),
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
       "passwords.code": async (b) => ok(pwVault.code(b)),
