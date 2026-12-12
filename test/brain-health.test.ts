@@ -73,6 +73,11 @@ describe("weak spots", () => {
     for (const w of real.weak) expect(ids.has(w.at), w.at).toBe(true);
   });
 
+  it("every tracker item fits what the Brain reads (an over-long title would silently drop the whole tracker)", () => {
+    const items = (JSON.parse(readFileSync("docs/security/master-checklist/tracker.json", "utf8")) as { items: { id: string; title: string; status: string; priority: string }[] }).items;
+    for (const it of items) { expect(it.id.length, it.id).toBeLessThanOrEqual(20); expect(it.title.length, it.id).toBeLessThanOrEqual(300); expect(it.status.length, it.id).toBeLessThanOrEqual(20); expect(it.priority.length, it.id).toBeLessThanOrEqual(4); }
+  });
+
   it("every defense research target has a place on the graph", () => {
     for (const t of TARGETS) expect(ids.has(TARGET_NODE[t]), t).toBe(true);
   });
