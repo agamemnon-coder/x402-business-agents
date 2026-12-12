@@ -239,3 +239,10 @@ the try-sign agents' fallbacks, the site's page builders, servers and recorders 
   one: "loads the engine in one place only", which finds viem's own dynamic imports beside the engine's; it passes in
   CI). Vitest writes no coverage report after a failed test unless asked, so this round's run used
   `--coverage.reportOnFailure`.
+
+**Flakiness and duration (12 December, P18-031).** `npx tsx scripts/test-trend.ts <vitest.json>...` reads vitest's JSON
+reports of many runs (oldest first, each with its commit) and reports the flaky tests (a test that both passed and
+failed on the same commit; one fixed between commits is not flaky), the flakiness rate, each file's duration in the
+latest run against its median before (those more than 1.5 times slower named), the slowest files, and each latest
+failure with how often it failed before (`test/test-trend.test.ts`). No rate is recorded yet: CI keeps one report per
+run, and collecting them across runs needs a workflow step (the owner's).
