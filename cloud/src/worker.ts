@@ -10,6 +10,8 @@ import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll, useFieldKey } from "./sealedFields.js";
 import { useCloudPqSecret } from "./pqSigning.js";
+import { loadCompositePq } from "../../src/crypto/compositeSig.js";
+import { loadXwing } from "../../src/crypto/xwingLean.js";
 import { runSecurityCheckpoints } from "./securityCheckpoints.js";
 import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek.js";
 import { useTenantKeys } from "./tenantKeys.js";
@@ -270,6 +272,12 @@ export function integrityOf(b: Bindings): IntegrityKeys {
   return k;
 }
 
+/** The post-quantum code this isolate's secrets call for, loaded once (a dynamic import; src/crypto/compositeSig.ts, xwingLean.ts). */
+async function cloudPqLibs(b: Bindings): Promise<void> {
+  if (b.PURSER_CLOUD_CHECKPOINT_KEY) await loadCompositePq();
+  if (b.PURSER_DEK_PQ_KEY) await loadXwing();
+}
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
@@ -314,6 +322,7 @@ export default {
     if (toHttps) return toHttps;
     // The passkeys' relying party and the same-origin check follow the request's host when it is allowed (./hostOrigin.ts).
     const env = forRequest(envOf(b), req);
+    await cloudPqLibs(b);
     // Work that may finish after the answer (approval alerts after a runner's push, final review S4).
     if (ctx) env.waitUntil = (p) => ctx.waitUntil(p);
     const res = await handle(req, env);
@@ -327,6 +336,7 @@ export default {
   },
   async email(msg: InboundEmail, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
@@ -340,6 +350,7 @@ export default {
   /** INBOX_QUEUE's consumer: each e-mail filed into the company's engine, retried later, or marked refused. */
   async queue(batch: { messages: readonly QueuedMessage[] }, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
@@ -347,6 +358,7 @@ export default {
   },
   async scheduled(event: unknown, b: Bindings): Promise<void> {
     const env = envOf(b);
+    await cloudPqLibs(b);
     await ensureSchema(env.sql);
     // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and after the
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.

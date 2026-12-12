@@ -372,6 +372,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { path: /(?:^|\/)shamir\.(?:ts|js|mjs)$/, js: any(/\/shamir(?:\.js)?["']/) },
   },
   {
+    name: "RSASSA-PSS (RSA-2048+, SHA-256)", ref: "crypto/algorithm/rsassa-pss-sha256", oid: "1.2.840.113549.1.1.10",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    quantum: "Broken by Shor's algorithm on a large quantum computer, like every RSA signature.",
+    detect: { js: any(lit("RSA-PSS"), lit("PS256")) },
+  },
+  {
     name: "RSASSA-PSS (RSA-4096, SHA-384)", ref: "crypto/algorithm/rsassa-pss-4096-sha384", oid: "1.2.840.113549.1.1.10",
     algorithm: { primitive: "signature", parameterSetIdentifier: "4096", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     quantum: "Broken by Shor's algorithm on a large quantum computer, like every RSA signature.",

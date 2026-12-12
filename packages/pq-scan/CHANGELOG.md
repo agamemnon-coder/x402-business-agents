@@ -6,6 +6,7 @@ report's schema or the score rule; each carries its own version string).
 
 ## [Unreleased]
 
+- RSASSA-PSS with SHA-256 (`crypto/algorithm/rsassa-pss-sha256`): WebCrypto's `"RSA-PSS"` and a JWT's `"PS256"`, classical.
 - `.pq-scan.json` `composites`: a hybrid a file builds from its parts (e.g. X-Wing from ML-KEM-768 and X25519) counts
   there as the hybrid, not as its classical half; the parts used anywhere else are reported as before.
 - A TLS signature-algorithms asset (`crypto/protocol/tls-signature-algorithms`): code that pins the TLS signature
