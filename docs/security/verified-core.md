@@ -192,6 +192,16 @@ npm run guard-core:wasm                 # rebuild the WebAssembly, then re-pin G
 npx vitest run test/verified-guard-core.test.ts test/formal-approval-conformance.test.ts test/secure-clock.test.ts
 ```
 
+**Rebuilding it (X-PLAN-055, 12 December 2026).** `npm run guard-core:wasm` already remaps the repository's and the
+registry's paths. On one Linux machine it was built three times: in two directories of different path lengths, and with
+`-j1` and `-j2`; all three gave the same file, SHA-256 `d654fd1e3928847d43cf239235855660b7680d223cfdf201232d7790620315f9`,
+so the build does not depend on where the repository sits or on parallelism. The committed file (pinned
+`80fd9445…`, built on another machine with the same rustc, `2d8144b7…`, and the same sources) has the same size and the
+same embedded paths, and differs in 19,245 bytes from the first section on: a difference between machines, not paths.
+What differs is not found yet (a global Cargo configuration on the building machine is the first suspect: RUSTFLAGS in
+the script override `build.rustflags`, not a configured linker); the committed file is kept, and the binary-artifacts
+workflow does not claim it until a second machine, or GitHub's runner, gives this machine's file.
+
 ## What this does not prove
 
 - **The TypeScript.** Kani proves the Rust core. The TypeScript guard is tied to it by the differential test on the
