@@ -23,7 +23,10 @@ export const PORT = 8470;
 /** The Security Center's globe (the 2D trust globe of src/ui/globe.ts): this ThinkPad with its vault and N2, and N1;
  *  each green only when the page's live answer says so (data-live). Wrapped so the page can draw it once the Home
  *  view exists (the CSP allows no inline script). */
-export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]], view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`;
+const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
+export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`
+  // The opening screen's globe: the same places, larger, with its own stars (desk.js home()).
+  + `window.__purserHomeGlobe = function () {${globeScript({ selector: "#home-globe", places: PLACES, view: [6, 38, 4], lift: 0.28, maxR: 420, live: "#home-globe", stars: [320, ".home-left"] })}};\n`;
 export { CSP };
 /** The calls that take a file, and how large a request for them may be (a 25 MB file, as base64, in JSON). */
 export const UPLOAD_CALLS = ["files.add"] as const;

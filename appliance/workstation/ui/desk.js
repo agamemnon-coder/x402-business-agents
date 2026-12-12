@@ -187,38 +187,74 @@
   document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette, .launcher")) { o.hidden = true; o.textContent = ""; } } });
 
   /** The command palette: every action of the role, searchable; Enter takes it. */
-  /** The opening screen: the time, a greeting, what the hub's state says, a search, every app as a large logo, a dock. */
+  /** The opening screen, a command deck: the time, the hub's own state, the trust globe with its live links, what
+   *  needs the owner, every app (type to find one, Enter opens it), the dock, and the audit log running along the foot. */
   var DOCK = ["security", "approvals", "brain", "files", "office", "pilot"];
   function home() {
-    var o = document.getElementById("overlay");
-    var close = function () { o.hidden = true; o.textContent = ""; o.classList.remove("home-on"); document.removeEventListener("keydown", esc); };
+    var o = document.getElementById("overlay"), timers = [];
+    var close = function () { timers.forEach(clearInterval); o.hidden = true; o.textContent = ""; o.classList.remove("home-on"); document.removeEventListener("keydown", keys); };
     var open = function (app) { close(); go(app); };
-    var esc = function (e) { if (e.key === "Escape") close(); };
     var hr = new Date().getHours(), greet = hr < 6 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
-    var clock = h("div", { cls: "home-clock" }), date = h("div", { cls: "home-date" });
-    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); };
-    tick(); var t = setInterval(function () { if (o.hidden) clearInterval(t); else tick(); }, 10000);
-    var chips = h("div", { cls: "home-chips" });
+    // Time: local, large; UTC to the second in the strip.
+    var clock = h("div", { cls: "hm-clock" }), secs = h("span", { cls: "hm-secs" }), date = h("div", { cls: "hm-date" }), utc = h("span", { cls: "hm-utc" });
+    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); secs.textContent = ":" + String(d.getSeconds()).padStart(2, "0"); clock.appendChild(secs); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
+    tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); }, 1000));
+    // The hub's state: one row per part, word for word; the globe goes green only where it says up.
+    var globe = h("canvas", { id: "home-globe", "data-live": "[]", "aria-label": "Trust network: this ThinkPad and N1, live" });
+    var rows = h("div", { cls: "hm-rows" }), posture = h("div", { cls: "hm-posture" }), next = h("div", { cls: "hm-next" });
+    var row = function (lv, k, v, sub) { rows.appendChild(h("div", { cls: "hm-row " + lv }, h("i"), h("span", { cls: "hm-k", text: k }), h("b", { text: String(v) }), sub ? h("em", { text: sub }) : null)); };
     read("state").then(function (r) {
-      var d = r && r.ok ? r.data : null; if (!d) { chips.appendChild(h("span", { cls: "home-chip bad", text: "The hub is not answering" })); return; }
-      var chip = function (lv, k, v) { chips.appendChild(h("span", { cls: "home-chip " + lv }, h("i"), h("b", { text: k }), String(v))); };
-      if (d.guard) chip(d.guard.state === "ok" ? "ok" : "bad", "Guard", d.guard.state);
-      if (d.vault) chip(d.vault.state === "ready" ? "ok" : "warn", "Vault", d.vault.state);
-      if (d.approvals) chip(d.approvals.waiting ? "info" : "ok", "Approvals", d.approvals.waiting + " waiting");
-      if (d.update) chip(d.update.due ? "warn" : "ok", "Update", d.update.due ? "due" : "current");
+      var d = r && r.ok ? r.data : null; rows.textContent = "";
+      if (!d) { posture.className = "hm-posture bad"; posture.textContent = "THE HUB IS NOT ANSWERING"; return; }
+      var bad = (d.guard && d.guard.state !== "ok") || (d.vault && d.vault.state !== "ready");
+      posture.className = "hm-posture " + (bad ? "bad" : "ok"); posture.textContent = bad ? "ATTENTION NEEDED" : "ALL PROTECTIONS HOLD";
+      if (d.guard) row(d.guard.state === "ok" ? "ok" : "bad", "GUARD", d.guard.state, d.guard.incidents ? d.guard.incidents + " incident(s)" : "no incident");
+      if (d.vault) row(d.vault.state === "ready" ? "ok" : "warn", "VAULT", d.vault.state, "microVM · vsock only");
+      if (typeof d.n1 === "string") row(d.n1 === "authenticated" ? "ok" : "warn", "N2 → N1", d.n1, "TLS 1.3 · hybrid PQ");
+      if (d.approvals) row(d.approvals.waiting ? "info" : "ok", "APPROVALS", d.approvals.waiting + " waiting", "PIN + key on the secure screen");
+      if (d.update) row(d.update.due ? "warn" : "ok", "UPDATE", d.update.due ? "due" : "current", "signed image");
+      if (d.keys) row(d.keys.rotation_due ? "warn" : "ok", "KEYS", d.keys.rotation_due ? "rotation due" : "in date", "TPM-sealed");
+      globe.setAttribute("data-live", JSON.stringify([d.vault && d.vault.state === "ready" ? "up" : "down", d.n1 === "authenticated" ? "up" : d.n1 === "down" ? "down" : "unknown"]));
+      next.textContent = "";
+      if (d.approvals && d.approvals.waiting && ACTIONS["open.approvals"]) next.appendChild(ui("pick", [logo("approvals", 34), h("span", null, h("b", { text: d.approvals.waiting + " approval" + (d.approvals.waiting === 1 ? "" : "s") + " waiting" }), h("em", { text: "Review and sign with your passkey" })), h("span", { cls: "hm-go", text: "→" })], function () { open("approvals"); }, { cls: "hm-next-btn" }));
+      else next.appendChild(h("div", { cls: "hm-next-quiet", text: "Nothing waits on you." }));
     });
-    var grid = h("div", { cls: "home-grid" }), i = 0;
-    APPS.forEach(function (a) { if (!ACTIONS["open." + a[0]]) return; grid.appendChild(ui("pick", [logo(a[0], 64), h("span", { text: a[1] })], function () { open(a[0]); }, { cls: "home-app", style: "animation-delay:" + (i++ * 22) + "ms", title: (ACTIONS["open." + a[0]] || {}).hint || a[1] })); });
-    var dock = h("div", { cls: "home-dock" });
-    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 46)], function () { open(k); }, { cls: "home-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
-    var search = ui("pick", [icon("search"), "Search apps and actions", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "home-search" });
+    // The audit log along the foot: what happened, newest first; refused in red.
+    var ticker = h("div", { cls: "hm-ticker" }), track = h("div", { cls: "hm-track" }); ticker.appendChild(h("span", { cls: "hm-tick-k", text: "AUDIT" })); ticker.appendChild(h("div", { cls: "hm-tick-win" }, track));
+    read("audit").then(function (r) {
+      var es = r && r.ok && r.data && r.data.entries ? r.data.entries.slice(-24).reverse() : [];
+      if (!es.length) { track.appendChild(h("span", { cls: "hm-ev", text: "Nothing logged yet." })); return; }
+      var add2 = function () { es.forEach(function (e) { track.appendChild(h("span", { cls: "hm-ev " + (e.outcome === "done" ? "ok" : e.outcome === "refused" || e.outcome === "failed" ? "bad" : "info") }, h("i"), h("b", { text: String(e.at || "").slice(11, 16) }), " " + String(e.action || "") + " · " + String(e.outcome || ""))); }); };
+      add2(); add2(); // twice, so the loop is seamless
+    });
+    // The apps: type to find one; Enter opens the first; arrows move.
+    var grid = h("div", { cls: "hm-grid" }), tiles = [], i = 0;
+    APPS.forEach(function (a) {
+      var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
+      var b = ui("pick", [logo(a[0], 44), h("span", { cls: "hm-app-t" }, h("b", { text: a[1] }), h("em", { text: act2.hint || "" }))], function () { open(a[0]); }, { cls: "hm-app", style: "animation-delay:" + (i++ * 18) + "ms", "data-app": a[0] });
+      tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); grid.appendChild(b);
+    });
+    var q = h("input", { cls: "hm-q", type: "search", placeholder: "Type to find an app, Enter to open · Ctrl K for every action", "aria-label": "Find an app" });
+    var filter = function () { var v = q.value.toLowerCase().trim(), first = null; tiles.forEach(function (t) { var hit = !v || t.key.indexOf(v) >= 0; t.el.hidden = !hit; t.el.classList.remove("hm-first"); if (hit && !first) first = t; }); if (v && first) first.el.classList.add("hm-first"); return first; };
+    q.addEventListener("input", filter);
+    q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = filter(); if (f) open(f.app); } });
+    var keys = function (e) {
+      if (e.key === "Escape") { if (q.value) { q.value = ""; filter(); } else close(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") return;
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== q) { q.focus(); }
+    };
+    var dock = h("div", { cls: "hm-dock" });
+    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 44)], function () { open(k); }, { cls: "hm-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
     o.textContent = "";
-    o.appendChild(h("div", { cls: "home", role: "dialog", "aria-label": "Purser OS" },
-      h("div", { cls: "home-top" }, h("div", null, clock, date), h("div", { cls: "home-hello" }, h("b", { text: greet + "." }), h("span", { text: (SAMPLE ? "Sample data · " : "") + "Signed in as " + ROLE + " · test money only" }), chips)),
-      search, grid, dock,
-      ui("pick", ["Enter the desk", h("kbd", { text: "Esc" })], close, { cls: "home-enter" })));
+    o.appendChild(h("div", { cls: "hm", role: "dialog", "aria-label": "Purser OS" },
+      h("header", { cls: "hm-strip" }, h("span", { cls: "hm-brand" }, h("img", { src: "/mark.svg", alt: "", width: "18", height: "18" }), "PURSER OS", h("em", { text: "// WORKSTATION" })), h("span", { cls: "hm-strip-mid", text: (SAMPLE ? "SAMPLE DATA · " : "") + "SIGNED IMAGE · TEST MONEY ONLY · ROLE " + String(ROLE).toUpperCase() }), utc, ui("pick", ["Enter the desk", h("kbd", { text: "Esc" })], close, { cls: "hm-enter" })),
+      h("section", { cls: "hm-left home-left" }, h("div", { cls: "hm-time" }, clock, date), h("div", { cls: "hm-hello", text: greet + "." }), posture, rows, next),
+      h("section", { cls: "hm-globe" }, h("div", { cls: "hm-rings" }, h("i"), h("i"), h("i")), globe, h("div", { cls: "hm-coords" }, h("span", { text: "52.37°N 4.90°E · THIS THINKPAD" }), h("span", { text: "48.86°N 2.35°E · N1" }))),
+      h("section", { cls: "hm-apps" }, h("div", { cls: "hm-apps-h" }, h("span", { text: "APPLICATIONS" }), q), grid),
+      dock, ticker));
     o.classList.add("home-on"); o.hidden = false;
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", keys);
+    setTimeout(function () { if (window.__purserHomeGlobe) window.__purserHomeGlobe(); }, 0);
   }
   /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
   function launcher() {
