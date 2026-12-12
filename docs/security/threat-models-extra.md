@@ -12,7 +12,7 @@ misuse cases each test answers.
 | Non-repudiation (unwanted) | An approver's signature binds them | Intended for money; disclosed in the privacy notice |
 | Detecting | Audit log shows who approved | Visible to the company's own owners only |
 | Data disclosure | Invoice text to a model | Prompts minimised; no account numbers to a model beyond need |
-| Data disclosure | Alerts to Slack, Teams, ntfy, WhatsApp, e-mail; a company's export | One data-loss rule per channel (`src/lib/dlp.ts`, P15-011): an alert carries no credential, full account, card number, address or phone; an export no credential or card number (`test/dlp.test.ts`) |
+| Data disclosure | Alerts to Slack, Teams, ntfy, WhatsApp, e-mail; a company's export | One data-loss rule per channel (`src/lib/dlp.ts`, P15-011): an alert carries no credential, full account, card number, address or phone; an export no credential or card number in the free-text columns no hash covers (`EXPORT_DLP_COLUMNS`); the audit rows, ledger entries and hashed bodies leave byte for byte, since the export is the backup a restore re-checks (`test/dlp.test.ts`, `test/cloud-restore.test.ts`) |
 | Unawareness | Pilot user not knowing what is kept | [Privacy notice](../privacy/where-data-is-processed.md), the pilot guide |
 | Non-compliance | Retention beyond need | [retention](../compliance/retention.md), erasure log, backups age out |
 

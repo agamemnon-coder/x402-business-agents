@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { alertEvent, alertSubject, alertText, type ApprovalAlert } from "../cloud/src/alerts.js";
 import { exportTenant } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
-import { dlpJson, dlpText } from "../src/lib/dlp.js";
+import { dlpExportRow, dlpText, EXPORT_DLP_COLUMNS } from "../src/lib/dlp.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 
 const IBAN = "NL91ABNA0417164300";
@@ -35,19 +35,28 @@ describe("the alert rule", () => {
 });
 
 describe("the export rule", () => {
-  it("refuses credentials and card numbers in any field, keeps the company's accounts and long references", () => {
-    const row = { memo: `card ${CARD}`, note: `api_key=${"z".repeat(24)}`, pem: "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----", iban: IBAN, ean: "8712345678906", invoice: "4000000000000002 is not a card here? it is", amount: 120000, nested: [{ key: KEY }] };
-    const out = dlpJson("export", row);
-    expect(out.memo).toBe("card [card]");
-    expect(out.note).toBe("api_key=[redacted]");
-    expect(out.pem).toBe("[redacted private key]");
-    expect(out.nested[0]!.key).toBe("[redacted]");
-    expect(out.iban).toBe(IBAN);
-    expect(out.ean).toBe("8712345678906");
-    expect(out.amount).toBe(120000);
-    // A 16-digit Visa-prefixed, Luhn-valid run is a card wherever it stands.
-    expect(out.invoice).toMatch(/^\[card\]/);
-    expect(dlpText("export", "order 1234567890123456")).toBe("order 1234567890123456"); // no scheme prefix, not Luhn: kept
+  it("refuses credentials and card numbers in a free-text column, keeps the company's accounts and long references", () => {
+    const out = (text: string) => dlpText("export", text);
+    expect(out(`card ${CARD}`)).toBe("card [card]");
+    expect(out(`api_key=${"z".repeat(24)}`)).toBe("api_key=[redacted]");
+    expect(out("-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----")).toBe("[redacted private key]");
+    expect(out(`key ${KEY}`)).toBe("key [redacted]");
+    expect(out(IBAN)).toBe(IBAN);
+    expect(out("8712345678906")).toBe("8712345678906");
+    expect(out("4000000000000002 is a card here")).toMatch(/^\[card\]/);
+    expect(out("order 1234567890123456")).toBe("order 1234567890123456"); // no scheme prefix, not Luhn: kept
+  });
+  it("never takes a card-like run inside a hex hash or an unformatted IBAN for a card", () => {
+    const hex = `ab4111111111111111cd${"0".repeat(28)}`;
+    expect(dlpText("export", hex)).toBe(hex);
+    for (const iban of ["DK5000400440116243", "FI2112345600000785", "NO9386011117947"]) expect(dlpText("export", `pay ${iban} now`)).toBe(`pay ${iban} now`);
+  });
+  it("rewrites only the free-text columns no hash covers; every other table and column leaves as it is", () => {
+    expect(EXPORT_DLP_COLUMNS).toEqual({ security_events: ["detail_json"] });
+    const row = { payload_json: JSON.stringify({ memo: `card ${CARD}`, key: KEY }), row_hash: "ab".repeat(32) };
+    expect(dlpExportRow("audit_rows", row)).toBe(row);
+    expect(dlpExportRow("invoices", { invoice_no: CARD, body_json: `{"n":"${CARD}"}` })).toEqual({ invoice_no: CARD, body_json: `{"n":"${CARD}"}` });
+    expect(dlpExportRow("security_events", { id: "x", detail_json: `{"pasted":"${KEY}"}` })).toEqual({ id: "x", detail_json: '{"pasted":"[redacted]"}' });
   });
   it("model and alert channels mask the account too", () => {
     expect(dlpText("model", IBAN)).not.toContain("0417");

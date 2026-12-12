@@ -12,7 +12,7 @@
 
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
 import { SECRET_COLUMNS } from "./privacy.js";
-import { dlpJson } from "../../src/lib/dlp.js";
+import { dlpExportRow } from "../../src/lib/dlp.js";
 import type { Blobs, Sql } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 
@@ -94,8 +94,9 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export.
   for (const table of TENANT_TABLES) {
     const secret = SECRET_COLUMNS[table];
-    // P15-011: and no credential of a known form or card number in any field (../../src/lib/dlp.ts, the export rule).
-    const rows = (await t.select<Record<string, unknown>>(table)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpJson("export", copy); });
+    // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
+    // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
+    const rows = (await t.select<Record<string, unknown>>(table)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
     for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
       const slice = rows.slice(i, i + partRows);
       const bytes = enc.encode(JSON.stringify(slice));

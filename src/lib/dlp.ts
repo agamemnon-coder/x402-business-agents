@@ -4,9 +4,11 @@
 //            numbers, e-mail addresses, phone numbers); every call site is held to it by test/model-minimise.test.ts.
 //   alert    a message to a third party's service (Slack, Teams, ntfy, WhatsApp, e-mail; cloud/src/alerts.ts): the
 //            same as a model's prompt. An alert says that a payment waits; it never needs an account or an address.
-//   export   the company's own data, handed to its owner (cloud/src/exports.ts, cloud/src/privacy.ts exportTenant):
-//            its accounts and addresses are its records and stay, but no credential of a known form and no card
-//            number (PCI DSS: a full card number is never kept, so it never leaves either).
+//   export   the company's own data, handed to its owner (cloud/src/exports.ts, cloud/src/privacy.ts exportTenant).
+//            An export is also the backup cloud/src/restore.ts restores, and it re-checks the audit and ledger hash
+//            chains: so the rule touches ONLY the free-text columns no hash, chain or book record covers
+//            (EXPORT_DLP_COLUMNS), and every other column leaves byte for byte. There, no credential of a known form
+//            and no card number (PCI DSS: a full card number is never kept, so it never leaves either).
 //
 // Pure (no Node module): the Worker, the runner and Purser OS share it. Strings are rewritten, never dropped: a field
 // keeps its place with [redacted], [card] or a masked account, so what was withheld is visible.
@@ -15,8 +17,11 @@ import { withoutSecretForms } from "./secretForms.js";
 
 export type DlpChannel = "model" | "alert" | "export";
 
-/** 13 to 19 digits, spaces or dashes between them, not inside a longer number. */
-const CARD = /(?<![\d.,])\d(?:[ -]?\d){12,18}(?![\d])/g;
+/**
+ * 13 to 19 digits, spaces or dashes between them, standing alone: not inside a longer number, a word, a hex hash or an
+ * unformatted IBAN (no letter, digit, underscore, dot or comma touching either end).
+ */
+const CARD = /(?<![\w.,])\d(?:[ -]?\d){12,18}(?![\w])/g;
 function luhn(digits: string): boolean {
   let sum = 0;
   for (let i = 0; i < digits.length; i++) {
@@ -40,13 +45,18 @@ export function dlpText(channel: DlpChannel, text: string): string {
   return minimiseForModel(text);
 }
 
-/** Every string in a JSON value, as dlpText has it (keys are kept; numbers, booleans and null are left alone). */
-export function dlpJson<T>(channel: DlpChannel, value: T): T {
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string") return dlpText(channel, v);
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x)]));
-    return v;
-  };
-  return walk(value) as T;
+/**
+ * The export columns the rule rewrites (table -> columns): free text that no hash, chain or book record covers. Not the
+ * audit rows, the ledger entries, the documents, a body beside its SHA-256 or anything else a restore re-checks: those
+ * leave exactly as stored, or a later backup would not restore.
+ */
+export const EXPORT_DLP_COLUMNS: Readonly<Record<string, readonly string[]>> = { security_events: ["detail_json"] };
+
+/** One exported row: the rule on EXPORT_DLP_COLUMNS' columns of its table, every other column as it is. */
+export function dlpExportRow(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  const cols = EXPORT_DLP_COLUMNS[table];
+  if (!cols) return row;
+  const out = { ...row };
+  for (const c of cols) if (typeof out[c] === "string") out[c] = dlpText("export", out[c] as string);
+  return out;
 }
