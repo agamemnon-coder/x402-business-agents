@@ -43,6 +43,7 @@ const COLUMNS = {
   sync_channel_settings: ["id", "required", "updated_at", "updated_by"],
   pending_changes: ["id", "route", "params_json", "body", "body_mac", "confirm_challenge", "proposed_by", "proposed_by_user", "proposed_at", "expires_at", "status", "decided_by", "decided_at", "result_status"],
   key_ip_allowlist: ["id", "cidrs", "updated_at", "updated_by"],
+  passkey_aaguid_policy: ["id", "aaguids", "updated_at", "updated_by"],
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
 } as const;

@@ -47,6 +47,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "change.rejected": "A change an API key proposed was refused",
   "security.ip_allowlist_set": "The networks the company's API keys may call from were set",
   "security.ip_allowlist_cleared": "The IP allowlist for the company's API keys was cleared",
+  "security.passkey_aaguids_set": "The models of authenticator approval keys may be enrolled from were set",
+  "security.passkey_aaguids_cleared": "The list of authenticator models for approval keys was cleared",
   "key.revoked": "An API key was revoked",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
