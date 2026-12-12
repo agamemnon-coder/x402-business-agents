@@ -116,7 +116,7 @@ const haltCardWords = (db: DB, now: Date, stop: string): string | null => {
  */
 export const CARD_WINDOW_MS = 2 * 60_000;
 /** How far apart Airwallex's clock and ours may be when an authorisation is matched to a window. */
-const WINDOW_SKEW_MS = 60_000;
+export const WINDOW_SKEW_MS = 60_000;
 export interface CardWindow { agent: string; amount: string; merchant: string; until: string; why: string }
 
 /** The window open on this card at `now`, if any: the newest window event for it is an opening that has not run out. */

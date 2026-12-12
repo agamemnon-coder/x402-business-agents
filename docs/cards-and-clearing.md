@@ -57,10 +57,14 @@ stateDiagram-v2
   of this control are in [security.md](security.md#agent-cards-frozen-by-default-19-november-fifth-round).
 - **A real-time answer, fail safe (12 December, P13-026).** Where the rail asks the card's owner before it approves a
   charge (a remote authorisation request), `src/policy/remoteAuth.ts` answers it: APPROVED only for the purchase a
-  window Purser opened expects (its exact amount, in the card's currency, inside the window, not used by an earlier
-  authorisation) while the policy still allows the card; DECLINED for everything else. The request's HMAC is checked
-  first and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision that throws
-  or one not made within 1.5 seconds is DECLINED, and each answer is audited (`card.remote_auth`). Tested with the
+  window Purser opened expects (its merchant, its exact amount in cents, in the card's currency, inside the window, not
+  used by an earlier authorisation) while the policy still allows the card; DECLINED for everything else. One window
+  approves one purchase: the decision and its record are one immediate transaction, and an approval already given in
+  the window counts as its use before Airwallex's webhook reports the transaction. The request's HMAC is checked first,
+  its signed timestamp must be within five minutes (an older one is a replay; the same transaction asked again gets the
+  answer it had), and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
+  that throws or one reached after 1.5 seconds (even a synchronous one) is DECLINED, and each answer is audited
+  (`card.remote_auth`). Tested with the
   Issuing stand-in (`test/card-remote-auth.test.ts`). Not wired to a live endpoint: remote authorisation is a feature
   Airwallex enables per account, and the relay passes webhooks on after answering them, so the synchronous route waits
   on that.

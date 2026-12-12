@@ -11,20 +11,29 @@
 // the card's hours).
 //
 // The request is data: its HMAC is checked first (the webhook secret, as for every relayed Airwallex event:
-// ./cardHooks.ts hookSignatureOk), then it is parsed with zod; nothing in it is an instruction, and no amount from it
-// is ever written as paid. It only asks; the decision is Purser's, from its own ledger. Every decision is audited
+// ./cardHooks.ts hookSignatureOk) and its signed timestamp must be fresh (REPLAY_MS: an old signed request replayed is
+// declined; the same transaction asked again within it gets the answer already given), then it is parsed with zod;
+// nothing in it is an instruction, and no amount from it is ever written as paid. It only asks; the decision is
+// Purser's, from its own ledger. One window approves ONE purchase: the decision and its record are one immediate
+// transaction, and an approval already given in this window (card.remote_auth, before Airwallex's webhook brings the
+// card transaction) counts as the window used. The charge must be the window's merchant and an exact amount in cents.
+// A decision that comes after the deadline, however it was reached, is DECLINED. Every decision is audited
 // (card.remote_auth with the reason), never the request's text beyond the merchant's name, clipped.
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { expectedByWindow, outsideCardHours, policyAllowsCard } from "./cards.js";
+import { outsideCardHours, policyAllowsCard, WINDOW_SKEW_MS, type CardWindow } from "./cards.js";
 import { hookSignatureOk, type RelayedHook } from "./cardHooks.js";
 
 /** How long Purser takes at most before it answers; past it the answer is DECLINED (the rail's own wait is longer). */
 export const REMOTE_AUTH_DEADLINE_MS = 1_500;
+/** How old a signed request may be (its x-timestamp, milliseconds), either way: an older one is a replay. */
+export const REPLAY_MS = 5 * 60_000;
+export const REMOTE_AUTH_EVENT = "card.remote_auth";
 
-const amount = z.union([z.number().finite(), z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/)]);
+// An exact amount in cents: a number with no more than two decimals (19.004 is refused, not rounded), or such a string.
+const amount = z.union([z.number().finite().refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 && Math.abs(n) < 1e12, "not an exact amount in cents"), z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/)]);
 /** The fields Purser reads; anything else in the request is ignored (stripped), never acted on. */
 export const RemoteAuthRequest = z.object({
   transaction_id: z.string().min(1).max(128),
@@ -38,13 +47,42 @@ export const RemoteAuthRequest = z.object({
 export type RemoteAuthDecision = { decision: "APPROVED" | "DECLINED"; reason: string };
 
 const cents = (v: string | number): number => {
+  // Exact by the schema above: toFixed only writes what is there.
   const s = typeof v === "number" ? Math.abs(v).toFixed(2) : v.replace(/^-/, "");
   const [whole, frac = ""] = s.split(".");
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 };
 
+/** A merchant's name as compared with the window's: letters and digits, lower case (the sandbox pads with underscores). */
+const merchantKey = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+type Decided = RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; merchant?: string };
+
+/**
+ * Whether an open window of this card expects this charge NOW, its use counted from the ledger: the approved card
+ * transactions Airwallex reported and the approvals given here (card.remote_auth) that no transaction reported yet.
+ * Run inside the transaction that records the decision, so two requests at once cannot both take one window.
+ */
+export function windowExpects(db: DB, agent: string, transactionId: string, amountCents: number, merchant: string, at: Date): boolean {
+  const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'card.window_opened' AND ts <= ? ORDER BY seq DESC LIMIT 20")
+    .all(agent, new Date(at.getTime() + WINDOW_SKEW_MS).toISOString()) as { ts: string; payload_json: string }[];
+  const fits = rows.filter((r) => {
+    const w = JSON.parse(r.payload_json) as CardWindow;
+    return w.amount === fromCents(amountCents) && Date.parse(w.until) + WINDOW_SKEW_MS >= at.getTime() && merchantKey(w.merchant) !== "" && merchantKey(w.merchant) === merchantKey(merchant);
+  });
+  if (!fits.length) return false;
+  const from = new Date(Math.min(...fits.map((r) => Date.parse(r.ts))) - WINDOW_SKEW_MS).toISOString();
+  const to = new Date(at.getTime() + WINDOW_SKEW_MS).toISOString();
+  const reported = db.prepare("SELECT transaction_id FROM card_transactions WHERE agent = ? AND amount_cents = ? AND approved = 1 AND transaction_id <> ? AND occurred_at >= ? AND occurred_at <= ?")
+    .all(agent, amountCents, transactionId, from, to) as { transaction_id: string }[];
+  const seen = new Set(reported.map((r) => r.transaction_id));
+  const given = (db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? AND ts >= ? AND subject IS NOT NULL AND subject <> ?").all(REMOTE_AUTH_EVENT, from, transactionId) as { subject: string; payload_json: string }[])
+    .filter((r) => { const p = JSON.parse(r.payload_json) as { decision?: string; agent?: string; amount?: string }; return p.decision === "APPROVED" && p.agent === agent && p.amount === fromCents(amountCents) && !seen.has(r.subject); });
+  return seen.size + new Set(given.map((g) => g.subject)).size < fits.length;
+}
+
 /** The decision itself, synchronous over the ledger: APPROVED only for the charge a window expects. */
-export function decideRemoteAuth(db: DB, raw: unknown, now: Date): RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; merchant?: string } {
+export function decideRemoteAuth(db: DB, raw: unknown, now: Date): Decided {
   const p = RemoteAuthRequest.safeParse(raw);
   if (!p.success) return { decision: "DECLINED", reason: "the request is not a card authorisation Purser reads" };
   const r = p.data;
@@ -60,37 +98,57 @@ export function decideRemoteAuth(db: DB, raw: unknown, now: Date): RemoteAuthDec
   if (!policyAllowsCard(db, card.agent, now)) return { ...out, decision: "DECLINED", reason: "the policy has the card frozen (a stop, a pause or a revoked identity)" };
   if (outsideCardHours(db, card.agent, now)) return { ...out, decision: "DECLINED", reason: "outside the card's hours" };
   if (card.agent.startsWith("task:")) return { ...out, decision: "DECLINED", reason: "a task card is authorised by its own single-use limit, not here" };
-  if (!expectedByWindow(db, card.agent, r.transaction_id, amountCents, now)) return { ...out, decision: "DECLINED", reason: "no purchase window Purser opened expects this charge (its amount, its time, or used already)" };
+  if (!windowExpects(db, card.agent, r.transaction_id, amountCents, base.merchant, now)) return { ...out, decision: "DECLINED", reason: "no purchase window Purser opened expects this charge (its merchant, its amount, its time, or used already)" };
   return { ...out, decision: "APPROVED", reason: "the purchase a window Purser opened expects" };
 }
 
+const auditDecision = (db: DB, d: Decided, at: Date) => audit(db, "system", REMOTE_AUTH_EVENT, d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, at);
+
 /**
- * One remote authorisation request as the relay passed it on: the signature, then the decision, within the deadline.
- * Never throws: whatever goes wrong answers DECLINED. `decide` is replaceable for tests (a slow or failing decision).
+ * One remote authorisation request as the relay passed it on: the signature and its freshness, then the decision and
+ * its record in one immediate transaction, within the deadline. Never throws: whatever goes wrong answers DECLINED.
+ * `decide` is replaceable for tests (a slow, synchronous or failing decision); `clock` is the real time the deadline is
+ * measured on (Date.now), apart from `now`, the ledger's time.
  */
-export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o: { now?: () => Date; deadlineMs?: number; decide?: (db: DB, raw: unknown, now: Date) => RemoteAuthDecision | Promise<RemoteAuthDecision> } = {}): Promise<RemoteAuthDecision> {
+export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o: { now?: () => Date; deadlineMs?: number; clock?: () => number; decide?: (db: DB, raw: unknown, now: Date) => RemoteAuthDecision | Promise<RemoteAuthDecision> } = {}): Promise<RemoteAuthDecision> {
   const now = o.now ?? (() => new Date());
+  const clock = o.clock ?? Date.now;
+  const started = clock();
   const deadline = o.deadlineMs ?? REMOTE_AUTH_DEADLINE_MS;
-  const record = (d: RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; merchant?: string }): RemoteAuthDecision => {
-    try {
-      audit(db, "system", "card.remote_auth", d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, now());
-    } catch { /* the answer stands: a ledger that cannot take the row does not turn a decline into an approval */ }
+  const record = (d: Decided): RemoteAuthDecision => {
+    try { auditDecision(db, d, now()); } catch { /* the answer stands: a ledger that cannot take the row does not turn a decline into an approval */ }
     return { decision: d.decision, reason: d.reason };
   };
   if (!hookSignatureOk(h, secret)) return record({ decision: "DECLINED", reason: "bad signature" });
+  const signedAt = /^\d{10,16}$/.test(h.ts) ? Number(h.ts) : NaN;
+  if (!(Math.abs(now().getTime() - signedAt) <= REPLAY_MS)) return record({ decision: "DECLINED", reason: "the signed request is not fresh (a replay, or a clock far off): declined" });
   let raw: unknown;
   try { raw = JSON.parse(h.body); } catch { return record({ decision: "DECLINED", reason: "not JSON" }); }
   // Airwallex nests the resource under data.object (or data); a bare request is read as it is.
   const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
   const req = obj(raw) && obj(raw.data) ? (obj(raw.data.object) ? raw.data.object : raw.data) : raw;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<RemoteAuthDecision & { late: true }>((resolve) => { timer = setTimeout(() => resolve({ decision: "DECLINED", reason: `no decision within ${deadline} ms: declined (fail safe)`, late: true }), deadline); });
+  const late = new Promise<{ late: true }>((resolve) => { timer = setTimeout(() => resolve({ late: true }), deadline); });
+  const lateWords = `no decision within ${deadline} ms: declined (fail safe)`;
   try {
-    const decided = Promise.resolve().then(() => (o.decide ?? decideRemoteAuth)(db, req, now()));
-    const d = await Promise.race([decided, late]);
-    // Only a well-formed APPROVED approves; anything else the decision returned is a decline.
-    if (!("late" in d) && d.decision === "APPROVED") return record({ ...(d as object), decision: "APPROVED", reason: d.reason });
-    return record({ ...(d as object), decision: "DECLINED", reason: d.reason ?? "declined" });
+    // The same transaction asked again (Airwallex retries): the answer already given, never a second approval.
+    const tx = obj(req) && typeof req.transaction_id === "string" ? req.transaction_id : null;
+    if (tx) {
+      const before = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, tx) as { payload_json: string } | undefined;
+      if (before) { const p = JSON.parse(before.payload_json) as { decision?: string; reason?: string }; return { decision: p.decision === "APPROVED" ? "APPROVED" : "DECLINED", reason: `answered before: ${String(p.reason ?? "").slice(0, 200)}` }; }
+    }
+    const candidate = await Promise.race([Promise.resolve().then(() => (o.decide ?? decideRemoteAuth)(db, req, now())), late]);
+    if ("late" in candidate) return record({ decision: "DECLINED", reason: lateWords });
+    // Decided and recorded at once: the window's use is counted again inside the transaction that writes this answer,
+    // and a decision that came after the deadline (a busy synchronous one Promise.race could not cut short) declines.
+    return db.transaction((): RemoteAuthDecision => {
+      const d = candidate as Decided;
+      let final: Decided = d.decision === "APPROVED" ? d : { ...d, decision: "DECLINED", reason: d.reason ?? "declined" };
+      if (clock() - started > deadline) final = { ...final, decision: "DECLINED", reason: lateWords };
+      else if (final.decision === "APPROVED" && !o.decide) final = decideRemoteAuth(db, req, now());
+      auditDecision(db, final, now());
+      return { decision: final.decision, reason: final.reason };
+    }).immediate();
   } catch {
     return record({ decision: "DECLINED", reason: "the decision failed: declined (fail safe)" });
   } finally {

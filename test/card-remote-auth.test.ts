@@ -6,13 +6,13 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { cardOf, ingestCardTransaction, openCardWindow, setupCards } from "../src/policy/cards.js";
-import { answerRemoteAuth, decideRemoteAuth, REMOTE_AUTH_DEADLINE_MS } from "../src/policy/remoteAuth.js";
+import { answerRemoteAuth, decideRemoteAuth, REMOTE_AUTH_DEADLINE_MS, REPLAY_MS } from "../src/policy/remoteAuth.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 
 const SECRET = "test-webhook-secret-not-a-real-one";
 const t0 = new Date("2026-11-03T10:00:00Z");
-const signed = (body: unknown, secret = SECRET) => {
-  const text = JSON.stringify(body), ts = String(t0.getTime());
+const signed = (body: unknown, secret = SECRET, at = t0) => {
+  const text = JSON.stringify(body), ts = String(at.getTime());
   return { id: "evt_1", ts, signature: createHmac("sha256", secret).update(ts + text).digest("hex"), body: text };
 };
 const decisions = (db: DB) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = 'card.remote_auth' ORDER BY seq").all() as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as { decision: string; reason: string });
@@ -62,14 +62,48 @@ describe("remote authorisation of an agent's card: approved only for the purchas
   it("fails safe: a bad signature, a body that is not JSON, a decision past the deadline or one that throws is DECLINED, and each is audited", async () => {
     await openCardWindow(db, awx, "sourcing", { amountCents: 1900, merchant: "Packwise", why: "test" }, t0);
     expect(await answerRemoteAuth(db, signed(req(), "another-secret"), SECRET, { now: () => t0 })).toEqual({ decision: "DECLINED", reason: "bad signature" });
-    const notJson = { id: "evt_2", ts: "1", body: "{not json", signature: createHmac("sha256", SECRET).update("1{not json").digest("hex") };
+    const T = String(t0.getTime());
+    const notJson = { id: "evt_2", ts: T, body: "{not json", signature: createHmac("sha256", SECRET).update(`${T}{not json`).digest("hex") };
     expect(await answerRemoteAuth(db, notJson, SECRET, { now: () => t0 })).toEqual({ decision: "DECLINED", reason: "not JSON" });
     const slow = () => new Promise<{ decision: "APPROVED"; reason: string }>((r) => setTimeout(() => r({ decision: "APPROVED", reason: "too late" }), 200));
-    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0, deadlineMs: 20, decide: slow })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/no decision within 20 ms/) });
-    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0, decide: () => { throw new Error("ledger locked"); } })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/failed/) });
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-a" })), SECRET, { now: () => t0, deadlineMs: 20, decide: slow })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/no decision within 20 ms/) });
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-b" })), SECRET, { now: () => t0, decide: () => { throw new Error("ledger locked"); } })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/failed/) });
     // A decision that is not exactly APPROVED is a decline.
-    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0, decide: () => ({ decision: "approved" as "APPROVED", reason: "lower case" }) })).toMatchObject({ decision: "DECLINED" });
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-c" })), SECRET, { now: () => t0, decide: () => ({ decision: "approved" as "APPROVED", reason: "lower case" }) })).toMatchObject({ decision: "DECLINED" });
     expect(decisions(db).map((d) => d.decision)).toEqual(["DECLINED", "DECLINED", "DECLINED", "DECLINED", "DECLINED"]);
     expect(REMOTE_AUTH_DEADLINE_MS).toBeLessThanOrEqual(2_000);
+  });
+
+  it("refuses (money-path review): a window approves ONE purchase, even before Airwallex's webhook reports the first", async () => {
+    await openCardWindow(db, awx, "sourcing", { amountCents: 1900, merchant: "Packwise", why: "test" }, t0);
+    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0 })).toMatchObject({ decision: "APPROVED" });
+    // No card transaction ingested yet: the second authorisation in the same window is still declined.
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-2" })), SECRET, { now: () => t0 })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/used already/) });
+    // Two at once: one approval between them.
+    await openCardWindow(db, awx, "support", { amountCents: 500, merchant: "Helpdesk", why: "test" }, t0);
+    const support = cardOf(db, "support")!.card_id;
+    const both = await Promise.all(["tx-3", "tx-4"].map((id) => answerRemoteAuth(db, signed(req({ transaction_id: id, card_id: support, transaction_amount: -5, merchant: { name: "Helpdesk" } })), SECRET, { now: () => t0 })));
+    expect(both.map((b) => b.decision).sort()).toEqual(["APPROVED", "DECLINED"]);
+    // The same transaction asked again (Airwallex retries) gets the answer it had, not a second approval of another.
+    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0 })).toMatchObject({ decision: "APPROVED", reason: expect.stringMatching(/answered before/) });
+  });
+
+  it("refuses (money-path review): another merchant, a sub-cent amount, a replayed signed request, a slow synchronous decision", async () => {
+    await openCardWindow(db, awx, "sourcing", { amountCents: 1900, merchant: "Packwise", why: "test" }, t0);
+    expect(decideRemoteAuth(db, req({ merchant: { name: "Evil Shop" } }), t0)).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/merchant/) });
+    expect(decideRemoteAuth(db, req({ merchant: {} }), t0)).toMatchObject({ decision: "DECLINED" });
+    expect(decideRemoteAuth(db, req({ merchant: { name: "PACKWISE__" } }), t0)).toMatchObject({ decision: "APPROVED" });
+    expect(decideRemoteAuth(db, req({ transaction_amount: -19.004 }), t0)).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/not a card authorisation/) });
+    expect(decideRemoteAuth(db, req({ transaction_amount: "19.004" }), t0)).toMatchObject({ decision: "DECLINED" });
+    // A request signed more than five minutes ago (a replay of a captured one), or ahead: declined, nothing approved.
+    const old = new Date(t0.getTime() - REPLAY_MS - 1);
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-old" }), SECRET, old), SECRET, { now: () => t0 })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/not fresh/) });
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-ahead" }), SECRET, new Date(t0.getTime() + REPLAY_MS + 1)), SECRET, { now: () => t0 })).toMatchObject({ decision: "DECLINED" });
+    // A synchronous decision that takes past the deadline (Promise.race cannot interrupt it): its APPROVED is declined.
+    let ms = 0;
+    const slowSync = () => { ms += 50; return { decision: "APPROVED" as const, reason: "approved, but late" }; };
+    expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-slow" })), SECRET, { now: () => t0, deadlineMs: 20, clock: () => ms, decide: slowSync })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/no decision within 20 ms/) });
+    // None of these used the window: the real purchase is still approved.
+    expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0 })).toMatchObject({ decision: "APPROVED" });
   });
 });
