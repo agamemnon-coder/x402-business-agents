@@ -5,11 +5,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { NAV_GROUPS, TAB_ICONS } from "../cloud/src/consoleShell.js";
-import { addPerson, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
 beforeEach(() => { c = testCloud(); });
 afterEach(() => c.close());
+/** A POST as the owner, with the fresh passkey assertion the setting asks for (cloud/src/stepUp.ts STEP_UP_ROUTES). */
+const setPages = async (t: TestTenant, body: unknown) => c.req("POST", "/v1/company/pages", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body });
 
 describe("which pages the menu shows", () => {
   it("a pilot company: hidden by default; an ordinary company: shown; both say so in GET /v1/me", async () => {
@@ -21,11 +23,11 @@ describe("which pages the menu shows", () => {
 
   it("an owner shows or hides them; the routes stay either way; the change is a security event", async () => {
     const p = await c.tenant("pilot-co", { pilot: true });
-    const on = await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: true } });
+    const on = await setPages(p, { non_ap: true });
     expect(on.status, JSON.stringify(on.json)).toBe(200);
     expect(on.json).toMatchObject({ non_ap: true, chosen: true });
     expect((await c.req("GET", "/v1/company/pages", { key: p.session })).json).toMatchObject({ non_ap: true, chosen: true });
-    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: false } })).json).toMatchObject({ non_ap: false });
+    expect((await setPages(p, { non_ap: false })).json).toMatchObject({ non_ap: false });
     // Hidden from the menu, still served: the receivables read answers as before.
     expect((await c.req("GET", "/v1/receivables", { key: p.session })).status).toBe(200);
     const events = (await c.req("GET", "/v1/security/events", { key: p.session })).json.items as { kind: string; detail: Record<string, unknown> }[];
@@ -37,12 +39,16 @@ describe("which pages the menu shows", () => {
     const p = await c.tenant("pilot-co", { pilot: true });
     const v = await addPerson(c, "pilot-co", p.session, "viewer");
     expect((await c.req("POST", "/v1/company/pages", { key: v.session, body: { non_ap: true } })).status).toBe(403);
-    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: "yes" } })).status).toBe(400);
-    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: true, pages: ["x"] } })).status).toBe(400);
+    // An owner's session past its sign-in's five fresh minutes, without a passkey assertion, is asked for one
+    // (STEP_UP_ROUTES), and nothing changes.
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: true } })).json.code).toBe("step_up_required");
+    expect((await setPages(p, { non_ap: "yes" })).status).toBe(400);
+    expect((await setPages(p, { non_ap: true, pages: ["x"] })).status).toBe(400);
     expect((await c.req("GET", "/v1/me", { key: p.session })).json.pages).toMatchObject({ non_ap: false, chosen: false });
     // Another company's setting is its own: one company's choice changes nothing for another.
     const o = await c.tenant("ordinary-co");
-    expect((await c.req("POST", "/v1/company/pages", { key: o.session, body: { non_ap: false } })).status).toBe(200);
+    expect((await setPages(o, { non_ap: false })).status).toBe(200);
     expect((await c.req("GET", "/v1/me", { key: p.session })).json.pages).toMatchObject({ chosen: false });
   });
 
