@@ -311,4 +311,3 @@ export function explorer(o: ExplorerOpts) {
   };
 }
 function exists(p: string): boolean { try { lstatSync(p); return true; } catch { return false; } }
-export type Explorer = ReturnType<typeof explorer>;
