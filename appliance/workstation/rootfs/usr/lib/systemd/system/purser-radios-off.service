@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# The kill switch's fallback (X-591-134): every radio off, as root, when purser-gated (which owns /dev/rfkill) does not
+# answer. It only takes away, so polkit lets the desktop user start it (50-purser.rules); nothing turns a radio on here.
+[Unit]
+Description=Purser: every radio off (rfkill block all)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rfkill block all
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native

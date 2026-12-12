@@ -35,7 +35,7 @@ describe("radios", () => {
 // X-591-134: /dev/rfkill is the gate's alone; the gate turns a radio off on request with no PIN, and nothing on.
 describe("radios: only the gate changes a radio (X-591-134)", () => {
   it("the device has no uaccess for the seat: the gate's group writes, everyone reads", () => {
-    const rule = readFileSync("appliance/workstation/rootfs/usr/lib/udev/rules.d/70-purser-rfkill.rules", "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
+    const rule = readFileSync("appliance/workstation/rootfs/usr/lib/udev/rules.d/72-purser-rfkill.rules", "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
     expect(rule).toEqual(['KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0664", TAG-="uaccess"']);
   });
 
@@ -58,5 +58,34 @@ describe("radios: only the gate changes a radio (X-591-134)", () => {
     // A gate without the hook turns nothing off.
     const bare = createGated({ state: () => ({ pinRecord: null, key: null, lockout: { failures: 0, lockouts: 0, locked_until: 0 } }), saveLockout: () => undefined, phrase: ["a", "b", "c"], audit, prompt: async () => null, execute: async () => ({ summary: "x" }) });
     expect(await bare.handle(JSON.stringify({ op: "radio.off", radio: "all" }))).toMatchObject({ ok: false, code: "unavailable" });
+  });
+});
+
+// Money-path review, 12 Dec: a rule file sorting before systemd's 70-uaccess.rules had its TAG-="uaccess" undone there.
+describe("udev ordering and the kill switch's fallback (X-591-134)", () => {
+  const DIR = "appliance/workstation/rootfs/usr/lib/udev/rules.d";
+  it("every rule that takes uaccess away runs after systemd's 70-uaccess.rules and before 73-seat-late.rules", async () => {
+    const { readdirSync } = await import("node:fs");
+    const taking = readdirSync(DIR).filter((f) => readFileSync(`${DIR}/${f}`, "utf8").split("\n").some((l) => !l.startsWith("#") && l.includes('TAG-="uaccess"')));
+    expect(taking.sort()).toEqual(["72-purser-rfkill.rules", "72-purser-security-keys.rules"]);
+    // udev reads the rules of all directories sorted by file name: the order of the names is the order they run in.
+    for (const f of taking) expect([f, "70-uaccess.rules", "73-seat-late.rules"].sort()).toEqual(["70-uaccess.rules", f, "73-seat-late.rules"]);
+  });
+
+  it("the kill switch turns the radios off through the gate, or, with the gate down, through the root unit polkit allows", async () => {
+    const { allRadiosOff } = await import("../appliance/workstation/src/radios.js");
+    const started: string[] = [];
+    const unit = (u: string) => { started.push(u); return { status: 0 }; };
+    expect(await allRadiosOff(async () => ({ ok: true }), unit)).toBe("gate");
+    expect(started).toEqual([]);
+    expect(await allRadiosOff(async () => { throw new Error("gate down"); }, unit)).toBe("unit");
+    expect(await allRadiosOff(async () => ({ ok: false }), unit)).toBe("unit");
+    expect(started).toEqual(["purser-radios-off.service", "purser-radios-off.service"]);
+    expect(await allRadiosOff(async () => ({ ok: false }), () => ({ status: 1 }))).toBeNull();
+    const svc = readFileSync("appliance/workstation/rootfs/usr/lib/systemd/system/purser-radios-off.service", "utf8");
+    expect(svc).toMatch(/^ExecStart=\/usr\/sbin\/rfkill block all$/m);
+    expect(svc).not.toMatch(/unblock/);
+    const polkit = readFileSync("appliance/workstation/rootfs/usr/share/polkit-1/rules.d/50-purser.rules", "utf8");
+    expect(polkit).toMatch(/subject\.isInGroup\("purser-desktop"\) && subject\.local && subject\.active && \[[^\]]*"purser-radios-off\.service"/);
   });
 });

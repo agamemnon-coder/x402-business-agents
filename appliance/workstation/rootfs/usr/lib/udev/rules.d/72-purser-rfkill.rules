@@ -1,5 +1,8 @@
+# Numbered 72 (money-path review, 12 Dec): after systemd's 70-uaccess.rules, which adds TAG+="uaccess" to rfkill, so
+# the TAG-= here is the last word; before 73-seat-late.rules, which grants the seat its ACL from that tag.
 # Radios (X-591-134): /dev/rfkill belongs to the gate's group alone, so only purser-gated changes a radio: on after the
-# owner's PIN and key, off on request with no PIN (it only takes away: one press, the kill switch too). No uaccess for
+# owner's PIN and key, off on request with no PIN (it only takes away: one press, the kill switch too; when the gate is down the kill switch
+# starts purser-radios-off.service, which polkit lets the desktop user start). No uaccess for
 # the person at the seat: a program running as the owner cannot unblock a radio by itself, nor keep one on. Readable by
 # all (0664), so the radios' state (rfkill --json) still shows. A radio turned on any other way is turned off again by
 # the guard (appliance/shell/src/guard.ts, "radio-unblocked").

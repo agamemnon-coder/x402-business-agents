@@ -1,3 +1,5 @@
+# Numbered 72 (money-path review, 12 Dec): after systemd's 70-uaccess.rules, which tags FIDO tokens (ID_FIDO_TOKEN)
+# with uaccess, so the TAG-= here is the last word; before 73-seat-late.rules, which grants the seat its ACL from it.
 # FIDO2 security keys (any hidraw with the FIDO usage page) belong to the trusted prompt's user only: the desktop user
 # cannot ask the key for a touch, so desktop malware cannot either. The prompt (VT 9) is the one place a touch is asked.
 # Browsers on the desktop then use no hardware key: Purser Cloud's approvals go to the vault, and sign-in uses the

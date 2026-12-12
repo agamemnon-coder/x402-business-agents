@@ -31,7 +31,7 @@ const gated = createGated({
   prompt: (p) => askSocket("/run/purser-vault-prompt/prompt.sock", p, 180_000),
   phrase: words,
   audit,
-  // X-591-134: off only takes away, so no PIN; /dev/rfkill is the gate's alone (70-purser-rfkill.rules).
+  // X-591-134: off only takes away, so no PIN; /dev/rfkill is the gate's alone (72-purser-rfkill.rules).
   radioOff: (radio) => { const r = spawnSync("rfkill", rfkillArgs(false, radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused"); },
   execute: async (a: Outward, content) => {
     switch (a.kind) {

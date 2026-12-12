@@ -69,7 +69,7 @@ import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { explorer } from "./files/explorer.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
-import { parseRadios, RadioTarget } from "./radios.js";
+import { allRadiosOff, parseRadios, RadioTarget } from "./radios.js";
 import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
@@ -467,7 +467,7 @@ export function liveBackend(): DeskBackend {
       "devices.read": async () => ok(devices.read()),
       "firewall.read": async () => ok(readFirewall()),
       /* The kill switch: only takes away (radios off as the user, the session locked), so no PIN; both logged. */
-      "panic.now": async () => { const a = await askSocket(P.gate, { op: "radio.off", radio: "all" }, 5000).catch(() => ({ ok: false })) as { ok: boolean }, l = lockSession(); return a.ok && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a.ok ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
+      "panic.now": async () => { const a = await allRadiosOff(async () => (await askSocket(P.gate, { op: "radio.off", radio: "all" }, 5000)) as { ok: boolean }, (u) => run("systemctl", ["start", u])), l = lockSession(); return a && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
       "passwords.code": async (b) => ok(pwVault.code(b)),

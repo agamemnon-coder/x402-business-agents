@@ -243,7 +243,7 @@ describe("more hardening, each a file in the image", () => {
     expect(rules).toContain("allow id 1209:beee with-interface none-of { 03:01:* 03:02:* 08:*:* 02:*:* 0a:*:* 01:*:* 0e:*:* e0:*:* }");
     expect(rules.some((l) => /1050:\*/.test(l) && /none-of \{ 03:01:\*/.test(l))).toBe(true);
     expect(rules.some((l) => /303a/.test(l))).toBe(false);
-    const udev = R("usr/lib/udev/rules.d/70-purser-security-keys.rules");
+    const udev = R("usr/lib/udev/rules.d/72-purser-security-keys.rules");
     expect(udev).toMatch(/1209.*beee/);
     const d = R("etc/usbguard/usbguard-daemon.conf");
     for (const l of ["ImplicitPolicyTarget=block", "PresentDevicePolicy=apply-policy", "InsertedDevicePolicy=apply-policy", "AuthorizedDefault=none", "IPCAllowedUsers=root", "RuleFolder=/etc/usbguard/rules.d/"]) expect(d).toMatch(new RegExp(`^${l}$`, "m"));
