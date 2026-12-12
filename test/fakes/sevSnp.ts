@@ -83,6 +83,17 @@ export function makeCert(c: CertSpec): Uint8Array {
   return seq(tbs, alg, bits(new Uint8Array(sig)));
 }
 
+/** The ARK's CRL as AMD's KDS serves it: v2, RSASSA-PSS SHA-384 (salt 48) by `signer`, listing `revoked` serials. */
+export function makeCrl(c: { issuer: string; signer: KeyObject; revoked?: number[]; thisUpdate?: Date; nextUpdate?: Date | null; pkcs1?: boolean }): Uint8Array {
+  const alg = c.pkcs1 ? seq(oid("1.2.840.113549.1.1.12"), nul()) : PSS;
+  const at = c.thisUpdate ?? new Date("2024-01-01T00:00:00Z");
+  const next = c.nextUpdate === undefined ? new Date("2049-01-01T00:00:00Z") : c.nextUpdate;
+  const entries = c.revoked?.length ? [seq(...c.revoked.map((n) => seq(int(n), time(at))))] : [];
+  const tbs = seq(int(1), alg, name(c.issuer), time(at), ...(next ? [time(next)] : []), ...entries);
+  const sig = c.pkcs1 ? sign("sha384", tbs, c.signer) : sign("sha384", tbs, { key: c.signer, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 48 });
+  return seq(tbs, alg, bits(new Uint8Array(sig)));
+}
+
 const AMD = "1.3.6.1.4.1.3704.1";
 /** AMD's VCEK/VLEK extensions for a product, a TCB and a chip id (VCEK) or a cloud provider id (VLEK). */
 export function amdExtensions(product: string, tcb: TcbVersion, who: { hwId: Uint8Array } | { cspId: string }): [string, Uint8Array][] {
@@ -156,6 +167,9 @@ export interface SnpWorld {
   vcek: Uint8Array;
   vlek: Uint8Array;
   askKey: KeyObject;
+  arkKey: KeyObject;
+  /** The ARK's current CRL (nothing revoked), as every chain below carries it. */
+  crl: Uint8Array;
   vcekChain(): AmdCertChain;
   vlekChain(): AmdCertChain;
   /** A report with these fields (the rest: a good guest's) signed by the VCEK (or by `key`). */
@@ -174,10 +188,11 @@ export async function snpWorld(product: AmdProduct = "Milan"): Promise<SnpWorld>
   const vcek = makeCert({ serial: 4, issuer: `SEV-${product}`, subject: "SEV-VCEK", publicKey: vcekKey.publicKey, signer: ask.privateKey, extensions: amdExtensions(`${product}-B0`, TEST_TCB, { hwId: chipId }) });
   const vlek = makeCert({ serial: 5, issuer: `SEV-VLEK-${product}`, subject: "SEV-VLEK", publicKey: vlekKey.publicKey, signer: ask.privateKey, extensions: amdExtensions(`${product}-B0`, TEST_TCB, { cspId: "TestCloud" }) });
   const arkSpkiSha256 = createHash("sha256").update(ark.publicKey.export({ type: "spki", format: "der" })).digest("hex");
+  const crl = makeCrl({ issuer: `ARK-${product}`, signer: ark.privateKey });
   const w: SnpWorld = {
-    product, arkSpkiSha256, ark: arkCert, ask: askCert, asvk: asvkCert, chipId, vcekKey: vcekKey.privateKey, vlekKey: vlekKey.privateKey, vcek, vlek, askKey: ask.privateKey,
-    vcekChain: () => ({ ark: arkCert, ask: askCert, leaf: vcek }),
-    vlekChain: () => ({ ark: arkCert, ask: asvkCert, leaf: vlek }),
+    product, arkSpkiSha256, ark: arkCert, ask: askCert, asvk: asvkCert, chipId, vcekKey: vcekKey.privateKey, vlekKey: vlekKey.privateKey, vcek, vlek, askKey: ask.privateKey, arkKey: ark.privateKey, crl,
+    vcekChain: () => ({ ark: arkCert, ask: askCert, leaf: vcek, crl }),
+    vlekChain: () => ({ ark: arkCert, ask: asvkCert, leaf: vlek, crl }),
     report(f = {}, key) {
       const fields: ReportFields = {
         version: 3, guestSvn: 1, policy: 0x30000n, vmpl: 0, signatureAlgo: 1, platformInfo: 0n, keyInfo: 0,

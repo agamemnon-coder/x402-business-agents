@@ -89,6 +89,10 @@ export function smallIntOf(t: Tlv): number {
 export interface CertParts {
   signatureAlgorithm: string;
   extensions: Map<string, Uint8Array>;
+  /** The serial number, lowercase hex as intHexOf writes it (what a CRL entry names). */
+  serial: string;
+  /** The subject Name's DER, compared byte for byte with a CRL's issuer. */
+  subject: Uint8Array;
 }
 
 /** Reads a DER X.509 certificate's signature algorithm and v3 extensions (RFC 5280 section 4.1). */
@@ -112,7 +116,11 @@ export function certParts(der: Uint8Array): CertParts {
       extensions.set(oid, value.value);
     }
   }
-  return { signatureAlgorithm: oidOf(algOid), extensions };
+  const f = children(tbs);
+  const at = f[0]?.tag === 0xa0 ? 1 : 0; // [0] version, then serial, signature, issuer, validity, subject
+  const serial = f[at], subject = f[at + 4];
+  if (!serial || !subject || subject.tag !== 0x30) throw new DerError("a certificate without its serial or subject");
+  return { signatureAlgorithm: oidOf(algOid), extensions, serial: intHexOf(serial), subject: subject.der };
 }
 
 /** An INTEGER's value as lowercase hex without leading zero bytes (a certificate's or a CRL entry's serial number). */
