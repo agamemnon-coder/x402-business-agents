@@ -27,6 +27,8 @@ import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
 import { officeStore } from "../src/office/store.js";
+import { fileVault } from "../src/files/vault.js";
+import { randomBytes } from "node:crypto";
 import { LABS } from "../src/labs.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
@@ -102,6 +104,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   audit.append({ role: "operator", action: "unknown", params: { kind: "shell.exec" }, gate: "none", outcome: "refused", detail: "not in the catalogue" });
   audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
 
+  const filesVault = fileVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now) });
+  filesVault.add({ name: "Pilot contract (draft).md", type: "text/markdown", data: Buffer.from("# Pilot contract (draft)\n\nThree weeks, test money only. Sample file.\n").toString("base64"), folder: "Pilot" });
+  filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
   const office = officeStore({ dir: null, now: () => new Date(now), seed: SAMPLE_OFFICE(new Date(now)) });
   const backend: DeskBackend & { audit: typeof audit; index: Index } = {
     sample: true,
@@ -243,6 +248,12 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
+      // With no body, each acts on the first sample file (every action must answer when pressed bare).
+      "files.list": async () => ok(filesVault.list()),
+      "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
+      "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "files.rename": async (b) => ok(filesVault.rename({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "files.remove": async (b) => { const f = filesVault.add({ name: "to-remove.txt", data: "eA==" }); return ok(filesVault.remove({ id: f.id, ...((b ?? {}) as object) }), "Removed"); },
       "labs.open_test": async () => ok(null, "The test environment: every beta on a home of its own (this sample is already a test copy)"),
       "office.list": async () => ok(office.list()),
       // With no body (a button pressed bare), each acts on the first sample file, so every action answers.

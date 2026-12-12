@@ -18,7 +18,8 @@ const Title = z.string().trim().min(1).max(120);
 const Stamp = z.string().max(40);
 const Doc = z.strictObject({ kind: z.literal("doc"), id: Id, title: Title, updated: Stamp, body: z.string().max(500_000) });
 const Sheet = z.strictObject({ kind: z.literal("sheet"), id: Id, title: Title, updated: Stamp, cells: z.record(z.string().refine((k) => parseRef(k) !== null, "a cell name"), z.string().max(2000)).refine((c) => Object.keys(c).length <= 5200, "at most 5,200 cells") });
-const Slide = z.strictObject({ title: z.string().max(200), body: z.string().max(4000), notes: z.string().max(4000).default("") });
+export const LAYOUTS = ["bullets", "title", "two", "quote", "number"] as const;
+const Slide = z.strictObject({ title: z.string().max(200), body: z.string().max(4000), notes: z.string().max(4000).default(""), layout: z.enum(LAYOUTS).default("bullets") });
 const Slides = z.strictObject({ kind: z.literal("slides"), id: Id, title: Title, updated: Stamp, theme: z.enum(["night", "paper", "purser"]).default("purser"), slides: z.array(Slide).min(1).max(200) });
 export const OfficeFile = z.discriminatedUnion("kind", [Doc, Sheet, Slides]);
 export type OfficeFile = z.infer<typeof OfficeFile>;
@@ -29,7 +30,7 @@ export function blank(kind: Kind, title: string, now: Date): OfficeFile {
   const base = { id: fresh(kind), title: Title.parse(title), updated: now.toISOString() };
   if (kind === "doc") return { kind, ...base, body: `# ${title}\n\n` };
   if (kind === "sheet") return { kind, ...base, cells: { A1: "Item", B1: "Count", A2: "", B2: "", B5: "=SUM(B2:B4)", A5: "Total" } };
-  return { kind, ...base, theme: "purser", slides: [{ title, body: "- The point\n- The proof\n- The ask", notes: "" }] };
+  return { kind, ...base, theme: "purser", slides: [{ title, body: "- The point\n- The proof\n- The ask", notes: "", layout: "title" }] };
 }
 
 export function officeStore(o: { dir: string | null; now: () => Date; seed?: OfficeFile[] }) {

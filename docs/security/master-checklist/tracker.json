@@ -11337,6 +11337,46 @@
    "owner": "code",
    "priority": "P2",
    "effort": "L"
+  },
+  {
+   "id": "X-591-129",
+   "title": "Docs, Sheets and Slides as apps of their own, with the features people expect: formatting toolbar, outline, find and replace, templates; 30 sheet functions, sort, fill, paste, charts; slide layouts, speaker notes and a timer",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/office.js; src/office/sheet.ts; OFFICE.md; test/office-sheet.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-130",
+   "title": "A place for files in the OS, each file sealed on its own with the post-quantum envelope, names in a sealed index, a changed or swapped file refused",
+   "status": "done",
+   "evidence": "appliance/workstation/src/files/vault.ts; ui/files.js; FILES.md; src/crypto/pqenc/envelope.ts (file-vault); test/files-vault.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-131",
+   "title": "Print and PDF from the OS's own apps: a document, a deck (a slide a page) or a sheet laid out for paper, saved as PDF by the print dialog",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/office.js printNow; ui/desk.css (@media print)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-132",
+   "title": "A report of how the agents work, run offline: pilot acceptance, hostile tool calls, zero trust, adversarial invoices, precedents, Sentinel; the evaluations that need Claude listed as not measured",
+   "status": "done",
+   "evidence": "npm run pilot:acceptance, ap-hostile-eval, zero-trust, eval:adversarial-v17, precedent-eval, sentinel",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

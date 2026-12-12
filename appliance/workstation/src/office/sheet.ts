@@ -5,7 +5,8 @@
  * outside the sheet.
  *
  *   Numbers, text in "quotes", cell references (A1, $A$1), ranges (A1:B3), + - * / ^ & and comparisons, parentheses,
- *   unary minus; functions SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ROUND, ABS, IF, AND, OR, NOT, CONCAT, LEN, UPPER, LOWER.
+ *   unary minus; functions SUM, AVERAGE, MIN, MAX, MEDIAN, STDEV, PRODUCT, COUNT, COUNTA, SUMIF, COUNTIF, AVERAGEIF, ROUND,
+ *   INT, MOD, ABS, SQRT, POWER, IF, IFERROR, AND, OR, NOT, CONCAT, LEN, UPPER, LOWER, TRIM, LEFT, RIGHT, TEXT.
  *   Errors are values, never exceptions: #DIV/0!, #REF!, #NAME?, #VALUE!, #CYCLE!, #PARSE!.
  *
  * Exported as CSV, a cell that would start a formula in another program (= + - @, tab, return) is prefixed with an
@@ -64,6 +65,19 @@ function parse(toks: Tok[]): Node | null {
   return n && p === toks.length ? n : null;
 }
 
+/** A SUMIF/COUNTIF criterion: a value to equal, or a comparison such as ">10", "<>x", "<=3". */
+function criterion(c: Value): (v: Value) => boolean {
+  const m = typeof c === "string" ? /^(<=|>=|<>|<|>|=)(.*)$/.exec(c) : null;
+  const op = m ? m[1]! : "=", rhs = m ? m[2]! : c;
+  const rn = typeof rhs === "number" ? rhs : Number(rhs);
+  return (v: Value) => {
+    if (isErr(v)) return false;
+    const numeric = typeof v === "number" && rhs !== "" && Number.isFinite(rn);
+    const d = numeric ? (v as number) - rn : String(v).toLowerCase().localeCompare(String(rhs).toLowerCase());
+    return op === "=" ? d === 0 : op === "<>" ? d !== 0 : op === "<" ? d < 0 : op === ">" ? d > 0 : op === "<=" ? d <= 0 : d >= 0;
+  };
+}
+
 /** The value of every cell: formulas evaluated with references followed, cycles caught. */
 export function evaluate(cells: Readonly<Record<string, string>>): Record<string, Value> {
   const out: Record<string, Value> = {}, busy = new Set<string>();
@@ -109,6 +123,18 @@ export function evaluate(cells: Readonly<Record<string, string>>): Record<string
       }
       case "call": {
         const f = n.f;
+        if (f === "IFERROR") { const x = ev(n.args[0]!); if (Array.isArray(x)) return err("#VALUE!"); if (!isErr(x)) return x; const y = n.args[1] ? ev(n.args[1]) : ""; return Array.isArray(y) ? err("#VALUE!") : y; }
+        if (f === "SUMIF" || f === "COUNTIF" || f === "AVERAGEIF") {
+          const r = n.args[0] && ev(n.args[0]), crit = n.args[1] && ev(n.args[1]), sumR = n.args[2] ? ev(n.args[2]) : r;
+          if (!Array.isArray(r) || crit === undefined || Array.isArray(crit) || !Array.isArray(sumR)) return err("#VALUE!");
+          if (isErr(crit)) return crit;
+          const test = criterion(crit);
+          const hits = r.map((v, i) => (test(v) ? sumR[i] : undefined)).filter((v): v is Value => v !== undefined);
+          if (f === "COUNTIF") return hits.length;
+          const ns2 = nums(hits); if (isErr(ns2 as Value)) return ns2 as Value;
+          const a2 = ns2 as number[], sum = a2.reduce((x, y) => x + y, 0);
+          return f === "SUMIF" ? sum : a2.length ? sum / a2.length : err("#DIV/0!");
+        }
         if (f === "IF") { const c = ev(n.args[0]!); if (Array.isArray(c)) return err("#VALUE!"); if (isErr(c)) return c; const t = c === true || (typeof c === "number" && c !== 0) || (typeof c === "string" && c !== ""); const x = n.args[t ? 1 : 2]; return x ? (() => { const v = ev(x); return Array.isArray(v) ? err("#VALUE!") : v; })() : t; }
         const vs = args(n.args);
         const ns = nums(vs);
@@ -127,6 +153,17 @@ export function evaluate(cells: Readonly<Record<string, string>>): Record<string
           case "CONCAT": return vs.map((v) => (isErr(v) ? v.error : String(v))).join("");
           case "LEN": return String(vs[0] ?? "").length;
           case "UPPER": return String(vs[0] ?? "").toUpperCase();
+          case "MEDIAN": { if (isErr(ns as Value)) return ns as Value; const a = [...(ns as number[])].sort((x, y) => x - y); if (!a.length) return err("#DIV/0!"); const m = Math.floor(a.length / 2); return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; }
+          case "STDEV": { if (isErr(ns as Value)) return ns as Value; const a = ns as number[]; if (a.length < 2) return err("#DIV/0!"); const mean = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mean) ** 2, 0) / (a.length - 1)); }
+          case "PRODUCT": return isErr(ns as Value) ? ns as Value : (ns as number[]).reduce((x, y) => x * y, 1);
+          case "INT": { const x = num(vs[0] ?? 0); return isErr(x as Value) ? x as Value : Math.floor(x as number); }
+          case "MOD": { const x = num(vs[0] ?? 0), d = num(vs[1] ?? 1); if (isErr(x as Value)) return x as Value; if (isErr(d as Value)) return d as Value; if (d === 0) return err("#DIV/0!"); return (x as number) - (d as number) * Math.floor((x as number) / (d as number)); }
+          case "SQRT": { const x = num(vs[0] ?? 0); if (isErr(x as Value)) return x as Value; return (x as number) < 0 ? err("#VALUE!") : Math.sqrt(x as number); }
+          case "POWER": { const x = num(vs[0] ?? 0), y = num(vs[1] ?? 1); if (isErr(x as Value)) return x as Value; if (isErr(y as Value)) return y as Value; const r = Math.pow(x as number, y as number); return Number.isFinite(r) ? r : err("#VALUE!"); }
+          case "TRIM": return String(vs[0] ?? "").replace(/\s+/g, " ").trim();
+          case "LEFT": return String(vs[0] ?? "").slice(0, Math.max(0, Number(vs[1] ?? 1)));
+          case "RIGHT": { const t = String(vs[0] ?? ""), n2 = Math.max(0, Number(vs[1] ?? 1)); return n2 ? t.slice(-n2) : ""; }
+          case "TEXT": { const x = num(vs[0] ?? 0), d = Math.max(0, Math.min(10, Number(vs[1] ?? 2))); return isErr(x as Value) ? x as Value : (x as number).toFixed(d); }
           case "LOWER": return String(vs[0] ?? "").toLowerCase();
           default: return err("#NAME?");
         }

@@ -17,8 +17,9 @@ The owner's ThinkPad as a daily desktop, with the Purser Vault beside it. The de
 | `src/posture.ts`, `src/integrity.ts`, `bin/purser-integrity.ts` | The security panel (each protection as its command reports it); AIDE and ostree integrity with alerts |
 | `src/brain/`, `bin/purser-brain-mcp.ts` | Purser Brain: the vault as one picture and one memory shared with the agents, and its MCP server ([BRAIN.md](BRAIN.md)) |
 | `src/office/`, `ui/office.js` | Purser Office: documents, sheets and slides made here, kept in the sealed home ([OFFICE.md](OFFICE.md)) |
+| `src/files/`, `ui/files.js` | Purser Files: each file sealed on its own with the post-quantum envelope, names in a sealed index ([FILES.md](FILES.md)) |
 | `src/labs.ts`, `bin/purser-desk-test.ts` | Labs: the betas, and the test environment (Settings, Labs): every beta on a home of its own at 127.0.0.1:8471; no key, no network beyond the loopback, no Unix socket, no sample data in the image |
-| `ui/` | The apps' page (`desk.js`, `graph.js`, `brain.js`, `brain-graph.js`, `brain-flow.js`, `brain-space.js`, `office.js`, `desk.css`): createElement only, Trusted Types, no framework |
+| `ui/` | The apps' page (`desk.js`, `graph.js`, `brain.js`, `brain-graph.js`, `brain-flow.js`, `brain-space.js`, `office.js`, `files.js`, `desk.css`): createElement only, Trusted Types, no framework |
 | `rootfs/` | Everything the image adds under `/`: units, sysusers, polkit, udev, dconf (desktop and GDM), firewalld, browser policies, containers policy, the Ptyxis palette, the prompt, the GNOME Shell extension, the apps' launchers (GJS), the vault and gate helpers, icons and wallpaper |
 | `vault/` | The vault's own image: mkosi config, `vault-init`, `build-vault.sh` |
 | `bin/`, `scripts/bundle.ts` | The programs' entry points and their bundler (`dist/`, not committed) |

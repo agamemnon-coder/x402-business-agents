@@ -36,6 +36,10 @@
     agents: ["M12 5a2 2 0 1 0 0-.01", "M5 19a2 2 0 1 0 0-.01", "M19 19a2 2 0 1 0 0-.01", "M12 7v4", "M12 11 6.5 17.5", "M12 11l5.5 6.5"],
     releases: ["M6 3v12", "M18 9a3 3 0 1 0 0-.01", "M6 21a3 3 0 1 0 0-.01", "M15 6a9 9 0 0 1-9 9"],
     kb: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"],
+    docs: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h8", "M8 9h2"],
+    sheets: ["M3 3h18v18H3z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"],
+    slides: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h6", "M7 11h10"],
+    files: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v5", "M10 13h4"],
     office: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5", "M8 9h2"],
     brain: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M12 3v7", "M12 14v7", "M3 12h7", "M14 12h7"],
     socials: ["M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z", "M2 9h4v12H2z", "M4 4a2 2 0 1 0 0-.01"],
@@ -79,6 +83,8 @@
     var gate = a.gate === "pin+key" ? secure(a.label) : null;
     api("/api/call", { id: id, body: body || null }).then(function (r) { if (gate) gate.remove(); finish(r, done); });
   }
+  /** Hand a file to a call that takes one (/api/upload, larger than other requests): Files only. */
+  function upload(id, body, done) { var a = ACTIONS["call." + id]; if (!a) return; api("/api/upload", { id: id, body: body }).then(function (r) { finish(r, done); }); }
   function task(t, done) {
     var a = ACTIONS["task." + t.kind]; if (!a) return;
     var gate = a.gate === "pin+key" ? secure(a.label) : null;
@@ -103,7 +109,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     APPS.forEach(function (a) {
@@ -412,6 +418,25 @@
     return Promise.resolve(box);
   }
 
+  // Docs, Sheets, Slides: each its own app, on the same sealed store as Office.
+  function viewOfficeKind(kind, title) {
+    var lede = { doc: "Documents in Markdown with the page beside them: templates, outline, find and replace, print or save as PDF.", sheet: "Sheets with Purser's own formula engine (never run as code): sort, fill, paste from other sheets, charts, CSV defused.", slides: "Decks with layouts, speaker notes and a timer; present full screen, print each slide as a page." }[kind];
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: title }), h("p", { cls: "lede", style: "margin:0", text: lede })));
+    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, reduced: reduced, only: kind });
+    return Promise.resolve(box);
+  }
+  function viewDocs() { return viewOfficeKind("doc", "Docs"); }
+  function viewSheets() { return viewOfficeKind("sheet", "Sheets"); }
+  function viewSlides() { return viewOfficeKind("slides", "Slides"); }
+  // Files (files.js): each file sealed on its own, in the sealed home.
+  function viewFiles() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "A place for your files: each sealed on its own with Purser's post-quantum envelope; names kept in a sealed index; a file changed outside Purser does not open." })));
+    window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload });
+    return Promise.resolve(box);
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
   // Knowledge
   function viewKb(sub) {
@@ -579,8 +604,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

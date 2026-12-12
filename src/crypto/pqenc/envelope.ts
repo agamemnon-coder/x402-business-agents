@@ -33,7 +33,7 @@ const LOCAL_SALT_BYTES = 32;
 const LOCAL_KEY_BYTES = 32;
 
 /** What a sealed envelope may be for: the purpose is bound into the key, so one never opens as another. */
-export const PURPOSES = ["audit-pack", "evidence", "proof-bundle", "export", "invoice-archive", "compliance-evidence", "ledger-backup", "d1-backup", "backup-manifest"] as const;
+export const PURPOSES = ["audit-pack", "evidence", "proof-bundle", "export", "invoice-archive", "compliance-evidence", "ledger-backup", "d1-backup", "backup-manifest", "file-vault"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 const b64u = z.string().regex(/^[A-Za-z0-9_-]*$/).max(64 * 1024);

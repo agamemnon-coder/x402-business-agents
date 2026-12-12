@@ -45,4 +45,12 @@ describe("the sheet engine", () => {
   it("an empty sheet is an empty CSV", () => {
     expect(toCsv({})).toBe("");
   });
+
+  it("statistics, conditions and text: MEDIAN, STDEV, SUMIF, COUNTIF, AVERAGEIF, IFERROR, MOD, TEXT, LEFT, TRIM", () => {
+    const c = { A1: "3", A2: "9", A3: "6", A4: "12", B1: "paid", B2: "open", B3: "paid", B4: "open",
+      C1: "=MEDIAN(A1:A4)", C2: "=ROUND(STDEV(A1:A4),3)", C3: "=SUMIF(B1:B4,\"paid\",A1:A4)", C4: "=COUNTIF(A1:A4,\">5\")", C5: "=AVERAGEIF(A1:A4,\"<>9\")",
+      C6: "=IFERROR(1/0,\"none\")", C7: "=MOD(-7,3)", C8: "=TEXT(2/3,2)", C9: "=LEFT(\"Purser\",3)&RIGHT(\"Purser\",2)", C10: "=TRIM(\"  a   b \")", C11: "=PRODUCT(A1:A2)", C12: "=SQRT(-1)" };
+    const e = evaluate(c);
+    expect(["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12"].map((k) => show(e[k]!))).toEqual(["7.5", "3.873", "9", "3", "7", "none", "2", "0.67", "Purer", "a b", "27", "#VALUE!"]);
+  });
 });

@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -36,6 +36,10 @@ const OPEN: Action[] = [
   ["kb", "Knowledge", ALL, "The Markdown vault: search, backlinks, graph, the repository's docs"],
   ["brain", "Brain", ALL, "Every note as one picture, by time, space and link; where each line comes from"],
   ["office", "Office", ALL, "Documents, sheets and slides made here, in the sealed home; nothing sent"],
+  ["docs", "Docs", ALL, "Documents in Markdown with the page beside them; templates, outline, find"],
+  ["sheets", "Sheets", ALL, "Sheets with Purser's own formula engine; sort, fill, charts"],
+  ["slides", "Slides", ALL, "Decks with layouts, speaker notes and a timer; present full screen"],
+  ["files", "Files", ALL, "Your files, each sealed on its own in the sealed home"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings: Claude, integrations, the companion, network"],
   ["welcome", "Welcome", ALL, "First run: Purser Cloud, keys, the vault, moving from Windows"],
@@ -62,6 +66,11 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
+  "files.list": { label: "List the files", app: "files", roles: ALL, gate: "none", hint: "Names, sizes and hashes from the sealed index" },
+  "files.add": { label: "Add files", app: "files", roles: ["operator", "approver"], gate: "none", hint: "Each sealed on its own with Purser's post-quantum envelope; 25 MB a file" },
+  "files.read": { label: "Open a file", app: "files", roles: ALL, gate: "none", hint: "Refused if it was changed outside Purser" },
+  "files.rename": { label: "Rename or move a file", app: "files", roles: ["operator", "approver"], gate: "none", hint: "The name is text in the sealed index, never a path" },
+  "files.remove": { label: "Remove a file", app: "files", roles: OP, gate: "none", hint: "Removed from the index and the folder" },
   "labs.open_test": { label: "Open the test environment", app: "settings", roles: ALL, gate: "none", hint: "Every beta on a home of its own, at 127.0.0.1:8471; no key, no network beyond this machine, no way to the gate or the vault" },
   "office.list": { label: "List the office files", app: "office", roles: ALL, gate: "none", hint: "Documents, sheets and slides made on this machine" },
   "office.open": { label: "Open an office file", app: "office", roles: ALL, gate: "none", hint: "From ~/Purser/Office, inside the sealed home" },

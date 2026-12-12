@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Docs
+Comment=Documents in Markdown with the page beside them; templates, outline, find
+Exec=/usr/libexec/purser/purser-app docs
+Icon=os.purser.Docs
+Terminal=false
+Categories=Office;WordProcessor;
+Keywords=docs;purser;docs;
+StartupWMClass=os.purser.Docs
+X-GNOME-UsesNotifications=false
