@@ -737,3 +737,26 @@ button[data-ui="pick"]:not([class]):hover { background: color-mix(in srgb, var(-
 .pw-togs { display: flex; gap: 16px; padding-top: 10px; } .pw-tog { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
 .pw-empty { padding: 20px; }
 @media (max-width: 1200px) { .pw { grid-template-columns: 1fr; } .pw-side { position: static; } }
+
+/* ---- One look with purseragent.com and Purser Cloud: navy, light blue, the network over a dotted Earth ------------ */
+:root { --bg: #020814; --bg2: #050d1f; --tile: #071226; --card: rgba(7, 18, 38, .66); --card2: rgba(5, 13, 28, .8); --ink: #edf3ff; --muted: #a8b7d4; --faint: #8494b8; --line: rgba(124, 196, 255, .12); --line2: rgba(124, 196, 255, .22); --ok: #5ee3a0; --info: #7cc4ff; --bad: #ff6b70; --violet: #7cc4ff; --net: #7cc4ff; --app-a: #7cc4ff; --app-b: #4fa6ff; }
+body { background: radial-gradient(1200px 700px at 85% -10%, rgba(79, 166, 255, .14), transparent 60%), radial-gradient(900px 600px at 0% 110%, rgba(45, 212, 191, .06), transparent 60%), linear-gradient(180deg, #020814, #050d1f); }
+body::after { opacity: .35; }
+.logo { filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .55)); }
+.rail button .logo { filter: none; opacity: .72; } .rail button:hover .logo, .rail button[aria-current="page"] .logo { opacity: 1; filter: drop-shadow(0 0 10px rgba(124, 196, 255, .45)); }
+.btn.primary { background: linear-gradient(112deg, #c3e2ff 0%, #8ccbff 60%, #5fb1ff 100%); color: #04112a; border-color: #a6d6ff; box-shadow: 0 8px 26px -10px rgba(80, 160, 255, .6); }
+.main h1 { background: linear-gradient(100deg, #f3f8ff 0%, #c6e2ff 45%, #7cc4ff 85%); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 400; }
+.overlay.home-on { background: radial-gradient(1400px 900px at 70% 10%, rgba(79, 166, 255, .16), transparent 60%), radial-gradient(1000px 700px at 0% 110%, rgba(45, 212, 191, .07), transparent 60%), #020814; }
+.hm { position: relative; } .hm > * { position: relative; z-index: 1; }
+.hm-net { position: absolute !important; inset: 0; width: 100%; height: 100%; z-index: 0 !important; pointer-events: none; opacity: .9; }
+.hm-posture.ok { color: #9fd8ff; border-color: rgba(124, 196, 255, .35); background: rgba(124, 196, 255, .06); }
+.hm-next-btn { border-color: rgba(124, 196, 255, .35); background: linear-gradient(135deg, rgba(124, 196, 255, .1), transparent); } .hm-go { color: #7cc4ff; }
+.hm-strip-mid { color: rgba(168, 183, 212, .75); }
+.hm-row.ok i { background: #7cc4ff; box-shadow: 0 0 8px #7cc4ff; }
+.hm-app, .hm-rows, .hm-q { background: rgba(7, 18, 38, .62); border-color: rgba(124, 196, 255, .12); backdrop-filter: blur(6px); }
+.hm-app:hover, .hm-app.hm-first { border-color: rgba(124, 196, 255, .45); background: rgba(124, 196, 255, .08); }
+.hm-rings i { border-color: rgba(124, 196, 255, .14); } .hm-rings i:nth-child(2) { border-top-color: rgba(124, 196, 255, .55); } .hm-rings i:nth-child(3) { border-right-color: rgba(124, 196, 255, .4); }
+.hm-coords span::before { color: #7cc4ff; }
+.hm-dock { background: rgba(7, 18, 38, .7); border-color: rgba(124, 196, 255, .16); }
+.sb-dot.ok, .dot.ok { background: #5ee3a0; }
+.tabs button[aria-selected="true"] { border-bottom-color: #7cc4ff; }

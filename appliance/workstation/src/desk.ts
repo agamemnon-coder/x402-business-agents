@@ -14,6 +14,7 @@ import { z } from "zod";
 import { CSP, SECURITY_HEADERS } from "../../shell/src/server.js";
 import { markSvg } from "../../shell/src/brand.js";
 import { globeScript } from "../../../src/ui/globe.js";
+import { netScript } from "../../../src/ui/netGlobe.js";
 import { type Action, actionById, actionsFor, CALL_IDS, type CallId } from "./actions.js";
 import type { Role } from "./config.js";
 import type { TaskResult } from "./hub.js";
@@ -26,6 +27,8 @@ export const PORT = 8470;
 const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
 export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`
   // The opening screen's globe: the same places, larger, with its own stars (desk.js home()).
+  // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
+  + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "stage", intensity: 1.1 })}};\n`
   + `window.__purserHomeGlobe = function () {${globeScript({ selector: "#home-globe", places: PLACES, view: [6, 38, 4], lift: 0.28, maxR: 420, live: "#home-globe", stars: [320, ".home-left"], signals: true })}};\n`;
 export { CSP };
 /** The calls that take a file, and how large a request for them may be (a 25 MB file, as base64, in JSON). */

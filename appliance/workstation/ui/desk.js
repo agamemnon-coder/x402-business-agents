@@ -59,25 +59,28 @@
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   };
   /** Each app's own colours: its logo, its background, its accents. */
-  var THEME = { security: ["#3e63dd", "#12a594"], status: ["#12a594", "#0b7d70"], approvals: ["#f5b91a", "#f76b15"], cloud: ["#46a2ff", "#3e63dd"], audit: ["#8b95aa", "#3a4256"], agents: ["#8e4ec6", "#3e63dd"], ask: ["#d6409f", "#8e4ec6"], kb: ["#f76b15", "#e5484d"], brain: ["#8e4ec6", "#d6409f"], docs: ["#3e63dd", "#46a2ff"], sheets: ["#12a594", "#30a46c"], slides: ["#f76b15", "#f5b91a"], files: ["#f5b91a", "#d99a00"], vps: ["#00a2c7", "#3e63dd"], pilot: ["#30a46c", "#12a594"], passwords: ["#1f2a55", "#3e63dd"], print: ["#6e56cf", "#3e63dd"], office: ["#e5484d", "#f76b15"], releases: ["#46a2ff", "#8e4ec6"], socials: ["#0090ff", "#46a2ff"], settings: ["#5b6274", "#2b3040"], migrate: ["#00a2c7", "#12a594"], welcome: ["#f5b91a", "#d6409f"], apps: ["#6ea8ff", "#34d399"] };
+  /** One look for every app, the site's and Purser Cloud's: navy tiles, light-blue hairlines and glyphs. */
+  var THEME = { apps: ["#7cc4ff", "#4fa6ff"] };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
   function logo(name, size) {
-    var c = THEME[name] || THEME.apps, id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
-    var defs = s("defs");
-    var lg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: "1", y2: "1" }); lg.appendChild(s("stop", { offset: "0", "stop-color": c[0] })); lg.appendChild(s("stop", { offset: "1", "stop-color": c[1] })); defs.appendChild(lg);
-    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "0", y2: "1" }); gl.appendChild(s("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": ".38" })); gl.appendChild(s("stop", { offset: ".55", "stop-color": "#fff", "stop-opacity": "0" })); defs.appendChild(gl);
+    var id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
+    var defs = s("defs"), stop = function (el, o, c, op) { el.appendChild(s("stop", { offset: o, "stop-color": c, "stop-opacity": op || "1" })); };
+    var bg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: "0", y2: "1" }); stop(bg, "0", "#0f2244"); stop(bg, "1", "#050c1c"); defs.appendChild(bg);
+    var ed = s("linearGradient", { id: id + "e", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(ed, "0", "#c6e2ff", ".75"); stop(ed, ".5", "#7cc4ff", ".18"); stop(ed, "1", "#4fa6ff", ".5"); defs.appendChild(ed);
+    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(gl, "0", "#f3f8ff"); stop(gl, "1", "#7cc4ff"); defs.appendChild(gl);
+    var glow = s("radialGradient", { id: id + "r", cx: ".5", cy: ".2", r: ".8" }); stop(glow, "0", "#7cc4ff", ".22"); stop(glow, "1", "#7cc4ff", "0"); defs.appendChild(glow);
     g.appendChild(defs);
-    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "12", fill: "url(#" + id + ")" }));
-    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "12", fill: "url(#" + id + "g)" }));
-    g.appendChild(s("rect", { x: "2.5", y: "2.5", width: "43", height: "43", rx: "11.5", fill: "none", stroke: "rgba(255,255,255,.35)", "stroke-width": "1" }));
+    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "11", fill: "url(#" + id + ")" }));
+    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "11", fill: "url(#" + id + "r)" }));
+    g.appendChild(s("rect", { x: "2.5", y: "2.5", width: "43", height: "43", rx: "10.5", fill: "none", stroke: "url(#" + id + "e)", "stroke-width": "1" }));
     var gly = s("g", { transform: "translate(12 12)", class: "logo-g" });
-    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "#fff", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
+    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "url(#" + id + "g)", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
     g.appendChild(gly);
     return g;
   }
   /** The page takes the app's colours: background, accents (desk.css reads --app-a and --app-b). */
-  function paintTheme(app) { var c = THEME[app] || THEME.apps, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
+  function paintTheme(app) { void app; var c = THEME.apps, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
   function icon(name) { var g = s("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); (ICON[name] || []).forEach(function (d) { g.appendChild(s("path", { d: d })); }); return g; }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -250,12 +253,13 @@
     o.appendChild(h("div", { cls: "hm", role: "dialog", "aria-label": "Purser OS" },
       h("header", { cls: "hm-strip" }, h("span", { cls: "hm-brand" }, h("img", { src: "/mark.svg", alt: "", width: "18", height: "18" }), "PURSER OS", h("em", { text: "// WORKSTATION" })), h("span", { cls: "hm-strip-mid", text: (SAMPLE ? "SAMPLE DATA · " : "") + "SIGNED IMAGE · TEST MONEY ONLY · ROLE " + String(ROLE).toUpperCase() }), utc, ui("pick", ["Enter the desk", h("kbd", { text: "Esc" })], close, { cls: "hm-enter" })),
       h("section", { cls: "hm-left home-left" }, h("div", { cls: "hm-time" }, clock, date), h("div", { cls: "hm-hello", text: greet + "." }), posture, rows, next),
+      h("canvas", { id: "home-net", cls: "hm-net", "aria-hidden": "true" }),
       h("section", { cls: "hm-globe" }, h("div", { cls: "hm-rings" }, h("i"), h("i"), h("i")), globe, h("div", { cls: "hm-coords" }, h("span", { text: "52.37°N 4.90°E · THIS THINKPAD" }), h("span", { text: "48.86°N 2.35°E · N1" }))),
       h("section", { cls: "hm-apps" }, h("div", { cls: "hm-apps-h" }, h("span", { text: "APPLICATIONS" }), q), grid),
       dock, ticker));
     o.classList.add("home-on"); o.hidden = false;
     document.addEventListener("keydown", keys);
-    setTimeout(function () { if (window.__purserHomeGlobe) window.__purserHomeGlobe(); }, 0);
+    setTimeout(function () { if (window.__purserHomeNet) window.__purserHomeNet(); if (window.__purserHomeGlobe) window.__purserHomeGlobe(); }, 0);
   }
   /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
   function launcher() {

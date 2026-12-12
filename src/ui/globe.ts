@@ -132,7 +132,7 @@ export const globeScript = (o: GlobeOptions): string => `
   var g = c.getContext("2d"); if (!g) return;
   var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
   var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
-  var SIG = ${o.signals === true}, LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
+  var SIG = ${o.signals === true}, TWI = SIG ? [124, 196, 255] : [255, 130, 90], LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
   // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
   var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
@@ -222,7 +222,7 @@ export const globeScript = (o: GlobeOptions): string => `
       for (var yy = 0; yy < OH; yy++) for (var xx = 0; xx < OW; xx++) { var dx = (cx - (xx + 0.5) * fx) / R, dy = (cy - (yy + 0.5) * fy) / R, r2 = dx * dx + dy * dy, dz = 0, o4 = (yy * OW + xx) * 4;
         if (r2 > 1) { r2 = Math.sqrt(r2); dx /= r2; dy /= r2; } else dz = Math.sqrt(1 - r2);
         var dd = dx * sv[0] + dy * sv[1] + dz * sv[2], nn = night(dd), tw = 4 * nn * (1 - nn) * 0.6, dc = nn > 0.02 ? nc : lc;
-        Dd[o4] = dc[0] + (255 - dc[0]) * tw; Dd[o4 + 1] = dc[1] + (130 - dc[1]) * tw; Dd[o4 + 2] = dc[2] + (90 - dc[2]) * tw; Dd[o4 + 3] = nn > 0.02 ? Math.max(nc[3] * nn, 70 * tw) : lc[3] * Math.sqrt(Math.max(0, dd)); }
+        Dd[o4] = dc[0] + (TWI[0] - dc[0]) * tw; Dd[o4 + 1] = dc[1] + (TWI[1] - dc[1]) * tw; Dd[o4 + 2] = dc[2] + (TWI[2] - dc[2]) * tw; Dd[o4 + 3] = nn > 0.02 ? Math.max(nc[3] * nn, 70 * tw) : lc[3] * Math.sqrt(Math.max(0, dd)); }
       og.putImageData(oimg, 0, 0); g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip(); g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, W, H); g.restore(); }
     g.strokeStyle = grid; g.lineWidth = wide ? 0.7 : 0.5; g.beginPath();
     for (var L = 0; L < GRID.length; L++) { var line = GRID[L], pen = false;
@@ -243,8 +243,8 @@ export const globeScript = (o: GlobeOptions): string => `
     // The cities' lights on the night side: small and warm.
     for (i = 0; i < CITY.length; i++) { var C = CITY[i], cn = night(C[0] * sunV[0] + C[1] * sunV[1] + C[2] * sunV[2]); v = view(C, cr, sr); if (cn < 0.3 || v[2] < 0.08) continue;
       var lx2 = cx - v[0] * R, ly2 = cy - v[1] * R, f2 = cn * Math.min(1, v[2] * 3); if (ly2 > H + 4) continue;
-      g.fillStyle = "rgba(255,170,90," + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
-      g.fillStyle = (lite ? "rgba(217,119,6," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = (SIG ? "rgba(124,196,255," : "rgba(255,170,90,") + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = (lite ? "rgba(217,119,6," : SIG ? "rgba(198,226,255," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
     // Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes.
     if (SIG && !still) {
       var sw = (el % 9000) / 9000, sx = cx + (sw * 2.4 - 1.2) * R;
