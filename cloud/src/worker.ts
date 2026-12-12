@@ -40,6 +40,7 @@ import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { sweepCloudLogs } from "./storeSweep.js";
 import { sweepCloudBlobs } from "./blobSweep.js";
+import { observeAdminKeys } from "./adminKeys.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
@@ -391,6 +392,9 @@ export default {
       const r = await sweepCloudLogs(env.sql);
       logEvent(r.findings.length ? "error" : "info", "store_sweep", { tables: r.tables.length, rows: r.rows, capped: r.capped, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });
+    // P17-034: an admin key gone from ADMIN_KEYS is recorded as removed, for good (./adminKeys.ts observeAdminKeys), also on
+    // a day no admin request came: a rollback to a version from before the removal does not bring it back.
+    await edge("admin_keys_observe_failed", async () => { await observeAdminKeys(env.sql, { adminKeys: b.ADMIN_KEYS, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "" }, new Date(), true); });
     // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
     // a company gone or of an export past its day is a finding; accounts and addresses are counted per place.
     await edge("blob_sweep_failed", async () => {
