@@ -63,7 +63,7 @@ const COLUMNS = {
   agent_spend_nonces: ["passport_sha256", "nonce", "amount_cents", "at"],
   agent_spend_days: ["passport_sha256", "day", "cents", "limit_cents"],
   agent_spend_months: ["passport_sha256", "month", "cents", "limit_cents"],
-  agent_spend_asks: ["id", "passport_sha256", "request_sha256", "request_json", "payee", "amount_cents", "currency", "reason", "status", "asked_at", "decided_at", "decided_by"],
+  agent_spend_asks: ["id", "passport_sha256", "request_sha256", "request_json", "payee", "amount_cents", "currency", "reason", "status", "asked_at", "first_by", "first_at", "decided_at", "decided_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

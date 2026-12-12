@@ -121,11 +121,22 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, passportChallenge(reqSha)) } })).json).toMatchObject({ code: "cfo_signature" });
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.key, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "session_only" });
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "cfo_only" });
+    // Four eyes: with no engine here the company's limit cannot be read, so two people always sign (fail closed).
+    expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "cfo_only" });
     const ok = await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } });
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(ok.json).toMatchObject({ status: "first_approved" });
+    expect((await check(p, big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
+    expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "same_person" });
+    // The second person: the owner, with their own passkey over the same exact request. Ten minutes later: still once.
+    c.clock.now = new Date(c.clock.now.getTime() + 10 * 60_000);
+    const ownerNow = await (await import("./support/cloud.js")).signIn(c, "northwind", t.ownerPasskey);
+    const two = await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: ownerNow, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } });
+    expect(two.json).toMatchObject({ status: "approved" });
     expect((await check(p, big)).json).toMatchObject({ ok: true, decision: "cfo_approved", charge: { amount_cents: 70_000 } });
     expect((await check(p, big)).json).toMatchObject({ ok: false, code: "replayed" });
-    // Another request, one cent apart, is its own ask: the approval was for exactly that request.
+    // A request not approved stays stale outside the window; another request, one cent apart, is its own ask.
+    expect((await check(p, { ...spend(p, { amount_cents: 70_002 }), ...signSpend({ ...spend(p, { amount_cents: 70_002 }).request, at: new Date(c.clock.now.getTime() - 10 * 60_000).toISOString() }, agent) })).json).toMatchObject({ ok: false, code: "stale" });
     expect((await check(p, spend(p, { amount_cents: 70_001 }))).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "waiting" });
     const kya = await c.req("GET", `/v1/kya/northwind/${p.sha256}`);
     expect(kya.json).toMatchObject({ body: { record: { payments: 1, cfo_approved: 1, within_passport: 0 } } });
@@ -182,5 +193,31 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     expect(issuedHere(cd({ origin: "https://evil.example" }), "x", key, "abc")).toMatchObject({ ok: false });
     expect(issuedHere(cd({ type: "webauthn.create" }), "x", key, "abc")).toMatchObject({ ok: false });
     expect(issuedHere({ nope: 1 }, "x", key, "abc")).toMatchObject({ ok: false });
+  });
+});
+
+describe("the console's passports page (cloud/src/consolePassports.ts)", () => {
+  it("works out a passport's and a request's hash as src/lib/canonicalJson.ts does, from the body it shows", async () => {
+    const { PASSPORTS_JS } = await import("../cloud/src/consolePassports.js");
+    const line = PASSPORTS_JS.split("\n").find((l) => l.startsWith("const pjcs="))!;
+    const pjcs = new Function(`${line}\nreturn pjcs;`)() as (v: unknown) => string;
+    const p = await issued();
+    expect(pjcs(p.body)).toBe(canonicalJson(p.body));
+    const s = spend(p, { checkout_session_id: "csn_ü \"x", category: "software" });
+    expect(createHash("sha256").update(pjcs(s.request)).digest("hex")).toBe(createHash("sha256").update(canonicalJson(s.request)).digest("hex"));
+    // The ask the page signs over carries the request as the agent signed it.
+    const big = spend(p, { amount_cents: 70_000 });
+    const a = await check(p, big);
+    const asks = (await c.req("GET", "/v1/agents/asks", { key: t.key })).json.asks as { id: string; request: unknown; request_sha256: string }[];
+    const ask = asks.find((x) => x.id === a.json.ask_id)!;
+    expect(createHash("sha256").update(pjcs(ask.request)).digest("hex")).toBe(ask.request_sha256);
+    expect(PASSPORTS_JS).toContain("purser/agent-passport/v1");
+    expect(PASSPORTS_JS).toContain("purser/approve/v1");
+  });
+
+  it("a draft without a credential takes the CFO's only passkey", async () => {
+    const d = await c.req("POST", "/v1/agents/passports/draft", { key: cfo.session, body: draftBody({ credential_id: undefined }) });
+    expect(d.status).toBe(200);
+    expect((d.json.body as PassportBody).cfo.credential_id).toBe(cfo.passkey.credential_id);
   });
 });

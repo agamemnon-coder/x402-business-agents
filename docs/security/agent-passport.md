@@ -139,8 +139,8 @@ These still hold:
 
 1. A spend over a limit answers `needs_cfo` with an ask, one per request, kept in `agent_spend_asks`.
 2. The company's alert targets are told: WhatsApp, e-mail, ntfy on the phone, Slack, Teams. The message names the agent, the payee and the amount, with a link to the ask in Purser Cloud. It approves nothing.
-3. The CFO signs SHA-256("purser/approve/v1" ‖ the request's SHA-256) with the passkey: exactly that request.
-4. The agent sends the same request again. It goes once (`cfo_approved`) and its nonce is reserved, so a second time is `replayed`. One cent different is another request and another ask.
+3. The CFO signs SHA-256("purser/approve/v1" ‖ the request's SHA-256) with the passkey: exactly that request. At or above the company's four-eyes limit (`approval.four_eyes_eur`), or when it cannot be read, a second, different person (an owner or another CFO) signs the same request too. On Purser Cloud's console this is `#/passports`: the page works out the request's hash itself from the request the agent signed, and signs only that.
+4. The agent sends the same request again, up to a day after it was made. It goes once (`cfo_approved`) and its nonce is reserved, so a second time is `replayed`. One cent different is another request and another ask. At most 20 asks wait per passport, and asks have their own alert budget, so they never silence the approval alerts for invoices.
 
 ## In Purser Cloud
 

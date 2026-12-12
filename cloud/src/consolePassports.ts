@@ -1,0 +1,76 @@
+// Purser Cloud's agent passports page (#/passports, 12 Dec 2026; cloud/src/agentPassRoutes.ts, docs/security/agent-passport.md).
+//
+//   Asks       an agent's spend over its passport, waiting for the CFO. The page reads the request the agent signed,
+//              works out its SHA-256 itself (RFC 8785 JCS, as src/lib/canonicalJson.ts) and refuses to sign when it is
+//              not the ask's; the CFO's passkey signs SHA-256("purser/approve/v1" || that hash): exactly that request.
+//   Passports  the company's passports, each revocable by an owner or the CFO.
+//   Issue      the CFO gives an agent a passport: the limits, then the draft from Purser; the page shows the body in
+//              words, works out the passport's hash and challenge, SHA-256("purser/agent-passport/v1" || hash), from
+//              the body it shows (never the server's challenge) and has the passkey sign that.
+//
+// The phone ping of an ask links here (#/passports?ask=<id>). Words in English and Dutch (pw). Every value is set as text.
+// The script goes into the console at __UI__ (cloud/src/console.ts) and uses its el, btn, ic, note, api, title, view,
+// b64u, fromB64u, assertionOf, CFG, NL and S.
+
+export const PASSPORTS_JS = String.raw`
+const PW={en:{title:'Agent passports',lede:'The CFO signs an agent\'s limits once with Face ID. Within them the agent pays; above them it asks you.',asks:'Waiting for your Face ID',none_asks:'Nothing waits for you.',approve:'Approve with Face ID',reject:'Reject',approved:'Approved: the agent may send this request once.',rejected:'Rejected.',mismatch:'The request shown does not hash to the ask: nothing was signed.',passports:'Passports',none:'No passports yet.',revoke:'Revoke',revoked:'revoked',active:'active',issue:'Give an agent a passport',agent_id:'Agent id (e.g. sourcing)',agent_name:'Agent name',agent_key:'The agent\'s public key (JSON)',per_payment:'Per payment',per_day:'Per day',per_month:'Per month',days:'Days valid (1 to 90)',draft:'Prepare',sign:'Sign with Face ID',issued:'Issued. The agent carries it from now on.',body_mismatch:'The passport shown does not hash to what Purser prepared: nothing was signed.',cfo_only:'Only the CFO gives and approves; you can read and revoke.',to:'to',over:'over its passport',test:'Test money only.'},
+nl:{title:'Agentpaspoorten',lede:'De CFO tekent de limieten van een agent eenmalig met Face ID. Daarbinnen betaalt de agent; daarboven vraagt hij het jou.',asks:'Wacht op jouw Face ID',none_asks:'Er wacht niets op je.',approve:'Goedkeuren met Face ID',reject:'Afwijzen',approved:'Goedgekeurd: de agent mag dit verzoek één keer sturen.',rejected:'Afgewezen.',mismatch:'Het getoonde verzoek hasht niet naar de vraag: er is niets getekend.',passports:'Paspoorten',none:'Nog geen paspoorten.',revoke:'Intrekken',revoked:'ingetrokken',active:'actief',issue:'Geef een agent een paspoort',agent_id:'Agent-id (bv. sourcing)',agent_name:'Naam van de agent',agent_key:'De publieke sleutel van de agent (JSON)',per_payment:'Per betaling',per_day:'Per dag',per_month:'Per maand',days:'Dagen geldig (1 tot 90)',draft:'Voorbereiden',sign:'Tekenen met Face ID',issued:'Uitgegeven. De agent draagt het vanaf nu.',body_mismatch:'Het getoonde paspoort hasht niet naar wat Purser voorbereidde: er is niets getekend.',cfo_only:'Alleen de CFO geeft en keurt goed; jij kunt lezen en intrekken.',to:'aan',over:'boven zijn paspoort',test:'Alleen testgeld.'}};
+const pw=(k)=>(PW[NL?'nl':'en']||PW.en)[k]||PW.en[k]||k;
+// RFC 8785 for what a passport and a spend request hold (strings, integers, booleans, arrays, objects): keys sorted by
+// UTF-16 code units, JSON.stringify's strings and numbers, no whitespace. Held to src/lib/canonicalJson.ts by a test.
+const pjcs=(v)=>{if(v===null)return 'null';if(Array.isArray(v))return '['+v.map(pjcs).join(',')+']';if(typeof v==='object'){return '{'+Object.keys(v).filter((k)=>v[k]!==undefined).sort().map((k)=>JSON.stringify(k)+':'+pjcs(v[k])).join(',')+'}'}if(typeof v==='number'&&!Number.isFinite(v))throw new Error('not a finite number');return JSON.stringify(v)};
+const psha=async(bytes)=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+const phex=(u)=>Array.from(u,(b)=>b.toString(16).padStart(2,'0')).join('');
+const ptagged=async(tag,hex)=>{const t=new TextEncoder().encode(tag),h=Uint8Array.from(hex.match(/../g).map((x)=>parseInt(x,16))),u=new Uint8Array(t.length+h.length);u.set(t,0);u.set(h,t.length);return psha(u)};
+const pmoney=(c,cur)=>(cur||'')+' '+(Math.floor(c/100)).toLocaleString(NL?'nl-NL':'en-GB')+'.'+String(c%100).padStart(2,'0');
+async function passportsView(q){
+  title(pw('title'));
+  const me=await api('/v1/me').catch(()=>null);const cfo=!!(me&&me.role==='cfo');
+  const out=el('div','');view().replaceChildren(el('div','head',[el('div','',[el('h1','',pw('title')),el('p','lede',pw('lede'))])]),out);
+  const asksBox=el('section','section'),listBox=el('section','section'),issueBox=el('section','section');out.append(asksBox,listBox,issueBox);
+  // Asks: the request as the agent signed it, its hash worked out here, then the passkey over the approval challenge.
+  const asks=((await api('/v1/agents/asks').catch(()=>({asks:[]}))).asks)||[];const waiting=asks.filter((a)=>a.status==='waiting');
+  asksBox.append(el('h2','',pw('asks')));
+  if(!waiting.length)asksBox.append(note(pw('none_asks')));
+  for(const a of waiting){const msg=el('div','');msg.setAttribute('role','status');
+    const ok=btn(pw('approve'),'primary','scan-face'),no=btn(pw('reject'),'','circle-minus');
+    ok.disabled=!cfo;ok.onclick=async()=>{ok.disabled=true;msg.replaceChildren();
+      try{const sha=phex(await psha(new TextEncoder().encode(pjcs(a.request))));
+        if(sha!==a.request_sha256)throw new Error(pw('mismatch'));
+        const cred=await navigator.credentials.get({publicKey:{challenge:await ptagged('purser/approve/v1',sha),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+        await api('/v1/agents/asks/'+encodeURIComponent(a.id)+'/approve',{method:'POST',body:{credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+        msg.replaceChildren(note(pw('approved'),'ok'))}catch(e){msg.replaceChildren(note(e.message||String(e),'bad'));ok.disabled=false}};
+    no.onclick=async()=>{no.disabled=true;try{await api('/v1/agents/asks/'+encodeURIComponent(a.id)+'/reject',{method:'POST'});msg.replaceChildren(note(pw('rejected'),'ok'))}catch(e){msg.replaceChildren(note(e.message,'bad'));no.disabled=false}};
+    const card=el('div','card'+(q&&q.get('ask')===a.id?' focus':''),[el('div','l',[ic('scan-face'),el('b','',pmoney(a.amount_cents,a.currency)),' '+pw('to')+' ',el('code','idc',a.payee)]),el('p','fine',a.reason),el('p','fine',[el('code','idc',a.request_sha256.slice(0,16)+'…')]),el('div','row2',[ok,no]),msg]);
+    asksBox.append(card)}
+  if(!cfo)asksBox.append(el('p','fine',pw('cfo_only')));
+  // Passports, newest first, each revocable.
+  const ps=((await api('/v1/agents/passports').catch(()=>({passports:[]}))).passports)||[];
+  listBox.append(el('h2','',pw('passports')));
+  if(!ps.length)listBox.append(note(pw('none')));
+  for(const p of ps){const m=p.mandate||{};const st=el('span','pill '+(p.revoked_at?'bad':'ok'),p.revoked_at?pw('revoked'):pw('active'));
+    const rv=btn(pw('revoke'),'','octagon-x');rv.hidden=!!p.revoked_at;rv.onclick=async()=>{rv.disabled=true;try{await api('/v1/agents/passports/'+encodeURIComponent(p.passport_id)+'/revoke',{method:'POST'});st.className='pill bad';st.textContent=pw('revoked');rv.hidden=true}catch(e){rv.disabled=false;alert(e.message)}};
+    listBox.append(el('div','card',[el('div','l',[ic('bot'),el('b','',p.agent_id),' ',st]),el('p','fine',[pw('per_payment')+' '+pmoney(m.per_payment_cents,m.currency)+' · '+pw('per_day')+' '+pmoney(m.per_day_cents,m.currency)+' · '+pw('per_month')+' '+pmoney(m.per_month_cents,m.currency)]),el('p','fine',[el('code','idc',p.sha256.slice(0,16)+'…'),' · '+String(m.valid_until||'').slice(0,10)]),el('div','row2',[rv])]))}
+  // Issue: only the CFO. The challenge comes from the body shown, never from the server.
+  if(!cfo)return;
+  issueBox.append(el('h2','',pw('issue')));
+  const f=(ph,type)=>{const i=el('input','field');i.placeholder=pw(ph);i.setAttribute('aria-label',pw(ph));if(type)i.type=type;return i};
+  const aid=f('agent_id'),aname=f('agent_name'),akey=el('textarea','field');akey.placeholder=pw('agent_key');akey.setAttribute('aria-label',pw('agent_key'));akey.rows=4;
+  const pp=f('per_payment','number'),pd=f('per_day','number'),pm=f('per_month','number'),days=f('days','number');days.value='30';
+  const prep=btn(pw('draft'),'','file-text');const shown=el('div','');const msg=el('div','');msg.setAttribute('role','status');
+  const cents=(i)=>Math.round(Number(i.value)*100);
+  prep.onclick=async()=>{prep.disabled=true;msg.replaceChildren();shown.replaceChildren();
+    try{const d=await api('/v1/agents/passports/draft',{method:'POST',body:{agent_id:aid.value.trim(),agent_name:aname.value.trim(),agent_key:JSON.parse(akey.value),currency:'EUR',per_payment_cents:cents(pp),per_day_cents:cents(pd),per_month_cents:cents(pm),valid_days:Number(days.value)}});
+      const b=d.body,m=b.mandate;const sign=btn(pw('sign'),'primary','scan-face');
+      shown.append(el('div','card',[el('div','l',[ic('bot'),el('b','',b.agent.name),' · ',el('code','idc',b.agent.key.key_id)]),
+        el('p','',pw('per_payment')+' '+pmoney(m.per_payment_cents,m.currency)+' · '+pw('per_day')+' '+pmoney(m.per_day_cents,m.currency)+' · '+pw('per_month')+' '+pmoney(m.per_month_cents,m.currency)),
+        el('p','fine',m.valid_from.slice(0,10)+' → '+m.valid_until.slice(0,10)+' · '+pw('test')),el('div','row2',[sign])]));
+      sign.onclick=async()=>{sign.disabled=true;
+        try{const sha=phex(await psha(new TextEncoder().encode(pjcs(b))));if(sha!==d.sha256)throw new Error(pw('body_mismatch'));
+          const cred=await navigator.credentials.get({publicKey:{challenge:await ptagged('purser/agent-passport/v1',sha),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(b.cfo.credential_id)}],userVerification:'required',timeout:120000}});
+          await api('/v1/agents/passports',{method:'POST',body:{body:b,assertion:assertionOf(cred)}});msg.replaceChildren(note(pw('issued'),'ok'));shown.replaceChildren()}
+        catch(e){msg.replaceChildren(note(e.message||String(e),'bad'));sign.disabled=false}}}
+    catch(e){msg.replaceChildren(note(e.message||String(e),'bad'))}finally{prep.disabled=false}};
+  issueBox.append(el('div','card',[el('div','pfin',[aid,aname]),akey,el('div','pfin',[pp,pd,pm,days]),el('div','row2',[prep]),shown,msg]));
+}
+`;

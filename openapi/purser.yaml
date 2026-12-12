@@ -7965,7 +7965,6 @@ paths:
                 - per_day_cents
                 - per_month_cents
                 - valid_days
-                - credential_id
               additionalProperties: false
       security:
         - bearer:
@@ -8241,7 +8240,7 @@ paths:
       operationId: approveAgentAsk
       tags:
         - Agent passports (A2A)
-      summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey: { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop."
+      summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey (at or above the company's four-eyes limit, or when it cannot be read, then a second, different person: an owner or another CFO): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop."
       parameters:
         - name: id
           in: path

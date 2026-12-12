@@ -261,7 +261,16 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   const e = o.expect;
   if (!e || q.payee !== e.payee || q.amount_cents !== e.amount_cents || q.currency !== e.currency || (q.checkout_session_id ?? null) !== (e.checkout_session_id ?? null)) return no("not_this_charge", "the request is not for what this receiver is charging (payee, amount, currency or checkout session)");
   const win = Math.min(o.windowMs ?? 5 * 60_000, 15 * 60_000);
-  if (!(Math.abs(ms(q.at) - o.now.getTime()) <= win)) return no("stale", "the request's time is outside the window");
+  if (!(Math.abs(ms(q.at) - o.now.getTime()) <= win)) {
+    // A request the CFO approved over its passport may come back later than the window (the CFO took a while), up to a
+    // day after it was made, never before it: its nonce is still reserved once. Anything else is stale.
+    let approvedLate = false;
+    const age = o.now.getTime() - ms(q.at);
+    if (o.cfoApproved && age > 0 && age <= 24 * 3_600_000) {
+      try { approvedLate = (await o.cfoApproved.approved(sha256Hex(canonicalJson(q)), v.sha256)) === true; } catch { approvedLate = false; }
+    }
+    if (!approvedLate) return no("stale", "the request's time is outside the window");
+  }
   if (q.currency !== m.currency) return no("currency", `the passport spends ${m.currency}, not ${q.currency}`);
   if (m.payees_sha256 && !m.payees_sha256.includes(sha256Hex(q.payee))) return no("payee_not_allowed", "the passport does not list this payee");
   if (m.categories && (!q.category || !m.categories.includes(q.category))) return no("category_not_allowed", "the passport does not allow this category");
