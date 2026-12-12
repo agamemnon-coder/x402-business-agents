@@ -7201,6 +7201,98 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/program":
+    get:
+      operationId: getPilotProgram
+      tags:
+        - Company
+      summary: "The pilot programme of a pilot company: { pilot, started, pace (realtime, 10x, now), total (100), released, due_now, pilot_day, stopped, timeline (per pilot day: scheduled, released), claude ({ on, why, operator_sets (names of what the operator sets, never a value), reads: { used, allowance (100), remaining, parser_only, after_allowance } }), time_saved ({ invoices_handled, measured (Purser's own clock), assumption ({ manual_minutes_per_invoice, label: \"assumption, change it\" }), minutes_saved }), stopped_cases (fraud and duplicate findings on invoices not paid), releases, links }. Reads only. Test money."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/program/start":
+    post:
+      operationId: startPilotProgram
+      tags:
+        - Company
+      summary: "A pilot company only; a signed-in owner or CFO: { pace? (realtime, the default, or 10x) }. 100 generated invoices are scheduled over 30 days (deterministic from the company's id), each released into the company's inbox when it is due and checked like any invoice; the first goes in now. 409 pilot_started when it runs already. Nothing is paid by it: above the limit every payment waits for the CFO's passkey. The route's own check: a signed-in person, owner or CFO (a CFO holds no admin or ap scope, so the table asks for read only); a key, another role or another company is refused (403 pilot_role, not_pilot)."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/program/pace":
+    post:
+      operationId: setPilotProgramPace
+      tags:
+        - Company
+      summary: "A pilot company only; a signed-in owner or CFO: { pace: realtime (30 days), 10x (3 days) or now (the rest at once; the first few now, the others on the next scheduled runs) }. The drip's clock never goes back. 409 pilot_not_started before the start; 403 pilot_role for anyone but a signed-in owner or CFO."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/program/assumption":
+    post:
+      operationId: setPilotProgramAssumption
+      tags:
+        - Company
+      summary: "A pilot company only; a signed-in owner or CFO: { manual_minutes (1 to 240) }: the manual baseline the time saved is reckoned against, minutes a person takes per invoice by hand. An assumption, shown as one; 403 pilot_role for anyone but a signed-in owner or CFO."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
       operationId: listConnectorTokens

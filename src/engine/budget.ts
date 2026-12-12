@@ -24,7 +24,8 @@ export function actionBudget(micros: number): Budget {
 }
 
 /** Why Claude was not asked: the words claude.capped carries (src/engine/events.ts holds the same list). */
-export type CappedReason = "switch_off" | "no_key" | "action_budget" | "company_cap" | "pool_day_cap" | "address_cap" | "all_time_cap" | "busy";
+/** pilot_allowance: a pilot company's 100 Claude reads are used (cloud/src/pilotReads.ts); the parser and the checks read on. */
+export type CappedReason = "switch_off" | "no_key" | "action_budget" | "company_cap" | "pool_day_cap" | "address_cap" | "all_time_cap" | "busy" | "pilot_allowance";
 
 /** An action's reservation: its ceiling, and how it is settled to what the action really cost. */
 export interface Reservation { micros: number; settle(actualMicros: number): Promise<void> }
@@ -35,8 +36,12 @@ export interface Reservation { micros: number; settle(actualMicros: number): Pro
  * Claude may read at all and the company's cap.
  */
 export interface ClaudeAccess {
-  /** `spare`: work no one waits on yet (the Payer, early), reserved only with room to spare under every cap (cloud/src/engine/spend.ts). */
-  reserve(opts?: { spare?: boolean }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
+  /**
+   * `spare`: work no one waits on yet (the Payer, early), reserved only with room to spare under every cap (cloud/src/engine/spend.ts).
+   * `task`: what the action is, as its claude.capped row names it ("engine.upload:<16 hex of the document>" for an
+   * invoice read); a pilot's allowance counts the reads by it (cloud/src/pilotReads.ts).
+   */
+  reserve(opts?: { spare?: boolean; task?: string }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
   reader(db: DB, budget: Budget): Asker;
   /**
    * Task A6: the Anthropic client the payables agents (the Checker, the Coder, the Payer) use within the same action,

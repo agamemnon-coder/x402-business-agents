@@ -1,0 +1,158 @@
+// Claude's pilot allowance (12 Dec 2026; docs/pilot/sandbox.md): a pilot company has Claude read 100 of its invoices,
+// generated ones and its own (upload, mail, AI submit) alike. Counted per document in D1 (claude_reads, migration
+// 0028_pilot_program.sql), every query with the company's id (invariant 4).
+//
+//   counted      an invoice read is the engine's upload action (src/engine/host.ts withClaude, task
+//                "engine.upload:<16 hex of the document>"). Its row is claimed before Claude is asked, in one INSERT that
+//                also checks the count is under 100 (atomic: two reads racing cannot both take the 100th), and given
+//                back when Claude was not asked after all (the caps refused, or the action made no call: the same file
+//                again). It counts once Claude's calls for it cost something.
+//   after 100    Claude is not asked again for the company: claude.capped with reason pilot_allowance, and the engine
+//                files the invoice with its parser and its checks, exactly as without Claude: never dropped, never paid
+//                without the normal checks (and above the limit, never without the CFO's passkey over the exact terms).
+//                The document is marked here (reader 'parser', the reason in words) and on the pilot page.
+//   Claude on    a pilot company's Claude needs only the deployment's ENGINE_CLAUDE=on and its key: it runs in its own
+//                pool ("pilot") under its own caps (pilotSwitches), not the hands-on demo's switches, which are off until
+//                the platform sets them. The platform's switch claude set to "off" still stops it.
+//
+// Nothing here moves money or approves anything; amounts are micro-USD of Claude's cost at list price.
+import type { ClaudeAccess } from "../../src/engine/budget.js";
+import { companyMode } from "./pilot.js";
+import type { Sql } from "./store.js";
+
+/** The reads of Claude a pilot company has. */
+export const PILOT_CLAUDE_READS = 100;
+/** What a document filed after the allowance says, word for word. */
+export const ALLOWANCE_USED = "Claude's pilot allowance of 100 reads is used: read by Purser's parser and checks only";
+/** The engine's task for one invoice read (src/engine/host.ts ingest). */
+const UPLOAD_TASK = /^engine\.upload:([0-9a-f]{16})$/;
+
+/**
+ * A pilot's Claude caps, in micro-USD, where the platform has set none of its own: USD 0.50 an action (a read of one
+ * invoice with its checks), USD 25 a company (the 100 reads with room), USD 50 a UTC day across every pilot, USD 250 all
+ * time; four actions in flight. The platform's own values (cap_action_micros, cap_all_micros, max_inflight, and the
+ * pilot's cap_company_micros_pilot and cap_day_micros_pilot) win when set (cloud/src/try/switches.ts).
+ */
+export const PILOT_CLAUDE_CAPS = { action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 } as const;
+
+const positive = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,12}$/.test(v) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
+
+/** The switches a pilot company's Claude reads under (cloud/src/engine/spend.ts d1Spend, pool "pilot"). */
+export function pilotSwitches(platform: Record<string, unknown>): Record<string, unknown> {
+  const c = PILOT_CLAUDE_CAPS;
+  return {
+    ...platform,
+    claude: platform.claude === "off" ? "off" : "on",
+    cap_action_micros: positive(platform.cap_action_micros) ?? c.action_micros,
+    cap_company_micros: positive(platform.cap_company_micros_pilot) ?? c.company_micros,
+    cap_day_micros_pilot: positive(platform.cap_day_micros_pilot) ?? c.day_micros,
+    cap_all_micros: positive(platform.cap_all_micros) ?? c.all_micros,
+    max_inflight: positive(platform.max_inflight) ?? c.max_inflight,
+  };
+}
+
+export async function isPilot(sql: Sql, tenantId: string): Promise<boolean> {
+  return (await companyMode(sql, tenantId))?.pilot ?? false;
+}
+
+/** How many of the company's invoices Claude read (reader 'claude'). */
+export async function claudeReadsUsed(sql: Sql, tenantId: string): Promise<number> {
+  try {
+    return Number((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'claude'", [tenantId]))?.n ?? 0);
+  } catch (e) {
+    if (/no such table/i.test(e instanceof Error ? e.message : String(e))) return 0;
+    throw e;
+  }
+}
+
+/**
+ * One read claimed for a document: "claimed" (a new row, under the allowance), "again" (Claude read this document
+ * before: no new count), "used" (the allowance is used, or the document was filed after it: Claude does not read it).
+ */
+export async function claimRead(sql: Sql, tenantId: string, doc: string, now: Date, limit = PILOT_CLAUDE_READS): Promise<"claimed" | "again" | "used"> {
+  const done = await sql.run(`INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) SELECT ?, ?, 'claude', NULL, ?, NULL
+    WHERE (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude') < ?`, [tenantId, doc, now.toISOString(), tenantId, limit]);
+  if (done.changes === 1) return "claimed";
+  const was = await sql.first<{ reader: string }>("SELECT reader FROM claude_reads WHERE tenant_id = ? AND doc = ?", [tenantId, doc]);
+  return was?.reader === "claude" ? "again" : "used";
+}
+
+/** A claimed read Claude never made: given back. */
+async function giveBack(sql: Sql, tenantId: string, doc: string): Promise<void> {
+  await sql.run("DELETE FROM claude_reads WHERE tenant_id = ? AND doc = ? AND reader = 'claude' AND ms IS NULL", [tenantId, doc]);
+}
+
+/** A document filed after the allowance: marked, with the reason in words. */
+async function markParser(sql: Sql, tenantId: string, doc: string, now: Date): Promise<void> {
+  await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) VALUES (?, ?, 'parser', ?, ?, NULL)", [tenantId, doc, ALLOWANCE_USED, now.toISOString()]);
+}
+
+/**
+ * The company's Claude, held to its pilot allowance: for a pilot company each invoice read is counted, and after 100
+ * every reservation is refused (pilot_allowance), so the parser and the checks read on. Any other company: unchanged.
+ */
+export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: string, now: () => Date = () => new Date()): ClaudeAccess {
+  return {
+    ...access,
+    reserve: async (opts) => {
+      // A company whose mode cannot be read: Claude is not asked (fail closed), the parser reads.
+      let pilot: boolean;
+      try { pilot = await isPilot(sql, tenantId); } catch { return { ok: false, reason: "switch_off" }; }
+      if (!pilot) return access.reserve(opts);
+      const doc = UPLOAD_TASK.exec(opts?.task ?? "")?.[1] ?? null;
+      if (!doc) {
+        // Not a read of a new invoice (a payment's review note, a duplicate cleared, the Payer early): never counted,
+        // and no more of Claude once the allowance is used.
+        if ((await claudeReadsUsed(sql, tenantId)) >= PILOT_CLAUDE_READS) return { ok: false, reason: "pilot_allowance" };
+        return access.reserve(opts);
+      }
+      const claim = await claimRead(sql, tenantId, doc, now());
+      if (claim === "used") {
+        await markParser(sql, tenantId, doc, now());
+        return { ok: false, reason: "pilot_allowance" };
+      }
+      const got = await access.reserve(opts);
+      if (!got.ok) {
+        if (claim === "claimed") await giveBack(sql, tenantId, doc);
+        return got;
+      }
+      if (claim === "again") return got;
+      const started = now().getTime();
+      return {
+        ok: true,
+        reservation: {
+          micros: got.reservation.micros,
+          settle: async (actual) => {
+            try { await got.reservation.settle(actual); } finally {
+              // No call made (the same file again, nothing to read): not a read. Otherwise counted, with how long it took.
+              if (actual > 0) await sql.run("UPDATE claude_reads SET ms = ? WHERE tenant_id = ? AND doc = ? AND reader = 'claude'", [Math.max(0, now().getTime() - started), tenantId, doc]);
+              else await giveBack(sql, tenantId, doc);
+            }
+          },
+        },
+      };
+    },
+  };
+}
+
+export interface ClaudeReadsView {
+  /** Invoices Claude read, and the allowance. */
+  used: number; allowance: number; remaining: number; percent: number;
+  /** Documents filed after the allowance was used: read by the parser and the checks only. */
+  parser_only: number;
+  /** The newest of those, with the reason in words (16 hex of the document; when). */
+  after_allowance: { doc: string; at: string; reason: string }[];
+}
+
+export async function claudeReadsView(sql: Sql, tenantId: string): Promise<ClaudeReadsView> {
+  const rows = await sql.all<{ reader: string; n: number }>("SELECT reader, COUNT(*) AS n FROM claude_reads WHERE tenant_id = ? GROUP BY reader", [tenantId]);
+  const used = Number(rows.find((r) => r.reader === "claude")?.n ?? 0), parser = Number(rows.find((r) => r.reader === "parser")?.n ?? 0);
+  const after = await sql.all<{ doc: string; started_at: string; reason: string | null }>("SELECT doc, started_at, reason FROM claude_reads WHERE tenant_id = ? AND reader = 'parser' ORDER BY started_at DESC LIMIT 20", [tenantId]);
+  return {
+    used, allowance: PILOT_CLAUDE_READS, remaining: Math.max(0, PILOT_CLAUDE_READS - used), percent: Math.min(100, Math.floor((used * 100) / PILOT_CLAUDE_READS)),
+    parser_only: parser, after_allowance: after.map((r) => ({ doc: r.doc, at: r.started_at, reason: r.reason ?? ALLOWANCE_USED })),
+  };
+}

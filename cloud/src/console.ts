@@ -36,6 +36,7 @@ import { NAV_GROUPS, SHELL_CSS, SHELL_JS, SHELL_WORDS } from "./consoleShell.js"
 import { CHARTS_CSS, CHARTS_JS } from "./consoleCharts.js";
 import { COMPANY_CSS, COMPANY_JS } from "./consoleCompany.js";
 import { MONEY_CSS, MONEY_JS } from "./consoleMoney.js";
+import { PILOT_CSS, PILOT_JS } from "./consolePilot.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
 import { CARD_ART_DEFS } from "./agentCardArt.js";
 import { TOKEN_LIFE_CSS, TOKEN_LIFE_JS } from "./tokenLife.js";
@@ -439,7 +440,7 @@ ${siteHeader(null)}
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
 <span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
 ${SIGNIN_HERO}
-<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a></p></div></div>
+<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a><a href="#/pilot" id="sandboxbar-program" data-t="cs.pp.h" hidden>${tr("en", "cs.pp.h")}</a></p></div></div>
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
 <main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot">
@@ -1606,7 +1607,8 @@ async function sandboxView(){
   reset.onclick=async()=>{if(!confirm(t('cs.sbx.reset_confirm')))return;reset.disabled=true;
     try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
     catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
-  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,nearQuota,moneyP,capsP].filter(Boolean)),
+  const program=sb.pilot?(()=>{const a=el('a','btn primary',[ic('sparkles'),t('cs.pp.open')]);a.href='#/pilot';return el('div','row2',[a])})():null;
+  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
     el('section','section',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
     el('section','section',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
       el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),
@@ -1616,7 +1618,7 @@ async function sandboxView(){
     ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
 }
 // The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
-function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot)}
+function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot)}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
@@ -2164,7 +2166,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
@@ -2445,7 +2447,7 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
 export function consolePage(n: string, cfg: { origin: string; rpId: string; mailDomain: string; engine?: boolean }): string {
@@ -2455,13 +2457,13 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
 <meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}</style></head><body class="signed-out">
+<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${PILOT_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}

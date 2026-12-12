@@ -577,7 +577,7 @@ export class EngineHost {
     // decision stands, labelled as the fallback.
     const agentsOn = !!claude?.agents;
     if (!claude) return run(this.deps.reader, { on: false, client: null });
-    const got = await claude.reserve();
+    const got = await claude.reserve({ task });
     if (!got.ok) {
       audit(db, "system", "claude.capped", task, { reason: got.reason });
       return run(parserOnly, { on: agentsOn, client: null });
