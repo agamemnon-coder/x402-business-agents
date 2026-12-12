@@ -159,6 +159,14 @@ const HOOK_KEEP_MS = 24 * 60 * 60 * 1000;
 /** The security log keeps a row 90 days at least (a trigger refuses to delete a younger one), and writes at most 30 rows a minute per kind and network. */
 const SEC_LOG_KEEP_DAYS = 90;
 const SEC_LOG_ROWS_PER_MINUTE = 30;
+/**
+ * Set at the first signed sync (P11-034): from then on the bearer token is refused for the runner's sync. It is bound
+ * to the relay token in force (its SHA-256): rotating RELAY_TOKEN is the owner's way back for a runner from before
+ * signing (docs/security/key-management.md), and the next signed sync sets it again. A value without that binding
+ * (or one that does not parse) counts as set: fail closed.
+ */
+const SIGNED_SYNC_SINCE = "signed_sync_since";
+
 /** The runner's alarm codes that are tamper alarms (src/passkey/failures.ts passkey_terms_tampered, a broken chain). */
 const TAMPER_CODE = /tamper|chain_broken|chain_invalid/;
 /** How far Airwallex's x-timestamp may be from our clock (a replay of an old event is refused). */
@@ -841,12 +849,23 @@ export class Relay {
     return error(404, "not found");
   }
 
+  /** Whether this relay takes signed syncs only, under the relay token in force (SIGNED_SYNC_SINCE). */
+  private async signedOnly(): Promise<boolean> {
+    const v = this.get(SIGNED_SYNC_SINCE);
+    if (v === null) return false;
+    let bound: unknown;
+    try { bound = (JSON.parse(v) as { token_sha256?: unknown }).token_sha256; } catch { return true; }
+    return typeof bound !== "string" || bound === await sha256Hex(this.opts.relayToken);
+  }
+
   private async sync(req: Request): Promise<Response> {
     // P11-034: a signed sync (./relaySig.ts) is checked by its signature, its time and its nonce, and the token never
-    // travels; a runner from before sends the token as a bearer, still accepted. A signature that is present but wrong
-    // is refused, never retried as a bearer.
+    // travels; a runner from before sends the token as a bearer, accepted only until this relay has taken its first
+    // signed sync: from then on the bearer is refused for good (the runner was upgraded; a bearer now is a replayed or
+    // stolen token, not an old runner). A signature that is present but wrong is refused, never retried as a bearer.
     const sig = req.headers.get(RELAY_SIG_HEADER);
     if (sig === null) {
+      if (await this.signedOnly()) return error(401, "this relay takes signed syncs only (since the runner first signed one): the bearer token is refused");
       const auth = req.headers.get("authorization") ?? "";
       const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
       if (!given || !((await sameSecret(given, this.opts.relayToken)) || (this.opts.relayTokenNext ? await sameSecret(given, this.opts.relayTokenNext) : false))) return error(401, "the relay token is missing or wrong");
@@ -863,6 +882,7 @@ export class Relay {
       if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
       if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
       this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
+      if (!(await this.signedOnly())) this.put(SIGNED_SYNC_SINCE, JSON.stringify({ at: new Date(now).toISOString(), token_sha256: await sha256Hex(this.opts.relayToken) }));
     }
     if (body === undefined || !isObject(body.value) || typeof body.value.state_hash !== "string") return error(400, "malformed sync");
     const { state_hash, state, acks, hook_acks } = body.value;

@@ -44,7 +44,7 @@ const policyOf = (db: DB, device: string): DevicePolicy | null => {
  * elsewhere; and a laptop reported lost (P07-020), under its own name or under another one with the same TPM
  * attestation key (AK Name): re-enrolling a lost laptop is not one owner's call. Until the dual-authorised
  * re-enrolment exists (docs/security/purser-os-hardening.md, 10), a lost laptop is enrolled again only after its TPM
- * was cleared (a new AK) and under a new device name.
+ * was cleared (a new AK) and under a new device name, and never when its policy pins the same EK (P05-033).
  */
 export function registerNotaryDevice(db: DB, input: unknown, now: Date): { device: string; key_id: string; policy_id: string } {
   const r = RegisterDevice.parse(input);
@@ -56,9 +56,14 @@ export function registerNotaryDevice(db: DB, input: unknown, now: Date): { devic
     for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies").all() as { device: string; policy_json: string }[]) {
       if (row.device === r.policy.device || !deviceLostRefusal(db, row.device)) continue;
       const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
+      // P05-033: a cleared TPM has a new AK but the same EK; the EK names the chip.
+      if (pinned.success && r.policy.ek_name && pinned.data.ek_name === r.policy.ek_name) throw new Error(`this TPM (its EK) is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again, even after its TPM was cleared`);
       if (pinned.success && pinned.data.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
     }
     const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;
+    // P05-033: a new laptop is pinned with its EK (enrolledPolicy writes it from enrolChallenge); a policy pinned before
+    // ek_name existed may be sent again unchanged, nothing more.
+    if (!had && !r.policy.ek_name) throw new Error(`${r.policy.device}'s policy pins no EK (ek_name): enrol it with enrolledPolicy, so a re-enrolment and a lost laptop's cleared TPM can be told by its chip`);
     if (had && had.policy_id !== id) throw new Error(`${r.policy.device} already has another attestation policy pinned (${had.policy_id}): a device's policy is pinned once`);
     let elsewhere: { device: string } | undefined;
     try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }
@@ -104,4 +109,39 @@ export function feedAttestation(db: DB, device: string, input: unknown, now: Dat
   const v = attestDevice(a.evidence, policy, new Uint8Array(Buffer.from(a.nonce, "base64url")), now);
   recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
   return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds } : { ok: false, device: d, reason: v.reason.slice(0, 300), code: v.code };
+}
+
+export interface DeviceAttestationView {
+  device: string; policy_id: string; registered_at: string; key_ids: string[];
+  /** The latest verdict the engine recorded from the laptop's own quote, or null when it never attested. */
+  latest: { ok: boolean; at: string; max_age_seconds: number; reason: string | null } | null;
+  /** Whether its N2 co-signature counts now: attested and passing within the max age, and not reported lost. */
+  counts_now: boolean;
+  /** Why it does not count now, in words; null when it does. */
+  why_not: string | null;
+  reported_lost: boolean;
+}
+
+/**
+ * The remote attestation view (X-591-053): every laptop whose policy is pinned, with the engine's own last verdict on
+ * its TPM quote and whether its notary key counts now. Read only, from the engine's records: a verdict is never taken
+ * from the laptop's word, and a device the engine cannot read says so instead of looking healthy.
+ */
+export function deviceAttestationView(db: DB, now: Date): DeviceAttestationView[] {
+  db.exec(TABLES);
+  const rows = db.prepare("SELECT device, policy_id, registered_at FROM notary_device_policies ORDER BY device").all() as { device: string; policy_id: string; registered_at: string }[];
+  const tableOr = <T>(f: () => T, empty: T): T => { try { return f(); } catch (e) { if (/no such table/i.test((e as Error).message)) return empty; throw e; } };
+  return rows.map((r) => {
+    const keys = tableOr(() => (db.prepare("SELECT key_id FROM notary_device_keys WHERE device = ? ORDER BY key_id").all(r.device) as { key_id: string }[]).map((k) => k.key_id), [] as string[]);
+    const a = tableOr(() => db.prepare("SELECT ok, attested_at, max_age_seconds, reason FROM notary_device_attestations WHERE device = ?").get(r.device) as { ok: number; attested_at: string; max_age_seconds: number; reason: string | null } | undefined, undefined);
+    const lost = deviceLostRefusal(db, r.device);
+    const latest = a ? { ok: a.ok === 1, at: a.attested_at, max_age_seconds: a.max_age_seconds, reason: a.reason } : null;
+    const age = latest ? (now.getTime() - Date.parse(latest.at)) / 1000 : null;
+    const why = lost ? lost
+      : !latest ? `${r.device} has not attested: its notary key does not count`
+      : !latest.ok ? `${r.device}'s last attestation failed (${(latest.reason ?? "").slice(0, 160)})`
+      : !(age !== null && age >= 0 && age <= latest.max_age_seconds) ? `${r.device}'s last attestation is ${Math.round(age ?? 0)} s old, over ${latest.max_age_seconds}: it must attest again`
+      : null;
+    return { device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
+  });
 }

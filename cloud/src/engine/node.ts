@@ -183,6 +183,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       notaryRevoke: async (revocations, lost) => (await host()).notaryRevoke(revocations, lost),
       notaryDevice: async (a) => (await host()).notaryDevice(a),
       notaryAttestNonce: async (device) => (await host()).notaryAttestNonce(device),
+      notaryDeviceView: async () => (await host()).notaryDeviceView(),
       notaryAttest: async (a) => (await host()).notaryAttest(a),
       revokeKey: async (a) => (await host()).revokeKey(a),
       pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, env) ? a.rp : { rpId: env.rpId, origin: env.origin }; return (await host()).pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },

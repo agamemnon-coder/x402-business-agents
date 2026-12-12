@@ -34,3 +34,30 @@ export function related(notes: readonly Note[], path: string, o: { limit?: numbe
 }
 
 function counts(ws: string[]): Map<string, number> { const m = new Map<string, number>(); for (const w of ws) m.set(w, (m.get(w) ?? 0) + 1); return m; }
+
+/**
+ * Near-duplicates (X-591-029): pairs of current notes whose words are nearly the same (TF-IDF cosine at least
+ * `threshold`, 0.85 by default) though their text is not byte for byte the same (exact copies are already deduplicated by
+ * content hash, ./memory.ts). Suggested only: the owner merges one into the other with a click (brain.merge), nothing
+ * merges by itself. A private note is never paired for a model; a superseded one is never paired.
+ */
+export function nearDuplicates(notes: readonly Note[], o: { threshold?: number; forModel?: boolean; limit?: number } = {}): { keep: string; drop: string; score: number }[] {
+  const pool = notes.filter((n) => n.frontmatter.status !== "superseded" && !(o.forModel && isPrivate(n.path, n.frontmatter)));
+  const docs = pool.map((n) => ({ n, tf: counts(words(`${n.title} ${n.body.replace(/\[\[[^\]]*\]\]/g, " ")}`)) })).filter((d) => d.tf.size >= 3);
+  const df = new Map<string, number>();
+  for (const d of docs) for (const w of d.tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
+  const N = docs.length;
+  const vecs = docs.map((d) => { const v = new Map<string, number>(); let norm = 0; for (const [w, c] of d.tf) { const x = (1 + Math.log(c)) * Math.log(1 + N / (df.get(w) ?? 1)); v.set(w, x); norm += x * x; } return { d, v, norm: Math.sqrt(norm) || 1 }; });
+  const out: { keep: string; drop: string; score: number }[] = [];
+  for (let i = 0; i < vecs.length; i++) for (let j = i + 1; j < vecs.length; j++) {
+    const a = vecs[i]!, b = vecs[j]!;
+    let dot = 0;
+    for (const [w, x] of a.v) { const y = b.v.get(w); if (y) dot += x * y; }
+    const score = dot / (a.norm * b.norm);
+    if (score < (o.threshold ?? 0.85)) continue;
+    // The older (or, on the same day, the shorter path) is kept: links to it stay valid; the newer is merged into it.
+    const [keep, drop] = String(a.d.n.frontmatter.date ?? "") <= String(b.d.n.frontmatter.date ?? "") ? [a.d.n, b.d.n] : [b.d.n, a.d.n];
+    out.push({ keep: keep.path, drop: drop.path, score: Math.round(score * 1000) / 1000 });
+  }
+  return out.sort((x, y) => y.score - x.score || x.drop.localeCompare(y.drop)).slice(0, o.limit ?? 20);
+}

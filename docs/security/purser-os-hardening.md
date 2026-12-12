@@ -227,6 +227,17 @@ as a new device. The dual-authorised re-enrolment (two people, each with their o
 re-enrolment) is still open: it needs the owner's decision on who the second person is in a company with one owner.
 Tested: test/notary-attestation-feed.test.ts ("one owner re-enrolling a lost laptop").
 
+**The EK names the chip (P05-033, 12 Dec 2026).** Clearing a TPM gives it a new AK but keeps its EK (the endorsement
+seed survives `TPM2_Clear`), so a policy now also pins the EK's Name (`ek_name`, from `enrolChallenge`). With it pinned,
+a lost laptop's chip is not enrolled again under any name, cleared or not (`registerNotaryDevice`), and a re-enrolment of
+a pinned device (a new AK) is accepted only from the EK it first enrolled with (`src/attest/deviceAttestation.ts
+reenrolChallenge`, `ekBindingRefusal`); a policy pinned before `ek_name` cannot be re-enrolled, only enrolled afresh with
+the owner present. A new laptop is pinned only with its EK: the engine refuses a new policy without `ek_name`, and
+`enrolledPolicy` writes it (and the AK's name) from `enrolChallenge`'s own parse of what the laptop sent; a policy pinned
+before may be sent again unchanged. Tested: test/attest-tpm2.test.ts, test/notary-attestation-feed.test.ts ("its EK is
+the same", "pinned without its EK").
+The verifier is still Purser's own engine; an independent verifier needs a partner to run one.
+
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
 only a device-bound one: an assertion whose authenticator data says the credential is backup eligible (a synced passkey,

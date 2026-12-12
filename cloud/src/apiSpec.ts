@@ -264,6 +264,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/security/posture-keys": "createPostureKey",
   "POST /v1/security/auditor-keys": "createAuditorKey",
   "POST /v1/security/device-attest-keys": "createDeviceAttestKey",
+  "GET /v1/engine/notary/devices": "listNotaryDeviceAttestations",
   "POST /v1/engine/notary/devices": "registerNotaryDevice",
   "POST /v1/engine/notary/devices/{device}/nonce": "notaryDeviceAttestationNonce",
   "POST /v1/engine/notary/devices/{device}/attest": "attestNotaryDevice",

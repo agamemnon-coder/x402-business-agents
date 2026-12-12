@@ -422,7 +422,15 @@ WireGuard peer: the tests use a fake `wg`.
   build fails if GNOME moves the resource).
 - **GNOME Settings has no panel API**: the Security Center and Purser Settings are their own apps, pinned in the dash,
   in the indicator's menu, in the palette and found by "security" in the overview.
-- **Purser Cloud's side**: Sentinel's scores need a read-only device key (purser-os-next.md #6); the vault's passkey must
+- **Face ID stays on the iPhone** (X-591-047, 12 Dec): `approvals.wait` shows a payment as Purser Cloud's queue has it
+  and waits until it leaves the queue (`src/phoneWait.ts`); it pins the terms' hash, amount, currency and payee it showed
+  and stops with `terms_changed` if they change, reads a Cloud that does not answer as `cloud_unreadable`, never as
+  approved, and never says "approved" itself (signed or cancelled, the Approvals app reads which). Tests:
+  `test/ws-phone-wait.test.ts`. The Approvals app's button for it is UI work not done here.
+- **Purser Cloud's side**: the money agents' decisions are read (X-591-119, 12 Dec) through the read-only Purser Cloud
+  connector already sealed as `purser-cloud` (its `agent_decisions` tool; it cannot approve, pay or write), parsed with
+  zod and drawn on the flow's money lane (`brain/flow.ts`, `test/brain-flow.test.ts`); Sentinel's scores still need a
+  read-only device key (purser-os-next.md #6); the vault's passkey must
   be enrolled in Purser Cloud as a post-quantum leg once (INSTALL.md W5); `purser-vault-nm` passes `get` only.
 - **N2 inside the vault is not wired yet.** The vault image starts `notary-n2` when its bundle is there and gives it the
   relayed link to N1; putting node-linux's N2 bundle and its sealed keys into the vault image (as the appliance's build

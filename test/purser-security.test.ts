@@ -203,14 +203,16 @@ describe("the Crypto Steward as sensors", () => {
   // The integrated CBOM (4 Dec 2026): ML-DSA-44, ML-DSA-87 and X-Wing are post-quantum too (HQC-256 is known but no file uses it), FROST is hybrid
   // with ML-DSA-65 (its steward rule), and the SEV-SNP verifier's ECDSA P-384 and RSASSA-PSS are classical.
   // pq-families (4 Dec): HSS/LMS is in use (a 7th post-quantum asset); FN-DSA-512 and HQC-256, which no file uses, are not counted.
-  it("post-quantum coverage of the repository's CBOM: 8 post-quantum and 5 hybrid of 20 public-key assets (65%)", () => {
+  it("post-quantum coverage of the repository's CBOM: 8 post-quantum and 5 hybrid of 21 public-key assets (62%)", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
     // 4 Dec (pq-own-channels): TLS 1.3 with ML-DSA-65 certificates on Purser's own channels is a 19th public-key asset, hybrid.
     // 4 Dec: SHAKE128 (FrodoKEM's matrix A) is a 17th symmetric asset; FrodoKEM itself, experimental and off, is not counted.
     // and psi-fraud-intel's VOPRF(ristretto255, SHA-512), CycloneDX primitive "other", is outside the public-key count too.
     // stark-proofs' Rescue-Prime hash and STARK proofs (hash-based, primitive hash and "other") are outside it as well.
     // 11 Dec 2026: ML-KEM-1024, the CNSA 2.0 suite's KEM (src/crypto/pqenc/mlkem1024.ts), is a 20th, post-quantum.
-    expect(cov).toMatchObject({ percent: 65, pq: 8, hybrid: 5, classical: 7, counted: 20, symmetric: 20 });
+    // 12 Dec 2026: RSASSA-PSS with SHA-256 (the PS256 client assertion to Microsoft Entra, whose certificate credentials
+    // choose RSA; cloud/src/oidc.ts) is a 21st, classical: coverage falls to 62%, as it should.
+    expect(cov).toMatchObject({ percent: 62, pq: 8, hybrid: 5, classical: 8, counted: 21, symmetric: 20 });
     expect(cov.assets.map((a) => a.name)).not.toContain("FrodoKEM-976-SHAKE");
     expect(cov.assets.map((a) => a.name)).not.toContain("FN-DSA-512 (Falcon)");
     expect(cov.assets.map((a) => a.name)).not.toContain("HQC-256");

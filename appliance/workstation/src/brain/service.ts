@@ -15,12 +15,12 @@ import type { Flow } from "./flow.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
-import { related } from "./related.js";
+import { nearDuplicates, related } from "./related.js";
 import { commitBrainWrite, lineDiff, noteHistory, noteVersion, type GitRun } from "./history.js";
 import { noteSignature } from "../noteSig.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { confirm, contradictions, digest, link, recall, remember } from "./memory.js";
+import { confirm, contradictions, digest, link, merge, recall, remember } from "./memory.js";
 import { brainNotes, type BrainNote } from "./model.js";
 
 export const FORMS = ["wheel", "spheres", "clusters", "bars", "grid", "stream"] as const satisfies readonly Form[];
@@ -188,6 +188,17 @@ export function brainService(o: BrainServiceOptions) {
       if (o.dryRun) return { ok: true as const, sample: true };
       const r = link(o.vault, l.from, l.to, o.now(), o.sign);
       if (r.ok && !("already" in r && r.already)) commit(l.from, "link");
+      return r;
+    },
+    /** X-591-029: near-duplicate notes, suggested for the owner to merge (nothing merges by itself). */
+    duplicates() {
+      return nearDuplicates(load().filter((n) => !n.path.startsWith("repo/")));
+    },
+    merge(body: unknown) {
+      const m = z.strictObject({ keep: z.string().max(220), drop: z.string().max(220) }).parse(body);
+      if (o.dryRun) return { ok: true as const, sample: true };
+      const r = merge(o.vault, m.keep, m.drop, o.now(), { by: "owner", sign: o.sign });
+      if (r.ok) commit(m.drop, "merge");
       return r;
     },
     confirm(body: unknown) {

@@ -380,6 +380,14 @@ export const ASSETS: Asset[] = [
     implementation: "WebCrypto and node:crypto",
   },
   {
+    name: "RSASSA-PSS (RSA-2048+, SHA-256)", ref: "crypto/algorithm/rsassa-pss-sha256", oid: "1.2.840.113549.1.1.10",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    uses: has(/"RSA-PSS"/, /"PS256"/),
+    usedFor: "signing the PS256 client assertion (private_key_jwt, RFC 7523) with which Purser Cloud authenticates to Microsoft Entra's token endpoint once the owner registers a certificate credential (cloud/src/oidc.ts microsoftClientAssertion, X-PLAN-008): the client secret is then never sent",
+    quantum: "Broken by Shor's algorithm. Microsoft's certificate credentials choose RSA; the assertion lives five minutes and authenticates a sign-in that is read only and never approves (a passkey does). It moves when Entra accepts a post-quantum credential.",
+    implementation: "WebCrypto",
+  },
+  {
     name: "RSASSA-PSS (RSA-4096, SHA-384)", ref: "crypto/algorithm/rsassa-pss-4096-sha384", oid: "1.2.840.113549.1.1.10",
     algorithm: { primitive: "signature", parameterSetIdentifier: "4096", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: has(/"1\.2\.840\.113549\.1\.1\.10"/),

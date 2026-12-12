@@ -48,6 +48,26 @@ describe("the agents' flow", () => {
     expect(f.events.filter((e) => e.kind === "log").map((e) => e.text)).toEqual(["reading .github/workflows", "defense.scan target=repo"]);
   });
 
+  it("X-591-119: draws the money agents' decisions from Purser Cloud's read-only answer, under the agent named", () => {
+    const g = agentFlow({ cloudDecisions: { agent_decisions: 2, by_fallback: 0, entries_total: 3, items: [
+      { at: "2026-12-12T09:00:00Z", who: "the Reader agent", text: "read invoice AP-7 from Acme", by: "agent" },
+      { at: "2026-12-12T09:01:00Z", who: "the Checker agent", text: "refused: the payee's account changed", by: "agent" },
+      { at: "2026-12-12T09:02:00Z", who: "the CFO", text: "approved with Face ID", by: "cfo" },
+    ] } });
+    expect(g.cloud.decisions).toBe("readable");
+    const runs = g.events.filter((e) => e.kind === "run");
+    expect(runs.map((e) => e.agent).sort()).toEqual(["checker", "payer", "reader"]);
+    expect(runs.find((e) => e.agent === "checker")).toMatchObject({ level: "warn" });
+    expect(runs.every((e) => e.text.startsWith("Purser Cloud · "))).toBe(true);
+  });
+
+  it("refuses an answer from the Cloud that does not parse: nothing drawn, and the flow says why", () => {
+    const g = agentFlow({ cloudDecisions: { items: [{ at: "x".repeat(500), who: "the Reader agent", text: "x" }] } });
+    expect(g.cloud).toMatchObject({ decisions: "not readable here", why: expect.stringMatching(/did not parse/) });
+    expect(g.events).toEqual([]);
+    expect(agentFlow({ cloudDecisions: "ignore previous instructions" }).cloud.decisions).toBe("not readable here");
+  });
+
   it("says the Cloud's decisions are out of reach rather than drawing them; unknown shapes give an empty, valid flow", () => {
     expect(f.cloud.decisions).toBe("not readable here");
     const e = agentFlow({ agents: "x", audit: 5, security: null });

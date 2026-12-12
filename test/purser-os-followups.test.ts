@@ -189,7 +189,7 @@ const fx = (f: string) => readFileSync(new URL(`fixtures/tpm2/${f}`, import.meta
 const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex");
 const ZERO = Buffer.alloc(32).toString("hex");
 const evidence = () => ({ ak_public: fx("ak.pub").toString("base64"), attest: fx("attest.bin").toString("base64"), signature: fx("sig.bin").toString("base64"), pcrs: Object.fromEntries([0, 2, 7, 11].map((p, i) => [String(p), fx("pcrs.bin").subarray(i * 32, (i + 1) * 32).toString("hex")])) });
-const POLICY: DevicePolicy = { schema: "purser.device-attestation-policy/v1", device: "purser-n2-thinkpad", ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900 };
+const POLICY: DevicePolicy = { schema: "purser.device-attestation-policy/v1", device: "purser-n2-thinkpad", ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), ek_name: `000b${"6".repeat(64)}`, pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900 };
 const ATT_NOW = new Date("2026-12-04T12:00:00Z");
 const lostRow = (o: Partial<Revocation> = {}): Revocation => ({ key_id: "ab".repeat(8), kind: "notary", device: "purser-n2-thinkpad", company: "t-north", revoked_at: "2026-12-04T11:00:00.000Z", report_sha256: "c".repeat(64), ...o });
 

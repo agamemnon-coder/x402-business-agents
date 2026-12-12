@@ -808,6 +808,11 @@ Since 10 December the leg is required by default for Purser Cloud companies once
   registered: Microsoft Entra offers it (a certificate credential on the app registration, an owner step); Google's
   OpenID Connect does not. Until the owner registers that certificate, Microsoft stays on a client secret rotated with
   the other secrets ([key-management](security/key-management.md)).
+- **Built (12 December, X-PLAN-008):** Microsoft's `private_key_jwt` (`cloud/src/oidc.ts microsoftClientAssertion`: a
+  PS256 assertion with the certificate's `x5t#S256`, for the token endpoint, five minutes, a fresh `jti`). With
+  `OIDC_MICROSOFT_CERT_KEY` and `OIDC_MICROSOFT_CERT_THUMBPRINT_S256` set it is used and the secret is neither read nor
+  sent; a key that does not load refuses the sign-in, never falls back to the secret (`test/cloud-oidc.test.ts`). The
+  owner's step that remains: register the certificate on the app registration and set the two secrets.
 - **Rejected:** turning OIDC off entirely (sign-in by passkey works without it, but a company's own identity provider
   is the usual way in for its staff); a client secret with no rotation date.
 - **Revisit:** when the Microsoft certificate is registered (then `private_key_jwt` for Microsoft, ASVS V2.2.5 row

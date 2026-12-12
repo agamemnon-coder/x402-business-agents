@@ -1,0 +1,75 @@
+{
+ "format": "purser.ai-bom-signatures/v1",
+ "note": "npm run ai-bom:signatures -- --write (scripts/ai-bom-signatures.ts)",
+ "checked_at": "2026-12-12T15:31:37.586Z",
+ "registry": "https://registry.npmjs.org",
+ "keys": [
+  {
+   "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+   "keytype": "ecdsa-sha2-nistp256",
+   "scheme": "ecdsa-sha2-nistp256",
+   "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1Olb3zMAFFxXKHiIkQO5cJ3Yhl5i6UPp+IhuteBJbuHcA5UogKo0EWtlWwW6KSaKoTNEYL7JlCQiVnkhBktUgg==",
+   "expires": "2025-01-29T00:00:00.000Z"
+  },
+  {
+   "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+   "keytype": "ecdsa-sha2-nistp256",
+   "scheme": "ecdsa-sha2-nistp256",
+   "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY6Ya7W++7aUPzvMTrezH6Ycx3c+HOKYCcNGybJZSCJq/fd7Qa8uuAKtdIkUQtQiEKERhAmE5lMMJhP8OkDOa2g==",
+   "expires": null
+  }
+ ],
+ "packages": [
+  {
+   "name": "@anthropic-ai/sdk",
+   "version": "1.14.0",
+   "integrity": "sha512-nADYXUd5fn9Zgw2nHi1iKyt/kb1UUt1cN3RbdxEI6XjTDTxbx4LLG4GnMrxWyS9GgXQllFOyAKSiFM3joDNK9A==",
+   "published_at": "2026-11-24T21:07:30.509Z",
+   "signatures": [
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEYCIQCV3GQlrNVjot8nnS7VZOlgabJ2PjS6Y1zZ642IrVJK6QIhAJbqkLUdr9Ag5xij+sC5MYtLI7yI7ydFmcn6HeSZKOXt"
+    },
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEYCIQDQ7/9K0VehAKerTsjGxqhhJ6ZoPjd+2XiyXUk54t11RgIhAOKVuMCyhOgEP+PqyiwMMcS35yeaqg54xbrLssfq0g1P"
+    }
+   ],
+   "verified": true
+  },
+  {
+   "name": "@modelcontextprotocol/sdk",
+   "version": "1.32.1",
+   "integrity": "sha512-2DdE+SJDtzLEEWzY1ZjY7Q+VcPhcV1KisD3zI4u0XZyktsjHum1mwbMI+JaulUBi2OZk+KJAi2uPXzxichPkdw==",
+   "published_at": "2026-10-05T11:47:50.208Z",
+   "signatures": [
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEQCIHxpg9cJmQUfJ7d4otna7zaj16Ts4i4lH8lFPhv5tRQWAiBF5BVgr38CQjkNKyi27B4aT1rNcEdizvE1goXqc7NVIQ=="
+    },
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEUCIGApZ3A0O+WZUq+AWYq01H1hVQ/dtXta7mrcR1nGHaSnAiEAr53nCw43obN9MQNNt/W9IXnChjDTuFVoNDRdxP+L4kg="
+    }
+   ],
+   "verified": true
+  },
+  {
+   "name": "@modelcontextprotocol/sdk",
+   "version": "1.32.2",
+   "integrity": "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==",
+   "published_at": "2026-10-23T18:11:38.362Z",
+   "signatures": [
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEUCIHLCNkKqhk+vWeY+gcWYLMO0j2NDW4ZnA+/e/SbwSgMiAiEA2eQi+6xIVV6gnbtqKuKkR4W5yTFiO0g/DZrDSWztp40="
+    },
+    {
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+     "sig": "MEQCIAUhcyd75oZxWhTGXJndL0Htl5OXUlbRBzTb0Ku4yPPuAiBdRhCa8FD7Xm4YSHAE1ZkW3pcF8vKkhDpn5QssBL+MHg=="
+    }
+   ],
+   "verified": true
+  }
+ ]
+}

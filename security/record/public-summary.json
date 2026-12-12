@@ -3,7 +3,7 @@
   "as_of": "2026-12-11",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "overall": {
-    "score": 40,
+    "score": 32,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -66,7 +66,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 40,
+      "score": 32,
       "checked": "2026-12-11",
       "evidence": "docs/evidence/crypto-steward.json",
       "sensors": "5 of 5"
@@ -147,15 +147,15 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 6,
+    "medium": 7,
     "low": 33,
     "info": 18
   },
   "pq_coverage": {
-    "percent": 65,
+    "percent": 62,
     "pq": 8,
     "hybrid": 5,
-    "counted": 20,
+    "counted": 21,
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted"
   },
   "note": "Scores, statuses and counts only, computed by code from the repository's committed records (npm run purser-security). No finding's detail and no company's runtime signal is published; the owner reads those in Purser Cloud's command centre and in code scanning."
