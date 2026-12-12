@@ -1,0 +1,54 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "purser sbom-workspaces",
+     "version": "1"
+    }
+   ]
+  },
+  "component": {
+   "type": "application",
+   "bom-ref": "purser:purser-key-cardputer",
+   "name": "purser-key-cardputer",
+   "description": "Rust workspace hardware/purser-key/firmware/targets/cardputer/purser-cardputer (from hardware/purser-key/firmware/targets/cardputer/purser-cardputer/Cargo.lock)"
+  },
+  "properties": [
+   {
+    "name": "purser:lockfile",
+    "value": "hardware/purser-key/firmware/targets/cardputer/purser-cardputer/Cargo.lock"
+   },
+   {
+    "name": "purser:lockfile-sha256",
+    "value": "b854b6d18790b7b321d526353753cd73421e7116c97fff6d2b8bc11d3cf6315f"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/purser-cardputer@0.1.0",
+   "name": "purser-cardputer",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/purser-cardputer@0.1.0",
+   "properties": [
+    {
+     "name": "purser:source",
+     "value": "this repository (a workspace member or path dependency)"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:cargo/purser-cardputer@0.1.0",
+   "dependsOn": []
+  }
+ ],
+ "serialNumber": "urn:uuid:a74c691c-237a-859b-a417-6ef656b3fdfd"
+}

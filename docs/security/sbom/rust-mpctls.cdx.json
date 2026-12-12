@@ -1,0 +1,8138 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "purser sbom-workspaces",
+     "version": "1"
+    }
+   ]
+  },
+  "component": {
+   "type": "application",
+   "bom-ref": "purser:mpctls",
+   "name": "mpctls",
+   "description": "Rust workspace mpctls (from mpctls/Cargo.lock)"
+  },
+  "properties": [
+   {
+    "name": "purser:lockfile",
+    "value": "mpctls/Cargo.lock"
+   },
+   {
+    "name": "purser:lockfile-sha256",
+    "value": "fdb5110743bad4fdf3cba535fecb13cd0c3174790c827aae49524efa42de6bcb"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aead@0.4.3",
+   "name": "aead",
+   "version": "0.4.3",
+   "purl": "pkg:cargo/aead@0.4.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0b613b8e1e3cf911a086f53f03bf286f52fd7a7258e4fa606f0ef220d39d8877"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aes@0.7.5",
+   "name": "aes",
+   "version": "0.7.5",
+   "purl": "pkg:cargo/aes@0.7.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9e8b47f52ea9bae42228d07ec09eb676433d7c4ed1ebdf0f1d1c29ed446f1ab8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aes@0.8.4",
+   "name": "aes",
+   "version": "0.8.4",
+   "purl": "pkg:cargo/aes@0.8.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aes@0.9.0",
+   "name": "aes",
+   "version": "0.9.0",
+   "purl": "pkg:cargo/aes@0.9.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "66bd29a732b644c0431c6140f370d097879203d79b80c94a6747ba0872adaef8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aes-gcm@0.9.2",
+   "name": "aes-gcm",
+   "version": "0.9.2",
+   "purl": "pkg:cargo/aes-gcm@0.9.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bc3be92e19a7ef47457b8e6f90707e12b6ac5d20c6f3866584fa3be0787d839f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/aho-corasick@1.1.4",
+   "name": "aho-corasick",
+   "version": "1.1.4",
+   "purl": "pkg:cargo/aho-corasick@1.1.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/allocator-api2@0.2.21",
+   "name": "allocator-api2",
+   "version": "0.2.21",
+   "purl": "pkg:cargo/allocator-api2@0.2.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/anyhow@1.0.105",
+   "name": "anyhow",
+   "version": "1.0.105",
+   "purl": "pkg:cargo/anyhow@1.0.105",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/arrayref@0.3.9",
+   "name": "arrayref",
+   "version": "0.3.9",
+   "purl": "pkg:cargo/arrayref@0.3.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/arrayvec@0.7.6",
+   "name": "arrayvec",
+   "version": "0.7.6",
+   "purl": "pkg:cargo/arrayvec@0.7.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7c02d123df017efcdfbd739ef81735b36c5ba83ec3c59c80a9d7ecc718f92e50"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/async-task@4.7.1",
+   "name": "async-task",
+   "version": "4.7.1",
+   "purl": "pkg:cargo/async-task@4.7.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/async-trait@0.1.89",
+   "name": "async-trait",
+   "version": "0.1.89",
+   "purl": "pkg:cargo/async-trait@0.1.89",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9035ad2d096bed7955a320ee7e2230574d28fd3c3a0f186cbea1ff3c7eed5dbb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/atomic-waker@1.1.2",
+   "name": "atomic-waker",
+   "version": "1.1.2",
+   "purl": "pkg:cargo/atomic-waker@1.1.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/autocfg@1.5.0",
+   "name": "autocfg",
+   "version": "1.5.0",
+   "purl": "pkg:cargo/autocfg@1.5.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/base16ct@0.2.0",
+   "name": "base16ct",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/base16ct@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/base64@0.21.7",
+   "name": "base64",
+   "version": "0.21.7",
+   "purl": "pkg:cargo/base64@0.21.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/base64@0.23.1",
+   "name": "base64",
+   "version": "0.23.1",
+   "purl": "pkg:cargo/base64@0.23.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/base64ct@1.8.3",
+   "name": "base64ct",
+   "version": "1.8.3",
+   "purl": "pkg:cargo/base64ct@1.8.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bcs@0.1.6",
+   "name": "bcs",
+   "version": "0.1.6",
+   "purl": "pkg:cargo/bcs@0.1.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85b6598a2f5d564fb7855dc6b06fd1c38cff5a72bd8b863a4d021938497b440a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bcs@0.2.1",
+   "name": "bcs",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/bcs@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "350f2b5fa7b76b498158ec1079dc0ea842c5b622b6b3f675005fddd889f2c9a7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bimap@0.6.3",
+   "name": "bimap",
+   "version": "0.6.3",
+   "purl": "pkg:cargo/bimap@0.6.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "230c5f1ca6a325a32553f8640d31ac9b49f2411e901e427570154868b46da4f7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bincode@1.3.3",
+   "name": "bincode",
+   "version": "1.3.3",
+   "purl": "pkg:cargo/bincode@1.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bitflags@2.11.1",
+   "name": "bitflags",
+   "version": "2.11.1",
+   "purl": "pkg:cargo/bitflags@2.11.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bitvec@1.0.1",
+   "name": "bitvec",
+   "version": "1.0.1",
+   "purl": "pkg:cargo/bitvec@1.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1bc2832c24239b0141d5674bb9174f9d68a8b5b3f2753311927c172ca46f7e9c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/blake3@1.8.5",
+   "name": "blake3",
+   "version": "1.8.5",
+   "purl": "pkg:cargo/blake3@1.8.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0aa83c34e62843d924f905e0f5c866eb1dd6545fc4d719e803d9ba6030371fce"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/block-buffer@0.10.4",
+   "name": "block-buffer",
+   "version": "0.10.4",
+   "purl": "pkg:cargo/block-buffer@0.10.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/block-buffer@0.12.1",
+   "name": "block-buffer",
+   "version": "0.12.1",
+   "purl": "pkg:cargo/block-buffer@0.12.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bumpalo@3.20.2",
+   "name": "bumpalo",
+   "version": "3.20.2",
+   "purl": "pkg:cargo/bumpalo@3.20.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5d20789868f4b01b2f2caec9f5c4e0213b41e3e5702a50157d699ae31ced2fcb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bytes@1.11.1",
+   "name": "bytes",
+   "version": "1.11.1",
+   "purl": "pkg:cargo/bytes@1.11.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cc@1.2.61",
+   "name": "cc",
+   "version": "1.2.61",
+   "purl": "pkg:cargo/cc@1.2.61",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d16d90359e986641506914ba71350897565610e87ce0ad9e6f28569db3dd5c6d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cfg-if@1.0.4",
+   "name": "cfg-if",
+   "version": "1.0.4",
+   "purl": "pkg:cargo/cfg-if@1.0.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/chacha20@0.10.2",
+   "name": "chacha20",
+   "version": "0.10.2",
+   "purl": "pkg:cargo/chacha20@0.10.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cipher@0.3.0",
+   "name": "cipher",
+   "version": "0.3.0",
+   "purl": "pkg:cargo/cipher@0.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7ee52072ec15386f770805afd189a01c8841be8696bed250fa2f13c4c0d6dfb7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cipher@0.4.4",
+   "name": "cipher",
+   "version": "0.4.4",
+   "purl": "pkg:cargo/cipher@0.4.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cipher@0.5.1",
+   "name": "cipher",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/cipher@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e34d8227fe1ba289043aeb13792056ff80fd6de1a9f49137a5f499de8e8c78ea"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/clmul@0.1.0-beta.1",
+   "name": "clmul",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/clmul@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cmov@0.5.4",
+   "name": "cmov",
+   "version": "0.5.4",
+   "purl": "pkg:cargo/cmov@0.5.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/const-oid@0.9.6",
+   "name": "const-oid",
+   "version": "0.9.6",
+   "purl": "pkg:cargo/const-oid@0.9.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/const-oid@0.10.2",
+   "name": "const-oid",
+   "version": "0.10.2",
+   "purl": "pkg:cargo/const-oid@0.10.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/constant_time_eq@0.4.2",
+   "name": "constant_time_eq",
+   "version": "0.4.2",
+   "purl": "pkg:cargo/constant_time_eq@0.4.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/core-foundation@0.9.4",
+   "name": "core-foundation",
+   "version": "0.9.4",
+   "purl": "pkg:cargo/core-foundation@0.9.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/core-foundation-sys@0.8.7",
+   "name": "core-foundation-sys",
+   "version": "0.8.7",
+   "purl": "pkg:cargo/core-foundation-sys@0.8.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cpubits@0.1.1",
+   "name": "cpubits",
+   "version": "0.1.1",
+   "purl": "pkg:cargo/cpubits@0.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cpufeatures@0.2.17",
+   "name": "cpufeatures",
+   "version": "0.2.17",
+   "purl": "pkg:cargo/cpufeatures@0.2.17",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cpufeatures@0.3.0",
+   "name": "cpufeatures",
+   "version": "0.3.0",
+   "purl": "pkg:cargo/cpufeatures@0.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8b2a41393f66f16b0823bb79094d54ac5fbd34ab292ddafb9a0456ac9f87d201"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crossbeam-deque@0.8.6",
+   "name": "crossbeam-deque",
+   "version": "0.8.6",
+   "purl": "pkg:cargo/crossbeam-deque@0.8.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9dd111b7b7f7d55b72c0a6ae361660ee5853c9af73f70c3c2ef6858b950e2e51"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crossbeam-epoch@0.9.21",
+   "name": "crossbeam-epoch",
+   "version": "0.9.21",
+   "purl": "pkg:cargo/crossbeam-epoch@0.9.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crossbeam-utils@0.8.21",
+   "name": "crossbeam-utils",
+   "version": "0.8.21",
+   "purl": "pkg:cargo/crossbeam-utils@0.8.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d0a5c400df2834b80a4c3327b3aad3a4c4cd4de0629063962b03235697506a28"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crunchy@0.2.4",
+   "name": "crunchy",
+   "version": "0.2.4",
+   "purl": "pkg:cargo/crunchy@0.2.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crypto-bigint@0.5.5",
+   "name": "crypto-bigint",
+   "version": "0.5.5",
+   "purl": "pkg:cargo/crypto-bigint@0.5.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0dc92fb57ca44df6db8059111ab3af99a63d5d0f8375d9972e319a379c6bab76"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crypto-bigint@0.7.11",
+   "name": "crypto-bigint",
+   "version": "0.7.11",
+   "purl": "pkg:cargo/crypto-bigint@0.7.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "914c195c4d7fbc5ed7f88d14cbf85914d5c664967658d43404b263913a477e82"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crypto-common@0.1.7",
+   "name": "crypto-common",
+   "version": "0.1.7",
+   "purl": "pkg:cargo/crypto-common@0.1.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crypto-common@0.2.1",
+   "name": "crypto-common",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/crypto-common@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "77727bb15fa921304124b128af125e7e3b968275d1b108b379190264f4423710"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ctr@0.7.0",
+   "name": "ctr",
+   "version": "0.7.0",
+   "purl": "pkg:cargo/ctr@0.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a232f92a03f37dd7d7dd2adc67166c77e9cd88de5b019b9a9eecfaeaf7bfd481"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ctr@0.9.2",
+   "name": "ctr",
+   "version": "0.9.2",
+   "purl": "pkg:cargo/ctr@0.9.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0369ee1ad671834580515889b80f2ea915f23b8be8d0daa4bbaf2ac5c7590835"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ctutils@0.4.8",
+   "name": "ctutils",
+   "version": "0.4.8",
+   "purl": "pkg:cargo/ctutils@0.4.8",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/curve25519-dalek@5.1.0",
+   "name": "curve25519-dalek",
+   "version": "5.1.0",
+   "purl": "pkg:cargo/curve25519-dalek@5.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/curve25519-dalek-derive@0.1.1",
+   "name": "curve25519-dalek-derive",
+   "version": "0.1.1",
+   "purl": "pkg:cargo/curve25519-dalek-derive@0.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling@0.14.4",
+   "name": "darling",
+   "version": "0.14.4",
+   "purl": "pkg:cargo/darling@0.14.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7b750cb3417fd1b327431a470f388520309479ab0bf5e323505daf0290cd3850"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling@0.20.11",
+   "name": "darling",
+   "version": "0.20.11",
+   "purl": "pkg:cargo/darling@0.20.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fc7f46116c46ff9ab3eb1597a45688b6715c6e628b5c133e288e709a29bcb4ee"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling_core@0.14.4",
+   "name": "darling_core",
+   "version": "0.14.4",
+   "purl": "pkg:cargo/darling_core@0.14.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "109c1ca6e6b7f82cc233a97004ea8ed7ca123a9af07a8230878fcfda9b158bf0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling_core@0.20.11",
+   "name": "darling_core",
+   "version": "0.20.11",
+   "purl": "pkg:cargo/darling_core@0.20.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0d00b9596d185e565c2207a0b01f8bd1a135483d02d9b7b0a54b11da8d53412e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling_macro@0.14.4",
+   "name": "darling_macro",
+   "version": "0.14.4",
+   "purl": "pkg:cargo/darling_macro@0.14.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a4aab4dbc9f7611d8b55048a3a16d2d010c2c8334e46304b40ac1cc14bf3b48e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/darling_macro@0.20.11",
+   "name": "darling_macro",
+   "version": "0.20.11",
+   "purl": "pkg:cargo/darling_macro@0.20.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fc34b93ccb385b40dc71c6fceac4b2ad23662c7eeb248cf10d529b7e055b6ead"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/der@0.7.10",
+   "name": "der",
+   "version": "0.7.10",
+   "purl": "pkg:cargo/der@0.7.10",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/der@0.8.0",
+   "name": "der",
+   "version": "0.8.0",
+   "purl": "pkg:cargo/der@0.8.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "71fd89660b2dc699704064e59e9dba0147b903e85319429e131620d022be411b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder@0.12.0",
+   "name": "derive_builder",
+   "version": "0.12.0",
+   "purl": "pkg:cargo/derive_builder@0.12.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8d67778784b508018359cbc8696edb3db78160bab2c2a28ba7f56ef6932997f8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder@0.20.2",
+   "name": "derive_builder",
+   "version": "0.20.2",
+   "purl": "pkg:cargo/derive_builder@0.20.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "507dfb09ea8b7fa618fcf76e953f4f5e192547945816d5358edffe39f6f94947"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder_core@0.12.0",
+   "name": "derive_builder_core",
+   "version": "0.12.0",
+   "purl": "pkg:cargo/derive_builder_core@0.12.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c11bdc11a0c47bc7d37d582b5285da6849c96681023680b906673c5707af7b0f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder_core@0.20.2",
+   "name": "derive_builder_core",
+   "version": "0.20.2",
+   "purl": "pkg:cargo/derive_builder_core@0.20.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2d5bcf7b024d6835cfb3d473887cd966994907effbe9227e8c8219824d06c4e8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder_macro@0.12.0",
+   "name": "derive_builder_macro",
+   "version": "0.12.0",
+   "purl": "pkg:cargo/derive_builder_macro@0.12.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ebcda35c7a396850a55ffeac740804b40ffec779b98fffbb1738f4033f0ee79e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/derive_builder_macro@0.20.2",
+   "name": "derive_builder_macro",
+   "version": "0.20.2",
+   "purl": "pkg:cargo/derive_builder_macro@0.20.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ab63b0e2bf4d5928aff72e83a7dace85d7bba5fe12dcc3c5a572d78caffd3f3c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/digest@0.10.7",
+   "name": "digest",
+   "version": "0.10.7",
+   "purl": "pkg:cargo/digest@0.10.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/digest@0.11.3",
+   "name": "digest",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/digest@0.11.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ecdsa@0.16.9",
+   "name": "ecdsa",
+   "version": "0.16.9",
+   "purl": "pkg:cargo/ecdsa@0.16.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ee27f32b5c5292967d2d4a9d7f1e0b0aed2c15daded5a60300e4abb9d8020bca"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/either@1.15.0",
+   "name": "either",
+   "version": "1.15.0",
+   "purl": "pkg:cargo/either@1.15.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/elliptic-curve@0.13.8",
+   "name": "elliptic-curve",
+   "version": "0.13.8",
+   "purl": "pkg:cargo/elliptic-curve@0.13.8",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b5e6043086bf7973472e0c7dff2142ea0b680d30e18d9cc40f267efbf222bd47"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/equivalent@1.0.2",
+   "name": "equivalent",
+   "version": "1.0.2",
+   "purl": "pkg:cargo/equivalent@1.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ff@0.13.1",
+   "name": "ff",
+   "version": "0.13.1",
+   "purl": "pkg:cargo/ff@0.13.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c0b50bfb653653f9ca9095b427bed08ab8d75a137839d9ad64eb11810d5b6393"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fiat-crypto@0.3.0",
+   "name": "fiat-crypto",
+   "version": "0.3.0",
+   "purl": "pkg:cargo/fiat-crypto@0.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/find-msvc-tools@0.1.9",
+   "name": "find-msvc-tools",
+   "version": "0.1.9",
+   "purl": "pkg:cargo/find-msvc-tools@0.1.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fnv@1.0.7",
+   "name": "fnv",
+   "version": "1.0.7",
+   "purl": "pkg:cargo/fnv@1.0.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/foldhash@0.1.5",
+   "name": "foldhash",
+   "version": "0.1.5",
+   "purl": "pkg:cargo/foldhash@0.1.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/foldhash@0.2.0",
+   "name": "foldhash",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/foldhash@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/funty@2.0.0",
+   "name": "funty",
+   "version": "2.0.0",
+   "purl": "pkg:cargo/funty@2.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures@0.3.32",
+   "name": "futures",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8b147ee9d1f6d097cef9ce628cd2ee62288d963e16fb287bd9286455b241382d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-channel@0.3.32",
+   "name": "futures-channel",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-channel@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-core@0.3.32",
+   "name": "futures-core",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-core@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-executor@0.3.32",
+   "name": "futures-executor",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-executor@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "baf29c38818342a3b26b5b923639e7b1f4a61fc5e76102d4b1981c6dc7a7579d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-io@0.3.32",
+   "name": "futures-io",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-io@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "cecba35d7ad927e23624b22ad55235f2239cfa44fd10428eecbeba6d6a717718"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-macro@0.3.32",
+   "name": "futures-macro",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-macro@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e835b70203e41293343137df5c0664546da5745f82ec9b84d40be8336958447b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-plex@0.1.0",
+   "name": "futures-plex",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/futures-plex@0.1.0",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn-utils?rev=3e4c31e9e40f514f0fe534daa3189d00e12c7a17#3e4c31e9e40f514f0fe534daa3189d00e12c7a17"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-sink@0.3.32",
+   "name": "futures-sink",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-sink@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c39754e157331b013978ec91992bde1ac089843443c49cbc7f46150b0fad0893"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-task@0.3.32",
+   "name": "futures-task",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-task@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "037711b3d59c33004d3856fbdc83b99d4ff37a24768fa1be9ce3538a1cde4393"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/futures-util@0.3.32",
+   "name": "futures-util",
+   "version": "0.3.32",
+   "purl": "pkg:cargo/futures-util@0.3.32",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/generic-array@0.14.7",
+   "name": "generic-array",
+   "version": "0.14.7",
+   "purl": "pkg:cargo/generic-array@0.14.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/getrandom@0.2.17",
+   "name": "getrandom",
+   "version": "0.2.17",
+   "purl": "pkg:cargo/getrandom@0.2.17",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/getrandom@0.4.2",
+   "name": "getrandom",
+   "version": "0.4.2",
+   "purl": "pkg:cargo/getrandom@0.4.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0de51e6874e94e7bf76d726fc5d13ba782deca734ff60d5bb2fb2607c7406555"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ghash@0.4.4",
+   "name": "ghash",
+   "version": "0.4.4",
+   "purl": "pkg:cargo/ghash@0.4.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1583cc1656d7839fd3732b80cf4f38850336cdb9b8ded1cd399ca62958de3c99"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ghash@0.5.1",
+   "name": "ghash",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/ghash@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/group@0.13.0",
+   "name": "group",
+   "version": "0.13.0",
+   "purl": "pkg:cargo/group@0.13.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f0f9ef7462f7c099f518d754361858f86d8a07af53ba9af0fe635bbccb151a63"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/h2@0.4.21",
+   "name": "h2",
+   "version": "0.4.21",
+   "purl": "pkg:cargo/h2@0.4.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hashbrown@0.15.5",
+   "name": "hashbrown",
+   "version": "0.15.5",
+   "purl": "pkg:cargo/hashbrown@0.15.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hashbrown@0.17.0",
+   "name": "hashbrown",
+   "version": "0.17.0",
+   "purl": "pkg:cargo/hashbrown@0.17.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4f467dd6dccf739c208452f8014c75c18bb8301b050ad1cfb27153803edb0f51"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/heck@0.5.0",
+   "name": "heck",
+   "version": "0.5.0",
+   "purl": "pkg:cargo/heck@0.5.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hex@0.4.3",
+   "name": "hex",
+   "version": "0.4.3",
+   "purl": "pkg:cargo/hex@0.4.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hkdf@0.12.4",
+   "name": "hkdf",
+   "version": "0.12.4",
+   "purl": "pkg:cargo/hkdf@0.12.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hmac@0.12.1",
+   "name": "hmac",
+   "version": "0.12.1",
+   "purl": "pkg:cargo/hmac@0.12.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/http@1.4.0",
+   "name": "http",
+   "version": "1.4.0",
+   "purl": "pkg:cargo/http@1.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e3ba2a386d7f85a81f119ad7498ebe444d2e22c2af0b86b069416ace48b3311a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/http-body@1.0.1",
+   "name": "http-body",
+   "version": "1.0.1",
+   "purl": "pkg:cargo/http-body@1.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1efedce1fb8e6913f23e0c92de8e62cd5b772a67e7b3946df930a62566c93184"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/http-body-util@0.1.5",
+   "name": "http-body-util",
+   "version": "0.1.5",
+   "purl": "pkg:cargo/http-body-util@0.1.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/httparse@1.10.1",
+   "name": "httparse",
+   "version": "1.10.1",
+   "purl": "pkg:cargo/httparse@1.10.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/httpdate@1.0.3",
+   "name": "httpdate",
+   "version": "1.0.3",
+   "purl": "pkg:cargo/httpdate@1.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hybrid-array@0.4.15",
+   "name": "hybrid-array",
+   "version": "0.4.15",
+   "purl": "pkg:cargo/hybrid-array@0.4.15",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hyper@1.13.0",
+   "name": "hyper",
+   "version": "1.13.0",
+   "purl": "pkg:cargo/hyper@1.13.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hyper-util@0.1.21",
+   "name": "hyper-util",
+   "version": "0.1.21",
+   "purl": "pkg:cargo/hyper-util@0.1.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/id-arena@2.3.0",
+   "name": "id-arena",
+   "version": "2.3.0",
+   "purl": "pkg:cargo/id-arena@2.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3d3067d79b975e8844ca9eb072e16b31c3c1c36928edf9c6789548c524d0d954"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ident_case@1.0.1",
+   "name": "ident_case",
+   "version": "1.0.1",
+   "purl": "pkg:cargo/ident_case@1.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/indexmap@2.14.0",
+   "name": "indexmap",
+   "version": "2.14.0",
+   "purl": "pkg:cargo/indexmap@2.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/inout@0.1.4",
+   "name": "inout",
+   "version": "0.1.4",
+   "purl": "pkg:cargo/inout@0.1.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/inout@0.2.2",
+   "name": "inout",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/inout@0.2.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4250ce6452e92010fdf7268ccc5d14faa80bb12fc741938534c58f16804e03c7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ipnet@2.12.0",
+   "name": "ipnet",
+   "version": "2.12.0",
+   "purl": "pkg:cargo/ipnet@2.12.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d98f6fed1fde3f8c21bc40a1abb88dd75e67924f9cffc3ef95607bad8017f8e2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/itoa@1.0.18",
+   "name": "itoa",
+   "version": "1.0.18",
+   "purl": "pkg:cargo/itoa@1.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/itybity@0.2.1",
+   "name": "itybity",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/itybity@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f242558c18a6d4ec99bc1eaf1603ab49e857ab36b4c1b911ebd0028cb8165e79"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/itybity@0.3.2",
+   "name": "itybity",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/itybity@0.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bc0e73cb5daa3b9fa8b85908c8698cc6f8004addacdaa6a574e0161b8e659c6a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/js-sys@0.3.97",
+   "name": "js-sys",
+   "version": "0.3.97",
+   "purl": "pkg:cargo/js-sys@0.3.97",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a1840c94c045fbcf8ba2812c95db44499f7c64910a912551aaaa541decebcacf"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/k256@0.13.4",
+   "name": "k256",
+   "version": "0.13.4",
+   "purl": "pkg:cargo/k256@0.13.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f6e3919bbaa2945715f0bb6d3934a173d1e9a59ac23767fbaaef277265a7411b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/leb128fmt@0.1.0",
+   "name": "leb128fmt",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/leb128fmt@0.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/libc@0.2.186",
+   "name": "libc",
+   "version": "0.2.186",
+   "purl": "pkg:cargo/libc@0.2.186",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/lock_api@0.4.14",
+   "name": "lock_api",
+   "version": "0.4.14",
+   "purl": "pkg:cargo/lock_api@0.4.14",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/log@0.4.29",
+   "name": "log",
+   "version": "0.4.29",
+   "purl": "pkg:cargo/log@0.4.29",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5e5032e24019045c762d3c0f28f5b6b8bbf38563a65908389bf7978758920897"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/matrix-transpose@0.1.0-beta.1",
+   "name": "matrix-transpose",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/matrix-transpose@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/memchr@2.8.0",
+   "name": "memchr",
+   "version": "2.8.0",
+   "purl": "pkg:cargo/memchr@2.8.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mio@1.2.0",
+   "name": "mio",
+   "version": "1.2.0",
+   "purl": "pkg:cargo/mio@1.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "50b7e5b27aa02a74bac8c3f23f448f8d87ff11f92d3aac1a6ed369ee08cc56c1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+   "name": "mpz-circuits",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-circuits-core@0.1.0-beta.1",
+   "name": "mpz-circuits-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-circuits-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-circuits-data@0.1.0-beta.1",
+   "name": "mpz-circuits-data",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-circuits-data@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-cointoss-core@0.1.0-beta.1",
+   "name": "mpz-cointoss-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-cointoss-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-common@0.1.0-beta.1",
+   "name": "mpz-common",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-common@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-core@0.1.0-beta.1",
+   "name": "mpz-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-fields@0.1.0-beta.1",
+   "name": "mpz-fields",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-fields@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-garble@0.1.0-beta.1",
+   "name": "mpz-garble",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-garble@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-garble-core@0.1.0-beta.1",
+   "name": "mpz-garble-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-garble-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-hash@0.1.0-beta.1",
+   "name": "mpz-hash",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-hash@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-ideal-vm@0.1.0-beta.1",
+   "name": "mpz-ideal-vm",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-ideal-vm@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+   "name": "mpz-memory-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-ole@0.1.0-beta.1",
+   "name": "mpz-ole",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-ole@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-ole-core@0.1.0-beta.1",
+   "name": "mpz-ole-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-ole-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-ot@0.1.0-beta.1",
+   "name": "mpz-ot",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-ot@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+   "name": "mpz-ot-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-share-conversion@0.1.0-beta.1",
+   "name": "mpz-share-conversion",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-share-conversion@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-share-conversion-core@0.1.0-beta.1",
+   "name": "mpz-share-conversion-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-share-conversion-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+   "name": "mpz-vm-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-zk@0.1.0-beta.1",
+   "name": "mpz-zk",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-zk@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/mpz-zk-core@0.1.0-beta.1",
+   "name": "mpz-zk-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/mpz-zk-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/nohash-hasher@0.2.0",
+   "name": "nohash-hasher",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/nohash-hasher@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/num-traits@0.2.19",
+   "name": "num-traits",
+   "version": "0.2.19",
+   "purl": "pkg:cargo/num-traits@0.2.19",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/once_cell@1.21.4",
+   "name": "once_cell",
+   "version": "1.21.4",
+   "purl": "pkg:cargo/once_cell@1.21.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/opaque-debug@0.3.1",
+   "name": "opaque-debug",
+   "version": "0.3.1",
+   "purl": "pkg:cargo/opaque-debug@0.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/p256@0.13.2",
+   "name": "p256",
+   "version": "0.13.2",
+   "purl": "pkg:cargo/p256@0.13.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c9863ad85fa8f4460f9c48cb909d38a0d689dba1f6f6988a5e3e0d31071bcd4b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/parking_lot@0.12.5",
+   "name": "parking_lot",
+   "version": "0.12.5",
+   "purl": "pkg:cargo/parking_lot@0.12.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/parking_lot_core@0.9.12",
+   "name": "parking_lot_core",
+   "version": "0.9.12",
+   "purl": "pkg:cargo/parking_lot_core@0.9.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pem-rfc7468@0.7.0",
+   "name": "pem-rfc7468",
+   "version": "0.7.0",
+   "purl": "pkg:cargo/pem-rfc7468@0.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "88b39c9bfcfc231068454382784bb460aae594343fb030d46e9f50a645418412"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/percent-encoding@2.3.2",
+   "name": "percent-encoding",
+   "version": "2.3.2",
+   "purl": "pkg:cargo/percent-encoding@2.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pest@2.8.6",
+   "name": "pest",
+   "version": "2.8.6",
+   "purl": "pkg:cargo/pest@2.8.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e0848c601009d37dfa3430c4666e147e49cdcf1b92ecd3e63657d8a5f19da662"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pest_derive@2.8.6",
+   "name": "pest_derive",
+   "version": "2.8.6",
+   "purl": "pkg:cargo/pest_derive@2.8.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "11f486f1ea21e6c10ed15d5a7c77165d0ee443402f0780849d1768e7d9d6fe77"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pest_generator@2.8.6",
+   "name": "pest_generator",
+   "version": "2.8.6",
+   "purl": "pkg:cargo/pest_generator@2.8.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8040c4647b13b210a963c1ed407c1ff4fdfa01c31d6d2a098218702e6664f94f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pest_meta@2.8.6",
+   "name": "pest_meta",
+   "version": "2.8.6",
+   "purl": "pkg:cargo/pest_meta@2.8.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "89815c69d36021a140146f26659a81d6c2afa33d216d736dd4be5381a7362220"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pin-project@1.1.11",
+   "name": "pin-project",
+   "version": "1.1.11",
+   "purl": "pkg:cargo/pin-project@1.1.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f1749c7ed4bcaf4c3d0a3efc28538844fb29bcdd7d2b67b2be7e20ba861ff517"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pin-project-internal@1.1.11",
+   "name": "pin-project-internal",
+   "version": "1.1.11",
+   "purl": "pkg:cargo/pin-project-internal@1.1.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d9b20ed30f105399776b9c883e68e536ef602a16ae6f596d2c473591d6ad64c6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pin-project-lite@0.2.17",
+   "name": "pin-project-lite",
+   "version": "0.2.17",
+   "purl": "pkg:cargo/pin-project-lite@0.2.17",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pkcs8@0.10.2",
+   "name": "pkcs8",
+   "version": "0.10.2",
+   "purl": "pkg:cargo/pkcs8@0.10.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pollster@0.4.0",
+   "name": "pollster",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/pollster@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/polyval@0.5.3",
+   "name": "polyval",
+   "version": "0.5.3",
+   "purl": "pkg:cargo/polyval@0.5.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8419d2b623c7c0896ff2d5d96e2cb4ede590fed28fcc34934f4c33c036e620a1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/polyval@0.6.2",
+   "name": "polyval",
+   "version": "0.6.2",
+   "purl": "pkg:cargo/polyval@0.6.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9d1fe60d06143b2430aa532c94cfe9e29783047f06c0d7fd359a9a51b729fa25"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ppv-lite86@0.2.21",
+   "name": "ppv-lite86",
+   "version": "0.2.21",
+   "purl": "pkg:cargo/ppv-lite86@0.2.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/prettyplease@0.2.37",
+   "name": "prettyplease",
+   "version": "0.2.37",
+   "purl": "pkg:cargo/prettyplease@0.2.37",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/primeorder@0.13.6",
+   "name": "primeorder",
+   "version": "0.13.6",
+   "purl": "pkg:cargo/primeorder@0.13.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/proc-macro2@1.0.106",
+   "name": "proc-macro2",
+   "version": "1.0.106",
+   "purl": "pkg:cargo/proc-macro2@1.0.106",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/purser-mpctls-demo@0.1.0",
+   "name": "purser-mpctls-demo",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/purser-mpctls-demo@0.1.0",
+   "properties": [
+    {
+     "name": "purser:source",
+     "value": "this repository (a workspace member or path dependency)"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/purser-mpctls-verify@0.1.0",
+   "name": "purser-mpctls-verify",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/purser-mpctls-verify@0.1.0",
+   "properties": [
+    {
+     "name": "purser:source",
+     "value": "this repository (a workspace member or path dependency)"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/quote@1.0.45",
+   "name": "quote",
+   "version": "1.0.45",
+   "purl": "pkg:cargo/quote@1.0.45",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/r-efi@6.0.0",
+   "name": "r-efi",
+   "version": "6.0.0",
+   "purl": "pkg:cargo/r-efi@6.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/radium@0.7.0",
+   "name": "radium",
+   "version": "0.7.0",
+   "purl": "pkg:cargo/radium@0.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rand@0.10.3",
+   "name": "rand",
+   "version": "0.10.3",
+   "purl": "pkg:cargo/rand@0.10.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "65c9fb96cbc91e3478eaae79a69fcd3f1ae4ad052e471fe6732fff548984b4af"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rand06-compat@0.2.0",
+   "name": "rand06-compat",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/rand06-compat@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a7ba8dcd6404c86011f79817ca671b05982c794d56320f5a1cce1358dd4c984d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rand_chacha@0.10.0",
+   "name": "rand_chacha",
+   "version": "0.10.0",
+   "purl": "pkg:cargo/rand_chacha@0.10.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3e6af7f3e25ded52c41df4e0b1af2d047e45896c2f3281792ed68a1c243daedb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rand_core@0.6.4",
+   "name": "rand_core",
+   "version": "0.6.4",
+   "purl": "pkg:cargo/rand_core@0.6.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rand_core@0.10.1",
+   "name": "rand_core",
+   "version": "0.10.1",
+   "purl": "pkg:cargo/rand_core@0.10.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rangeset@0.4.0",
+   "name": "rangeset",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/rangeset@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c9eb3f4f9d5c7dc4c0460fc098e6f97d0f28d46da60e163cfbc058a08467d5fd"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rayon@1.12.0",
+   "name": "rayon",
+   "version": "1.12.0",
+   "purl": "pkg:cargo/rayon@1.12.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rayon-core@1.13.0",
+   "name": "rayon-core",
+   "version": "1.13.0",
+   "purl": "pkg:cargo/rayon-core@1.13.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/redox_syscall@0.5.18",
+   "name": "redox_syscall",
+   "version": "0.5.18",
+   "purl": "pkg:cargo/redox_syscall@0.5.18",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/regex@1.12.3",
+   "name": "regex",
+   "version": "1.12.3",
+   "purl": "pkg:cargo/regex@1.12.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e10754a14b9137dd7b1e3e5b0493cc9171fdd105e0ab477f51b72e7f3ac0e276"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/regex-automata@0.4.14",
+   "name": "regex-automata",
+   "version": "0.4.14",
+   "purl": "pkg:cargo/regex-automata@0.4.14",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6e1dd4122fc1595e8162618945476892eefca7b88c52820e74af6262213cae8f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/regex-syntax@0.8.10",
+   "name": "regex-syntax",
+   "version": "0.8.10",
+   "purl": "pkg:cargo/regex-syntax@0.8.10",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rfc6979@0.4.0",
+   "name": "rfc6979",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/rfc6979@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f8dd2a808d456c4a54e300a23e9f5a67e122c3024119acbfd73e3bf664491cb2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ring@0.17.14",
+   "name": "ring",
+   "version": "0.17.14",
+   "purl": "pkg:cargo/ring@0.17.14",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rs_merkle@1.4.2",
+   "name": "rs_merkle",
+   "version": "1.4.2",
+   "purl": "pkg:cargo/rs_merkle@1.4.2",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/rs-merkle.git?rev=85f3e82#85f3e827451e18c21f110068b4322fb99d2f0a8c"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustc_version@0.4.1",
+   "name": "rustc_version",
+   "version": "0.4.1",
+   "purl": "pkg:cargo/rustc_version@0.4.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustls@0.23.48",
+   "name": "rustls",
+   "version": "0.23.48",
+   "purl": "pkg:cargo/rustls@0.23.48",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustls-pemfile@1.0.4",
+   "name": "rustls-pemfile",
+   "version": "1.0.4",
+   "purl": "pkg:cargo/rustls-pemfile@1.0.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1c74cae0a4cf6ccbbf5f359f08efdf8ee7e1dc532573bf0db71968cb56b1448c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustls-pki-types@1.14.1",
+   "name": "rustls-pki-types",
+   "version": "1.14.1",
+   "purl": "pkg:cargo/rustls-pki-types@1.14.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "30a7197ae7eb376e574fe940d068c30fe0462554a3ddbe4eca7838e049c937a9"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustls-webpki@0.103.17",
+   "name": "rustls-webpki",
+   "version": "0.103.17",
+   "purl": "pkg:cargo/rustls-webpki@0.103.17",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustversion@1.0.22",
+   "name": "rustversion",
+   "version": "1.0.22",
+   "purl": "pkg:cargo/rustversion@1.0.22",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/scopeguard@1.2.0",
+   "name": "scopeguard",
+   "version": "1.2.0",
+   "purl": "pkg:cargo/scopeguard@1.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/sct@0.7.1",
+   "name": "sct",
+   "version": "0.7.1",
+   "purl": "pkg:cargo/sct@0.7.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "da046153aa2352493d6cb7da4b6e5c0c057d8a1d0a9aa8560baffdd945acd414"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/sec1@0.7.3",
+   "name": "sec1",
+   "version": "0.7.3",
+   "purl": "pkg:cargo/sec1@0.7.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d3e97a565f76233a6003f9f5c54be1d9c5bdfa3eccfb189469f11ec4901c47dc"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/semver@1.0.28",
+   "name": "semver",
+   "version": "1.0.28",
+   "purl": "pkg:cargo/semver@1.0.28",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serde@1.0.228",
+   "name": "serde",
+   "version": "1.0.228",
+   "purl": "pkg:cargo/serde@1.0.228",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serde_arrays@0.2.0",
+   "name": "serde_arrays",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/serde_arrays@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "94a16b99c5ea4fe3daccd14853ad260ec00ea043b2708d1fd1da3106dcd8d9df"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serde_core@1.0.228",
+   "name": "serde_core",
+   "version": "1.0.228",
+   "purl": "pkg:cargo/serde_core@1.0.228",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serde_derive@1.0.228",
+   "name": "serde_derive",
+   "version": "1.0.228",
+   "purl": "pkg:cargo/serde_derive@1.0.228",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serde_json@1.0.154",
+   "name": "serde_json",
+   "version": "1.0.154",
+   "purl": "pkg:cargo/serde_json@1.0.154",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serdect@0.2.0",
+   "name": "serdect",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/serdect@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a84f14a19e9a014bb9f4512488d9829a68e04ecabffb0f9904cd1ace94598177"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serio@0.2.1",
+   "name": "serio",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/serio@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "96005f01d74e0866a7c27bc47e6051e286339df96c5ab10dd0ee833043a0fbd5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/sha2@0.10.9",
+   "name": "sha2",
+   "version": "0.10.9",
+   "purl": "pkg:cargo/sha2@0.10.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/shlex@1.3.0",
+   "name": "shlex",
+   "version": "1.3.0",
+   "purl": "pkg:cargo/shlex@1.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/signature@2.2.0",
+   "name": "signature",
+   "version": "2.2.0",
+   "purl": "pkg:cargo/signature@2.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/slab@0.4.12",
+   "name": "slab",
+   "version": "0.4.12",
+   "purl": "pkg:cargo/slab@0.4.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/smallvec@1.15.1",
+   "name": "smallvec",
+   "version": "1.15.1",
+   "purl": "pkg:cargo/smallvec@1.15.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/socket2@0.6.3",
+   "name": "socket2",
+   "version": "0.6.3",
+   "purl": "pkg:cargo/socket2@0.6.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3a766e1110788c36f4fa1c2b71b387a7815aa65f88ce0229841826633d93723e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/spansy@0.1.0",
+   "name": "spansy",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/spansy@0.1.0",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn-utils?rev=e2f31e6a30bc5d1641ed6407fb1a38a595e523ce#e2f31e6a30bc5d1641ed6407fb1a38a595e523ce"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/spki@0.7.3",
+   "name": "spki",
+   "version": "0.7.3",
+   "purl": "pkg:cargo/spki@0.7.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/spki@0.8.0",
+   "name": "spki",
+   "version": "0.8.0",
+   "purl": "pkg:cargo/spki@0.8.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1d9efca8738c78ee9484207732f728b1ef517bbb1833d6fc0879ca898a522f6f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/static_assertions@1.1.0",
+   "name": "static_assertions",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/static_assertions@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/strsim@0.10.0",
+   "name": "strsim",
+   "version": "0.10.0",
+   "purl": "pkg:cargo/strsim@0.10.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "73473c0e59e6d5812c5dfe2a064a6444949f089e20eec9a2e5506596494e4623"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/strsim@0.11.1",
+   "name": "strsim",
+   "version": "0.11.1",
+   "purl": "pkg:cargo/strsim@0.11.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/subtle@2.6.1",
+   "name": "subtle",
+   "version": "2.6.1",
+   "purl": "pkg:cargo/subtle@2.6.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/syn@1.0.109",
+   "name": "syn",
+   "version": "1.0.109",
+   "purl": "pkg:cargo/syn@1.0.109",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/syn@2.0.117",
+   "name": "syn",
+   "version": "2.0.117",
+   "purl": "pkg:cargo/syn@2.0.117",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/system-configuration@0.7.0",
+   "name": "system-configuration",
+   "version": "0.7.0",
+   "purl": "pkg:cargo/system-configuration@0.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/system-configuration-sys@0.6.0",
+   "name": "system-configuration-sys",
+   "version": "0.6.0",
+   "purl": "pkg:cargo/system-configuration-sys@0.6.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tap@1.0.1",
+   "name": "tap",
+   "version": "1.0.1",
+   "purl": "pkg:cargo/tap@1.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror@1.0.69",
+   "name": "thiserror",
+   "version": "1.0.69",
+   "purl": "pkg:cargo/thiserror@1.0.69",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror@2.0.18",
+   "name": "thiserror",
+   "version": "2.0.18",
+   "purl": "pkg:cargo/thiserror@2.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4288b5bcbc7920c07a1149a35cf9590a2aa808e0bc1eafaade0b80947865fbc4"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror-impl@1.0.69",
+   "name": "thiserror-impl",
+   "version": "1.0.69",
+   "purl": "pkg:cargo/thiserror-impl@1.0.69",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror-impl@2.0.18",
+   "name": "thiserror-impl",
+   "version": "2.0.18",
+   "purl": "pkg:cargo/thiserror-impl@2.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ebc4ee7f67670e9b64d05fa4253e753e016c6c95ff35b89b7941d6b856dec1d5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tiny-keccak@2.0.2",
+   "name": "tiny-keccak",
+   "version": "2.0.2",
+   "purl": "pkg:cargo/tiny-keccak@2.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2c9d3793400a45f954c52e73d068316d76b6f4e36977e3fcebb13a2721e80237"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn@0.1.0-beta.1",
+   "name": "tlsn",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
+   "name": "tlsn-attestation",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-cipher@0.1.0-beta.1",
+   "name": "tlsn-cipher",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-cipher@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-core@0.1.0-beta.1",
+   "name": "tlsn-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-deap@0.1.0-beta.1",
+   "name": "tlsn-deap",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-deap@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-formats@0.1.0-beta.1",
+   "name": "tlsn-formats",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-formats@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
+   "name": "tlsn-hmac-sha256",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-key-exchange@0.1.0-beta.1",
+   "name": "tlsn-key-exchange",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-key-exchange@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-mpc-tls@0.1.0-beta.1",
+   "name": "tlsn-mpc-tls",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-mpc-tls@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-mux@0.1.0",
+   "name": "tlsn-mux",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/tlsn-mux@0.1.0",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn-utils?rev=e2f31e6a30bc5d1641ed6407fb1a38a595e523ce#e2f31e6a30bc5d1641ed6407fb1a38a595e523ce"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+   "name": "tlsn-tls-core",
+   "version": "0.1.0-beta.1",
+   "purl": "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tlsnotary/tlsn?rev=40a069565a2eaecbb5e691dbc634be20e8498daf#40a069565a2eaecbb5e691dbc634be20e8498daf"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tokio@1.54.1",
+   "name": "tokio",
+   "version": "1.54.1",
+   "purl": "pkg:cargo/tokio@1.54.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tokio-macros@2.7.0",
+   "name": "tokio-macros",
+   "version": "2.7.0",
+   "purl": "pkg:cargo/tokio-macros@2.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "385a6cb71ab9ab790c5fe8d67f1645e6c450a7ce006a33de03daa956cf70a496"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tokio-util@0.7.20",
+   "name": "tokio-util",
+   "version": "0.7.20",
+   "purl": "pkg:cargo/tokio-util@0.7.20",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tower-layer@0.3.3",
+   "name": "tower-layer",
+   "version": "0.3.3",
+   "purl": "pkg:cargo/tower-layer@0.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tower-service@0.3.3",
+   "name": "tower-service",
+   "version": "0.3.3",
+   "purl": "pkg:cargo/tower-service@0.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tracing@0.1.44",
+   "name": "tracing",
+   "version": "0.1.44",
+   "purl": "pkg:cargo/tracing@0.1.44",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tracing-attributes@0.1.31",
+   "name": "tracing-attributes",
+   "version": "0.1.31",
+   "purl": "pkg:cargo/tracing-attributes@0.1.31",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tracing-core@0.1.36",
+   "name": "tracing-core",
+   "version": "0.1.36",
+   "purl": "pkg:cargo/tracing-core@0.1.36",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/try-lock@0.2.5",
+   "name": "try-lock",
+   "version": "0.2.5",
+   "purl": "pkg:cargo/try-lock@0.2.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/typenum@1.20.0",
+   "name": "typenum",
+   "version": "1.20.0",
+   "purl": "pkg:cargo/typenum@1.20.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "40ce102ab67701b8526c123c1bab5cbe42d7040ccfd0f64af1a385808d2f43de"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ucd-trie@0.1.7",
+   "name": "ucd-trie",
+   "version": "0.1.7",
+   "purl": "pkg:cargo/ucd-trie@0.1.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2896d95c02a80c6d6a5d6e953d479f5ddf2dfdb6a244441010e373ac0fb88971"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-ident@1.0.24",
+   "name": "unicode-ident",
+   "version": "1.0.24",
+   "purl": "pkg:cargo/unicode-ident@1.0.24",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-xid@0.2.6",
+   "name": "unicode-xid",
+   "version": "0.2.6",
+   "purl": "pkg:cargo/unicode-xid@0.2.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/universal-hash@0.4.0",
+   "name": "universal-hash",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/universal-hash@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8326b2c654932e3e4f9196e69d08fdf7cfd718e1dc6f66b347e6024a0c961402"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/universal-hash@0.5.1",
+   "name": "universal-hash",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/universal-hash@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fc1de2c688dc15305988b563c3854064043356019f97a4b46276fe734c4f07ea"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/untrusted@0.9.0",
+   "name": "untrusted",
+   "version": "0.9.0",
+   "purl": "pkg:cargo/untrusted@0.9.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/version_check@0.9.5",
+   "name": "version_check",
+   "version": "0.9.5",
+   "purl": "pkg:cargo/version_check@0.9.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/want@0.3.2",
+   "name": "want",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/want@0.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+   "name": "wasi",
+   "version": "0.11.1+wasi-snapshot-preview1",
+   "purl": "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasip2@1.0.3+wasi-0.2.9",
+   "name": "wasip2",
+   "version": "1.0.3+wasi-0.2.9",
+   "purl": "pkg:cargo/wasip2@1.0.3+wasi-0.2.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "20064672db26d7cdc89c7798c48a0fdfac8213434a1186e5ef29fd560ae223d6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasip3@0.4.0+wasi-0.3.0-rc-2026-01-06",
+   "name": "wasip3",
+   "version": "0.4.0+wasi-0.3.0-rc-2026-01-06",
+   "purl": "pkg:cargo/wasip3@0.4.0+wasi-0.3.0-rc-2026-01-06",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5428f8bf88ea5ddc08faddef2ac4a67e390b88186c703ce6dbd955e1c145aca5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-bindgen@0.2.120",
+   "name": "wasm-bindgen",
+   "version": "0.2.120",
+   "purl": "pkg:cargo/wasm-bindgen@0.2.120",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "df52b6d9b87e0c74c9edfa1eb2d9bf85e5d63515474513aa50fa181b3c4f5db1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-bindgen-macro@0.2.120",
+   "name": "wasm-bindgen-macro",
+   "version": "0.2.120",
+   "purl": "pkg:cargo/wasm-bindgen-macro@0.2.120",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "78b1041f495fb322e64aca85f5756b2172e35cd459376e67f2a6c9dffcedb103"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-bindgen-macro-support@0.2.120",
+   "name": "wasm-bindgen-macro-support",
+   "version": "0.2.120",
+   "purl": "pkg:cargo/wasm-bindgen-macro-support@0.2.120",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9dcd0ff20416988a18ac686d4d4d0f6aae9ebf08a389ff5d29012b05af2a1b41"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-bindgen-shared@0.2.120",
+   "name": "wasm-bindgen-shared",
+   "version": "0.2.120",
+   "purl": "pkg:cargo/wasm-bindgen-shared@0.2.120",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "49757b3c82ebf16c57d69365a142940b384176c24df52a087fb748e2085359ea"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-encoder@0.244.0",
+   "name": "wasm-encoder",
+   "version": "0.244.0",
+   "purl": "pkg:cargo/wasm-encoder@0.244.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "990065f2fe63003fe337b932cfb5e3b80e0b4d0f5ff650e6985b1048f62c8319"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasm-metadata@0.244.0",
+   "name": "wasm-metadata",
+   "version": "0.244.0",
+   "purl": "pkg:cargo/wasm-metadata@0.244.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bb0e353e6a2fbdc176932bbaab493762eb1255a7900fe0fea1a2f96c296cc909"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wasmparser@0.244.0",
+   "name": "wasmparser",
+   "version": "0.244.0",
+   "purl": "pkg:cargo/wasmparser@0.244.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "47b807c72e1bac69382b3a6fb3dbe8ea4c0ed87ff5629b8685ae6b9a611028fe"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/web-time@0.2.4",
+   "name": "web-time",
+   "version": "0.2.4",
+   "purl": "pkg:cargo/web-time@0.2.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "aa30049b1c872b72c89866d458eae9f20380ab280ffd1b1e18df2d3e2d98cfe0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/web-time@1.1.0",
+   "name": "web-time",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/web-time@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/webpki-root-certs@1.0.12",
+   "name": "webpki-root-certs",
+   "version": "1.0.12",
+   "purl": "pkg:cargo/webpki-root-certs@1.0.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/webpki-roots@1.0.12",
+   "name": "webpki-roots",
+   "version": "1.0.12",
+   "purl": "pkg:cargo/webpki-roots@1.0.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-link@0.2.1",
+   "name": "windows-link",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/windows-link@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-registry@0.6.1",
+   "name": "windows-registry",
+   "version": "0.6.1",
+   "purl": "pkg:cargo/windows-registry@0.6.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-result@0.4.1",
+   "name": "windows-result",
+   "version": "0.4.1",
+   "purl": "pkg:cargo/windows-result@0.4.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-strings@0.5.1",
+   "name": "windows-strings",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/windows-strings@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-sys@0.52.0",
+   "name": "windows-sys",
+   "version": "0.52.0",
+   "purl": "pkg:cargo/windows-sys@0.52.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-sys@0.61.2",
+   "name": "windows-sys",
+   "version": "0.61.2",
+   "purl": "pkg:cargo/windows-sys@0.61.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-targets@0.52.6",
+   "name": "windows-targets",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows-targets@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_aarch64_gnullvm@0.52.6",
+   "name": "windows_aarch64_gnullvm",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_aarch64_gnullvm@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_aarch64_msvc@0.52.6",
+   "name": "windows_aarch64_msvc",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_aarch64_msvc@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_i686_gnu@0.52.6",
+   "name": "windows_i686_gnu",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_i686_gnu@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_i686_gnullvm@0.52.6",
+   "name": "windows_i686_gnullvm",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_i686_gnullvm@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_i686_msvc@0.52.6",
+   "name": "windows_i686_msvc",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_i686_msvc@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_x86_64_gnu@0.52.6",
+   "name": "windows_x86_64_gnu",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_x86_64_gnu@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_x86_64_gnullvm@0.52.6",
+   "name": "windows_x86_64_gnullvm",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_x86_64_gnullvm@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+   "name": "windows_x86_64_msvc",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-bindgen@0.51.0",
+   "name": "wit-bindgen",
+   "version": "0.51.0",
+   "purl": "pkg:cargo/wit-bindgen@0.51.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d7249219f66ced02969388cf2bb044a09756a083d0fab1e566056b04d9fbcaa5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-bindgen@0.57.1",
+   "name": "wit-bindgen",
+   "version": "0.57.1",
+   "purl": "pkg:cargo/wit-bindgen@0.57.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-bindgen-core@0.51.0",
+   "name": "wit-bindgen-core",
+   "version": "0.51.0",
+   "purl": "pkg:cargo/wit-bindgen-core@0.51.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ea61de684c3ea68cb082b7a88508a8b27fcc8b797d738bfc99a82facf1d752dc"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-bindgen-rust@0.51.0",
+   "name": "wit-bindgen-rust",
+   "version": "0.51.0",
+   "purl": "pkg:cargo/wit-bindgen-rust@0.51.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b7c566e0f4b284dd6561c786d9cb0142da491f46a9fbed79ea69cdad5db17f21"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-bindgen-rust-macro@0.51.0",
+   "name": "wit-bindgen-rust-macro",
+   "version": "0.51.0",
+   "purl": "pkg:cargo/wit-bindgen-rust-macro@0.51.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0c0f9bfd77e6a48eccf51359e3ae77140a7f50b1e2ebfe62422d8afdaffab17a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-component@0.244.0",
+   "name": "wit-component",
+   "version": "0.244.0",
+   "purl": "pkg:cargo/wit-component@0.244.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9d66ea20e9553b30172b5e831994e35fbde2d165325bec84fc43dbf6f4eb9cb2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wit-parser@0.244.0",
+   "name": "wit-parser",
+   "version": "0.244.0",
+   "purl": "pkg:cargo/wit-parser@0.244.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ecc8ac4bc1dc3381b7f59c34f00b67e18f910c2c0f50015669dde7def656a736"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wyz@0.5.1",
+   "name": "wyz",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/wyz@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerocopy@0.8.48",
+   "name": "zerocopy",
+   "version": "0.8.48",
+   "purl": "pkg:cargo/zerocopy@0.8.48",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "eed437bf9d6692032087e337407a86f04cd8d6a16a37199ed57949d415bd68e9"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerocopy-derive@0.8.48",
+   "name": "zerocopy-derive",
+   "version": "0.8.48",
+   "purl": "pkg:cargo/zerocopy-derive@0.8.48",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "70e3cd084b1788766f53af483dd21f93881ff30d7320490ec3ef7526d203bad4"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zeroize@1.8.2",
+   "name": "zeroize",
+   "version": "1.8.2",
+   "purl": "pkg:cargo/zeroize@1.8.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b97154e67e32c85465826e8bcc1c59429aaaf107c1e4a9e53c8d8ccd5eff88d0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zeroize_derive@1.4.3",
+   "name": "zeroize_derive",
+   "version": "1.4.3",
+   "purl": "pkg:cargo/zeroize_derive@1.4.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85a5b4158499876c763cb03bc4e49185d3cccbabb15b33c627f7884f43db852e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zmij@1.0.21",
+   "name": "zmij",
+   "version": "1.0.21",
+   "purl": "pkg:cargo/zmij@1.0.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:cargo/aead@0.4.3",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/aes@0.7.5",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cipher@0.3.0",
+    "pkg:cargo/cpufeatures@0.2.17",
+    "pkg:cargo/opaque-debug@0.3.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/aes@0.8.4",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cipher@0.4.4",
+    "pkg:cargo/cpufeatures@0.2.17"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/aes@0.9.0",
+   "dependsOn": [
+    "pkg:cargo/cipher@0.5.1",
+    "pkg:cargo/cpubits@0.1.1",
+    "pkg:cargo/cpufeatures@0.3.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/aes-gcm@0.9.2",
+   "dependsOn": [
+    "pkg:cargo/aead@0.4.3",
+    "pkg:cargo/aes@0.7.5",
+    "pkg:cargo/cipher@0.3.0",
+    "pkg:cargo/ctr@0.7.0",
+    "pkg:cargo/ghash@0.4.4",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/aho-corasick@1.1.4",
+   "dependsOn": [
+    "pkg:cargo/memchr@2.8.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/allocator-api2@0.2.21",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/anyhow@1.0.105",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/arrayref@0.3.9",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/arrayvec@0.7.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/async-task@4.7.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/async-trait@0.1.89",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/atomic-waker@1.1.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/autocfg@1.5.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/base16ct@0.2.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/base64@0.21.7",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/base64@0.23.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/base64ct@1.8.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/bcs@0.1.6",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@1.0.69"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/bcs@0.2.1",
+   "dependsOn": [
+    "pkg:cargo/serde_core@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/bimap@0.6.3",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/bincode@1.3.3",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/bitflags@2.11.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/bitvec@1.0.1",
+   "dependsOn": [
+    "pkg:cargo/funty@2.0.0",
+    "pkg:cargo/radium@0.7.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/tap@1.0.1",
+    "pkg:cargo/wyz@0.5.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/blake3@1.8.5",
+   "dependsOn": [
+    "pkg:cargo/arrayref@0.3.9",
+    "pkg:cargo/arrayvec@0.7.6",
+    "pkg:cargo/cc@1.2.61",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/constant_time_eq@0.4.2",
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/rayon-core@1.13.0",
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/block-buffer@0.10.4",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/block-buffer@0.12.1",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.15"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/bumpalo@3.20.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/bytes@1.11.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/cc@1.2.61",
+   "dependsOn": [
+    "pkg:cargo/find-msvc-tools@0.1.9",
+    "pkg:cargo/shlex@1.3.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cfg-if@1.0.4",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/chacha20@0.10.2",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/rand_core@0.10.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cipher@0.3.0",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cipher@0.4.4",
+   "dependsOn": [
+    "pkg:cargo/crypto-common@0.1.7",
+    "pkg:cargo/inout@0.1.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cipher@0.5.1",
+   "dependsOn": [
+    "pkg:cargo/crypto-common@0.2.1",
+    "pkg:cargo/inout@0.2.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/clmul@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cmov@0.5.4",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/const-oid@0.9.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/const-oid@0.10.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/constant_time_eq@0.4.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/core-foundation@0.9.4",
+   "dependsOn": [
+    "pkg:cargo/core-foundation-sys@0.8.7",
+    "pkg:cargo/libc@0.2.186"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/core-foundation-sys@0.8.7",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/cpubits@0.1.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/cpufeatures@0.2.17",
+   "dependsOn": [
+    "pkg:cargo/libc@0.2.186"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/cpufeatures@0.3.0",
+   "dependsOn": [
+    "pkg:cargo/libc@0.2.186"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crossbeam-deque@0.8.6",
+   "dependsOn": [
+    "pkg:cargo/crossbeam-epoch@0.9.21",
+    "pkg:cargo/crossbeam-utils@0.8.21"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crossbeam-epoch@0.9.21",
+   "dependsOn": [
+    "pkg:cargo/crossbeam-utils@0.8.21"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crossbeam-utils@0.8.21",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/crunchy@0.2.4",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/crypto-bigint@0.5.5",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/rand_core@0.6.4",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crypto-bigint@0.7.11",
+   "dependsOn": [
+    "pkg:cargo/cpubits@0.1.1",
+    "pkg:cargo/ctutils@0.4.8",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/num-traits@0.2.19",
+    "pkg:cargo/rand_core@0.10.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crypto-common@0.1.7",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/typenum@1.20.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/crypto-common@0.2.1",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/rand_core@0.10.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ctr@0.7.0",
+   "dependsOn": [
+    "pkg:cargo/cipher@0.3.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ctr@0.9.2",
+   "dependsOn": [
+    "pkg:cargo/cipher@0.4.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ctutils@0.4.8",
+   "dependsOn": [
+    "pkg:cargo/cmov@0.5.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/curve25519-dalek@5.1.0",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/curve25519-dalek-derive@0.1.1",
+    "pkg:cargo/digest@0.11.3",
+    "pkg:cargo/fiat-crypto@0.3.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rustc_version@0.4.1",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/curve25519-dalek-derive@0.1.1",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling@0.14.4",
+   "dependsOn": [
+    "pkg:cargo/darling_core@0.14.4",
+    "pkg:cargo/darling_macro@0.14.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling@0.20.11",
+   "dependsOn": [
+    "pkg:cargo/darling_core@0.20.11",
+    "pkg:cargo/darling_macro@0.20.11"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling_core@0.14.4",
+   "dependsOn": [
+    "pkg:cargo/fnv@1.0.7",
+    "pkg:cargo/ident_case@1.0.1",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/strsim@0.10.0",
+    "pkg:cargo/syn@1.0.109"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling_core@0.20.11",
+   "dependsOn": [
+    "pkg:cargo/fnv@1.0.7",
+    "pkg:cargo/ident_case@1.0.1",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/strsim@0.11.1",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling_macro@0.14.4",
+   "dependsOn": [
+    "pkg:cargo/darling_core@0.14.4",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@1.0.109"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/darling_macro@0.20.11",
+   "dependsOn": [
+    "pkg:cargo/darling_core@0.20.11",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/der@0.7.10",
+   "dependsOn": [
+    "pkg:cargo/const-oid@0.9.6",
+    "pkg:cargo/pem-rfc7468@0.7.0",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/der@0.8.0",
+   "dependsOn": [
+    "pkg:cargo/const-oid@0.10.2",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder@0.12.0",
+   "dependsOn": [
+    "pkg:cargo/derive_builder_macro@0.12.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder@0.20.2",
+   "dependsOn": [
+    "pkg:cargo/derive_builder_macro@0.20.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder_core@0.12.0",
+   "dependsOn": [
+    "pkg:cargo/darling@0.14.4",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@1.0.109"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder_core@0.20.2",
+   "dependsOn": [
+    "pkg:cargo/darling@0.20.11",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder_macro@0.12.0",
+   "dependsOn": [
+    "pkg:cargo/derive_builder_core@0.12.0",
+    "pkg:cargo/syn@1.0.109"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/derive_builder_macro@0.20.2",
+   "dependsOn": [
+    "pkg:cargo/derive_builder_core@0.20.2",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/digest@0.10.7",
+   "dependsOn": [
+    "pkg:cargo/block-buffer@0.10.4",
+    "pkg:cargo/const-oid@0.9.6",
+    "pkg:cargo/crypto-common@0.1.7",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/digest@0.11.3",
+   "dependsOn": [
+    "pkg:cargo/block-buffer@0.12.1",
+    "pkg:cargo/crypto-common@0.2.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ecdsa@0.16.9",
+   "dependsOn": [
+    "pkg:cargo/der@0.7.10",
+    "pkg:cargo/digest@0.10.7",
+    "pkg:cargo/elliptic-curve@0.13.8",
+    "pkg:cargo/rfc6979@0.4.0",
+    "pkg:cargo/serdect@0.2.0",
+    "pkg:cargo/signature@2.2.0",
+    "pkg:cargo/spki@0.7.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/either@1.15.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/elliptic-curve@0.13.8",
+   "dependsOn": [
+    "pkg:cargo/base16ct@0.2.0",
+    "pkg:cargo/crypto-bigint@0.5.5",
+    "pkg:cargo/digest@0.10.7",
+    "pkg:cargo/ff@0.13.1",
+    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/group@0.13.0",
+    "pkg:cargo/hkdf@0.12.4",
+    "pkg:cargo/pem-rfc7468@0.7.0",
+    "pkg:cargo/pkcs8@0.10.2",
+    "pkg:cargo/rand_core@0.6.4",
+    "pkg:cargo/sec1@0.7.3",
+    "pkg:cargo/serdect@0.2.0",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/equivalent@1.0.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/ff@0.13.1",
+   "dependsOn": [
+    "pkg:cargo/rand_core@0.6.4",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/fiat-crypto@0.3.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/find-msvc-tools@0.1.9",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/fnv@1.0.7",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/foldhash@0.1.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/foldhash@0.2.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/funty@2.0.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/futures@0.3.32",
+   "dependsOn": [
+    "pkg:cargo/futures-channel@0.3.32",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-executor@0.3.32",
+    "pkg:cargo/futures-io@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/futures-task@0.3.32",
+    "pkg:cargo/futures-util@0.3.32"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/futures-channel@0.3.32",
+   "dependsOn": [
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/futures-core@0.3.32",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/futures-executor@0.3.32",
+   "dependsOn": [
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-task@0.3.32",
+    "pkg:cargo/futures-util@0.3.32"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/futures-io@0.3.32",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/futures-macro@0.3.32",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/futures-plex@0.1.0",
+   "dependsOn": [
+    "pkg:cargo/futures@0.3.32"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/futures-sink@0.3.32",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/futures-task@0.3.32",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/futures-util@0.3.32",
+   "dependsOn": [
+    "pkg:cargo/futures-channel@0.3.32",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-io@0.3.32",
+    "pkg:cargo/futures-macro@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/futures-task@0.3.32",
+    "pkg:cargo/memchr@2.8.0",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/slab@0.4.12"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/generic-array@0.14.7",
+   "dependsOn": [
+    "pkg:cargo/typenum@1.20.0",
+    "pkg:cargo/version_check@0.9.5",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/getrandom@0.2.17",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/js-sys@0.3.97",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+    "pkg:cargo/wasm-bindgen@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/getrandom@0.4.2",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/r-efi@6.0.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/wasip2@1.0.3+wasi-0.2.9",
+    "pkg:cargo/wasip3@0.4.0+wasi-0.3.0-rc-2026-01-06"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ghash@0.4.4",
+   "dependsOn": [
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/polyval@0.5.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ghash@0.5.1",
+   "dependsOn": [
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/polyval@0.6.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/group@0.13.0",
+   "dependsOn": [
+    "pkg:cargo/ff@0.13.1",
+    "pkg:cargo/rand_core@0.6.4",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/h2@0.4.21",
+   "dependsOn": [
+    "pkg:cargo/atomic-waker@1.1.2",
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/fnv@1.0.7",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/http@1.4.0",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/slab@0.4.12",
+    "pkg:cargo/tokio-util@0.7.20",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tracing@0.1.44"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hashbrown@0.15.5",
+   "dependsOn": [
+    "pkg:cargo/foldhash@0.1.5"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hashbrown@0.17.0",
+   "dependsOn": [
+    "pkg:cargo/allocator-api2@0.2.21",
+    "pkg:cargo/equivalent@1.0.2",
+    "pkg:cargo/foldhash@0.2.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/heck@0.5.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/hex@0.4.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/hkdf@0.12.4",
+   "dependsOn": [
+    "pkg:cargo/hmac@0.12.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hmac@0.12.1",
+   "dependsOn": [
+    "pkg:cargo/digest@0.10.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/http@1.4.0",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/itoa@1.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/http-body@1.0.1",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/http@1.4.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/http-body-util@0.1.5",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/http-body@1.0.1",
+    "pkg:cargo/http@1.4.0",
+    "pkg:cargo/pin-project-lite@0.2.17"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/httparse@1.10.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/httpdate@1.0.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/hybrid-array@0.4.15",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/typenum@1.20.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hyper@1.13.0",
+   "dependsOn": [
+    "pkg:cargo/atomic-waker@1.1.2",
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/futures-channel@0.3.32",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/h2@0.4.21",
+    "pkg:cargo/http-body@1.0.1",
+    "pkg:cargo/http@1.4.0",
+    "pkg:cargo/httparse@1.10.1",
+    "pkg:cargo/httpdate@1.0.3",
+    "pkg:cargo/itoa@1.0.18",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/smallvec@1.15.1",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/want@0.3.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hyper-util@0.1.21",
+   "dependsOn": [
+    "pkg:cargo/base64@0.23.1",
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/futures-channel@0.3.32",
+    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/http-body@1.0.1",
+    "pkg:cargo/http@1.4.0",
+    "pkg:cargo/httparse@1.10.1",
+    "pkg:cargo/hyper@1.13.0",
+    "pkg:cargo/ipnet@2.12.0",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/percent-encoding@2.3.2",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/socket2@0.6.3",
+    "pkg:cargo/system-configuration@0.7.0",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tower-layer@0.3.3",
+    "pkg:cargo/tower-service@0.3.3",
+    "pkg:cargo/tracing@0.1.44",
+    "pkg:cargo/windows-registry@0.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/id-arena@2.3.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/ident_case@1.0.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/indexmap@2.14.0",
+   "dependsOn": [
+    "pkg:cargo/equivalent@1.0.2",
+    "pkg:cargo/hashbrown@0.17.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_core@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/inout@0.1.4",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/inout@0.2.2",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.15"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ipnet@2.12.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/itoa@1.0.18",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/itybity@0.2.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/itybity@0.3.2",
+   "dependsOn": [
+    "pkg:cargo/rayon@1.12.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/js-sys@0.3.97",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/wasm-bindgen@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/k256@0.13.4",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/ecdsa@0.16.9",
+    "pkg:cargo/elliptic-curve@0.13.8",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/sha2@0.10.9",
+    "pkg:cargo/signature@2.2.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/leb128fmt@0.1.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/libc@0.2.186",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/lock_api@0.4.14",
+   "dependsOn": [
+    "pkg:cargo/scopeguard@1.2.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/log@0.4.29",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/matrix-transpose@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/memchr@2.8.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/mio@1.2.0",
+   "dependsOn": [
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+    "pkg:cargo/windows-sys@0.61.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/mpz-circuits-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-circuits-data@0.1.0-beta.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-circuits-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/bincode@1.3.3",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/regex@1.12.3",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_arrays@0.2.0",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-circuits-data@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/bincode@1.3.3",
+    "pkg:cargo/mpz-circuits-core@0.1.0-beta.1",
+    "pkg:cargo/once_cell@1.21.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-cointoss-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-common@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-task@4.7.1",
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/crossbeam-deque@0.8.6",
+    "pkg:cargo/crossbeam-utils@0.8.21",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/pollster@0.4.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/tokio-util@0.7.20",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes@0.9.0",
+    "pkg:cargo/bcs@0.2.1",
+    "pkg:cargo/bitvec@1.0.1",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cipher@0.5.1",
+    "pkg:cargo/clmul@0.1.0-beta.1",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rayon@1.12.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-fields@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/crypto-bigint@0.7.11",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rayon@1.12.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/typenum@1.20.0",
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-garble@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/derive_builder@0.20.2",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/hashbrown@0.17.0",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-garble-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tracing@0.1.44"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-garble-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes@0.9.0",
+    "pkg:cargo/bitvec@1.0.1",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cipher@0.5.1",
+    "pkg:cargo/derive_builder@0.20.2",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rand_chacha@0.10.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/rayon@1.12.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_arrays@0.2.0",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-hash@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-ideal-vm@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-ole@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-ole-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot@0.1.0-beta.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-ole-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-ot@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rand_chacha@0.10.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-ot-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes@0.9.0",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cipher@0.5.1",
+    "pkg:cargo/clmul@0.1.0-beta.1",
+    "pkg:cargo/curve25519-dalek@5.1.0",
+    "pkg:cargo/derive_builder@0.20.2",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/matrix-transpose@0.1.0-beta.1",
+    "pkg:cargo/mpz-cointoss-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rand_chacha@0.10.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rayon@1.12.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-share-conversion@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-ole@0.1.0-beta.1",
+    "pkg:cargo/mpz-share-conversion-core@0.1.0-beta.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-share-conversion-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-ole-core@0.1.0-beta.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-zk@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/derive_builder@0.20.2",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-zk-core@0.1.0-beta.1",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/mpz-zk-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/itybity@0.3.2",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/rand_chacha@0.10.0",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/rayon@1.12.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@2.0.18",
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/nohash-hasher@0.2.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/num-traits@0.2.19",
+   "dependsOn": [
+    "pkg:cargo/autocfg@1.5.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/once_cell@1.21.4",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/opaque-debug@0.3.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/p256@0.13.2",
+   "dependsOn": [
+    "pkg:cargo/ecdsa@0.16.9",
+    "pkg:cargo/elliptic-curve@0.13.8",
+    "pkg:cargo/primeorder@0.13.6",
+    "pkg:cargo/serdect@0.2.0",
+    "pkg:cargo/sha2@0.10.9"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/parking_lot@0.12.5",
+   "dependsOn": [
+    "pkg:cargo/lock_api@0.4.14",
+    "pkg:cargo/parking_lot_core@0.9.12"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/parking_lot_core@0.9.12",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/redox_syscall@0.5.18",
+    "pkg:cargo/smallvec@1.15.1",
+    "pkg:cargo/windows-link@0.2.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pem-rfc7468@0.7.0",
+   "dependsOn": [
+    "pkg:cargo/base64ct@1.8.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/percent-encoding@2.3.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/pest@2.8.6",
+   "dependsOn": [
+    "pkg:cargo/memchr@2.8.0",
+    "pkg:cargo/ucd-trie@0.1.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pest_derive@2.8.6",
+   "dependsOn": [
+    "pkg:cargo/pest@2.8.6",
+    "pkg:cargo/pest_generator@2.8.6"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pest_generator@2.8.6",
+   "dependsOn": [
+    "pkg:cargo/pest@2.8.6",
+    "pkg:cargo/pest_meta@2.8.6",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pest_meta@2.8.6",
+   "dependsOn": [
+    "pkg:cargo/pest@2.8.6",
+    "pkg:cargo/sha2@0.10.9"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pin-project@1.1.11",
+   "dependsOn": [
+    "pkg:cargo/pin-project-internal@1.1.11"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pin-project-internal@1.1.11",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pin-project-lite@0.2.17",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/pkcs8@0.10.2",
+   "dependsOn": [
+    "pkg:cargo/der@0.7.10",
+    "pkg:cargo/spki@0.7.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pollster@0.4.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/polyval@0.5.3",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.2.17",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/universal-hash@0.4.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/polyval@0.6.2",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.2.17",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/universal-hash@0.5.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ppv-lite86@0.2.21",
+   "dependsOn": [
+    "pkg:cargo/zerocopy@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/prettyplease@0.2.37",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/primeorder@0.13.6",
+   "dependsOn": [
+    "pkg:cargo/elliptic-curve@0.13.8",
+    "pkg:cargo/serdect@0.2.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/proc-macro2@1.0.106",
+   "dependsOn": [
+    "pkg:cargo/unicode-ident@1.0.24"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/purser-mpctls-demo@0.1.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/bincode@1.3.3",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/hex@0.4.3",
+    "pkg:cargo/http-body-util@0.1.5",
+    "pkg:cargo/hyper-util@0.1.21",
+    "pkg:cargo/hyper@1.13.0",
+    "pkg:cargo/p256@0.13.2",
+    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/tlsn-formats@0.1.0-beta.1",
+    "pkg:cargo/tlsn@0.1.0-beta.1",
+    "pkg:cargo/tokio-util@0.7.20",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/purser-mpctls-verify@0.1.0",
+   "dependsOn": [
+    "pkg:cargo/bincode@1.3.3",
+    "pkg:cargo/getrandom@0.2.17",
+    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
+    "pkg:cargo/tlsn-core@0.1.0-beta.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/quote@1.0.45",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/r-efi@6.0.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/radium@0.7.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/rand@0.10.3",
+   "dependsOn": [
+    "pkg:cargo/chacha20@0.10.2",
+    "pkg:cargo/getrandom@0.4.2",
+    "pkg:cargo/rand_core@0.10.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rand06-compat@0.2.0",
+   "dependsOn": [
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rand_core@0.6.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rand_chacha@0.10.0",
+   "dependsOn": [
+    "pkg:cargo/ppv-lite86@0.2.21",
+    "pkg:cargo/rand_core@0.10.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rand_core@0.6.4",
+   "dependsOn": [
+    "pkg:cargo/getrandom@0.2.17"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rand_core@0.10.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/rangeset@0.4.0",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rayon@1.12.0",
+   "dependsOn": [
+    "pkg:cargo/either@1.15.0",
+    "pkg:cargo/rayon-core@1.13.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rayon-core@1.13.0",
+   "dependsOn": [
+    "pkg:cargo/crossbeam-deque@0.8.6",
+    "pkg:cargo/crossbeam-utils@0.8.21"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/redox_syscall@0.5.18",
+   "dependsOn": [
+    "pkg:cargo/bitflags@2.11.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/regex@1.12.3",
+   "dependsOn": [
+    "pkg:cargo/aho-corasick@1.1.4",
+    "pkg:cargo/memchr@2.8.0",
+    "pkg:cargo/regex-automata@0.4.14",
+    "pkg:cargo/regex-syntax@0.8.10"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/regex-automata@0.4.14",
+   "dependsOn": [
+    "pkg:cargo/aho-corasick@1.1.4",
+    "pkg:cargo/memchr@2.8.0",
+    "pkg:cargo/regex-syntax@0.8.10"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/regex-syntax@0.8.10",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/rfc6979@0.4.0",
+   "dependsOn": [
+    "pkg:cargo/hmac@0.12.1",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ring@0.17.14",
+   "dependsOn": [
+    "pkg:cargo/cc@1.2.61",
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/getrandom@0.2.17",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/untrusted@0.9.0",
+    "pkg:cargo/windows-sys@0.52.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rs_merkle@1.4.2",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/sha2@0.10.9"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustc_version@0.4.1",
+   "dependsOn": [
+    "pkg:cargo/semver@1.0.28"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustls@0.23.48",
+   "dependsOn": [
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/ring@0.17.14",
+    "pkg:cargo/rustls-pki-types@1.14.1",
+    "pkg:cargo/rustls-webpki@0.103.17",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustls-pemfile@1.0.4",
+   "dependsOn": [
+    "pkg:cargo/base64@0.21.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustls-pki-types@1.14.1",
+   "dependsOn": [
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustls-webpki@0.103.17",
+   "dependsOn": [
+    "pkg:cargo/ring@0.17.14",
+    "pkg:cargo/rustls-pki-types@1.14.1",
+    "pkg:cargo/untrusted@0.9.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/rustversion@1.0.22",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/scopeguard@1.2.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/sct@0.7.1",
+   "dependsOn": [
+    "pkg:cargo/ring@0.17.14",
+    "pkg:cargo/untrusted@0.9.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/sec1@0.7.3",
+   "dependsOn": [
+    "pkg:cargo/base16ct@0.2.0",
+    "pkg:cargo/der@0.7.10",
+    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/pkcs8@0.10.2",
+    "pkg:cargo/serdect@0.2.0",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/semver@1.0.28",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_core@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serde@1.0.228",
+   "dependsOn": [
+    "pkg:cargo/serde_core@1.0.228",
+    "pkg:cargo/serde_derive@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serde_arrays@0.2.0",
+   "dependsOn": [
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serde_core@1.0.228",
+   "dependsOn": [
+    "pkg:cargo/serde_derive@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serde_derive@1.0.228",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serde_json@1.0.154",
+   "dependsOn": [
+    "pkg:cargo/itoa@1.0.18",
+    "pkg:cargo/memchr@2.8.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_core@1.0.228",
+    "pkg:cargo/zmij@1.0.21"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serdect@0.2.0",
+   "dependsOn": [
+    "pkg:cargo/base16ct@0.2.0",
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/serio@0.2.1",
+   "dependsOn": [
+    "pkg:cargo/bincode@1.3.3",
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/futures-channel@0.3.32",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-io@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/tokio-util@0.7.20"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/sha2@0.10.9",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.2.17",
+    "pkg:cargo/digest@0.10.7"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/shlex@1.3.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/signature@2.2.0",
+   "dependsOn": [
+    "pkg:cargo/digest@0.10.7",
+    "pkg:cargo/rand_core@0.6.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/slab@0.4.12",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/smallvec@1.15.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/socket2@0.6.3",
+   "dependsOn": [
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/windows-sys@0.61.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/spansy@0.1.0",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/httparse@1.10.1",
+    "pkg:cargo/pest@2.8.6",
+    "pkg:cargo/pest_derive@2.8.6",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/thiserror@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/spki@0.7.3",
+   "dependsOn": [
+    "pkg:cargo/base64ct@1.8.3",
+    "pkg:cargo/der@0.7.10"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/spki@0.8.0",
+   "dependsOn": [
+    "pkg:cargo/base64ct@1.8.3",
+    "pkg:cargo/der@0.8.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/static_assertions@1.1.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/strsim@0.10.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/strsim@0.11.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/subtle@2.6.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/syn@1.0.109",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/unicode-ident@1.0.24"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/syn@2.0.117",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/unicode-ident@1.0.24"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/system-configuration@0.7.0",
+   "dependsOn": [
+    "pkg:cargo/bitflags@2.11.1",
+    "pkg:cargo/core-foundation@0.9.4",
+    "pkg:cargo/system-configuration-sys@0.6.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/system-configuration-sys@0.6.0",
+   "dependsOn": [
+    "pkg:cargo/core-foundation-sys@0.8.7",
+    "pkg:cargo/libc@0.2.186"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tap@1.0.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/thiserror@1.0.69",
+   "dependsOn": [
+    "pkg:cargo/thiserror-impl@1.0.69"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/thiserror@2.0.18",
+   "dependsOn": [
+    "pkg:cargo/thiserror-impl@2.0.18"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/thiserror-impl@1.0.69",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/thiserror-impl@2.0.18",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tiny-keccak@2.0.2",
+   "dependsOn": [
+    "pkg:cargo/crunchy@0.2.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes@0.8.4",
+    "pkg:cargo/ctr@0.9.2",
+    "pkg:cargo/futures-plex@0.1.0",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/ghash@0.5.1",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-garble-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-garble@0.1.0-beta.1",
+    "pkg:cargo/mpz-hash@0.1.0-beta.1",
+    "pkg:cargo/mpz-ideal-vm@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ole@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-zk@0.1.0-beta.1",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/rustls-pki-types@1.14.1",
+    "pkg:cargo/rustls-webpki@0.103.17",
+    "pkg:cargo/rustls@0.23.48",
+    "pkg:cargo/semver@1.0.28",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
+    "pkg:cargo/tlsn-cipher@0.1.0-beta.1",
+    "pkg:cargo/tlsn-core@0.1.0-beta.1",
+    "pkg:cargo/tlsn-deap@0.1.0-beta.1",
+    "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
+    "pkg:cargo/tlsn-mpc-tls@0.1.0-beta.1",
+    "pkg:cargo/tlsn-mux@0.1.0",
+    "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tracing@0.1.44",
+    "pkg:cargo/web-time@0.2.4",
+    "pkg:cargo/webpki-roots@1.0.12"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/bcs@0.1.6",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/k256@0.13.4",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/p256@0.13.2",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tiny-keccak@2.0.2",
+    "pkg:cargo/tlsn-core@0.1.0-beta.1",
+    "pkg:cargo/tlsn-tls-core@0.1.0-beta.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-cipher@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes@0.8.4",
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/thiserror@1.0.69"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/bimap@0.6.3",
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/const-oid@0.10.2",
+    "pkg:cargo/itybity@0.2.1",
+    "pkg:cargo/opaque-debug@0.3.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/rand_chacha@0.10.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/rs_merkle@1.4.2",
+    "pkg:cargo/rustls-pki-types@1.14.1",
+    "pkg:cargo/rustls-webpki@0.103.17",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/sha2@0.10.9",
+    "pkg:cargo/spki@0.8.0",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tiny-keccak@2.0.2",
+    "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+    "pkg:cargo/web-time@0.2.4",
+    "pkg:cargo/webpki-root-certs@1.0.12",
+    "pkg:cargo/webpki-roots@1.0.12",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-deap@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/rangeset@0.4.0",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-formats@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/spansy@0.1.0",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tlsn-core@0.1.0-beta.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-hash@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/sha2@0.10.9",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tracing@0.1.44"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-key-exchange@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/derive_builder@0.12.0",
+    "pkg:cargo/mpz-circuits@0.1.0-beta.1",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-share-conversion@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/p256@0.13.2",
+    "pkg:cargo/rand06-compat@0.2.0",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tracing@0.1.44"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-mpc-tls@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/aes-gcm@0.9.2",
+    "pkg:cargo/async-trait@0.1.89",
+    "pkg:cargo/derive_builder@0.12.0",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/mpz-common@0.1.0-beta.1",
+    "pkg:cargo/mpz-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-fields@0.1.0-beta.1",
+    "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
+    "pkg:cargo/mpz-ole@0.1.0-beta.1",
+    "pkg:cargo/mpz-ot@0.1.0-beta.1",
+    "pkg:cargo/mpz-share-conversion@0.1.0-beta.1",
+    "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
+    "pkg:cargo/p256@0.13.2",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/ring@0.17.14",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serio@0.2.1",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tlsn-cipher@0.1.0-beta.1",
+    "pkg:cargo/tlsn-core@0.1.0-beta.1",
+    "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
+    "pkg:cargo/tlsn-key-exchange@0.1.0-beta.1",
+    "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tracing@0.1.44",
+    "pkg:cargo/web-time@0.2.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-mux@0.1.0",
+   "dependsOn": [
+    "pkg:cargo/blake3@1.8.5",
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/log@0.4.29",
+    "pkg:cargo/nohash-hasher@0.2.0",
+    "pkg:cargo/parking_lot@0.12.5",
+    "pkg:cargo/pin-project@1.1.11",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/static_assertions@1.1.0",
+    "pkg:cargo/web-time@1.1.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
+   "dependsOn": [
+    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/hmac@0.12.1",
+    "pkg:cargo/rand@0.10.3",
+    "pkg:cargo/ring@0.17.14",
+    "pkg:cargo/rustls-pemfile@1.0.4",
+    "pkg:cargo/rustls-pki-types@1.14.1",
+    "pkg:cargo/rustls-webpki@0.103.17",
+    "pkg:cargo/sct@0.7.1",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/sha2@0.10.9",
+    "pkg:cargo/thiserror@1.0.69",
+    "pkg:cargo/tracing@0.1.44",
+    "pkg:cargo/web-time@0.2.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tokio@1.54.1",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/mio@1.2.0",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/socket2@0.6.3",
+    "pkg:cargo/tokio-macros@2.7.0",
+    "pkg:cargo/windows-sys@0.61.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tokio-macros@2.7.0",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tokio-util@0.7.20",
+   "dependsOn": [
+    "pkg:cargo/bytes@1.11.1",
+    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-io@0.3.32",
+    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/libc@0.2.186",
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/tokio@1.54.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tower-layer@0.3.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/tower-service@0.3.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/tracing@0.1.44",
+   "dependsOn": [
+    "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/tracing-attributes@0.1.31",
+    "pkg:cargo/tracing-core@0.1.36"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tracing-attributes@0.1.31",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/tracing-core@0.1.36",
+   "dependsOn": [
+    "pkg:cargo/once_cell@1.21.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/try-lock@0.2.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/typenum@1.20.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/ucd-trie@0.1.7",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/unicode-ident@1.0.24",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/unicode-xid@0.2.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/universal-hash@0.4.0",
+   "dependsOn": [
+    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/universal-hash@0.5.1",
+   "dependsOn": [
+    "pkg:cargo/crypto-common@0.1.7",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/untrusted@0.9.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/version_check@0.9.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/want@0.3.2",
+   "dependsOn": [
+    "pkg:cargo/try-lock@0.2.5"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/wasip2@1.0.3+wasi-0.2.9",
+   "dependsOn": [
+    "pkg:cargo/wit-bindgen@0.57.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasip3@0.4.0+wasi-0.3.0-rc-2026-01-06",
+   "dependsOn": [
+    "pkg:cargo/wit-bindgen@0.51.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-bindgen@0.2.120",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/rustversion@1.0.22",
+    "pkg:cargo/wasm-bindgen-macro@0.2.120",
+    "pkg:cargo/wasm-bindgen-shared@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-bindgen-macro@0.2.120",
+   "dependsOn": [
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/wasm-bindgen-macro-support@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-bindgen-macro-support@0.2.120",
+   "dependsOn": [
+    "pkg:cargo/bumpalo@3.20.2",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117",
+    "pkg:cargo/wasm-bindgen-shared@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-bindgen-shared@0.2.120",
+   "dependsOn": [
+    "pkg:cargo/unicode-ident@1.0.24"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-encoder@0.244.0",
+   "dependsOn": [
+    "pkg:cargo/leb128fmt@0.1.0",
+    "pkg:cargo/wasmparser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasm-metadata@0.244.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/wasm-encoder@0.244.0",
+    "pkg:cargo/wasmparser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wasmparser@0.244.0",
+   "dependsOn": [
+    "pkg:cargo/bitflags@2.11.1",
+    "pkg:cargo/hashbrown@0.15.5",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/semver@1.0.28"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/web-time@0.2.4",
+   "dependsOn": [
+    "pkg:cargo/js-sys@0.3.97",
+    "pkg:cargo/wasm-bindgen@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/web-time@1.1.0",
+   "dependsOn": [
+    "pkg:cargo/js-sys@0.3.97",
+    "pkg:cargo/wasm-bindgen@0.2.120"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/webpki-root-certs@1.0.12",
+   "dependsOn": [
+    "pkg:cargo/rustls-pki-types@1.14.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/webpki-roots@1.0.12",
+   "dependsOn": [
+    "pkg:cargo/rustls-pki-types@1.14.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-link@0.2.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows-registry@0.6.1",
+   "dependsOn": [
+    "pkg:cargo/windows-link@0.2.1",
+    "pkg:cargo/windows-result@0.4.1",
+    "pkg:cargo/windows-strings@0.5.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-result@0.4.1",
+   "dependsOn": [
+    "pkg:cargo/windows-link@0.2.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-strings@0.5.1",
+   "dependsOn": [
+    "pkg:cargo/windows-link@0.2.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-sys@0.52.0",
+   "dependsOn": [
+    "pkg:cargo/windows-targets@0.52.6"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-sys@0.61.2",
+   "dependsOn": [
+    "pkg:cargo/windows-link@0.2.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows-targets@0.52.6",
+   "dependsOn": [
+    "pkg:cargo/windows_aarch64_gnullvm@0.52.6",
+    "pkg:cargo/windows_aarch64_msvc@0.52.6",
+    "pkg:cargo/windows_i686_gnu@0.52.6",
+    "pkg:cargo/windows_i686_gnullvm@0.52.6",
+    "pkg:cargo/windows_i686_msvc@0.52.6",
+    "pkg:cargo/windows_x86_64_gnu@0.52.6",
+    "pkg:cargo/windows_x86_64_gnullvm@0.52.6",
+    "pkg:cargo/windows_x86_64_msvc@0.52.6"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/windows_aarch64_gnullvm@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_aarch64_msvc@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_i686_gnu@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_i686_gnullvm@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_i686_msvc@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_x86_64_gnu@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_x86_64_gnullvm@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/wit-bindgen@0.51.0",
+   "dependsOn": [
+    "pkg:cargo/wit-bindgen-rust-macro@0.51.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wit-bindgen@0.57.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/wit-bindgen-core@0.51.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/heck@0.5.0",
+    "pkg:cargo/wit-parser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wit-bindgen-rust@0.51.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/heck@0.5.0",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/prettyplease@0.2.37",
+    "pkg:cargo/syn@2.0.117",
+    "pkg:cargo/wasm-metadata@0.244.0",
+    "pkg:cargo/wit-bindgen-core@0.51.0",
+    "pkg:cargo/wit-component@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wit-bindgen-rust-macro@0.51.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/prettyplease@0.2.37",
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117",
+    "pkg:cargo/wit-bindgen-core@0.51.0",
+    "pkg:cargo/wit-bindgen-rust@0.51.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wit-component@0.244.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/bitflags@2.11.1",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/log@0.4.29",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_derive@1.0.228",
+    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/wasm-encoder@0.244.0",
+    "pkg:cargo/wasm-metadata@0.244.0",
+    "pkg:cargo/wasmparser@0.244.0",
+    "pkg:cargo/wit-parser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wit-parser@0.244.0",
+   "dependsOn": [
+    "pkg:cargo/anyhow@1.0.105",
+    "pkg:cargo/id-arena@2.3.0",
+    "pkg:cargo/indexmap@2.14.0",
+    "pkg:cargo/log@0.4.29",
+    "pkg:cargo/semver@1.0.28",
+    "pkg:cargo/serde@1.0.228",
+    "pkg:cargo/serde_derive@1.0.228",
+    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/unicode-xid@0.2.6",
+    "pkg:cargo/wasmparser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wyz@0.5.1",
+   "dependsOn": [
+    "pkg:cargo/tap@1.0.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/zerocopy@0.8.48",
+   "dependsOn": [
+    "pkg:cargo/zerocopy-derive@0.8.48"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/zerocopy-derive@0.8.48",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/zeroize@1.8.2",
+   "dependsOn": [
+    "pkg:cargo/zeroize_derive@1.4.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/zeroize_derive@1.4.3",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/syn@2.0.117"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/zmij@1.0.21",
+   "dependsOn": []
+  }
+ ],
+ "serialNumber": "urn:uuid:6739ee81-43eb-8a92-bb87-6d9bbc4dbb7a"
+}
