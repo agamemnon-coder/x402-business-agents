@@ -31,7 +31,11 @@ more than one bank line) is listed by the command as not exported, with why, nev
 - EUR postings only; the batch is fixed (Festschreibung) only for a month closed in the ledger.
 - **The period lock** (`src/ledger/periodLock.ts`): a month holding an entry written into it after it closed (the
   ledger itself never posts there: a late item goes to the first open month) is refused with the entry named, never
-  exported; the year's closing entry is the one entry posted into a closed month on purpose and does not count. The
-  same check stops the accountant's month export, the whole-ledger CSV and the GL journal, and shows in the ledger's
-  JSON (`test/exports-period-lock.test.ts`).
+  exported. "After it closed" is read from the lock, not from the entry's own `created_at`: each lock keeps the
+  ledger's last entry (id and hash) when it was made, so an entry in a closed month with a higher id, a lock whose last
+  entry hashes differently now (the chain rewritten), or a `created_at` going back by entry id is a breach. The year's
+  closing entry (exactly `close-year:<Y>`, on `<Y>-12-31`, profit and loss to retained earnings) is the one entry posted
+  into a closed month on purpose and does not count. A closed month is written fixed only while the ledger's whole
+  chain verifies. The same check stops the accountant's month export, the month pack and report, the whole-ledger CSV
+  and the GL journal, and shows in the ledger's JSON (`test/exports-period-lock.test.ts`).
 - Tests: `test/datev-export.test.ts`, on a demo ledger of the demo company's November (made-up data, test money).

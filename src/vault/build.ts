@@ -14,7 +14,7 @@ import { correctionName, invoicePath, monthExportPath, monthPackPath, monthRepor
 import { monthPackPdf, monthReportPdf, receiptPdf, suppliersPdf, vatPdf, yearReportPdf, type Bank, type Lang } from "./pdf.js";
 import { accountantCsv, accountantExport, accountantJson } from "../ledger/accountantExport.js";
 import { monthPack } from "../ledger/pack.js";
-import { PeriodLockBreach } from "../ledger/periodLock.js";
+import { assertMonthLocks, PeriodLockBreach } from "../ledger/periodLock.js";
 import { LocalSink, sha256, type VaultSink } from "./sink.js";
 
 export type VaultKind = "invoice" | "receipt" | "month" | "pack" | "export" | "vat" | "year" | "suppliers";
@@ -53,6 +53,13 @@ function plan(db: DB, company: string, lang: Lang, today: string, now: Date, ban
   }
   const closed = closedPeriods(db);
   for (const m of closed.months) {
+    // A month holding an entry written into it after it closed (src/ledger/periodLock.ts) files nothing: not its report,
+    // its pack or its export; each is listed as refused.
+    try { assertMonthLocks(db, m); } catch (e) {
+      if (!(e instanceof PeriodLockBreach)) throw e;
+      for (const key of [`month:${m}`, `pack:${m}`, `export:${m}`]) refused.push({ key, proposal_id: "", reason: e.message });
+      continue;
+    }
     const d = monthData(db, m);
     out.push({ kind: "month", key: d.key, year: Number(m.slice(0, 4)), base: monthReportPath(company, m), dataSha: dataSha(d), produce: () => monthReportPdf(company, d, lang, bank) });
     // The month pack and the accountant's export of the month's journal (closing a month). The export's data is the
@@ -129,7 +136,7 @@ export async function syncVault(db: DB, sink: VaultSink, opts: VaultOptions = {}
     if (added.length) audit(db, "system", "vault.filed", sink.name, { files: added.length, corrections: added.filter((a) => a.correction).length }, now);
     for (const r of refused) {
       if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'vault.receipt_refused' AND subject = ? AND json_extract(payload_json, '$.reason') = ?").get(r.key, r.reason)) continue;
-      audit(db, "system", "vault.receipt_refused", r.key, { proposal_id: r.proposal_id, reason: r.reason, note: r.key.startsWith("export:") ? "the month's export is not filed: the ledger holds an entry written into the month after it closed; a person checks the ledger" : "no receipt is filed for this payment, not even as a correction; a person checks it against what the CFO signed" }, now);
+      audit(db, "system", "vault.receipt_refused", r.key, { proposal_id: r.proposal_id, reason: r.reason, note: /^(export|month|pack):/.test(r.key) ? "the month's report, pack and export are not filed: the ledger holds an entry written into the month after it closed; a person checks the ledger" : "no receipt is filed for this payment, not even as a correction; a person checks it against what the CFO signed" }, now);
     }
   }
   return { added, unchanged, refused };
