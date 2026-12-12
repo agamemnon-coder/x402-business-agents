@@ -448,6 +448,20 @@ describe("6. TUF-style update freshness", { timeout: 360_000 }, () => {
     // The timestamp's context is its own: an image signature over the same bytes is not one.
     expect(verifySums(Buffer.from(JSON.stringify(JSON.parse(good).signed)), signSums(sums, slh.secretKey), slh.publicKey).ok).toBe(false);
   });
+  it("mix-and-match (P07-006): SHA256SUMS joining files of two releases, naming one twice, or no manifest, is refused", () => {
+    const line = (c: string, n: string) => `${c.repeat(64)}  ${n}\n`;
+    const stamp = (s: Buffer) => JSON.stringify(signTimestamp(signed({ meta: { SHA256SUMS: { sha256: createHash("sha256").update(s).digest("hex"), length: s.length } } }), slh.secretKey, hyb));
+    const ok = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.usr-x86-64.raw") + line("c", "purser-appliance_45.3.efi"));
+    expect(checkFreshness(stamp(ok), ok, keys, null, NOW)).toMatchObject({ ok: true });
+    const mixed = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.2.usr-x86-64.raw"));
+    expect(checkFreshness(stamp(mixed), mixed, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match", reason: expect.stringMatching(/two releases/) as string });
+    const twice = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.efi") + line("c", "purser-appliance_45.3.efi"));
+    expect(checkFreshness(stamp(twice), twice, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
+    const two = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "purser-appliance_45.3.image.json.bak").replace(".bak", "") );
+    expect(checkFreshness(stamp(two), two, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
+    const path = Buffer.from(line("a", "purser-appliance_45.3.image.json") + line("b", "../etc/shadow"));
+    expect(checkFreshness(stamp(path), path, keys, null, NOW)).toMatchObject({ ok: false, code: "mix_and_match" });
+  });
   it("purser-update-verify runs the freshness check last and refuses on its refusal", () => {
     const v = readFileSync(A("mkosi.extra/usr/libexec/purser/purser-update-verify"), "utf8");
     expect(v).toMatch(/# 6\. Freshness[\s\S]*"\$FRESHNESS" "\$stage" --status-only \|\| die[\s\S]*"\$FRESHNESS" "\$stage" \|\| die[\s\S]*printf '%s\\n' "\$new"\s*$/);
