@@ -250,6 +250,17 @@ describe("A2A task messaging (POST /v1/agents/a2a)", () => {
   });
 });
 
+describe("the spend check's limit per passport", () => {
+  it("at most SPEND_CHECKS_PER_MINUTE a minute for one passport; the next minute it answers again", async () => {
+    const { SPEND_CHECKS_PER_MINUTE } = await import("../cloud/src/agentPassRoutes.js");
+    const p = await issued();
+    for (let i = 0; i < SPEND_CHECKS_PER_MINUTE; i++) expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: true });
+    expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: false, code: "rate_limited" });
+    c.clock.now = new Date(c.clock.now.getTime() + 61_000);
+    expect((await check(p, spend(p, { amount_cents: 1, at: c.clock.now.toISOString() }))).json).toMatchObject({ ok: true });
+  });
+});
+
 describe("agent-to-agent receipts (GET /v1/agents/receipts, A2A agent_receipt)", () => {
   it("the paying company signs a receipt for a reserved spend; it verifies against the published trust; nothing else has one", async () => {
     const { verifyReceipt } = await import("../src/agentpass/passport.js");
