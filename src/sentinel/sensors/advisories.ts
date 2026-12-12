@@ -101,6 +101,6 @@ export function advisoriesSensor(root: string, osvPath: string | null, vexPath: 
   }
   // Exploitation first: KEV, then EPSS, then severity; the order the file gave otherwise.
   const findings = ranked.map((x, i) => ({ ...x, i })).sort((a, b) => Number(b.kev) - Number(a.kev) || b.epss - a.epss || SEV.indexOf(a.f.severity) - SEV.indexOf(b.f.severity) || a.i - b.i).map((x) => x.f);
-  const intelFacts = ti.sources.length ? { known_exploited: ranked.filter((x) => x.kev).length, epss_max: ranked.length ? Number(Math.max(...ranked.map((x) => x.epss)).toFixed(4)) : 0 } : {};
+  const intelFacts: Record<string, number> = ti.sources.length ? { known_exploited: ranked.filter((x) => x.kev).length, epss_max: ranked.length ? Number(Math.max(...ranked.map((x) => x.epss)).toFixed(4)) : 0 } : {};
   return { sensor: "advisories", measured: true, sources: [rel(root, osvPath), rel(root, vexPath), ...ti.sources.map((x) => rel(root, x))], facts: { packages_scanned: packages, with_open_advisories: findings.length, waived_by_vex: waived, ...intelFacts }, findings, note: null };
 }

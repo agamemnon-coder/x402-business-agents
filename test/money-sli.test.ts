@@ -73,7 +73,7 @@ describe("money SLIs (P20-032)", () => {
 
   it("the runner's daily measurement is recorded; a miss is a critical alarm on health until a later one meets every SLI (P20-032)", () => {
     const db = openDb(":memory:");
-    const rec = (at: Date) => recordMoneySli(db, at, (event, payload) => audit(db, "system", event, null, payload as never, at));
+    const rec = (at: Date) => recordMoneySli(db, at, (event, payload) => audit(db, "system", event, null, payload, at));
     executed(db, "P-1");
     for (let h = 30; h >= 0; h -= 2) reconciled(db, ago(h));
     rec(NOW);

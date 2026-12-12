@@ -11,6 +11,7 @@
 //
 // The objective of each is all of them: one miss is a breach, named by its id, never averaged into a percentage.
 import { createHash } from "node:crypto";
+import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal } from "../lib/invoiceKey.js";
 
@@ -78,7 +79,7 @@ export const MONEY_SLI_ALERT = "money_sli_missed";
  * recorded in the audit log (ops.money_sli: what was met, and the ids of any miss), so a miss is an alarm on /health
  * until a later measurement meets every SLI again. Reads only, apart from that one row.
  */
-export function recordMoneySli(db: DB, now: Date, audit: (event: string, payload: Record<string, unknown>) => void): MoneySli {
+export function recordMoneySli(db: DB, now: Date, audit: (event: string, payload: Json) => void): MoneySli {
   const s = moneySli(db, now);
   audit(MONEY_SLI_EVENT, {
     window_days: s.window.days, met: s.met,
