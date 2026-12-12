@@ -6529,6 +6529,75 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/shadow/decisions":
+    get:
+      operationId: getShadowDecisions
+      tags:
+        - Company
+      summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held by its checks, or needs the CFO's signature, with why) beside what the company did (paid alone, paid after the CFO signed, waiting, held, rejected, not paid yet), and whether they agree; the counts, and the limit to pay alone the company's authority map states (null when none). From the company's own records; reads only, nothing is paid or approved by it."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/approvals/register":
+    get:
+      operationId: listApprovalDecisions
+      tags:
+        - Company
+      summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/suppliers/summary":
+    get:
+      operationId: listSupplierSummaries
+      tags:
+        - Company
+      summary: "The suppliers, from the company's suppliers on file and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, or not_on_file); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
       operationId: listConnectorTokens

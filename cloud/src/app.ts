@@ -102,6 +102,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
+import { valueRoutes } from "./valueRoutes.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
@@ -1753,6 +1754,9 @@ export const ROUTES: Route[] = [
   ...sandboxRoutes<Ctx>({ json, err, body }),
   // The pilot programme (cloud/src/pilotProgram.ts): 100 invoices over 30 days, the pace, Claude's 100 reads, time saved.
   ...pilotProgramRoutes<Ctx>({ json, body, switchOff: async (c) => { try { return (await readSwitches(c.env.sql)).claude === "off"; } catch { return false; } } }),
+
+  // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records.
+  ...valueRoutes<Ctx>({ json }),
 
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),

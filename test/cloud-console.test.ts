@@ -203,7 +203,10 @@ describe("the console of a cloud with an engine", () => {
     // and Claude, a tab that shows only once the company has connected it: cloud/src/consoleCompany.ts).
     expect(js).toContain("'/archive':archiveView");
     // v1.5.1: Receivables and Cash & FX joined the Money group (cloud/src/consoleMoney.ts).
-    expect(html.match(/data-tab="/g)).toHaveLength(12);
+    // 12 Dec: Shadow mode, the approvals register, Suppliers and the pilot report joined the Overview group (the report
+    // shows only for a pilot company: cloud/src/consoleShadow.ts and its neighbours).
+    expect(html.match(/data-tab="/g)).toHaveLength(16);
+    expect(html).toContain('<a href="#/exit" data-tab="exit" hidden>Pilot report</a>');
     expect(html).toContain('<a href="#/claude" data-tab="claude" hidden>Claude</a>');
     expect(html).not.toMatch(/<nav[^>]*>[^]*#\/archive[^]*<\/nav>/);
     expect(js).toContain("a.href='#/archive'");
