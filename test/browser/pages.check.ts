@@ -1231,10 +1231,11 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (first.order !== "section.pxh section.pstage section.prisk figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
       if (w === 390) {
         // The stages start on the first screen (under 844 px: the head's four figures sit two by two above them).
-        // 2 Dec (site audit): the five lines for a CFO are the first screen; the stages start within one screen after them.
-        const [cfo, map] = await page.evaluate(`(() => { const c = document.querySelector("main > section.pcfo"), e = document.querySelector("main section.pstage"); return [c ? Math.round(c.getBoundingClientRect().bottom + scrollY) : -1, e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1]; })()`) as [number, number];
-        if (cfo < 0 || cfo > 844 + 400) fail(`/proof ${tag}: the CFO's five lines are not at the top (they end at ${cfo} px)`);
-        if (map < 0 || map >= cfo + 844) fail(`/proof ${tag}: the stages start at ${map} px, not within a screen after the CFO's five lines (${cfo} px)`);
+        // 12 Dec (Max: "take the five lines out; tight, an icon and thin text"): the CFO's five lines are gone, and the
+        // stages start within the first screen and a bit, under the head's pictogram, lead and four figures.
+        const map = await page.evaluate(`(() => { const e = document.querySelector("main section.pstage"); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; })()`) as number;
+        if (await page.evaluate(() => !!document.querySelector("main > section.pcfo"))) fail(`/proof ${tag}: the CFO's five lines are back`);
+        if (map < 0 || map >= 844 + 400) fail(`/proof ${tag}: the stages start at ${map} px, not within the first screen and a bit`);
         const closed = await targets();
         for (const x of closed.filter((y) => y.h < 44)) fail(`/proof ${tag}: a tap target under 44 px with the folds closed: ${Math.round(x.h * 10) / 10} px "${x.t}"`);
         if (closed.length < 6) fail(`/proof ${tag}: only ${closed.length} links and fold headers in sight, the check is not looking at the page`);
