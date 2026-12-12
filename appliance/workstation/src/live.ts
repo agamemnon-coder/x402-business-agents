@@ -38,6 +38,7 @@ import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
+import { pilotStatus } from "./pilot.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
@@ -326,6 +327,8 @@ export function liveBackend(): DeskBackend {
       "office.compute": async (b) => ok(office.compute(b)),
       "office.export": async (b) => ok(office.export(b)),
       "brain.space": async (b) => ok(brain.space(b)),
+      /* The pilot: the repository's own committed acceptance record and onboarding checklist (./pilot.ts). */
+      "pilot.status": async () => ok(pilotStatus({ record: readJson(join(P.repo, "docs/pilot/acceptance-record.json"), null), checklist: (() => { try { return readFileSync(join(P.repo, "docs/pilot/onboarding-checklist.md"), "utf8"); } catch { return null; } })(), now: new Date() })),
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
       "brain.command": async () => {
         const security = await backend.reads.security().catch(() => null), audit = await backend.reads.audit().catch(() => null);

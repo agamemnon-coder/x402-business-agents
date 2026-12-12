@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Pilot
+Comment=Where the pilot stands: acceptance tests A1 to A7, onboarding, rollback
+Exec=/usr/libexec/purser/purser-app pilot
+Icon=os.purser.Pilot
+Terminal=false
+Categories=Office;Finance;
+Keywords=pilot;acceptance;onboarding;rollback;sandbox;
+StartupWMClass=os.purser.Pilot
+X-GNOME-UsesNotifications=false

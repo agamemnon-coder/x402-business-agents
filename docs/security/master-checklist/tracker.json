@@ -11425,6 +11425,15 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-138",
+   "title": "Pilot in the OS: acceptance A1 to A7 from the committed record (stale after a week, never a pass without a record), onboarding steps, rollback, printable report",
+   "status": "done",
+   "evidence": "appliance/workstation/src/pilot.ts, test/purser-os-pilot.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "S"
   }
  ]
 }

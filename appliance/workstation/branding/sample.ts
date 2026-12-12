@@ -26,6 +26,7 @@ import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
+import { pilotStatus } from "../src/pilot.js";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
@@ -281,6 +282,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
       "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
       "brain.space": async (b) => ok(brain.space(b)),
+      "pilot.status": async () => ok(pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) })),
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
       "brain.command": async () => {
         const security = await backend.reads.security(), audit = await backend.reads.audit();

@@ -230,6 +230,21 @@
         };
       }.bind(this));
     } },
+    { id: "pilot", title: "Pilot report", kicker: "Readiness", hint: "Acceptance A1 to A7, onboarding, rollback", build: function (call) {
+      return call("pilot.status").then(function (p) {
+        if (!p) return { pages: [h("p", { text: "The pilot did not answer." })] };
+        var a = p.acceptance, parts = [["pass", a.passed, a.stale ? "#f5b91a" : "#12a594"], ["not passing", a.total - a.passed, "#e5484d"]];
+        return {
+          cover: cover(this, donut(parts, "ACCEPTANCE"), p.sentence, [["Verdict", a.verdict], ["Tests", a.tests], ["Commit", a.commit ? a.commit.slice(0, 8) : "—"], ["Age", a.age_days === null ? "—" : a.age_days + " d"]]),
+          pages: [
+            sec(1, "Acceptance", a.note, h("div", null, kpis([{ label: "Passing", value: a.passed, of: a.total, col: LVL.ok }, { label: "Tests holding them", value: a.tests, col: "#3e63dd" }, { label: "Record age, days", value: a.age_days === null ? "—" : a.age_days, col: a.stale ? LVL.warn : LVL.ok, says: a.stale ? "older than a week: run again" : "within the week" }, { label: "Commit", value: a.commit ? a.commit.slice(0, 7) : "—", col: "#8e4ec6" }]), figure("Tests holding each acceptance test", hbars(a.rows.map(function (r) { return [r.id + " · " + clip(r.test, 16), r.tests, r.verdict === "PASS" ? "#12a594" : "#e5484d"]; }), 700)))),
+            sec(2, "Each test", null, table(["", "Test", "Passes when", "Held by", "Tests", "Verdict"], a.rows.map(function (r) { return [r.id, r.test, r.passes_when, r.held_by.join(", "), r.tests, r.verdict]; }), 5)),
+            sec(3, "Onboarding", "Steps 1, 2, 8 and 9 are ticked by hand; the rest from Purser Cloud's records (not read from this machine).", table(["#", "Step", "Who", "Done when", "From"], p.onboarding.map(function (x) { return [x.n, x.step, x.who.join(", "), x.done_when, x.from]; }))),
+            sec(4, "Rollback", "Test money: rolling back is ending the pilot.", h("ol", { cls: "pr-why" }, p.rollback.map(function (x, i) { return h("li", null, h("b", { text: "Step " + (i + 1) }), h("span", { text: x })); }))),
+          ],
+        };
+      }.bind(this));
+    } },
     { id: "servers", title: "Servers report", kicker: "Infrastructure", hint: "Contabo servers, capacity, snapshots", build: function (call) {
       return call("vps.list").then(function (list) {
         if (!list) return { pages: [h("p", { text: "Contabo is not connected, or this role may not read it." })] };

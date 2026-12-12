@@ -1,0 +1,35 @@
+// Purser Pilot (appliance/workstation/src/pilot.ts): the acceptance tests from the committed record, the onboarding steps
+// from the checklist; a missing, malformed, failing or old record says so rather than showing a pass.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { onboardingSteps, pilotStatus } from "../appliance/workstation/src/pilot.js";
+
+const record = JSON.parse(readFileSync("docs/pilot/acceptance-record.json", "utf8")) as { ran_at: string; rows: { verdict: string; tests: number }[] };
+const checklist = readFileSync("docs/pilot/onboarding-checklist.md", "utf8");
+const at = (days: number) => new Date(Date.parse(record.ran_at) + days * 86_400_000);
+
+describe("the pilot", () => {
+  it("reads the committed record: A1 to A7, each with its tests", () => {
+    const p = pilotStatus({ record, checklist, now: at(1) });
+    expect(p.acceptance.rows.map((r) => r.id)).toEqual(["A1", "A2", "A3", "A4", "A5", "A6", "A7"]);
+    expect(p.acceptance.tests).toBe(record.rows.reduce((s, r) => s + r.tests, 0));
+    expect(p.acceptance.stale).toBe(false);
+    expect(p.sentence).toMatch(/1 day ago/);
+  });
+  it("one failing row makes it FAIL; older than a week is stale; no record or a wrong one is NO RECORD", () => {
+    const bad = { ...record, rows: record.rows.map((r, i) => (i === 2 ? { ...r, verdict: "FAIL", failed: 1 } : r)) };
+    expect(pilotStatus({ record: bad, checklist, now: at(0) }).acceptance).toMatchObject({ verdict: "FAIL", passed: 6 });
+    expect(pilotStatus({ record, checklist, now: at(9) }).acceptance.stale).toBe(true);
+    expect(pilotStatus({ record: null, checklist, now: at(0) }).acceptance.verdict).toBe("NO RECORD");
+    expect(pilotStatus({ record: { ...record, schema: "other" }, checklist, now: at(0) }).acceptance.verdict).toBe("NO RECORD");
+    expect(pilotStatus({ record: { ...record, rows: [] }, checklist, now: at(0) }).acceptance.verdict).toBe("FAIL");
+  });
+  it("the ten onboarding steps, links and code marks taken out; 1, 2, 8 and 9 ticked by hand", () => {
+    const s = onboardingSteps(checklist);
+    expect(s.map((x) => x.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(s[1]!.step).toBe("Pilot agreement signed (template)");
+    expect(s[2]!.step).not.toContain("`");
+    expect(s.filter((x) => x.from === "by hand").map((x) => x.n)).toEqual([1, 2, 8, 9]);
+    expect(s[4]!.who).toEqual(["Owner"]);
+  });
+});
