@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
-import { answers } from "./answers.js";
+import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
 import { related } from "./related.js";
@@ -16,7 +16,9 @@ import { join } from "node:path";
 import { confirm, contradictions, digest, link, recall, remember } from "./memory.js";
 import { brainNotes, type BrainNote } from "./model.js";
 
-export const FORMS = ["wheel", "spheres", "bars", "grid", "stream"] as const satisfies readonly Form[];
+export const FORMS = ["wheel", "spheres", "clusters", "bars", "grid", "stream"] as const satisfies readonly Form[];
+/** The answers the page draws as charts, each with its sentence where it has one. */
+export const ANSWERS = ["stream", "rhythm", "calendar", "chord", "lifelines", "balance", "ranks"] as const;
 const GROUP = z.enum(["space", "author", "status", "kind", "confidence"]);
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -77,6 +79,23 @@ export function brainService(o: BrainServiceOptions) {
       const edges = f.edges ? notes.flatMap((n) => n.links.filter((t) => keep.has(t)).map((t) => [n.id, t] as const)).slice(0, EDGE_CAP) : [];
       return { ...l, edges, total: all.length, shown: notes.length, notes: Object.fromEntries(notes.map((n) => [n.id, brief(n)])) };
     },
+    /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
+    answer(body: unknown) {
+      const { kind, ...rest } = z.object({ kind: z.enum(ANSWERS) }).passthrough().parse(body ?? {});
+      const f = ViewBody.parse(rest);
+      const raw = load();
+      const notes = filtered(brainNotes(raw, o.now()), f, raw);
+      const a = answers(notes);
+      switch (kind) {
+        case "stream": return { kind, ...stream(notes, f.time) };
+        case "rhythm": return { kind, ...rhythm(notes) };
+        case "calendar": return { kind, ...calendar(notes) };
+        case "chord": return { kind, ...chord(notes) };
+        case "lifelines": return { kind, lifelines: a.lifelines, sentence: a.lifelines.length ? `${[...a.lifelines].sort((x, y) => y.months - x.months)[0]!.space} has lived longest, ${[...a.lifelines].sort((x, y) => y.months - x.months)[0]!.months} months.` : "No dated notes yet." };
+        case "balance": return { kind, balance: a.balance, sentence: a.balance.length ? `${a.balance[0]!.space} holds ${Math.round(a.balance[0]!.share * 100)}% of the notes.` : "No notes yet." };
+        case "ranks": return { kind, ranks: a.ranks, sentence: a.ranks.length && a.ranks[0]!.links ? `${a.ranks[0]!.title} is the most linked, ${a.ranks[0]!.links} links.` : "No links yet." };
+      }
+    },
     living(body: unknown) {
       const { path } = Path.parse(body ?? {});
       const raw = load();
@@ -88,7 +107,8 @@ export function brainService(o: BrainServiceOptions) {
       let signature: "valid" | "invalid" | "unsigned" | "read-only" = "read-only";
       if (!n.readOnly) { try { signature = o.sign ? noteSignature(o.sign.keyFile, o.vault, n.path, readFileSync(join(o.vault, n.path), "utf8")) : "unsigned"; } catch { signature = "invalid"; } }
       const versions = o.git && !n.readOnly ? noteHistory(o.git, n.path, 20) : [];
-      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path), signature, related: related(raw, n.path, { limit: 5 }), versions };
+      const rests = restsOn(brainNotes(raw, o.now()), n.path, 3, 60);
+      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path), signature, related: related(raw, n.path, { limit: 5 }), versions, rests_on: rests };
     },
     recall(body: unknown) {
       const r = Recall.parse(body ?? {});

@@ -5,12 +5,13 @@
 //   spheres  each group a sphere, sized by its notes, the notes packed inside on a golden-angle spiral;
 //   bars     a column per time bucket, its notes stacked, so the busy months stand out;
 //   grid     every note in one square grid, ordered by group, then date;
-//   stream   time left to right, a lane per group.
+//   stream   time left to right, a lane per group;
+//   clusters a cell per group (down) and time bucket (across), its notes packed inside: where each space was busy.
 // Size: by links (both ways), by words, or all equal. Colour is a key the page maps to its palette.
 
 import type { BrainNote } from "./model.js";
 
-export type Form = "wheel" | "spheres" | "bars" | "grid" | "stream";
+export type Form = "wheel" | "spheres" | "bars" | "grid" | "stream" | "clusters";
 export type GroupBy = "space" | "author" | "status" | "kind" | "confidence";
 export interface LayoutOptions { form: Form; colour: GroupBy; size: "links" | "words" | "equal"; time: "month" | "year" | "week"; group: GroupBy }
 export interface Point { id: string; x: number; y: number; r: number; colour: string; group: string; faded: boolean }
@@ -60,7 +61,8 @@ export function layout(input: readonly BrainNote[], o: LayoutOptions): Layout {
   const G = Math.max(1, groups.length), B = Math.max(1, buckets.length);
   /** Along a straight axis at most about a dozen time labels fit: every step-th bucket, and always the last. */
   const step = Math.max(1, Math.ceil(B / 12));
-  const shown = (i: number) => i % step === 0 || i === B - 1;
+  // Every step-th bucket, and the last one only when it does not crowd the one before it.
+  const shown = (i: number) => i % step === 0 || (i === B - 1 && (B - 1) % step > step / 2);
 
   if (o.form === "wheel") {
     for (const n of notes) {
@@ -101,6 +103,22 @@ export function layout(input: readonly BrainNote[], o: LayoutOptions): Layout {
     const side = Math.max(1, Math.ceil(Math.sqrt(notes.length)));
     [...notes].sort((a, b) => gi.get(groupOf(a, o.group))! - gi.get(groupOf(b, o.group))! || (a.date ?? "9999").localeCompare(b.date ?? "9999") || (a.id < b.id ? -1 : 1))
       .forEach((n, k) => points.push(point(n, -0.9 + 1.8 * ((k % side) + 0.5) / side, -0.9 + 1.8 * (Math.floor(k / side) + 0.5) / side)));
+  } else if (o.form === "clusters") {
+    const cellW = 1.8 / B, cellH = 1.8 / G;
+    const per = new Map<string, number>();
+    for (const n of notes) { const k = `${gi.get(groupOf(n, o.group))}:${bi.get(bucketOf(n.date, o.time))}`; per.set(k, (per.get(k) ?? 0) + 1); }
+    const seen = new Map<string, number>();
+    for (const n of notes) {
+      const g = gi.get(groupOf(n, o.group))!, b = bi.get(bucketOf(n.date, o.time))!, k = `${g}:${b}`;
+      const i = seen.get(k) ?? 0; seen.set(k, i + 1);
+      // A square-ish pack inside the cell, with a margin, so each cell reads as one block of points.
+      const count = per.get(k)!, cols = Math.max(1, Math.ceil(Math.sqrt(count * (cellW / cellH)))), rows = Math.max(1, Math.ceil(count / cols));
+      const cx = -0.9 + cellW * (b + 0.1 + 0.8 * (((i % cols) + 0.5 + (unit(n.id, 6) - 0.5) * 0.6) / cols));
+      const cy = -0.9 + cellH * (g + 0.12 + 0.76 * ((Math.floor(i / cols) + 0.5 + (unit(n.id, 7) - 0.5) * 0.6) / rows));
+      points.push(point(n, cx, cy));
+    }
+    buckets.forEach((b, i) => { if (shown(i)) labels.push({ text: bucketLabel(b, o.time), x: -0.9 + cellW * (i + 0.5), y: 0.97, kind: "time" }); });
+    groups.forEach((g, i) => labels.push({ text: g.name, x: -0.98, y: -0.9 + cellH * (i + 0.5), kind: "group" }));
   } else {
     for (const n of notes) {
       const b = bi.get(bucketOf(n.date, o.time))!, g = gi.get(groupOf(n, o.group))!;

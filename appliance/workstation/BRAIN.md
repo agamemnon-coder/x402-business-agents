@@ -9,11 +9,11 @@ to it through the vault's own checks. Test money only.
 | Part | What it does | Code |
 | --- | --- | --- |
 | Model | Reads each note's space (frontmatter `space`, else its top folder), date, author, status, confidence and links in both directions. A current note that nobody has confirmed for a year shows as **stale**. The model also marks notes a model wrote and notes marked `private` | `src/brain/model.ts` |
-| Forms | **Wheel**: time runs round the circle (a spoke per month, week or year) and each group is a ring. **Spheres**: one per group. **Bars**: one column per time bucket. **Grid** and **stream**: time left to right, one lane per group. The same notes always give the same picture | `src/brain/layout.ts` |
+| Forms | **Wheel**: time runs round the circle (a spoke per month, week or year) and each group is a ring. **Spheres**: one per group. **Clusters**: a cell per group and time bucket, the notes packed in it. **Bars**: one column per time bucket. **Grid** and **stream**: time left to right, one lane per group. The same notes always give the same picture | `src/brain/layout.ts` |
 | Panel | Choose what groups and colours the notes, their size (links, words or equal), the time step and the filters (space, status, author, dates, words). The panel also has a list view for keyboards and screen readers | `ui/brain.js` |
-| Picture | A canvas: pan, zoom, hover a note to light its links, click to open it. A time slider replays the brain growing (no animation under reduced motion). The picture refreshes every 30 s while the page is in view. Tested with 10,000 notes | `ui/brain.js` |
+| Picture | A black field: each note a point of light in its space's colour, links bent faintly toward the centre, the frame of the form in hairlines. Between two forms the points travel (not under reduced motion). **Detail** runs from an overview of light to the most linked notes named, the names never on top of each other. **Swap** turns across into down. Pan, zoom, hover a note to light its links, click to open it: what it **rests on** (its links followed three steps) lights up, nearest brightest, and is counted. A time slider with a histogram of the record replays the brain growing. The picture refreshes every 30 s while the page is in view. Tested with 10,000 notes | `ui/brain.js` |
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
-| Answers | Notes by space and by month, the most linked notes, each space's lifeline and its share, today's digest (learned, superseded, waiting on you), and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
+| Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
 ## Memory: who may write what
 
@@ -56,6 +56,6 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 ## Not done yet
 
 - **Search by meaning.** Suggestions and recall use words (TF-IDF), not embeddings.
-- **No note history.** The time slider shows notes by their date; it cannot show what a note said on an earlier day.
+- **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).
 - **Not on hardware.** The brain has not been run on the ThinkPad; the pictures come from the sample backend.

@@ -11097,6 +11097,46 @@
    "owner": "code",
    "priority": "P2",
    "effort": "L"
+  },
+  {
+   "id": "X-591-105",
+   "title": "Brain answers drawn as charts, each with its question and one sentence that reads it (stream, clock, calendar, chord, lifelines, balance, ranks)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/answers.ts (stream, rhythm, calendar, chord with sentences); src/brain/service.ts answer; brain.answer in src/actions.ts; ui/brain.js drawAnswer; test/brain-answers-plus.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-106",
+   "title": "What a note rests on: its links followed three steps, lit on the picture and listed beside the living file",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/answers.ts restsOn; src/brain/service.ts living rests_on; ui/brain.js (trail lit, nearest brightest); test/brain-answers-plus.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-107",
+   "title": "Brain picture: clusters form (a cell per space and time), points that travel between forms (none under reduced motion), a detail control from light to named notes, an axis swap",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/layout.ts clusters; ui/brain.js (posOf/ease transitions, detail slider, swap, names without overlap); test/brain-model.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-108",
+   "title": "Brain histogram of the record under the time slider, so the replay shows where the notes are",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain.js drawHist (the bars after the slider's point dimmed)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

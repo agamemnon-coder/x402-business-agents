@@ -1,174 +1,372 @@
-// Purser Brain, the page (appliance/workstation/src/brain/): every note of the vault as one picture.
-//   - The panel: the form (wheel, spheres, bars, grid, stream), what groups and colours the notes, their size, the
-//     time step, the filters (space, status, author, dates, words), links on or off, a list view for keyboards and
-//     screen readers.
-//   - The picture: a canvas (10,000 notes stay smooth), pan with a drag, zoom with the wheel, a note's links lit on
-//     hover, a click opens its living file: each line with where it comes from. Faded notes are superseded, disputed
-//     or stale (unconfirmed for a year).
-//   - Time: a slider replays the brain growing, bucket by bucket (a play button, none under reduced motion).
-//   - Beside it: today's digest, contradictions waiting on the owner, the most linked notes, each space's lifeline,
-//     and "Remember" for the owner's own note.
-// Everything from purser-desk's own API (brain.view, brain.living, brain.recall, brain.remember, brain.link,
-// brain.confirm); nothing is fetched from elsewhere, no markup strings, the CSP's trusted types hold.
-/* global document, window, setInterval, clearInterval, setTimeout */
+// Purser Brain, the page (appliance/workstation/src/brain/, BRAIN.md): every note of the vault as one field of light,
+// and the questions it answers.
+//   - Forms place every note: wheel (time round, a ring per space), spheres, clusters (a cell per space and time), bars,
+//     grid, stream. Between two forms the points travel (none under reduced motion).
+//   - Answers draw what the notes say as a chart, each with its question and the sentence that reads it: stream (which
+//     space rose and fell), clock (the rhythm by weekday and month), calendar, chord (links between spaces), lifelines,
+//     balance, ranks. "Quiet" returns to the points.
+//   - Detail: from an overview of light to the most linked notes named. Links bend toward the centre, faint; a selected
+//     note lights what it rests on (its links, followed three steps), nearest brightest.
+//   - Beside: the living file (each line with its source, the signature, versions with what changed, related notes),
+//     the spaces with their counts, a histogram of the record with the time slider, today's digest and contradictions.
+// Everything comes from purser-desk's own API (brain.view, brain.answer, brain.living, brain.version, brain.recall,
+// brain.remember, brain.link, brain.confirm, read brain); no markup strings (Trusted Types), nothing from elsewhere.
+/* global document, window, setInterval, clearInterval, setTimeout, requestAnimationFrame */
 "use strict";
 (function () {
-  var PALETTE = ["#6ea8ff", "#34d399", "#f5b544", "#f472b6", "#a78bfa", "#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#94a3b8"];
-  var FORMS = [["wheel", "Wheel"], ["spheres", "Spheres"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
+  // A calm palette for a black field: each space a hue, all at the same quiet lightness, so no space shouts.
+  var PALETTE = ["#8ab4ff", "#5eead4", "#f0b45a", "#f48fb1", "#b39dfc", "#67d3f0", "#f59f6b", "#b5e36b", "#e59bf5", "#9aa7bd"];
+  var FORMS = [["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
+  var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["quiet", "Quiet", ""]];
   var GROUPS = [["space", "Space"], ["author", "Author"], ["status", "Status"], ["kind", "Kind"], ["confidence", "Confidence"]];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   function mount(box, k) {
     var h = k.h, ui = k.ui, act = k.act, call = k.call, read = k.read, reduced = k.reduced;
     var opt = { form: "wheel", group: "space", colour: "space", size: "links", time: "month", edges: true };
-    var filt = {}, view = null, colours = {}, hover = null, selected = null, cutoff = null, zoom = 1, panX = 0, panY = 0, listMode = false;
+    var filt = {}, view = null, answer = null, answerKind = "quiet", colours = {}, hover = null, selected = null, trail = {}, cutoff = null;
+    var zoom = 1, panX = 0, panY = 0, listMode = false, detail = 0.6, swap = false, counts = true;
+    var from = null, anim = 1, sprites = {};
 
-    // ---- the panel -------------------------------------------------------------------------------------------
-    function select(label, items, cur, onChange) {
-      var s = h("select", { cls: "field", "aria-label": label, on: { change: function () { onChange(s.value); } } });
-      items.forEach(function (it) { var o = h("option", { value: it[0], text: it[1] }); if (it[0] === cur) o.selected = true; s.appendChild(o); });
-      return h("label", { cls: "brain-field" }, h("span", { text: label }), s);
+    // ---- the panel: sections of quiet controls --------------------------------------------------------------------
+    function section(title, body) { return h("section", { cls: "bp-sec" }, h("h3", { text: title }), body); }
+    function seg(items, cur, onPick, cols) {
+      var row = h("div", { cls: "bp-seg", role: "tablist", style: "grid-template-columns:repeat(" + (cols || 3) + ",1fr)" });
+      function draw(c) { row.textContent = ""; items.forEach(function (it) { row.appendChild(ui("tab", it[1], function () { onPick(it[0]); draw(it[0]); }, { role: "tab", "aria-selected": c === it[0] ? "true" : "false" })); }); }
+      draw(cur); return row;
     }
-    var formRow = h("div", { cls: "brain-forms", role: "tablist", "aria-label": "Form" });
-    function drawForms() { formRow.textContent = ""; FORMS.forEach(function (f) { formRow.appendChild(ui("tab", f[1], function () { opt.form = f[0]; drawForms(); load(); }, { role: "tab", "aria-selected": opt.form === f[0] ? "true" : "false" })); }); }
-    drawForms();
-    var q = h("input", { cls: "field", type: "search", placeholder: "Words in the notes", "aria-label": "Words in the notes", on: { keydown: function (e) { if (e.key === "Enter") { filt.q = q.value || undefined; load(); } } } });
-    var from = h("input", { cls: "field", type: "date", "aria-label": "From", on: { change: function () { filt.from = from.value || undefined; load(); } } });
-    var to = h("input", { cls: "field", type: "date", "aria-label": "To", on: { change: function () { filt.to = to.value || undefined; load(); } } });
-    var spaceList = h("div", { cls: "brain-spaces" });
-    var statusSel = select("Status", [["", "Any"], ["current", "Current"], ["stale", "Stale"], ["superseded", "Superseded"], ["disputed", "Disputed"]], "", function (v) { filt.status = v || undefined; load(); });
-    var panel = h("div", { cls: "card brain-panel" },
-      h("h2", { text: "Arrangement" }), formRow,
-      select("Group", GROUPS, opt.group, function (v) { opt.group = v; load(); }),
-      select("Colour", GROUPS, opt.colour, function (v) { opt.colour = v; load(); }),
-      select("Size", [["links", "Links"], ["words", "Words"], ["equal", "Equal"]], opt.size, function (v) { opt.size = v; load(); }),
-      select("Time", [["month", "Month"], ["week", "Week"], ["year", "Year"]], opt.time, function (v) { opt.time = v; load(); }),
-      h("h2", { text: "Filter" }), q, statusSel, h("div", { cls: "row" }, from, to),
-      h("label", { cls: "check" }, h("input", { type: "checkbox", checked: true, on: { change: function (e) { opt.edges = e.target.checked; load(); } } }), " Links"),
-      h("label", { cls: "check" }, h("input", { type: "checkbox", on: { change: function (e) { listMode = e.target.checked; paint(); } } }), " List view"),
-      h("h2", { text: "Spaces" }), spaceList);
+    function select(label, items, cur, onChange) {
+      var s = h("select", { cls: "bp-select", "aria-label": label, on: { change: function () { onChange(s.value); } } });
+      items.forEach(function (it) { var o = h("option", { value: it[0], text: it[1] }); if (it[0] === cur) o.selected = true; s.appendChild(o); });
+      return h("label", { cls: "bp-row" }, h("span", { text: label }), s);
+    }
+    function toggle(label, on, onChange) { var i = h("input", { type: "checkbox", on: { change: function () { onChange(i.checked); } } }); i.checked = on; return h("label", { cls: "bp-row bp-toggle" }, h("span", { text: label }), i); }
 
-    // ---- the picture -----------------------------------------------------------------------------------------
-    var canvas = h("canvas", { cls: "brain-canvas", role: "img", "aria-label": "The brain: every note as a point" });
-    var tip = h("div", { cls: "brain-tip", hidden: true });
-    var list = h("div", { cls: "brain-list", hidden: true });
-    var status = h("p", { cls: "faint brain-status", role: "status" });
-    var slider = h("input", { type: "range", min: "0", max: "0", value: "0", cls: "brain-slider", "aria-label": "Time: show the brain up to this point" });
+    var question = h("p", { cls: "bp-q" }), sentence = h("p", { cls: "bp-a", role: "status" });
+    var detailIn = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(detail * 100)), "aria-label": "Detail: overview to named notes", on: { input: function () { detail = Number(detailIn.value) / 100; paint(); } } });
+    var q = h("input", { cls: "bp-search", type: "search", placeholder: "Ask or search the notes", "aria-label": "Search the notes", on: { keydown: function (e) { if (e.key === "Enter") { filt.q = q.value || undefined; load(); } } } });
+    var dFrom = h("input", { cls: "bp-select", type: "date", "aria-label": "From", on: { change: function () { filt.from = dFrom.value || undefined; load(); } } });
+    var dTo = h("input", { cls: "bp-select", type: "date", "aria-label": "To", on: { change: function () { filt.to = dTo.value || undefined; load(); } } });
+    var legend = h("div", { cls: "bp-legend" });
+    var spaceList = h("div", { cls: "bp-spaces" });
+    var selInfo = h("div", { cls: "bp-sel", role: "status" });
+
+    var panel = h("aside", { cls: "bp" },
+      h("div", { cls: "bp-head" }, h("b", { text: "purser" }), h("span", { text: "brain" })),
+      q,
+      section("Arrangement", h("label", { cls: "bp-arr" }, h("span", { text: "Overview" }), detailIn, h("span", { text: "Detail" }))),
+      section("Form", [seg(FORMS, opt.form, function (v) { opt.form = v; answerKind = "quiet"; answer = null; load(); }), toggle("Counts", counts, function (v) { counts = v; paint(); }), toggle("Links", opt.edges, function (v) { opt.edges = v; load(); })]),
+      section("Answers", [seg(ANSWERS.map(function (a) { return [a[0], a[1]]; }), "quiet", function (v) { answerKind = v; if (v === "quiet") { answer = null; question.textContent = ""; sentence.textContent = ""; paint(); } else loadAnswer(); }, 4), question, sentence]),
+      section("Axes", [select("Across", [["month", "Month"], ["week", "Week"], ["year", "Year"]], opt.time, function (v) { opt.time = v; load(); }), select("Rings · bands", GROUPS, opt.group, function (v) { opt.group = v; load(); }), h("div", { cls: "bp-row" }, ui("pick", "Swap", function () { swap = !swap; paint(); }), h("span", { cls: "faint", text: "across ⇄ down" }))]),
+      section("What shows", [select("Colour", GROUPS, opt.colour, function (v) { opt.colour = v; colours = {}; load(); }), legend, select("Size", [["links", "Connections"], ["words", "Words"], ["equal", "Equal"]], opt.size, function (v) { opt.size = v; load(); }), select("Filter", [["", "None"], ["current", "Current"], ["stale", "Stale"], ["superseded", "Superseded"], ["disputed", "Disputed"]], "", function (v) { filt.status = v || undefined; load(); }), h("div", { cls: "bp-row" }, dFrom, dTo), toggle("List view", false, function (v) { listMode = v; paint(); })]),
+      section("Spaces", spaceList),
+      selInfo);
+
+    // ---- the stage ----------------------------------------------------------------------------------------------
+    var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
+    var tip = h("div", { cls: "bs-tip", hidden: true });
+    var list = h("div", { cls: "bs-list", hidden: true });
+    var status = h("div", { cls: "bs-status", role: "status" });
+    var hist = h("canvas", { cls: "bs-hist", "aria-hidden": "true" });
+    var slider = h("input", { type: "range", min: "0", max: "0", value: "0", cls: "bs-slider", "aria-label": "Time: the record up to this point" });
     var playing = null;
     var play = ui("pick", "Play", function () {
       if (!view || reduced) return;
       if (playing) { clearInterval(playing); playing = null; play.textContent = "Play"; return; }
       slider.value = "0"; play.textContent = "Pause";
-      playing = setInterval(function () { var v = Number(slider.value) + 1; if (v > Number(slider.max)) { clearInterval(playing); playing = null; play.textContent = "Play"; return; } slider.value = String(v); onSlide(); }, 450);
+      playing = setInterval(function () { var v = Number(slider.value) + 1; if (v > Number(slider.max)) { clearInterval(playing); playing = null; play.textContent = "Play"; return; } slider.value = String(v); onSlide(); }, 420);
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "brain-stage" }, canvas, tip, list);
-    var centre = h("div", { cls: "card brain-centre" }, stage, h("div", { cls: "row brain-time" }, play, slider), status);
+    var stage = h("div", { cls: "bs" }, canvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
-    // ---- beside it -------------------------------------------------------------------------------------------
-    var living = h("div", { cls: "card brain-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Click a note: each line with where it comes from." }));
-    var side = h("div", { cls: "brain-side" }, living);
+    // ---- the drawer: living file, then the summary ------------------------------------------------------------------
+    var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
+    var drawer = h("aside", { cls: "bd" }, living);
 
-    box.appendChild(h("div", { cls: "brain" }, panel, centre, side));
+    box.classList.add("brain-page");
+    box.appendChild(h("div", { cls: "brain" }, panel, stage, drawer));
 
     function colourOf(key) { if (!(key in colours)) colours[key] = PALETTE[Object.keys(colours).length % PALETTE.length]; return colours[key]; }
+    function sprite(col, r) {
+      var key = col + r; if (sprites[key]) return sprites[key];
+      var s = document.createElement("canvas"), n = Math.ceil(r * 8) + 2; s.width = s.height = n;
+      var c = s.getContext("2d"), g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      g.addColorStop(0, "rgba(255,255,255,0.95)"); g.addColorStop(0.12, col); g.addColorStop(0.35, hexA(col, 0.35)); g.addColorStop(1, hexA(col, 0));
+      c.fillStyle = g; c.fillRect(0, 0, n, n); sprites[key] = s; return s;
+    }
+    function hexA(hex, a) { var v = parseInt(hex.slice(1), 16); return "rgba(" + (v >> 16) + "," + ((v >> 8) & 255) + "," + (v & 255) + "," + a + ")"; }
 
+    // ---- loading ---------------------------------------------------------------------------------------------------
+    function load() {
+      status.textContent = "Arranging your record…";
+      call("brain.view", Object.assign({}, opt, filt), function (r) {
+        if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
+        var old = {};
+        if (view) view.points.forEach(function (p) { old[p.id] = p; });
+        from = reduced ? null : old; anim = reduced ? 1 : 0;
+        view = r.data; cutoff = null;
+        slider.max = String(Math.max(0, view.buckets.length - 1)); slider.value = slider.max;
+        status.textContent = view.shown + " of " + view.total + " notes";
+        drawSpaces(); drawLegend(); drawHist();
+        if (answerKind !== "quiet") loadAnswer(); else tick();
+      });
+    }
+    function loadAnswer() {
+      var a = ANSWERS.filter(function (x) { return x[0] === answerKind; })[0];
+      question.textContent = a ? a[2] : "";
+      call("brain.answer", Object.assign({ kind: answerKind }, opt, filt), function (r) {
+        if (!r || !r.ok) { sentence.textContent = (r && r.message) || ""; return; }
+        answer = r.data; sentence.textContent = answer.sentence || ""; paint();
+      });
+    }
+    function tick() {
+      if (anim >= 1) { anim = 1; paint(); return; }
+      anim = Math.min(1, anim + 0.06); paint(); requestAnimationFrame(tick);
+    }
+    function drawSpaces() {
+      spaceList.textContent = "";
+      spaceList.appendChild(h("div", { cls: "bp-spaces-head" }, h("span", { text: "Spaces" }), h("span", { text: "Notes" })));
+      view.groups.forEach(function (g) {
+        spaceList.appendChild(ui("node", [h("span", { cls: "dot", style: "background:" + colourOf(g.name) }), h("span", { cls: "bp-sname", text: g.name }), h("span", { cls: "bp-count", text: g.count.toLocaleString("en") })], function () {
+          if (opt.group !== "space") return; filt.space = filt.space === g.name ? undefined : g.name; load();
+        }, { "aria-pressed": filt.space === g.name ? "true" : "false" }));
+      });
+    }
+    function drawLegend() { legend.textContent = ""; Object.keys(colours).slice(0, 12).forEach(function (kname) { legend.appendChild(h("span", null, h("span", { cls: "dot", style: "background:" + colours[kname] }), " " + kname)); }); }
+    function drawHist() {
+      var w = 180, ht = 34, dpr = window.devicePixelRatio || 1; hist.width = w * dpr; hist.height = ht * dpr; hist.style.width = w + "px"; hist.style.height = ht + "px";
+      var c = hist.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, ht);
+      var per = {}; Object.keys(view.notes).forEach(function (id) { var d = view.notes[id].date; if (d) { var key = d.slice(0, opt.time === "year" ? 4 : 7); per[key] = (per[key] || 0) + 1; } });
+      var keys = Object.keys(per).sort(), max = Math.max.apply(null, keys.map(function (x) { return per[x]; }).concat([1]));
+      keys.forEach(function (x, i) { var bw = w / Math.max(1, keys.length), bh = (per[x] / max) * (ht - 2); c.fillStyle = cutoff && x > cutoff ? "rgba(140,160,200,.18)" : "rgba(170,200,255,.7)"; c.fillRect(i * bw, ht - bh, Math.max(1, bw - 1), bh); });
+    }
     function onSlide() {
       if (!view) return;
       var i = Number(slider.value);
       cutoff = i >= view.buckets.length - 1 ? null : view.buckets[i];
-      status.textContent = cutoff ? "Up to " + cutoff : "";
-      paint();
+      status.textContent = cutoff ? "The record up to " + cutoff : view.shown + " of " + view.total + " notes";
+      drawHist(); paint();
     }
-    function visible(p) {
-      if (!cutoff) return true;
-      var n = view.notes[p.id]; if (!n || !n.date) return false;
-      return n.date.slice(0, cutoff.length) <= cutoff;
-    }
+    function visible(p) { if (!cutoff) return true; var n = view.notes[p.id]; return !!(n && n.date && n.date.slice(0, cutoff.length) <= cutoff); }
 
-    function load() {
-      var body = Object.assign({}, opt, filt);
-      status.textContent = "Arranging…";
-      call("brain.view", body, function (r) {
-        if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
-        view = r.data; cutoff = null;
-        slider.max = String(Math.max(0, view.buckets.length - 1)); slider.value = slider.max;
-        status.textContent = view.shown + " of " + view.total + " notes";
-        drawSpaces(); paint();
-      });
-    }
-    function drawSpaces() {
-      spaceList.textContent = "";
-      view.groups.forEach(function (g) {
-        var chip = ui("node", [h("span", { cls: "dot", style: "background:" + colourOf(g.name) }), " " + g.name + " ", h("span", { cls: "faint", text: String(g.count) })], function () {
-          if (opt.group !== "space") return;
-          filt.space = filt.space === g.name ? undefined : g.name; load();
-        }, { "aria-pressed": filt.space === g.name ? "true" : "false" });
-        spaceList.appendChild(chip);
-      });
-    }
-
-    // Screen geometry: the -1..1 frame scaled to the canvas, then pan and zoom.
+    // ---- geometry ------------------------------------------------------------------------------------------------------
+    var geo = null, grid = null, placed = {};
     function size() { var r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr); canvas.style.width = r.width + "px"; canvas.style.height = r.height + "px"; return { w: r.width, h: r.height, dpr: dpr }; }
-    function toScreen(x, y, g) { var s = Math.min(g.w, g.h) * 0.46 * zoom; return [g.w / 2 + panX + x * s, g.h / 2 + panY + y * s]; }
-    var grid = null, geo = null;
+    function toScreen(x, y, g) { if (swap && opt.form !== "wheel" && opt.form !== "spheres") { var t = x; x = y; y = t; } var s = Math.min(g.w, g.h * 1.15) * 0.44 * zoom; return [g.w / 2 + panX + x * s, (g.h - 40) / 2 + panY + y * s * 0.92]; }
+    function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+    function posOf(p) { var o = from && from[p.id], e = ease(anim); return o ? [o.x + (p.x - o.x) * e, o.y + (p.y - o.y) * e] : [p.x, p.y]; }
 
+    // ---- painting: points, links, frames, labels --------------------------------------------------------------------
     function paint() {
       if (!view) return;
       list.hidden = !listMode; canvas.hidden = listMode;
       if (listMode) return drawList();
       geo = size();
-      var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0); c.clearRect(0, 0, geo.w, geo.h);
-      var pos = {}; grid = {};
-      view.points.forEach(function (p) { if (!visible(p)) return; var s = toScreen(p.x, p.y, geo); pos[p.id] = s; var key = Math.floor(s[0] / 24) + ":" + Math.floor(s[1] / 24); (grid[key] = grid[key] || []).push(p); });
+      var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+      c.fillStyle = "#000"; c.fillRect(0, 0, geo.w, geo.h);
+      var vg = c.createRadialGradient(geo.w / 2, geo.h / 2, 0, geo.w / 2, geo.h / 2, Math.max(geo.w, geo.h) * 0.7);
+      vg.addColorStop(0, "rgba(40,30,80,.18)"); vg.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = vg; c.fillRect(0, 0, geo.w, geo.h);
+      if (answer && answerKind !== "quiet") return drawAnswer(c);
+      frame(c);
+      placed = {}; grid = {};
+      view.points.forEach(function (p) { if (!visible(p)) return; var xy = posOf(p), s = toScreen(xy[0], xy[1], geo); placed[p.id] = s; var key = Math.floor(s[0] / 20) + ":" + Math.floor(s[1] / 20); (grid[key] = grid[key] || []).push(p); });
       var lit = hover || selected;
-      var near = {};
-      if (lit) view.edges.forEach(function (e) { if (e[0] === lit) near[e[1]] = 1; if (e[1] === lit) near[e[0]] = 1; });
       if (opt.edges) {
-        c.lineWidth = 0.6;
+        c.globalCompositeOperation = "lighter";
+        var base = (0.02 + 0.05 * detail) * Math.min(1, 1200 / Math.max(1, view.edges.length));
         view.edges.forEach(function (e) {
-          var a = pos[e[0]], b = pos[e[1]]; if (!a || !b) return;
-          var on = lit && (e[0] === lit || e[1] === lit);
-          c.strokeStyle = on ? "rgba(220,230,255,.75)" : "rgba(160,180,255,.07)";
-          c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+          var a = placed[e[0]], b = placed[e[1]]; if (!a || !b) return;
+          var onTrail = selected && trail[e[1]] !== undefined && (e[0] === selected || trail[e[0]] !== undefined);
+          var onHover = lit && (e[0] === lit || e[1] === lit);
+          c.strokeStyle = onTrail ? "rgba(214,190,255," + (0.85 - 0.2 * (trail[e[1]] || 0)) + ")" : onHover ? "rgba(200,215,255,.55)" : "rgba(150,170,255," + base + ")";
+          c.lineWidth = onTrail ? 1.4 : 0.6;
+          var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, cx = geo.w / 2 + panX, cy = (geo.h - 40) / 2 + panY;
+          c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(mx + (cx - mx) * 0.35, my + (cy - my) * 0.35, b[0], b[1]); c.stroke();
         });
       }
+      c.globalCompositeOperation = "lighter";
+      var scale = Math.min(geo.w, geo.h) * 0.46 * Math.sqrt(zoom), glow = Math.min(1, Math.sqrt(700 / Math.max(1, view.points.length)) * Math.sqrt(zoom));
       view.points.forEach(function (p) {
-        var s = pos[p.id]; if (!s) return;
-        var r = Math.max(1.2, p.r * Math.min(geo.w, geo.h) * 0.46 * Math.sqrt(zoom));
-        c.globalAlpha = p.faded ? 0.28 : lit && !near[p.id] && p.id !== lit ? 0.35 : 0.95;
-        c.fillStyle = colourOf(p.colour);
-        c.beginPath(); c.arc(s[0], s[1], r, 0, 6.2832); c.fill();
-        if (p.id === lit) { c.globalAlpha = 1; c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke(); }
+        var s = placed[p.id]; if (!s) return;
+        var r = Math.max(0.6, p.r * scale * (0.35 + 0.65 * detail));
+        var hot = p.id === lit || trail[p.id] !== undefined;
+        var dim = hot ? 1 : glow * (p.faded ? 0.35 : 1) * (lit ? 0.6 : 1);
+        c.globalAlpha = dim;
+        var sp = sprite(colourOf(p.colour), Math.max(1, Math.round(r)));
+        var d = sp.width * (r / Math.max(1, Math.round(r)));
+        c.drawImage(sp, s[0] - d / 2, s[1] - d / 2, d, d);
       });
-      c.globalAlpha = 1; c.fillStyle = "rgba(220,228,255,.7)"; c.font = "11px system-ui, sans-serif"; c.textAlign = "center";
-      view.labels.forEach(function (l) { var s = toScreen(l.x, l.y, geo); c.fillStyle = l.kind === "group" ? "rgba(255,255,255,.85)" : "rgba(200,210,240,.6)"; c.fillText(l.text, s[0], s[1]); });
+      c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+      if (selected && placed[selected]) { var sp0 = placed[selected]; c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1; c.beginPath(); c.arc(sp0[0], sp0[1], 7, 0, 6.2832); c.stroke(); }
+      names(c);
+      labels(c);
     }
+    function frame(c) {
+      c.save(); c.strokeStyle = "rgba(160,175,220,.10)"; c.lineWidth = 1;
+      if (opt.form === "wheel") {
+        var o = toScreen(0, 0, geo), R = Math.min(geo.w, geo.h * 1.15) * 0.44 * zoom, B = Math.max(1, view.buckets.length), G = Math.max(1, view.groups.length);
+        for (var i = 0; i < B; i++) { var t = (i / B) * 2 * Math.PI; c.beginPath(); c.moveTo(o[0] + 0.18 * R * Math.sin(t), o[1] - 0.18 * R * Math.cos(t) * 0.92); c.lineTo(o[0] + 0.95 * R * Math.sin(t), o[1] - 0.95 * R * Math.cos(t) * 0.92); c.stroke(); }
+        for (var g = 0; g <= G; g++) { var rr = (0.2 + 0.72 * (g / G)) * R; c.beginPath(); c.ellipse(o[0], o[1], rr, rr * 0.92, 0, 0, 6.2832); c.stroke(); }
+      } else if (opt.form === "clusters" || opt.form === "grid" || opt.form === "bars" || opt.form === "stream") {
+        var B2 = Math.max(1, view.buckets.length), G2 = Math.max(1, view.groups.length);
+        if (opt.form !== "grid") for (var bx = 0; bx <= B2; bx++) { var a = toScreen(-0.9 + 1.8 * bx / B2, -0.9, geo), b = toScreen(-0.9 + 1.8 * bx / B2, 0.9, geo); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+        if (opt.form === "clusters" || opt.form === "stream") for (var gy = 0; gy <= G2; gy++) { var a2 = toScreen(-0.9, -0.9 + 1.8 * gy / G2, geo), b2 = toScreen(0.9, -0.9 + 1.8 * gy / G2, geo); c.beginPath(); c.moveTo(a2[0], a2[1]); c.lineTo(b2[0], b2[1]); c.stroke(); }
+      }
+      c.restore();
+    }
+    /** At more detail, the most linked notes are named where there is room (an occupancy grid keeps names apart). */
+    function names(c) {
+      var n = Math.round(detail * detail * 36); if (!n) return;
+      var boxes = [], shown = 0;
+      var ranked = view.points.filter(function (p) { return placed[p.id]; }).sort(function (a, b) { return b.r - a.r; });
+      if (selected) ranked.unshift.apply(ranked, view.points.filter(function (p) { return (p.id === selected || trail[p.id] !== undefined) && placed[p.id]; }));
+      c.font = "10.5px system-ui, sans-serif"; c.textAlign = "left";
+      for (var i = 0; i < ranked.length && shown < n + 12; i++) {
+        var p = ranked[i], s = placed[p.id], t = view.notes[p.id].title; if (t.length > 36) t = t.slice(0, 35) + "…";
+        var bx = [s[0] + 5, s[1] - 15, s[0] + 9 + c.measureText(t).width, s[1] - 1];
+        if (bx[2] > geo.w - 4 || bx[1] < 18 || bx[3] > geo.h - 52) continue;
+        if (boxes.some(function (o) { return bx[0] < o[2] && o[0] < bx[2] && bx[1] < o[3] && o[1] < bx[3]; })) continue;
+        boxes.push(bx); shown++;
+        var hot = p.id === selected || trail[p.id] !== undefined;
+        c.fillStyle = hot ? "rgba(236,226,255,.95)" : "rgba(190,200,225," + (0.35 + 0.3 * detail) + ")";
+        c.fillText(t, s[0] + 6, s[1] - 4);
+      }
+    }
+    function labels(c) {
+      c.font = "10px system-ui, sans-serif"; c.textAlign = "center";
+      view.labels.forEach(function (l) {
+        var s = toScreen(l.x, l.y, geo);
+        c.fillStyle = l.kind === "group" ? "rgba(225,230,245,.78)" : "rgba(160,170,195,.55)";
+        var text = l.text;
+        if (l.kind === "group" && counts) { var g = view.groups.filter(function (x) { return x.name === l.text; })[0]; if (g && text.indexOf("·") < 0) text += " · " + g.count; }
+        c.fillText(text, s[0], s[1]);
+      });
+    }
+
+    // ---- the answers as charts -----------------------------------------------------------------------------------
+    function drawAnswer(c) {
+      var W = geo.w, H = geo.h - 50, L = 70, T = 40, R = W - 40, Bm = H - 30;
+      c.font = "10.5px system-ui, sans-serif";
+      if (answer.kind === "stream") {
+        var B = answer.buckets.length, S = answer.series; if (!B) return;
+        var tot = []; for (var i = 0; i < B; i++) { var t = 0; S.forEach(function (s) { t += s.values[i]; }); tot.push(t); }
+        var max = Math.max.apply(null, tot.concat([1])), mid = (T + Bm) / 2, xs = function (i2) { return L + (R - L) * (B === 1 ? 0.5 : i2 / (B - 1)); }, ys = function (v) { return (v / max) * (Bm - T) * 0.9; };
+        var lower = tot.map(function (x) { return -ys(x) / 2; });
+        c.globalCompositeOperation = "lighter";
+        S.forEach(function (s) {
+          var upper = lower.map(function (lo, i3) { return lo + ys(s.values[i3]); });
+          var col = colourOf(s.space), g = c.createLinearGradient(0, T, 0, Bm); g.addColorStop(0, hexA(col, 0.55)); g.addColorStop(0.5, hexA(col, 0.32)); g.addColorStop(1, hexA(col, 0.55));
+          c.fillStyle = g; c.beginPath();
+          smooth(c, upper.map(function (v, i4) { return [xs(i4), mid + v]; }), true);
+          smooth(c, lower.map(function (v, i5) { return [xs(i5), mid + v]; }).reverse(), false);
+          c.closePath(); c.fill();
+          var at = s.values.indexOf(Math.max.apply(null, s.values));
+          c.globalCompositeOperation = "source-over"; c.fillStyle = "rgba(235,238,250,.85)"; c.textAlign = "center";
+          if (s.values[at] > 0) c.fillText(s.space, xs(at), mid + (lower[at] + upper[at]) / 2 + 3);
+          c.globalCompositeOperation = "lighter";
+          lower = upper;
+        });
+        c.globalCompositeOperation = "source-over"; axisTime(c, answer.buckets, xs, Bm + 18);
+      } else if (answer.kind === "rhythm") {
+        var cx = W / 2, cy = H / 2, R0 = Math.min(W, H) * 0.12, R1 = Math.min(W, H) * 0.42, m = answer.month, wk = answer.weekday, mm = Math.max.apply(null, m.concat([1])), wm = Math.max.apply(null, wk.concat([1]));
+        c.strokeStyle = "rgba(160,175,220,.12)";
+        for (var j = 0; j < 12; j++) {
+          var a = (j / 12) * 2 * Math.PI - Math.PI / 2, a2 = ((j + 0.86) / 12) * 2 * Math.PI - Math.PI / 2, r = R0 + (R1 - R0) * (m[j] / mm);
+          c.beginPath(); c.moveTo(cx + R0 * Math.cos(a), cy + R0 * Math.sin(a)); c.lineTo(cx + R1 * Math.cos(a), cy + R1 * Math.sin(a)); c.stroke();
+          var g2 = c.createRadialGradient(cx, cy, R0, cx, cy, R1); g2.addColorStop(0, "rgba(140,170,255,.15)"); g2.addColorStop(1, "rgba(190,160,255,.75)");
+          c.fillStyle = g2; c.beginPath(); c.arc(cx, cy, r, a, a2); c.arc(cx, cy, R0, a2, a, true); c.closePath(); c.fill();
+          c.fillStyle = "rgba(180,190,215,.7)"; c.textAlign = "center"; c.fillText(MONTHS[j], cx + (R1 + 14) * Math.cos((a + a2) / 2), cy + (R1 + 14) * Math.sin((a + a2) / 2) + 3);
+        }
+        for (var d = 0; d < 7; d++) { var aa = (d / 7) * 2 * Math.PI - Math.PI / 2, rr = R0 * (0.25 + 0.7 * wk[d] / wm); c.fillStyle = "rgba(94,234,212,.75)"; c.beginPath(); c.arc(cx + rr * Math.cos(aa), cy + rr * Math.sin(aa), 2.5, 0, 6.2832); c.fill(); c.fillStyle = "rgba(160,170,195,.6)"; c.fillText(DAYS[d], cx + (R0 * 1.05) * Math.cos(aa), cy + (R0 * 1.05) * Math.sin(aa) + 3); }
+      } else if (answer.kind === "calendar") {
+        // One block per year (the latest three), Monday on top, a column per week, like a ledger of days.
+        var days = answer.days, keys = Object.keys(days).sort(); if (!keys.length) return;
+        var years = []; keys.forEach(function (x) { var yr = Number(x.slice(0, 4)); if (years.indexOf(yr) < 0) years.push(yr); }); years = years.slice(-3);
+        var dm = Math.max.apply(null, keys.map(function (x) { return days[x]; }).concat([1]));
+        var cell = Math.max(6, Math.min((R - L - 30) / 54, (Bm - T - 30 * years.length) / (9 * years.length)));
+        years.forEach(function (yr, yi) {
+          var top = T + 10 + yi * (cell * 7 + 44), jan1 = Date.UTC(yr, 0, 1), off = (new Date(jan1).getUTCDay() + 6) % 7;
+          c.fillStyle = "rgba(225,230,245,.8)"; c.textAlign = "right"; c.fillText(String(yr), L - 10, top + 14 + cell * 3.5);
+          for (var t2 = jan1; t2 < Date.UTC(yr + 1, 0, 1); t2 += 86400000) {
+            var dd = new Date(t2), doy = Math.round((t2 - jan1) / 86400000), col2 = Math.floor((doy + off) / 7), row = (dd.getUTCDay() + 6) % 7;
+            var v = days[dd.toISOString().slice(0, 10)] || 0, x9 = L + 20 + col2 * cell, y9 = top + 14 + row * cell;
+            if (v) { c.globalCompositeOperation = "lighter"; c.fillStyle = "rgba(184,166,255," + (0.22 + 0.78 * v / dm) + ")"; } else c.fillStyle = "rgba(120,130,160,.07)";
+            c.fillRect(x9, y9, cell - 2, cell - 2); c.globalCompositeOperation = "source-over";
+            if (dd.getUTCDate() === 1) { c.fillStyle = "rgba(160,170,195,.6)"; c.textAlign = "left"; c.fillText(MONTHS[dd.getUTCMonth()], x9, top + 6); }
+          }
+        });
+      } else if (answer.kind === "chord") {
+        var sp = answer.spaces, mx = answer.matrix, n3 = sp.length; if (!n3) return;
+        var tot2 = sp.map(function (_, i7) { var s2 = 0; for (var j2 = 0; j2 < n3; j2++) s2 += mx[i7][j2] + mx[j2][i7]; return s2 || 1; }), sum = tot2.reduce(function (a3, b3) { return a3 + b3; }, 0);
+        var ccx = W / 2, ccy = H / 2, CR = Math.min(W, H) * 0.38, gap = 0.04, ang = 0, arcs = [];
+        sp.forEach(function (s3, i8) { var span = (2 * Math.PI - gap * n3) * tot2[i8] / sum; arcs.push([ang, ang + span]); ang += span + gap; });
+        var mxv = 1; for (var a1 = 0; a1 < n3; a1++) for (var b1 = 0; b1 < n3; b1++) if (a1 !== b1) mxv = Math.max(mxv, mx[a1][b1] + mx[b1][a1]);
+        c.globalCompositeOperation = "lighter";
+        for (var x1 = 0; x1 < n3; x1++) for (var y1 = x1 + 1; y1 < n3; y1++) {
+          var v2 = mx[x1][y1] + mx[y1][x1]; if (!v2) continue;
+          var f = v2 / mxv, p1 = (arcs[x1][0] + arcs[x1][1]) / 2, p2 = (arcs[y1][0] + arcs[y1][1]) / 2;
+          var gr = c.createLinearGradient(ccx + CR * Math.cos(p1), ccy + CR * Math.sin(p1), ccx + CR * Math.cos(p2), ccy + CR * Math.sin(p2));
+          gr.addColorStop(0, hexA(colourOf(sp[x1]), 0.1 + 0.45 * f)); gr.addColorStop(1, hexA(colourOf(sp[y1]), 0.1 + 0.45 * f));
+          c.strokeStyle = gr; c.lineWidth = 0.6 + 7 * f;
+          c.beginPath(); c.moveTo(ccx + CR * Math.cos(p1), ccy + CR * Math.sin(p1)); c.quadraticCurveTo(ccx, ccy, ccx + CR * Math.cos(p2), ccy + CR * Math.sin(p2)); c.stroke();
+        }
+        c.globalCompositeOperation = "source-over";
+        sp.forEach(function (s4, i9) { c.strokeStyle = colourOf(s4); c.lineWidth = 6; c.beginPath(); c.arc(ccx, ccy, CR + 6, arcs[i9][0], arcs[i9][1]); c.stroke(); var mid2 = (arcs[i9][0] + arcs[i9][1]) / 2; c.fillStyle = "rgba(225,230,245,.85)"; c.textAlign = Math.cos(mid2) >= 0 ? "left" : "right"; c.fillText(s4, ccx + (CR + 18) * Math.cos(mid2), ccy + (CR + 18) * Math.sin(mid2) + 3); });
+      } else if (answer.kind === "lifelines") {
+        var ls = answer.lifelines; if (!ls.length) return;
+        var t0 = Math.min.apply(null, ls.map(function (l) { return Date.parse(l.first); })), t1 = Math.max.apply(null, ls.map(function (l) { return Date.parse(l.last); })), span2 = Math.max(1, t1 - t0);
+        var xd = function (d2) { return L + 60 + (R - L - 60) * (Date.parse(d2) - t0) / span2; }, rowH = Math.min(34, (Bm - T) / ls.length);
+        ls.forEach(function (l, i10) {
+          var y = T + 10 + i10 * rowH, col3 = colourOf(l.space);
+          c.fillStyle = "rgba(220,225,240,.8)"; c.textAlign = "right"; c.fillText(l.space, L + 50, y + 3);
+          var g3 = c.createLinearGradient(xd(l.first), 0, xd(l.last), 0); g3.addColorStop(0, hexA(col3, 0.2)); g3.addColorStop(1, hexA(col3, 0.9));
+          c.strokeStyle = g3; c.lineWidth = 2; c.beginPath(); c.moveTo(xd(l.first), y); c.lineTo(Math.max(xd(l.last), xd(l.first) + 2), y); c.stroke();
+          c.fillStyle = col3; c.beginPath(); c.arc(xd(l.last), y, 3, 0, 6.2832); c.fill();
+          c.fillStyle = "rgba(160,170,195,.6)"; c.textAlign = "left"; c.fillText(l.months + " mo", xd(l.last) + 8, y + 3);
+        });
+      } else if (answer.kind === "balance") {
+        var bl = answer.balance, x0 = L; if (!bl.length) return;
+        bl.forEach(function (b4) { var w2 = (R - L) * b4.share; c.fillStyle = hexA(colourOf(b4.space), 0.75); c.fillRect(x0, H / 2 - 18, Math.max(1, w2 - 2), 36); if (w2 > 60) { c.fillStyle = "rgba(10,10,20,.9)"; c.textAlign = "left"; c.fillText(b4.space + " " + Math.round(b4.share * 100) + "%", x0 + 6, H / 2 + 4); } x0 += w2; });
+      } else if (answer.kind === "ranks") {
+        var rk = answer.ranks.slice(0, 16), rm = Math.max.apply(null, rk.map(function (x) { return x.links; }).concat([1])), rh = Math.min(26, (Bm - T) / Math.max(1, rk.length));
+        rk.forEach(function (x, i11) { var y2 = T + i11 * rh, w3 = (R - L - 180) * x.links / rm; c.fillStyle = "rgba(220,225,240,.8)"; c.textAlign = "right"; c.fillText(x.title.length > 28 ? x.title.slice(0, 27) + "…" : x.title, L + 170, y2 + rh * 0.6); var g4 = c.createLinearGradient(L + 180, 0, L + 180 + w3, 0); g4.addColorStop(0, "rgba(140,170,255,.3)"); g4.addColorStop(1, "rgba(190,160,255,.85)"); c.fillStyle = g4; c.fillRect(L + 180, y2 + rh * 0.25, Math.max(2, w3), rh * 0.5); c.fillStyle = "rgba(160,170,195,.7)"; c.textAlign = "left"; c.fillText(String(x.links), L + 186 + w3, y2 + rh * 0.6); });
+      }
+    }
+    function smooth(c, pts, start) { pts.forEach(function (p, i) { if (i === 0) { if (start) c.moveTo(p[0], p[1]); else c.lineTo(p[0], p[1]); return; } var q0 = pts[i - 1], mx = (q0[0] + p[0]) / 2; c.bezierCurveTo(mx, q0[1], mx, p[1], p[0], p[1]); }); }
+    function axisTime(c, buckets, xs, y) { var step = Math.max(1, Math.ceil(buckets.length / 10)); c.fillStyle = "rgba(160,170,195,.6)"; c.textAlign = "center"; buckets.forEach(function (b, i) { if (i % step === 0 || i === buckets.length - 1) c.fillText(b.length === 7 ? MONTHS[Number(b.slice(5, 7)) - 1] + " " + b.slice(2, 4) : b, xs(i), y); }); }
+
+    // ---- interaction -----------------------------------------------------------------------------------------------------
     function pick(x, y) {
       if (!grid) return null;
-      var best = null, bd = 144, gx = Math.floor(x / 24), gy = Math.floor(y / 24);
-      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) (grid[(gx + dx) + ":" + (gy + dy)] || []).forEach(function (p) { var s = toScreen(p.x, p.y, geo), d = (s[0] - x) * (s[0] - x) + (s[1] - y) * (s[1] - y); if (d < bd) { bd = d; best = p; } });
+      var best = null, bd = 144, gx = Math.floor(x / 20), gy = Math.floor(y / 20);
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) (grid[(gx + dx) + ":" + (gy + dy)] || []).forEach(function (p) { var s = placed[p.id], d = (s[0] - x) * (s[0] - x) + (s[1] - y) * (s[1] - y); if (d < bd) { bd = d; best = p; } });
       return best;
     }
     var drag = null;
     canvas.addEventListener("mousedown", function (e) { drag = { x: e.clientX, y: e.clientY, px: panX, py: panY, moved: false }; });
     window.addEventListener("mouseup", function () { setTimeout(function () { drag = null; }, 0); });
     canvas.addEventListener("mousemove", function (e) {
+      if (answer && answerKind !== "quiet") return;
       var r = canvas.getBoundingClientRect();
       if (drag && e.buttons) { panX = drag.px + e.clientX - drag.x; panY = drag.py + e.clientY - drag.y; drag.moved = drag.moved || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4; paint(); return; }
       var p = pick(e.clientX - r.left, e.clientY - r.top), id = p ? p.id : null;
       if (id !== hover) { hover = id; paint(); }
-      if (p) { var n = view.notes[p.id]; tip.hidden = false; tip.textContent = n.title + " · " + n.space + (n.date ? " · " + n.date : "") + (n.status !== "current" ? " · " + n.status : "") + (n.untrusted ? " · written by a model" : ""); tip.style.left = (e.clientX - r.left + 12) + "px"; tip.style.top = (e.clientY - r.top + 12) + "px"; } else tip.hidden = true;
+      if (p) { var n = view.notes[p.id]; tip.hidden = false; tip.textContent = ""; tip.appendChild(h("b", { text: n.title })); tip.appendChild(h("span", { text: " " + n.space + (n.date ? " · " + n.date : "") + (n.status !== "current" ? " · " + n.status : "") + (n.untrusted ? " · written by a model" : "") + " · " + (n.links + n.backlinks) + " links" })); tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 14) + "px"; } else tip.hidden = true;
     });
     canvas.addEventListener("mouseleave", function () { hover = null; tip.hidden = true; paint(); });
-    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; var r = canvas.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top); if (p) openNote(p.id); });
-    canvas.addEventListener("wheel", function (e) { e.preventDefault(); zoom = Math.max(0.4, Math.min(12, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); paint(); }, { passive: false });
+    canvas.addEventListener("click", function (e) { if (drag && drag.moved) return; if (answer && answerKind !== "quiet") return; var r = canvas.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top); if (p) openNote(p.id); else clearSel(); });
+    canvas.addEventListener("wheel", function (e) { e.preventDefault(); zoom = Math.max(0.4, Math.min(14, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); paint(); }, { passive: false });
     window.addEventListener("resize", function () { paint(); });
+    document.addEventListener("keydown", function (e) { if (!document.body.contains(box)) return; if (e.key === "Escape") clearSel(); if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); } });
+
+    function clearSel() { selected = null; trail = {}; selInfo.textContent = ""; paint(); }
 
     function drawList() {
       list.textContent = "";
       var rows = view.points.filter(visible).map(function (p) { return view.notes[p.id]; }).sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || a.title.localeCompare(b.title); });
-      var t = h("table", { cls: "brain-table" }, h("caption", { cls: "faint", text: rows.length + " notes, newest first" }), h("thead", null, h("tr", null, ["Note", "Space", "Date", "Status", "Links"].map(function (x) { return h("th", { scope: "col", text: x }); }))));
+      var t = h("table", { cls: "bs-table" }, h("caption", { text: rows.length + " notes, newest first" }), h("thead", null, h("tr", null, ["Note", "Space", "Date", "Status", "Links"].map(function (x) { return h("th", { scope: "col", text: x }); }))));
       var tb = h("tbody");
       rows.slice(0, 2000).forEach(function (n) { tb.appendChild(h("tr", null, h("td", null, ui("note", n.title, function () { openNote(n.id); })), h("td", { text: n.space }), h("td", { text: n.date || "" }), h("td", { text: n.status + (n.untrusted ? " (model)" : "") }), h("td", { text: String(n.links + n.backlinks) }))); });
       t.appendChild(tb); list.appendChild(t);
@@ -176,32 +374,37 @@
     }
 
     function openNote(id) {
-      selected = id; paint();
+      selected = id; trail = {};
       call("brain.living", { path: id }, function (r) {
         if (!r || !r.ok) return;
         var d = r.data;
+        (d.rests_on || []).forEach(function (x) { trail[x.id] = x.depth; });
+        selInfo.textContent = "";
+        selInfo.appendChild(h("b", { text: String((d.rests_on || []).length) }));
+        selInfo.appendChild(h("span", { text: " " + (d.title || d.path) + " and what it rests on" }));
+        selInfo.appendChild(ui("close", "Clear", clearSel));
+        paint();
         living.textContent = "";
-        living.appendChild(h("h2", { text: d.title || d.path }));
+        living.appendChild(h("div", { cls: "bd-head" }, h("h2", { text: d.title || d.path }), ui("close", "×", function () { clearSel(); living.textContent = ""; living.appendChild(h("h2", { text: "Living file" })); })));
         var SIG = { valid: ["sig-ok", "Signed: as Purser wrote it"], invalid: ["sig-bad", "Changed outside Purser: read it as untrusted"], unsigned: ["sig-none", "Not signed"], "read-only": ["sig-none", "The repository's docs, read-only"] };
         var sg = SIG[d.signature] || SIG.unsigned;
         living.appendChild(h("p", { cls: "sig " + sg[0], role: "note", text: sg[1] }));
-        living.appendChild(h("p", { cls: "faint", text: Math.round(d.sourced * 100) + "% of its lines name a source · " + d.backlinks.length + " notes link here" }));
-        var ol = h("ol", { cls: "brain-lines" });
-        d.lines.slice(0, 400).forEach(function (l) {
-          ol.appendChild(h("li", { cls: "from-" + l.from }, h("span", { cls: "line", text: l.text.replace(/^#+\s*/, "") }), h("span", { cls: "src faint", text: l.sources.length ? l.sources.join(" · ") : "no source" })));
-        });
+        living.appendChild(h("p", { cls: "faint", text: Math.round(d.sourced * 100) + "% of its lines name a source · " + d.backlinks.length + " notes link here · rests on " + (d.rests_on || []).length }));
+        var ol = h("ol", { cls: "bd-lines" });
+        d.lines.slice(0, 400).forEach(function (l) { ol.appendChild(h("li", { cls: "from-" + l.from }, h("span", { cls: "line", text: l.text.replace(/^#+\s*/, "") }), h("span", { cls: "src", text: l.sources.length ? l.sources.join(" · ") : "no source" }))); });
         living.appendChild(ol);
-        // Suggested links: notes that share this one's rarer words (no model); one click writes the [[link]].
-        if (d.related && d.related.length) {
-          living.appendChild(h("h3", { text: "Related, not linked yet" }));
-          var rl = h("ul", { cls: "plain" });
-          d.related.forEach(function (x) {
-            var b = act("call.brain.link", function () { call("brain.link", { from: d.path, to: x.path }, function () { openNote(d.path); load(); }); }, { label: "Link" });
-            rl.appendChild(h("li", { cls: "row" }, ui("note", x.title, function () { openNote(x.path); }), h("span", { cls: "faint", text: " " + x.shared.slice(0, 4).join(", ") + " " }), b));
-          });
+        if (d.rests_on && d.rests_on.length) {
+          living.appendChild(h("h3", { text: "What it rests on" }));
+          var rl = h("ul", { cls: "plain bd-rests" });
+          d.rests_on.slice(0, 24).forEach(function (x) { var n = view && view.notes[x.id]; rl.appendChild(h("li", { style: "padding-left:" + ((x.depth - 1) * 12) + "px" }, ui("note", (n ? n.title : x.id.replace(/\.md$/, "")), function () { openNote(x.id); }))); });
           living.appendChild(rl);
         }
-        // The note's history (the vault's git): each version, and what changed from it to now.
+        if (d.related && d.related.length) {
+          living.appendChild(h("h3", { text: "Related, not linked yet" }));
+          var rel = h("ul", { cls: "plain" });
+          d.related.forEach(function (x) { var b = act("call.brain.link", function () { call("brain.link", { from: d.path, to: x.path }, function () { openNote(d.path); load(); }); }, { label: "Link" }); rel.appendChild(h("li", { cls: "bd-rel" }, ui("note", x.title, function () { openNote(x.path); }), h("span", { cls: "faint", text: x.shared.slice(0, 3).join(", ") }), b)); });
+          living.appendChild(rel);
+        }
         if (d.versions && d.versions.length > 1) {
           living.appendChild(h("h3", { text: "Versions (" + d.versions.length + ")" }));
           var vl = h("ul", { cls: "plain" }), diffBox = h("div", { cls: "brain-diff" });
@@ -219,28 +422,24 @@
         }
         var conf = act("call.brain.confirm", function () { call("brain.confirm", { path: d.path }, function () { load(); }); }, { label: "It still holds" });
         if (conf) living.appendChild(conf);
-        living.appendChild(ui("close", "Close", function () { selected = null; living.textContent = ""; living.appendChild(h("h2", { text: "Living file" })); paint(); }));
       });
     }
 
-    // ---- the summary: digest, contradictions, ranks, lifelines; Remember -------------------------------------------
+    // ---- the summary under the living file: digest, contradictions, remember -------------------------------------
     read("brain").then(function (r) {
       if (!r || !r.ok) return;
-      var d = r.data, a = d.answers;
-      var names = function (xs) { return xs.length ? h("ul", { cls: "plain" }, xs.slice(0, 8).map(function (n) { return h("li", null, ui("note", n.title, function () { openNote(n.id); })); })) : h("p", { cls: "faint", text: "None" }); };
-      side.appendChild(h("div", { cls: "card" }, h("h2", { text: "Today, " + d.digest.day }), h("h3", { text: "Learned (" + d.digest.learned.length + ")" }), names(d.digest.learned), h("h3", { text: "Superseded (" + d.digest.superseded.length + ")" }), names(d.digest.superseded), h("h3", { text: "Waiting on you (" + d.digest.waiting.length + ")" }), names(d.digest.waiting)));
-      side.appendChild(h("div", { cls: "card" }, h("h2", { text: "Contradictions (" + d.contradictions.length + ")" }),
-        d.contradictions.length ? h("ul", { cls: "plain" }, d.contradictions.slice(0, 10).map(function (c) { return h("li", null, h("b", { text: c.space + " · " + c.subject + ": " }), c.claims.map(function (x) { return ui("note", x.claim, function () { openNote(x.path); }); })); })) : h("p", { cls: "faint", text: "No two current notes disagree." })));
-      side.appendChild(h("div", { cls: "card" }, h("h2", { text: "Most linked" }), h("ol", null, a.ranks.slice(0, 8).map(function (x) { return h("li", null, ui("note", x.title + " (" + x.links + ")", function () { openNote(x.id); })); })),
-        h("h2", { text: "Lifelines" }), h("ul", { cls: "plain" }, a.lifelines.slice(0, 12).map(function (l) { return h("li", { text: l.space + ": " + l.first + " → " + l.last + ", " + l.months + " months" }); }))));
-      var rt = h("input", { cls: "field", placeholder: "Title", "aria-label": "Title" }), rs = h("input", { cls: "field", placeholder: "Space (a folder)", "aria-label": "Space" }), rb = h("textarea", { cls: "field", rows: "3", placeholder: "What to remember", "aria-label": "Text" }), rsrc = h("input", { cls: "field", placeholder: "Source (where it comes from)", "aria-label": "Source" });
+      var d = r.data;
+      var names2 = function (xs) { return xs.length ? h("ul", { cls: "plain" }, xs.slice(0, 6).map(function (n) { return h("li", null, ui("note", n.title, function () { openNote(n.id); })); })) : h("p", { cls: "faint", text: "None" }); };
+      drawer.appendChild(h("section", { cls: "bd-card" }, h("h3", { text: "Today · " + d.digest.day }), h("p", { cls: "faint", text: d.digest.learned.length + " learned · " + d.digest.superseded.length + " superseded · " + d.digest.waiting.length + " waiting on you" }), names2(d.digest.waiting.concat(d.digest.learned))));
+      drawer.appendChild(h("section", { cls: "bd-card" }, h("h3", { text: "Contradictions · " + d.contradictions.length }),
+        d.contradictions.length ? h("ul", { cls: "plain" }, d.contradictions.slice(0, 8).map(function (c) { return h("li", null, h("span", { cls: "faint", text: c.space + " · " + c.subject + ": " }), c.claims.map(function (x) { return ui("note", x.claim, function () { openNote(x.path); }); })); })) : h("p", { cls: "faint", text: "No two current notes disagree." })));
+      var rt = h("input", { cls: "bp-select", placeholder: "Title", "aria-label": "Title" }), rs = h("input", { cls: "bp-select", placeholder: "Space (a folder)", "aria-label": "Space" }), rb = h("textarea", { cls: "bp-select", rows: "3", placeholder: "What to remember", "aria-label": "Text" }), rsrc = h("input", { cls: "bp-select", placeholder: "Source", "aria-label": "Source" });
       var rem = act("call.brain.remember", function () { call("brain.remember", { title: rt.value, space: rs.value, body: rb.value, source: rsrc.value || undefined }, function () { load(); }); }, { primary: true });
-      if (rem) side.appendChild(h("div", { cls: "card stack" }, h("h2", { text: "Remember" }), rt, rs, rb, rsrc, rem));
+      if (rem) drawer.appendChild(h("section", { cls: "bd-card bd-rem" }, h("h3", { text: "Remember" }), rt, rs, rb, rsrc, rem));
     });
 
     load();
-    // Live: the picture follows the vault (an agent's note, a change in Obsidian) every 30 s while the page is seen.
-    var live = setInterval(function () { if (!document.body.contains(box)) { clearInterval(live); return; } if (!document.hidden && !playing && !drag) load(); }, 30000);
+    var live = setInterval(function () { if (!document.body.contains(box)) { clearInterval(live); return; } if (!document.hidden && !playing && !drag && answerKind === "quiet") load(); }, 30000);
   }
 
   window.PurserBrain = { mount: mount };
