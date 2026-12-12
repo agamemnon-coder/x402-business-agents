@@ -1117,7 +1117,7 @@ export const LIVE = {
     pool_day_cap: "today's live budget for Claude is used", company_cap: "this test company's live budget for Claude is used",
     address_cap: "today's live budget for Claude from this address is used", all_time_cap: "the live budget for Claude is used",
     action_budget: "the demo's Claude budget is used up", switch_off: "live Claude is switched off", no_key: "live Claude is not set up",
-    busy: "Claude is busy",
+    busy: "Claude is busy", pilot_allowance: "Claude's pilot allowance of 100 reads is used",
   } as Record<string, string>,
   method: { passkey: "with your passkey" } as Record<string, string>,
   status: {

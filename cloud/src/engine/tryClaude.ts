@@ -7,13 +7,28 @@ import { readSwitches } from "../try/switches.js";
 import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { claudeAccess } from "./claudeAccess.js";
+import { isPilot, pilotSwitches, withPilotAllowance } from "../pilotReads.js";
 
 export interface TryClaudeEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string }
 
+/**
+ * 12 Dec (the pilot programme, ../pilotReads.ts): a pilot company reads under its own pool ("pilot") and caps, so its
+ * Claude is on wherever the deployment has ENGINE_CLAUDE=on and the key, and held to its allowance of 100 reads. A
+ * company whose mode cannot be read is not taken for a pilot (the demo's switches apply: fail closed).
+ */
 export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): ReturnType<typeof claudeAccess> {
-  return claudeAccess({
+  const pilot = async () => isPilot(sql, tenantId).catch(() => false);
+  const access = claudeAccess({
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, sql, tenantId,
-    switches: async (s) => { try { return await readSwitches(s); } catch { return {}; } },
-    scopes: async (s, id) => { const x = await tryScopes(s, id).catch(() => null); return { pool: x?.pool ?? "smoke", address: x?.addr ?? null }; },
+    switches: async (s) => {
+      let sw: Record<string, unknown>;
+      try { sw = await readSwitches(s); } catch { return {}; }
+      return (await pilot()) ? pilotSwitches(sw) : sw;
+    },
+    scopes: async (s, id) => {
+      if (await pilot()) return { pool: "pilot", address: null };
+      const x = await tryScopes(s, id).catch(() => null); return { pool: x?.pool ?? "smoke", address: x?.addr ?? null };
+    },
   });
+  return access ? withPilotAllowance(access, sql, tenantId) : access;
 }
