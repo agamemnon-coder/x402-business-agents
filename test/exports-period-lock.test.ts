@@ -20,7 +20,7 @@ import { closeMonth, closeYear } from "../src/ledger/close.js";
 import { postEntry } from "../src/ledger/core.js";
 import { datevBuchungsstapel } from "../src/ledger/datev.js";
 import { exportCsv, exportJson } from "../src/ledger/export.js";
-import { monthClosedAt, periodColumn, periodLockCheck, PeriodLockBreach } from "../src/ledger/periodLock.js";
+import { assertMonthLocks, monthClosedAt, periodColumn, periodLockCheck, PeriodLockBreach } from "../src/ledger/periodLock.js";
 import { ledgerRows, lockMonth, verifyLedgerRows } from "../src/ledger/core.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { sha256Hex } from "../src/lib/terms.js";
@@ -272,7 +272,9 @@ describe("the period lock against a row written around the ledger with a date of
       const r = await fetch(`${base}/api/payables/reports/2026-10/pack.pdf`);
       expect(r.status).toBe(409);
       expect(String(((await r.json()) as { error: string }).error)).toMatch(/written into a closed month after it closed/);
-      const ok = await fetch(`${base}/api/payables/reports/2026-11/pack.pdf`);
+      // November's pack carries balances run through October's breach: refused too. September's, before it, is not.
+      expect((await fetch(`${base}/api/payables/reports/2026-11/pack.pdf`)).status).toBe(409);
+      const ok = await fetch(`${base}/api/payables/reports/2026-09/pack.pdf`);
       expect(ok.status).toBe(200);
       const out = await syncVault(db, new LocalSink(join(dir, "vault")), { company: "Northwind Outdoor", now: T("2026-12-01"), today: "2026-12-01" });
       expect(out.refused.map((x) => x.key)).toEqual(expect.arrayContaining(["month:2026-10", "pack:2026-10", "export:2026-10"]));
@@ -281,5 +283,48 @@ describe("the period lock against a row written around the ledger with a date of
       server.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("REFUSES a later closed month's pack and report while an earlier closed month holds a breach (running balances)", async () => {
+    const db = ledger();
+    closeMonth(db, "2026-11", "cfo", T("2026-12-02"));
+    writeBackdated(db, "2026-10-30T09:00:00.000Z");
+    expect(() => assertMonthLocks(db, "2026-11")).toThrow(PeriodLockBreach);
+    expect(() => assertMonthLocks(db, "2026-09")).not.toThrow();
+    const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "lock-r-"));
+    try {
+      const out = await syncVault(db, new LocalSink(join(dir, "vault")), { company: "Northwind Outdoor", now: T("2026-12-03"), today: "2026-12-03" });
+      expect(out.refused.map((x) => x.key)).toEqual(expect.arrayContaining(["month:2026-11", "pack:2026-11", "month:2026-10", "pack:2026-10"]));
+      expect(out.added.filter((a) => ["month", "pack"].includes(a.kind))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not breach a lock that kept its last entry when the clock stepped back before the close", () => {
+    const db = openDb(":memory:");
+    // The second October entry is written with a clock 5 minutes behind the first (an NTP step), both before the close.
+    postEntry(db, { date: "2026-10-20", description: "Payment A", created_by: "test", source_key: "pay:A", lines: [
+      { account: "2100", debit: 100, currency: "EUR" }, { account: "1200", credit: 100, currency: "EUR" }] }, new Date("2026-10-20T12:05:00Z"));
+    postEntry(db, { date: "2026-10-21", description: "Payment B", created_by: "test", source_key: "pay:B", lines: [
+      { account: "2100", debit: 200, currency: "EUR" }, { account: "1200", credit: 200, currency: "EUR" }] }, new Date("2026-10-20T12:00:00Z"));
+    // And a lock whose own time is a moment before the last entry's (made beside it on another clock).
+    closeMonth(db, "2026-10", "cfo", new Date("2026-10-20T11:59:00Z"));
+    expect(periodLockCheck(db, ledgerRows(db))).toEqual({ closed_through: "2026-10", ok: true, breaches: [] });
+    expect(header(datevBuchungsstapel(db, "2026-10", T("2026-12-01")).csv)[20]).toBe("1");
+  });
+
+  it("closes a year through lockMonth's own transaction inside closeYear's (a savepoint), each month keeping the closing entry as its last", () => {
+    const db = openDb(":memory:");
+    postEntry(db, { date: "2026-06-10", description: "Consulting", created_by: "test", source_key: "cost:1", lines: [
+      { account: "6900", debit: 10_000, currency: "EUR" }, { account: "1200", credit: 10_000, currency: "EUR" }] }, T("2026-06-10"));
+    const y = closeYear(db, 2026, "cfo", T("2027-01-20"));
+    const locks = db.prepare("SELECT month, kind, last_entry_id FROM ledger_locks ORDER BY month").all() as { month: string; kind: string; last_entry_id: number }[];
+    expect(locks).toHaveLength(12);
+    expect(new Set(locks.map((l) => `${l.kind}:${l.last_entry_id}`))).toEqual(new Set([`year:${y.entry_id}`]));
+    expect(periodLockCheck(db, ledgerRows(db)).ok).toBe(true);
+    // A second close is refused and adds no lock.
+    expect(() => closeYear(db, 2026, "cfo", T("2027-01-21"))).toThrow(/already closed/);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM ledger_locks").get() as { n: number }).n).toBe(12);
   });
 });

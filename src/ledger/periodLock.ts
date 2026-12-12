@@ -14,7 +14,9 @@
 //                  (the hash is not keyed, so a recomputed chain verifies on its own; the lock is what pins it);
 //   backdated      an entry in a closed month whose created_at is earlier than the entry before it: the ledger writes in
 //                  order, so time going backwards by entry_id is a row written with a date of its choosing;
-//   written_after  created_at after the close (the only check a lock made before the columns existed can give).
+//   written_after  created_at after the close.
+// The last two are read only for a month closed by a lock made before the columns existed (last_entry_id null): with
+// the last entry kept, they would only add false breaches (a clock stepped back, a lock made beside a posting).
 //
 // A month is closed from the earliest lock of it or of any later month (closing a month closes every month before it),
 // so its close time is the earliest locked_at among the locks of that month and after, and its last entry the lowest
@@ -76,6 +78,17 @@ function monthLastEntry(rows: LockRow[], month: string): number | null {
   return id;
 }
 
+/**
+ * Whether the lock that closed `month` (the earliest of it and after) kept no last entry: made before the columns
+ * existed. Only then are the created_at checks read; a lock with its last entry has the stronger check, and created_at
+ * would only add false breaches (a clock stepped back, a lock made concurrently with a posting).
+ */
+function closedByLegacyLock(rows: LockRow[], month: string): boolean {
+  let first: LockRow | null = null;
+  for (const r of rows) if (r.month >= month && (first === null || r.locked_at < first.locked_at)) first = r;
+  return first !== null && first.last_entry_id === null;
+}
+
 /** The year's own closing entry, and nothing that only borrows its key: close-year:<Y>, on <Y>-12-31, P&L to retained earnings. */
 export function isYearClosingEntry(e: LedgerEntry): boolean {
   const year = e.posting_date.slice(0, 4);
@@ -91,6 +104,7 @@ export function periodLockCheck(db: DB, entries: LedgerEntry[]): PeriodLockCheck
   if (closedThrough !== null) {
     const closedAt = new Map<string, string | null>();
     const lastAt = new Map<string, number | null>();
+    const legacy = new Map<string, boolean>();
     // created_at of the entry written just before each one, from the whole ledger (the scope may be one month).
     const order = db.prepare("SELECT entry_id, created_at FROM ledger_entries ORDER BY entry_id").all() as { entry_id: number; created_at: string }[];
     const before = new Map<number, string>();
@@ -104,12 +118,13 @@ export function periodLockCheck(db: DB, entries: LedgerEntry[]): PeriodLockCheck
       if (month > closedThrough) continue;
       if (earliestScoped === null || month < earliestScoped) earliestScoped = month;
       if (isYearClosingEntry(e)) continue;
-      if (!closedAt.has(month)) { closedAt.set(month, monthClosedAt(rows, month)); lastAt.set(month, monthLastEntry(rows, month)); }
+      if (!closedAt.has(month)) { closedAt.set(month, monthClosedAt(rows, month)); lastAt.set(month, monthLastEntry(rows, month)); legacy.set(month, closedByLegacyLock(rows, month)); }
       const at = closedAt.get(month);
       if (!at) continue;
       const last = lastAt.get(month);
       const prev = before.get(e.entry_id);
       if (last !== null && last !== undefined && e.entry_id > last) push(e, at, "after_lock");
+      else if (!legacy.get(month)) continue;
       else if (e.created_at > at) push(e, at, "written_after");
       else if (prev !== undefined && e.created_at < prev) push(e, at, "backdated");
     }
@@ -132,9 +147,13 @@ export function assertPeriodLocks(db: DB, entries: LedgerEntry[]): void {
   if (!c.ok) throw new PeriodLockBreach(c.breaches);
 }
 
-/** Throws PeriodLockBreach when the month (YYYY-MM) holds such an entry: for what is built from the month's figures (the month pack, the month report). */
+/**
+ * Throws PeriodLockBreach when any entry posted up to the end of `month` (YYYY-MM) is such an entry: for what is built
+ * from balances run up to the month's end (the month pack, the month report), so a breach in an earlier closed month
+ * stops every later month's pack and report too.
+ */
 export function assertMonthLocks(db: DB, month: string): void {
-  assertPeriodLocks(db, ledgerRows(db).filter((e) => e.posting_date.slice(0, 7) === month));
+  assertPeriodLocks(db, ledgerRows(db).filter((e) => e.posting_date.slice(0, 7) <= month));
 }
 
 /**

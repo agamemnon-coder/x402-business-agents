@@ -32,8 +32,10 @@ more than one bank line) is listed by the command as not exported, with why, nev
 - **The period lock** (`src/ledger/periodLock.ts`): a month holding an entry written into it after it closed (the
   ledger itself never posts there: a late item goes to the first open month) is refused with the entry named, never
   exported. "After it closed" is read from the lock, not from the entry's own `created_at`: each lock keeps the
-  ledger's last entry (id and hash) when it was made, so an entry in a closed month with a higher id, a lock whose last
-  entry hashes differently now (the chain rewritten), or a `created_at` going back by entry id is a breach. The year's
+  ledger's last entry (id and hash) when it was made, so an entry in a closed month with a higher id, or a lock whose
+  last entry hashes differently now (the chain rewritten), is a breach; for a lock made before it kept its last entry,
+  a `created_at` after the close or going back by entry id is. A month pack or report, built on balances run up to its
+  month's end, is refused while any month up to it holds a breach. The year's
   closing entry (exactly `close-year:<Y>`, on `<Y>-12-31`, profit and loss to retained earnings) is the one entry posted
   into a closed month on purpose and does not count. A closed month is written fixed only while the ledger's whole
   chain verifies. The same check stops the accountant's month export, the month pack and report, the whole-ledger CSV
