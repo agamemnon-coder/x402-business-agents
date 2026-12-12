@@ -34,8 +34,8 @@ export const FACTS = {
       { versions: ["v1.0-submission"], date: "8 Nov 2026" },
       { versions: ["v1.1-submission"], date: "15 Nov 2026" },
       { versions: ["v1.2.0"], date: "19 Nov 2026" },
-      { versions: ["v1.3.0", "v1.3.2"], date: "20 Nov 2026" },
-      { versions: ["v1.4.0"], date: "21 Nov 2026" },
+      // 12 Dec 2026: v1.3.0 to v1.4.0 share a chip (20 and 21 Nov), so the picture stays under 16 KB with v1.9.0.
+      { versions: ["v1.3.0", "v1.4.0"], date: "20 and 21 Nov 2026" },
       { versions: ["v1.5.0"], date: "26 Nov 2026" },
       { versions: ["v1.5.1", "v1.5.4"], date: "26 and 27 Nov 2026" },
       { versions: ["v1.6.0"], date: "1 Dec 2026" },
@@ -43,6 +43,7 @@ export const FACTS = {
       { versions: ["v1.7.0", "v1.7.1"], date: "2 and 3 Dec 2026" },
       // v1.8.0 has no chip: tagged on 5 Dec 2026 but never published (its release gate failed); v1.8.1 ships its work.
       { versions: ["v1.8.1"], date: "5 Dec 2026" },
+      { versions: ["v1.9.0"], date: "12 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],

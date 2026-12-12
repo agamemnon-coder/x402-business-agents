@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-label="Purser v1.9.0, 12 December 2026: Purser OS (Brain, Office, Files, a post-quantum VPN key, TPM records), post-quantum cryptography (79 uses, 21 post-quantum and 17 hybrid), Purser Pilot (Shadow mode, the supplier list, the sandbox) and Purser Cloud (X-Wing data keys, Ed25519 and ML-DSA-65 signed exports, webhooks and checkpoints) around the CFO's passkey approval. 55 of 55 attacks on the payment path stopped, a CBOM of 51 assets, 35 pull requests, 569 of 1,147 checklist items done. Test money only; most of it built and tested, not yet deployed (animated).">
+<style>
+.t{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+.rail{stroke-dasharray:4 10;animation:dash 1.6s linear infinite}
+.pkt{animation:pkt 5.2s cubic-bezier(.45,0,.25,1) infinite}
+.halo{animation:breathe 4.6s ease-in-out infinite}
+.ping{animation:ping 2.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.scan{animation:scan 6s ease-in-out infinite}
+.lat{animation:lat 3.2s ease-in-out infinite}
+.rise{animation:rise .9s ease-out both}
+.sig{stroke-dasharray:140;stroke-dashoffset:140;animation:sig 4.8s ease-in-out infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes ping{0%{transform:scale(.6);opacity:.85}100%{transform:scale(2.1);opacity:0}}
+@keyframes pkt{0%{offset-distance:0%;opacity:0}8%{opacity:1}90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes scan{0%,100%{transform:translateY(0)}50%{transform:translateY(22px)}}
+@keyframes lat{0%,100%{opacity:.25}50%{opacity:.9}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sig{0%{stroke-dashoffset:140}45%,80%{stroke-dashoffset:0}100%{stroke-dashoffset:-140}}
+@media (prefers-reduced-motion: reduce){.rail,.pkt,.halo,.ping,.scan,.lat,.rise,.sig{animation:none}.pkt,.ping{opacity:0}.sig{stroke-dashoffset:0}}
+</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7faff"/><stop offset="1" stop-color="#e8f0fd"/></linearGradient>
+<radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1d63d8" stop-opacity=".32"/><stop offset="1" stop-color="#1d63d8" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d63d8"/><stop offset="1" stop-color="#6b4fd8"/></linearGradient>
+</defs>
+<rect width="1200" height="760" fill="url(#bg)"/>
+<line x1="0" y1="96" x2="60" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="40" y1="96" x2="100" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="80" y1="96" x2="140" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="120" y1="96" x2="180" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="160" y1="96" x2="220" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="200" y1="96" x2="260" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="240" y1="96" x2="300" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="280" y1="96" x2="340" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="320" y1="96" x2="380" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="360" y1="96" x2="420" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="400" y1="96" x2="460" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="440" y1="96" x2="500" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="480" y1="96" x2="540" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="520" y1="96" x2="580" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="560" y1="96" x2="620" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="600" y1="96" x2="660" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="640" y1="96" x2="700" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="680" y1="96" x2="740" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="720" y1="96" x2="780" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="760" y1="96" x2="820" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="800" y1="96" x2="860" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="840" y1="96" x2="900" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="880" y1="96" x2="940" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="920" y1="96" x2="980" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="960" y1="96" x2="1020" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="1000" y1="96" x2="1060" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="1040" y1="96" x2="1100" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="1080" y1="96" x2="1140" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="1120" y1="96" x2="1180" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<line x1="1160" y1="96" x2="1220" y2="664" stroke="#9db8e6" stroke-opacity=".10" stroke-width="1"/>
+<text class="t rise" x="600.0" y="52" text-anchor="middle" font-size="30" font-weight="800" fill="#0b1730">Purser v1.9.0</text>
+<text class="t rise" x="600.0" y="80" text-anchor="middle" font-size="15" fill="#475a7d">12 December 2026 · post-quantum Cloud and OS · the pilot for real companies · test money only</text>
+<path class="rail" d="M370 232 C 485.0 232, 485.0 372, 600 372" fill="none" stroke="#1d63d8" stroke-opacity=".55" stroke-width="2"/>
+<circle class="pkt" r="4.5" fill="#1d63d8" style="offset-path:path('M370 232 C 485.0 232, 485.0 372, 600 372');animation-delay:0s"/>
+<circle class="pkt" r="4.5" fill="#1d63d8" style="offset-path:path('M370 232 C 485.0 232, 485.0 372, 600 372');animation-delay:1.7s"/>
+<circle class="pkt" r="4.5" fill="#1d63d8" style="offset-path:path('M370 232 C 485.0 232, 485.0 372, 600 372');animation-delay:3.4s"/>
+<path class="rail" d="M370 534 C 485.0 534, 485.0 372, 600 372" fill="none" stroke="#6b4fd8" stroke-opacity=".55" stroke-width="2"/>
+<circle class="pkt" r="4.5" fill="#6b4fd8" style="offset-path:path('M370 534 C 485.0 534, 485.0 372, 600 372');animation-delay:0.4s"/>
+<circle class="pkt" r="4.5" fill="#6b4fd8" style="offset-path:path('M370 534 C 485.0 534, 485.0 372, 600 372');animation-delay:2.1s"/>
+<circle class="pkt" r="4.5" fill="#6b4fd8" style="offset-path:path('M370 534 C 485.0 534, 485.0 372, 600 372');animation-delay:3.8s"/>
+<path class="rail" d="M830 232 C 715.0 232, 715.0 372, 600 372" fill="none" stroke="#0f8a52" stroke-opacity=".55" stroke-width="2"/>
+<circle class="pkt" r="4.5" fill="#0f8a52" style="offset-path:path('M830 232 C 715.0 232, 715.0 372, 600 372');animation-delay:0s"/>
+<circle class="pkt" r="4.5" fill="#0f8a52" style="offset-path:path('M830 232 C 715.0 232, 715.0 372, 600 372');animation-delay:1.7s"/>
+<circle class="pkt" r="4.5" fill="#0f8a52" style="offset-path:path('M830 232 C 715.0 232, 715.0 372, 600 372');animation-delay:3.4s"/>
+<path class="rail" d="M830 534 C 715.0 534, 715.0 372, 600 372" fill="none" stroke="#b86e00" stroke-opacity=".55" stroke-width="2"/>
+<circle class="pkt" r="4.5" fill="#b86e00" style="offset-path:path('M830 534 C 715.0 534, 715.0 372, 600 372');animation-delay:0.4s"/>
+<circle class="pkt" r="4.5" fill="#b86e00" style="offset-path:path('M830 534 C 715.0 534, 715.0 372, 600 372');animation-delay:2.1s"/>
+<circle class="pkt" r="4.5" fill="#b86e00" style="offset-path:path('M830 534 C 715.0 534, 715.0 372, 600 372');animation-delay:3.8s"/>
+<circle class="halo" cx="600" cy="372" r="150" fill="url(#h)"/>
+<circle class="ping" cx="600" cy="372" r="62" fill="none" stroke="#1d63d8" stroke-width="2"/>
+<circle class="ping" cx="600" cy="372" r="62" fill="none" stroke="#6b4fd8" stroke-width="2" style="animation-delay:1.4s"/>
+<circle cx="600" cy="372" r="74" fill="#ffffff" stroke="url(#sh)" stroke-width="3"/>
+<path d="M600 328 L634 342 L634 376 C634 398 616 412 600 420 C584 412 566 398 566 376 L566 342 Z" fill="none" stroke="url(#sh)" stroke-width="3.5"/>
+<path class="sig" d="M584 374 L596 387 L618 360" fill="none" stroke="#0f8a52" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="t" x="600" y="474" text-anchor="middle" font-size="15" font-weight="700" fill="#0b1730">The CFO signs the exact terms</text>
+<text class="t" x="600" y="493" text-anchor="middle" font-size="12.5" fill="#475a7d">passkey (Face ID) + an ML-DSA-87 leg · one changed cent is refused</text>
+<g class="rise">
+<rect x="50" y="150" width="320" height="164" rx="16" fill="#ffffff" stroke="#c9d8f2" stroke-width="1.5"/>
+<rect x="50" y="150" width="6" height="164" rx="3" fill="#1d63d8"/>
+<circle class="halo" cx="346" cy="176" r="6" fill="#1d63d8"/>
+<text class="t" x="74" y="184" font-size="19" font-weight="800" fill="#1d63d8">Purser OS</text>
+<text class="t" x="74" y="214" font-size="13.5" fill="#0b1730">Brain: command, flow, graph, agent</text>
+<text class="t" x="74" y="238" font-size="13.5" fill="#0b1730">Office, Files, Print, VPS, radios</text>
+<text class="t" x="74" y="262" font-size="13.5" fill="#0b1730">VPN with an ML-KEM-768 pre-shared key</text>
+<text class="t" x="74" y="286" font-size="13.5" fill="#0b1730">TPM records, a kill switch, Labs</text>
+<rect class="scan" x="252" y="166" width="60" height="3" rx="1.5" fill="#1d63d8" opacity=".7"/>
+</g>
+<g class="rise">
+<rect x="50" y="452" width="320" height="164" rx="16" fill="#ffffff" stroke="#c9d8f2" stroke-width="1.5"/>
+<rect x="50" y="452" width="6" height="164" rx="3" fill="#6b4fd8"/>
+<circle class="halo" cx="346" cy="478" r="6" fill="#6b4fd8"/>
+<text class="t" x="74" y="486" font-size="19" font-weight="800" fill="#6b4fd8">Post-quantum</text>
+<text class="t" x="74" y="516" font-size="13.5" fill="#0b1730">79 crypto uses, each with a reason</text>
+<text class="t" x="74" y="540" font-size="13.5" fill="#0b1730">21 post-quantum, 17 hybrid</text>
+<text class="t" x="74" y="564" font-size="13.5" fill="#0b1730">ML-DSA-65, ML-KEM-768, X-Wing</text>
+<text class="t" x="74" y="588" font-size="13.5" fill="#0b1730">the CFO's passkey + an ML-DSA-87 leg</text>
+<circle class="lat" cx="258" cy="468" r="2.2" fill="#6b4fd8" style="animation-delay:0.00s"/>
+<circle class="lat" cx="258" cy="479" r="2.2" fill="#6b4fd8" style="animation-delay:0.25s"/>
+<circle class="lat" cx="258" cy="490" r="2.2" fill="#6b4fd8" style="animation-delay:0.50s"/>
+<circle class="lat" cx="271" cy="468" r="2.2" fill="#6b4fd8" style="animation-delay:0.25s"/>
+<circle class="lat" cx="271" cy="479" r="2.2" fill="#6b4fd8" style="animation-delay:0.50s"/>
+<circle class="lat" cx="271" cy="490" r="2.2" fill="#6b4fd8" style="animation-delay:0.75s"/>
+<circle class="lat" cx="284" cy="468" r="2.2" fill="#6b4fd8" style="animation-delay:0.50s"/>
+<circle class="lat" cx="284" cy="479" r="2.2" fill="#6b4fd8" style="animation-delay:0.75s"/>
+<circle class="lat" cx="284" cy="490" r="2.2" fill="#6b4fd8" style="animation-delay:1.00s"/>
+<circle class="lat" cx="297" cy="468" r="2.2" fill="#6b4fd8" style="animation-delay:0.75s"/>
+<circle class="lat" cx="297" cy="479" r="2.2" fill="#6b4fd8" style="animation-delay:1.00s"/>
+<circle class="lat" cx="297" cy="490" r="2.2" fill="#6b4fd8" style="animation-delay:1.25s"/>
+</g>
+<g class="rise">
+<rect x="830" y="150" width="320" height="164" rx="16" fill="#ffffff" stroke="#c9d8f2" stroke-width="1.5"/>
+<rect x="830" y="150" width="6" height="164" rx="3" fill="#0f8a52"/>
+<circle class="halo" cx="1126" cy="176" r="6" fill="#0f8a52"/>
+<text class="t" x="854" y="184" font-size="19" font-weight="800" fill="#0f8a52">Purser Pilot</text>
+<text class="t" x="854" y="214" font-size="13.5" fill="#0b1730">Shadow mode: Purser beside your process</text>
+<text class="t" x="854" y="238" font-size="13.5" fill="#0b1730">your supplier list (never a full IBAN)</text>
+<text class="t" x="854" y="262" font-size="13.5" fill="#0b1730">a sandbox with its own invoices</text>
+<text class="t" x="854" y="286" font-size="13.5" fill="#0b1730">onboarding, step by step</text>
+</g>
+<g class="rise">
+<rect x="830" y="452" width="320" height="164" rx="16" fill="#ffffff" stroke="#c9d8f2" stroke-width="1.5"/>
+<rect x="830" y="452" width="6" height="164" rx="3" fill="#b86e00"/>
+<circle class="halo" cx="1126" cy="478" r="6" fill="#b86e00"/>
+<text class="t" x="854" y="486" font-size="19" font-weight="800" fill="#b86e00">Purser Cloud</text>
+<text class="t" x="854" y="516" font-size="13.5" fill="#0b1730">data keys wrapped with X-Wing</text>
+<text class="t" x="854" y="540" font-size="13.5" fill="#0b1730">exports, webhooks, checkpoints signed</text>
+<text class="t" x="854" y="564" font-size="13.5" fill="#0b1730">Ed25519 + ML-DSA-65</text>
+<text class="t" x="854" y="588" font-size="13.5" fill="#0b1730">one company never sees another's</text>
+</g>
+<rect x="75.0" y="664" width="255" height="38" rx="19" fill="#ffffff" stroke="#c9d8f2"/>
+<text class="t" x="202.5" y="688" text-anchor="middle" font-size="14" font-weight="700" fill="#0b1730">55 of 55 attacks stopped</text>
+<rect x="340.0" y="664" width="255" height="38" rx="19" fill="#ffffff" stroke="#c9d8f2"/>
+<text class="t" x="467.5" y="688" text-anchor="middle" font-size="14" font-weight="700" fill="#0b1730">a CBOM of 51 assets</text>
+<rect x="605.0" y="664" width="255" height="38" rx="19" fill="#ffffff" stroke="#c9d8f2"/>
+<text class="t" x="732.5" y="688" text-anchor="middle" font-size="14" font-weight="700" fill="#0b1730">35 pull requests</text>
+<rect x="870.0" y="664" width="255" height="38" rx="19" fill="#ffffff" stroke="#c9d8f2"/>
+<text class="t" x="997.5" y="688" text-anchor="middle" font-size="14" font-weight="700" fill="#0b1730">569 of 1,147 checklist items done</text>
+<text class="t" x="600.0" y="736" text-anchor="middle" font-size="12" fill="#475a7d">Built and tested; most of it not yet deployed. Every figure from a committed record. Test money only.</text>
+</svg>

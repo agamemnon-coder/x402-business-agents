@@ -6,7 +6,7 @@
 //   agent), the seven money-path invariants as each file words them, the checks before a push, and that a person
 //   reviews and merges. Both files are read as instructions by agents, so only a compact header (the mark, badges, jump
 //   links; no second title) and the picture go above their first heading; every line below is left as it was.
-// - CHANGELOG.md: the releases from v1.2.0 to v1.8.1, their dates (ROADMAP.md's table) and the pull requests each
+// - CHANGELOG.md: the releases from v1.2.0 to v1.9.0, their dates (ROADMAP.md's table) and the pull requests each
 //   release's notes count. Its header is scripts/changelog.ts's, which puts the picture under it.
 // - CONTRIBUTING.md: from a branch to main (checks, CI's required checks, the AI review where it runs, a person merges),
 //   money as integer cents and the refusal test rule.
@@ -59,6 +59,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.7.1"], date: "3 Dec 2026", prs: 4, since: "v1.7.0" },
   { versions: ["v1.8.0"], date: "4 Dec 2026", prs: 8, since: "v1.7.0" },
   { versions: ["v1.8.1"], date: "5 Dec 2026", prs: 17, since: "v1.7.0" },
+  { versions: ["v1.9.0"], date: "12 Dec 2026", prs: 35, since: "v1.8.1" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */
@@ -183,10 +184,10 @@ export function changelogSvg(theme: Theme): string {
     const yy = y(i), last = i === RELEASES.length - 1, col = last ? c.ok : c.accent;
     const bar = r.prs === undefined
       ? mono(c, 262, yy + 29, "patches · counted in v1.6.0's notes", c.faint, 12, 500)
-      : `<rect x="262" y="${yy + 12}" width="${Math.max(6, Math.round((r.prs / max) * 250))}" height="10" rx="5" fill="${col}" opacity="${last ? 1 : 0.8}"/>` +
+      : `<rect x="262" y="${yy + 12}" width="${Math.max(6, Math.round((r.prs / max) * 250))}" height="10" rx="5" fill="${col}"${last ? "" : ' opacity=".8"'}/>` +
         mono(c, 262, yy + 39, `since ${r.since}`, c.faint, 11, 500) +
         `<text x="596" y="${yy + 22}" text-anchor="end" font-family="${MONO}" font-size="14" font-weight="800" fill="${col}">${r.prs}</text>`;
-    return `<rect x="${X + 24}" y="${yy}" width="${610 - X - 24}" height="${h}" rx="12" fill="${c.card}" stroke="${last ? col : c.line}" stroke-opacity="${last ? 0.5 : 1}"/>` +
+    return `<rect x="${X + 24}" y="${yy}" width="${610 - X - 24}" height="${h}" rx="12" fill="${c.card}" stroke="${last ? col : c.line}"${last ? ' stroke-opacity=".5"' : ""}/>` +
       (last ? `<circle class="ping" cx="${X}" cy="${yy + h / 2}" r="9" fill="${col}"/>` : "") +
       `<circle cx="${X}" cy="${yy + h / 2}" r="6" fill="${c.card2}" stroke="${col}" stroke-width="2"/>` +
       `<text x="${X + 38}" y="${yy + 21}" font-family="${FONT}" font-size="15" font-weight="800" fill="${last ? col : c.title}">${esc(releaseName(r.versions))}</text>` +
@@ -206,7 +207,7 @@ ${foot(c, nb + 90, "Counts: each release's notes · dates: ROADMAP.md · test mo
   return frame(c, 640, nb + 112, `${CHANGELOG_ALT_LONG}`, body);
 }
 
-const CHANGELOG_ALT_LONG = `Release by release, the pull requests in each, as each release's notes count them: ${RELEASES.map((r) => `${releaseName(r.versions)} on ${r.date}${r.prs === undefined ? ", patches counted in v1.6.0's notes" : `, ${prs(r.prs)} since ${r.since}`}`).join("; ")}. Below the picture, every pull request since ${RELEASES.at(-1)!.since}, generated from git by npm run changelog. Test money only.`;
+const CHANGELOG_ALT_LONG = `Each release, its date, its notes' pull requests since the tag named: ${RELEASES.map((r) => `${releaseName(r.versions)}, ${r.date}: ${r.prs === undefined ? "patches counted in v1.6.0's notes" : `${r.prs} since ${r.since}`}`).join("; ")}. Below: every pull request since ${RELEASES.at(-1)!.since} (npm run changelog). Test money only.`;
 export const CHANGELOG_ALT = `The releases from ${RELEASES[0]!.versions[0]} to ${RELEASES.at(-1)!.versions[0]} (${RELEASES.at(-1)!.date}), each with its date and the pull requests its notes count; below, every pull request since ${RELEASES.at(-1)!.since} (animated)`;
 
 // ---------------------------------------------------------------- CONTRIBUTING.md

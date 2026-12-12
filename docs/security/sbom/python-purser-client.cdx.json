@@ -14,10 +14,10 @@
   },
   "component": {
    "type": "library",
-   "bom-ref": "pkg:pypi/purser-client@1.8.1",
+   "bom-ref": "pkg:pypi/purser-client@1.9.0",
    "name": "purser-client",
-   "version": "1.8.1",
-   "purl": "pkg:pypi/purser-client@1.8.1",
+   "version": "1.9.0",
+   "purl": "pkg:pypi/purser-client@1.9.0",
    "description": "Purser's Python client (sdk/python): standard library only, no runtime dependencies"
   }
  },
@@ -99,9 +99,9 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:pypi/purser-client@1.8.1",
+   "ref": "pkg:pypi/purser-client@1.9.0",
    "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:5f30037b-38bf-8fa9-be4d-927c7302efa2"
+ "serialNumber": "urn:uuid:c24c6e38-fa79-8301-8e53-894dcbb200a2"
 }
