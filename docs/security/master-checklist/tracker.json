@@ -11317,6 +11317,26 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-127",
+   "title": "A test environment in the OS with every beta on, isolated: its own home, no credential, no network beyond the loopback, no Unix socket to the gate or the vault, started only on request",
+   "status": "done",
+   "evidence": "appliance/workstation/src/labs.ts; bin/purser-desk-test.ts; rootfs/usr/lib/systemd/user/purser-desk-test.service; labs.open_test; test/purser-os-labs.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-128",
+   "title": "Secure messages and mail with other people from Purser OS: end-to-end, post-quantum hybrid (the pqenc envelope), keys on the device, through a relay that sees only sealed envelopes",
+   "status": "open_code",
+   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient)",
+   "gap": "Not built: the envelope exists; the contacts' keys, the relay, the messages and mail apps do not.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
   }
  ]
 }

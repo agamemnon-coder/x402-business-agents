@@ -27,6 +27,7 @@ import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
 import { officeStore } from "../src/office/store.js";
+import { LABS } from "../src/labs.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
@@ -194,7 +195,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: true, sealed: true },
           { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: false, sealed: false },
         ],
-        egress: egressRules(settings), companion: settings.companion,
+        egress: egressRules(settings), companion: settings.companion, labs: LABS,
       }),
       welcome: async () => ({ steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: true },
@@ -242,6 +243,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
+      "labs.open_test": async () => ok(null, "The test environment: sample data, every beta on (here, the sample is already shown)"),
       "office.list": async () => ok(office.list()),
       // With no body (a button pressed bare), each acts on the first sample file, so every action answers.
       "office.open": async (b) => { const f = office.open({ id: office.list()[0]!.id, ...((b ?? {}) as object) }); return f ? ok(f) : no("not_found", "no such file"); },

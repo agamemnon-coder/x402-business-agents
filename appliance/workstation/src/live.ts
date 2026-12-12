@@ -39,6 +39,7 @@ import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
 import { officeStore } from "./office/store.js";
+import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
@@ -251,7 +252,7 @@ export function liveBackend(): DeskBackend {
       brain: async () => brain.read(),
       kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
       socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
-      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
+      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion, labs: LABS }; },
       welcome: async () => { const s = settings(); return { steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: !!s.cloud_host },
         { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: (await vaultStatus())?.fido2 === "enrolled" },
@@ -294,6 +295,8 @@ export function liveBackend(): DeskBackend {
         }, q.question, q.history));
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
+      /* Labs: the test environment, a second desk on sample data (bin/purser-desk-test.ts), started only now. */
+      "labs.open_test": async () => { const r = run("systemctl", ["--user", "start", TEST_UNIT]); return r.status === 0 ? ok(null, "The test environment: sample data, every beta on", `http://127.0.0.1:${TEST_PORT}/#brain`) : no("failed", `the test environment did not start: ${r.stderr.trim().slice(0, 120)}`); },
       "office.list": async () => ok(office.list()),
       "office.open": async (b) => { const f = office.open(b); return f ? ok(f) : no("not_found", "no such file"); },
       "office.new": async (b) => ok(office.create(b)),

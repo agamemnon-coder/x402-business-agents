@@ -1,0 +1,10 @@
+[Unit]
+Description=Purser test environment: every beta, on a home of its own (127.0.0.1:8471)
+[Service]
+Environment=HOME=%S/purser-test-home
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk-test.mjs
+NoNewPrivileges=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET

@@ -321,3 +321,4 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .of-phint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: .4; font-size: 12px; }
 .office button[data-ui="pick"] { background: #11141c; border: 1px solid #262a3a; color: #dfe3f0; font-size: 12px; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
 .office button[data-ui="pick"]:hover { background: #1a1e2c; color: #fff; }
+.labs-list li { margin: 6px 0; font-size: 13px; } .labs-list .pill { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }

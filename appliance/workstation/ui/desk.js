@@ -524,6 +524,10 @@
       var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
       box.appendChild(h("div", { cls: "grid g2" },
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
+        h("div", { cls: "card stack labs" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Labs" }), pill("warn", (d.labs || []).length + " in beta")),
+          h("p", { cls: "muted", style: "margin:0", text: "What is new and still in beta. The test environment runs the same apps on sample data with every beta on, at 127.0.0.1:8471: no key, no network beyond this machine, nothing from your vault, Office or keys." }),
+          h("ul", { cls: "plain labs-list" }, (d.labs || []).map(function (l) { return h("li", null, pill(l.stage === "beta" ? "warn" : "off", l.stage), h("b", { text: " " + l.label }), h("span", { cls: "muted", text: " · " + l.what })); })),
+          act("call.labs.open_test", function () { call("labs.open_test", {}, function () {}); }, { label: "Open the test environment", primary: true })),
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Role" }), h("p", { cls: "muted", style: "margin:0", text: "Operator administers and ships; approver (the CFO) approves in the vault and reads the Cloud; auditor reads the signed audit and changes nothing." }), h("div", { cls: "row" }, roleSel, act("call.role.switch", function () { call("role.switch", { role: roleSel.value }, function () { location.reload(); }); })))));
       return box;
     });

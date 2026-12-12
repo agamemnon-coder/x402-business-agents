@@ -14,7 +14,7 @@ export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -62,6 +62,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
+  "labs.open_test": { label: "Open the test environment", app: "settings", roles: ALL, gate: "none", hint: "The apps on sample data with every beta on, at 127.0.0.1:8471; no key, no network beyond this machine" },
   "office.list": { label: "List the office files", app: "office", roles: ALL, gate: "none", hint: "Documents, sheets and slides made on this machine" },
   "office.open": { label: "Open an office file", app: "office", roles: ALL, gate: "none", hint: "From ~/Purser/Office, inside the sealed home" },
   "office.new": { label: "New document, sheet or slides", app: "office", roles: ["operator", "approver"], gate: "none", hint: "Made here; nothing is sent" },
