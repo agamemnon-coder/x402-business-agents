@@ -213,7 +213,7 @@ canvas.rb { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; p
 .agc.bad .agd { background: var(--bad); box-shadow: none; } .agc.bad .agv { color: var(--bad); }
 .agc.ask .agd { background: var(--a-support); }
 .agf { margin: 0; display: grid; gap: 3px; font-size: 13px; }
-.agf div { display: flex; gap: 10px; min-width: 0; } .agf dt { color: var(--faint); flex: none; width: 6.5em; font-weight: 300; } .agf dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.agf div { display: flex; gap: 10px; min-width: 0; } .agf dt { color: var(--faint); flex: none; width: 6.5em; font-weight: 300; } .agf dd { margin: 0; overflow-wrap: break-word; min-width: 0; font-variant-numeric: tabular-nums; }
 .agraw { margin: 4px 0 0; padding: 0; border: 0; background: none; } .agraw:not([open]) pre { display: none; } .agraw summary { cursor: pointer; font-size: 12.5px; color: var(--accent); } .agraw pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.45 var(--mono, ui-monospace, monospace); color: var(--muted); }
 .agsaid .agnote { margin: 12px 0 0; font-size: 13px; font-weight: 300; color: var(--muted); }
 .ag .agact { width: 100%; margin-top: 16px; justify-content: center; } .ag .agact[hidden] { display: none; }
