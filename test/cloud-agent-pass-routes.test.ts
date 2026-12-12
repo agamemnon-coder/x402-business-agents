@@ -275,7 +275,7 @@ describe("the spend check's limit per passport", () => {
     expect(other.json).toMatchObject({ ok: true });
     c.clock.now = new Date(c.clock.now.getTime() + 61_000);
     expect((await check(p, spend(p, { amount_cents: 1, at: c.clock.now.toISOString() }))).json).toMatchObject({ ok: true });
-  });
+  }, 30_000); // 60-odd composite (Ed25519 + ML-DSA-65) signatures: slower than 5 s on a shared CI runner.
 });
 
 describe("agent-to-agent receipts (GET /v1/agents/receipts, A2A agent_receipt)", () => {

@@ -707,7 +707,7 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
 
   it("ends both demos in one invitation into the site's pilot request, as Home links it", () => {
     expect(COPY.PILOT_INVITE.url).toBe(DESIGN_PARTNER_URL);
-    expect(script).toContain("if(name==='company')box.append(pilotInvite())");
+    expect(script).toContain("if(name==='company')box.append(pilotInvite(false))"); // secondary: the finish keeps one main button (judge-try)
     expect(AGENTS_JS).toContain("const inv=pilotInvite();box.insertBefore(inv,fine)");
   });
 

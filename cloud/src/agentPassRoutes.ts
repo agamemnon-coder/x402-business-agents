@@ -407,7 +407,7 @@ async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: s
     terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at }, signer);
 }
 
-/** A passport as Google AP2's open mandate, in Purser's view (src/agentpass/interop.ts ap2OpenMandateView): not AP2's wire format. */
+/** A passport as Google AP2's open mandate, in Purser's view (src/agentpass/ap2View.ts ap2OpenMandateView): not AP2's wire format. */
 async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
   if (!/^[0-9a-f]{64}$/.test(passSha)) throw new AgentPassRefused(404, "not_found", "no such passport");
   const t = await companyBySlug(c.env.sql, slug);

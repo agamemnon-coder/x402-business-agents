@@ -23,8 +23,9 @@ function wipe(then){
   w.classList.remove('go','fade');void w.offsetWidth;w.classList.add(calm()?'fade':'go');
   clearTimeout(wipeTimer);wipeTimer=setTimeout(()=>{then();wipeTimer=setTimeout(()=>{wipeTimer=null;w.classList.remove('go','fade')},calm()?240:570)},calm()?160:380);
 }
-function pilotInvite(){
-  const b=el('a','btn primary big pilotgo',[PI.button,icon('arrow-right',18)]);b.href=PI.url;
+// main: false on the CFO demo's finish, whose one main button stays "See a full company in Purser Cloud (demo)".
+function pilotInvite(main=true){
+  const b=el('a','btn'+(main?' primary':'')+' big pilotgo',[PI.button,icon('arrow-right',18)]);b.href=PI.url;
   b.addEventListener('click',(e)=>{e.preventDefault();wipe(()=>{location.href=PI.url})});
   return el('section','invite',[el('p','inv-line',accent(PI.line)),b]);
 }

@@ -55,8 +55,9 @@ describe("the console names every page", () => {
   it("the menu's links carry their keys, so a Dutch page re-words every one", () => {
     for (const k of pages) {
       const key = TAB_KEYS[k];
-      const a = new RegExp(`<a href="#/${k}" data-tab="${k}"${key ? ` data-t="${key.replace(/\./g, "\\.")}"` : ""}( hidden)?>`);
-      expect(html, k).toMatch(a);
+      // Plain strings, not a built regular expression (CodeQL: incomplete escaping).
+      const open = `<a href="#/${k}" data-tab="${k}"${key ? ` data-t="${key}"` : ""}`;
+      expect(html.includes(`${open}>`) || html.includes(`${open} hidden>`), k).toBe(true);
     }
   });
 });

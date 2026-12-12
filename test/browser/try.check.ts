@@ -344,7 +344,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   page.on("pageerror", (e) => errors.push(String(e)));
   const tag = `start ${path} ${width}x${height} ${scheme}`;
   await page.goto(`${ORIGIN}${path}`);
-  await page.waitForSelector(`h1:text-is("${START.heading}")`);
+  await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.waitForTimeout(900);
   const box = (sel: string) => page.locator(sel).first().boundingBox();
   const [h1, card, main] = [await box("main > h1"), await box(".start .dcard"), await box("#main .btn.primary")];
@@ -394,19 +394,19 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   page.on("request", (r) => { const u = new URL(r.url()); if (r.method() === "POST" && u.pathname.startsWith("/v1/engine/samples/")) { filed.push(u.pathname); order.push("file"); } });
   page.on("response", (r) => { if (new URL(r.url()).pathname === "/v1/engine/samples") order.push("samples"); });
   await page.goto(`${ORIGIN}/try?v=1`);
-  await page.waitForSelector(`h1:text-is("${START.heading}")`);
+  await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   stand.samplesDelay = 800;
   const t0 = Date.now();
   await page.click(`text=${START.button}`);
-  await page.waitForSelector(`h1:text-is("${INVOICE.heading}")`);
+  await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   const send = page.locator(`.btn.primary:has-text("${INVOICE.send}")`);
   const off = await send.getAttribute("aria-disabled") === "true" && await page.locator(".samples .btn.skel").count() === 5 && await page.locator(".samples .btn:not(.skel)").count() === 0;
   ok(off, `H3: while the samples are held: screen 1 is drawn, the button is off and the cards a skeleton (${Date.now() - t0} ms after the click)`);
   order.push("tap");
   await send.click();
-  await page.waitForSelector(`h1:text-is("${WORK.heading}")`, { timeout: 15_000 });
+  await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor({ timeout: 15_000 });
   ok(order.join(" ") === "tap samples file", `H3: the tap came while they were held and filed nothing until they arrived (${order.join(" ")})`);
-  await page.waitForSelector(`h1:text-is("${WORK.heading}")`, { timeout: 15_000 });
+  await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor({ timeout: 15_000 });
   ok(filed.length === 1 && filed[0] === `/v1/engine/samples/${SAMPLES[0]!.key}`, `H3: the kept tap files the first sample once they arrive (${filed.join(", ") || "none"})`);
   stand.samplesDelay = 0;
   // A failed read: calm words and Retry; Retry reads them again and the button comes on.
@@ -417,9 +417,9 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   await page.goto(`${ORIGIN}/favicon.ico`);
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${ORIGIN}/try?v=1`);
-  await page.waitForSelector(`h1:text-is("${START.heading}")`);
+  await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.click(`text=${START.button}`);
-  await page.waitForSelector(`h1:text-is("${INVOICE.heading}")`);
+  await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   await page.waitForSelector(`.hint.calm:has-text("${INVOICE.failed}")`);
   ok(await send.getAttribute("aria-disabled") === "true" && await page.locator(".note").count() === 0, "H3: a failed read says so calmly (no red box), the button stays off");
   await page.click(`button.link:text-is("${INVOICE.retry}")`);
@@ -457,7 +457,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     if (o.full) await page.screenshot({ path: join(shots, `try-${n}-${width}-${scheme}-full.png`), fullPage: true });
   };
   await page.goto(`${ORIGIN}/try?v=1#j=jury-token-123`);
-  await page.waitForSelector(`h1:text-is("${START.heading}")`);
+  await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   ok(new URL(page.url()).hash === "", `${tag}: the token is gone from the address bar`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus is on the heading`);
   ok(await page.locator(".band").count() === 0, `${tag}: no band before the start`);
@@ -477,7 +477,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   const startReq = page.waitForRequest((r) => r.url().endsWith("/v1/try/start"));
   await page.click(`text=${START.button}`);
   ok(JSON.parse((await startReq).postData() ?? "{}").token === "jury-token-123", `${tag}: the token goes in the start request's body`);
-  await page.waitForSelector(`h1:text-is("${INVOICE.heading}")`);
+  await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   if (width === 1440) {
     await page.click(`text=${INVOICE.tabWrite}`);
     const held = await page.isDisabled(`.btn.primary:has-text("${INVOICE.send}")`) && await page.locator(".f.loading #f-sup").count() === 1 && await page.locator(".f.loading #f-iban").count() === 1;
@@ -555,7 +555,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await page.fill("#f-amt", "1k");
     stand.refuseCompose = true;
     await page.click(`text=${INVOICE.send}`);
-    await page.waitForSelector(`h1:text-is("${INVOICE.heading}")`);
+    await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
     await page.waitForSelector(".hint.calm[role=status]:not([hidden])");
     // Chromium logs the refused request itself as a console error: that one, made here on purpose, is not the page's.
     const own = errors.findIndex((x) => /status of 400/.test(x));
@@ -570,7 +570,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     const sent = JSON.parse((await composeReq).postData() ?? "{}") as Record<string, string>;
     ok(sent.amount === "1850.00" && sent.supplier_key === "bergtex" && sent.iban === SUPPLIER.iban && /^INV-\d{4}$/.test(sent.invoice_no!), `${tag}: "1.850,00" is filed as 1850.00, with the other fields`);
   }
-  await page.waitForSelector(`h1:text-is("${WORK.heading}")`);
+  await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor();
   await page.waitForSelector(".result .btn.primary", { timeout: 20_000 });
   const result = (await page.textContent(".result")) ?? "";
   ok(result.includes(WORK.ready), `${tag}: the engine's answer says ready to pay`);
@@ -593,7 +593,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   const visitor = [...visitors.values()].at(-1)!;
   // 15 Nov: with the negotiation card above it, Pay is the secondary button (part 1n negotiates).
   await page.click(`.result .payrow .btn:has-text("${WORK.pay}")`);
-  await page.waitForSelector(`h1:text-is("${APPROVE.heading}")`);
+  await page.getByRole("heading", { level: 1, name: APPROVE.heading, exact: true }).waitFor();
   await page.waitForSelector(`.btn.primary:has-text("${APPROVE.create}")`, { timeout: 20_000 });
   ok((await page.textContent('ol.prog li[aria-current="step"] .lbl')) === STEPS.names.approve, `${tag}: the steps say Approve`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag} screen 3: focus on the heading`);
@@ -694,7 +694,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await design("3-approve", { full: true });
   const cred1 = (await keptState(page)).cred as { response: { signature: string } } | null;
   ok(cred1?.response.signature === ab.credential?.response?.signature, `${tag}: the approval's signature is kept in this tab for screen 4`);
-  await page.waitForSelector(`h1:text-is("${BOOKS.heading}")`, { timeout: 20_000 });
+  await page.getByRole("heading", { level: 1, name: BOOKS.heading, exact: true }).waitFor({ timeout: 20_000 });
   const L1 = (await ledgerOf(visitor.session, pid))!;
   ok(L1.transfers() === transfers0 + 1 && L1.status === "EXECUTED", `${tag}: paid: one transfer on the stand-in bank, by the engine's own approve (${L1.status})`);
   // Screen 5: each block filled, and compared with what the API returns for this invoice.
@@ -751,7 +751,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   // 14 Nov (judges): the one-cent test is screen 5's main button; pressed, it shows its busy ring at once.
   ok(await page.locator(`button.btn.primary.cheat:text-is("${BOOKS.cheat}")`).count() === 1, `${tag}: screen 5: "${BOOKS.cheat}" is the main button`);
   await page.click(`button.cheat:has-text("${BOOKS.cheat}")`);
-  await page.waitForSelector(`h1:text-is("${PAY.heading}")`);
+  await page.getByRole("heading", { level: 1, name: PAY.heading, exact: true }).waitFor();
   // 15 Nov (judges): the panel opens with the one-cent change filled in, marked as changed.
   await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.01");
   ok(await page.locator(".f.changed #p-amt").count() === 1, `${tag}: screen 4 opens with the one-cent change filled in (1850.01), marked changed`);
@@ -845,7 +845,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     // A reload that lost the kept signature: the passkey is asked again for the same terms before anything is sent.
     await page.evaluate(() => { const o = JSON.parse(sessionStorage.getItem("purser.try") ?? "{}") as Record<string, unknown>; o.cred = null; sessionStorage.setItem("purser.try", JSON.stringify(o)); });
     await page.reload();
-    await page.waitForSelector(`h1:text-is("${PAY.heading}")`);
+    await page.getByRole("heading", { level: 1, name: PAY.heading, exact: true }).waitFor();
     await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.01");
     ok((await keptState(page)).cred === null, `${tag}: after the reload no signature is kept`);
   }
@@ -862,7 +862,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     ok(pa.credential!.response.signature !== cred1?.response.signature && cd.challenge === (st.proposal as { challenge: string }).challenge, `${tag}: after the reload the passkey signed again, over the same challenge`);
   }
   await page.click(`button.link:has-text("${PAY.back}")`);
-  await page.waitForSelector(`h1:text-is("${BOOKS.heading}")`);
+  await page.getByRole("heading", { level: 1, name: BOOKS.heading, exact: true }).waitFor();
 
   // The main step on is Purser Cloud's guest dashboard (owner, 13 Nov): a link, in a new tab, never the site's home.
   // try-fixes (13 Nov): a quiet link, said to be a sample company (the main button files another invoice).
@@ -874,7 +874,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
 
   // 5b What Purser did with it: filed, booked, matched, from this company's own answers; then the three links.
   await page.click(`button.btn:has-text("${BOOKS.what}")`);
-  await page.waitForSelector(`h1:text-is("${DID.heading}")`);
+  await page.getByRole("heading", { level: 1, name: DID.heading, exact: true }).waitFor();
   await page.waitForSelector(".did-step .did-doc", { timeout: 20_000 });
   await page.waitForSelector(".did-step .bal", { timeout: 20_000 });
   await page.waitForSelector(".did-step .did-match .pill", { timeout: 20_000 });
@@ -924,7 +924,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await page.click(`.btn.primary:has-text("${DID.company}")`);
 
   // Screen 6: the export as a file, the recorded runs, start again.
-  await page.waitForSelector(`h1:text-is("${COMPANY.heading}")`);
+  await page.getByRole("heading", { level: 1, name: COMPANY.heading, exact: true }).waitFor();
   await screenChecks(page, `${tag} screen 6`, width);
   // 14 Nov (owner): the main button downloads the records as a PDF; the JSON is a quiet link under the button row.
   const dlPdf = page.waitForEvent("download");
@@ -979,7 +979,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok(await page.locator('.screen.company .proofband li.wide a[href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/worst-case-ai.md"]').count() === 1, `${tag}: the band's worst-case line, linked to its record`);
   await page.click(`button:has-text("${COMPANY.again}")`);
   await page.click(`button:has-text("${COMPANY.againYes}")`);
-  await page.waitForSelector(`h1:text-is("${START.heading}")`);
+  await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   ok(!(await keptState(page)).session, `${tag}: start again shows screen 0 and forgets the company in this tab`);
   ok(errors.length === 0, `${tag}: no console or CSP errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();
@@ -1018,7 +1018,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await page.click(`text=${START.button}`);
     await page.waitForSelector(".samples .btn", { timeout: 20_000 });
     await page.click(`text=${INVOICE.send}`);
-    await page.waitForSelector(`h1:text-is("${WORK.heading}")`);
+    await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor();
     await page.waitForSelector(".result .btn", { timeout: 20_000 });
     if (!(await page.locator(".result .negcard").count())) console.log(`debug ${tag}: ${(await page.innerText(".result")).replace(/\s+/g, " ").slice(0, 400)}`);
     await page.waitForSelector(".result .negcard", { timeout: 5_000 });
@@ -1078,7 +1078,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await noOverlap(page, `${tag} agreed`);
     await shot("2-agreed");
     await page.click("#negsign");
-    await page.waitForSelector(`h1:text-is("${APPROVE.heading}")`, { timeout: 20_000 });
+    await page.getByRole("heading", { level: 1, name: APPROVE.heading, exact: true }).waitFor({ timeout: 20_000 });
     await page.waitForSelector(`.btn.primary:has-text("${APPROVE.create}")`, { timeout: 20_000 });
     ok((await page.textContent(".amount")) === "EUR 1,813.00", `${tag}: /try's own approve screen signs the agreed amount (${await page.textContent(".amount")})`);
     await page.waitForFunction(() => [...document.querySelectorAll(".receipt dl.read dd")].some((d) => /^DE89 3704 0044 0532 0130 00$/.test(d.textContent ?? "")), null, { timeout: 15_000 });
@@ -1164,7 +1164,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await page.waitForFunction((t) => `${document.querySelector(".guide .gt")?.textContent ?? ""}|${document.querySelector("#main .btn.primary")?.textContent ?? ""}` !== t, before, { timeout: 30_000 });
   }
   ok(seen.join(" ") === "start invoice work approve books pay refused", `tour: Next alone walks every step, the one-cent refusal included (${seen.join(", ")})`);
-  await page.waitForSelector(`h1:text-is("${COMPANY.heading}")`);
+  await page.getByRole("heading", { level: 1, name: COMPANY.heading, exact: true }).waitFor();
   ok(await page.locator(".score.tour-hl").count() === 1 && (await page.locator(".score .tile").allTextContents()).some((t) => t.includes(RUN.refused)), "tour: the finish's score is lit, the one-cent change refused");
   await page.click(".guide .gend");
   ok(await page.locator(".guide").count() === 0 && await page.locator(".tour-hl").count() === 0, "tour: End tour removes the card and the light");
@@ -1216,7 +1216,7 @@ Object.defineProperty(Document.prototype,'visibilityState',{configurable:true,ge
   await settle(page);
   log.length = 0;
   await page.click(`text=${INVOICE.send}`);
-  await page.waitForSelector(`h1:text-is("${WORK.heading}")`);
+  await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor();
   return { ctx, page, log, polls: () => log.filter((x) => x === "GET /v1/engine/events").length, renewals: () => log.filter((x) => x === "POST /v1/try/session").length, release: () => gate.release?.() };
 }
 /** Lets the page's answers land (they come over real promises, not the stand-in clock). */

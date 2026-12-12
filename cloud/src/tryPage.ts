@@ -987,7 +987,7 @@ function show(name,arg,how){
   $('#main').replaceChildren(...top,h,box);
   d.draw(box,arg);
   // The end of the CFO demo: the pilot's invitation (the agents' end draws its own).
-  if(name==='company')box.append(pilotInvite());
+  if(name==='company')box.append(pilotInvite(false));
   window.scrollTo(0,0);h.focus();
   return true;
 }

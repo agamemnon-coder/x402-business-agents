@@ -141,7 +141,7 @@ async function dropKey(db: TenantDb, user: string, credentialId: string): Promis
 /** The shop asks Purser over A2A (JSON-RPC 2.0, message/send, agent_spend_check): the real a2a(), as any other agent would. */
 async function viaA2a(c: TryAgentsCtx, tenant: string, signed: { request: z.infer<typeof SpendRequest>; signature: unknown }, stopped: (t: string) => Promise<string | null>) {
   const q = signed.request;
-  const message = { jsonrpc: "2.0" as const, id: 1, method: "message/send", params: { message: { role: "user" as const, messageId: `m_${randomBytes(8).toString("hex")}`, parts: [{ kind: "data", data: {
+  const message = { jsonrpc: "2.0" as const, id: 1, method: "message/send", params: { message: { role: "user" as const, messageId: `m_${randomBytes(16).toString("hex")}`, parts: [{ kind: "data", data: {
     skill: "agent_spend_check", company: tenant, passport_sha256: q.passport_sha256, request: q, signature: signed.signature,
     charge: { payee: q.payee, amount_cents: q.amount_cents, currency: q.currency },
   } }] } } };
