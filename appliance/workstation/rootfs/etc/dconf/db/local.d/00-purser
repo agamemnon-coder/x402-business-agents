@@ -32,6 +32,9 @@ enable-hot-corners=false
 titlebar-font='Inter Semi-Bold 11'
 
 [org/gnome/desktop/privacy]
+# Camera and microphone off for every app until a meeting starts in Purser Meet (src/meet.ts), off again when it ends.
+disable-camera=true
+disable-microphone=true
 report-technical-problems=false
 send-software-usage-stats=false
 remove-old-temp-files=true

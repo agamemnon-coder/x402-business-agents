@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Meet
+Comment=Video calls from a closed-off place: camera and microphone off until a meeting starts
+Exec=/usr/libexec/purser/purser-app meet
+Icon=os.purser.Meet
+Terminal=false
+Categories=Network;VideoConference;
+Keywords=meeting;video;call;camera;microphone;jitsi;teams;zoom;
+StartupWMClass=os.purser.Meet
+X-GNOME-UsesNotifications=false

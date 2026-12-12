@@ -50,6 +50,7 @@ import { sealedKeyAge } from "./keyAge.js";
 import { MODELS, ModelId, byId, localChat } from "./llm.js";
 import { advisorPrompt } from "./advisor.js";
 import { mayEnd, processTable } from "./taskman.js";
+import { meetControl } from "./meet.js";
 import { parseEndpoints, parseTrace, vpnControl, wireguardName } from "./vpn.js";
 import { lookup } from "node:dns/promises";
 import { generate, passwordVault } from "./passwords/vault.js";
@@ -249,7 +250,7 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
-  const pulse = pulseSampler(), net = netReader(), devices = devicesReader(), tasks = processTable(), vpn = vpnControl();
+  const pulse = pulseSampler(), net = netReader(), devices = devicesReader(), tasks = processTable(), vpn = vpnControl(), meet = meetControl(join(HOME, ".local/share/purser/meet-profile"));
   /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
   const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
   // The local model (./llm.ts): which pinned weights are here (size checked here; the SHA-256 before every start).
@@ -404,6 +405,9 @@ export function liveBackend(): DeskBackend {
       "forge.cidr": async (b) => ok(cidr(b)),
       "forge.time": async (b) => ok(time(b)),
       "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
+      "meet.state": async () => ok(meet.state()),
+      "meet.start": async (b) => ok(meet.start(z.object({ url: z.string().max(500) }).parse(b).url), "Camera and microphone on for this meeting; off again when its window closes"),
+      "meet.lock": async () => { meet.lock(); return ok(null, "Camera and microphone off for every app"); },
       "taskman.read": async () => ok(tasks.read()),
       "taskman.end": async (b) => { const pid = z.object({ pid: z.number().int().min(2).max(4_194_304) }).parse(b).pid; const p = tasks.read().processes.find((x) => x.pid === pid); if (!p) return no("gone", "that process has already ended"); if (!mayEnd(p, process.getuid?.() ?? -1)) return no("refused", "only your own processes, never Purser's or the session's"); try { process.kill(pid, "SIGTERM"); } catch { return no("failed", "the process did not take the signal"); } return ok(null, `Asked ${p.name} (${pid}) to end`); },
       "vpn.list": async () => ok({ ...vpn.list(), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),

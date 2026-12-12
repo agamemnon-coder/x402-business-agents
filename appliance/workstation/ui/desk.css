@@ -1195,3 +1195,14 @@ input:focus, select:focus, textarea:focus { outline: none !important; border-col
 input[type="file"] { color: rgba(214,226,246,.6); font-size: 12.5px; }
 input[type="file"]::file-selector-button { margin-right: 12px; padding: 7px 13px; border-radius: 8px; border: 1px solid rgba(148,178,222,.2); background: transparent; color: #e6edf8; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
 input[type="file"]::file-selector-button:hover { border-color: rgba(124,196,255,.35); background: rgba(124,196,255,.06); }
+/* Meet (meet.js) */
+.mt { display: grid; gap: 14px; }
+.mt-hero { display: grid !important; grid-template-columns: auto 1fr; gap: 32px; align-items: center; }
+.mt-hw { display: flex; gap: 12px; }
+.mt-sw { display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-radius: 10px; border: 1px solid rgba(148,178,222,.14); min-width: 170px; }
+.mt-sw i { width: 10px; height: 10px; border-radius: 50%; background: #4fd69c; } .mt-sw span { display: block; font: 500 10.5px ui-monospace, monospace; letter-spacing: .14em; color: rgba(214,226,246,.45); text-transform: uppercase; } .mt-sw b { font-weight: 300; font-size: 22px; }
+.mt-sw.on { border-color: rgba(255,107,112,.45); } .mt-sw.on i { background: #ff6b70; box-shadow: 0 0 12px #ff6b70; animation: scrun 1.2s ease-in-out infinite; } .mt-sw.on b { color: #ff8a8e; }
+.mt-live b { display: block; font-weight: 300; font-size: 22px; } .mt-live span { display: block; font-size: 12.5px; color: rgba(214,226,246,.6); margin-bottom: 10px; }
+.mt-start { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 10px 0; }
+.mt-user { display: grid; grid-template-columns: 10px auto 1fr; gap: 10px; align-items: center; padding: 8px 0; } .mt-user i { width: 8px; height: 8px; border-radius: 50%; background: #ff6b70; } .mt-user b { font-weight: 500; font-size: 13px; }
+.mt-dev { display: grid; grid-template-columns: 110px 1fr; gap: 10px; font-size: 12.5px; padding: 4px 0; } .mt-dev span { color: rgba(214,226,246,.5); } .mt-dev b { font-weight: 400; }
