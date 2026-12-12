@@ -46,12 +46,14 @@ describe("rollback drill: credentials", () => {
     c = testCloud();
     const cloud = c;
     const [old, kept] = await Promise.all([newAdminKey({ id: "max-old", scopes: ["read"], days: 30, now: cloud.clock.now }), newAdminKey({ id: "max-new", scopes: ["read"], days: 30, now: cloud.clock.now })]);
-    const before = `${old.entry}\n${kept.entry}`;
+    // Each configuration names its revision (serial:<n>, raised on every change): only the newest may remove a key.
+    const before = `serial:1\n${old.entry}\n${kept.entry}`;
     cloud.env.adminKeys = before;
     cloud.env.adminTokenSha256 = "";
     expect((await cloud.req("GET", "/v1/admin/companies", { key: old.key })).status).toBe(200);
-    // The rotation: the old entry removed (a new Worker version); one admin request sees it.
-    cloud.env.adminKeys = kept.entry;
+    // The rotation: the old entry removed (a new Worker version, serial 2); one admin request sees it.
+    cloud.env.adminKeys = `serial:2\n${kept.entry}`;
+    expect((await cloud.req("GET", "/v1/admin/companies", { key: kept.key })).status).toBe(200);
     expect((await cloud.req("GET", "/v1/admin/companies", { key: old.key })).status).toBe(401);
     // The rollback: the version from before, with the old entry, on the same D1.
     const rolledBack = await freshWorker(cloud.env, { adminKeys: before });
@@ -66,10 +68,11 @@ describe("rollback drill: credentials", () => {
     const cloud = c;
     const k = await newAdminKey({ id: "ops-q4", scopes: ["read"], days: 30, now: cloud.clock.now });
     const legacy = cloud.env.adminTokenSha256;
-    await observeAdminKeys(cloud.env.sql, { adminKeys: k.entry, adminTokenSha256: legacy }, cloud.clock.now, true);
-    // The key and the legacy token both leave; no admin request comes, the daily job runs.
-    await observeAdminKeys(cloud.env.sql, { adminKeys: "", adminTokenSha256: "" }, cloud.clock.now, true);
-    const rolledBack = await freshWorker(cloud.env, { adminKeys: k.entry, adminTokenSha256: legacy });
+    const next = await newAdminKey({ id: "ops-q1", scopes: ["read"], days: 30, now: cloud.clock.now });
+    await observeAdminKeys(cloud.env.sql, { adminKeys: `serial:1 ${k.entry}`, adminTokenSha256: legacy }, cloud.clock.now, true);
+    // The key and the legacy token both leave (serial 2 lists the next key only); no admin request comes, the daily job runs.
+    await observeAdminKeys(cloud.env.sql, { adminKeys: `serial:2 ${next.entry}`, adminTokenSha256: "" }, cloud.clock.now, true);
+    const rolledBack = await freshWorker(cloud.env, { adminKeys: `serial:1 ${k.entry}`, adminTokenSha256: legacy });
     expect((await rolledBack("GET", "/v1/admin/companies", k.key)).status).toBe(401);
     expect((await rolledBack("GET", "/v1/admin/companies", ADMIN_TOKEN)).status).toBe(401);
   });

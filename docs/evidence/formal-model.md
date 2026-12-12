@@ -348,11 +348,11 @@ The safety bounds take longer (`Approval`: 82 s on 2 workers by TLC's clock, 4 D
 running `bash scripts/formal.sh --approval-bounds` with `TLC_WORKERS=4`, Java 21 and the jar cached on its checksum
 would keep them checked without slowing pull requests.
 
-## The key lifecycle model (11 December 2026)
+## The key lifecycle model (11 December 2026; recovery, cooling-off and vectors 12 December)
 
-[formal/PurserKeyRotation.tla](../../formal/PurserKeyRotation.tla) models how hybrid approval keys are enrolled, rotated
-and revoked (P19-006). Each key signs with a classical leg and an ML-DSA leg. The adversary is a quantum one: it forges
-the classical leg of any signature, and never the ML-DSA leg of a key it does not hold.
+[formal/PurserKeyRotation.tla](../../formal/PurserKeyRotation.tla) models how hybrid approval keys are enrolled, rotated,
+revoked, recovered and cooled off (P19-006). Each key signs with a classical leg and an ML-DSA leg. The adversary is a
+quantum one: it forges the classical leg of any signature, and never the ML-DSA leg of a key it does not hold.
 
 Its rules:
 
@@ -360,24 +360,56 @@ Its rules:
 - a new key becomes active only on a signature of an active key with both legs, and a signer signs only the key its own
   device shows;
 - a revocation is signed the same way and never leaves the company without an active key;
-- a revoked key approves nothing.
+- a revoked key, or one still cooling off, approves nothing;
+- a lost key (its device gone) signs nothing for the owner. It is replaced through a recovery
+  (`src/passkey/pqLegRecovery.ts`): anyone asks, two different people confirm (one account or one name is one person),
+  a cooling-off follows that the owners are told of and may cancel, then one new key replaces the lost one, once;
+- a key enrolled on an operator's word cools off before it is active (`src/keylog/log.ts`); the owners may veto it.
+
+The recovery's rules are one module, [formal/KeyRecoveryGuard.tla](../../formal/KeyRecoveryGuard.tla): the state
+machine runs its operators, and [formal/KeyVectors.tla](../../formal/KeyVectors.tla) prints what they decide on 378
+inputs (confirmations by the same key, another key of the same name, two keys of one account, another account under a
+name already taken; cancelled or not; before the cooling-off ends, in the use window, after it).
+`scripts/formal.sh` fails while [formal/vectors/key-recovery.json](../../formal/vectors/key-recovery.json) differs from
+TLC's output, and [test/formal-key-conformance.test.ts](../../test/formal-key-conformance.test.ts) replays every vector
+against the real `requestLegRecovery`, `confirmLegRecovery`, `cancelLegRecovery` and `usableLegRecovery`: each
+confirmation is taken or refused, and the recovery usable, exactly as the model says (48 of the 378 are usable).
 
 Properties: `NoAttackerKey` (every active key is the owner's), `NoRevokedApproval`, `OwnerKeepsControl`,
 `RevokedStaysRevoked`.
 
+Two bounds, because the recovery has two controls against two adversaries. A recovery's confirmations are signed by the
+people's approval passkeys, which are classical: the quantum adversary forges them (`QuantumConfirms`), so against it
+the cooling-off the owners watch is what holds. Against a classical insider holding one person's passkey
+(`Compromised = {"pa"}`), with nobody watching, the two different people are what holds.
+
 | Run | Result |
 | --- | --- |
-| `PurserKeyRotation.cfg` (3 key slots, every control on) | holds: 62 distinct states (280 generated), depth 8 |
-| `KeyBug_classical_only` (a rotation or revocation on the classical leg alone) | caught: `NoAttackerKey` violated at depth 4 |
-| `KeyBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated at depth 6 |
-| `KeyBug_no_owner_confirm` (the first key without the out-of-band window) | caught: `NoAttackerKey` violated at depth 4 |
-| `KeyBug_revoke_last` (the last active key revoked) | caught: `OwnerKeepsControl` violated at depth 3 |
+| `PurserKeyRotation.cfg` (3 key slots, 2 people, every control on; forged confirmations, an operator enrolling the adversary's key, the owners watching) | holds: 885,593 distinct states (7,940,680 generated), depth 23, 33 s |
+| `PurserKeyRotationUnwatched.cfg` (every control on; nobody watching, one person's passkey held by the adversary) | holds: 364,889 distinct states (3,079,576 generated), depth 23, 21 s |
+| `KeyBug_classical_only` (a rotation or revocation on the classical leg alone) | caught: `NoAttackerKey` violated |
+| `KeyBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated |
+| `KeyBug_no_owner_confirm` (the first key without the out-of-band window) | caught: `NoAttackerKey` violated |
+| `KeyBug_revoke_last` (the last active key revoked) | caught: `OwnerKeepsControl` violated |
+| `KeyBug_recovery_one_person` (one person's confirmation is enough; unwatched bound) | caught: `NoAttackerKey` violated |
+| `KeyBug_recovery_no_cooling` (a recovery usable at its second confirmation) | caught: `NoAttackerKey` violated |
+| `KeyBug_operator_no_cooling` (an operator's key active at once) | caught: `NoAttackerKey` violated |
+| `KeyExp_owners_not_watching` (assumption dropped: nobody reads the notices while confirmations are forged) | caught: `NoAttackerKey` violated |
+| `KeyExp_recovery_race` (assumption dropped: the adversary binds in the owners' own recovery's use window) | caught: `NoAttackerKey` violated |
 
-Measured with TLC v1.7.4 on 2 workers on 11 December; `scripts/formal.sh` runs all five, so CI's `formal` job checks them.
+Measured with TLC v1.7.4 on 2 workers on 12 December; `scripts/formal.sh` runs them all and checks the key vectors, so
+CI's `formal` job checks them.
 
-**What it is not:** a model of the protocol, not of the code. No conformance vectors tie it to `passkeyFinish`
-(`cloud/src/engine/routes.ts`, `src/engine/host.ts`) yet, as `formal/vectors/approval-guard.json` does for the approval
-guard. The recovery by two platform admins and the cooling-off of a new key are not in it.
+**What the dropped assumptions say.** `KeyExp_owners_not_watching`: a recovery's two confirmations are classical
+passkey signatures, so a quantum adversary that forges them and that nobody watches gets a recovery of its own. The
+cooling-off and the notices are the control there, not the two people. `KeyExp_recovery_race`: a recovery does not name
+the new key; whoever binds first in the use window (with the passkey's classical signature and a leg of their own) gets
+it. Binding the recovery to the new leg's SPKI hash at the request, so the two people confirm that very key, and
+requiring the confirmers' own post-quantum legs where they have them, would remove both; neither is in the code yet.
+
+**What it is not:** a model of the protocol. The recovery's rules are tied to the code by the vectors above; the
+enrolment, rotation and revocation rules are not yet (`passkeyFinish`, `cloud/src/engine/routes.ts`,
+`src/engine/host.ts`), beyond what the approval vectors' `hybrid` and `keylog` groups bind.
 
 ## Run it
 

@@ -43,8 +43,11 @@ const COLUMNS = {
   sync_channel_settings: ["id", "required", "updated_at", "updated_by"],
   pending_changes: ["id", "route", "params_json", "body", "body_mac", "confirm_challenge", "proposed_by", "proposed_by_user", "proposed_at", "expires_at", "status", "decided_by", "decided_at", "result_status"],
   key_ip_allowlist: ["id", "cidrs", "updated_at", "updated_by"],
+  passkey_aaguid_policy: ["id", "aaguids", "updated_at", "updated_by"],
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
+  people_access: ["user_id", "deactivated_at", "deactivated_by", "last_sign_in_at", "updated_at"],
+  console_pages: ["id", "non_ap", "updated_at", "updated_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
@@ -246,10 +249,44 @@ export class TenantDb {
    */
   ownerPasskeyRemainsGuard(at: string): Stmt {
     const t = this.tenantId;
+    // A deactivated owner (./people.ts) cannot sign in: their passkey does not count (12 Dec 2026).
     return {
       sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'owner-passkey-left' WHERE (SELECT COUNT(*) FROM credentials c
-          JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id WHERE c.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL) > 0), ?)`,
+          JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id WHERE c.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)) > 0), ?)`,
       params: [t, `r_${at}_${crypto.randomUUID()}`, t, at],
+    };
+  }
+
+  /**
+   * A role change's guard (./people.ts) when the company's CFO leaves the role, put after the change in the same batch:
+   * the company still has a CFO as ./auth.ts companyHasCfo counts one when it commits (money-path review, 12 Dec 2026).
+   * Demoting the only CFO would hand the owners the approval on a key enrolled before the company had a CFO; two
+   * demotions at once leave one CFO, never none.
+   */
+  cfoRemainsGuard(at: string): Stmt {
+    const t = this.tenantId;
+    // Counted exactly as ./auth.ts companyHasCfo counts: a CFO not erased with a passkey, a deactivated one included.
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'cfo-left' WHERE (SELECT COUNT(DISTINCT u.id) FROM users u
+          JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL) > 0), ?)`,
+      params: [t, `f_${at}_${crypto.randomUUID()}`, t, at],
+    };
+  }
+
+  /**
+   * A person change's guard (./people.ts: a deactivation, a role change), put after the change in the same batch: the
+   * company still has an owner who can sign in (not erased, not deactivated, with a passkey) when it commits. Two
+   * owners deactivating each other at once leave one, never none; an owner never takes away the last owner, themselves
+   * included.
+   */
+  activeOwnerRemainsGuard(at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'active-owner-left' WHERE (SELECT COUNT(DISTINCT u.id) FROM users u
+          JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)) > 0), ?)`,
+      params: [t, `a_${at}_${crypto.randomUUID()}`, t, at],
     };
   }
 
@@ -263,8 +300,9 @@ export class TenantDb {
       sql: `INSERT INTO erasures (tenant_id, id, subject, done_at, done_by, detail) VALUES (?, ?, ?, ?, ?, (SELECT ? WHERE
           EXISTS (SELECT 1 FROM users WHERE tenant_id = ? AND id = ? AND erased_at IS NULL)
           AND ((SELECT role FROM users WHERE tenant_id = ? AND id = ?) <> 'owner'
-            OR (SELECT COUNT(*) FROM users WHERE tenant_id = ? AND role = 'owner' AND erased_at IS NULL) > 1)))`,
-      params: [t, row.id, row.subject, row.done_at, row.done_by, row.detail, t, row.subject, t, row.subject, t],
+            OR (SELECT COUNT(*) FROM users u WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND u.id <> ?
+              AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)) > 0)))`,
+      params: [t, row.id, row.subject, row.done_at, row.done_by, row.detail, t, row.subject, t, row.subject, t, row.subject],
     };
   }
 }

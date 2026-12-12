@@ -71,6 +71,9 @@ describe("export → import round trip", () => {
       // The fresh company's own first passkey and key are security events of its own (told to its owners); every event
       // the backup held is back beside them.
       if (table === "security_events") { expect(strip(after[table], target.id)).toEqual(expect.arrayContaining(strip(before.data[table], t.id) as unknown[])); continue; }
+      // A person's access (cloud/src/people.ts): the fresh company's own owner signed in (their row); every row the backup
+      // held, a deactivation included, is back beside it.
+      if (table === "people_access") { expect(strip(after[table], target.id)).toEqual(expect.arrayContaining(strip(before.data[table], t.id) as unknown[])); continue; }
       expect({ table, rows: strip(after[table], target.id) }).toEqual({ table, rows: strip(before.data[table], t.id) });
     }
     const people = (after.users as { display_name: string }[]).map((u) => u.display_name).sort();

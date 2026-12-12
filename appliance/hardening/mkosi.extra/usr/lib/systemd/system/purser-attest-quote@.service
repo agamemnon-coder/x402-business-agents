@@ -26,3 +26,7 @@ RestrictAddressFamilies=AF_UNIX
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# P06-017: cgroup v2 limits, so a runaway or hostile input cannot take the machine's memory, processes or CPU.
+MemoryMax=128M
+TasksMax=32
+CPUQuota=100%

@@ -109,3 +109,16 @@ async function vettedAccepts(a: AssertionB64, key: PublicKeyXY, exp: Expected, c
     return false;
   }
 }
+
+/**
+ * The AAGUID a registration's attestation object states (its authenticator data), as a UUID string, or null when it
+ * cannot be read. Loaded on use like the rest of this file's library calls; it proves nothing about the device.
+ */
+export async function attestationAaguid(attestationObjectB64url: string): Promise<string | null> {
+  try {
+    const [, h] = await library();
+    const authData = h.decodeAttestationObject(h.isoBase64URL.toBuffer(attestationObjectB64url)).get("authData");
+    const a = h.parseAuthenticatorData(authData);
+    return a.aaguid ? h.convertAAGUIDToString(a.aaguid) : null;
+  } catch { return null; }
+}

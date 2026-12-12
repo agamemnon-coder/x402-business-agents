@@ -68,6 +68,7 @@ import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
+import { INVOICE_LIST_JS } from "./invoiceList.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
 const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
@@ -75,6 +76,23 @@ const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevr
   "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins"];
 
 const EXTRA_CSS = `
+/* Search, sort and filters on Invoices (12 Dec 2026): the same calm. */
+.ilist-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0 0 10px; }
+.ilist-tools input[type=search] { flex: 1 1 220px; min-width: 0; }
+.ilist-tools .field { font-weight: 400; } .ilist-d { display: grid; gap: 2px; } .ilist-d .sub { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.ilist-tot { margin: 0 0 12px; } .ilist-tot p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 4px 0; }
+.ilist-tot b.num { font-weight: 300; font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ilist-cv { color: var(--muted); font-weight: 300; padding-left: 10px; border-left: 1px solid var(--border); }
+/* Pay selected on Invoices (12 Dec 2026): calm, as the pilot page: hairlines, light weights, no coloured fills. */
+.card.list.selectable > .selrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--border); }
+.card.list.selectable > .selrow:first-child { border-top: 0; }
+.card.list.selectable > .selrow > .row { border-top: 0; }
+.card.list.selectable > .selrow.th { position: sticky; top: var(--top, 0); z-index: 3; background: color-mix(in srgb, var(--sunken) 70%, var(--surface)); }
+.selcb { display: flex; justify-content: center; } .selcb input { width: 16px; height: 16px; accent-color: var(--text); }
+.selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.selbar .sub { font-weight: 400; letter-spacing: .01em; margin-right: auto; }
+.selpanel h2 { font-weight: 400; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.seltbl td.num { font-variant-numeric: tabular-nums; font-weight: 300; white-space: nowrap; } .seltbl .pill { font-weight: 400; }
 .pdfframe { display: block; width: 100%; max-width: 820px; height: 600px; border: 0; background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 8px 24px -8px rgba(16,24,40,.18); }
 .idps { display: grid; gap: 8px; margin-top: 10px; }
 ul.plain { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -438,7 +456,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 // The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
 const BODY = `
 ${siteHeader(null)}
-<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><a href="#/shadow" data-tab="shadow">Shadow mode</a><a href="#/register" data-tab="register">Approvals register</a><a href="#/suppliers" data-tab="suppliers">Suppliers</a><a href="#/exit" data-tab="exit" hidden>Pilot report</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
+<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><a href="#/shadow" data-tab="shadow">Shadow mode</a><a href="#/register" data-tab="register">Approvals register</a><a href="#/suppliers" data-tab="suppliers">Suppliers</a><a href="#/exit" data-tab="exit" hidden>Pilot report</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng" data-sg="pilot" hidden>${escAttr(SHELL_WORDS.en.g_pilot)}</span><a href="#/pilot" data-tab="pilot" data-t="cs.nav.pilot" hidden>${tr("en", "cs.nav.pilot")}</a><a href="#/sandbox" data-tab="sandbox" data-t="cs.nav.sandbox" hidden>${tr("en", "cs.nav.sandbox")}</a><a href="#/onboarding" data-tab="onboarding" data-t="cs.nav.onboarding" hidden>${tr("en", "cs.nav.onboarding")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
 <span class="spacer"></span>
 <span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
@@ -450,7 +468,7 @@ ${SIGNIN_HERO}
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
-<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}">${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
+<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}"${g === "pilot" ? " hidden" : ""}>${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
 
 // The client: plain JS (no template literals in it, so it can sit in this file as a raw string).
 const SCRIPT = String.raw`
@@ -507,7 +525,8 @@ const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n
 const assertionOf=(cred)=>({authenticatorData:b64u(cred.response.authenticatorData),clientDataJSON:b64u(cred.response.clientDataJSON),signature:b64u(cred.response.signature)});
 const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 
-// The session: in this tab only, gone when it closes or after 15 minutes.
+// The session: in this tab only, gone when it closes, or once it sat idle too long (15 minutes for an owner or CFO, 30
+// for the other roles) or reached 8 hours (cloud/src/auth.ts SESSION_IDLE_MS). Each answer says what is left.
 const KEY='purser.cloud.session';
 __SESSION__
 const load=()=>{try{const s=JSON.parse(sessionStorage.getItem(KEY)||'null');return s&&s.exp>Date.now()?s:null}catch(e){return null}};
@@ -537,7 +556,12 @@ async function api(path,o){
   const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';
   // A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts.
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
+  // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
+  if(o.bg)headers['x-purser-background']='1';
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body)});
+  // How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
+  // two minutes before it (./sessionWarn.ts) follows it.
+  const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
   // A 401 ends the session once; a request that was in flight beside it gets the same answer (Expired), so no page
   // paints an error over the sign-in.
   if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){keepPage();sessBarOff();forget();S=null;ME=null;notice=t('cs.session_ended');sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
@@ -570,7 +594,7 @@ function shell(){
   document.body.className=S?'signed-in':'signed-out';
   // 21 Nov: the company block (its page and the switcher), one session block. 26 Nov: no test-money pill; the switcher's
   // workspace line says it (the demo, or the engine's test money).
-  if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);connState().catch(()=>{})}}
+  if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);menuTabs();connState().catch(()=>{})}}
   // The demo company (Try as guest): one ribbon on every page says what it is, and offers the way out.
   // Demo from the first paint: a guest session says so when it is stored (S.guest), before /v1/me answers.
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
@@ -579,6 +603,17 @@ function shell(){
   for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
   navSync();
 }
+// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Pilot programme and
+// Onboarding progress; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents,
+// Tokenisation) only while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company).
+// Only the menu: a hidden page's route stays, and a link to it still opens it.
+const NON_AP_TABS=['receivables','agents','tokenisation'];
+function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilot),nonAp=!(ME.pages&&ME.pages.non_ap===false);
+  const show=(k,on)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');if(a)a.hidden=!on};
+  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);
+  for(const k of NON_AP_TABS)show(k,nonAp);
+  const grp=(g,on)=>{const h=document.querySelector('#tabs [data-sg='+g+']');if(h)h.hidden=!on;const b=document.querySelector('#btabs a[data-group='+g+']');if(b)b.hidden=!on};
+  grp('pilot',pilot||(!!sb&&!!CFG.engine));grp('agents',nonAp)}
 // A language chosen in the page (the person's own, or the company's for an owner who follows it): remember it in this
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
@@ -896,7 +931,7 @@ function workPoll(){
   if(WORK.polling||!S||!WORK.box)return WORK.polling||Promise.resolve();
   const token=S.token;
   WORK.polling=(async()=>{const fresh=[];
-    try{for(;;){const r=await api('/v1/engine/events?after='+WORK.seq+'&limit=200');if(WORK.token!==token)return;const items=r.items||[];const next=Number(r.next)||0;
+    try{for(;;){const r=await api('/v1/engine/events?after='+WORK.seq+'&limit=200',{bg:WORK.busy===0});if(WORK.token!==token)return;const items=r.items||[];const next=Number(r.next)||0;
       fresh.push(...items);const moved=next>WORK.seq;if(moved)WORK.seq=next;if(items.length<200||!moved)break}}
     catch(e){/* an ended session has gone to sign-in; anything else is asked again on the next tick */}
     finally{WORK.polling=null}
@@ -993,7 +1028,35 @@ async function invoicesView(q,embed){
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
   // With an engine: the panel "At work" for everyone, the upload for who may manage the company (an owner).
   const eng=await engineStatus();const write=!!eng&&(await me()).scopes.includes('admin');
+  // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
+  // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
+  // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
+  // did with each invoice it was given.
+  const SEL=new Set(),canSel=write,BATCH_MAX=20;const selBar=el('div','selbar');selBar.hidden=true;const selOut=el('div','selout');selOut.setAttribute('role','status');
   let all=[];let cursor=null;let filter=q&&FILTERS.some(f=>f[0]===q.get('f'))?q.get('f'):'all';
+  // Search, sort and filters (12 Dec 2026; ./invoiceList.ts): over the invoices read so far ("Load more" reads on).
+  // The status filter is the chips; totals per currency of what is shown, and a converted total only at a rate Purser
+  // recorded (GET /v1/treasury, the FX advisor's conversions), named with its time; never a rate of its own.
+  const Q={text:'',supplier:'',from:'',to:'',sort:'',dir:'desc'};let FXR=null;
+  const qText=el('input','field');qText.type='search';qText.placeholder=t('cs.il.search');qText.setAttribute('aria-label',t('cs.il.search'));qText.oninput=()=>{Q.text=qText.value;draw()};
+  const qSup=el('select','field');qSup.setAttribute('aria-label',t('supplier'));qSup.onchange=()=>{Q.supplier=qSup.value;draw()};
+  const qFrom=el('input','field');qFrom.type='date';qFrom.setAttribute('aria-label',t('cs.il.from'));qFrom.onchange=()=>{Q.from=qFrom.value;draw()};
+  const qTo=el('input','field');qTo.type='date';qTo.setAttribute('aria-label',t('cs.il.to'));qTo.onchange=()=>{Q.to=qTo.value;draw()};
+  const qSort=el('select','field');qSort.setAttribute('aria-label',t('cs.il.sort'));
+  for(const v of ['filed','date_desc','date_asc','amount_desc','amount_asc','due_asc','due_desc']){const o=el('option','',t('cs.il.sort.'+v));o.value=v;qSort.append(o)}
+  qSort.onchange=()=>{const v=qSort.value;if(v==='filed'){Q.sort='';Q.dir='desc'}else{const [k,d]=v.split('_');Q.sort=k;Q.dir=d}draw()};
+  const qClear=btn(t('cs.il.clear'),'','x');qClear.onclick=()=>{Object.assign(Q,{text:'',supplier:'',from:'',to:'',sort:'',dir:'desc'});qText.value='';qSup.value='';qFrom.value='';qTo.value='';qSort.value='filed';draw()};
+  const tools=el('div','ilist-tools',[qText,qSup,el('label','ilist-d',[el('span','sub',t('cs.il.from')),qFrom]),el('label','ilist-d',[el('span','sub',t('cs.il.to')),qTo]),qSort,qClear]);
+  const totals=el('div','ilist-tot');totals.setAttribute('aria-live','polite');
+  function drawSuppliers(){const want=qSup.value;const names=invoiceSuppliers(all);qSup.replaceChildren(el('option','',t('cs.il.supplier_all')),...names.map((n)=>{const o=el('option','',n);o.value=n;return o}));qSup.firstChild.value='';qSup.value=names.includes(want)?want:'';Q.supplier=qSup.value}
+  async function rates(){if(FXR)return FXR;try{const tr=await api('/v1/treasury');FXR=(tr&&tr.treasury&&tr.treasury.fx&&tr.treasury.fx.proposals)||[]}catch(e){if(e instanceof Expired)throw e;FXR=[]}return FXR}
+  function drawTotals(shown){const ct=currencyTotals(shown);if(!ct.rows.length){totals.replaceChildren();return}
+    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',cur(r[0])+'\u00a0'+cents(r[1])))]);
+    totals.replaceChildren(line,ct.skipped?el('p','sub',t('cs.il.skipped',{n:ct.skipped})):null);
+    if(ct.rows.length<2)return;
+    rates().then((fx)=>{if(!totals.isConnected||totals.firstChild!==line)return;const cv=convertedTotal(ct.rows,fx);if(!cv)return;
+      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',cur(cv.target)+'\u00a0'+cents(cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
+        :el('p','sub',t('cs.il.no_rate',{missing:cv.missing.join(', '),target:cv.target})))},()=>undefined)}
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
   // Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
   // (amber), paid (green), stopped (rose), each its total and count, and one bar of their shares; a cell filters the list.
@@ -1011,22 +1074,63 @@ async function invoicesView(q,embed){
     list.replaceChildren();
     if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
-    const shown=all.filter(FILTERS.find(f=>f[0]===filter)[2]).slice().reverse();
-    list.append(rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
-    for(const i of shown)list.append(invoiceRow(i));
+    const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
+    const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
+    // A tick on an invoice the search or a filter now hides is taken off: Pay selected pays only what is in view.
+    if(SEL.size){const seen=new Set(shown.map((i)=>i.id));for(const id of [...SEL])if(!seen.has(id))SEL.delete(id)}
+    drawTotals(shown);
+    list.classList.toggle('selectable',canSel);
+    list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
+    for(const i of shown)list.append(canSel?selRow(i):invoiceRow(i));
+    drawSel();
   }
+  // A ready invoice's tick box beside its row (the row stays the link to the invoice); other rows keep the space.
+  function selRow(i){const box=el('span','selcb');
+    if(i.status==='ready'){const cb=el('input','');cb.type='checkbox';cb.checked=SEL.has(i.id);cb.setAttribute('aria-label',t('cs.sel.select',{id:i.invoice_no||i.id}));
+      cb.onchange=()=>{if(cb.checked){if(SEL.size>=BATCH_MAX){cb.checked=false;selOut.replaceChildren(note(t('cs.sel.max',{n:BATCH_MAX}),'warn'));return}SEL.add(i.id)}else SEL.delete(i.id);drawSel()};box.append(cb)}
+    return el('div','selrow',[box,invoiceRow(i)])}
+  function selHead(shown){const ready=shown.filter((i)=>i.status==='ready').slice(0,BATCH_MAX);const box=el('span','selcb');
+    if(ready.length){const cb=el('input','');cb.type='checkbox';cb.checked=ready.every((i)=>SEL.has(i.id));cb.setAttribute('aria-label',t('cs.sel.all'));
+      cb.onchange=()=>{SEL.clear();if(cb.checked)for(const i of ready)SEL.add(i.id);draw()};box.append(cb)}
+    return el('div','selrow th',[box,rowHead()])}
+  function drawSel(){if(!canSel)return;const n=SEL.size;selBar.hidden=!n;if(!n){selBar.replaceChildren();return}
+    const pay=btn(t('cs.sel.pay',{n}),'primary','wallet');pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
+    selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
+  // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
+  // not, with the engine's reason.
+  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
+    const tb=el('tbody','');
+    for(const id of ids){const i=by.get(id)||{},x=plan.get(id);
+      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?cur(i.currency)+'\u00a0'+amount(i.total):'–'),
+        el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
+        el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
+    return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
+  async function paySelected(b){const ids=[...SEL];b.disabled=true;selOut.replaceChildren();let r;
+    try{r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})}
+    catch(e){if(e instanceof Expired)return;b.disabled=false;selOut.replaceChildren(el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:(e.body&&e.body.not_planned)||[]},null)]));return}
+    const p=r.proposal;SEL.clear();draw();
+    // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
+    const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
+    const panel=el('div','card panel selpanel');
+    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),st?null:sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info'));
+    if(sign)sign.onclick=async()=>{sign.disabled=true;
+      try{const a=await awxSign(p);const st={};
+        for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
+        show(st,[note(a.message,a.status==='approved'?'ok':'bad')]);AWX.p=null;await reload()}
+      catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+    show(null);selOut.replaceChildren(panel)}
   let gen=0;
-  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;draw()}
+  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
   more.onclick=()=>page();
   // The first page again, drawn once it has come (no empty list in between); one reload at a time, and one more if asked meanwhile.
   let reloading=null,again=false;
   function reload(){if(reloading){again=true;return reloading}
-    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;draw()}while(again)}
+    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}while(again)}
       catch(e){if(!(e instanceof Expired))list.before(note(e.message,'bad'))}finally{reloading=null}})();
     return reloading}
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,list,more])].filter(Boolean);
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,tools,totals,selBar,selOut,list,more])].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
@@ -1877,7 +1981,9 @@ async function settingsView(q){
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
-  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),dataCard,offboardingCard(m),danger].filter(Boolean));
+  // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
+  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),menuCard,dataCard,offboardingCard(m),danger].filter(Boolean));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');
@@ -1904,19 +2010,33 @@ async function settingsView(q){
   }
   async function drawPeople(){
     const u=await api('/v1/users?limit=200');
-    const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','')])])]);const tb=el('tbody','');
-    for(const p of u.items){const acts=el('td','r acts');
-      if(!p.erased_at){const inv=btn(t('cs.invite'),'','key-round');inv.onclick=async()=>{inv.disabled=true;try{await invite(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{inv.disabled=false}};
+    const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
+    // A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
+    // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
+    const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
+    for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
+      const st=p.erased_at?null:off?'deactivated':p.passkeys>0?'active':'invited';
+      if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');
+        tog.onclick=async()=>{if(!off&&!confirm(t('cs.deactivate_q',{name:p.display_name})))return;await personAct(tog,'/v1/users/'+encodeURIComponent(p.id)+(off?'/reactivate':'/deactivate'),{})};
+        acts.append(tog,' ')}
+      if(!p.erased_at&&!off){const inv=btn(t('cs.invite'),'','key-round');inv.onclick=async()=>{inv.disabled=true;try{await invite(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{inv.disabled=false}};
         const er=btn(t('cs.erase'),'danger','x');er.onclick=async()=>{const typed=prompt(t('cs.erase_prompt',{name:p.display_name}));if(typed===null)return;if(typed.trim()!==p.display_name){people.append(note(t('cs.name_mismatch'),'bad'));return}
           try{await api('/v1/users/'+encodeURIComponent(p.id)+'/erase',{method:'POST'});await drawPeople()}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}};
         const pks=btn(t('cs.passkeys'),'','scan-face');pks.onclick=async()=>{pks.disabled=true;try{await passkeys(p)}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{pks.disabled=false}};
         acts.append(inv,' ',pks,' ',er)}
-      tb.append(el('tr','',[el('td','pn',[p.erased_at?null:av(p.display_name),el('b','',p.erased_at?t('cs.erased'):p.display_name),p.email?el('span','sub',' '+p.email):null]),el('td','',[el('span','pill'+(p.role==='owner'?' warn':''),tk('cs.role.'+p.role,p.role))]),acts]))}
+      let roleCell=el('span','pill'+(p.role==='owner'?' warn':''),tk('cs.role.'+p.role,p.role));
+      if(!p.erased_at&&!off){const rs=el('select','field');rs.setAttribute('aria-label',t('cs.role')+': '+p.display_name);
+        for(const r of ['owner','cfo','accountant','clerk','viewer']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;o.selected=r===p.role;rs.append(o)}
+        rs.onchange=async()=>{const to=rs.value;if(!confirm(t('cs.role_q',{name:p.display_name,role:tk('cs.role.'+to,to)}))){rs.value=p.role;return}await personAct(rs,'/v1/users/'+encodeURIComponent(p.id)+'/role',{role:to})};roleCell=rs}
+      tb.append(el('tr','',[el('td','pn',[p.erased_at?null:av(p.display_name),el('b','',p.erased_at?t('cs.erased'):p.display_name),p.email?el('span','sub',' '+p.email):null]),el('td','',[roleCell]),
+        el('td','num',p.erased_at?'':p.last_sign_in_at?stamp(p.last_sign_in_at):t('cs.never')),el('td','',st?[el('span','pill'+(st==='deactivated'?' bad':st==='invited'?' warn':''),t('cs.pstatus.'+st))]:''),acts]))}
     tbl.append(tb);
+    // The access review (GET /v1/access-review.csv): a download, so the passkey is asked first (a raw answer is not retried).
+    const review=btn(t('cs.access_review'),'','download');review.onclick=async()=>{review.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const r=await api('/v1/access-review.csv',{raw:true});saveFile(await r.blob(),'purser-access-review.csv')}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{review.disabled=false}};
     const name=el('input','field');name.placeholder=t('cs.name');const role=el('select','field');for(const r of ['cfo','accountant','clerk','viewer','owner']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;role.append(o)}
     const add=btn(t('cs.add_invite'),'primary');add.onclick=async()=>{const n=name.value.trim();if(!n)return;add.disabled=true;try{const u=await api('/v1/users',{method:'POST',body:{display_name:n,role:role.value}});await drawPeople();await invite({id:u.id,display_name:n})}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{add.disabled=false}};
     people.replaceChildren(el('h2','',t('cs.people')),el('div','scroll',tbl),el('div','form-row',[fld(t('cs.name'),name),fld(t('cs.role'),role),el('div','',[add])]),
-      note(t('cs.people_note')),invites,keysOf);
+      note(t('cs.people_note')),el('div','row2',[review]),el('p','sub',t('cs.access_review_note')),invites,keysOf);
   }
   async function drawKeys(){
     const k=await api('/v1/keys?limit=200');
@@ -2170,7 +2290,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/register':registerView,'/suppliers':suppliersView,'/exit':exitView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/register':registerView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
@@ -2463,7 +2583,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + EXIT_JS + REGISTER_JS + SUPPLIERS_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + EXIT_JS + REGISTER_JS + SUPPLIERS_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">

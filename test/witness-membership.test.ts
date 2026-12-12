@@ -12,9 +12,10 @@ import { logVkey } from "../src/witness/keys.js";
 import { ed25519Raw, loadWitnesses, signWitnessList, verifyWitnessChain, witnessListHash, type SignedWitnessList, type WitnessListDoc } from "../src/witness/membership.js";
 import { newCompanySalt } from "../src/witness/heads.js";
 import { publishHeads, readWitnessList, type BatchRecord, type CompanyInput } from "../src/witness/publish.js";
-import { formatVkey, parseVkey } from "../src/witness/tlog.js";
-import { verifyWitnessedChain } from "../src/witness/verify.js";
-import { inProcessWitness } from "./fakes/witnessParties.js";
+import { formatVkey, parseVkey, verifyCosignedCheckpoint } from "../src/witness/tlog.js";
+import { verifyBatch, verifyWitnessedChain, type WitnessTrust } from "../src/witness/verify.js";
+import { fakeRekor, inProcessWitness } from "./fakes/witnessParties.js";
+import { FakeTsa } from "./fakes/tsa.js";
 
 const ORIGIN = "purser.test/checkpoint-heads";
 const logKey = generateKeyPairSync("ed25519").privateKey;
@@ -77,7 +78,7 @@ describe("the signed witness list", () => {
     const b = v2(a);
     const forgets = next(b, { at: "2026-12-05T09:00:00Z", revoked: [] });
     expect(verifyWitnessChain(chainOf(s(a), s(b), s(forgets)), witnessListHash(a)).problems.join()).toMatch(/changes or drops a revocation/);
-    const softened = next(b, { at: "2026-12-05T09:00:00Z", revoked: [{ ...b.revoked[0]!, from: "2026-12-30T00:00:00Z" }] });
+    const softened = next(b, { at: "2026-12-05T09:00:00Z", revoked: [{ ...b.revoked[0]!, from: "2026-12-04T00:00:00Z" }] });
     expect(verifyWitnessChain(chainOf(s(a), s(b), s(softened)), witnessListHash(a)).problems.join()).toMatch(/changes or drops a revocation/);
     const back = next(b, { at: "2026-12-05T09:00:00Z", witnesses: [...b.witnesses, entry("vps-again", wA)] });
     expect(verifyWitnessChain(chainOf(s(a), s(b), s(back)), witnessListHash(a)).problems.join()).toMatch(/its key was revoked and never comes back/);
@@ -115,27 +116,133 @@ function checkpoints(key: KeyObject, count: number): string {
 }
 
 describe("a revoked witness's cosignatures", () => {
-  async function cosignedBy(now: string) {
+  const purser = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const purserPem = purser.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const VPS = "vps.example.fr/purser";
+  /** vps's key (seed 7) as whoever holds it signs: its own clock says `at`. After a leak, that is the attacker. */
+  const vpsKeyAt = (at: string, seed = 7) => inProcessWitness(VPS, { alg: "ml-dsa-44", seed: Buffer.alloc(32, seed) }, [formatVkey(lv)], () => new Date(at));
+
+  /**
+   * One batch, its head log cosigned by the given signers; with `rekor`, the batch is in a (fake) Rekor whose
+   * integratedTime is 2026-12-04T12:00:00Z: an independent time. Returns the verifier over that batch.
+   */
+  async function publishedWith(signers: ReturnType<typeof inProcessWitness>[], rekor: boolean, stamp?: { tsa: FakeTsa; pinned: boolean }) {
     const k = generateKeyPairSync("ed25519").privateKey;
     const company: CompanyInput = { ref: "acme", salt: newCompanySalt(), checkpoints: checkpoints(k, 2), trusted: [rawPublicKey(k)] };
-    const r = await publishHeads([company], { now: new Date(now), headLog: { state: { origin: ORIGIN, leaves: [], cosigned: {} }, key: logKey, witnesses: [{ client: wA.client, vkey: parseVkey(wA.vkey) }] } });
-    const batches = new Map<string, BatchRecord>([[r.batch!.digest, r.batch!]]);
-    return (revokedFrom: string | null) => verifyWitnessedChain({ checkpoints: company.checkpoints, trusted: company.trusted, salt: company.salt, receipts: r.receipts, batches: (d) => batches.get(d) ?? null, now: new Date("2026-12-10T00:00:00Z"),
-      trust: { headLog: { log: lv, witnesses: [parseVkey(wB.vkey)], quorum: 1, revoked: revokedFrom ? [{ vkey: parseVkey(wA.vkey), from: revokedFrom }] : [] } } });
+    const log = fakeRekor();
+    const r = await publishHeads([company], {
+      now: new Date("2026-12-04T12:00:00Z"),
+      ...(rekor ? { rekor: { client: log.client, trust: log.trust, key: purser.privateKey, publicKeyPem: purserPem } } : {}),
+      ...(stamp ? { tsa: { url: "https://tsa.fake.test", stamp: (d: Buffer) => stamp.tsa.stamp(d, "sha256") } } : {}),
+      headLog: { state: { origin: ORIGIN, leaves: [], cosigned: {} }, key: logKey, witnesses: signers.map((s, i) => ({ client: { ...s.client, name: `signer-${i}` }, vkey: parseVkey(s.vkey) })) },
+    });
+    const batch = r.batch!;
+    const batches = new Map<string, BatchRecord>([[batch.digest, batch]]);
+    const trustOf = (revoked: { vkey: string; from: string; reason?: string }[], witnesses = [wB.vkey]): WitnessTrust => ({
+      ...(rekor ? { rekor: { purserKeyPem: purserPem, log: log.trust } } : {}),
+      // The CLI's default with no PURSER_TSA_CERTS is tsa: {} (src/cli/witness.ts): a token counts as a witness, unpinned.
+      ...(stamp ? { tsa: stamp.pinned ? { trustedCerts: [stamp.tsa.certSha256] } : {} } : {}),
+      headLog: { log: lv, witnesses: witnesses.map(parseVkey), quorum: 1, revoked: revoked.map((x) => ({ vkey: parseVkey(x.vkey), from: x.from, reason: x.reason ?? "compromised" })) },
+    });
+    const verify = (revoked: { vkey: string; from: string; reason?: string }[], witnesses?: string[]) => verifyWitnessedChain({ checkpoints: company.checkpoints, trusted: company.trusted, salt: company.salt, receipts: r.receipts, batches: (d) => batches.get(d) ?? null, now: new Date("2026-12-10T00:00:00Z"), trust: trustOf(revoked, witnesses) });
+    const cosignedBy = (revoked: { vkey: string; from: string; reason?: string }[], witnesses?: string[]) => verifyBatch(batch, trustOf(revoked, witnesses), new Date("2026-12-10T00:00:00Z")).witnessed.filter((w) => w.kind === "cosignature").map((w) => w.by);
+    return { verify, cosignedBy, note: batch.headlog!.checkpoint };
   }
+  const noQuorum = (r: { problems: { detail: string }[] }) => r.problems.some((p) => /0 of the 1 pinned witness\(es\) cosigned it; 1 needed/.test(p.detail));
 
-  it("count when dated before the revocation, and not after it", async () => {
-    // vps cosigned on 4 Dec at noon (its clock); it is revoked from 5 Dec: the cosignature still counts.
-    const early = await cosignedBy("2026-12-04T11:59:00Z");
-    const before = early("2026-12-05T00:00:00Z");
-    expect(before.problems).toEqual([]);
-    expect(before.verdict).toBe("witnessed");
-    expect(before.heads.at(-1)!.witnesses.map((w) => w.by)).toEqual(["vps.example.fr/purser"]);
-    // Revoked from 4 Dec 09:00 (a compromise reaching back): the same cosignature is not counted.
-    const after = early("2026-12-04T09:00:00Z");
-    expect(after.verdict).not.toBe("witnessed");
-    expect(after.problems.some((p) => /0 of the 1 pinned witness\(es\) cosigned it; 1 needed/.test(p.detail))).toBe(true);
+  it("count when Rekor dates the batch before the revocation and the cosignature lies between them", async () => {
+    // Rekor has the batch at 4 Dec 12:00; vps cosigned at 12:00:30 (its clock); it is revoked from 5 Dec.
+    const p = await publishedWith([vpsKeyAt("2026-12-04T12:00:30Z")], true);
+    expect(p.cosignedBy([{ vkey: wA.vkey, from: "2026-12-05T00:00:00Z" }])).toEqual([VPS]);
+    const r = p.verify([{ vkey: wA.vkey, from: "2026-12-05T00:00:00Z" }]);
+    expect(r.problems).toEqual([]);
+    expect(r.verdict).toBe("witnessed");
+    // Revoked from 4 Dec 09:00 (a compromise reaching back before Rekor's time): the same cosignature is not counted.
+    expect(p.cosignedBy([{ vkey: wA.vkey, from: "2026-12-04T09:00:00Z" }])).toEqual([]);
     // And with no revocation and the key not pinned at all, it does not count either (as before).
-    expect(early(null).verdict).not.toBe("witnessed");
+    expect(p.cosignedBy([])).toEqual([]);
+  });
+
+  it("REFUSES a backdated cosignature by a compromised key when nothing independent dates the batch", async () => {
+    // vps's key leaked; it is revoked as compromised from 3 Dec noon. The attacker cosigns the batch and writes
+    // 2 Dec into the cosignature: before the revocation by its own clock, which is all there is to read.
+    const forged = await publishedWith([vpsKeyAt("2026-12-02T00:00:00Z")], false);
+    const revoked = [{ vkey: wA.vkey, from: "2026-12-03T12:00:00Z" }];
+    expect(forged.cosignedBy(revoked)).toEqual([]);
+    const r = forged.verify(revoked);
+    expect(r.verdict).not.toBe("witnessed");
+    expect(noQuorum(r)).toBe(true);
+    // The same holds for a key retired or unreachable: its own clock is never believed alone.
+    expect(forged.cosignedBy([{ vkey: wA.vkey, from: "2026-12-03T12:00:00Z", reason: "retired" }])).toEqual([]);
+  });
+
+  it("REFUSES a backdated cosignature when Rekor dates the batch after the revocation", async () => {
+    // Rekor has the batch at 4 Dec 12:00, after the revocation (3 Dec noon); the cosignature says 3 Dec 00:00.
+    const forged = await publishedWith([vpsKeyAt("2026-12-03T00:00:00Z")], true);
+    const revoked = [{ vkey: wA.vkey, from: "2026-12-03T12:00:00Z" }];
+    expect(forged.cosignedBy(revoked)).toEqual([]);
+    const r = forged.verify(revoked);
+    expect(r.verdict).not.toBe("witnessed");
+    expect(noQuorum(r)).toBe(true);
+  });
+
+  it("REFUSES to take an unpinned TSA token's time as independent: anyone can make one dated before the revocation", async () => {
+    // vps's key leaked, revoked from 3 Dec noon. The attacker cosigns with 2 Dec in it, and stamps the batch with a TSA
+    // of their own making that says 1 Dec. With no PURSER_TSA_CERTS pinned, the token verifies with its own certificate.
+    const selfMade = new FakeTsa({ now: () => new Date("2026-12-01T00:00:00Z") });
+    const revoked = [{ vkey: wA.vkey, from: "2026-12-03T12:00:00Z" }];
+    const alone = await publishedWith([vpsKeyAt("2026-12-02T00:00:00Z")], false, { tsa: selfMade, pinned: false });
+    expect(alone.cosignedBy(revoked)).toEqual([]);
+    const r = alone.verify(revoked);
+    expect(r.verdict).not.toBe("witnessed");
+    expect(noQuorum(r)).toBe(true);
+    // Beside a pinned Rekor time after the revocation (4 Dec), the earlier unpinned token is not the one taken either.
+    const beside = await publishedWith([vpsKeyAt("2026-12-02T00:00:00Z")], true, { tsa: new FakeTsa({ now: () => new Date("2026-12-01T00:00:00Z") }), pinned: false });
+    expect(beside.cosignedBy(revoked)).toEqual([]);
+    expect(beside.verify(revoked).verdict).not.toBe("witnessed");
+    // The same token from a TSA whose certificate is pinned is independent: the cosignature between it and the revocation counts.
+    const pinned = await publishedWith([vpsKeyAt("2026-12-01T00:01:00Z")], false, { tsa: new FakeTsa({ now: () => new Date("2026-12-01T00:00:00Z") }), pinned: true });
+    expect(pinned.cosignedBy(revoked)).toEqual([VPS]);
+  });
+
+  it("REFUSES a revoked key's cosignature dated before the batch's own independent time", async () => {
+    // Revoked from 6 Dec, Rekor has the batch at 4 Dec 12:00: a cosignature dated 1 Dec claims to predate the batch.
+    const forged = await publishedWith([vpsKeyAt("2026-12-01T00:00:00Z")], true);
+    const revoked = [{ vkey: wA.vkey, from: "2026-12-06T00:00:00Z" }];
+    expect(forged.cosignedBy(revoked)).toEqual([]);
+    expect(noQuorum(forged.verify(revoked))).toBe(true);
+    // Within the clock skew allowed, the same key's cosignature counts.
+    const ok = await publishedWith([vpsKeyAt("2026-12-04T11:58:00Z")], true);
+    expect(ok.cosignedBy(revoked)).toEqual([VPS]);
+  });
+
+  it("matches a revocation by key ID: a witness re-keyed under the same name keeps its new cosignatures", async () => {
+    // vps's old key (seed 7) is revoked as compromised from 3 Dec; vps carries on under the same name with a new key.
+    const rekeyed = vpsKeyAt("2026-12-04T12:00:30Z", 17);
+    const p = await publishedWith([rekeyed], false);
+    const revoked = [{ vkey: wA.vkey, from: "2026-12-03T00:00:00Z" }];
+    expect(p.cosignedBy(revoked, [rekeyed.vkey])).toEqual([VPS]);
+    const r = p.verify(revoked, [rekeyed.vkey]);
+    expect(r.problems).toEqual([]);
+    expect(r.verdict).toBe("witnessed");
+    // Both keys on one batch (a fresh witness each, as a witness keeps its own state): the old key's cosignature is
+    // still refused, the new key's counts, once.
+    const both = await publishedWith([vpsKeyAt("2026-12-04T12:00:30Z"), vpsKeyAt("2026-12-04T12:00:30Z", 17)], false);
+    expect(both.cosignedBy(revoked, [rekeyed.vkey])).toEqual([VPS]);
+    const c = verifyCosignedCheckpoint((await publishedWith([vpsKeyAt("2026-12-04T12:00:30Z"), vpsKeyAt("2026-12-04T12:00:30Z", 17)], false)).note, lv, [parseVkey(rekeyed.vkey), parseVkey(wA.vkey)], 1);
+    expect(c.cosigners.map((x) => x.keyId)).toEqual([parseVkey(wA.vkey).keyId.toString("hex"), parseVkey(rekeyed.vkey).keyId.toString("hex")]);
+  });
+});
+
+describe("a revocation's start", () => {
+  it("REFUSES a revocation dated after the version that carries it (a leaked key would count until then)", () => {
+    const a = v1();
+    const future = next(a, { at: "2026-12-04T09:00:00Z", witnesses: [entry("linux", wB)], revoked: [{ label: "vps", vkey: wA.vkey, from: "2027-06-01T00:00:00Z", reason: "compromised" }] });
+    const r = verifyWitnessChain(chainOf(signWitnessList(a, both), signWitnessList(future, both)), witnessListHash(a));
+    expect(r.ok).toBe(false);
+    expect(r.problems.join()).toMatch(/revoked vps: from 2027-06-01T00:00:00Z, after this version's date .*cannot start in the future/);
+    // Dated at the version itself, it is accepted.
+    const now = next(a, { at: "2026-12-04T09:00:00Z", witnesses: [entry("linux", wB)], revoked: [{ label: "vps", vkey: wA.vkey, from: "2026-12-04T09:00:00Z", reason: "compromised" }] });
+    expect(verifyWitnessChain(chainOf(signWitnessList(a, both), signWitnessList(now, both)), witnessListHash(a)).ok).toBe(true);
   });
 });

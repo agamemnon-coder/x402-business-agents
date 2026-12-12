@@ -147,7 +147,7 @@ export interface EngineApi {
    * A person erased by the cloud, by the id passkeyFinish was given: their passkeys are revoked and their name leaves them;
    * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
    */
-  forgetPasskey(person: string, o?: { why?: "erasure" | "recovery"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }>;
+  forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }>;
   /**
    * A lost-laptop report the cloud verified (../deviceLost.ts): the notary keys it names and the device itself (`lost`,
    * every report, whatever keys it names). The guard stops counting them and the device's attestation feed is refused.

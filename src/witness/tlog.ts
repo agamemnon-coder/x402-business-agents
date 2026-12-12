@@ -229,8 +229,8 @@ export function verifyNoteSig(cp: CheckpointText, s: NoteSig, v: Vkey): SigCheck
 export interface CosignedCheck {
   ok: boolean;
   checkpoint: CheckpointText | null;
-  /** Each pinned cosigner whose cosignature verified, with its time. */
-  cosigners: { name: string; time: number }[];
+  /** Each pinned cosigner whose cosignature verified, with its time and the key ID it signed with (hex, 4 bytes). */
+  cosigners: { name: string; time: number; keyId: string }[];
   logSigned: boolean;
   problems: string[];
 }
@@ -255,12 +255,14 @@ export function verifyCosignedCheckpoint(note: string, log: Vkey, witnesses: Vke
       if (v === log) out.logSigned = true;
       else if (c.time !== undefined) {
         if (now && c.time > Math.floor(now.getTime() / 1000) + 300) out.problems.push(`${s.name}: the cosignature is dated in the future`);
-        else if (!out.cosigners.some((x) => x.name === v.name)) out.cosigners.push({ name: v.name, time: c.time });
+        else if (!out.cosigners.some((x) => x.name === v.name && x.keyId === v.keyId.toString("hex"))) out.cosigners.push({ name: v.name, time: c.time, keyId: v.keyId.toString("hex") });
       }
     }
   }
   if (!out.logSigned) out.problems.push(`no valid signature by the pinned log key ${log.name}`);
-  if (out.cosigners.length < quorum) out.problems.push(`${out.cosigners.length} of the ${witnesses.length} pinned witness(es) cosigned it; ${quorum} needed`);
+  // A witness counts once toward the quorum, whichever of its keys signed.
+  const distinct = new Set(out.cosigners.map((x) => x.name)).size;
+  if (distinct < quorum) out.problems.push(`${distinct} of the ${witnesses.length} pinned witness(es) cosigned it; ${quorum} needed`);
   out.ok = out.problems.length === 0;
   return out;
 }

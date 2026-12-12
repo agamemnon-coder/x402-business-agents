@@ -146,7 +146,7 @@ sits, never the value (P15-010): the newest rows of every log table ([cloud/src/
 ([cloud/src/blobSweep.ts](../../cloud/src/blobSweep.ts), `test/cloud-blob-sweep.test.ts`). In the object store a
 company's documents, mail, vault and staged export hold accounts and addresses by design: those are counted per place
 (the inventory of where personal data lives); a key in any object, an object outside those places, an object of a
-company that is gone and an export past its day are findings, logged as an error with the place, the company id and a
+company that is gone or was purged (its row kept as `[purged]`) and an export past its day are findings, logged as an error with the place, the company id and a
 short hash of the object's key (a vault key spells a supplier's name). Each object's first 256 KiB is read; a store
 larger than one day's 500 objects is read in a window that moves each day, so every object is read within a few days.
 A compressed PDF stream is not decompressed: its text is not read.

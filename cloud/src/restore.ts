@@ -17,9 +17,10 @@ export class RestoreRefused extends Error {}
  * they point at parts that were not restored, or (sync_channel_*, 4 Dec) a runner key is pinned to an API key, which is
  * not restored, nonces are spent, and the new company already holds its own setting; or (pending_changes,
  * key_ip_allowlist, 5 Dec) a change a key proposed names keys and people that were not restored, and the new company's
- * owners set its own network for keys.
+ * owners set its own network for keys; or (passkey_aaguid_policy, 12 Dec) the new company's owners choose the models
+ * of authenticator they enrol approval keys from.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 

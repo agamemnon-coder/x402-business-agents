@@ -66,6 +66,18 @@ describe("the TPM2 quote verifier (a quote recorded from swtpm)", () => {
   });
 });
 
+describe("the device policy's boot event log (P05-009, src/attest/eventLog.ts)", () => {
+  const app = "ab".repeat(32);
+  it("a required log that is not sent is refused; a sent log that does not replay to the quoted PCRs is refused", () => {
+    expect(attestDevice(evidence(), policy({ boot_log: { required: true, applications: [app] } }), NONCE, NOW)).toMatchObject({ ok: false, code: "boot_log_missing" });
+    // The swtpm quote holds PCR 0, 2 and 7 at zero: no event log replays to that, and PCR 4 is not even quoted.
+    const someLog = Buffer.concat([Buffer.alloc(8), Buffer.alloc(20), Buffer.from([16, 0, 0, 0]), Buffer.from("Spec ID Event03\0", "latin1")]).toString("base64");
+    expect(attestDevice({ ...evidence(), boot_log: someLog }, policy({ boot_log: { required: true, applications: [app] } }), NONCE, NOW)).toMatchObject({ ok: false, code: "boot_log_mismatch" });
+    // Without a boot_log policy the evidence is as before.
+    expect(attestDevice(evidence(), policy(), NONCE, NOW)).toMatchObject({ ok: true });
+  });
+});
+
 describe("the device policy N1 and Purser Cloud pin", () => {
   it("accepts the laptop whose quote matches: firmware PCRs, and PCR 11 by a blessed release's signed policy digest", () => {
     expect(attestDevice(evidence(), policy(), NONCE, NOW)).toMatchObject({ ok: true, device: "purser-n2-thinkpad", ima_files: 0 });

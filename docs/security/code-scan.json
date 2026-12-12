@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 199,
+  "network": 201,
   "process": 147,
   "file-write": 473,
   "dynamic-code": 15,
@@ -815,6 +815,9 @@
   "src/ops/backupDrill.ts": {
    "file-write": 5,
    "time-literal": 1
+  },
+  "src/ops/cloudDrift.ts": {
+   "network": 2
   },
   "src/ops/ctWatch.ts": {
    "network": 1

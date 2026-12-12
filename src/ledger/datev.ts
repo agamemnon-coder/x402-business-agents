@@ -13,7 +13,8 @@
 // The period lock (P13-042, src/ledger/periodLock.ts): a closed month's batch is written as fixed (Festschreibung 1),
 // so DATEV fixes its postings on import; an open month's is not, with a warning that it can still change. A month
 // holding an entry written into it after it closed is refused (PeriodLockBreach): its batch would differ from the one
-// already reported.
+// already reported. A closed month is written fixed only while the ledger's whole chain verifies (verifyLedgerRows);
+// otherwise it is refused.
 //
 // Limits (docs/integrations/datev.md): there is no live connection to DATEV (no DATEVconnect, no upload): the file is
 // handed to the adviser. The accounts are Purser's own chart (four digits), not SKR03 or SKR04: mapping them is the
@@ -23,7 +24,7 @@
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { isBank, PAYABLES } from "./accounts.js";
-import { ledgerRows } from "./core.js";
+import { LedgerRefused, ledgerRows, verifyLedgerRows } from "./core.js";
 import { periodState } from "./pack.js";
 import { assertPeriodLocks } from "./periodLock.js";
 
@@ -58,8 +59,14 @@ export function datevBuchungsstapel(db: DB, month: string, madeAt: Date): DatevE
   const m = MONTH.exec(month);
   if (!m) throw new Error(`not a month: ${month} (write 2026-11)`);
   const period = periodState(db, month);
-  const inMonth = ledgerRows(db).filter((e) => e.posting_date >= period.from && e.posting_date <= period.to);
+  const all = ledgerRows(db);
+  const inMonth = all.filter((e) => e.posting_date >= period.from && e.posting_date <= period.to);
   assertPeriodLocks(db, inMonth);
+  // Fixed (Festschreibung 1) is a promise that these postings are final: made only over a chain that verifies.
+  if (period.locked) {
+    const chain = verifyLedgerRows(all);
+    if (!chain.ok) throw new LedgerRefused(`not exported as fixed: the ledger's chain does not verify at entry ${chain.entry_id} (${chain.reason}); restore the ledger before the closed month is handed over`);
+  }
   const postings: DatevPosting[] = [];
   const skipped: DatevExport["skipped"] = [];
   for (const e of inMonth) {

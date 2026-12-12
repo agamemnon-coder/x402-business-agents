@@ -21,6 +21,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { pilotPrecheck, reserveIntake } from "../pilot.js";
+import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
@@ -207,6 +208,18 @@ function signedIn(c: EngineCtx): string {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person sets up the approval passkey or approves with it; a key cannot");
   return who.user;
+}
+
+/**
+ * Why the company's AAGUID allowlist refuses this registration, or null (../passkeyAaguid.ts): read for the caller's own
+ * tenant only. Without a Cloud database (a bare engine) there is no list to set, so none applies.
+ */
+async function aaguidRefusal(c: EngineCtx, credential: unknown): Promise<AaguidRefused | null> {
+  if (!c.env.sql) return null;
+  try { await requirePasskeyAaguid(c.env.sql, c.caller!.tenantId, credential); return null; } catch (x) {
+    if (x instanceof AaguidRefused) return x;
+    throw x;
+  }
 }
 
 async function displayName(c: EngineCtx, userId: string): Promise<string> {
@@ -497,6 +510,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const tenant = c.caller!.tenantId;
       const ms = coolingOffMs(c.env, tenant);
       const tell = async (kind: string, detail: Record<string, string | null>) => { await kit.tellOwners?.(c, kind, detail); };
+      // The company's list of authenticator models (../passkeyAaguid.ts, P08-006), before the engine sees the key.
+      const off = await aaguidRefusal(c, b.credential);
+      if (off) {
+        await tell("approval_key.refused", { person: user, code: off.code, reason: off.message });
+        return json(off.status, { error: off.message, code: off.code });
+      }
       // A recovery of this person by two platform admins stands for one new key (it then cools off like any other).
       const recovered = b.endorsement ? null : await recoveryGrant(c, user, c.now);
       const base = { code: b.code, credential: b.credential, label: await displayName(c, user), person: user, coolingOffMs: ms,
@@ -680,6 +699,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/security-key/finish", summary: "Finish registering the security key (a session only): { credential } as the browser made it; a credential the browser reports as a platform authenticator (Face ID, Touch ID) is refused, and so is one already registered.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, z.object({ credential: Credential }).strict(), 64_000);
+      // The security key of high-risk payments is an approval key too: the same list of models (../passkeyAaguid.ts).
+      const off = await aaguidRefusal(c, b.credential);
+      if (off) {
+        await kit.tellOwners?.(c, "approval_key.refused", { person: user, code: off.code, reason: off.message });
+        return json(off.status, { error: off.message, code: off.code });
+      }
       const out = await e.securityKeyFinish({ label: await displayName(c, user), credential: b.credential });
       if (out.ok) await kit.tellOwners?.(c, "security_key.added", { person: user, credential: out.credential_id.slice(0, 12) });
       return out.ok ? json(200, { credential_id: out.credential_id }) : err(409, out.reason);

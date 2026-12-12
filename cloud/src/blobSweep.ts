@@ -8,7 +8,8 @@
 //   accounts and addresses are counted per place (the inventory of where personal data lives), not reported one by one.
 // - Anything else (health/ and every other prefix): nothing of the three; an object outside the known places is a
 //   finding by itself.
-// - An object of a company that no longer exists (its purge left it behind, ./privacy.ts), and an export past its day
+// - An object of a company that no longer exists or was purged (its row kept as '[purged]'; the purge left it behind,
+//   ./privacy.ts), and an export past its day
 //   or with no row (./exports.ts sweepExports runs first on the same cron), is a finding: it should have been deleted.
 //
 // The report names the place, the company id and a short hash of the object's key (a vault key spells a supplier's
@@ -61,7 +62,9 @@ export async function sweepCloudBlobs(sql: Sql, blobs: Blobs, now: Date, o: { pe
   const perDay = Math.max(1, o.perDay ?? 500);
   const maxBytes = Math.max(1, o.maxBytes ?? 256 * 1024);
   const keys = [...new Set(await blobs.list(""))].sort();
-  const tenants = new Set((await sql.all<{ id: string }>("SELECT id FROM tenants")).map((r) => r.id));
+  // A purged company keeps its row (its inbox address stays taken, ./privacy.ts purgeExpired) under the name
+  // '[purged]': it is gone, and anything of it still in the store is a leftover.
+  const tenants = new Set((await sql.all<{ id: string }>("SELECT id FROM tenants WHERE name <> '[purged]'")).map((r) => r.id));
   const live = new Map<string, boolean>();
   const exportLive = async (tenant: string, id: string) => {
     const k = `${tenant}/${id}`;

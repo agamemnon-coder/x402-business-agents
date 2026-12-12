@@ -32,7 +32,7 @@ import { isLang, pickLang, type Lang } from "../ui/i18n.js";
 import { COMPANY } from "../config/brand.js";
 import { latestReconciliations } from "../accounting/reconcileBooks.js";
 import { accountantCsv, accountantExport, accountantJson } from "../ledger/accountantExport.js";
-import { PeriodLockBreach } from "../ledger/periodLock.js";
+import { assertMonthLocks, PeriodLockBreach } from "../ledger/periodLock.js";
 import { monthPack } from "../ledger/pack.js";
 import { monthPackPdf } from "../vault/pdf.js";
 
@@ -254,6 +254,8 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   app.get("/api/payables/reports/:month/pack.pdf", async (req, res) => {
     let m: string;
     try { m = monthOf(req); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
+    // A month holding an entry written into it after it closed has no pack (src/ledger/periodLock.ts): 409, as its journal.
+    try { assertMonthLocks(db, m); } catch (e) { if (e instanceof PeriodLockBreach) { res.status(409).json({ error: e.message }); return; } throw e; }
     const pdf = await monthPackPdf(process.env.KIT11_COMPANY ?? COMPANY, monthPack(db, m), langOf(req, res));
     res.type("application/pdf").setHeader("Content-Disposition", `attachment; filename="month-pack-${m}.pdf"`);
     res.send(pdf);

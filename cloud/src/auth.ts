@@ -7,8 +7,9 @@ import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import type { Sql } from "./store.js";
-import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
+import { endAllSessions, recordSession, touchSession } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { isDeactivated, noteSignIn } from "./people.js";
 
 /**
  * What a caller may do. "propose" (19 Nov, integrations): file an invoice's payment for the CFO's approval and nothing
@@ -119,13 +120,31 @@ export interface Caller {
   expiresAt?: string | null;
   /** A passkey session's id (./sessions.ts; ASVS V3.3.4), when it has one. */
   sessionId?: string | null;
+  /** When this session ends if the person does nothing more (ms since the epoch): its idle end, never past its absolute one. */
+  sessionEndsAt?: number;
 }
 
 export class AuthError extends Error {
   constructor(readonly status: 401 | 403 | 429, message: string) { super(message); }
 }
 
+/**
+ * A session without a listed row (the demo's guest, a /try visitor's test company): 15 minutes from its sign-in, never
+ * extended. A person's own passkey or OIDC session follows SESSION_IDLE_MS and SESSION_ABSOLUTE_MS instead.
+ */
 export const SESSION_TTL_MS = 15 * 60 * 1000;
+/**
+ * How long a person's session may sit idle, by role (12 Dec 2026, docs/cloud.md "Sessions"): each request the person
+ * makes moves its end to that long after it, up to SESSION_ABSOLUTE_MS after the sign-in. Whoever approves or manages
+ * money and policy (owner, CFO) keeps 15 minutes; who reads or works the payables (accountant, viewer, clerk) 30. This
+ * is how long a session lasts, nothing more: a money, policy, role or key change still needs a fresh passkey check
+ * (./stepUp.ts), measured from the sign-in or the step-up itself, never from the last request.
+ */
+export const SESSION_IDLE_MS: Readonly<Record<Role, number>> = { owner: 15 * 60_000, cfo: 15 * 60_000, accountant: 30 * 60_000, viewer: 30 * 60_000, clerk: 30 * 60_000 };
+/** The most a session lasts from its sign-in, however active the person is: 8 hours, every role. */
+export const SESSION_ABSOLUTE_MS = 8 * 3_600_000;
+/** How long `role` may sit idle (a role the code does not know: the shortest). */
+export const idleMsOf = (role: string): number => SESSION_IDLE_MS[role as Role] ?? Math.min(...Object.values(SESSION_IDLE_MS));
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** Sign-in challenges a company may have open (unused, unexpired) at once. */
 export const MAX_OPEN_CHALLENGES = 200;
@@ -254,8 +273,11 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
   if (!row.expires_at || row.expires_at <= now.toISOString()) throw new AuthError(401, "this API key expired; make a new one");
   // The person behind it erased, or a key up its chain revoked or expired: it is dead too (red team round 4).
   if (row.created_by_user) {
-    const u = await sql.first<{ erased_at: string | null }>("SELECT erased_at FROM users WHERE tenant_id = ? AND id = ?", [row.tenant_id, row.created_by_user]);
+    const u = await sql.first<{ erased_at: string | null; deactivated_at: string | null }>(
+      "SELECT u.erased_at, pa.deactivated_at FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.id = ?", [row.tenant_id, row.created_by_user]);
     if (!u || u.erased_at) throw new AuthError(401, "the person behind this API key was erased; it no longer works");
+    // Deactivated (./people.ts): their keys were revoked then; a key that escaped that write stops here all the same.
+    if (u.deactivated_at) throw new AuthError(401, "the person behind this API key was deactivated; it no longer works");
   }
   let parent = row.parent_key;
   for (let depth = 0; parent && depth < 32; depth++) {
@@ -287,43 +309,62 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
 
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
+  // A deactivated CFO (./people.ts) still counts (money-path review, 12 Dec 2026): deactivating the CFO must never hand
+  // an owner the approval (an owner's old approval key could then approve at once). Nobody else gains approve until the
+  // CFO is reactivated, erased, or another CFO enrols a passkey.
   return !!(await sql.first("SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL LIMIT 1", [tenantId]));
 }
 
+/**
+ * A session token. `i` is when it was signed in (the passkey check ./stepUp.ts counts from); `exp` its absolute end: for
+ * a listed session (sid) SESSION_ABSOLUTE_MS after the sign-in, its idle end kept in its row (./sessions.ts); without one,
+ * SESSION_TTL_MS.
+ */
 export async function sessionToken(secret: string, s: { tenantId: string; userId: string; role: Role; gen: number; via?: "oidc"; sid?: string }, now: Date): Promise<string> {
-  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: s.tenantId, u: s.userId, r: s.role, g: s.gen, exp: now.getTime() + SESSION_TTL_MS, ...(s.via ? { m: s.via } : {}), ...(s.sid ? { s: s.sid } : {}) })));
+  const exp = now.getTime() + (s.sid ? SESSION_ABSOLUTE_MS : SESSION_TTL_MS);
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: s.tenantId, u: s.userId, r: s.role, g: s.gen, i: now.getTime(), exp, ...(s.via ? { m: s.via } : {}), ...(s.sid ? { s: s.sid } : {}) })));
   return `pcs.${body}.${await hmacB64u(secret, body)}`;
 }
 
-async function fromSession(sql: Sql, secret: string, token: string, now: Date): Promise<Caller> {
-  const p = await signedPayload(secret, "pcs", token, Infinity) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; s?: unknown } | null;
+async function fromSession(sql: Sql, secret: string, token: string, now: Date, o: { slide: boolean }): Promise<Caller> {
+  const p = await signedPayload(secret, "pcs", token, Infinity) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; s?: unknown; i?: unknown } | null;
   if (!p) throw new AuthError(401, "bad session");
   if (typeof p.exp !== "number" || p.exp <= now.getTime()) throw new AuthError(401, "the session expired; sign in again");
   // A person erased, given another role or signed out since the token was issued, or a closed company: access ends at once.
-  const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null }>(
-    "SELECT u.role, u.erased_at, u.session_gen, t.closed_at FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ?", [p.t, p.u]);
-  if (!user || user.erased_at || user.closed_at || user.role !== p.r || user.session_gen !== p.g) throw new AuthError(401, "this sign-in is no longer valid");
-  // A listed session the person ended (./sessions.ts; ASVS V3.3.4) stops at once, a passkey's or an OIDC sign-in's.
+  const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null; deactivated_at: string | null }>(
+    "SELECT u.role, u.erased_at, u.session_gen, t.closed_at, pa.deactivated_at FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.id = ?", [p.t, p.u]);
+  // Deactivated (./people.ts) too: their session_gen moved then; this holds even for a token that escaped it.
+  if (!user || user.erased_at || user.closed_at || user.deactivated_at || user.role !== p.r || user.session_gen !== p.g) throw new AuthError(401, "this sign-in is no longer valid");
+  // A listed session the person ended (./sessions.ts; ASVS V3.3.4) stops at once, a passkey's or an OIDC sign-in's; one
+  // idle past its role's limit (SESSION_IDLE_MS) stops too. A request the person makes moves its idle end on; a page's
+  // own poll in the background (o.slide false) does not.
   const sid = typeof p.s === "string" ? p.s : null;
-  if (p.s !== undefined && (!sid || !(await sessionLive(sql, sid, p.t, p.u)))) throw new AuthError(401, "this session was ended; sign in again");
+  let sessionEndsAt = p.exp;
+  if (p.s !== undefined) {
+    const live = sid ? await touchSession(sql, { id: sid, tenantId: p.t, userId: p.u, now, idleMs: idleMsOf(p.r), absoluteEnd: p.exp, slide: o.slide }) : "ended";
+    if (live === "ended") throw new AuthError(401, "this session was ended; sign in again");
+    if (live === "idle") throw new AuthError(401, "the session sat idle too long, or reached its 8 hours; sign in again");
+    sessionEndsAt = live.endsAt;
+  }
   // Signed in with Google, Microsoft or Apple: read only, whatever the role (cloud/src/oidc.ts): never admin, never
   // approve (docs/security/roles.md), so no approves either.
-  if (p.m === "oidc") return { tenantId: p.t, kind: "session", principal: p.u, scopes: new Set<Scope>(["read"]), role: p.r, user: p.u, via: "oidc", sessionId: sid };
+  if (p.m === "oidc") return { tenantId: p.t, kind: "session", principal: p.u, scopes: new Set<Scope>(["read"]), role: p.r, user: p.u, via: "oidc", sessionId: sid, sessionEndsAt };
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
   const approves = !scopes.has("approve") ? undefined : p.r === "cfo" ? "cfo" as const : "owner_without_cfo" as const;
-  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, ...(approves ? { approves } : {}) };
+  return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}) };
 }
 
 /** A read-only session for a person who signed in with a linked identity (cloud/src/oidc.ts finishSignIn). */
-export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string }> {
+export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   const u = await new TenantDb(sql, tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: userId });
-  if (!t || t.closed_at || !u || u.erased_at) throw new AuthError(401, "this person has no access");
+  if (!t || t.closed_at || !u || u.erased_at || (await isDeactivated(sql, tenantId, userId))) throw new AuthError(401, "this person has no access");
+  await noteSignIn(sql, tenantId, userId, now);
   // Listed and ended like a passkey's (./sessions.ts; ASVS V3.3.4).
-  const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) });
-  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId };
+  const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
+  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /** How long an access token Purser signs for a connector key lasts (never past the key's own expiry). */
@@ -363,13 +404,14 @@ export async function endSessions(sql: Sql, tenantId: string, userId: string): P
   await endAllSessions(sql, tenantId, userId, new Date());
 }
 
-export async function callerOf(sql: Sql, sessionSecret: string, authorization: string | null, now: Date): Promise<Caller> {
+/** `o.slide` false: a page's own poll in the background, which leaves a session's idle end where it was. */
+export async function callerOf(sql: Sql, sessionSecret: string, authorization: string | null, now: Date, o: { slide?: boolean } = {}): Promise<Caller> {
   const token = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
   if (!token) throw new AuthError(401, "sign in, or send an API key as Authorization: Bearer");
   if (token.startsWith("pck_")) return fromApiKey(sql, token, now);
   const no = sessionFormatRefusal(token);
   if (no) throw new AuthError(401, `${no}; sign in again`);
-  if (token.startsWith("pcs.")) return fromSession(sql, sessionSecret, token, now);
+  if (token.startsWith("pcs.")) return fromSession(sql, sessionSecret, token, now, { slide: o.slide !== false });
   if (token.startsWith("pca.")) return fromAccessToken(sql, sessionSecret, token, now);
   // The demo company's public connector token: read only, demo data, the same for everyone (docs/connect-claude.md).
   if (token === DEMO_CONNECTOR_TOKEN) return { tenantId: DEMO_CONNECTOR_TENANT, kind: "key", principal: "demo-connector", scopes: new Set<Scope>(["read"]), user: null, purpose: "claude-demo" };
@@ -458,7 +500,7 @@ export async function decoyEnrol(sql: Sql, enrolmentId: string): Promise<never> 
   throw new AuthError(401, "the enrolment is unknown, used or expired");
 }
 
-export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string }> {
+export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
   // Used once, whatever the outcome, and taken atomically: the same assertion sent several times at once gets one
   // session (the update succeeds for one request only); a failed attempt cannot be retried with the same challenge.
   const iso = a.now.toISOString();
@@ -474,12 +516,13 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
   const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey sign-in failed (${v.why})`);
   const user = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: cred.user_id });
-  if (!user || user.erased_at) throw new AuthError(401, "this person has no access");
+  if (!user || user.erased_at || (await isDeactivated(sql, a.tenantId, cred.user_id))) throw new AuthError(401, "this person has no access");
   // The counter only moves forward: of two sign-ins at once, the one with the lower counter cannot set it back.
   await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
   // Each sign-in is a listed session the person can end on its own (./sessions.ts; ASVS V3.3.4).
-  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + SESSION_TTL_MS) });
-  return { token: await sessionToken(a.secret, { tenantId: a.tenantId, userId: cred.user_id, role: user.role, gen: user.session_gen, sid }, a.now), role: user.role, user_id: cred.user_id };
+  await noteSignIn(sql, a.tenantId, cred.user_id, a.now);
+  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(user.role)) });
+  return { token: await sessionToken(a.secret, { tenantId: a.tenantId, userId: cred.user_id, role: user.role, gen: user.session_gen, sid }, a.now), role: user.role, user_id: cred.user_id, idle_ms: idleMsOf(user.role), absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 // Passkey enrolment in the cloud (security review of 8 November: a credential pushed with a sync key let it sign in as
@@ -490,6 +533,7 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
 export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string }> {
   const person = await db.one<{ role: Role; erased_at: string | null }>("users", { id: userId });
   if (!person || person.erased_at) throw new AuthError(403, `no person ${userId} in this company`);
+  if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) throw new AuthError(403, `${userId} is deactivated: an owner reactivates them first`);
   // A recovery key (an owner who lost their passkey; the platform issued it after checking who asks) enrols that owner
   // and nobody else, even though the company's owners already have passkeys.
   const recovery = caller.kind === "key" && caller.purpose === "recovery";
@@ -538,7 +582,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   const v = await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: expected, origin: a.origin, rpId: a.rpId, lastCounter: 0 });
   if (!v.ok) throw new AuthError(401, `the new passkey's signature does not check (${v.why})`);
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
-  if (!person || person.erased_at) throw new AuthError(401, "this person has no access");
+  if (!person || person.erased_at || (await isDeactivated(sql, a.tenantId, e.user_id))) throw new AuthError(401, "this person has no access");
   if (await db.one("credentials", { credential_id: a.credentialId })) throw new AuthError(401, "this passkey is already enrolled");
   // Checked again when the passkey is written (red team round 5: an owner enrolment the starter key started was still
   // good after the first owner's passkey existed and the starter key was revoked): whoever started it is still live

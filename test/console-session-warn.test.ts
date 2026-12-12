@@ -1,6 +1,7 @@
 // The console's session warning and the page it returns to (cloud/src/sessionWarn.ts; production walkthrough, 3 Dec: a
-// 15-minute session ended with no warning, and the sign-in forgot the page). The session is not lengthened and never
-// renewed silently: two minutes before its end the console warns, and "Stay signed in" runs a fresh passkey sign-in.
+// 15-minute session ended with no warning, and the sign-in forgot the page). Since 12 Dec 2026 a session's end moves on
+// with the person's own requests (cloud/src/auth.ts SESSION_IDLE_MS); two minutes before its end the console warns, and
+// "Stay signed in" runs a fresh passkey sign-in.
 import { describe, expect, it } from "vitest";
 import { runInNewContext } from "node:vm";
 import { RETURN_KEEP_MS, SESSION_JS, SESSION_WARN_MS } from "../cloud/src/sessionWarn.js";

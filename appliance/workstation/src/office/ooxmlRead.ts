@@ -114,7 +114,7 @@ export function scanXml(xml: string): Tok[] {
   }
   return out;
 }
-const attr = (attrs: string, name: string): string | null => { const m = new RegExp(`(?:^|\\s)${name.replace(/[.:]/g, "\\$&")}\\s*=\\s*"([^"]*)"`).exec(attrs) ?? new RegExp(`(?:^|\\s)${name.replace(/[.:]/g, "\\$&")}\\s*=\\s*'([^']*)'`).exec(attrs); return m ? decodeXml(m[1]!) : null; };
+const attr = (attrs: string, name: string): string | null => { const m = new RegExp(`(?:^|\\s)${name.replace(/[\\^$.*+?()[\]{}|:]/g, "\\$&")}\\s*=\\s*"([^"]*)"`).exec(attrs) ?? new RegExp(`(?:^|\\s)${name.replace(/[\\^$.*+?()[\]{}|:]/g, "\\$&")}\\s*=\\s*'([^']*)'`).exec(attrs); return m ? decodeXml(m[1]!) : null; };
 const local = (name: string) => name.slice(name.indexOf(":") + 1);
 
 // ---- the package's relationships -------------------------------------------------------------------------------------
@@ -211,7 +211,7 @@ export function readDocx(bytes: Buffer): { title: string; body: string; notes: s
       if (t.k === "open") row = [];
       else if (t.k === "close" && row) {
         // A table is one block: its rows on lines of their own, the line under the first row marking it a header.
-        const line = `| ${row.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
+        const line = `| ${row.map((c) => c.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")).join(" | ")} |`;
         if (++tableRows === 1) lines.push(`${line}\n|${row.map(() => "---").join("|")}|`); else lines[lines.length - 1] += `\n${line}`;
         row = null;
       }
