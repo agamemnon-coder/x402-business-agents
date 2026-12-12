@@ -100,6 +100,11 @@ body.signed-in { background:
 .signed-in #view .as-av, .signed-in #view .as-av[class*=" h"] { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--cl-line-hi); }
 @media (max-width: 760px) { .signed-in #view .ovk-v { font-size: 19px; } }
 
+/* Far less text on the Overview: no line cut off with an ellipsis. The map's cards keep their name, figure and tags
+   (their one-line summary repeats the tags and is in each card's title and label); an agent's row keeps its outcome,
+   its newest decision's words are on its record, one tap away. */
+.signed-in #view .dash.ov2 .arch-cs, .signed-in #view .dash.ov2 .as-d .as-dt { display: none; }
+
 /* The live Airwallex card, unavailable: its one line says so; the explanation of live figures it has none of goes. */
 .signed-in #view .awov.down .awov-s { display: none; }
 
