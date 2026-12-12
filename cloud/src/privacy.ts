@@ -290,7 +290,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "tenant_pq_policy", "security_checkpoints"] as const;
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "tenant_pq_policy", "security_checkpoints"] as const;
 
 /**
  * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays. A

@@ -599,6 +599,8 @@ function shell(){
   // The demo company (Try as guest): one ribbon on every page says what it is, and offers the way out.
   // Demo from the first paint: a guest session says so when it is stored (S.guest), before /v1/me answers.
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
+  // A pilot company's menu (pilotNav): set again on every paint, since the body's class was just set anew.
+  pilotNav(!!(S&&ME&&ME.sandbox&&ME.sandbox.on&&ME.sandbox.pilot));
   // An invoice's page lights the Invoices tab (14 Nov: Invoices and Books are two tabs again).
   const tab=(location.hash.split('/')[1]||'').split('?')[0];
   for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
@@ -1727,7 +1729,13 @@ async function sandboxView(){
     ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
 }
 // The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
-function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot);const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot)}
+function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot);const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)}
+// A pilot company's menu (12 Dec): only the pages a pilot needs, in the pilot's order (the stylesheet's .pilot-nav); every
+// other page stays one search away (the menu's search lists every page not hidden) and its deep links still work.
+const PILOT_TABS=['overview','pilot','invoices','suppliers','shadow','register','exit','settings'];
+// Whether the Pilot programme tab shows is menuTabs's (a pilot company with an engine); this only tucks the rest away.
+function pilotNav(on){document.body.classList.toggle('pilot-nav',!!on);
+  for(const a of document.querySelectorAll('#tabs a[data-tab]')){if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')}}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).

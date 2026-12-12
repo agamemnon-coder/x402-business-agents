@@ -752,3 +752,10 @@ CREATE TABLE IF NOT EXISTS console_pages (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- ML-DSA-65) over the company's security events, each chained to the one before (cloud/src/securityCheckpoints.ts).
 CREATE TABLE IF NOT EXISTS tenant_pq_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, deks_hybrid_at TEXT NOT NULL, set_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS security_checkpoints (tenant_id TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), id TEXT NOT NULL, at TEXT NOT NULL, events INTEGER NOT NULL CHECK (events >= 0), head TEXT NOT NULL, statement TEXT NOT NULL, sig_ed25519 TEXT NOT NULL, sig_ml_dsa_65 TEXT NOT NULL, key_id TEXT NOT NULL, PRIMARY KEY (tenant_id, n));
+-- The pilot made for a real company's records (12 Dec 2026, 0032_pilot_logic.sql; cloud/src/pilotFigures.ts): the
+-- company's own supplier list (never a full IBAN; on it is not on file), what the company did with each invoice in its
+-- own process (Shadow mode's comparison), and the invoices the sandbox tools generated (practice, apart from its own).
+CREATE TABLE IF NOT EXISTS supplier_list (tenant_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL, country TEXT NOT NULL, iban_last4 TEXT NOT NULL, iban_sha256 TEXT, imported_at TEXT NOT NULL, imported_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, name_key));
+CREATE TABLE IF NOT EXISTS shadow_marks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, source TEXT NOT NULL CHECK (source IN ('mark', 'csv')), invoice_id TEXT, invoice_no TEXT, did TEXT NOT NULL CHECK (did IN ('paid', 'would_pay', 'rejected')), amount_cents INTEGER, paid_on TEXT, by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS shadow_marks_by_invoice ON shadow_marks (tenant_id, invoice_id);
+CREATE TABLE IF NOT EXISTS sandbox_generated (tenant_id TEXT NOT NULL, invoice_id TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), doc TEXT, at TEXT NOT NULL, PRIMARY KEY (tenant_id, invoice_id));

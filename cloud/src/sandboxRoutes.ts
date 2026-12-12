@@ -99,7 +99,11 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const notFiled: { key: string; reason: string; code: string }[] = [];
       for (const inv of batch) {
         try {
-          filed.push(filedView(inv, await intakeOne(c, engine, inv, "generated")));
+          const out = await intakeOne(c, engine, inv, "generated");
+          // A practice invoice (cloud/src/pilotFigures.ts): counted apart from the company's own on every pilot page.
+          if (out.invoice) await c.env.sql.run("INSERT OR IGNORE INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, ?, ?, ?, ?)",
+            [c.caller!.tenantId, out.invoice.id, inv.scenario, inv.fraud ? 1 : 0, /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null, c.now.toISOString()]);
+          filed.push(filedView(inv, out));
         } catch (e) {
           if (e instanceof PilotRefused && e.code === "invoice_quota") {
             // Past the quota: this one and the rest are not filed; the answer says so.

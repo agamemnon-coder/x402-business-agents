@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:6142f832-54b1-5357-9231-60c4143d8057",
+  "serialNumber": "urn:uuid:2be277d9-2b7e-5035-b9ac-0df1cdbfeeca",
   "version": 1,
   "metadata": {
     "component": {
@@ -4032,6 +4032,9 @@
           },
           {
             "location": "cloud/src/tryPage.ts"
+          },
+          {
+            "location": "cloud/src/valueRoutes.ts"
           },
           {
             "location": "worker/src/core.ts"

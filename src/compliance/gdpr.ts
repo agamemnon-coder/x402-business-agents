@@ -75,7 +75,10 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
     // 30 Nov (the merge): the AP clerk's work on held invoices, the ERP's approved bills, the money routes' replays.
     // 4 Dec: a changed payee's cooling-off and the shared fraud-intelligence checks of a payment.
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions"],
+    // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
+    // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
+    // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
+    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

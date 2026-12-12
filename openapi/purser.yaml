@@ -336,6 +336,10 @@ components:
     platformAdmin:
       type: http
       scheme: bearer
+    session:
+      type: http
+      scheme: bearer
+      description: "A passkey session only (pcs....), with its role's scopes; an API key is refused with 403 whatever its scopes (x-purser-session-only)"
 paths:
   "/v1/health":
     get:
@@ -525,10 +529,11 @@ paths:
         - Company
       summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm)."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -548,10 +553,11 @@ paths:
         - Company
       summary: "Remove the company's evidence sink (what it holds stays in the bucket). A signed-in owner after a fresh passkey assertion; every owner is told."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -594,10 +600,11 @@ paths:
         - Access
       summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -711,10 +718,11 @@ paths:
         - Access
       summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -782,10 +790,11 @@ paths:
         - Company
       summary: "Add an alert target: { channel: email | slack | teams | ntfy, target } (an address, a Slack or Teams webhook URL, or an ntfy topic's https URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -812,10 +821,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -842,10 +852,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -895,10 +906,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -924,10 +936,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3742,10 +3755,11 @@ paths:
         - Access
       summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3766,10 +3780,11 @@ paths:
         - Access
       summary: "Make an external auditor key (P14-023): { name, expires_in_days? (at most 30, the default) }. The key has the read scope and reads the company's /v1 read API (GETs) only: it never writes, proposes, pays, exports everything or makes a key, and it ends by itself. A signed-in owner's, with a fresh passkey assertion; every owner told. The key is shown once."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3790,10 +3805,11 @@ paths:
         - Access
       summary: "Make a device-attest key for one Purser OS laptop's attestation timer: { device, name, expires_in_days? (at most 90) }. The key is bound to that device: it calls POST /v1/engine/notary/devices/{device}/nonce and .../attest for that device only, and those two routes take no other caller (not an admin key, not a session); it never writes, pays, approves or reads anything else, for this company only. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; refused (409) for a device a lost-laptop report named; every owner is told. A lost-laptop report for the device revokes it. Returned once; revoked with DELETE /v1/keys/{id}."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3843,10 +3859,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4022,10 +4039,11 @@ paths:
         - Access
       summary: "Set the networks the company's API keys may call from: { cidrs } of at most 50 IPv4 or IPv6 addresses or CIDR ranges (none wider than /8, or /32 for IPv6); [] clears it. Set, a key call from any other address, or with none, is refused (403 ip_not_allowed). A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4068,10 +4086,11 @@ paths:
         - Access
       summary: "Set the models of authenticator approval keys may be enrolled from: { aaguids } of at most 32 AAGUIDs (never the all-zero one, which names no model); [] clears it. Set, a new approval passkey (POST /v1/engine/passkey/finish) or security key (POST /v1/engine/security-key/finish) stating any other AAGUID, or none readable, is refused (403 aaguid_not_allowed) and every owner is told; keys already active stay. A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4146,7 +4165,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4176,7 +4195,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4252,7 +4271,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4298,7 +4317,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4319,10 +4338,11 @@ paths:
         - Company
       summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys and their status (active, invited, deactivated, erased)."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4349,10 +4369,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4379,10 +4400,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4427,10 +4449,11 @@ paths:
                 - role
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4460,7 +4483,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4524,7 +4547,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4554,7 +4577,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4729,10 +4752,11 @@ paths:
                 - export_id
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-session-only: true
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4969,10 +4993,11 @@ paths:
                 - source
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -5790,7 +5815,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -6058,7 +6083,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -6104,7 +6129,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -6215,7 +6240,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -6553,10 +6578,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7350,10 +7376,11 @@ paths:
         - Company
       summary: "Switch Ask Purser on or off for this company: { live: boolean }. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; recorded in the company's security events (ask.switched_on, ask.switched_off: who, when) and told to every owner. Off: POST /v1/ask/company answers 503 { code: ask_off, by: company } before anything runs."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7420,10 +7447,11 @@ paths:
         - Company
       summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. Never a wipe: refused with 409 sandbox_busy while any payout is submitting, open, inside its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, each audited) and the mail still queued is set aside. Nothing is deleted: payouts and their request ids, documents' hashes (the same bill again is a duplicate), approval keys with their endorsements and cooling-off, the audit chain, the object history, idempotency keys and anchors all stay. Every owner is told. Answers { reset: true, archived }."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7442,7 +7470,7 @@ paths:
       operationId: getPilotProgram
       tags:
         - Company
-      summary: "The pilot programme of a pilot company: { pilot, started, pace (realtime, 10x, now), total (100), released, due_now, pilot_day, stopped, timeline (per pilot day: scheduled, released), claude ({ on, why, operator_sets (names of what the operator sets, never a value), reads: { used, allowance (100), remaining, parser_only, after_allowance } }), time_saved ({ invoices_handled, measured (Purser's own clock), assumption ({ manual_minutes_per_invoice, label: \"assumption, change it\" }), minutes_saved }), stopped_cases (fraud and duplicate findings on invoices not paid), releases, links }. Reads only. Test money."
+      summary: "The pilot programme of a pilot company: { pilot, started, pace (realtime, 10x, now), total (100), released, due_now, pilot_day, stopped, timeline (per pilot day: scheduled, released), claude ({ on, why, operator_sets (names of what the operator sets, never a value), reads: { used, allowance (100), remaining, parser_only, after_allowance } }), period ({ started_at, as_of, day (calendar days since the start), schedule_day, schedule_days, pace }: the same on every page), time_saved ({ invoices_handled, measured (Purser's own clock), assumption ({ manual_minutes_per_invoice, label: \"assumption, change it\" }), minutes_saved, groups: the company's own invoices and the practice ones apart }), checks (held for review, stopped as fraud or duplicate, new supplier, other; all, yours and practice: the same figures as GET /v1/shadow/decisions), fraud (each fraud case sent and where it stands now: stopped, held by another check, not filed again, passed the checks, paid; those not released yet), steps (the supplier list, the invoices, the checks, the CFO's signatures and the invoice to sign first: a link, signed only with the CFO's passkey on its own page), stopped_cases, releases, links }. Reads only. Test money."
       security:
         - bearer:
             - read
@@ -7534,11 +7562,93 @@ paths:
       operationId: getShadowDecisions
       tags:
         - Company
-      summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held by its checks, or needs the CFO's signature, with why) beside what the company did (paid alone, paid after the CFO signed, waiting, held, rejected, not paid yet), and whether they agree; the counts, and the limit to pay alone the company's authority map states (null when none). From the company's own records; reads only, nothing is paid or approved by it."
+      summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held for review by its checks, or needs the CFO's signature, with why) beside what the company did, and whether they agree. Agreement counts only where a person decided: in the company's own process (a mark, POST /v1/shadow/marks, or its payments file, POST /v1/shadow/import) or in Purser (the CFO signed, a person rejected or released a hold); Purser's own hold and its code paying within the limit are `pending`, never agreement. Each item's `group` (yours or practice: the invoices Purser generated); the counts, per group too; `checks`, the checks' figures defined once (held for review, stopped as fraud or duplicate, new supplier; the same as GET /v1/pilot/program's); the payments file's rows matched; the limit to pay alone the company's authority map states (null when none). Reads only."
       security:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/shadow/marks":
+    post:
+      operationId: markShadowDecision
+      tags:
+        - Company
+      summary: "What the company did with one invoice in its own process, as a signed-in person says (a key is refused, 403): { invoice_id, did: paid, would_pay or rejected }; one per invoice, a new one replaces it. An invoice not in the company's records is 404 not_found; more than 1,000 marks and payments, 409 marks_full. It pays, approves and releases nothing: Shadow mode compares Purser with it."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                invoice_id:
+                  type: string
+                  pattern: "^[A-Za-z0-9_.:-]{1,80}$"
+                did:
+                  type: string
+                  enum:
+                    - paid
+                    - would_pay
+                    - rejected
+              required:
+                - invoice_id
+                - did
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/shadow/import":
+    post:
+      operationId: importShadowPayments
+      tags:
+        - Company
+      summary: "The company's payments file, from a signed-in person (session only: a key is refused, 403; no fresh passkey: it records what happened and moves no money): { csv } (at most 200 KB), its first row naming the columns invoice_no, amount and date (YYYY-MM-DD); a comma or a semicolon between cells. Each row is recorded as paid in the company's own process (amount in integer cents) and matched to an invoice by its number in Shadow mode; a row seen before is not added again. Any row that does not read (no number, an amount that is not digits with at most two decimals, a date that is not a day) refuses the whole file (400, the rows named); nothing is paid or approved by it."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                csv:
+                  type: string
+                  minLength: 1
+                  maxLength: 200000
+              required:
+                - csv
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -7580,11 +7690,50 @@ paths:
       operationId: listSupplierSummaries
       tags:
         - Company
-      summary: "The suppliers, from the company's suppliers on file and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, or not_on_file); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only."
+      summary: "The suppliers, from the company's suppliers on file, its own supplier list and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, on_your_list, or not_on_file), and for a listed one its country, the account's last four and whether the last invoice's account matches it (by the account's hash when both have one, else its last four); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only."
       security:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/suppliers/import":
+    post:
+      operationId: importSupplierList
+      tags:
+        - Company
+      summary: "The company's supplier list, from a signed-in person with a fresh passkey assertion (session only: a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns name, iban and country (a full IBAN, checked by its check digits and kept only as its last four and the account's SHA-256, or its last four; the country, two letters, may come from the IBAN). A name already listed with the same account and country is left as it is; with another account or country the whole file is refused (400): an import never changes a listed account (a changed bank account is checked and called back on its own page). Any row that does not read refuses the whole file (400, the rows named). On the list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee (src/ap/vendors.ts); nothing is paid, approved or added at the bank by it."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                csv:
+                  type: string
+                  minLength: 1
+                  maxLength: 200000
+              required:
+                - csv
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
