@@ -294,6 +294,34 @@ describe("signed checkpoints over a company's security events", { timeout: 30_00
     expect((await verifySecurityCheckpoints(c.env.sql, a.id)).problem?.code).toMatch(/^events_(changed|missing)$/);
   });
 
+  it("never signs over a row written between the check and the extension (a forged n+1 in the gap): raced, nothing signed", async () => {
+    await event(a, "se_t1");
+    await makeSecurityCheckpoint(c.env.sql, a.id, c.clock.now);
+    await event(a, "se_t2");
+    const row1 = (await c.env.sql.first<CpRow>("SELECT * FROM security_checkpoints WHERE tenant_id = ? AND n = 1", [a.id]))!;
+    let reads = 0;
+    // A database writer slips a row n = 2 in right after the chain was verified, before the maker reads the latest.
+    const sql = new Proxy(c.env.sql, {
+      get(target, prop, recv) {
+        const v = Reflect.get(target, prop, recv) as unknown;
+        if (prop !== "first" || typeof v !== "function") return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(target) : v;
+        return async (q: string, params: unknown[]) => {
+          if (/FROM security_checkpoints WHERE tenant_id = \? ORDER BY n DESC LIMIT 1/.test(q) && reads++ === 0) {
+            await target.run("INSERT INTO security_checkpoints (tenant_id, n, id, at, events, head, statement, sig_ed25519, sig_ml_dsa_65, key_id) VALUES (?, 2, ?, ?, ?, ?, ?, ?, ?, ?)",
+              [a.id, "f".repeat(64), later(1).toISOString(), row1.events, row1.head, row1.statement, row1.sig_ed25519, row1.sig_ml_dsa_65, row1.key_id]);
+          }
+          return (target.first as (q: string, p: unknown[]) => Promise<unknown>).call(target, q, params);
+        };
+      },
+    }) as Sql;
+    const out = await makeSecurityCheckpoint(sql, a.id, later(1));
+    expect(out).toEqual({ made: false, reason: "raced" });
+    // Nothing of this cloud's is signed on top of the forged row.
+    expect(await c.env.sql.all("SELECT n FROM security_checkpoints WHERE tenant_id = ? AND n > 2", [a.id])).toHaveLength(0);
+    // And the next run, which verifies again, refuses the forged chain.
+    expect(await makeSecurityCheckpoint(c.env.sql, a.id, later(2))).toMatchObject({ made: false, reason: "refused" });
+  });
+
   it("refuses a checkpoint with a signature stripped, its scheme downgraded, cut out of the chain, or another company's", async () => {
     await event(a, "se_t1");
     await makeSecurityCheckpoint(c.env.sql, a.id, c.clock.now);

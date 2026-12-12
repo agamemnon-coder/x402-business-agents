@@ -126,6 +126,12 @@ export async function makeSecurityCheckpoint(sql: Sql, tenantId: string, now: Da
     return { made: false, reason: "refused", problem };
   }
   const last = await latestOf(sql, tenantId);
+  // The checkpoint built on must be the one just verified: a row written between the check and this read (a forged n+1)
+  // is never signed over; the next run verifies again.
+  const checked = v.latest;
+  if ((last?.n ?? null) !== (checked?.n ?? null) || (last && checked && (last.at !== checked.at || last.events !== checked.events))) {
+    return { made: false, reason: "raced" };
+  }
   const next = await extend(sql, tenantId, last ? { events: last.events, head: last.head } : { events: 0, head: GENESIS });
   // New events other than the record of the last checkpoint itself (which the next one covers, whenever it comes).
   const fresh = next.others > 0;
