@@ -125,12 +125,29 @@ A KYA card, signed by the company (`purser.agent-kya/v1`), says:
 The passport hash is recomputed when the card is made. The card's owner key must be the key that signed it
 (`owner_key`), and that key must be one the owner published.
 
+## The owner's decision on limits
+
+The CFO alone may grant an agent any limits in a passport, for at most 90 days. That was the owner's choice on 12 December 2026, recorded in [assurance.md](../assurance.md). The company's limit to pay alone, four eyes and the cancel window apply to payments, not to the passport. Within the passport an agent's spend needs no further signature.
+
+These still hold:
+
+- **Above the passport.** The CFO signs the exact request with the passkey, under Purser's approval tag.
+- **The emergency stop and the alarm pause.** They hold every spend check, every new passport and every approval of an ask.
+- **A revoked passport.** It is refused inside the same database transaction that would reserve the spend.
+
+## Over the passport: an ask, a ping, Face ID
+
+1. A spend over a limit answers `needs_cfo` with an ask, one per request, kept in `agent_spend_asks`.
+2. The company's alert targets are told: WhatsApp, e-mail, ntfy on the phone, Slack, Teams. The message names the agent, the payee and the amount, with a link to the ask in Purser Cloud. It approves nothing.
+3. The CFO signs SHA-256("purser/approve/v1" ‖ the request's SHA-256) with the passkey: exactly that request.
+4. The agent sends the same request again. It goes once (`cfo_approved`) and its nonce is reserved, so a second time is `replayed`. One cent different is another request and another ask.
+
 ## In Purser Cloud
 
 `cloud/src/agentPassRoutes.ts`, the routes in [cloud.md](../cloud.md):
 
 - **Issue.** The CFO, signed in, asks for a draft. The draft has the body, its hash and the passport challenge.
-  - The CFO's page works out the challenge from the body it shows, and the passkey signs it.
+  - The draft answers the challenge; a console page that works it out from the body it shows is not built yet.
   - Purser Cloud checks the assertion against this CFO's own enrolled passkey, with the same WebAuthn verifier as
     sign-in (`worker/src/webauthn.ts`).
   - Then the company signs the passport and keeps it in the company's own rows (`agent_passports`).

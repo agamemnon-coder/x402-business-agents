@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![344 tables, each once, by protection level](https://img.shields.io/badge/tables-344_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 201 tables](https://img.shields.io/badge/Restricted-201_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 114 tables](https://img.shields.io/badge/Internal-114_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![345 tables, each once, by protection level](https://img.shields.io/badge/tables-345_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 202 tables](https://img.shields.io/badge/Restricted-202_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 114 tables](https://img.shields.io/badge/Internal-114_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 201
+  "Restricted" : 202
   "Internal" : 114
   "Secret" : 29
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 344 tables, each named once; Restricted 201, Internal 114, Secret 29; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 345 tables, each named once; Restricted 202, Internal 114, Secret 29; none Public.</sub>
 
 ### Secret
 
@@ -149,6 +149,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `sandbox_generated` | Internal |  | Since 12 December: which invoices the sandbox tools generated (the invoice's id, the generator's scenario, whether it is one of its fraud cases, the document's hash, 16 hex), so a pilot's own invoices and the practice ones are counted apart; made-up suppliers and amounts, no personal data; D1 |
 | `agent_passports` | Restricted | `body_json` | Since 12 December (src/agentpass/, cloud/src/agentPass.ts): an agent's passport, the CFO's spending authority for one agent: its limits in integer cents, the payees' hashes, the CFO's name and passkey id, the company's and the agent's public keys, both signatures (JSON); its SHA-256, who issued it (an id), when, and when it was revoked. No secret: public keys and signatures only; D1 |
 | `agent_spend_nonces`, `agent_spend_days`, `agent_spend_months` | Restricted | `amount_cents`, `cents`, `limit_cents` | Since 12 December: Purser's one spend counter for each passport: each spend request reserved once (its nonce, the amount in integer cents, when), and what the passport spent in a UTC day and month against its limit; the limits are the tables' own CHECKs, so a reservation over one writes nothing. Not restored into another company; D1 |
+| `agent_spend_asks` | Restricted | `request_json`, `payee`, `amount_cents` | Since 12 December: an agent's spend over its passport, kept for the CFO: the request as the agent signed it, its payee (the agent's text), amount in integer cents and currency, why it is over, and the CFO's decision (who, an id, and when). Not restored into another company; D1 |
 | `legal_holds` | Restricted | `reason` | Since 11 December (P15-017): a company whose records are on legal hold, the reason (the order or request, never personal data), who set it and when; set, read and released only by the platform operator (`/v1/admin/tenants/{id}/legal-hold`). While it holds, the retention purge and erasures wait. Deleted when released. |
 | `ask_settings` | Internal |  | Since 10 December (X-PLAN-113): whether Ask Purser answers for a company, its own kill switch (one row, on or off), and who set it when (cloud/src/ask/limits.ts). Set only by an owner; each change is a security event. No question or answer is kept |
 | `people_access` | Restricted | `deactivated_by`, `last_sign_in_at` | Since 12 December (cloud/src/people.ts, migration 0030): per person, whether an owner deactivated them, who (an id) and when, and their last sign-in, for the access review; read by the company's owners only (GET /v1/users, GET /v1/access-review.csv, a fresh passkey assertion); restored with a backup, purged with the company; D1 |

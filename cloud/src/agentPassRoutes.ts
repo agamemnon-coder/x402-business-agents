@@ -5,8 +5,8 @@
 //                                           SHA-256 and the challenge the passkey signs. Stores nothing.
 //   POST /v1/agents/passports               the CFO's passkey assertion over that challenge, with the body: checked
 //                                           against this signed-in CFO's own enrolled passkey, then the company signs
-//                                           and the passport is kept. The console page works out the challenge from the
-//                                           body it shows (passportChallenge), never from the server's word.
+//                                           and the passport is kept. (A console page that works the challenge out from
+//                                           the body it shows, rather than taking the draft's, is still to be built.)
 //   GET  /v1/agents/passports               the company's passports (read)
 //   POST /v1/agents/passports/{id}/revoke   an owner or the CFO, signed in: revoked for good
 //   GET  /v1/agents/trust?company=<slug>    public: the company's agent key and its CFO passkeys, for any verifier
@@ -34,7 +34,7 @@ const lib = async () => passportCore;
  * assertion is still over exactly the passport challenge, from this site, by a passkey still enrolled to an active CFO
  * (the core finds it in the trust, which is read from the database each time).
  */
-const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
+export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
   try {
     const a = z.object({ response: z.object({ clientDataJSON: B64U.max(4000) }).passthrough() }).passthrough().parse(assertion);
     const cd = z.object({ type: z.literal("webauthn.get"), challenge: z.string(), origin: z.string() }).passthrough().parse(JSON.parse(Buffer.from(a.response.clientDataJSON, "base64url").toString("utf8")));
@@ -50,14 +50,21 @@ import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
+import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
+import type { Outbound } from "./monitor.js";
 
 /** A passport route refused, in words and a code; nothing was written. */
 export class AgentPassRefused extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-export interface AgentPassCtx { url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string } }
-export interface AgentPassKit<C extends AgentPassCtx> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
+export interface AgentPassCtx { url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
+export interface AgentPassKit<C extends AgentPassCtx> {
+  json(status: number, body: unknown): Response;
+  body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
+  /** The company's emergency stop or alarm pause (cloud/src/app.ts companyStop): why nothing may be spent now, or null. Fails closed. */
+  stopped(c: C, tenantId: string): Promise<string | null>;
+}
 export interface AgentPassRoute<C extends AgentPassCtx> { method: "GET" | "POST"; path: string; summary: string; need: "public" | "read"; run: (c: C) => Promise<Response> }
 
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
@@ -92,7 +99,8 @@ export const SpendCheckBody = z.object({
   charge: z.object({ payee: z.string().min(1).max(200), amount_cents: CENTS, currency: z.string().regex(/^[A-Z]{3}$/), checkout_session_id: z.string().min(1).max(200).optional() }).strict(),
 }).strict();
 
-export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody };
+export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
+export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
 
 interface PassportRow { passport_id: string; sha256: string; agent_id: string; body_json: string; company_sig_json: string; cfo_sig_json: string; issued_at: string; issued_by: string; revoked_at: string | null; revoked_by: string | null }
 interface CredRow { credential_id: string; user_id: string; x: string; y: string; counter: number }
@@ -165,8 +173,10 @@ async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
 /** SHA-256 hex of a payee id, as src/agentpass/passport.ts hashes it to match payees_sha256. */
 const sha256HexSync = (s: string): string => createHash("sha256").update(s).digest("hex");
 
-async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>) {
+async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = signedInCfo(c), db = c.db!;
+  const stop = await stopped(who.tenantId);
+  if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
   const signer = agentSigner(who.tenantId);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet: no passport can be issued");
   const { PassportBody, passportSha256, passportChallenge } = await lib();
@@ -191,6 +201,8 @@ async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>) {
   await db.apply([
     db.insert("agent_passports", { passport_id: body.passport_id, sha256: sha, agent_id: body.agent.id, body_json: JSON.stringify(body), company_sig_json: JSON.stringify(passport.company_signature), cfo_sig_json: JSON.stringify(passport.cfo_signature), issued_at: c.now.toISOString(), issued_by: who.user!, revoked_at: null, revoked_by: null }),
     db.callerGuard(who, c.now.toISOString()),
+    // The passkey's counter moves on, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
+    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
   ]);
   return { passport, sha256: sha };
 }
@@ -222,19 +234,85 @@ async function kya(c: AgentPassCtx, slug: string, sha: string) {
   const { PassportBody, kyaCard } = await lib();
   const body = PassportBody.parse(JSON.parse(row.body_json));
   const status = row.revoked_at ? "revoked" : Date.parse(body.mandate.valid_until) <= c.now.getTime() ? "expired" : "active";
-  const spent = await db.count("agent_spend_nonces", { passport_sha256: sha });
-  const record: TrackRecord = { since: row.issued_at, payments: spent, within_passport: spent, cfo_approved: 0, refused: 0, disputes: 0 };
+  // Counted as reservations (a reserved spend, not yet a confirmed payment), and the CFO's decisions on its asks.
+  const reserved = await db.count("agent_spend_nonces", { passport_sha256: sha });
+  const approved = await db.count("agent_spend_asks", { passport_sha256: sha, status: "approved" });
+  const rejected = await db.count("agent_spend_asks", { passport_sha256: sha, status: "rejected" });
+  const cfoApproved = Math.min(approved, reserved);
+  const record: TrackRecord = { since: row.issued_at, payments: reserved, within_passport: reserved - cfoApproved, cfo_approved: cfoApproved, refused: rejected, disputes: 0 };
   return kyaCard(body, status, record, c.now.toISOString(), signer);
 }
 
-async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>) {
+/** The company's asks the CFO decides on: a spend over its passport, one per request. */
+interface AskRow { id: string; passport_sha256: string; request_sha256: string; request_json: string; payee: string; amount_cents: number; currency: string; reason: string; status: "waiting" | "approved" | "rejected"; asked_at: string; decided_at: string | null; decided_by: string | null }
+const euros = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+
+async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const t = await companyBySlug(c.env.sql, b.company);
   const db = new TenantDb(c.env.sql, t.id);
   const row = await db.one<PassportRow>("agent_passports", { sha256: b.passport_sha256 });
   if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  // The CFO's emergency stop, or an alarm pause, holds every agent's spend as it holds every payment and card.
+  const stop = await stopped(t.id);
+  if (stop) return { ok: false, code: "emergency_stop", reason: stop };
   const trust: Trust = { companyKeys: companyVerifyKeys(t.id, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, t.id, c.env.origin, c.env.rpId) };
   const { checkSpend } = await lib();
-  return checkSpend(passportOf(row), b.request, b.signature, { now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now) });
+  const answer = await checkSpend(passportOf(row), b.request, b.signature, {
+    now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now),
+    cfoApproved: {
+      approved: async (reqSha, passSha) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256,
+      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString() }),
+    },
+  });
+  // Over the passport: the ask is kept for the CFO (once per request) and the company's alert targets hear of it.
+  if (!answer.ok && answer.code === "needs_cfo" && answer.request_sha256) {
+    const existing = await db.one<AskRow>("agent_spend_asks", { request_sha256: answer.request_sha256 });
+    if (existing) return { ...answer, ask_id: existing.id, ask_status: existing.status };
+    const id = `ask_${Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("hex")}`;
+    const body = (JSON.parse(row.body_json) as PassportBodyT);
+    try {
+      await db.apply([db.insert("agent_spend_asks", { id, passport_sha256: row.sha256, request_sha256: answer.request_sha256, request_json: JSON.stringify(b.request), payee: b.charge.payee, amount_cents: b.charge.amount_cents, currency: b.charge.currency, reason: answer.reason, status: "waiting", asked_at: c.now.toISOString(), decided_at: null, decided_by: null })]);
+    } catch { return answer; }
+    try {
+      await dispatchAgentAsk({ sql: c.env.sql, tenantId: t.id, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin },
+        { ask_id: id, agent: body.agent.name, payee: b.charge.payee, amount: euros(b.charge.amount_cents), currency: b.charge.currency, why: answer.reason, test_money: c.env.alerts?.testMoney ?? true });
+    } catch { /* a failed alert is recorded by dispatch; the ask keeps waiting for the CFO */ }
+    return { ...answer, ask_id: id, ask_status: "waiting" };
+  }
+  return answer;
+}
+
+/** The CFO approves one ask with the passkey over SHA-256("purser/approve/v1" || the request's SHA-256): exactly that request. */
+async function approveAsk(c: AgentPassCtx, id: string, b: z.infer<typeof ApproveAskBody>, stopped: (tenantId: string) => Promise<string | null>) {
+  const who = signedInCfo(c), db = c.db!;
+  if (!/^ask_[0-9a-f]{24}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
+  const ask = await db.one<AskRow>("agent_spend_asks", { id });
+  if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
+  if (ask.status !== "waiting") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
+  const stop = await stopped(who.tenantId);
+  if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
+  const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
+  if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
+  const { approvalChallengeOf } = await lib();
+  const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
+  if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the CFO's passkey did not sign this request (${v.why})`);
+  await db.apply([
+    db.update("agent_spend_asks", { id, status: "waiting" }, { status: "approved", decided_at: c.now.toISOString(), decided_by: who.user! }),
+    db.callerGuard(who, c.now.toISOString()),
+    db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
+  ]);
+  const after = await db.one<AskRow>("agent_spend_asks", { id });
+  if (after?.status !== "approved" || after.decided_by !== who.user) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
+  return { ask_id: id, status: "approved", request_sha256: ask.request_sha256, signed: "SHA-256(\"purser/approve/v1\" || request_sha256)" };
+}
+
+async function rejectAsk(c: AgentPassCtx, id: string) {
+  const who = c.caller, db = c.db!;
+  if (!who || who.kind !== "session" || !who.user || (who.role !== "cfo" && who.role !== "owner")) throw new AgentPassRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, rejects an ask");
+  if (!/^ask_[0-9a-f]{24}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
+  const n = await db.change(db.update("agent_spend_asks", { id, status: "waiting" }, { status: "rejected", decided_at: c.now.toISOString(), decided_by: who.user }));
+  if (n !== 1) throw new AgentPassRefused(409, "decided", "no waiting ask with that id");
+  return { ask_id: id, status: "rejected" };
 }
 
 function refused(kit: { json(status: number, body: unknown): Response }, e: unknown): Response {
@@ -246,11 +324,14 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
   const go = (f: (c: C) => Promise<unknown>, status = 200) => async (c: C) => { try { return kit.json(status, await f(c)); } catch (e) { return refused(kit, e); } };
   return [
     { method: "POST", path: "/v1/agents/passports/draft", summary: "The CFO, signed in (session only: a key is refused, 403; another role, 403), asks for an agent's passport: { agent_id, agent_name, agent_key (the agent's own composite public key: Purser never holds an agent's secret), currency, per_payment_cents, per_day_cents, per_month_cents (integer cents, each at most the next), payees? (ids, kept as SHA-256), categories?, valid_days (1 to 90), credential_id (one of this CFO's own passkeys) }. The answer is the body Purser would issue, its SHA-256 and the challenge the passkey signs: SHA-256(\"purser/agent-passport/v1\" || sha256), never a payment approval. Stores nothing.", need: "read", run: go(async (c) => draft(c, await kit.body(c, DraftBody, 16_000))) },
-    { method: "POST", path: "/v1/agents/passports", summary: "Issues a passport: { body (exactly a draft from the last fifteen minutes), assertion (this CFO's passkey over the passport challenge the page works out from the body) }. Checked against this signed-in CFO's own enrolled passkey; then the company signs the body (Ed25519 + ML-DSA-65) and the passport is kept. Above the passport the agent still needs the CFO's signature over the exact terms of each payment.", need: "read", run: go(async (c) => issue(c, await kit.body(c, IssueBody, 64_000)), 201) },
+    { method: "POST", path: "/v1/agents/passports", summary: "Issues a passport: { body (exactly a draft from the last fifteen minutes), assertion (this CFO's passkey over the passport challenge the page works out from the body) }. Checked against this signed-in CFO's own enrolled passkey; then the company signs the body (Ed25519 + ML-DSA-65) and the passport is kept. Above the passport the agent still needs the CFO's signature over the exact terms of each payment.", need: "read", run: go(async (c) => issue(c, await kit.body(c, IssueBody, 64_000), (t) => kit.stopped(c, t)), 201) },
     { method: "GET", path: "/v1/agents/passports", summary: "The company's agent passports: each one's id, SHA-256, agent, limits, validity, who issued it and when, and whether it was revoked. Reads only.", need: "read", run: go(async (c) => ({ passports: (await c.db!.select<PassportRow>("agent_passports", {}, { order: ["issued_at"], desc: true, limit: 200 })).map((r) => ({ passport_id: r.passport_id, sha256: r.sha256, agent_id: r.agent_id, mandate: (JSON.parse(r.body_json) as PassportBodyT).mandate, issued_at: r.issued_at, issued_by: r.issued_by, revoked_at: r.revoked_at })) })) },
     { method: "POST", path: "/v1/agents/passports/{id}/revoke", summary: "Revokes a passport for good: an owner or the CFO, signed in (a key is refused, 403). From then on every spend check under it is refused (revoked) and its KYA card says so. A revoked passport is never restored: a new one is issued instead.", need: "read", run: go(async (c) => revoke(c, c.params[0] ?? "")) },
     { method: "GET", path: "/v1/agents/trust", summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only.", need: "public", run: go(async (c) => trust(c.env.sql, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.env.origin, c.env.rpId)) },
     { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
-    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed.", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000))) },
+    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed.", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json: _r, ...a }) => a) })) },
+    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey: { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", await kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },
   ];
 }

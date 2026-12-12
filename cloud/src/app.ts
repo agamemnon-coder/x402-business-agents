@@ -687,15 +687,23 @@ const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, ra
  */
 async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string | null> {
   if (!kind || !CARD_SPEND_KINDS.has(kind)) return null;
+  return companyStop(c, c.caller!.tenantId);
+}
+
+/**
+ * The company's emergency stop or alarm pause, as stopRefusesCard reads it, for any company (an agent passport's spend
+ * check is public and names the company by its address): why not, or null. Fails closed.
+ */
+async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
   if (c.env.engine) {
-    const st = await c.env.engine(c.caller!.tenantId).status().catch(() => null);
+    const st = await c.env.engine(tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
     // The CFO's stop first, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
     return st.emergency_stop?.on ? STOP_ON : st.alarm_pause ? PAUSE_ON : null;
   }
   let row: { payload_json: string } | null;
   try {
-    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [c.caller!.tenantId]);
+    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [tenantId]);
   } catch { return STOP_UNREAD; }
   if (row) {
     let to: unknown;
@@ -703,7 +711,7 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
     if (to === "on") return STOP_ON;
     if (!(to === "off" || to === "")) return STOP_UNREAD;
   }
-  return runnerPauseRefusal(c);
+  return runnerPauseRefusal(c, tenantId);
 }
 
 const PAUSE_ON = "a critical alarm paused every payment automatically (at most an hour): no card is issued, unfrozen, raised or tested until it ends or an owner lifts it with the passkey";
@@ -713,12 +721,12 @@ const PAUSE_ON = "a critical alarm paused every payment automatically (at most a
  * last hour (or one dated after now: fail closed, armedStands) that no alarm_pause.lifted row names. A row that cannot
  * be read refuses, as the stop's does.
  */
-async function runnerPauseRefusal(c: Ctx): Promise<string | null> {
+async function runnerPauseRefusal(c: Ctx, tenantId: string = c.caller!.tenantId): Promise<string | null> {
   let armed: { ts: string; subject: string | null }[], lifted: { subject: string | null }[];
   try {
     armed = await c.env.sql.all<{ ts: string; subject: string | null }>("SELECT ts, subject FROM audit_rows WHERE tenant_id = ? AND event = ? AND ts > ? ORDER BY seq DESC LIMIT 20",
-      [c.caller!.tenantId, ALARM_PAUSE_EVENTS.armed, new Date(c.now.getTime() - ALARM_PAUSE_MS).toISOString()]);
-    lifted = armed.length ? await c.env.sql.all<{ subject: string | null }>("SELECT subject FROM audit_rows WHERE tenant_id = ? AND event = ? ORDER BY seq DESC LIMIT 200", [c.caller!.tenantId, ALARM_PAUSE_EVENTS.lifted]) : [];
+      [tenantId, ALARM_PAUSE_EVENTS.armed, new Date(c.now.getTime() - ALARM_PAUSE_MS).toISOString()]);
+    lifted = armed.length ? await c.env.sql.all<{ subject: string | null }>("SELECT subject FROM audit_rows WHERE tenant_id = ? AND event = ? ORDER BY seq DESC LIMIT 200", [tenantId, ALARM_PAUSE_EVENTS.lifted]) : [];
   } catch { return STOP_UNREAD; }
   const gone = new Set(lifted.map((l) => l.subject));
   for (const a of armed) {
@@ -1884,7 +1892,7 @@ export const ROUTES: Route[] = [
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
-  ...agentPassRoutes<Ctx>({ json, body }),
+  ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),

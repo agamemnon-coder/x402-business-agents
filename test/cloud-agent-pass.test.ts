@@ -10,6 +10,9 @@ const SHA = "ab".repeat(32), OTHER = "cd".repeat(32);
 async function setup() {
   const sql = sqliteSql();
   await sql.exec(SCHEMA);
+  // Each company's passports, live: the counter reserves only under a passport that is not revoked.
+  for (const t of ["t_company_a", "t_company_b"]) for (const [id, sha] of [["ap_counter0001", SHA], ["ap_counter0002", OTHER]] as const)
+    await sql.run("INSERT INTO agent_passports (tenant_id, passport_id, sha256, agent_id, body_json, company_sig_json, cfo_sig_json, issued_at, issued_by) VALUES (?, ?, ?, 'sourcing', '{}', '{}', '{}', '2026-12-01T00:00:00.000Z', 'u_cfo')", [t, id, sha]);
   return { sql, a: new TenantDb(sql, "t_company_a"), b: new TenantDb(sql, "t_company_b") };
 }
 const ask = (amount: number, nonce: string, sha = SHA, day = 100_000, month = 400_000) => ({ passport_sha256: sha, nonce, amount_cents: amount, at: new Date("2026-01-01T00:00:00.000Z"), per_day_cents: day, per_month_cents: month });
@@ -62,6 +65,17 @@ describe("Purser's agent spend counter in D1", () => {
     await d1Reserver(a, at)(ask(100_000, "z1"));
     expect(await d1Reserver(b, at)(ask(100_000, "z1"))).toMatchObject({ result: "reserved" });
     expect(await d1Reserver(a, at)(ask(100_000, "z2", OTHER))).toMatchObject({ result: "reserved" });
+  });
+
+  it("a passport revoked, or never issued, reserves nothing: the check is inside the same transaction", async () => {
+    const { a, sql } = await setup(), r = d1Reserver(a, clock("2026-12-12T12:00:00.000Z"));
+    await sql.run("UPDATE agent_passports SET revoked_at = '2026-12-12T11:00:00.000Z' WHERE tenant_id = ? AND sha256 = ?", ["t_company_a", SHA]);
+    expect(await r(ask(1, "r1"))).toEqual({ result: "revoked" });
+    expect(await r(ask(1, "r2", "ef".repeat(32)))).toEqual({ result: "revoked" });
+    expect(await sql.first("SELECT 1 FROM agent_spend_days WHERE tenant_id = ?", ["t_company_a"])).toBeNull();
+    expect(await a.reserveAgentNonce({ passport_sha256: SHA, nonce: "r3", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("revoked");
+    expect(await a.reserveAgentNonce({ passport_sha256: OTHER, nonce: "r4", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("reserved");
+    expect(await a.reserveAgentNonce({ passport_sha256: OTHER, nonce: "r4", amount_cents: 1, at: "2026-12-12T12:00:00.000Z" })).toBe("replayed");
   });
 
   it("refuses what it cannot mean, before the database", async () => {

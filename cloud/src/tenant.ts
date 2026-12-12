@@ -63,6 +63,7 @@ const COLUMNS = {
   agent_spend_nonces: ["passport_sha256", "nonce", "amount_cents", "at"],
   agent_spend_days: ["passport_sha256", "day", "cents", "limit_cents"],
   agent_spend_months: ["passport_sha256", "month", "cents", "limit_cents"],
+  agent_spend_asks: ["id", "passport_sha256", "request_sha256", "request_json", "payee", "amount_cents", "currency", "reason", "status", "asked_at", "decided_at", "decided_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
@@ -225,13 +226,15 @@ export class TenantDb {
    * before the write. What is left is read after, for the answer only (it may already be lower under concurrency).
    */
   async reserveAgentSpend(r: { passport_sha256: string; nonce: string; amount_cents: number; day: string; month: string; per_day_cents: number; per_month_cents: number; at: string }):
-    Promise<{ result: "reserved"; left_today_cents: number; left_month_cents: number } | { result: "replayed" | "over_day" | "over_month" }> {
+    Promise<{ result: "reserved"; left_today_cents: number; left_month_cents: number } | { result: "replayed" | "over_day" | "over_month" | "revoked" }> {
     if (!/^[0-9a-f]{64}$/.test(r.passport_sha256) || !/^\d{4}-\d{2}-\d{2}$/.test(r.day) || r.month !== r.day.slice(0, 7)) throw new Error("bad reservation");
     if (![r.amount_cents, r.per_day_cents, r.per_month_cents].every((n) => Number.isSafeInteger(n) && n >= 1)) throw new Error("bad reservation");
     const t = this.tenantId;
     try {
       await this.sql.batch([
-        { sql: "INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at) VALUES (?, ?, ?, ?, ?)", params: [t, r.passport_sha256, r.nonce, r.amount_cents, r.at] },
+        // The passport is still live when this commits (money-path review, 12 Dec, finding 4): the nonce's time is NULL,
+        // and the insert fails, unless the company's passport row is unrevoked.
+        { sql: "INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL)))", params: [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256] },
         { sql: "INSERT INTO agent_spend_days (tenant_id, passport_sha256, day, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, day) DO UPDATE SET cents = agent_spend_days.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, r.passport_sha256, r.day, r.amount_cents, r.per_day_cents] },
         { sql: "INSERT INTO agent_spend_months (tenant_id, passport_sha256, month, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, month) DO UPDATE SET cents = agent_spend_months.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, r.passport_sha256, r.month, r.amount_cents, r.per_month_cents] },
       ]);
@@ -240,12 +243,27 @@ export class TenantDb {
       if (/within_day/.test(m)) return { result: "over_day" };
       if (/within_month/.test(m)) return { result: "over_month" };
       if (/UNIQUE constraint failed: agent_spend_nonces|PRIMARY KEY.*agent_spend_nonces|agent_spend_nonces\.nonce/i.test(m)) return { result: "replayed" };
+      if (/NOT NULL constraint failed: agent_spend_nonces\.at/i.test(m)) return { result: "revoked" };
       throw e;
     }
     const d = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_days WHERE tenant_id = ? AND passport_sha256 = ? AND day = ?", [t, r.passport_sha256, r.day]);
     const mo = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_months WHERE tenant_id = ? AND passport_sha256 = ? AND month = ?", [t, r.passport_sha256, r.month]);
     if (!d || !mo) throw new Error("the spend counter lost its own row");
     return { result: "reserved", left_today_cents: Math.max(0, d.limit_cents - d.cents), left_month_cents: Math.max(0, mo.limit_cents - mo.cents) };
+  }
+
+  /** A CFO-approved spend over its passport: its nonce reserved once (live passport), the totals not raised. */
+  async reserveAgentNonce(r: { passport_sha256: string; nonce: string; amount_cents: number; at: string }): Promise<"reserved" | "replayed" | "revoked"> {
+    const t = this.tenantId;
+    try {
+      await this.sql.run("INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at) VALUES (?, ?, ?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL)))", [t, r.passport_sha256, r.nonce, r.amount_cents, r.at, t, r.passport_sha256]);
+      return "reserved";
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/UNIQUE constraint failed: agent_spend_nonces/i.test(m)) return "replayed";
+      if (/NOT NULL constraint failed: agent_spend_nonces\.at/i.test(m)) return "revoked";
+      throw e;
+    }
   }
 
   // Guard rows: a statement put first in a batch whose NOT NULL column is filled by a condition read at commit time.
