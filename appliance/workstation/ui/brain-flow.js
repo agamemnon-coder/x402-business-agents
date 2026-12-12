@@ -11,7 +11,7 @@
 //     walks the same way and is refused at the execution guard. It is the design shown, not a payment: no figure.
 //   - Underneath: one timeline of what the agents did, drifting past, each item clickable; per lane a line of activity.
 // Under reduced motion nothing drifts: the walk-through steps without flight. Canvas only, built from data.
-/* global document, window, requestAnimationFrame, cancelAnimationFrame, setTimeout, clearTimeout */
+/* global window, requestAnimationFrame, cancelAnimationFrame, setTimeout, clearTimeout */
 "use strict";
 (function () {
   var LANE = { money: "#8ab4ff", security: "#5eead4", assist: "#b39dfc", ship: "#f0b45a" };
@@ -26,7 +26,7 @@
   function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
   function create(canvas, o) {
-    var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, flow = null, pos = {}, links = [], comets = [], sparks = [], flashes = {}, lift = {};
+    var seen = false, ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, flow = null, pos = {}, links = [], comets = [], sparks = [], flashes = {}, lift = {};
     var raf = 0, running = false, last = 0, hover = null, picked = null, laneY = {}, ticker = 0, tickBoxes = [], CARD_W = 148, CARD_H = 66;
     var cam = { x: 0, y: 0, k: 1, tx: 0, ty: 0, tk: 1 }, mouse = [0, 0], stars = [];
     var walk = null, walkTimer = 0;
@@ -158,7 +158,7 @@
           if (strip(k)) { var m0 = bez(k.p, 0.5); ctx.strokeStyle = rgba(col, 0.25 + 0.6 * f); ctx.setLineDash([2, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(p[0], p[1] - 10); ctx.stroke(); ctx.setLineDash([]); }
           if (f > 0) { ctx.globalCompositeOperation = "lighter"; var gl = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 30); gl.addColorStop(0, rgba(col, 0.6 * f)); gl.addColorStop(1, rgba(col, 0)); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p[0], p[1], 30, 0, 6.2832); ctx.fill(); ctx.strokeStyle = rgba(col, f); ctx.beginPath(); ctx.arc(p[0], p[1], 10 + (1 - f) * 22, 0, 6.2832); ctx.stroke(); ctx.globalCompositeOperation = "source-over"; }
           hex(p[0] + shake, p[1], 10); var hg = ctx.createLinearGradient(p[0], p[1] - 10, p[0], p[1] + 10); hg.addColorStop(0, "rgba(16,26,30,.98)"); hg.addColorStop(1, "rgba(6,10,12,.98)"); ctx.fillStyle = hg; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(col, 0.65 + 0.35 * f); ctx.stroke();
-          ctx.fillStyle = col; ctx.font = "700 9px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(walk && walk.refused === gid ? "✕" : "✓", p[0] + shake, p[1] + 3);
+          ctx.fillStyle = col; ctx.font = "500 9px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.fillText(walk && walk.refused === gid ? "✕" : "✓", p[0] + shake, p[1] + 3);
           if (g) { var sp = strip(k), ly = p[1] + 22 + (sp && i % 2 ? 11 : 0); ctx.font = "9.5px system-ui, sans-serif"; ctx.fillStyle = hover === "gate:" + gid || picked === "gate:" + gid ? "rgba(236,255,250,.98)" : rgba(col, 0.8); ctx.fillText(sp ? fit(g.label, 92) : short(g.label, 26), p[0], ly); }
           ctx.globalAlpha = 1;
         });
@@ -176,13 +176,11 @@
       var x = p.x, y = p.y - L * 4, w = CARD_W, h = CARD_H;
       ctx.globalAlpha = dim ? 0.28 : 1;
       // depth: a shadow that grows as the card lifts
-      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 14 + L * 18; ctx.shadowOffsetY = 6 + L * 8; round(x, y, w, h, 11); ctx.fillStyle = "rgba(14,16,24,1)"; ctx.fill(); ctx.restore();
-      if (run || sel || here) { ctx.globalCompositeOperation = "lighter"; var g0 = ctx.createRadialGradient(x + w / 2, y + h / 2, 10, x + w / 2, y + h / 2, w * 0.85); g0.addColorStop(0, rgba(here ? "#ffffff" : run ? "#8ef0a0" : col, (here ? 0.16 : 0.10) + 0.10 * breathe)); g0.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g0; ctx.fillRect(x - 50, y - 50, w + 100, h + 100); ctx.globalCompositeOperation = "source-over"; }
-      round(x, y, w, h, 11);
-      var g = ctx.createLinearGradient(x, y, x + w * 0.3, y + h); g.addColorStop(0, "rgba(30,34,52,.98)"); g.addColorStop(1, "rgba(10,12,18,.98)"); ctx.fillStyle = g; ctx.fill();
-      ctx.lineWidth = sel || here ? 1.6 : 1; ctx.strokeStyle = rgba(here ? "#ffffff" : col, sel || here ? 0.95 : hov ? 0.75 : 0.32 + 0.3 * breathe); ctx.stroke();
-      // a glass sheen along the top
-      var sh = ctx.createLinearGradient(x, y, x, y + h * 0.5); sh.addColorStop(0, "rgba(255,255,255,.07)"); sh.addColorStop(1, "rgba(255,255,255,0)"); round(x + 1, y + 1, w - 2, h * 0.5, 10); ctx.fillStyle = sh; ctx.fill();
+      // Flat, a hairline (the enterprise layer): no shadow, no glow; a card that runs or is chosen gets a brighter edge.
+      round(x, y, w, h, 6); ctx.fillStyle = "#0a1324"; ctx.fill();
+      if (run || sel || here) { ctx.strokeStyle = rgba(here ? "#ffffff" : run ? "#4fd69c" : col, 0.35 + 0.25 * breathe); ctx.lineWidth = 1; round(x - 3, y - 3, w + 6, h + 6, 8); ctx.stroke(); }
+      round(x, y, w, h, 6);
+      ctx.lineWidth = 1; ctx.strokeStyle = rgba(here ? "#ffffff" : col, sel || here ? 0.8 : hov ? 0.6 : 0.22 + 0.2 * breathe); ctx.stroke();
       ctx.fillStyle = rgba(col, 0.95); ctx.fillRect(x + 12, y, w - 24, 1.5);
       var sc = STATE[a.state] || STATE.unknown;
       ctx.fillStyle = sc; ctx.beginPath(); ctx.arc(x + 14, y + 17, 3.6, 0, 6.2832); ctx.fill();
@@ -197,7 +195,7 @@
       // zoomed in on it: what it may run, under the card
       if (sel && cam.k > 1.2 && a.tasks.length) {
         ctx.font = "9.5px system-ui, sans-serif"; var ty = y + h + 14;
-        a.tasks.slice(0, 4).forEach(function (t, i) { var lab = (t.gate === "pin+key" ? "🔒 " : "▸ ") + t.label, tw = Math.min(w + 40, ctx.measureText(lab).width + 14); round(x, ty + i * 19, tw, 16, 8); ctx.fillStyle = "rgba(24,28,42,.95)"; ctx.fill(); ctx.strokeStyle = rgba(col, 0.35); ctx.stroke(); ctx.fillStyle = "rgba(220,226,240,.9)"; ctx.fillText(fit(lab, tw - 12), x + 7, ty + i * 19 + 11); });
+        a.tasks.slice(0, 4).forEach(function (t, i) { var lab = (t.gate === "pin+key" ? "PIN+KEY · " : "") + t.label, tw = Math.min(w + 40, ctx.measureText(lab).width + 14); round(x, ty + i * 19, tw, 16, 8); ctx.fillStyle = "rgba(24,28,42,.95)"; ctx.fill(); ctx.strokeStyle = rgba(col, 0.35); ctx.stroke(); ctx.fillStyle = "rgba(220,226,240,.9)"; ctx.fillText(fit(lab, tw - 12), x + 7, ty + i * 19 + 11); });
       }
       // the vault while the walk-through is there: the CFO's signature, drawn as rings closing
       if (here && a.id === "vault" && walk) { var k = Math.min(1, walk.since / 1.2); for (var r = 0; r < 3; r++) { ctx.strokeStyle = rgba("#f0b45a", 0.8 - r * 0.2); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 22 + r * 9, -Math.PI / 2 + r, -Math.PI / 2 + r + k * 6.2832 * (0.6 + r * 0.15)); ctx.stroke(); } if (k >= 1) { ctx.fillStyle = "#f0b45a"; ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("signed: SHA-256 of the exact terms", x + w / 2, y - 10); } }
@@ -265,7 +263,7 @@
     // ---- motion ----------------------------------------------------------------------------------------------------------------
     function frame(t) {
       var dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
-      if (!document.body.contains(canvas)) { stop(); return; }
+      if (canvas.isConnected) seen = true; else if (seen) { stop(); return; }
       var c = 1 - Math.pow(0.002, dt); cam.x += (cam.tx - cam.x) * c; cam.y += (cam.ty - cam.y) * c; cam.k += (cam.tk - cam.k) * c;
       comets.forEach(function (cm) {
         var k = links[cm.l]; if (!k) return;
@@ -323,7 +321,11 @@
       if (h.kind === "gate") { var gw = gateWhere(h.id); if (gw) { picked = "gate:" + h.id; fly(gw.p[0], gw.p[1], 1.8, false); flashes[gw.k.l.from + ">" + gw.k.l.to + ":" + h.id] = 1; } }
       if (o.onPick) o.onPick(h); if (o.reduced) draw();
     });
-    canvas.addEventListener("wheel", function (e) { e.preventDefault(); var k = Math.max(0.6, Math.min(3, cam.tk * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); fly(cam.tx, cam.ty, k, o.reduced); if (o.reduced) draw(); }, { passive: false });
+    // Wheel, pinch and touch (gestures.js): zoom about the pointer, eased by the clock in frame().
+    if (window.PurserGestures) window.PurserGestures.attach(canvas, {
+      zoomAt: function (f, x, y) { var k = Math.max(0.6, Math.min(3, cam.tk * f)), wx = cam.tx + (x - W / 2) / cam.tk, wy = cam.ty + (y - H / 2) / cam.tk; fly(wx - (x - W / 2) / k, wy - (y - H / 2) / k, k, o.reduced); if (o.reduced) draw(); },
+      panBy: function (dx, dy) { fly(cam.tx - dx / cam.tk, cam.ty - dy / cam.tk, cam.tk, true); if (o.reduced) draw(); },
+    });
     canvas.addEventListener("keydown", function (e) {
       if (!flow) return;
       if (e.key === "Escape") { stopWalk(); overview(false); if (o.onPick) o.onPick(null); return; }
