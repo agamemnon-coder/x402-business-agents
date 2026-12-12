@@ -57,7 +57,7 @@ export function killswitchRules(endpoints: unknown, pqExchange: unknown = []): s
     ...eps.map((e) => `    ${isIP(e.ip) === 6 ? "ip6" : "ip"} daddr ${e.ip} udp dport ${e.port} accept`),
     // The post-quantum PSK exchange (purser-vpn-pqpsk) runs OUTSIDE the tunnel, so a PSK mismatch can always heal:
     // exactly the responder's address and TCP port from each initiator config in /etc/purser/vpn-pq, nothing else.
-    ...pq.map((e) => `    ${isIP(e.ip) === 6 ? "ip6" : "ip"} daddr ${e.ip} tcp dport ${e.port} accept`),
+    ...pq.map((e) => `    meta skuid 0 ${isIP(e.ip) === 6 ? "ip6" : "ip"} daddr ${e.ip} tcp dport ${e.port} accept`),
     "  }",
     "}",
   ];
@@ -255,10 +255,12 @@ export function pqPskServe(c: PqPskConfig, seed: Uint8Array, onKey: (psk: Buffer
   const server = createServer((sock) => {
     sock.on("error", () => {}); // a reset mid-exchange ends the read in progress, which reports it; never the process
     const from = (sock.remoteAddress ?? "").replace(/^::ffff:/, "");
+    // One exchange per source: an IPv6 host holds a whole /64, so its sources count by that prefix.
+    const key = sourceKey(from);
     if (c.allow_from && from !== c.allow_from) { refuse("address", `an exchange from ${from || "?"}, not ${c.allow_from}`); sock.destroy(); return; }
-    if (inFlight.has(from)) { refuse("per-address", `an exchange from ${from} is already running: one per address`); sock.destroy(); return; }
+    if (inFlight.has(key)) { refuse("per-address", `an exchange from ${from} is already running: one per address`); sock.destroy(); return; }
     if (inFlight.size >= maxConcurrent) { refuse("capacity", `${maxConcurrent} exchanges already running: refused ${from}`); sock.destroy(); return; }
-    inFlight.add(from);
+    inFlight.add(key);
     void (async () => {
       try {
         const r = pqPskRespond({ seed, peerEk }, await readLine(sock, m1Ms), undefined, own);
@@ -266,7 +268,7 @@ export function pqPskServe(c: PqPskConfig, seed: Uint8Array, onKey: (psk: Buffer
         const psk = pqPskConfirm(r.pending, await readLine(sock, ms));
         if (onKey(psk)) send(sock, { v: PQPSK_VERSION, ok: true });
         else refuse("not-taken", "the key was confirmed but WireGuard did not take it here: not acknowledged, the initiator keeps its key");
-      } catch (e) { refuse("exchange", `${from}: ${(e as Error).message}`); } finally { inFlight.delete(from); sock.destroy(); }
+      } catch (e) { refuse("exchange", `${from}: ${(e as Error).message}`); } finally { inFlight.delete(key); closeAfter(sock); }
     })();
   });
   server.on("close", () => { closed = true; });
@@ -303,12 +305,26 @@ export function pqRouteRules(iface: string, endpoint: { ip: string; port: number
     "",
   ].join("\n");
 }
+/** The key one exchange per source counts by: an IPv4 address whole, an IPv6 address by its /64 prefix. */
+export function sourceKey(addr: string): string {
+  if (isIP(addr) !== 6) return addr;
+  const [head, tail] = addr.split("::");
+  const h = head ? head.split(":") : [], t = tail !== undefined && tail ? tail.split(":") : [];
+  const full = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill("0"), ...t];
+  return `${full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+/** Ends a socket after what is queued is written, and destroys it if the peer does not close within a second. */
+function closeAfter(sock: { end: () => void; destroy: () => void; once: (e: "close", f: () => void) => void }): void {
+  const t = setTimeout(() => sock.destroy(), 1000);
+  sock.once("close", () => clearTimeout(t));
+  sock.end();
+}
 /** The route table's name for an interface (nftables names take no "-"). */
 export const pqRouteTable = (iface: string) => `purser_vpn_pqpsk_${IfName.parse(iface).replace(/-/g, "_")}`;
 /** Whether a loaded kill switch (`nft list table inet purser_vpn_killswitch`) lets the exchange out to its endpoint. */
 export function killswitchCovers(listing: string, endpoint: { ip: string; port: number }): boolean {
   const e = Endpoint.parse(endpoint), fam = isIP(e.ip) === 6 ? "ip6" : "ip";
-  return listing.split("\n").some((l) => l.trim() === `${fam} daddr ${e.ip} tcp dport ${e.port} accept`);
+  return listing.split("\n").some((l) => l.trim() === `meta skuid 0 ${fam} daddr ${e.ip} tcp dport ${e.port} accept`);
 }
 /** `wg show <iface> fwmark` prints "0xca6c" or "off". */
 export function parseFwmark(out: string): number | null {

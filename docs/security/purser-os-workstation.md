@@ -360,9 +360,9 @@ tunnel, the exchange too; so before each round the initiator reads `wg show <ifa
 address and TCP port that fwmark (and restores it on the replies, as wg-quick does), so they leave by the physical
 interface; a split tunnel ("off") needs none and gets none. Check it on the machine once: `ip route get <endpoint> mark
 <fwmark>` must name the physical interface, not the tunnel, and `run0 nft list table inet purser_vpn_pqpsk_wg0` the one
-rule. The service warns at start when the kill switch is on without a rule for its endpoint. The responder listens on
+rule; then stop the tunnel and run one round (`purser-vpn-pqpsk run` once), which shows the replies get past reverse-path filtering (`src_valid_mark` 0, firewalld's IPv6 check). The kill switch lets out only root's packets to that address and port (`meta skuid 0`), so another user's program cannot reach it outside the tunnel. The service warns at start when the kill switch is on without a rule for its endpoint. The responder listens on
 the internet, so before authentication it holds little: state per connection, at most 8 exchanges at once and one per
-source address, M1 within 2 seconds, its static key computed once, refusals logged at most once per 10 seconds per kind;
+source address (an IPv6 source by its /64), M1 within 2 seconds, its static key computed once, refusals logged at most once per 10 seconds per kind;
 on the server, also set `allow_from` or an nftables limit on the port (`ct count over 4 drop`, `limit rate`).
 NetworkManager drops the key when it reconnects; the service puts it back within ten seconds. A socket
 reset or an address not up yet never ends the responder (it retries listening every 10 seconds). The seed must be

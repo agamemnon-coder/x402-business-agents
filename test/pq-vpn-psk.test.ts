@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROGRAMS } from "../appliance/workstation/scripts/bundle.js";
 import { posture, type PostureInputs } from "../appliance/workstation/src/posture.js";
-import { killswitchCovers, killswitchRules, parseFwmark, pinnedPeerKey, pqExchangeEndpoints, pqRouteRules, pqRouteTable, pqKeyFromSeed, pqPskAgent, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
+import { killswitchCovers, sourceKey, killswitchRules, parseFwmark, pinnedPeerKey, pqExchangeEndpoints, pqRouteRules, pqRouteTable, pqKeyFromSeed, pqPskAgent, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
 
 const WS = join(process.cwd(), "appliance/workstation");
 const seedOf = (n: number) => new Uint8Array(64).fill(n);
@@ -330,7 +330,9 @@ describe("the shipped unit, the image and the kill switch", () => {
     expect(pq).toEqual([{ ip: "198.51.100.7", port: 7477 }]);
     const r2 = killswitchRules([{ ip: "198.51.100.7", port: 51820 }], pq);
     expect(r2.match(/tcp/g)).toHaveLength(1);
-    expect(r2).toMatch(/^ {4}ip daddr 198\.51\.100\.7 tcp dport 7477 accept$/m);
+    expect(r2).toMatch(/^ {4}meta skuid 0 ip daddr 198\.51\.100\.7 tcp dport 7477 accept$/m);
+    // Only root's packets (the exchange service): another user's process cannot reach that port outside the tunnel.
+    expect(r2).not.toMatch(/^ {4}ip daddr 198\.51\.100\.7 tcp dport 7477 accept$/m);
     expect(() => killswitchRules([{ ip: "198.51.100.7", port: 51820 }], [{ ip: "example.com", port: 1 }])).toThrow();
     const ks = readFileSync(join(WS, "bin/purser-killswitch.ts"), "utf8");
     expect(ks).toMatch(/pqExchangeEndpoints\(pqConfigs\)/);
@@ -433,4 +435,14 @@ describe("purser-vpn-pqpsk, the program", () => {
     expect(nftLog).toContain(`meta skuid 0 ip daddr 127.0.0.1 tcp dport ${port} meta mark set 0xca6c ct mark set meta mark`);
     expect(nftLog).toMatch(/^nft delete table inet purser_vpn_pqpsk_wg0$/m);
   }, 120_000);
+});
+
+describe("one exchange per source", () => {
+  it("counts an IPv4 address whole and an IPv6 address by its /64, however it is written", () => {
+    expect(sourceKey("203.0.113.9")).toBe("203.0.113.9");
+    expect(sourceKey("2001:db8:1:2::1")).toBe("2001:db8:1:2::/64");
+    expect(sourceKey("2001:0db8:0001:0002:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
+    expect(sourceKey("2001:db8::5")).toBe("2001:db8:0:0::/64");
+    expect(sourceKey("2001:db8:1:3::1")).not.toBe(sourceKey("2001:db8:1:2::1"));
+  });
 });
