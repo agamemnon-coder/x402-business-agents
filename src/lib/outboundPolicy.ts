@@ -8,9 +8,15 @@
 //   2. No credentials in a URL (https://user:pass@host): they end up in logs and redirects. Keys go in headers.
 //   3. Only http(s) and ws(s): no file:, data:, ftp: or a scheme a URL from untrusted text could carry.
 //
-// enforceOutboundPolicy wraps the runtime's fetch once (as src/lib/tlsFailures.ts does): a call that breaks a rule
-// throws before any byte is sent, and the refusal is logged with the host and the rule, never the path or a header.
-// A refusal is never a pass: a URL that cannot be parsed is refused.
+// enforceOutboundPolicy wraps the runtime's fetch once (as src/lib/tlsFailures.ts does): a call to a URL that breaks a
+// rule throws before it is made, and the refusal is logged with the host and the rule, never the path or a header. A
+// refusal is never a pass: a URL that cannot be parsed is refused.
+//
+// Redirects are held to the same rules before they are followed, not after: a GET or HEAD is followed hop by hop here
+// (redirect: "manual"), each Location checked first, at most MAX_HOPS, the Authorization, Cookie and
+// Proxy-Authorization headers dropped when a hop changes origin (as fetch itself does); any other method is sent with
+// redirect: "error", so a payment's POST is never replayed to another address. A caller that chose its own redirect
+// mode ("manual" or "error") keeps it.
 
 /** Hosts reached over plain HTTP on purpose: the machine itself and the link-local metadata service. */
 const PLAIN_HTTP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "metadata.google.internal", "169.254.169.254"]);
@@ -44,25 +50,41 @@ const hostOf = (s: string): string => { try { return new URL(s).host.slice(0, 12
 type Log = (event: "backend.outbound_refused", fields: { host: string; rule: string }) => void;
 const ENFORCED = Symbol.for("purser.outboundPolicy");
 
+export const MAX_HOPS = 10;
+const REDIRECT = new Set([301, 302, 303, 307, 308]);
+const DROP_CROSS_ORIGIN = ["authorization", "cookie", "proxy-authorization"];
+
 /** Wraps globalThis.fetch once (a second call is a no-op); returns whether it wrapped. */
 export function enforceOutboundPolicy(log: Log, g: { fetch: typeof fetch } = globalThis): boolean {
   const current = g.fetch as typeof fetch & { [ENFORCED]?: true };
   if (!current || current[ENFORCED]) return false;
+  const refuse = (url: string, rule: string): never => {
+    const host = hostOf(url);
+    try { log("backend.outbound_refused", { host, rule }); } catch { /* logging never turns a refusal into a pass */ }
+    throw new OutboundRefused(host, rule);
+  };
   const wrapped = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const url = urlOf(input);
     const rule = outboundUrlRefusal(url);
-    if (rule) {
-      const host = hostOf(url);
-      try { log("backend.outbound_refused", { host, rule }); } catch { /* logging never turns a refusal into a pass */ }
-      throw new OutboundRefused(host, rule);
-    }
-    const res = await current(input, init);
-    // A redirect followed to a URL the rules refuse (https to plain http, say): its answer is not handed back.
-    const final = res.redirected && res.url ? outboundUrlRefusal(res.url) : null;
-    if (final) {
-      const host = hostOf(res.url);
-      try { log("backend.outbound_refused", { host, rule: `redirected: ${final}` }); } catch { /* as above */ }
-      throw new OutboundRefused(host, `redirected: ${final}`);
+    if (rule) refuse(url, rule);
+    const req = typeof input === "object" && input !== null && "method" in input ? input as Request : null;
+    const method = String(init?.method ?? req?.method ?? "GET").toUpperCase();
+    const mode = init?.redirect ?? req?.redirect ?? "follow";
+    if (mode !== "follow") return current(input, init);
+    if (method !== "GET" && method !== "HEAD") return current(input, { ...init, redirect: "error" });
+    // GET and HEAD: followed here, each hop checked before it is made.
+    let res = await current(input, { ...init, redirect: "manual" });
+    let at = url;
+    const headers = new Headers(init?.headers ?? req?.headers);
+    for (let hop = 0; REDIRECT.has(res.status) && res.headers.get("location"); hop++) {
+      let next: string;
+      try { next = new URL(res.headers.get("location")!, at).href; } catch { return refuse(at, "redirected: the Location cannot be parsed"); }
+      const why = outboundUrlRefusal(next);
+      if (why) refuse(next, `redirected: ${why}`);
+      if (hop >= MAX_HOPS) refuse(next, `redirected more than ${MAX_HOPS} times`);
+      if (new URL(next).origin !== new URL(at).origin) for (const h of DROP_CROSS_ORIGIN) headers.delete(h);
+      at = next;
+      res = await current(next, { ...init, method, headers, body: undefined, redirect: "manual" });
     }
     return res;
   }) as typeof fetch & { [ENFORCED]?: true };

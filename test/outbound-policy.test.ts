@@ -45,13 +45,42 @@ describe("enforceOutboundPolicy wraps fetch", () => {
     expect(log[0]!.host).toBe("bank.example.com");
     expect(JSON.stringify(log)).not.toContain("secret=1");
   });
-  it("refuses the answer of a redirect that ended on plain HTTP", async () => {
-    const redirected = Object.assign(new Response("leaked"), {});
-    Object.defineProperty(redirected, "redirected", { value: true });
-    Object.defineProperty(redirected, "url", { value: "http://evil.example.com/landing" });
-    const { g } = fakeFetch(() => redirected);
+  it("refuses a redirect to plain HTTP before following it: the second request is never made", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const g = { fetch: (async (u: Parameters<typeof fetch>[0], init?: RequestInit) => { calls.push({ url: String(u), init }); return new Response(null, { status: 302, headers: { location: "http://evil.example.com/landing" } }); }) as typeof fetch };
     enforceOutboundPolicy(() => {}, g);
     await expect(g.fetch("https://api.example.com/start")).rejects.toThrow(/redirected: plain http to evil\.example\.com/);
+    expect(calls.map((c) => c.url)).toEqual(["https://api.example.com/start"]);
+    expect(calls[0]!.init?.redirect).toBe("manual");
+  });
+  it("follows an allowed redirect hop by hop, dropping the Authorization header when the origin changes", async () => {
+    const calls: { url: string; auth: string | null }[] = [];
+    const g = { fetch: (async (u: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = String(u); calls.push({ url, auth: new Headers(init?.headers).get("authorization") });
+      if (url.endsWith("/a")) return new Response(null, { status: 301, headers: { location: "/b" } });
+      if (url.endsWith("/b")) return new Response(null, { status: 307, headers: { location: "https://cdn.example.net/c" } });
+      return new Response("done");
+    }) as typeof fetch };
+    enforceOutboundPolicy(() => {}, g);
+    expect(await (await g.fetch("https://api.example.com/a", { headers: { authorization: "Bearer not-real" } })).text()).toBe("done");
+    expect(calls).toEqual([
+      { url: "https://api.example.com/a", auth: "Bearer not-real" },
+      { url: "https://api.example.com/b", auth: "Bearer not-real" },
+      { url: "https://cdn.example.net/c", auth: null },
+    ]);
+  });
+  it("refuses an endless redirect", async () => {
+    const g = { fetch: (async () => new Response(null, { status: 302, headers: { location: "https://api.example.com/again" } })) as typeof fetch };
+    enforceOutboundPolicy(() => {}, g);
+    await expect(g.fetch("https://api.example.com/again")).rejects.toThrow(/more than 10 times/);
+  });
+  it("never lets a POST follow a redirect (redirect: error); a caller's own mode is kept", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const g = { fetch: (async (_u: Parameters<typeof fetch>[0], init?: RequestInit) => { seen.push(init?.redirect); return new Response("ok"); }) as typeof fetch };
+    enforceOutboundPolicy(() => {}, g);
+    await g.fetch("https://api.example.com/v1/transfers", { method: "POST", body: "{}" });
+    await g.fetch("https://api.example.com/x", { redirect: "manual" });
+    expect(seen).toEqual(["error", "manual"]);
   });
   it("a log that throws never turns the refusal into a pass", async () => {
     const { g, calls } = fakeFetch(() => new Response("ok"));
