@@ -85,7 +85,8 @@ COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/syst
 RUN set -eux; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
     glib-compile-schemas /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
-    for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; done; \
+    for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; \
+      i=$(sed -n 's/^Icon=//p' "$f" | head -n1); [ -f "/usr/share/icons/hicolor/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which is not in the image" >&2; exit 1; }; done; \
     if [ -n "$EXTENSION_ID" ]; then sed "s/@EXTENSION_ID@/$EXTENSION_ID/" /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in > /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json; fi; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
@@ -111,6 +112,7 @@ RUN set -eux; \
       firewall-offline-cmd --set-log-denied=unicast; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
+      gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor; \
       /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
       kver=$(ls /usr/lib/modules); \
