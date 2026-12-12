@@ -24,7 +24,7 @@ function lockSession() {
 }
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { NODES, EDGES, CATALOGUE, runTask, type Executors, type Task } from "./hub.js";
@@ -67,6 +67,7 @@ import { readCloudflare } from "./stack/cloudflare.js";
 import { parseMigrations } from "./stack/schema.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
+import { explorer } from "./files/explorer.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
 import { parseRadios, RadioTarget, rfkillArgs } from "./radios.js";
 import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
@@ -250,6 +251,8 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
+  // Files' explorer (./files/explorer.ts): the home and the user's own drives; lsblk only for the drives' labels and sizes.
+  const files = explorer({ home: HOME, user: (() => { try { return userInfo().username; } catch { return String(process.getuid?.() ?? ""); } })(), lsblk: () => { const r = run("lsblk", ["-J", "-b", "-o", "NAME,LABEL,SIZE,RM"]); return r.status === 0 ? r.stdout : null; } });
   const pulse = pulseSampler(), net = netReader(), devices = devicesReader(), tasks = processTable(), vpn = vpnControl(), meet = meetControl(join(HOME, ".local/share/purser/meet-profile"));
   /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
   const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
@@ -478,6 +481,15 @@ export function liveBackend(): DeskBackend {
       "files.read": async (b) => ok(filesVault.read(b)),
       "files.rename": async (b) => ok(filesVault.rename(b)),
       "files.remove": async (b) => ok(filesVault.remove(b), "Removed"),
+      "explorer.roots": async () => ok(files.roots()),
+      "explorer.list": async (b) => ok(files.list(b)),
+      "explorer.search": async (b) => ok(files.search(b)),
+      "explorer.stat": async (b) => ok(files.stat(b)),
+      "explorer.preview": async (b) => ok(files.preview(b)),
+      "explorer.mkdir": async (b) => { const r = files.mkdir(b); return ok(r, `Made ${r.name}`); },
+      "explorer.rename": async (b) => { const r = files.rename(b); return ok(r, `Renamed to ${r.name}`); },
+      "explorer.trash": async (b) => { const r = files.trash(b); return r.moved.length ? ok(r, `${r.moved.length} moved to the trash${r.refused.length ? `, ${r.refused.length} refused: ${r.refused[0]!.why}` : ""}`) : no("refused", r.refused[0]?.why ?? "nothing moved"); },
+      "explorer.restore": async (b) => { const r = files.restore(b); return ok(r, `Restored to ${r.path}`); },
       "labs.open_test": async () => { const r = run("systemctl", ["--user", "start", TEST_UNIT]); return r.status === 0 ? ok(null, "The test environment: every beta, on a home of its own", `http://127.0.0.1:${TEST_PORT}/#brain`) : no("failed", `the test environment did not start: ${r.stderr.trim().slice(0, 120)}`); },
       "office.list": async () => ok(office.list()),
       "office.open": async (b) => { const f = office.open(b); return f ? ok(f) : no("not_found", "no such file"); },

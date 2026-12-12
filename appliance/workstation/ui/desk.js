@@ -730,7 +730,7 @@
   // Files (files.js): each file sealed on its own, in the sealed home.
   function viewFiles() {
     var box = h("div", { cls: "stack" });
-    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "A place for your files: each sealed on its own with Purser's post-quantum envelope; names kept in a sealed index; a file changed outside Purser does not open." })));
+    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "Your home, Purser's folders and your drives, confined: nothing outside them is opened, a link that leads out is never followed, keys are never read. The sealed vault keeps each file under Purser's post-quantum envelope." })));
     window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload });
     return Promise.resolve(box);
   }
@@ -920,11 +920,17 @@
     var view = VIEWS.get(APP) || viewSecurity;
     view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
   }
-  api("/api/actions").then(function (r) {
-    if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
-    frame(); route();
-    // The opening screen: on the desk (not in an app's own window) when no app was asked for.
-    if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
-  });
+  // The registry, then the first view; but not before every app's script has run (they are deferred after this one, and
+  // the answer can come first: the app's view then found its module missing).
+  var asked = api("/api/actions");
+  function boot() {
+    asked.then(function (r) {
+      if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
+      frame(); route();
+      // The opening screen: on the desk (not in an app's own window) when no app was asked for.
+      if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   window.__purserDesk = { actions: function () { return ACTIONS; } };
 })();
