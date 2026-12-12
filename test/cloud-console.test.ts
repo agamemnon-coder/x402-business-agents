@@ -205,7 +205,12 @@ describe("the console of a cloud with an engine", () => {
     // v1.5.1: Receivables and Cash & FX joined the Money group (cloud/src/consoleMoney.ts).
     // 12 Dec: Shadow mode, the approvals register, Suppliers and the pilot report joined the Overview group (the report
     // shows only for a pilot company: cloud/src/consoleShadow.ts and its neighbours).
-    expect(html.match(/data-tab="/g)).toHaveLength(16);
+    // 12 Dec (the pilot for real companies): the Pilot programme joined them, hidden like the report for a company that is
+    // not a pilot, so such a company still sees the same 16 pages; a pilot company sees eight (cloud/src/console.ts
+    // PILOT_TABS) and finds the others in the menu's search (test/cloud-pilot-logic.test.ts).
+    expect(html.match(/data-tab="/g)).toHaveLength(17);
+    expect(html.match(/data-tab="[a-z]+" hidden>/g)).toEqual(['data-tab="pilot" hidden>', 'data-tab="exit" hidden>', 'data-tab="claude" hidden>']);
+    expect(html).toContain('<a href="#/pilot" data-tab="pilot" hidden>Pilot programme</a>');
     expect(html).toContain('<a href="#/exit" data-tab="exit" hidden>Pilot report</a>');
     expect(html).toContain('<a href="#/claude" data-tab="claude" hidden>Claude</a>');
     expect(html).not.toMatch(/<nav[^>]*>[^]*#\/archive[^]*<\/nav>/);

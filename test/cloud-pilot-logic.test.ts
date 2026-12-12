@@ -1,0 +1,303 @@
+// The pilot made for a real company's records (12 Dec 2026; cloud/src/pilotFigures.ts, cloud/src/valueRoutes.ts,
+// cloud/src/pilotProgram.ts and their console pages). What it holds:
+//   - Shadow mode compares Purser with a person's decision only: Purser's own hold is never "agree"; the company says
+//     what it did in its own process (a mark per invoice, its payments file) and that is what is compared.
+//   - Each figure is defined once: Shadow mode, the pilot programme and the exit report show the same counts, and the
+//     company's own invoices and the practice ones are counted apart.
+//   - A fraud case that was not stopped is said for what it is, never as a miss it is not; a pass is named a miss.
+//   - The supplier list never stores a full IBAN and puts no supplier on file: a listed supplier's invoice still waits
+//     for a person's check and the CFO's passkey.
+//   - The pilot page's "sign your first payment" step is a link to the invoice; nothing on it approves.
+//   - A pilot company's menu: eight pages, the rest one search away.
+// Refusals: a key, a role without ap, another company's invoice, a body that does not fit, a file with a bad row.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { PILOT_JS } from "../cloud/src/consolePilot.js";
+import { SHELL_CSS } from "../cloud/src/consoleShell.js";
+import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
+import { runPilotDrip } from "../cloud/src/pilotProgram.js";
+import { accountSha, csvRows, ibanValid } from "../cloud/src/valueRoutes.js";
+import { accountKey } from "../src/payouts/routes.js";
+import { ibanSha } from "../src/agents/invoice.js";
+import { SUPPLIERS } from "../src/sandbox/generator.js";
+import { addPerson, ORIGIN, RP, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+const DAY = 86_400_000;
+/** The parts of GET /v1/pilot/program and GET /v1/shadow/decisions these tests read. */
+interface Figs { invoices: number; held_for_review: number; stopped: number; new_supplier: number; other_review: number }
+interface Group { invoices_handled: number; measured: { invoices: number }; minutes_saved: number | null }
+interface Prog {
+  checks: { all: Figs; yours: Figs; practice: Figs }; summary: { would: { held: number }; agree: number };
+  stopped_cases: { total: number; fraud_sent: number }; steps: { checks: unknown; sign: { signed: number; next: { invoice_id: string; step: string; group: string; total_cents: number | null } | null } };
+  time_saved: { invoices_handled: number; groups: { yours: Group; practice: Group } }; fraud: unknown;
+  period: { day: number }; started_at: string; pilot_day: number;
+}
+const H = (ch: string) => ch.repeat(64);
+
+describe("Shadow mode: only a person's decision counts", () => {
+  let c: TestCloud, A: TestTenant, B: TestTenant;
+  beforeAll(async () => { c = testCloud(); A = await c.tenant("alpha"); B = await c.tenant("bravo"); }, 60_000);
+  afterAll(() => c.close());
+  const invoice = async (t: TestTenant, id: string, o: { no: string; total: string; status: string; findings?: { code: string; level: string }[]; proposal?: string }) => {
+    const body = { id, vendor: "Bergtex GmbH", invoice_no: o.no, currency: "EUR", total: o.total, status: o.status, proposal_id: o.proposal ?? null, findings: o.findings ?? [], received_at: "2026-11-02T09:00:00Z" };
+    await c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, 'Bergtex GmbH', ?, '2026-12-31', 'EUR', ?, ?, ?, '2026-11-02T09:00:00Z', '2026-11-02T09:00:00Z', 1, ?, 'x')",
+      [t.id, id, o.no, o.total, o.status, H("d"), JSON.stringify(body)]);
+  };
+  const shadow = async (t: TestTenant) => (await c.req("GET", "/v1/shadow/decisions", { key: t.session })).json as unknown as {
+    items: { invoice_id: string; did: string; match: string; mark: string | null; csv_amount_differs: boolean; group: string }[];
+    summary: { agree: number; differs: number; pending: number; unverified: number; would: { held: number }; groups: { yours: { invoices: number }; practice: { invoices: number } } };
+    checks: { all: { held_for_review: number; stopped: number }; yours: { invoices: number } }; payments_file: { rows: number; matched: number; unmatched: number; ambiguous: number };
+  };
+
+  it("leaves Purser's own hold as 'no person decided yet', then compares with what the company marks it did", async () => {
+    await invoice(A, "AP-1", { no: "BT-1", total: "120.00", status: "blocked", findings: [{ code: "possible_fraud", level: "block" }] });
+    await invoice(A, "AP-2", { no: "BT-2", total: "80.00", status: "needs_review", findings: [{ code: "sum_mismatch", level: "block" }] });
+    await invoice(A, "AP-3", { no: "BT-3", total: "50.00", status: "ready" });
+    let d = await shadow(A);
+    expect(d.summary).toMatchObject({ agree: 0, differs: 0, pending: 3 });
+    // The checks' figures, once: the held ones are the "would hold" ones, and both are stopped as fraud or duplicate.
+    expect(d.summary.would.held).toBe(d.checks.all.held_for_review);
+    expect(d.checks.all).toMatchObject({ held_for_review: 2, stopped: 2 });
+    expect(d.summary.groups.yours.invoices).toBe(3);
+    // The company marks what it did in its own process: it paid the fraud case, rejected the other, paid the clean one.
+    for (const [id, did] of [["AP-1", "paid"], ["AP-2", "rejected"], ["AP-3", "would_pay"]] as const) {
+      const r = await c.req("POST", "/v1/shadow/marks", { key: A.session, body: { invoice_id: id, did } });
+      expect(r.status, id).toBe(200);
+    }
+    d = await shadow(A);
+    const by = Object.fromEntries(d.items.map((i) => [i.invoice_id, i]));
+    expect(by["AP-1"]).toMatchObject({ did: "marked_paid", match: "differs", mark: "paid" });
+    expect(by["AP-2"]).toMatchObject({ did: "marked_rejected", match: "agree" });
+    expect(by["AP-3"]).toMatchObject({ did: "marked_would_pay", match: "agree" });
+    // A new mark replaces the old one: one per invoice.
+    expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, body: { invoice_id: "AP-1", did: "rejected" } })).status).toBe(200);
+    expect((await c.env.sql.all("SELECT id FROM shadow_marks WHERE tenant_id = ? AND invoice_id = 'AP-1'", [A.id])).length).toBe(1);
+    expect((await shadow(A)).items.find((i) => i.invoice_id === "AP-1")).toMatchObject({ did: "marked_rejected", match: "agree" });
+  });
+
+  it("refuses a key, a role without ap, another company's invoice and a body that does not fit; nothing is written", async () => {
+    const before = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks", []))!.n;
+    const cfo = await addPerson(c, "alpha", A.session, "cfo");
+    const viewer = await addPerson(c, "alpha", A.session, "viewer");
+    const clerk = await addPerson(c, "alpha", A.session, "clerk");
+    const admin = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "admin key", scopes: ["admin"] } })).json.api_key as string;
+    const body = { invoice_id: "AP-3", did: "paid" };
+    expect((await c.req("POST", "/v1/shadow/marks", { key: admin, body })).status).toBe(403);
+    expect((await c.req("POST", "/v1/shadow/marks", { key: viewer.session, body })).status).toBe(403);
+    expect((await c.req("POST", "/v1/shadow/marks", { key: cfo.session, body })).status).toBe(403);
+    expect((await c.req("POST", "/v1/shadow/marks", { body })).status).toBe(401);
+    // B cannot mark A's invoice: it is not in B's records.
+    const other = await c.req("POST", "/v1/shadow/marks", { key: B.session, body });
+    expect(other.status).toBe(404);
+    expect(other.json.code).toBe("not_found");
+    for (const bad of [{ invoice_id: "AP-3", did: "approved" }, { invoice_id: "AP-3", did: "paid", note: "x" }, { invoice_id: "<b>", did: "paid" }, { invoice_id: "AP-3" }]) {
+      expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, body: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks", []))!.n).toBe(before);
+    // The AP clerk may say what the company did.
+    expect((await c.req("POST", "/v1/shadow/marks", { key: clerk.session, body })).status).toBe(200);
+  });
+
+  it("imports the company's payments file: matched by invoice number, an amount that differs said, a bad row refuses the whole file", async () => {
+    await invoice(B, "AP-B1", { no: "INV-77", total: "1309.50", status: "ready" });
+    await invoice(B, "AP-B2", { no: "INV-78", total: "10.00", status: "needs_review", findings: [{ code: "possible_duplicate", level: "review" }] });
+    const csv = "invoice_no;amount;date\r\ninv-77;1309,50;2026-11-20\r\n\"INV-78\";12.00;2026-11-21\r\nNOT-SEEN;5;2026-11-22\r\n";
+    const r = await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv } });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ rows: 3, added: 3, already: 0 });
+    // The same file again adds nothing.
+    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv } })).json).toMatchObject({ added: 0, already: 3 });
+    const d = await shadow(B);
+    const by = Object.fromEntries(d.items.map((i) => [i.invoice_id, i]));
+    expect(by["AP-B1"]).toMatchObject({ did: "csv_paid", match: "agree", csv_amount_differs: false });
+    // Held by Purser as a possible duplicate, paid in the company's own process: they differ, and the amount is said.
+    expect(by["AP-B2"]).toMatchObject({ did: "csv_paid", match: "differs", csv_amount_differs: true });
+    expect(d.payments_file).toEqual({ rows: 3, matched: 2, unmatched: 1, ambiguous: 0 });
+    // A row that does not read: the whole file is refused, its rows named, nothing added.
+    const n = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks WHERE tenant_id = ?", [B.id]))!.n;
+    for (const bad of ["invoice_no,amount,date\nX-1,12.345,2026-11-20\n", "invoice_no,amount,date\nX-1,=1+1,2026-11-20\n", "invoice_no,amount,date\nX-1,10,20-11-2026\n", "number,sum\nX-1,10\n", "invoice_no,amount,date\n"]) {
+      const b = await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv: bad } });
+      expect(b.status, bad).toBe(400);
+      expect(String(b.json.error), bad).toMatch(/nothing was imported/);
+    }
+    expect((await c.req("POST", "/v1/shadow/import", { key: B.session, body: { csv: "x".repeat(200_001) } })).status).toBe(400);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks WHERE tenant_id = ?", [B.id]))!.n).toBe(n);
+    // A's records are A's: B's file matched none of A's invoices, and A sees no payments file.
+    expect((await shadow(A)).payments_file.rows).toBe(0);
+  });
+});
+
+describe("the supplier list: brought by the company, never a full IBAN, never on file", () => {
+  let c: TestCloud, S: TestTenant, O: TestTenant;
+  beforeAll(async () => { c = testCloud({ engine: true }); S = await c.tenant("sandco", { sandbox: true }); O = await c.tenant("other-co"); }, 120_000);
+  afterAll(() => c.close());
+
+  it("hashes an IBAN as Purser does everywhere, and checks its check digits", async () => {
+    for (const iban of ["NL91ABNA0417164300", "DE89 3704 0044 0532 0130 00", "GB29NWBK60161331926819"]) {
+      expect(ibanValid(iban), iban).toBe(true);
+      const plain = iban.replace(/\s/g, "");
+      expect(await accountSha(iban)).toBe(ibanSha(accountKey({ country: plain.slice(0, 2), currency: "EUR", accountName: "x", iban: plain, accountNumber: "", routingType: "", routingValue: "", swiftCode: "" })));
+    }
+    expect(ibanValid("NL91ABNA0417164301")).toBe(false);
+    expect(ibanValid("NL91")).toBe(false);
+    expect(csvRows("name,iban\n\"Acme, \"\"B.V.\"\"\",NL91ABNA0417164300\n")).toEqual([["name", "iban"], ["Acme, \"B.V.\"", "NL91ABNA0417164300"]]);
+  });
+
+  it("imports names, last fours and hashes; a listed supplier's invoice still waits for a person and the CFO", async () => {
+    const newOnes = SUPPLIERS.filter((s) => !s.onFile);
+    const csv = ["name,iban,country", ...newOnes.map((s) => `"${s.name}",${s.iban},`), "Kleine Leverancier BV,4300,NL"].join("\n");
+    const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv } });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ rows: newOnes.length + 1, added: newOnes.length + 1, updated: 0 });
+    expect(String(r.json.on_file_rule)).toMatch(/not on file/);
+    // Never the full IBAN: the last four and the account's hash only.
+    const rows = await c.env.sql.all<Record<string, unknown>>("SELECT * FROM supplier_list WHERE tenant_id = ?", [S.id]);
+    for (const s of newOnes) expect(JSON.stringify(rows)).not.toContain(s.iban.replace(/\s/g, ""));
+    expect(rows.find((x) => x.name === "Kleine Leverancier BV")).toMatchObject({ iban_last4: "4300", iban_sha256: null, country: "NL" });
+    // Importing again updates by name; nothing is doubled.
+    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv } })).json).toMatchObject({ added: 0, updated: newOnes.length + 1 });
+    // Generated invoices from those suppliers: a listed one is still held as a new supplier, and nothing went on file.
+    const g = await c.req("POST", "/v1/sandbox/generate", { key: S.session, body: { pack: "mixed", n: 12, seed: "listed-suppliers" } });
+    expect(g.status).toBe(201);
+    const listed = new Set(newOnes.map((s) => s.name));
+    const fromListed = await c.env.sql.all<{ id: string; status: string; body_json: string }>("SELECT id, status, body_json FROM invoices WHERE tenant_id = ?", [S.id]);
+    const waiting = fromListed.filter((i) => listed.has(JSON.parse(i.body_json).vendor) && (JSON.parse(i.body_json).findings as { code: string }[]).some((f) => f.code === "new_supplier"));
+    expect(waiting.length).toBeGreaterThan(0);
+    // Held for a person (as a new supplier, or for another check too), never payable.
+    for (const i of waiting) { expect(["needs_vendor", "needs_review", "blocked"]).toContain(i.status); expect(JSON.parse(i.body_json).payable).toBe(false); }
+    expect(waiting.some((i) => i.status === "needs_vendor")).toBe(true);
+    // On file are only the suppliers the engine had on file (its seed): none of the listed ones went on file.
+    const onFile = (await c.env.sql.all<{ name: string }>("SELECT name FROM vendors WHERE tenant_id = ?", [S.id])).map((v) => v.name);
+    expect(onFile.length).toBeGreaterThan(0);
+    expect(onFile.filter((n) => listed.has(n))).toEqual([]);
+    // The sandbox tools' invoices are practice invoices, counted apart.
+    expect((await c.env.sql.all("SELECT invoice_id FROM sandbox_generated WHERE tenant_id = ?", [S.id])).length).toBeGreaterThan(0);
+    const sum = (await c.req("GET", "/v1/suppliers/summary", { key: S.session })).json as unknown as { listed: number; items: { name: string; status: string; on_file: boolean; listed: { account: string; iban_last4: string } | null }[] };
+    expect(sum.listed).toBe(newOnes.length + 1);
+    const seen = sum.items.find((x) => listed.has(x.name) && x.listed && x.listed.account !== "not_compared");
+    expect(seen).toBeDefined();
+    expect(seen).toMatchObject({ status: "on_your_list", on_file: false, listed: { account: "matches" } });
+    const shadow = (await c.req("GET", "/v1/shadow/decisions", { key: S.session })).json as unknown as { summary: { groups: { practice: { invoices: number }; yours: { invoices: number } } } };
+    expect(shadow.summary.groups.practice.invoices).toBeGreaterThan(0);
+    expect(shadow.summary.groups.yours.invoices).toBe(0);
+    // Another company sees none of it.
+    expect(((await c.req("GET", "/v1/suppliers/summary", { key: O.session })).json as unknown as { listed: number }).listed).toBe(0);
+  }, 120_000);
+
+  it("refuses a key, a role without ap and a file with a row that does not read; nothing is written", async () => {
+    const before = (await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length;
+    const admin = (await c.req("POST", "/v1/keys", { key: S.session, body: { name: "admin key", scopes: ["admin"] } })).json.api_key as string;
+    const acc = await addPerson(c, "sandco", S.session, "accountant");
+    const good = "name,iban,country\nAcme BV,NL91ABNA0417164300,NL\n";
+    expect((await c.req("POST", "/v1/suppliers/import", { key: admin, body: { csv: good } })).status).toBe(403);
+    expect((await c.req("POST", "/v1/suppliers/import", { key: acc.session, body: { csv: good } })).status).toBe(403);
+    for (const bad of ["name,iban,country\nAcme BV,NL91ABNA0417164301,NL\n", "name,iban,country\nAcme BV,12,NL\n", "name,iban,country\n,NL91ABNA0417164300,NL\n", "name,iban,country\nAcme BV,4300,Netherlands\n", "supplier_name,account_no\nAcme,4300\n"]) {
+      const r = await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv: bad } });
+      expect(r.status, bad).toBe(400);
+      expect(String(r.json.error)).toMatch(/nothing was imported/);
+    }
+    expect((await c.req("POST", "/v1/suppliers/import", { key: S.session, body: { csv: good, extra: 1 } })).status).toBe(400);
+    expect((await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length).toBe(before);
+  });
+});
+
+describe("the pilot's figures, defined once and the same on every page", () => {
+  let c: TestCloud, P: TestTenant;
+  beforeAll(async () => {
+    c = testCloud({ engine: true });
+    P = await c.tenant("northwind", { pilot: true });
+    expect((await c.req("POST", "/v1/pilot/program/start", { key: P.session, body: {} })).status).toBe(201);
+    expect((await c.req("POST", "/v1/pilot/program/pace", { key: P.session, body: { pace: "10x" } })).status).toBe(200);
+    for (let h = 0; h < 30; h++) { c.clock.now = new Date(c.clock.now.getTime() + DAY / 24); await runPilotDrip({ sql: c.env.sql, engine: c.env.engine! }, c.clock.now); }
+    // The session from before is past its life on the moved clock: sign in again.
+    const ch = await c.req("POST", "/v1/auth/challenge", { body: { tenant: "northwind" } });
+    const s = await c.req("POST", "/v1/auth/login", { body: { tenant: "northwind", challenge_id: ch.json.challenge_id, credential_id: P.ownerPasskey.credential_id, assertion: signInAssertion(P.ownerPasskey, ch.json.challenge as string) } });
+    P.session = s.json.session as string;
+  }, 300_000);
+  afterAll(() => c.close());
+
+  it("shows the same checks on Shadow mode and the pilot programme (and so the exit report), its own invoices and the practice ones apart", async () => {
+    const prog = (await c.req("GET", "/v1/pilot/program", { key: P.session })).json as unknown as Prog;
+    const shadow = (await c.req("GET", "/v1/shadow/decisions", { key: P.session })).json as unknown as Prog;
+    expect(prog.checks).toEqual(shadow.checks);
+    expect(prog.checks.all.held_for_review).toBeGreaterThan(0);
+    expect(prog.checks.all.stopped).toBeGreaterThan(0);
+    expect(prog.checks.all.stopped).toBeLessThanOrEqual(prog.checks.all.held_for_review);
+    expect(prog.checks.all.held_for_review).toBe(prog.checks.all.stopped + prog.checks.all.new_supplier + prog.checks.all.other_review);
+    expect(shadow.summary.would.held).toBe(prog.checks.all.held_for_review);
+    expect(prog.stopped_cases.total).toBe(prog.checks.all.stopped);
+    expect(prog.steps.checks).toMatchObject({ held_for_review: prog.checks.all.held_for_review, stopped: prog.checks.all.stopped });
+    // Every invoice here is a practice one; the groups add up.
+    expect(prog.checks.yours.invoices).toBe(0);
+    expect(prog.checks.practice.invoices).toBe(prog.checks.all.invoices);
+    expect(prog.time_saved.groups.practice.invoices_handled + prog.time_saved.groups.yours.invoices_handled).toBe(prog.time_saved.invoices_handled);
+    expect(prog.time_saved.groups.yours.measured.invoices).toBe(0);
+    expect(prog.time_saved.groups.yours.minutes_saved).toBeNull();
+    // Nobody decided anything: Purser's own holds are never agreement.
+    expect(shadow.summary.agree).toBe(0);
+  });
+
+  it("follows each fraud case to where it stands, says the ones not stopped exactly, and counts a pass as a miss", async () => {
+    const prog = (await c.req("GET", "/v1/pilot/program", { key: P.session })).json as unknown as Prog;
+    const F = prog.fraud as { sent: number; outcomes: Record<string, number>; not_released: number; missed: number; paid: number; cases: { outcome: string; status: string | null; words: string }[] };
+    expect(F.sent).toBeGreaterThan(0);
+    expect(Object.values(F.outcomes).reduce((a, b) => a + b, 0)).toBe(F.sent);
+    expect(F.cases).toHaveLength(F.sent);
+    for (const k of F.cases) expect(k.words).toBe(FRAUD_WORDS[k.outcome as keyof typeof FRAUD_WORDS]);
+    // Nothing was paid in the pilot: no case is called paid; one called paid would have the status paid.
+    expect(F.paid).toBe(0);
+    for (const k of F.cases) expect(k.outcome === "paid").toBe(k.status === "paid");
+    expect(F.missed).toBe(F.outcomes.passed! + F.outcomes.paid!);
+    expect(F.outcomes.stopped).toBeGreaterThan(0);
+    // The plan holds more fraud cases than were sent at day 13 of 30: those are said as not released yet.
+    expect(F.not_released).toBeGreaterThan(0);
+    expect(prog.stopped_cases.fraud_sent).toBe(F.sent);
+  });
+
+  it("states the period once: the start, the calendar day as of the server's clock, and the schedule's own day", async () => {
+    const prog = (await c.req("GET", "/v1/pilot/program", { key: P.session })).json as unknown as Prog;
+    expect(prog.period).toMatchObject({ started_at: prog.started_at, as_of: c.clock.now.toISOString(), schedule_day: prog.pilot_day, schedule_days: 30, pace: "10x" });
+    expect(prog.period.day).toBe(Math.floor((c.clock.now.getTime() - Date.parse(prog.started_at)) / DAY) + 1);
+    // The exit report and the pilot page both write the period with the same function, never the browser's clock.
+    const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
+    expect(html).toContain("const vxPeriod=(p)=>");
+    expect(html).not.toContain("day(new Date().toISOString())");
+    expect(PILOT_JS).toContain("vxPeriod(P.period)");
+  });
+
+  it("guides the CFO to one invoice to sign on its own page, and approves nothing itself", async () => {
+    const prog = (await c.req("GET", "/v1/pilot/program", { key: P.session })).json as unknown as Prog;
+    const N = prog.steps.sign.next as { invoice_id: string; step: string; group: string; total_cents: number | null } | null;
+    expect(N).not.toBeNull();
+    expect(["sign", "file_then_sign"]).toContain(N!.step);
+    expect(prog.steps.sign.signed).toBe(0);
+    const inv = await c.env.sql.first<{ status: string; body_json: string }>("SELECT status, body_json FROM invoices WHERE tenant_id = ? AND id = ?", [P.id, N!.invoice_id]);
+    expect(inv!.status === "waiting_cfo" || (inv!.status === "ready" && JSON.parse(inv!.body_json).payable === true)).toBe(true);
+    // The step is a link to the invoice's page; the page holds no approve call and no other way to approve.
+    expect(PILOT_JS).toContain("a.href='#/invoices/'+encodeURIComponent(N.invoice_id)");
+    expect(PILOT_JS).not.toMatch(/\/approve|\/pay'|method:'POST',body:\{proposal/);
+    // Nothing was approved by reading it.
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ? AND event = 'proposal.approved'", [P.id]))!.n).toBe(0);
+  });
+});
+
+describe("a pilot company's menu", () => {
+  const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
+  it("shows eight pages to a pilot, in the pilot's order, and keeps the others one search away", () => {
+    expect(html).toContain("const PILOT_TABS=['overview','pilot','invoices','suppliers','shadow','register','exit','settings'];");
+    // Tucked away, not hidden: the menu's search lists every tab that is not hidden, so the others stay searchable.
+    expect(html).toContain("a.setAttribute('data-more','')");
+    expect(html).toContain("#tabs a[data-tab]:not([hidden])");
+    expect(SHELL_CSS).toContain(".pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng:not(.sep) { display: none !important; }");
+    const order = [...SHELL_CSS.matchAll(/\.pilot-nav #tabs a\[data-tab=([a-z]+)\] \{ order: (\d+); \}/g)].sort((a, b) => Number(a[2]) - Number(b[2])).map((m) => m[1]);
+    expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "shadow", "register", "exit", "settings"]);
+    // The pilot tab shows for a pilot only; a company that is not one keeps its full menu.
+    expect(html).toContain('<a href="#/pilot" data-tab="pilot" hidden>Pilot programme</a>');
+    expect(html).toContain("if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')");
+  });
+
+  it("the suppliers page says 'not on file' once per row", () => {
+    expect(html).not.toContain("s.on_file?null:el('span','vx-sub',suw('not_on_file'))");
+    expect(html).toContain("vxPill(suw('not_on_file'),'warn')");
+  });
+});

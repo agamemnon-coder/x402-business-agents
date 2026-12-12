@@ -21,8 +21,11 @@ import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
+import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import type { Sql } from "./store.js";
+import { TenantDb } from "./tenant.js";
+import { toCents } from "./valueRoutes.js";
 import { generateBatch, rng, type SandboxInvoice } from "../../src/sandbox/generator.js";
 
 export const PILOT_INVOICES = 100;
@@ -38,8 +41,6 @@ export const RELEASE_IN_REQUEST = 5;
 /** The manual baseline's default, in minutes per invoice: an assumption (entry, matching, approval prep), never measured. */
 export const MANUAL_MINUTES_DEFAULT = 12;
 export const ASSUMPTION_LABEL = "assumption, change it";
-/** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts). */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "sender_unverified", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked", "sandbox_real_iban"] as const;
 /** The roles that start the programme, set its pace and its baseline: a person who runs the company's money. */
 export const PILOT_ROLES = ["owner", "cfo"] as const;
 
@@ -232,11 +233,21 @@ function claudeState(d: ClaudeOn | undefined, switchOff: boolean): { on: boolean
   return { on, why: on ? null : "Claude does not read on this deployment: the parser and Purser's checks read every invoice until the operator sets what is listed", operator_sets: sets };
 }
 
-const median = (xs: number[]): number | null => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
-};
+/**
+ * The guided step of the pilot: the payment the CFO signs first. An invoice already waiting for the CFO's passkey, the
+ * newest first; else one ready to be filed for it (payable now), a practice invoice first: test money on the sandbox
+ * engine either way. It is a link to the invoice's own page, where the CFO signs the exact terms with the passkey: there
+ * is no other way to approve it.
+ */
+function signNext(invoices: readonly Invoice[]): { invoice_id: string; invoice_no: string; vendor: string; currency: string; total_cents: number | null; status: string; group: string; step: "sign" | "file_then_sign" } | null {
+  const pick = invoices.find((i) => i.status === "waiting_cfo")
+    ?? invoices.find((i) => i.status === "ready" && i.body?.payable === true && i.group === "practice")
+    ?? invoices.find((i) => i.status === "ready" && i.body?.payable === true);
+  if (!pick) return null;
+  const r = pick.row;
+  const clean = (s: string, max: number) => String(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").trim().slice(0, max);
+  return { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), vendor: clean(r.vendor, 200), currency: /^[A-Z]{3}$/.test(r.currency) ? r.currency : "", total_cents: toCents(r.total), status: r.status, group: pick.group, step: pick.status === "waiting_cfo" ? "sign" : "file_then_sign" };
+}
 
 export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?: boolean }, tenantId: string, now: Date) {
   const mode = await companyMode(d.sql, tenantId);
@@ -246,56 +257,67 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const offsets = scheduleOf(tenantId, total);
   const clock = p ? pilotClock(p, now) : 0;
   const released = p?.released ?? 0;
+  const pilotDay = p?.started_at ? Math.min(PILOT_DAYS, Math.floor(clock / DAY_MS) + 1) : null;
   // The drip's 30 days: how many are scheduled each pilot day, and how many of those went out.
   const timeline = Array.from({ length: PILOT_DAYS }, (_, day) => ({ day: day + 1, scheduled: 0, released: 0 }));
   offsets.forEach((o, i) => { const t = timeline[Math.min(PILOT_DAYS - 1, Math.floor(o / DAY_MS))]!; t.scheduled++; if (i < released) t.released++; });
   const releases = await d.sql.all<{ seq: number; released_at: string; scenario: string; fraud: number; filed: string; invoice_id: string | null; status: string | null; payable: number | null; findings: string; ms: number | null }>(
     "SELECT seq, released_at, scenario, fraud, filed, invoice_id, status, payable, findings, ms FROM pilot_releases WHERE tenant_id = ? ORDER BY seq DESC LIMIT 200", [tenantId]);
   const reads = await claudeReadsView(d.sql, tenantId);
-  // Invoices handled: every invoice the company took in (the quota's count, every way in), the pilot's and its own.
-  const intake = Number((await d.sql.first<{ n: number }>("SELECT COALESCE(SUM(n), 0) AS n FROM intake_counts WHERE tenant_id = ?", [tenantId]))?.n ?? 0);
-  // Measured: each release's filing (render, read, checks), and each Claude read (with its checks) not among them.
-  const timed = (await d.sql.all<{ ms: number }>(`SELECT ms FROM pilot_releases WHERE tenant_id = ? AND ms IS NOT NULL AND invoice_id IS NOT NULL
-    UNION ALL SELECT ms FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' AND ms IS NOT NULL AND doc NOT IN (SELECT doc FROM pilot_releases WHERE tenant_id = ? AND doc IS NOT NULL)`, [tenantId, tenantId, tenantId])).map((r) => Number(r.ms));
-  const mean = timed.length ? Math.round(timed.reduce((s, x) => s + x, 0) / timed.length) : null;
+  // Every figure from the company's own records, defined once (./pilotFigures.ts): Shadow mode shows the same counts.
+  const db = new TenantDb(d.sql, tenantId);
+  const { invoices, partial } = await loadInvoices(db, d.sql);
+  const checks = checkFigures(invoices);
+  const plannedFraud = p?.started_at ? planOf(tenantId, p.started_at.slice(0, 10), "-").slice(0, total).filter((x) => x.fraud).length : null;
+  const fraud = await fraudFigures(d.sql, tenantId, invoices, plannedFraud);
+  const measured = await measuredTime(d.sql, tenantId);
   const manual = p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
-  const minutesSaved = mean === null ? null : Math.max(0, Math.round(intake * manual - (intake * mean) / 60_000));
-  // Cases stopped: the engine's own invoices, held or blocked with a fraud or duplicate finding, never paid.
-  let stoppedCases: { total: number; by_code: Record<string, number>; held_for_a_person: number } | null = null;
-  const engine = d.engine?.(tenantId);
-  if (engine) {
-    try {
-      const invs = await engine.invoices();
-      const by: Record<string, number> = {};
-      let n = 0;
-      for (const inv of invs) {
-        const hit = inv.findings.map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c));
-        if (!hit.length || inv.status === "paid") continue;
-        n++;
-        for (const c of new Set(hit)) by[c] = (by[c] ?? 0) + 1;
-      }
-      stoppedCases = { total: n, by_code: by, held_for_a_person: invs.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)).length };
-    } catch { stoppedCases = null; }
-  }
-  const fraudSent = releases.filter((r) => r.fraud === 1 && r.invoice_id);
+  // Invoices handled: every invoice in the company's records, its own and the practice ones apart.
+  const handled = { all: checks.all.invoices, yours: checks.yours.invoices, practice: checks.practice.invoices };
+  const sy = minutesSaved(handled.yours, manual, measured.yours.mean_ms), sp = minutesSaved(handled.practice, manual, measured.practice.mean_ms);
+  const saved = { all: sy === null && sp === null ? null : (sy ?? 0) + (sp ?? 0), yours: sy, practice: sp };
+  const signed = await db.count("audit_rows", { event: "proposal.approved" });
+  const listed = await db.count("supplier_list");
+  const onFile = await db.count("vendors");
   return {
     pilot, test_money: true,
     started: !!p?.started_at, started_at: p?.started_at ?? null, pace: p?.pace ?? null, paces: PACES,
     pace_words: { realtime: "real time: 100 invoices over 30 days", "10x": "10x: over 3 days", now: "now: the rest at once (a few minutes)" },
-    total, released, due_now: Math.min(total, dueCount(offsets, clock)), pilot_day: p?.started_at ? Math.min(PILOT_DAYS, Math.floor(clock / DAY_MS) + 1) : null,
+    total, released, due_now: Math.min(total, dueCount(offsets, clock)), pilot_day: pilotDay,
+    // The pilot's period, the same on every page: its start, the calendar day it is on, the schedule's own day.
+    period: p?.started_at ? periodOf(p.started_at, now, pilotDay ?? 1, PILOT_DAYS, p.pace) : null,
     stopped: p?.stopped ?? null, stopped_words: p?.stopped ? STOPPED_WORDS[p.stopped] ?? p.stopped : null,
     timeline,
     claude: { ...claudeState(d.claude, !!d.switchOff), reads },
     time_saved: {
-      invoices_handled: intake,
-      measured: { invoices: timed.length, median_ms: median(timed), mean_ms: mean, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
+      invoices_handled: handled.all,
+      measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
       assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
-      minutes_saved: minutesSaved,
-      how: "invoices handled × the assumption − Purser's measured time; invoices held for a person still take that person's time",
+      minutes_saved: saved.all,
+      // Your invoices and the practice ones apart: a buyer trusts its own numbers.
+      groups: {
+        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: saved.yours },
+        practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: saved.practice },
+      },
+      how: "invoices handled × the assumption − Purser's measured time, per group; a group whose time was not measured saves nothing here; invoices held for a person still take that person's time",
     },
-    stopped_cases: { ...(stoppedCases ?? { total: null, by_code: {}, held_for_a_person: null }), fraud_sent: fraudSent.length, fraud_held: fraudSent.filter((r) => r.payable === 0).length },
+    // The checks' figures (./pilotFigures.ts): held for review, of those stopped as fraud or duplicate, new supplier, other.
+    checks,
+    // Every invoice in the records by its status now (the page's picture of where invoices went).
+    statuses: invoices.reduce<Record<string, number>>((m, i) => { const k = /^[a-z_]{1,30}$/.test(i.status) ? i.status : "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
+    read_rows: { invoices: invoices.length, partial },
+    // Each fraud case the programme sent, followed to where it stands now; the ones not released yet are counted apart.
+    fraud,
+    stopped_cases: { total: checks.all.stopped, by_code: checks.all.by_code, held_for_a_person: checks.all.held_for_review, fraud_sent: fraud.sent, fraud_held: fraud.outcomes.stopped + fraud.outcomes.held_other },
+    // The pilot's steps for a real company: its suppliers, its invoices, Purser's checks, the CFO's first signature, the report.
+    steps: {
+      suppliers: { listed, on_file: onFile },
+      invoices: { yours: handled.yours, practice: handled.practice },
+      checks: { checked: handled.all, held_for_review: checks.all.held_for_review, stopped: checks.all.stopped },
+      sign: { signed, next: signNext(invoices) },
+    },
     releases: releases.slice(0, 30).map((r) => ({ ...r, fraud: r.fraud === 1, payable: r.payable === null ? null : r.payable === 1, findings: r.findings ? r.findings.split(",") : [] })),
-    links: { invoices: "#/invoices", books: "#/books", vat: "#/books", payments: "#/invoices", transactions: "#/transactions", cash: "#/cash" },
+    links: { invoices: "#/invoices", books: "#/books", vat: "#/books", payments: "#/invoices", transactions: "#/transactions", cash: "#/cash", suppliers: "#/suppliers", shadow: "#/shadow", report: "#/exit", register: "#/register" },
     approval: "Above the company's limit a payment waits for the CFO's passkey over its exact terms; the pilot changes nothing of that.",
   };
 }
@@ -327,7 +349,7 @@ export function pilotProgramRoutes<C extends PilotCtx>(kit: PilotKit<C>): PilotR
     return requirePilotPerson(c.caller);
   };
   return [
-    { method: "GET", path: "/v1/pilot/program", summary: "The pilot programme of a pilot company: { pilot, started, pace (realtime, 10x, now), total (100), released, due_now, pilot_day, stopped, timeline (per pilot day: scheduled, released), claude ({ on, why, operator_sets (names of what the operator sets, never a value), reads: { used, allowance (100), remaining, parser_only, after_allowance } }), time_saved ({ invoices_handled, measured (Purser's own clock), assumption ({ manual_minutes_per_invoice, label: \"assumption, change it\" }), minutes_saved }), stopped_cases (fraud and duplicate findings on invoices not paid), releases, links }. Reads only. Test money.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/pilot/program", summary: "The pilot programme of a pilot company: { pilot, started, pace (realtime, 10x, now), total (100), released, due_now, pilot_day, stopped, timeline (per pilot day: scheduled, released), claude ({ on, why, operator_sets (names of what the operator sets, never a value), reads: { used, allowance (100), remaining, parser_only, after_allowance } }), period ({ started_at, as_of, day (calendar days since the start), schedule_day, schedule_days, pace }: the same on every page), time_saved ({ invoices_handled, measured (Purser's own clock), assumption ({ manual_minutes_per_invoice, label: \"assumption, change it\" }), minutes_saved, groups: the company's own invoices and the practice ones apart }), checks (held for review, stopped as fraud or duplicate, new supplier, other; all, yours and practice: the same figures as GET /v1/shadow/decisions), fraud (each fraud case sent and where it stands now: stopped, held by another check, not filed again, passed the checks, paid; those not released yet), steps (the supplier list, the invoices, the checks, the CFO's signatures and the invoice to sign first: a link, signed only with the CFO's passkey on its own page), stopped_cases, releases, links }. Reads only. Test money.", need: "read", run: async (c) =>
       kit.json(200, await view(c)) },
     { method: "POST", path: "/v1/pilot/program/start", summary: "A pilot company only; a signed-in owner or CFO: { pace? (realtime, the default, or 10x) }. 100 generated invoices are scheduled over 30 days (deterministic from the company's id), each released into the company's inbox when it is due and checked like any invoice; the first goes in now. 409 pilot_started when it runs already. Nothing is paid by it: above the limit every payment waits for the CFO's passkey. The route's own check: a signed-in person, owner or CFO (a CFO holds no admin or ap scope, so the table asks for read only); a key, another role or another company is refused (403 pilot_role, not_pilot).", need: "read", run: async (c) => {
       const by = person(c);

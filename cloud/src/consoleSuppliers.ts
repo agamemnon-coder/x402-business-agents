@@ -2,10 +2,13 @@
 // suppliers, from its suppliers on file and its invoices: how many invoices each sent (held and paid among them), the
 // totals per currency (integer cents, never added across currencies), the last invoice and the status on file. A search
 // box asks the route by name. Supplier names and invoice numbers are supplier-written text: set as text, never markup.
-// Nothing here changes a supplier or a bank account: those changes are checked and called back on their own pages.
+// "Bring your suppliers" (12 Dec, the pilot's first step): a signed-in person imports the company's supplier list as CSV
+// (POST /v1/suppliers/import: name, IBAN or its last four, country). On the list is not on file: a new supplier's first
+// invoice still waits for a person's check of its bank details and the CFO's passkey, and the page says so. Nothing here
+// changes a supplier on file or a bank account: those changes are checked and called back on their own pages.
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts, whose shared parts it
-// uses (vxw, vxFig, vxPill, vxMoney, vxLink), and the console's helpers: el, head, title, view, api, fld, note,
+// uses (vxw, vxFig, vxPill, vxMoney, vxLink, vxCsv, vxWriter), and the console's helpers: el, head, title, view, api, fld, note,
 // stateBox, day, riseIn, Expired, NL.
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -13,17 +16,25 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const SUPPLIERS_WORDS = {
   en: {
     h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
-    search: "Search suppliers", ph: "A supplier's name", count: "Suppliers", on_file: "On file", with_held: "With held invoices", invoices: "Invoices",
-    supplier: "Supplier", status: "Status", totals: "Totals", last: "Last invoice", held: "{n} held", paid: "{n} paid", not_on_file: "not on file",
-    unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive or they are put on file.",
+    search: "Search suppliers", ph: "A supplier's name", count: "Suppliers", on_file: "On file", listed: "On your list", with_held: "With held invoices", invoices: "Invoices",
+    supplier: "Supplier", status: "Status", totals: "Totals", last: "Last invoice", held: "{n} held", paid: "{n} paid", not_on_file: "not on file", on_your_list: "on your list · not on file yet",
+    unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
     none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.",
+    acct_matches: "account ••{l4} as on your list", acct_differs: "account differs from your list (••{l4})",
+    imp_h: "Bring your suppliers", imp_lede: "A CSV with the columns name, iban and country (a full IBAN, or only its last four). A full IBAN is checked and kept only as its last four and a hash; never stored.",
+    imp_rule: "On your list is not on file: a new supplier's first invoice still waits for a person to check its bank details with the supplier and for the CFO's passkey. The list lets Purser say whether an invoice's account matches the one you gave.",
+    imp_file: "Supplier list (CSV)", imp_go: "Import suppliers", imp_done: "{added} added, {updated} updated: {listed} on your list.",
   },
   nl: {
     h: "Leveranciers", lede: "Wie u facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
-    search: "Zoek leveranciers", ph: "Naam van een leverancier", count: "Leveranciers", on_file: "Bekend", with_held: "Met tegengehouden facturen", invoices: "Facturen",
-    supplier: "Leverancier", status: "Status", totals: "Totalen", last: "Laatste factuur", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "niet bekend",
-    unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen of ze worden vastgelegd.",
+    search: "Zoek leveranciers", ph: "Naam van een leverancier", count: "Leveranciers", on_file: "Bekend", listed: "Op uw lijst", with_held: "Met tegengehouden facturen", invoices: "Facturen",
+    supplier: "Leverancier", status: "Status", totals: "Totalen", last: "Laatste factuur", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "niet bekend", on_your_list: "op uw lijst · nog niet bekend",
+    unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of u uw lijst aanlevert.",
     none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.",
+    acct_matches: "rekening ••{l4} zoals op uw lijst", acct_differs: "rekening wijkt af van uw lijst (••{l4})",
+    imp_h: "Breng uw leveranciers mee", imp_lede: "Een CSV met de kolommen name, iban en country (een volledige IBAN, of alleen de laatste vier tekens). Een volledige IBAN wordt gecontroleerd en alleen als laatste vier en een hash bewaard; nooit opgeslagen.",
+    imp_rule: "Op uw lijst is niet bekend: de eerste factuur van een nieuwe leverancier wacht nog steeds tot een persoon de bankgegevens met de leverancier heeft gecontroleerd en op de passkey van de CFO. Met de lijst kan Purser zeggen of de rekening op een factuur overeenkomt met die u gaf.",
+    imp_file: "Leverancierslijst (CSV)", imp_go: "Leveranciers importeren", imp_done: "{added} toegevoegd, {updated} bijgewerkt: {listed} op uw lijst.",
   },
 } as const;
 
@@ -33,18 +44,24 @@ const SUW=` + json(SUPPLIERS_WORDS) + String.raw`;
 const suw=(k,v)=>vxw(SUW,k,v);
 async function suppliersView(){
   title(suw('h'));
-  const first=await api('/v1/suppliers/summary');
-  if(!first.items.length){view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),stateBox('info','users',suw('none_h'),suw('none'),[])]));return}
+  const first=await api('/v1/suppliers/summary');const who=await me().catch(()=>null);
+  // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
+  const imp=vxWriter(who)?el('section','vx-card rise su-imp',[el('h2','',suw('imp_h')),el('p','vx-fine',suw('imp_lede')),el('p','vx-fine',suw('imp_rule')),
+    vxCsv(suw('imp_file'),suw('imp_go'),'/v1/suppliers/import',(r)=>suw('imp_done',r),suppliersView)]):null;
+  if(!first.items.length){view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),stateBox('info','users',suw('none_h'),suw('none'),[]),imp]));return}
   const q=el('input','field');q.type='search';q.placeholder=suw('ph');q.autocomplete='off';q.maxLength=80;
   const said=el('div','');said.setAttribute('role','status');
   const figs=el('div','vx-figs'),body=el('tbody',''),more=el('p','vx-fine');
   const draw=(D,term)=>{
-    figs.replaceChildren(vxFig(suw('count'),D.total),vxFig(suw('on_file'),D.items.filter((s)=>s.on_file).length),vxFig(suw('with_held'),D.items.filter((s)=>s.held>0).length),vxFig(suw('invoices'),D.items.reduce((n,s)=>n+s.invoices,0)));
+    figs.replaceChildren(vxFig(suw('count'),D.total),vxFig(suw('on_file'),D.items.filter((s)=>s.on_file).length),vxFig(suw('listed'),D.listed||0),vxFig(suw('with_held'),D.items.filter((s)=>s.held>0).length),vxFig(suw('invoices'),D.items.reduce((n,s)=>n+s.invoices,0)));
     more.textContent=D.more?suw('more'):'';
     if(!D.items.length){const td=el('td','vx-empty',suw('none_q',{q:term}));td.colSpan=5;body.replaceChildren(el('tr','',[td]));return}
+    // The status once, as a pill: on file (its status there), on your list, or not on file; a listed one's account below it.
+    const pill=(s)=>s.on_file?vxPill(s.status.replace(/_/g,' '),''):s.status==='on_your_list'?vxPill(suw('on_your_list'),''):vxPill(suw('not_on_file'),'warn');
+    const acct=(s)=>!s.listed||s.listed.account==='not_compared'?null:el('span','vx-sub'+(s.listed.account==='differs'?' su-warn':''),suw(s.listed.account==='matches'?'acct_matches':'acct_differs',{l4:s.listed.iban_last4}));
     body.replaceChildren(...D.items.map((s)=>el('tr','',[
-      el('td','',[el('span','',s.name),s.on_file?null:el('span','vx-sub',suw('not_on_file'))]),
-      el('td','',vxPill(s.on_file?s.status.replace(/_/g,' '):suw('not_on_file'),s.on_file?'':'warn')),
+      el('td','',s.name),
+      el('td','',[pill(s),acct(s)]),
       el('td','num',[String(s.invoices),el('span','vx-sub',[s.held?suw('held',{n:s.held}):'',s.held&&s.paid?' · ':'',s.paid?suw('paid',{n:s.paid}):''].join(''))]),
       el('td','r num',[...s.totals.map((t)=>el('span','su-tot',vxMoney(t.currency,t.cents))),s.unreadable_totals?el('span','vx-sub',suw('unreadable',{n:s.unreadable_totals})):null,s.totals.length||s.unreadable_totals?null:'–']),
       el('td','',s.last_invoice?[vxLink(s.last_invoice.invoice_id,s.last_invoice.invoice_no||s.last_invoice.invoice_id),el('span','vx-sub',day(s.last_invoice.received_at))]:'–')])))};
@@ -55,12 +72,13 @@ async function suppliersView(){
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}},250)};
   const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',suw('supplier')),el('th','',suw('status')),el('th','',suw('invoices')),el('th','r',suw('totals')),el('th','',suw('last'))])),body]));
   draw(first,'');
-  view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),el('section','vx-card rise',[figs]),
-    el('section','vx-card rise',[el('div','vx-tools',[fld(suw('search'),q)]),said,table,more])]));
+  view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),el('section','vx-card rise',[figs]),first.listed?null:imp,
+    el('section','vx-card rise',[el('div','vx-tools',[fld(suw('search'),q)]),said,table,more]),first.listed?imp:null]));
   riseIn();
 }
 `;
 
 export const SUPPLIERS_CSS = `
 .su-tot { display: block; white-space: nowrap; }
+.su-warn { color: #b7832f; }
 `;

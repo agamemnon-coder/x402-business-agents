@@ -1755,8 +1755,9 @@ export const ROUTES: Route[] = [
   // The pilot programme (cloud/src/pilotProgram.ts): 100 invoices over 30 days, the pace, Claude's 100 reads, time saved.
   ...pilotProgramRoutes<Ctx>({ json, body, switchOff: async (c) => { try { return (await readSwitches(c.env.sql)).claude === "off"; } catch { return false; } } }),
 
-  // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records.
-  ...valueRoutes<Ctx>({ json }),
+  // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,
+  // and what it brings to them (what it did in its own process, its payments file, its supplier list).
+  ...valueRoutes<Ctx>({ json, body }),
 
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),

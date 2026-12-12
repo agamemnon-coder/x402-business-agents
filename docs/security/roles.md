@@ -59,6 +59,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
 | The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
 | Suppliers: invoice counts and totals per currency | `GET /v1/suppliers/summary` | yes | yes | yes | yes | yes | yes | read |
+| Shadow mode: say what the company did with an invoice in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/marks` | yes | yes | no | no | no | yes | admin |
+| Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | admin |
+| Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | admin |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |

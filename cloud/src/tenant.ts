@@ -45,6 +45,8 @@ const COLUMNS = {
   key_ip_allowlist: ["id", "cidrs", "updated_at", "updated_by"],
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
+  supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],
+  shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

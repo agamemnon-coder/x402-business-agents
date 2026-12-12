@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![326 tables, each once, by protection level](https://img.shields.io/badge/tables-326_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-109_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![329 tables, each once, by protection level](https://img.shields.io/badge/tables-329_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-192_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 190
-  "Internal" : 109
+  "Restricted" : 192
+  "Internal" : 110
   "Secret" : 27
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 326 tables, each named once; Restricted 190, Internal 109, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 329 tables, each named once; Restricted 192, Internal 110, Secret 27; none Public.</sub>
 
 ### Secret
 
@@ -140,6 +140,9 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `pilot_feedback` | Restricted | `text` | Since 11 December (X-591-074): a pilot user's feedback for the company, free text of at most 2,000 characters, who sent it (an id) and when; read only by the platform operator (GET /v1/admin/feedback); purged with the company; D1 |
 | `pilot_program` | Restricted | `total` | Since 12 December: a pilot company's programme of 100 generated invoices: pace, clock, how many released, the manual baseline as an assumption, and who started it (an id); `total` is a count of invoices, not money, named because the rule reads columns by name; D1 |
 | `pilot_releases`, `claude_reads` | Internal |  | Since 12 December: each released pilot invoice's place, scenario, filed status and finding codes (made-up suppliers and amounts), and Claude's reads per document hash with the time each took; no personal data; D1 |
+| `supplier_list` | Restricted | `name`, `iban_last4`, `iban_sha256` | Since 12 December (the pilot for a real company's records): the company's own supplier list a signed-in person imported (POST /v1/suppliers/import): each supplier's name, country, the account's last four and, when a full IBAN was given, the SHA-256 of the account as Purser hashes it everywhere; never the full IBAN. On the list is not on file: it approves no payee and pays nothing; who imported it (an id) and when; D1 |
+| `shadow_marks` | Restricted | `amount_cents` | Since 12 December: what the company did with an invoice in its own process, as a signed-in person marked it (paid, would pay, rejected) or as its payments file shows (invoice number, amount in integer cents, the day paid); who (an id) and when. Shadow mode compares Purser with it; it pays, approves and releases nothing; D1 |
+| `sandbox_generated` | Internal |  | Since 12 December: which invoices the sandbox tools generated (the invoice's id, the generator's scenario, whether it is one of its fraud cases, the document's hash, 16 hex), so a pilot's own invoices and the practice ones are counted apart; made-up suppliers and amounts, no personal data; D1 |
 | `legal_holds` | Restricted | `reason` | Since 11 December (P15-017): a company whose records are on legal hold, the reason (the order or request, never personal data), who set it and when; set, read and released only by the platform operator (`/v1/admin/tenants/{id}/legal-hold`). While it holds, the retention purge and erasures wait. Deleted when released. |
 | `ask_settings` | Internal |  | Since 10 December (X-PLAN-113): whether Ask Purser answers for a company, its own kill switch (one row, on or off), and who set it when (cloud/src/ask/limits.ts). Set only by an owner; each change is a security event. No question or answer is kept |
 | `company_modes`, `intake_counts` | Internal | `invoice_max_cents`, `day_cents`, `month_cents`, `budget_cents` | Since 10 December (the pilot sandbox, cloud/src/pilot.ts): whether a company is a sandbox or a pilot, its monthly invoice quota and its test-money caps (set by the platform only), and how many invoices it took in per month and way in. No personal data; D1 |

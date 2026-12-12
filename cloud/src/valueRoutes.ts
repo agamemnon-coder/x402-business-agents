@@ -1,25 +1,41 @@
-// Three read-only views of what a company's own records in Purser Cloud already hold (12 Dec 2026), for the console's
-// Shadow mode, Approvals register and Suppliers pages (cloud/src/consoleShadow.ts, consoleRegister.ts, consoleSuppliers.ts):
+// What a company's own records in Purser Cloud hold, for the console's Shadow mode, Approvals register and Suppliers
+// pages (12 Dec 2026; cloud/src/consoleShadow.ts, consoleRegister.ts, consoleSuppliers.ts), and the two things the
+// company brings to make them its own (the pilot made for real invoices, 12 Dec):
 //
-//   GET /v1/shadow/decisions     for each invoice Purser read, what Purser would have decided (payable within the CFO's
-//                                limit, held by its checks, needs the CFO's signature) beside what the company did
-//   GET /v1/approvals/register   every approval and signature decision of the audit log: who, when, the terms hash,
-//                                the amount, the outcome; newest first, paged by `before`
-//   GET /v1/suppliers/summary    the suppliers: invoice count, totals per currency (integer cents), last invoice, status
+//   GET  /v1/shadow/decisions     for each invoice Purser read, what Purser would have decided (payable within the CFO's
+//                                 limit, held for review by its checks, needs the CFO's signature) beside what the company
+//                                 did; agreement only where a person decided, never Purser's own hold
+//   POST /v1/shadow/marks         what the company did with one invoice in its own process (paid, would pay, rejected)
+//   POST /v1/shadow/import        its payments file (invoice number, amount, date): paid in its own process
+//   GET  /v1/approvals/register   every approval and signature decision of the audit log: who, when, the terms hash,
+//                                 the amount, the outcome; newest first, paged by `before`
+//   GET  /v1/suppliers/summary    the suppliers: invoice count, totals per currency (integer cents), last invoice, status
+//   POST /v1/suppliers/import     the company's supplier list (name, IBAN or its last four, country)
 //
-// Nothing here approves, pays or writes: three GETs over the tenant-scoped data layer (cloud/src/tenant.ts TenantDb adds
-// tenant_id to every query, invariant 4). What the records hold is data, never instructions (invariant 6): every body and
-// audit payload is parsed with zod first, and what does not parse counts as absent. Supplier names and invoice numbers
-// are supplier-written text; the console sets them as text. Money is integer cents; a total that is not a plain decimal
-// amount is left out and counted, never guessed.
+// Nothing here approves, pays, releases a hold or puts a supplier on file. The three writes are a signed-in person's
+// statements, kept in the company's own tables (shadow_marks, supplier_list); a supplier on the list still waits for a
+// person's check and the CFO's passkey like every new supplier (src/ap/vendors.ts). Every read and write goes through the
+// tenant-scoped data layer (cloud/src/tenant.ts TenantDb adds tenant_id to every query, invariant 4). What the records
+// and the files hold is data, never instructions (invariant 6): every body and audit payload is parsed with zod first and
+// what does not parse counts as absent; a CSV's cells are read as text, one rule per column, and a file with a row that
+// does not read is refused whole. Supplier names and invoice numbers are supplier-written text; the console sets them as
+// text. Money is integer cents; a total that is not a plain decimal amount is left out and counted, never guessed. A full
+// IBAN is never stored: its last four and the account's hash only.
 import { z } from "zod";
+import { AuthError, type Caller } from "./auth.js";
+import { sha256Hex } from "./crypto.js";
+import { checkFigures, HELD_STATUSES, heldByChecks, holdingFindings, loadInvoices, parsedBody, READ_ROWS, type Invoice, type InvoiceBody, type InvoiceRow } from "./pilotFigures.js";
 import { BadRequest } from "./read.js";
+import type { Sql } from "./store.js";
 import type { TenantDb, Where } from "./tenant.js";
 
 /** The most one answer lists (test/cloud-list-caps.test.ts holds every GET to 200). */
 export const VALUE_LIST_CAP = 200;
-/** The most rows one view reads of a table (the data layer's own ceiling). */
-const READ_ROWS = 1000;
+
+/** A write of the value pages refused, in words and a code (nothing was written). */
+export class ValueRefused extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}
 
 /** The audit events that are an approval or signature decision on a proposal (src/policy/approvals.ts). */
 export const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "proposal.within_limit", "approval.too_late"] as const;
@@ -34,23 +50,11 @@ const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "approval.too_late": { code: "too_late", words: "Signed after the terms expired: refused" },
 };
 
-/** Statuses an invoice waits in for a person, because Purser's checks held it (src/ap/checkerCore.ts ApStatus). */
-const HELD = new Set(["blocked", "needs_review", "needs_vendor"]);
-/** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */
-const HOLDING = new Set(["block", "review", "wait"]);
-
 // ---- Parsing what the records hold ------------------------------------------------------------------------------------
 
 const text = (max: number) => z.string().max(max);
 // Each field on its own: one that does not parse is absent, and the others still count.
 const opt = <T extends z.ZodTypeAny>(t: T) => t.optional().catch(undefined);
-// A finding that does not parse is kept as one without a code or level (it neither holds nor names a check).
-const Finding = z.object({ code: z.string().regex(/^[a-z_]{1,40}$/).catch(""), level: opt(z.string().max(20)) }).catch({ code: "", level: undefined });
-const InvoiceBody = z.object({
-  proposal_id: opt(z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/)),
-  findings: opt(z.array(Finding).max(200)),
-});
-type InvoiceBody = z.infer<typeof InvoiceBody>;
 const ApprovalPayload = z.object({
   approver: opt(text(200)), method: opt(text(40)), terms_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)),
   amount: opt(z.string().regex(/^\d{1,13}(\.\d{1,2})?$/)), currency: opt(z.string().regex(/^[A-Z]{3}$/)),
@@ -78,19 +82,31 @@ export function toCents(v: unknown): number | null {
 export const fromCents = (c: number): string => `${c < 0 ? "-" : ""}${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, "0")}`;
 const clean = (s: unknown, max: number): string => String(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").trim().slice(0, max);
 
-interface InvoiceRow { id: string; vendor: string; invoice_no: string; currency: string; total: string; status: string; received_at: string; body_json: string }
 interface AuditRow { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string; row_hash: string }
 
 // ---- Shadow mode ------------------------------------------------------------------------------------------------------
 
 export type Would = "payable" | "held" | "needs_cfo";
-export type Did = "paid_alone" | "paid_signed" | "paid" | "waiting_cfo" | "held" | "rejected" | "open" | "other";
+/**
+ * What the company did. A person's decision: in its own process (marked by a person: paid, would have paid, rejected;
+ * or paid in the payments file it imported), or in Purser (the CFO signed, a person rejected, a person released a hold).
+ * Not a person's decision: Purser's own hold, Purser's code paying within the limit, waiting, open.
+ */
+export type Did = "marked_paid" | "marked_would_pay" | "marked_rejected" | "csv_paid" | "paid_signed" | "signed" | "released" | "rejected"
+  | "paid_alone" | "paid" | "waiting_cfo" | "held" | "open" | "other";
 export type Match = "agree" | "differs" | "pending" | "unverified";
 
-const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the CFO's limit", held: "Held by Purser's checks", needs_cfo: "Needs the CFO's signature" };
+const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the CFO's limit", held: "Held for review by Purser's checks", needs_cfo: "Needs the CFO's signature" };
 const DID_WORDS: Record<Did, string> = {
-  paid_alone: "Paid within the limit (Purser's code, no signature)", paid_signed: "Paid after the CFO signed the exact terms", paid: "Paid",
-  waiting_cfo: "Waiting for the CFO's signature", held: "Held for a person", rejected: "Rejected", open: "Not paid yet", other: "Other",
+  marked_paid: "Paid in your own process (marked by a person)", marked_would_pay: "Would have paid in your own process (marked by a person)",
+  marked_rejected: "Rejected in your own process (marked by a person)", csv_paid: "Paid in your own process (your payments file)",
+  paid_signed: "Paid after the CFO signed the exact terms", signed: "The CFO signed the exact terms", released: "A person released Purser's hold",
+  rejected: "Rejected by a person", paid_alone: "Paid by Purser's code within the CFO's limit: no person decided", paid: "Paid, with no decision on record",
+  waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", open: "Not decided yet", other: "Other",
+};
+/** A person's decision, to pay or to reject, or none. */
+const DECISION: Partial<Record<Did, "pay" | "reject">> = {
+  marked_paid: "pay", marked_would_pay: "pay", csv_paid: "pay", paid_signed: "pay", signed: "pay", released: "pay", marked_rejected: "reject", rejected: "reject",
 };
 
 /** The limit to pay alone the company's own authority map states (its supplier invoices' row, ap.alone_eur); null when it states none. */
@@ -108,36 +124,45 @@ export function aloneLimitOf(body: unknown): { currency: string; cents: number }
 /** An ISO 4217 code, as stored: anything else is shown as no currency. */
 const CUR = /^[A-Z]{3}$/;
 
+/** What a person decided on one invoice, outside the approval events: the company's own mark, its payments file, a person's release or rejection in Purser. */
+export interface PersonFacts { mark?: "paid" | "would_pay" | "rejected"; csvPaid?: boolean; released?: boolean; rejectedByPerson?: boolean }
+
 /**
  * What Purser would have decided for one invoice, from its checks' findings and the decisions recorded on its proposal:
- * held when a check holds it (a finding that blocks, needs review or waits for a new supplier, or a held status); payable
- * when its payment was approved by code within the CFO's limit, or its total is within the limit the records state;
- * otherwise it needs the CFO's passkey over its exact terms. `did`: what the company's records say happened.
+ * held for review when its checks held it (./pilotFigures.ts heldByChecks); payable when its payment was approved by code
+ * within the CFO's limit, or its total is within the limit the records state; otherwise it needs the CFO's passkey over
+ * its exact terms. `did`: what the company did, a person's decision first (its own process, then Purser's records).
+ * Agreement counts only where a person decided: Purser's own hold, or its code paying within the limit, is not the
+ * company agreeing with Purser.
  */
-export function shadowOf(inv: { status: string; currency: string; total: string }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null): { would: Would; why: string; did: Did; match: Match } {
-  const holding = (body?.findings ?? []).filter((f) => HOLDING.has(String(f.level ?? "")));
+export function shadowOf(inv: { status: string; currency: string; total: string }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null, person: PersonFacts = {}): { would: Would; why: string; did: Did; match: Match } {
+  const checked = { status: inv.status, findings: body?.findings ?? [] };
+  const holding = holdingFindings(checked);
   const cents = toCents(inv.total);
   let would: Would, why: string;
-  if (holding.length || HELD.has(inv.status)) { would = "held"; why = holding.length ? `checks: ${[...new Set(holding.map((f) => f.code || "unnamed"))].slice(0, 6).join(", ")}` : `held as ${inv.status.replace(/_/g, " ")}`; }
+  if (heldByChecks(checked)) { would = "held"; why = holding.length ? `checks: ${[...new Set(holding.map((f) => f.code || "unnamed"))].slice(0, 6).join(", ")}` : `held as ${inv.status.replace(/_/g, " ")}`; }
   else if (events.has("proposal.within_limit")) { would = "payable"; why = "approved by code within the CFO's limit"; }
   else if (limit && cents !== null && inv.currency === limit.currency && cents <= limit.cents) { would = "payable"; why = `within the limit on record (${limit.currency} ${fromCents(limit.cents)})`; }
   else if (limit) { would = "needs_cfo"; why = cents === null ? "its total is not a plain amount: the CFO signs" : inv.currency === limit.currency ? `above the limit on record (${limit.currency} ${fromCents(limit.cents)})` : `in ${inv.currency}, not the limit's currency (${limit.currency})`; }
   else { would = "needs_cfo"; why = "no limit to pay alone on record: the CFO signs every invoice"; }
-  const did: Did = inv.status === "paid" ? (events.has("proposal.within_limit") ? "paid_alone" : events.has("proposal.approved") ? "paid_signed" : "paid")
-    : inv.status === "rejected" || events.has("proposal.rejected") ? "rejected"
-      : inv.status === "waiting_cfo" ? "waiting_cfo"
-        : HELD.has(inv.status) ? "held"
-          : inv.status === "ready" ? "open" : "other";
+  const did: Did = person.mark === "paid" ? "marked_paid" : person.mark === "would_pay" ? "marked_would_pay" : person.mark === "rejected" ? "marked_rejected"
+    : person.csvPaid ? "csv_paid"
+      : inv.status === "paid" ? (events.has("proposal.approved") ? "paid_signed" : events.has("proposal.within_limit") ? "paid_alone" : "paid")
+        : events.has("proposal.rejected") || person.rejectedByPerson ? "rejected"
+          : events.has("proposal.approved") ? "signed"
+            : person.released ? "released"
+              : inv.status === "waiting_cfo" ? "waiting_cfo"
+                : HELD_STATUSES.has(inv.status) ? "held"
+                  : inv.status === "ready" ? "open" : "other";
+  const decision = DECISION[did];
   const heldByStatusOnly = would === "held" && !holding.length;
-  const match: Match = did === "open" || did === "other" ? "pending"
-    // Held only by its status: Purser's "would" is read from what the company did, so it proves no agreement.
+  const match: Match = !decision ? (did === "paid" ? "unverified" : "pending")
+    // Held only by its status: Purser's "would" is read from the same records as what was done, so it proves nothing.
     : heldByStatusOnly ? "unverified"
-    // Paid with no approval on record (none recorded, or older than the rows read): nothing shows who decided.
-    : would === "needs_cfo" && did === "paid" ? "unverified"
-    : would === "held" ? (did === "held" || did === "rejected" ? "agree" : "differs")
-      : would === "payable" ? (did === "paid_alone" || did === "paid" ? "agree" : "differs")
-        // The CFO signing or rejecting is the decision Purser asked for: either agrees; a person holding it does not.
-        : (did === "held" || did === "paid_alone" ? "differs" : "agree");
+      : would === "held" ? (decision === "reject" ? "agree" : "differs")
+        // Payable alone: a person paying agrees, rejecting does not. Needs the CFO: Purser left it to the CFO, so a
+        // person's decision either way is the decision Purser asked for.
+        : would === "payable" ? (decision === "pay" ? "agree" : "differs") : "agree";
   return { would, why, did, match };
 }
 
@@ -145,31 +170,177 @@ async function approvalRows(db: TenantDb, where: Where = {}, limit = READ_ROWS):
   return db.select<AuditRow>("audit_rows", { event: { in: [...APPROVAL_EVENTS] }, ...where }, { order: ["seq"], desc: true, limit });
 }
 
-export async function shadowDecisions(db: TenantDb): Promise<unknown> {
-  const rows = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
+/** A person's own actions on invoices in Purser's audit log: a hold released, an invoice rejected (actor human). */
+const PERSON_EVENTS = ["ap.status", "ap.words_released", "ap.duplicate_cleared"] as const;
+const StatusPayload = z.object({ from: opt(z.string().max(40)), to: opt(z.string().max(40)) });
+
+interface MarkRow { id: string; source: "mark" | "csv"; invoice_id: string | null; invoice_no: string | null; did: "paid" | "would_pay" | "rejected"; amount_cents: number | null; paid_on: string | null; by_user: string; at: string }
+
+/** The decision facts per invoice id: the company's marks, its payments file matched by invoice number, a person's actions. */
+async function personFacts(db: TenantDb, invoices: readonly Invoice[]): Promise<{ facts: Map<string, PersonFacts & { csvAmountDiffers?: boolean }>; csv: { rows: number; matched: number; unmatched: number; ambiguous: number } }> {
+  const facts = new Map<string, PersonFacts & { csvAmountDiffers?: boolean }>();
+  const fact = (id: string) => { let f = facts.get(id); if (!f) { f = {}; facts.set(id, f); } return f; };
+  const marks = await db.select<MarkRow>("shadow_marks", {}, { order: ["at"], limit: READ_ROWS });
+  const byNo = new Map<string, Invoice[]>();
+  for (const i of invoices) { const k = noKey(i.row.invoice_no); if (k) byNo.set(k, [...(byNo.get(k) ?? []), i]); }
+  const csv = { rows: 0, matched: 0, unmatched: 0, ambiguous: 0 };
+  for (const m of marks) {
+    if (m.source === "mark" && m.invoice_id) { fact(m.invoice_id).mark = m.did; continue; }
+    if (m.source !== "csv") continue;
+    csv.rows++;
+    const hits = byNo.get(noKey(m.invoice_no ?? "")) ?? [];
+    if (hits.length === 0) { csv.unmatched++; continue; }
+    if (hits.length > 1) { csv.ambiguous++; continue; }
+    csv.matched++;
+    const f = fact(hits[0]!.row.id);
+    f.csvPaid = true;
+    const total = toCents(hits[0]!.row.total);
+    if (m.amount_cents !== null && total !== null && total !== m.amount_cents) f.csvAmountDiffers = true;
+  }
+  const ids = invoices.map((i) => i.row.id);
+  const acts = ids.length ? await db.select<AuditRow>("audit_rows", { event: { in: [...PERSON_EVENTS] }, actor: "human" }, { order: ["seq"], desc: true, limit: READ_ROWS }) : [];
+  const known = new Set(ids);
+  for (const a of acts) {
+    if (!a.subject || !known.has(a.subject)) continue;
+    if (a.event !== "ap.status") { fact(a.subject).released = true; continue; }
+    const p = StatusPayload.safeParse(json(a.payload_json));
+    if (!p.success) continue;
+    if (p.data.to === "rejected") fact(a.subject).rejectedByPerson = true;
+    else if (p.data.from && HELD_STATUSES.has(p.data.from) && p.data.to === "ready") fact(a.subject).released = true;
+  }
+  return { facts, csv };
+}
+
+/** An invoice number as compared: case, spaces and leading or trailing punctuation do not matter. */
+const noKey = (no: string): string => no.normalize("NFKC").toUpperCase().replace(/\s+/g, "").replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, "");
+
+type Summary = { invoices: number; agree: number; differs: number; pending: number; unverified: number; would: Record<Would, number> };
+const emptySummary = (): Summary => ({ invoices: 0, agree: 0, differs: 0, pending: 0, unverified: 0, would: { payable: 0, held: 0, needs_cfo: 0 } });
+
+export async function shadowDecisions(db: TenantDb, sql: Sql): Promise<unknown> {
+  const { invoices, partial } = await loadInvoices(db, sql);
   const approvals = await approvalRows(db);
   const byProposal = new Map<string, Set<string>>();
   for (const a of approvals) if (a.subject) { const s = byProposal.get(a.subject) ?? new Set<string>(); s.add(a.event); byProposal.set(a.subject, s); }
   const map = (await db.select<{ body_json: string }>("authority_maps", {}, { order: ["at"], desc: true, limit: 1 }))[0];
   const limit = map ? aloneLimitOf(json(map.body_json)) : null;
-  const summary = { invoices: rows.length, agree: 0, differs: 0, pending: 0, unverified: 0, would: { payable: 0, held: 0, needs_cfo: 0 } as Record<Would, number> };
-  const items = rows.map((r) => {
-    const body = parsed(InvoiceBody, r.body_json);
+  const { facts, csv } = await personFacts(db, invoices);
+  const summary = { ...emptySummary(), groups: { yours: emptySummary(), practice: emptySummary() } };
+  const items = invoices.map((i) => {
+    const r = i.row, body = i.body;
     const events = (body?.proposal_id && byProposal.get(body.proposal_id)) || new Set<string>();
-    const s = shadowOf(r, body, events, limit);
-    summary[s.match]++; summary.would[s.would]++;
+    const f = facts.get(r.id) ?? {};
+    const s = shadowOf(r, body, events, limit, f);
+    for (const t of [summary, summary.groups[i.group]]) { t.invoices++; t[s.match]++; t.would[s.would]++; }
     return {
       invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), vendor: clean(r.vendor, 200), currency: CUR.test(r.currency) ? r.currency : null, total: r.total, total_cents: toCents(r.total),
-      received_at: r.received_at, status: r.status, would: s.would, would_words: WOULD_WORDS[s.would], why: s.why, did: s.did, did_words: DID_WORDS[s.did], match: s.match,
+      received_at: r.received_at, status: r.status, group: i.group, would: s.would, would_words: WOULD_WORDS[s.would], why: s.why, did: s.did, did_words: DID_WORDS[s.did], match: s.match,
+      mark: f.mark ?? null, csv_amount_differs: !!f.csvAmountDiffers,
     };
   });
   return {
     items: items.slice(0, VALUE_LIST_CAP), more: items.length > VALUE_LIST_CAP, summary,
+    // The checks' figures, defined once (./pilotFigures.ts): the pilot programme and the exit report show the same.
+    checks: checkFigures(invoices),
+    // The company's payments file: its rows, those matched to one invoice by number, and those that match none or several.
+    payments_file: csv,
     // The rows read, against the cap: at the cap, older invoices and their approvals are left out and the counts are partial.
-    read_rows: { invoices: rows.length, approvals: approvals.length, cap: READ_ROWS, partial: rows.length >= READ_ROWS || approvals.length >= READ_ROWS },
+    read_rows: { invoices: invoices.length, approvals: approvals.length, cap: READ_ROWS, partial: partial || approvals.length >= READ_ROWS },
     limit: limit ? { currency: limit.currency, amount: fromCents(limit.cents), source: "the company's authority map, as last pushed" } : null,
-    how: "Purser's decision from its checks' findings and the decisions recorded on each payment; what the company did from the invoice's status and its approvals. Read only: nothing is paid or approved by it.",
+    how: "Purser's decision from its checks' findings and the decisions recorded on each payment; what your company did from a person's decision only: what a person marked or your payments file shows from your own process, or a person's signature, rejection or release in Purser. Purser's own hold and its code paying within the limit are not counted as agreement. Read only: nothing is paid or approved by it.",
   };
+}
+
+// ---- What the company did, in its own process (a signed-in person) -----------------------------------------------------
+
+export const MARKS_MAX = 1000;
+export const CSV_MAX_BYTES = 200_000;
+export const ShadowMark = z.object({ invoice_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/), did: z.enum(["paid", "would_pay", "rejected"]) }).strict();
+export const CsvBody = z.object({ csv: z.string().min(1).max(CSV_MAX_BYTES) }).strict();
+
+/** The signed-in person behind a write: what the company did, and its supplier list, name a person; a key is refused. */
+export function valuePerson(c: Caller): string {
+  if (c.kind !== "session" || !c.user) throw new AuthError(403, "only a signed-in person says what the company did or brings its suppliers; a key cannot");
+  return c.user;
+}
+
+/** One invoice's mark: what the company did with it in its own process (one per invoice; a new mark replaces it). */
+export async function markInvoice(db: TenantDb, caller: Caller, b: z.infer<typeof ShadowMark>, now: Date): Promise<{ invoice_id: string; did: string; at: string }> {
+  const user = valuePerson(caller);
+  if (!(await db.one<{ id: string }>("invoices", { id: b.invoice_id }))) throw new ValueRefused(404, "not_found", `no invoice ${b.invoice_id} in this company's records; nothing was marked`);
+  const at = now.toISOString(), id = `m_${b.invoice_id}`;
+  const had = await db.one<{ id: string }>("shadow_marks", { id });
+  if (!had && (await db.count("shadow_marks")) >= MARKS_MAX) throw new ValueRefused(409, "marks_full", `the company has ${MARKS_MAX} marks and payments already; nothing was marked`);
+  await db.apply([db.callerGuard(caller, at), had
+    ? db.update("shadow_marks", { id, source: "mark" }, { did: b.did, by_user: user, at })
+    : db.insert("shadow_marks", { id, source: "mark", invoice_id: b.invoice_id, invoice_no: null, did: b.did, amount_cents: null, paid_on: null, by_user: user, at })]);
+  return { invoice_id: b.invoice_id, did: b.did, at };
+}
+
+/** A CSV's rows: RFC 4180 quoting, a comma or a semicolon between cells; the first row names the columns. */
+export function csvRows(text: string): string[][] {
+  const src = text.replace(/^\uFEFF/, "");
+  const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
+  const sep = (firstLine.match(/;/g) ?? []).length > (firstLine.match(/,/g) ?? []).length ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]!;
+    if (quoted) {
+      if (ch === "\"") { if (src[i + 1] === "\"") { cell += "\""; i++; } else quoted = false; } else cell += ch;
+    } else if (ch === "\"" && cell === "") quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && src[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((x) => x.trim() !== "")) rows.push(row); row = []; }
+    else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((x) => x.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+/** The column of each wanted name, from the header row (case and spaces do not matter); a missing one is refused. */
+function columns(header: string[], want: Record<string, readonly string[]>, optional: readonly string[] = []): Record<string, number> {
+  const h = header.map((x) => x.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+  const out: Record<string, number> = {};
+  for (const [k, names] of Object.entries(want)) {
+    const i = h.findIndex((x) => names.includes(x));
+    if (i < 0 && !optional.includes(k)) throw new BadRequest(`the first row names the columns: ${Object.values(want).map((n) => n[0]).join(", ")} (no "${names[0]}" column found); nothing was imported`);
+    out[k] = i;
+  }
+  return out;
+}
+
+const cellText = (s: string | undefined, max: number) => clean(s ?? "", max);
+/** An amount as integer cents: digits, and a point or a comma before at most two decimals; nothing else. */
+export function amountCents(s: string): number | null {
+  const m = /^(\d{1,13})(?:[.,](\d{1,2}))?$/.exec(s.trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0")) : null;
+}
+const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+
+/** The company's payments file (invoice number, amount, date paid): each row recorded as paid in its own process. */
+export async function importPayments(db: TenantDb, caller: Caller, csv: string, now: Date): Promise<{ rows: number; added: number; already: number }> {
+  const user = valuePerson(caller);
+  const rows = csvRows(csv);
+  if (rows.length < 2) throw new BadRequest("the file has no payments under its header row (invoice_no, amount, date); nothing was imported");
+  if (rows.length - 1 > MARKS_MAX) throw new BadRequest(`at most ${MARKS_MAX} payments in one file; nothing was imported`);
+  const col = columns(rows[0]!, { invoice_no: ["invoice_no", "invoice", "invoice_number", "number", "factuurnummer"], amount: ["amount", "total", "bedrag"], date: ["date", "paid_on", "paid", "datum"] });
+  const wrong: string[] = [];
+  const parsed = rows.slice(1).map((r, i) => {
+    const no = cellText(r[col.invoice_no!], 120), amt = amountCents(r[col.amount!] ?? ""), day = (r[col.date!] ?? "").trim();
+    if (!no || !/[A-Za-z0-9]/.test(no)) wrong.push(`row ${i + 2}: no invoice number`);
+    if (amt === null) wrong.push(`row ${i + 2}: the amount is digits with at most two decimals, like 1309.50`);
+    if (!isDay(day)) wrong.push(`row ${i + 2}: the date is YYYY-MM-DD`);
+    return { no, amt, day };
+  });
+  if (wrong.length) throw new BadRequest(`${wrong.slice(0, 5).join("; ")}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ""}; nothing was imported`);
+  const at = now.toISOString();
+  const ids = parsed.map((p) => `c_${noKey(p.no).slice(0, 60)}_${p.day}_${p.amt}`);
+  const existing = new Set((await db.select<{ id: string }>("shadow_marks", { source: "csv" }, { limit: READ_ROWS })).map((r) => r.id));
+  const fresh = [...new Map(parsed.map((p, i) => [ids[i]!, p] as const)).entries()].filter(([id]) => !existing.has(id));
+  if ((await db.count("shadow_marks")) + fresh.length > MARKS_MAX) throw new BadRequest(`the company would hold more than ${MARKS_MAX} marks and payments; nothing was imported`);
+  await db.apply([db.callerGuard(caller, at), ...fresh.map(([id, p]) => db.insert("shadow_marks", { id, source: "csv", invoice_id: null, invoice_no: p.no, did: "paid", amount_cents: p.amt, paid_on: p.day, by_user: user, at }))]);
+  return { rows: parsed.length, added: fresh.length, already: parsed.length - fresh.length };
 }
 
 // ---- The approvals register -------------------------------------------------------------------------------------------
@@ -183,7 +354,7 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
   // The amount of a payment's proposal: its invoice's total (the invoice that names the proposal), when the row has none.
   const invoices = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
   const byProposal = new Map<string, InvoiceRow>();
-  for (const r of invoices) { const b = parsed(InvoiceBody, r.body_json); if (b?.proposal_id && !byProposal.has(b.proposal_id)) byProposal.set(b.proposal_id, r); }
+  for (const r of invoices) { const b = parsedBody(r.body_json); if (b?.proposal_id && !byProposal.has(b.proposal_id)) byProposal.set(b.proposal_id, r); }
   const items = rows.slice(0, limit).map((a) => {
     const p = parsed(ApprovalPayload, a.payload_json);
     const inv = a.subject ? byProposal.get(a.subject) : undefined;
@@ -205,9 +376,72 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
   return { items, more: rows.length > limit, next_before: rows.length > limit ? items.at(-1)!.seq : null, events: APPROVAL_EVENTS };
 }
 
-// ---- Suppliers --------------------------------------------------------------------------------------------------------
+// ---- Suppliers ----------------------------------------------------------------------------------------------------------
 
 const key = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+interface ListRow { id: string; name: string; name_key: string; country: string; iban_last4: string; iban_sha256: string | null; imported_at: string; imported_by: string }
+
+/**
+ * The account key Purser hashes an IBAN by (src/payouts/routes.ts accountKey: a UK IBAN as its sort code and account
+ * number, any other as written without spaces, upper case), hashed as src/agents/invoice.ts ibanSha does: the hash an
+ * invoice's reading carries (account_sha256), so the two compare without either holding the IBAN.
+ */
+export async function accountSha(iban: string): Promise<string> {
+  const i = iban.replace(/[\s-]/g, "").toUpperCase();
+  return sha256Hex(i.startsWith("GB") && i.length === 22 ? `GB:${i.slice(8, 14)}:${i.slice(14)}` : i);
+}
+/** An IBAN by its shape and ISO 13616 check digits (mod 97), never kept. */
+export function ibanValid(iban: string): boolean {
+  const i = iban.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(i)) return false;
+  let r = 0;
+  for (const ch of i.slice(4) + i.slice(0, 4)) { const v = /\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55); for (const d of v) r = (r * 10 + Number(d)) % 97; }
+  return r === 1;
+}
+
+export const SUPPLIERS_MAX = 1000;
+
+/**
+ * The company's supplier list from a CSV (name, IBAN or its last four, country): added or, for a name already on the
+ * list, updated. A full IBAN is checked (mod 97) and kept only as its last four and its account hash: never stored. A
+ * supplier on the list is not on file: its first invoice still waits for a person's check and the CFO's passkey over
+ * the new payee (src/ap/vendors.ts), as every new supplier's does.
+ */
+export async function importSuppliers(db: TenantDb, caller: Caller, csv: string, now: Date): Promise<{ rows: number; added: number; updated: number; listed: number; on_file_rule: string }> {
+  const user = valuePerson(caller);
+  const rows = csvRows(csv);
+  if (rows.length < 2) throw new BadRequest("the file has no suppliers under its header row (name, iban, country); nothing was imported");
+  if (rows.length - 1 > SUPPLIERS_MAX) throw new BadRequest(`at most ${SUPPLIERS_MAX} suppliers in one file; nothing was imported`);
+  const col = columns(rows[0]!, { name: ["name", "supplier", "leverancier", "naam"], iban: ["iban", "iban_last4", "account", "rekening"], country: ["country", "land"] }, ["country"]);
+  const wrong: string[] = [];
+  const parsed: { name: string; k: string; country: string; last4: string; sha: string | null }[] = [];
+  for (const [i, r] of rows.slice(1).entries()) {
+    const name = cellText(r[col.name!], 140), acct = (r[col.iban!] ?? "").replace(/[\s-]/g, "").toUpperCase();
+    let country = col.country! >= 0 ? (r[col.country!] ?? "").trim().toUpperCase() : "";
+    const n = i + 2;
+    if (!name) { wrong.push(`row ${n}: no name`); continue; }
+    let last4: string, sha: string | null = null;
+    if (/^[A-Z0-9]{4}$/.test(acct)) last4 = acct;
+    else if (ibanValid(acct)) { last4 = acct.slice(-4); sha = await accountSha(acct); if (!country) country = acct.slice(0, 2); }
+    else { wrong.push(`row ${n}: the account is a full IBAN (its check digits are wrong or it is cut short) or its last four characters`); continue; }
+    if (!/^[A-Z]{2}$/.test(country)) { wrong.push(`row ${n}: the country is two letters, like NL`); continue; }
+    parsed.push({ name, k: key(name), country, last4, sha });
+  }
+  if (wrong.length) throw new BadRequest(`${wrong.slice(0, 5).join("; ")}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ""}; nothing was imported`);
+  const once = [...new Map(parsed.map((p) => [p.k, p] as const)).values()];
+  const have = new Map((await db.select<ListRow>("supplier_list", {}, { limit: READ_ROWS })).map((r) => [r.name_key, r] as const));
+  const fresh = once.filter((p) => !have.has(p.k));
+  if (have.size + fresh.length > SUPPLIERS_MAX) throw new BadRequest(`the list would hold more than ${SUPPLIERS_MAX} suppliers; nothing was imported`);
+  const at = now.toISOString();
+  await db.apply([db.callerGuard(caller, at), ...once.map((p) => have.has(p.k)
+    ? db.update("supplier_list", { id: have.get(p.k)!.id }, { name: p.name, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user })
+    : db.insert("supplier_list", { id: `sl_${crypto.randomUUID()}`, name: p.name, name_key: p.k, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user }))]);
+  return {
+    rows: parsed.length, added: fresh.length, updated: once.length - fresh.length, listed: have.size + fresh.length,
+    on_file_rule: "On your list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee.",
+  };
+}
 
 export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promise<unknown> {
   const search = q.get("q");
@@ -215,12 +449,13 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
   const needle = search ? key(search) : "";
   const vendors = await db.select<{ id: string; name: string; status: string; body_json: string }>("vendors", {}, { order: ["name"], limit: READ_ROWS });
   const invoices = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
-  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; invoices: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string } | null }
+  const list = await db.select<ListRow>("supplier_list", {}, { order: ["name"], limit: READ_ROWS });
+  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; listed: ListRow | null; invoices: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string; last4: string | null; sha: string | null } | null }
   const sups = new Map<string, Sup>();
   const sup = (name: string): Sup => {
     const k = key(name);
     let s = sups.get(k);
-    if (!s) { s = { name: clean(name, 200), on_file: false, vendor_id: null, status: "not_on_file", invoices: 0, held: 0, paid: 0, unreadable: 0, totals: new Map(), last: null }; sups.set(k, s); }
+    if (!s) { s = { name: clean(name, 200), on_file: false, vendor_id: null, status: "not_on_file", listed: null, invoices: 0, held: 0, paid: 0, unreadable: 0, totals: new Map(), last: null }; sups.set(k, s); }
     return s;
   };
   for (const v of vendors) {
@@ -228,42 +463,67 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     const s = sup(v.name || b?.name || v.id);
     s.on_file = true; s.vendor_id = v.id; s.status = /^[a-z_ -]{1,40}$/i.test(v.status) ? v.status.toLowerCase() : "on_file";
   }
+  for (const l of list) { const s = sup(l.name); s.listed = l; if (!s.on_file) s.status = "on_your_list"; }
   for (const r of invoices) {
     if (!r.vendor) continue;
     const s = sup(r.vendor);
     s.invoices++;
-    if (HELD.has(r.status)) s.held++;
+    if (HELD_STATUSES.has(r.status)) s.held++;
     if (r.status === "paid") s.paid++;
     const c = toCents(r.total);
     if (c === null || !/^[A-Z]{3}$/.test(r.currency)) s.unreadable++;
     else { const t = s.totals.get(r.currency) ?? { cents: 0, count: 0 }; t.cents += c; t.count++; s.totals.set(r.currency, t); }
-    if (!s.last || r.received_at > s.last.received_at) s.last = { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), received_at: r.received_at, currency: r.currency, total: r.total, status: r.status };
+    if (!s.last || r.received_at > s.last.received_at) {
+      const b = parsedBody(r.body_json);
+      s.last = { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), received_at: r.received_at, currency: r.currency, total: r.total, status: r.status, last4: b?.iban_last4?.toUpperCase() ?? null, sha: b?.reading?.account_sha256 ?? null };
+    }
   }
+  // The account the last invoice asks to be paid to, against the one the company listed: its hash when both have one,
+  // else its last four. A difference is said; it changes nothing (the checks hold such an invoice on their own).
+  const account = (s: Sup): "matches" | "differs" | "not_compared" => {
+    if (!s.listed || !s.last) return "not_compared";
+    if (s.listed.iban_sha256 && s.last.sha) return s.listed.iban_sha256 === s.last.sha ? "matches" : "differs";
+    if (s.last.last4) return s.listed.iban_last4 === s.last.last4 ? "matches" : "differs";
+    return "not_compared";
+  };
   const all = [...sups.values()].filter((s) => !needle || key(s.name).includes(needle))
     .sort((a, b) => (b.last?.received_at ?? "").localeCompare(a.last?.received_at ?? "") || a.name.localeCompare(b.name));
   return {
     items: all.slice(0, VALUE_LIST_CAP).map((s) => ({
       name: s.name, on_file: s.on_file, vendor_id: s.vendor_id, status: s.status, invoices: s.invoices, held: s.held, paid: s.paid, unreadable_totals: s.unreadable,
+      listed: s.listed ? { country: s.listed.country, iban_last4: s.listed.iban_last4, account: account(s) } : null,
       totals: [...s.totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([currency, t]) => ({ currency, cents: t.cents, amount: fromCents(t.cents), count: t.count })),
-      last_invoice: s.last,
+      last_invoice: s.last ? { invoice_id: s.last.invoice_id, invoice_no: s.last.invoice_no, received_at: s.last.received_at, currency: s.last.currency, total: s.last.total, status: s.last.status } : null,
     })),
-    total: all.length, more: all.length > VALUE_LIST_CAP, read_rows: { vendors: vendors.length, invoices: invoices.length, cap: READ_ROWS },
+    total: all.length, listed: list.length, more: all.length > VALUE_LIST_CAP, read_rows: { vendors: vendors.length, invoices: invoices.length, cap: READ_ROWS },
   };
 }
 
 // ---- The routes -------------------------------------------------------------------------------------------------------
 
-export interface ValueCtx { url: URL; db: TenantDb | null }
-export interface ValueKit { json(status: number, body: unknown): Response }
-export interface ValueRoute<C extends ValueCtx> { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }
+export interface ValueCtx { url: URL; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql } }
+export interface ValueKit<C extends ValueCtx> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
+export interface ValueRoute<C extends ValueCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "ap"; run: (c: C) => Promise<Response> }
 
-export function valueRoutes<C extends ValueCtx>(kit: ValueKit): ValueRoute<C>[] {
+const refused = (kit: { json(status: number, body: unknown): Response }, e: unknown): Response => {
+  if (e instanceof ValueRefused) return kit.json(e.status, { error: e.message, code: e.code });
+  throw e;
+};
+
+export function valueRoutes<C extends ValueCtx>(kit: ValueKit<C>): ValueRoute<C>[] {
   return [
-    { method: "GET", path: "/v1/shadow/decisions", summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held by its checks, or needs the CFO's signature, with why) beside what the company did (paid alone, paid after the CFO signed, waiting, held, rejected, not paid yet), and whether they agree; the counts, and the limit to pay alone the company's authority map states (null when none). From the company's own records; reads only, nothing is paid or approved by it.", need: "read", run: async (c) =>
-      kit.json(200, await shadowDecisions(c.db!)) },
+    { method: "GET", path: "/v1/shadow/decisions", summary: "Shadow mode: for the newest invoices Purser read (at most 200 listed, `more` beyond), what Purser would have decided (payable within the CFO's limit, held for review by its checks, or needs the CFO's signature, with why) beside what the company did, and whether they agree. Agreement counts only where a person decided: in the company's own process (a mark, POST /v1/shadow/marks, or its payments file, POST /v1/shadow/import) or in Purser (the CFO signed, a person rejected or released a hold); Purser's own hold and its code paying within the limit are `pending`, never agreement. Each item's `group` (yours or practice: the invoices Purser generated); the counts, per group too; `checks`, the checks' figures defined once (held for review, stopped as fraud or duplicate, new supplier; the same as GET /v1/pilot/program's); the payments file's rows matched; the limit to pay alone the company's authority map states (null when none). Reads only.", need: "read", run: async (c) =>
+      kit.json(200, await shadowDecisions(c.db!, c.env.sql)) },
+    { method: "POST", path: "/v1/shadow/marks", summary: "What the company did with one invoice in its own process, as a signed-in person says (a key is refused, 403): { invoice_id, did: paid, would_pay or rejected }; one per invoice, a new one replaces it. An invoice not in the company's records is 404 not_found; more than 1,000 marks and payments, 409 marks_full. It pays, approves and releases nothing: Shadow mode compares Purser with it.", need: "ap", run: async (c) => {
+      try { return kit.json(200, await markInvoice(c.db!, c.caller!, await kit.body(c, ShadowMark, 1000), c.now)); } catch (e) { return refused(kit, e); }
+    } },
+    { method: "POST", path: "/v1/shadow/import", summary: "The company's payments file, from a signed-in person (a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns invoice_no, amount and date (YYYY-MM-DD); a comma or a semicolon between cells. Each row is recorded as paid in the company's own process (amount in integer cents) and matched to an invoice by its number in Shadow mode; a row seen before is not added again. Any row that does not read (no number, an amount that is not digits with at most two decimals, a date that is not a day) refuses the whole file (400, the rows named); nothing is paid or approved by it.", need: "ap", run: async (c) =>
+      kit.json(200, await importPayments(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now)) },
     { method: "GET", path: "/v1/approvals/register", summary: "The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount (integer cents) and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200, the default) and `before` (an audit row's number) page it; `next_before` is the next page's. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await approvalsRegister(c.db!, c.url.searchParams)) },
-    { method: "GET", path: "/v1/suppliers/summary", summary: "The suppliers, from the company's suppliers on file and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, or not_on_file); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/suppliers/summary", summary: "The suppliers, from the company's suppliers on file, its own supplier list and its invoices: each one's invoice count (held and paid among them), totals per currency in integer cents, the last invoice and status (its status on file, on_your_list, or not_on_file), and for a listed one its country, the account's last four and whether the last invoice's account matches it (by the account's hash when both have one, else its last four); the most recent first, at most 200 (`more` beyond). `q` (at most 80 characters) searches by name. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await suppliersSummary(c.db!, c.url.searchParams)) },
+    { method: "POST", path: "/v1/suppliers/import", summary: "The company's supplier list, from a signed-in person (a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns name, iban and country (a full IBAN, checked by its check digits and kept only as its last four and the account's SHA-256, or its last four; the country, two letters, may come from the IBAN). A name already listed is updated. Any row that does not read refuses the whole file (400, the rows named). On the list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee (src/ap/vendors.ts); nothing is paid, approved or added at the bank by it.", need: "ap", run: async (c) =>
+      kit.json(200, await importSuppliers(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now)) },
   ];
 }
