@@ -27,6 +27,8 @@ export const HERO_STATS: readonly { key: string; icon: string }[] = [
   { key: "tamper-matrix", icon: "layers" },
 ];
 export const PROOF_H1 = "Proof";
+/** The heading's pictogram (12 Dec 2026, the owner: "an icon with thin light text", as on Home). */
+export const PROOF_ICON = "badge-check";
 
 /** The head of /proof: the wave behind it, the heading, its one line, the four figures. */
 export function proofHeroHtml(lead: string, w: EvidenceWall | null = committedWall(), aside = ""): string {
@@ -39,7 +41,7 @@ export function proofHeroHtml(lead: string, w: EvidenceWall | null = committedWa
   return `<section class="pxh" aria-labelledby="pxh-h">
 <canvas class="px-wave" aria-hidden="true"></canvas>
 <div class="wrap">
-<div class="pxh-top"><h1 id="pxh-h">${esc(PROOF_H1)}</h1>${aside}</div>
+<div class="pxh-top"><span class="pxh-ic" aria-hidden="true">${picon(PROOF_ICON, 26)}</span><h1 id="pxh-h">${esc(PROOF_H1)}</h1>${aside}</div>
 <p class="plead">${esc(lead)}</p>
 ${stats.length ? `<ul class="pstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>` : ""}
 </div>
@@ -86,7 +88,7 @@ ${n.id === "pa-purser" ? `<p class="pa-ref"><span aria-hidden="true">${picon("ba
 </div>`;
   const base = archTiles(ARCH_BASE, w);
   return `<figure class="parch" id="${ARCH_ID}" aria-labelledby="pa-cap" data-rec="${WALL_FILE}">
-<figcaption id="pa-cap"><b>${esc(ARCH_TITLE)}</b> <span>${esc("Each part with the evidence it rests on. Tap a figure for its record.")}</span></figcaption>
+<figcaption id="pa-cap"><b>${esc(ARCH_TITLE)}</b> <span>${esc("Tap a figure for its record.")}</span></figcaption>
 <div class="pa-flow">${ARCH_NODES.map(node).join("")}</div>
 ${base.length ? `<div class="pa-base"><a class="pa-bh" href="${ARCH_BASE.href}">${picon("badge-check", 18)}${esc(ARCH_BASE.title)}</a><ul class="pa-ev">${base.map(chip).join("")}</ul></div>` : ""}
 </figure>`;

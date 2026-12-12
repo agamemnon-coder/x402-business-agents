@@ -19,7 +19,7 @@ import { esc } from "./ui.js";
 import { existsSync } from "node:fs";
 
 export const FLOW_ID = "stages";
-export const FLOW_CAPTION = "Choose a stage for what was verified and where to check it. Test money; a sandbox PAID is simulated.";
+export const FLOW_CAPTION = "Pick a stage to see what was verified. Test money; a sandbox PAID is simulated.";
 export const FLOW_LIMITS_HEAD = "Limits of this evidence";
 export const FLOW_PROVES_HEAD = "What it proves";
 export const FLOW_NOT_PROVED_HEAD = "What it does not prove";

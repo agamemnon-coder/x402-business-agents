@@ -219,7 +219,7 @@ export function chartHtml(c: Chart | null): string {
 <figcaption><b id="${esc(c.id)}-t">${esc(c.title)}</b><span id="${esc(c.id)}-d">${esc(c.sub)}</span></figcaption>
 <svg viewBox="0 0 ${W} ${d.h}" width="${W}" height="${d.h}" role="img" aria-labelledby="${esc(c.id)}-t ${esc(c.id)}-d"><desc>${esc(desc)}</desc>${d.svg}</svg>
 ${legend}
-<details class="pc-tab"><summary>${esc("The numbers, and how to read them")}</summary>${c.note ? `<p class="pc-note">${esc(c.note)}</p>` : ""}<div class="pc-scroll"><table><thead><tr>${c.table.head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${c.table.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${esc(String(x))}</td>` : `<th scope="row">${esc(String(x))}</th>`)).join("")}</tr>`).join("")}</tbody></table></div></details>
+<details class="pc-tab"><summary>${esc("The numbers")}</summary>${c.note ? `<p class="pc-note">${esc(c.note)}</p>` : ""}<div class="pc-scroll"><table><thead><tr>${c.table.head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${c.table.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${esc(String(x))}</td>` : `<th scope="row">${esc(String(x))}</th>`)).join("")}</tr>`).join("")}</tbody></table></div></details>
 <a class="pc-rec" href="${esc(c.href)}" target="_blank" rel="noopener">${esc("Record")}&nbsp;↗</a>
 </figure>`;
 }
