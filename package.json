@@ -25,6 +25,7 @@
     "threat-intel": "tsx scripts/threat-intel.ts",
     "sbom:workspaces": "tsx scripts/sbom-workspaces.ts",
     "security-metrics": "tsx scripts/security-metrics.ts",
+    "dependency-provenance": "tsx scripts/dependency-provenance.ts",
     "notify:approvals": "tsx scripts/approval-chat.ts",
     "cloud:admin-key": "tsx cloud/scripts/adminKey.ts",
     "cloud:font": "tsx cloud/scripts/font.ts",
