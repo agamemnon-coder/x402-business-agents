@@ -531,7 +531,11 @@ cloud holds their own key, named after them, with only the scopes they need (`te
 ask for or approve an owner's recovery, which takes two different keys; `read`: the operator's read-only views; `try`: the hands-on deployment's controls), and
 it stops on its last day (90 days at most). The Worker keeps only each key's SHA-256; every use and every refusal is in
 the security log under `platform:<id>`. A key removed from `ADMIN_KEYS` never works again, even if its entry comes
-back (a rollback, an old copy of the secret): the Worker records the removal in D1 (`admin_keys_seen`).
+back (a rollback, an old copy of the secret): the Worker records the removal in D1 (`admin_keys_seen`). Only a
+configuration that names its revision removes: put `serial:<n>` among the entries and raise it on every change. A value
+with no serial, a lower serial than one already seen (an isolate still on the old secret, a rollback), an entry it could
+not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothing (logged as
+`admin_keys_removal_not_inferred`); the same serial with other keys is an error (`admin_keys_serial_reused`).
 
 1. **Make a key** (on the holder's own computer; the key is printed once, to that terminal):
    `npm run cloud:admin-key -- --id <holder>-<quarter> --scopes tenants,recovery,read,try --days 30`.
@@ -560,7 +564,8 @@ back (a rollback, an old copy of the secret): the Worker records the removal in 
    used for two calls to that site and not kept; the passkey stays on the device. Once per admin id: a second one is
    refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
-   `ADMIN_KEYS` again. An expired key answers 401 and says so.
+   `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
+   answers 401 and says so.
 4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every
    scope, so nothing breaks on the deploy; each use is logged as `platform:legacy` with an `admin.legacy_token_used`
    warning. Once the admin keys work (step 2), delete it: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
@@ -665,8 +670,9 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
    code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same
    code. Neither revives a revoked credential or pays a bill again:
-   - an admin key removed from `ADMIN_KEYS` is recorded as removed in D1 (`admin_keys_seen`, on the first request after
-     the change and on the daily job) and refused whatever `ADMIN_KEYS` lists later, so a version from before the
+   - an admin key removed from `ADMIN_KEYS` (by a value with a raised `serial:<n>`) is recorded as removed in D1
+     (`admin_keys_seen`, on the first admin request after the change and on the daily job) and refused whatever
+     `ADMIN_KEYS` lists later, so a version from before the
      removal, or an old copy of the secret put back, does not bring it back (the deleted legacy token likewise). A key
      removed by mistake is not re-added: make a new one;
    - a company API key, a session and a passkey are revoked in D1 rows, which a code rollback leaves as they are; a
