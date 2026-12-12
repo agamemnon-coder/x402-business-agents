@@ -70,7 +70,7 @@ import { ASK_BUTTON_PATH, ASK_PATH, askButtonResponse, askPageResponse } from ".
 import type { AskModel } from "./ask/model.js";
 import { tryError, tryRoutes } from "./try/routes.js";
 import { DEAD_SESSIONS_PER_MINUTE, isTryTenant, noteTryFail, TryRefused, type TryConfig } from "./try/start.js";
-import { SwitchRefused } from "./try/switches.js";
+import { readSwitches, SwitchRefused } from "./try/switches.js";
 import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
 import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
@@ -101,6 +101,8 @@ import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 import { pilotProgress } from "./pilotProgress.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { sandboxRoutes } from "./sandboxRoutes.js";
+import { pilotProgramRoutes } from "./pilotProgram.js";
+import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
@@ -211,6 +213,11 @@ export interface CloudEnv {
    * on the engine. Absent (the default): the /v1/try routes answer 404. Needs `engine`.
    */
   tryIt?: TryConfig;
+  /**
+   * The pilot programme (./pilotProgram.ts): whether this deployment has ENGINE_CLAUDE=on and the Anthropic key, so the
+   * pilot page says whether Claude reads, and if not, what the operator sets (names only, never a value). Absent: off.
+   */
+  pilotClaude?: { engine_claude: boolean; key: boolean };
   /**
    * /try/negotiate's two Claude agents (cloud/src/try/negotiateRoutes.ts): Claude for a test company under /try's caps
    * and kill switch. Absent, or undefined for a company: the recorded negotiation, labelled.
@@ -1327,7 +1334,16 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
   { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
-  { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => json(200, await treasuryOf(db(c), isDemoTenant(c.caller!.tenantId))) },
+  { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {
+    const out = await treasuryOf(db(c), isDemoTenant(c.caller!.tenantId));
+    // A sandbox company has no runner to push its cash: built from the cloud's own records (./pilotTreasury.ts).
+    if (out.treasury === null && c.env.engine && (await companyMode(c.env.sql, c.caller!.tenantId))?.sandbox) {
+      const e = c.env.engine(c.caller!.tenantId);
+      const built = sandboxTreasury((await e.status()).balances, await e.invoices(), c.now);
+      if (built) return json(200, { ...out, source: "engine", treasury: built });
+    }
+    return json(200, out);
+  } },
   { method: "GET", path: "/v1/receivables", summary: "Receivables as the runner last pushed them (null before the first push): invoices by number and amount, the payments matched to them, the payments waiting for a person, aged debtors and the reminder steps (drafts a person sends). No customer or payer name. Test money. Read only.", need: "read", run: async (c) => json(200, await receivablesOf(db(c), isDemoTenant(c.caller!.tenantId))) },
   { method: "GET", path: "/v1/compliance", summary: "The runner's compliance evidence in short, as it last pushed it (null before the first push): per framework how many requirements have evidence in the last 30 days, no records, documentation only or gaps; per control its records; the gaps. Counts only. Read only.", need: "read", run: async (c) => json(200, await readCompliance(db(c))) },
   { method: "GET", path: "/v1/cards", summary: "The agents' live Airwallex sandbox cards (test money): for each agent its card's last four digits (never the full number or the CVV), live status, limits against the CFO policy, and its newest authorizations with their ids; whether card actions are on (admin switch awx_cards) and today's caps.", need: "read", run: async (c) => json(200, await cardsView({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), now: c.now })) },
@@ -1735,6 +1751,8 @@ export const ROUTES: Route[] = [
 
   // The pilot sandbox (cloud/src/sandboxRoutes.ts): generated invoices into a sandbox company's inbox, and its reset.
   ...sandboxRoutes<Ctx>({ json, err, body }),
+  // The pilot programme (cloud/src/pilotProgram.ts): 100 invoices over 30 days, the pace, Claude's 100 reads, time saved.
+  ...pilotProgramRoutes<Ctx>({ json, body, switchOff: async (c) => { try { return (await readSwitches(c.env.sql)).claude === "off"; } catch { return false; } } }),
 
   // Connect Claude (cloud/src/claude/routes.ts): connector tokens, the MCP server at /mcp and its OAuth sign-in.
   ...claudeRoutes<Ctx>({ json, err, body, text: (c, max) => readCapped(c.req, max) }),
