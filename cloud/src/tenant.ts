@@ -46,6 +46,7 @@ const COLUMNS = {
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
   people_access: ["user_id", "deactivated_at", "deactivated_by", "last_sign_in_at", "updated_at"],
+  console_pages: ["id", "non_ap", "updated_at", "updated_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

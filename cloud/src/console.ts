@@ -444,7 +444,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 // The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
 const BODY = `
 ${siteHeader(null)}
-<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
+<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng" data-sg="pilot" hidden>${escAttr(SHELL_WORDS.en.g_pilot)}</span><a href="#/pilot" data-tab="pilot" data-t="cs.nav.pilot" hidden>${tr("en", "cs.nav.pilot")}</a><a href="#/sandbox" data-tab="sandbox" data-t="cs.nav.sandbox" hidden>${tr("en", "cs.nav.sandbox")}</a><a href="#/onboarding" data-tab="onboarding" data-t="cs.nav.onboarding" hidden>${tr("en", "cs.nav.onboarding")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
 <span class="spacer"></span>
 <span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
@@ -456,7 +456,7 @@ ${SIGNIN_HERO}
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
-<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}">${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
+<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}"${g === "pilot" ? " hidden" : ""}>${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
 
 // The client: plain JS (no template literals in it, so it can sit in this file as a raw string).
 const SCRIPT = String.raw`
@@ -582,7 +582,7 @@ function shell(){
   document.body.className=S?'signed-in':'signed-out';
   // 21 Nov: the company block (its page and the switcher), one session block. 26 Nov: no test-money pill; the switcher's
   // workspace line says it (the demo, or the engine's test money).
-  if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);connState().catch(()=>{})}}
+  if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);menuTabs();connState().catch(()=>{})}}
   // The demo company (Try as guest): one ribbon on every page says what it is, and offers the way out.
   // Demo from the first paint: a guest session says so when it is stored (S.guest), before /v1/me answers.
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
@@ -591,6 +591,17 @@ function shell(){
   for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
   navSync();
 }
+// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Pilot programme and
+// Onboarding progress; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents,
+// Tokenisation) only while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company).
+// Only the menu: a hidden page's route stays, and a link to it still opens it.
+const NON_AP_TABS=['receivables','agents','tokenisation'];
+function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilot),nonAp=!(ME.pages&&ME.pages.non_ap===false);
+  const show=(k,on)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');if(a)a.hidden=!on};
+  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);
+  for(const k of NON_AP_TABS)show(k,nonAp);
+  const grp=(g,on)=>{const h=document.querySelector('#tabs [data-sg='+g+']');if(h)h.hidden=!on;const b=document.querySelector('#btabs a[data-group='+g+']');if(b)b.hidden=!on};
+  grp('pilot',pilot||(!!sb&&!!CFG.engine));grp('agents',nonAp)}
 // A language chosen in the page (the person's own, or the company's for an owner who follows it): remember it in this
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
@@ -1931,7 +1942,9 @@ async function settingsView(q){
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
-  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),dataCard,offboardingCard(m),danger].filter(Boolean));
+  // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
+  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),menuCard,dataCard,offboardingCard(m),danger].filter(Boolean));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');
@@ -2238,7 +2251,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/onboarding':onboardingView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();

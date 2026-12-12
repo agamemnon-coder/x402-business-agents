@@ -20,6 +20,11 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Review access regularly: the People table shows each person's last sign-in and status (active, invited,
   deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys and status.
 
+**Menu.** A pilot company's menu has a Pilot group: Pilot programme, Sandbox and Onboarding progress (which checklist
+steps your records show done, and what each open one still lacks). Receivables, Agents and Tokenisation are not part of
+the pilot's accounts payable and are left out of the menu; an owner shows them in Settings → Menu. Hiding a page only
+changes the menu: nothing is switched off.
+
 **Paying several invoices.** On Invoices, tick the ready ones (at most 20) and choose **Pay selected**. Purser plans
 each as on its own and makes one batch; the panel shows, per invoice, whether it is in the batch or why not. The batch
 waits for the CFO's passkey over the exact terms of every line: nothing is paid before that, also below the limit.

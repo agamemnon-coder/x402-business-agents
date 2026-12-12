@@ -94,6 +94,28 @@ async function pilotView(){
     dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)));
   riseIn();
 }
+// --- Onboarding progress (#/onboarding, 12 Dec 2026): GET /v1/pilot/progress, the pilot's checklist from its own
+// records (docs/pilot/onboarding-checklist.md): each step done, open with the records it lacks, or outside (no record
+// in Purser Cloud can show it: the company and Purser tick it off). Kinds and counts only, never who.
+async function onboardingView(){
+  title(t('cs.ob.h'));
+  const m=await me();
+  if(!(m.sandbox&&m.sandbox.pilot)){view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.not')));return}
+  const P=await api('/v1/pilot/progress');
+  const steps=P.steps||[];
+  const list=el('ol','ob-steps',steps.map((s)=>{const st=s.state==='done'||s.state==='open'?s.state:'outside';
+    return el('li','ob-'+st,[el('span','ob-n num',String(s.n)),el('div','ob-b',[el('b','',s.step),st==='open'&&(s.missing||[]).length?el('span','sub',t('cs.ob.missing',{what:s.missing.join(', ')})):null,st==='done'&&s.last_at?el('span','sub',stamp(s.last_at)):null]),el('span','ob-st',t('cs.ob.state.'+st))])}));
+  const card=el('section','card panel ob-card',[el('h2','',t('cs.ob.h')),el('p','pp-big',[el('b','num',String(P.done)),' ',t('cs.ob.done',{shown:P.shown_here})]),ppBar(P.done,P.shown_here||1,t('cs.ob.h')),list]);
+  view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.lede')),card)}
+// The menu's pages outside accounts payable (Settings, for an owner; cloud/src/consolePages.ts): shown or hidden; their
+// routes stay either way.
+async function menuPagesCard(){
+  const P=await api('/v1/company/pages');const box=el('div','card panel mp-card');box.id='menu-pages';const said=el('div','');said.setAttribute('role','status');
+  const cb=el('input','');cb.type='checkbox';cb.id='mp-non-ap';cb.checked=!!P.non_ap;
+  cb.onchange=async()=>{cb.disabled=true;said.replaceChildren();try{const r=await api('/v1/company/pages',{method:'POST',body:{non_ap:cb.checked}});cb.checked=!!r.non_ap;ME=null;await me();menuTabs();said.replaceChildren(note(t('cs.mp.saved'),'ok'))}
+    catch(e){if(!(e instanceof Expired)){cb.checked=!cb.checked;said.replaceChildren(note(e.message,'bad'))}}finally{cb.disabled=false}};
+  const lab=el('label','mp-row',[cb,el('span','',t('cs.mp.show'))]);
+  box.append(el('h2','',t('cs.mp.h')),el('p','sub',t('cs.mp.lede')),lab,said);return box}
 `;
 
 export const PILOT_CSS = `
@@ -161,4 +183,15 @@ main:has(.pp-grid) .lede, main:has(.pp-grid) .sub { color: rgba(214, 222, 236, .
 .pp-flow .pp-s { fill: rgba(214, 222, 236, .45); font: 400 10.5px Inter, system-ui, sans-serif; }
 @keyframes ppbreath { 50% { stroke-opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pp-flow .pp-node.key { animation: none; } }
+/* Onboarding progress and the menu card (12 Dec 2026): the same calm, hairlines and light weights. */
+.ob-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; }
+.ob-steps li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--border); }
+.ob-steps li:first-child { border-top: 0; }
+.ob-n { font-weight: 200; font-size: 20px; color: var(--muted); }
+.ob-b { display: grid; gap: 2px; } .ob-b b { font-weight: 400; } .ob-b .sub { font-weight: 300; }
+.ob-st { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 400; color: var(--muted); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
+.ob-done .ob-st { border-color: color-mix(in srgb, var(--ok, #34d399) 55%, var(--border)); }
+.ob-outside .ob-b b, .ob-outside .ob-n { color: var(--faint); }
+.mp-row { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 10px 0 4px; }
+nav.apptabs .ng[hidden], .btabs a[hidden] { display: none !important; }
 `;

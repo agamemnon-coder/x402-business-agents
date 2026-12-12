@@ -14,6 +14,7 @@ import { AuthError, HoneytokenUsed, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, h
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
+import { consolePages, setConsolePages } from "./consolePages.js";
 import { accessReview, accessReviewCsv, changeRole, deactivatePerson, isDeactivated, PersonRefused, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
@@ -379,6 +380,8 @@ function withSessionLeft(res: Response, caller: Caller | null, now: Date): Respo
 /** The clock itself, not the demo company's month end (c.now): a link's five minutes are real minutes for everyone. */
 const wallClock = (c: Ctx) => (c.env.now ?? (() => new Date()))();
 /** A new person's request: their name, e-mail and role. */
+/** The console menu's pages outside accounts payable: shown or not (./consolePages.ts). */
+const PagesBody = z.object({ non_ap: z.boolean() }).strict();
 /** A person's new role. */
 const RoleBody = z.object({ role: z.enum(ROLES as [Role, ...Role[]]) }).strict();
 const UserBody = z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional(), role: z.enum(ROLES as [Role, ...Role[]]) }).strict();
@@ -396,7 +399,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -1342,7 +1345,16 @@ export const ROUTES: Route[] = [
       // The guest's demo company (Try as guest): demo data, read only; the console labels every page with it.
       demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null,
       // A sandbox or pilot company (./pilot.ts): the console's SANDBOX banner on every page; null for every other company.
-      sandbox: await sandboxOf(c) });
+      sandbox: await sandboxOf(c),
+      // The console menu's pages outside accounts payable (./consolePages.ts): hidden by default for a pilot company.
+      pages: await consolePages(c.env.sql, c.caller!.tenantId) });
+  } },
+  { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
+    json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },
+  { method: "POST", path: "/v1/company/pages", summary: "Show or hide the pages outside accounts payable in the console's menu (an owner, or a key with admin): { non_ap: boolean }. Only the menu changes: their routes stay, and a link to one still opens it. A security event.", need: "admin", run: async (c) => {
+    const b = await body(c, PagesBody, 200);
+    c.audit.detail = { ...(c.audit.detail ?? {}), non_ap: b.non_ap };
+    return json(200, await setConsolePages(c.env.sql, c.caller!.tenantId, b.non_ap, c.caller!.principal, c.now));
   } },
   { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ name: z.string().trim().min(1).max(200).optional(), language: z.enum(["nl", "en"]).optional() }).strict().refine((x) => x.name !== undefined || x.language !== undefined, "send a name or a language"));

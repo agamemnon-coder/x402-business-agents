@@ -203,7 +203,8 @@ describe("the console of a cloud with an engine", () => {
     // and Claude, a tab that shows only once the company has connected it: cloud/src/consoleCompany.ts).
     expect(js).toContain("'/archive':archiveView");
     // v1.5.1: Receivables and Cash & FX joined the Money group (cloud/src/consoleMoney.ts).
-    expect(html.match(/data-tab="/g)).toHaveLength(12);
+    // 12 Dec 2026: the Pilot group's three pages (Pilot programme, Sandbox, Onboarding progress), hidden until a pilot.
+    expect(html.match(/data-tab="/g)).toHaveLength(15);
     expect(html).toContain('<a href="#/claude" data-tab="claude" hidden>Claude</a>');
     expect(html).not.toMatch(/<nav[^>]*>[^]*#\/archive[^]*<\/nav>/);
     expect(js).toContain("a.href='#/archive'");

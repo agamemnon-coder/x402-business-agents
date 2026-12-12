@@ -1,0 +1,72 @@
+// The console's menu by company (12 Dec 2026; cloud/src/consolePages.ts, cloud/src/console.ts menuTabs): a pilot
+// company gets its own group (Pilot programme, Sandbox, Onboarding progress), and the pages outside accounts payable
+// (Receivables, Agents, Tokenisation) are left out of its menu until an owner shows them; every other company sees them
+// until an owner hides them. Only the menu: every route stays.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { NAV_GROUPS, TAB_ICONS } from "../cloud/src/consoleShell.js";
+import { addPerson, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+
+let c: TestCloud;
+beforeEach(() => { c = testCloud(); });
+afterEach(() => c.close());
+
+describe("which pages the menu shows", () => {
+  it("a pilot company: hidden by default; an ordinary company: shown; both say so in GET /v1/me", async () => {
+    const p = await c.tenant("pilot-co", { pilot: true });
+    const o = await c.tenant("ordinary-co");
+    expect((await c.req("GET", "/v1/me", { key: p.session })).json).toMatchObject({ sandbox: { on: true, pilot: true }, pages: { non_ap: false, chosen: false, pages: ["receivables", "agents", "tokenisation"] } });
+    expect((await c.req("GET", "/v1/me", { key: o.session })).json.pages).toMatchObject({ non_ap: true, chosen: false });
+  });
+
+  it("an owner shows or hides them; the routes stay either way; the change is a security event", async () => {
+    const p = await c.tenant("pilot-co", { pilot: true });
+    const on = await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: true } });
+    expect(on.status, JSON.stringify(on.json)).toBe(200);
+    expect(on.json).toMatchObject({ non_ap: true, chosen: true });
+    expect((await c.req("GET", "/v1/company/pages", { key: p.session })).json).toMatchObject({ non_ap: true, chosen: true });
+    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: false } })).json).toMatchObject({ non_ap: false });
+    // Hidden from the menu, still served: the receivables read answers as before.
+    expect((await c.req("GET", "/v1/receivables", { key: p.session })).status).toBe(200);
+    const events = (await c.req("GET", "/v1/security/events", { key: p.session })).json.items as { kind: string; detail: Record<string, unknown> }[];
+    expect(events.filter((e) => e.kind === "console.pages_set").map((e) => e.detail.non_ap)).toEqual(expect.arrayContaining([true, false]));
+    expect(await c.env.sql.all("SELECT kind FROM security_log WHERE route = 'POST /v1/company/pages'")).toEqual([{ kind: "policy.change" }, { kind: "policy.change" }]);
+  });
+
+  it("is refused to anyone who does not manage the company, and to a body that is not exactly { non_ap: boolean }", async () => {
+    const p = await c.tenant("pilot-co", { pilot: true });
+    const v = await addPerson(c, "pilot-co", p.session, "viewer");
+    expect((await c.req("POST", "/v1/company/pages", { key: v.session, body: { non_ap: true } })).status).toBe(403);
+    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: "yes" } })).status).toBe(400);
+    expect((await c.req("POST", "/v1/company/pages", { key: p.session, body: { non_ap: true, pages: ["x"] } })).status).toBe(400);
+    expect((await c.req("GET", "/v1/me", { key: p.session })).json.pages).toMatchObject({ non_ap: false, chosen: false });
+    // Another company's setting is its own: one company's choice changes nothing for another.
+    const o = await c.tenant("ordinary-co");
+    expect((await c.req("POST", "/v1/company/pages", { key: o.session, body: { non_ap: false } })).status).toBe(200);
+    expect((await c.req("GET", "/v1/me", { key: p.session })).json.pages).toMatchObject({ chosen: false });
+  });
+
+  it("the onboarding page reads GET /v1/pilot/progress, which answers the checklist from the company's records", async () => {
+    const p = await c.tenant("pilot-co", { pilot: true });
+    const r = await c.req("GET", "/v1/pilot/progress", { key: p.session });
+    expect(r.status).toBe(200);
+    expect((r.json.steps as { n: number; state: string }[]).find((s) => s.n === 3)).toMatchObject({ state: "done" });
+  });
+});
+
+describe("the console's menu", () => {
+  it("has a Pilot group with its three pages, hidden until the company is a pilot, and hides the non-AP pages by GET /v1/me", () => {
+    expect(NAV_GROUPS.find((g) => g[0] === "pilot")?.[1]).toEqual(["pilot", "sandbox", "onboarding"]);
+    for (const k of ["pilot", "sandbox", "onboarding"]) expect(TAB_ICONS[k]).toBeTruthy();
+    const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
+    for (const k of ["pilot", "sandbox", "onboarding"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
+    expect(html).toContain('<a href="#/pilot" data-group="pilot" hidden>');
+    expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
+    expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
+    expect(html).toContain("'/onboarding':onboardingView");
+    expect(html).toContain("const P=await api('/v1/pilot/progress');");
+    // The hidden pages keep their routes in the console too.
+    expect(html).toContain("'/receivables':receivablesView");
+    expect(html).toContain("'/tokenisation':tokensView");
+  });
+});

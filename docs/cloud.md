@@ -167,6 +167,12 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/logout` | read | Sign out: every session of the signed-in person ends. |
 | `POST /v1/feedback` | read | A pilot user's feedback (X-591-074): `{ text }` of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it. At most 20 a day per person or key (429). |
 | `GET /v1/pilot/progress` | read | A pilot company's onboarding progress ([checklist](pilot/onboarding-checklist.md)) from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. |
+| `GET /v1/pilot/program` | read | The pilot programme of a pilot company ([pilot/guide.md](pilot/guide.md)): whether it started, its pace (realtime, 10x, now), the 100 generated invoices scheduled over 30 pilot days and how many were released, Claude's reads against the allowance, and the time saved (measured by Purser's own clock, against a manual baseline shown as an assumption). The console's Pilot programme page. |
+| `POST /v1/pilot/program/start` | read | A pilot company only, a signed-in owner or CFO: `{ pace? }` starts the drip of 100 generated invoices over 30 days; each is checked like any invoice and nothing is paid by it (above the limit every payment waits for the CFO's passkey). 409 `pilot_started` when it runs already; 403 `pilot_role` for a key, another role or another company (the route's own check). |
+| `POST /v1/pilot/program/pace` | read | A pilot company only, a signed-in owner or CFO: `{ pace }` realtime (30 days), 10x (3 days) or now; the drip's clock never goes back. 409 `pilot_not_started` before the start; 403 `pilot_role` otherwise. |
+| `POST /v1/pilot/program/assumption` | read | A pilot company only, a signed-in owner or CFO: `{ manual_minutes }` (1 to 240), the manual baseline the time saved is reckoned against, shown as an assumption. 403 `pilot_role` otherwise. |
+| `GET /v1/company/pages` | read | Which pages the console's menu shows (12 Dec 2026, `cloud/src/consolePages.ts`): `{ non_ap, chosen, pages }`. `non_ap`: the pages outside accounts payable (Receivables, Agents, Tokenisation), hidden by default for a pilot company and shown for every other; `chosen`: an owner set it. Only the menu: every route stays. Also in `GET /v1/me` as `pages`. |
+| `POST /v1/company/pages` | admin | Show or hide the pages outside accounts payable in the console's menu: `{ non_ap: boolean }`. Their routes stay, and a link to one still opens it; the change is a security event (`console.pages_set`). |
 | `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
 | `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these). |
@@ -966,6 +972,12 @@ the invoice says so.
   terms. After the signature: the conversion and the transfer, each with its request_id from the signed terms and
   `metadata.approval_sha256`; the sandbox simulation moves the transfer to PAID. The transfer id is on the invoice in full.
 - **Pay all ready:** one batch proposal, one signature over its totals and lines; at Airwallex one batch transfer.
+- **The menu (12 Dec 2026):** a pilot company's menu has its own group, Pilot: Pilot programme (`#/pilot`), Sandbox
+  (`#/sandbox`, also for any sandbox company) and Onboarding progress (`#/onboarding`, `GET /v1/pilot/progress`: each
+  checklist step done, open with the records it lacks, or outside Purser Cloud). The pages outside accounts payable
+  (Receivables, Agents, Tokenisation) are left out of a pilot company's menu until an owner shows them (Settings,
+  Menu; `POST /v1/company/pages`); every other company sees them until an owner hides them. Only the menu changes:
+  their routes stay. Tests: `test/cloud-console-menu.test.ts`.
 - **Pay selected (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
   ready ones shown) and **Pay selected** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
   each invoice is planned as on its own, the batch waits for one passkey signature over every line's exact terms (the
