@@ -7,8 +7,10 @@
 -- revoked it (a revoked passport is refused everywhere; never un-revoked: a new passport is issued instead).
 CREATE TABLE IF NOT EXISTS agent_passports (tenant_id TEXT NOT NULL, passport_id TEXT NOT NULL, sha256 TEXT NOT NULL, agent_id TEXT NOT NULL, body_json TEXT NOT NULL, company_sig_json TEXT NOT NULL, cfo_sig_json TEXT NOT NULL, issued_at TEXT NOT NULL, issued_by TEXT NOT NULL, revoked_at TEXT, revoked_by TEXT, PRIMARY KEY (tenant_id, passport_id), UNIQUE (tenant_id, sha256));
 -- agent_spend_nonces: each spend request reserved, once (its nonce under the passport): a second reservation of the same
--- nonce fails the whole reservation (replayed). Kept at least twice the request window; amounts in integer cents.
-CREATE TABLE IF NOT EXISTS agent_spend_nonces (tenant_id TEXT NOT NULL, passport_sha256 TEXT NOT NULL, nonce TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK (amount_cents >= 1), at TEXT NOT NULL, PRIMARY KEY (tenant_id, passport_sha256, nonce));
+-- nonce fails the whole reservation (replayed). Kept at least twice the request window; amounts in integer cents. With
+-- the request's SHA-256, payee, currency and who allowed it (the passport, or the CFO's passkey over an ask): what the
+-- paying company's receipt for the spend says (GET /v1/agents/receipts).
+CREATE TABLE IF NOT EXISTS agent_spend_nonces (tenant_id TEXT NOT NULL, passport_sha256 TEXT NOT NULL, nonce TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK (amount_cents >= 1), at TEXT NOT NULL, request_sha256 TEXT, payee TEXT, currency TEXT, approved_by TEXT CHECK (approved_by IS NULL OR approved_by IN ('passport', 'cfo_passkey')), PRIMARY KEY (tenant_id, passport_sha256, nonce));
 -- agent_spend_days, agent_spend_months: what a passport spent in one UTC day and month (Purser's clock), against its
 -- limit. The CHECK is the limit: a reservation that would take a total over it fails, and with it the nonce and the
 -- other total in the same transaction (one atomic step across every receiver and concurrent request).

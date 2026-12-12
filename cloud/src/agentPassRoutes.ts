@@ -113,6 +113,7 @@ const A2aSkill = z.discriminatedUnion("skill", [
   z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge }).strict(),
   z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
   z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
+  z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
 ]);
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
@@ -280,7 +281,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
     now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now),
     cfoApproved: {
       approved: async (reqSha, passSha) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256,
-      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString() }),
+      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString(), ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) }),
     },
   });
   // Over the passport: the ask is kept for the CFO (once per request) and the company's alert targets hear of it.
@@ -359,6 +360,27 @@ async function rejectAsk(c: AgentPassCtx, id: string) {
 }
 
 /**
+ * The paying company's receipt for one reserved spend (agent-to-agent receipts): who paid (the passport and its agent),
+ * whom, how much, the request's SHA-256 as the terms, the spend's id, and who allowed it (the passport, or the CFO's
+ * passkey over an ask), signed by the company (Ed25519 + ML-DSA-65, context purser.agent-receipt/v1). Found by the
+ * passport's and the request's SHA-256, which only the agent and the receiver know. Check it with verifyReceipt against
+ * GET /v1/agents/trust. It says the spend was reserved within Purser's controls, not that a merchant was paid.
+ */
+async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: string) {
+  if (!/^[0-9a-f]{64}$/.test(passSha) || !/^[0-9a-f]{64}$/.test(reqSha)) throw new AgentPassRefused(404, "not_found", "no such spend");
+  const t = await companyBySlug(c.env.sql, slug);
+  const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
+  if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
+  const spend = await db.one<{ nonce: string; amount_cents: number; at: string; payee: string | null; currency: string | null; approved_by: "passport" | "cfo_passkey" | null }>("agent_spend_nonces", { passport_sha256: passSha, request_sha256: reqSha });
+  const row = await db.one<PassportRow>("agent_passports", { sha256: passSha });
+  if (!spend || !row || !spend.payee || !spend.currency || !spend.approved_by) throw new AgentPassRefused(404, "not_found", "no such spend");
+  const body = JSON.parse(row.body_json) as PassportBodyT;
+  const { issueReceipt } = await lib();
+  return issueReceipt({ schema: "purser.agent-receipt/v1", payer_passport_sha256: passSha, payer_agent: body.agent.id, payee: spend.payee, amount_cents: spend.amount_cents, currency: spend.currency,
+    terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at }, signer);
+}
+
+/**
  * A2A task messaging (JSON-RPC 2.0, message/send): another agent asks one of three skills in a data part, and gets the
  * answer as a data part of Purser's message. The same functions as the routes, nothing more: a spend check reserves on
  * the same counter and needs the agent's own signature; nothing here approves a payment.
@@ -369,11 +391,12 @@ async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenant
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
   const part = b.params?.message.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
-  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya or agent_trust, with its arguments");
+  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya, agent_trust or agent_receipt, with its arguments");
   let data: unknown;
   try {
     const q = ask.data;
     if (q.skill === "agent_trust") data = await trust(c.env.sql, q.company, c.env.origin, c.env.rpId);
+    else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
     else if (q.skill === "agent_kya") data = await kya(c, q.company, q.passport_sha256);
     else data = await spendCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, charge: q.charge }, stopped);
   } catch (e) {
@@ -399,6 +422,7 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
     { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed.", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },
     { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },

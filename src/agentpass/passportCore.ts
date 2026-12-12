@@ -187,7 +187,7 @@ export type Reservation = { result: "reserved"; left_today_cents: number; left_m
  * count across every receiver and every concurrent request: two requests that each fit but together do not, the
  * second is over. Purser Cloud keeps it in one D1 transaction; memoryReserver is the same rules in one process.
  */
-export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; per_day_cents: number; per_month_cents: number }) => Reservation | Promise<Reservation>;
+export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; per_day_cents: number; per_month_cents: number; request_sha256?: string; payee?: string; currency?: string }) => Reservation | Promise<Reservation>;
 
 /** Purser's approval tag (src/passkey/storedSignature.ts APPROVE_TAG): what a payment approval's passkey signs, tagged. */
 export const APPROVE_TAG = "purser/approve/v1";
@@ -205,7 +205,7 @@ export function approvalChallengeOf(hashHex: string): string {
  */
 export interface CfoApproved {
   approved(request_sha256: string, passport_sha256: string): boolean | Promise<boolean>;
-  reserveNonce(r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date }): "reserved" | "replayed" | "revoked" | Promise<"reserved" | "replayed" | "revoked">;
+  reserveNonce(r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; request_sha256?: string; payee?: string; currency?: string }): "reserved" | "replayed" | "revoked" | Promise<"reserved" | "replayed" | "revoked">;
 }
 
 export interface SpendContext extends PassportCheck {
@@ -283,7 +283,7 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
     try { yes = o.cfoApproved ? (await o.cfoApproved.approved(reqSha, v.sha256)) === true : false; } catch { yes = false; }
     if (!yes) return { ...no("needs_cfo", reason), ask, request_sha256: reqSha };
     let r: unknown;
-    try { r = await o.cfoApproved!.reserveNonce({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now }); } catch { r = null; }
+    try { r = await o.cfoApproved!.reserveNonce({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, request_sha256: reqSha, payee: q.payee, currency: q.currency }); } catch { r = null; }
     if (r === "replayed") return no("replayed", "this request was reserved before");
     if (r === "revoked") return no("revoked", "the company revoked this passport");
     if (r !== "reserved") return no("counter_unavailable", "Purser's spend counter did not answer: nothing is accepted without it");
@@ -292,7 +292,7 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   if (q.amount_cents > m.per_payment_cents) return over("over the passport's limit for one payment: the CFO signs it on Purser");
   // Reserved last, once every other check has passed, in one atomic step on Purser's counter: the nonce, the day, the month.
   let res: Reservation | null;
-  try { res = await o.reserve({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, per_day_cents: m.per_day_cents, per_month_cents: m.per_month_cents }); } catch { res = null; }
+  try { res = await o.reserve({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, per_day_cents: m.per_day_cents, per_month_cents: m.per_month_cents, request_sha256: reqSha, payee: q.payee, currency: q.currency }); } catch { res = null; }
   if (!res || typeof res !== "object") return no("counter_unavailable", "Purser's spend counter did not answer: nothing is accepted without it");
   if (res.result === "replayed") return no("replayed", "this request was reserved before");
   if (res.result === "revoked") return no("revoked", "the company revoked this passport");
