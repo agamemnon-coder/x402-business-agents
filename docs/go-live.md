@@ -6,7 +6,7 @@
 
 **Every item the reviews named before real customers and real money, with where it stands and who does it.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 9 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_9_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 7 done, 8 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_7_done%2C_8_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
 [How to read it](#how-to-read-it) · [The items](#the-items) · [Runbook](runbook.md) · [Purser Cloud](cloud.md) · [Security](security.md) · [Controls](controls.md)
 
@@ -37,13 +37,13 @@ accounts through Purser (platform)", which carry the sandbox runs of 10 November
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#10b981", "pie3": "#f43f5e", "pie4": "#14b8a6"}}}%%
 pie showData
   title Before real money: the items by status
-  "Partly" : 9
-  "Done" : 5
+  "Partly" : 8
+  "Done" : 6
   "Open" : 4
   "Done, not exercised" : 1
 ```
 
-<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 5, Done (not exercised) 1, Partly 9, Open 4.</sub>
+<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 6, Done (not exercised) 1, Partly 8, Open 4.</sub>
 
 | Item | Status | Evidence / what is missing | Who |
 |---|---|---|---|

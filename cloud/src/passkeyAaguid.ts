@@ -20,7 +20,6 @@
 // SESSION_ONLY_ROUTES, ASSERTION_ROUTES, CONTROL_ROUTES): a key cannot set or clear it. Every change is told to every
 // owner. Every query carries the tenant id (./tenant.ts TenantDb).
 
-import { convertAAGUIDToString, decodeAttestationObject, isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import { z } from "zod";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -49,10 +48,12 @@ export function normalAaguid(text: string): string {
  * The AAGUID a registration (navigator.credentials.create(), as the page sends it) states in its authenticator data, or
  * null when it cannot be read. This reads the same bytes the engine then verifies; it proves nothing about the device.
  */
-export function registrationAaguid(credential: unknown): string | null {
+export async function registrationAaguid(credential: unknown): Promise<string | null> {
   try {
     const att = (credential as { response?: { attestationObject?: unknown } } | null)?.response?.attestationObject;
     if (typeof att !== "string" || att.length > 64_000) return null;
+    // Loaded on use: the Worker's static graph holds nothing of the engine's WebAuthn code (test/cloud-engine-bundle.test.ts).
+    const { convertAAGUIDToString, decodeAttestationObject, isoBase64URL, parseAuthenticatorData } = await import("@simplewebauthn/server/helpers");
     const authData = decodeAttestationObject(isoBase64URL.toBuffer(att)).get("authData");
     const a = parseAuthenticatorData(authData);
     return a.aaguid ? convertAAGUIDToString(a.aaguid) : null;
@@ -100,7 +101,7 @@ export async function requirePasskeyAaguid(sql: Sql, tenantId: string, credentia
   } catch {
     throw new AaguidRefused(403, "aaguid_allowlist_unreadable", "this company's list of allowed passkey models cannot be read: no approval key is enrolled until an owner sets it again");
   }
-  const aaguid = registrationAaguid(credential);
+  const aaguid = await registrationAaguid(credential);
   if (!list.length) return aaguid;
   if (!aaguid) throw new AaguidRefused(403, "aaguid_not_allowed", "this company enrols approval keys of listed models only, and this registration states no readable AAGUID");
   if (!list.includes(aaguid)) {

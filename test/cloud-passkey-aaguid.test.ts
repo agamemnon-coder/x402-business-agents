@@ -29,11 +29,11 @@ async function enrol(device: FakeAuthenticator, mangle: (cred: Record<string, un
 const events = async () => ((await c.req("GET", "/v1/security/events", { key: t.session })).json.items as { kind: string; detail_json?: string }[]);
 
 describe("the AAGUID of a registration", () => {
-  it("is read from the authenticator data, and a registration without a readable one gives null", () => {
+  it("is read from the authenticator data, and a registration without a readable one gives null", async () => {
     const yubi = new FakeAuthenticator("cross-platform", { aaguid: YUBIKEY });
-    expect(registrationAaguid(yubi.register({ challenge: "AAAA", origin: ORIGIN, rpId: RP }))).toBe(YUBIKEY);
-    expect(registrationAaguid(new FakeAuthenticator().register({ challenge: "AAAA", origin: ORIGIN, rpId: RP }))).toBe(ZERO_AAGUID);
-    for (const bad of [null, {}, { response: {} }, { response: { attestationObject: "not-cbor" } }, { response: { attestationObject: 7 } }]) expect(registrationAaguid(bad)).toBeNull();
+    expect(await registrationAaguid(yubi.register({ challenge: "AAAA", origin: ORIGIN, rpId: RP }))).toBe(YUBIKEY);
+    expect(await registrationAaguid(new FakeAuthenticator().register({ challenge: "AAAA", origin: ORIGIN, rpId: RP }))).toBe(ZERO_AAGUID);
+    for (const bad of [null, {}, { response: {} }, { response: { attestationObject: "not-cbor" } }, { response: { attestationObject: 7 } }]) expect(await registrationAaguid(bad)).toBeNull();
   });
 
   it("a listed AAGUID is a UUID in lower case; the all-zero one is never listed", () => {

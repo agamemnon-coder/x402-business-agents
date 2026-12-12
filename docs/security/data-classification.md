@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![327 tables, each once, by protection level](https://img.shields.io/badge/tables-327_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 110 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![329 tables, each once, by protection level](https://img.shields.io/badge/tables-329_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 110 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -22,10 +22,10 @@ pie showData
   title The tables by protection level
   "Restricted" : 190
   "Internal" : 110
-  "Secret" : 27
+  "Secret" : 29
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 327 tables, each named once; Restricted 190, Internal 110, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 329 tables, each named once; Restricted 190, Internal 110, Secret 29; none Public.</sub>
 
 ### Secret
 
@@ -164,6 +164,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `mcp_firewall_server_pins` | Internal | none | Since 11 December: the name and version each upstream MCP server gave the approval firewall in its initialize answer, pinned on first sight, so another server at the same address is refused until the owner accepts it: the upstream's hash, the name, the version and when (src/mcpFirewall/firewall.ts); runner SQLite |
 | `mcp_firewall_tool_pins` | Internal | none | Since 10 December: each upstream tool's definition as the MCP approval firewall first saw it, by SHA-256 of its description and schemas, so a changed tool is quarantined until the owner accepts it: the upstream's hash, the tool name, the hash and when (src/mcpFirewall/firewall.ts); runner SQLite |
 | `platform_admin_passkeys`, `platform_admin_challenges` | Restricted | `name` | Since 10 December: each named platform admin's own passkey (public key, credential id, counter) and the one-time challenges of its ceremonies (cloud/src/adminPasskeys.ts); D1 |
+| `admin_keys_seen`, `admin_keys_config` | Secret | `sha256` | Since 12 December (P17-034): the SHA-256 of each platform admin token Purser Cloud has seen in `ADMIN_KEYS`, its id, when it was first seen and when it was removed, and each `serial:<n>` of that setting with the hash of the configuration; a removed token is refused even if a rollback lists it again (cloud/src/adminKeys.ts); hashes only, never a token; D1 |
 | `anomaly_models` | Restricted |  | A company's own anomaly model: the fitted file (statistics of its own payments) and the hybrid public keys it is signed with (src/fraudmodel/gate.ts); runner SQLite, engine DO |
 | `bank_key_manifests`, `bank_key_releases`, `bank_key_release_log` | Restricted |  | The bank-key quorum: the manifest (which notaries hold a sealed share, the executors, the window; never a share or the key), each release for a payment's terms hash, and their hash-chained log (src/bankkey/vault.ts); runner SQLite |
 | `guard_actions`, `guard_canaries`, `guard_incidents`, `guard_log`, `guard_proposals`, `guard_runs` | Restricted | `note`, `target` | Sentinel Guard: what it held or proposed and why, its incidents, the canaries it saw, and its hash-chained log, per company (`target` names what was held: a payment or a setting) (src/guard/runner.ts, cloud/src/guard.ts); runner SQLite, D1 (cloud) |
