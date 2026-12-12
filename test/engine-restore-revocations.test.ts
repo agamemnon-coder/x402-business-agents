@@ -11,6 +11,9 @@ import { EngineHost, endorsementChallenge, parserOnly } from "../src/engine/host
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
+
+/** A second invoice of the same supplier: another number and amount. */
+const EN2 = EN.replace(/BTX-2026-21/g, "BTX-2026-22").replace("EUR 1,554.62", "EUR 1,512.61").replace("EUR 295.38", "EUR 287.39").replace("EUR 1,850.00", "EUR 1,800.00");
 import { pdfOf } from "./fakes/pdf.js";
 
 const RP = "engine.test";
@@ -57,9 +60,9 @@ async function enrol(w: World, phone: FakeAuthenticator, who: { label: string; p
     ...(more.cosigned ? { cosigned: { by: more.cosigned } } : {}), ...(more.coolingOffMs !== undefined ? { coolingOffMs: more.coolingOffMs } : {}) });
 }
 
-async function waiting(w: World) {
+async function waiting(w: World, text: string = EN, filename = "bergtex.pdf") {
   await w.host.seed();
-  const up = await w.host.upload({ bytes: await pdfOf(EN), filename: "bergtex.pdf" });
+  const up = await w.host.upload({ bytes: await pdfOf(text), filename });
   const p = await w.host.propose(up.invoice!.id);
   if (!p.ok) throw new Error(p.reason);
   return p.proposal;
@@ -89,7 +92,8 @@ describe("a restore does not bring a revoked approval key back (P07-023)", () =>
     setting(w, "approval.cooldown_minutes", "10");
     const p = await waiting(w);
     expect((await approveWith(w, phone, p)).status).toBe("approved");
-    // The backup: the phone ACTIVE, the payment it approved waiting in the cancel window.
+    const fresh = await waiting(w, EN2, "bergtex-22.pdf");
+    // The backup: the phone ACTIVE, the payment it approved waiting in the cancel window, another not signed yet.
     const backup = (w.db as unknown as { serialize(): Buffer }).serialize();
     // After the backup the phone is lost and removed (what it signed went back then).
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true, voided: [p.id] });
@@ -103,10 +107,14 @@ describe("a restore does not bring a revoked approval key back (P07-023)", () =>
     expect(keyStatus(r.db, safe.credentialId)).toBe("ACTIVE");
     expect(proposalStatus(r.db, p.id)).not.toBe("APPROVED");
     expect(JSON.parse(audits(r.db, "passkey.revoked").at(-1)!.payload_json)).toMatchObject({ mode: "restore", reason: expect.stringMatching(/restored/) as string });
-    // The refusal: the restored phone signs the next payment, and it is not approved.
-    const again = await approveWith(r, phone, p);
-    expect(again.status).not.toBe("approved");
-    expect(proposalStatus(r.db, p.id)).not.toBe("APPROVED");
+    // The refusal, of the key itself: a payment it never signed, still waiting from before the backup, signed now by
+    // the restored phone, is not approved; the same payment signed by the key that stayed active is.
+    expect(proposalStatus(r.db, fresh.id)).toBe("PENDING_APPROVAL");
+    const refused = await approveWith(r, phone, fresh);
+    expect(refused.status).not.toBe("approved");
+    expect(refused).toMatchObject({ status: "refused", message: "this passkey was revoked" });
+    expect(proposalStatus(r.db, fresh.id)).toBe("PENDING_APPROVAL");
+    expect((await approveWith(r, safe, fresh)).status).toBe("approved");
   });
 
   it("only takes power away: an id the copy does not hold, or holds revoked, changes nothing; applied twice, once", async () => {

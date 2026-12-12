@@ -1,48 +1,112 @@
-// P07-023 in Purser Cloud: every approval-key revocation the company's key log holds is kept in D1 by tenant id
-// (approval_key_revocations), outside the engine's own SQLite, so a restore of the engine cannot undo it. When the engine
-// opens, the kept revocations are handed to it (reapplyKeptRevocations) and every owner is told of what it revoked
-// again. One company's revocations are never another's. Test values only; no network.
+// P07-023 in Purser Cloud (cloud/src/keylog/revocations.ts): every revocation the engine holds is mirrored into D1 by
+// tenant id from the engine's own rows, with the key log on or off; an action that revoked a key does not answer
+// success until the D1 row exists (when D1 refuses, it answers a RevocationMirrorError: fail closed, said); when the
+// engine opens, the kept revocations are applied again, with the key log off too, and a D1 that cannot be read fails
+// the open. One company's revocations are never another's. Test values only; no network.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { companyKeyLog, reapplyKeptRevocations, revocationsKeptOutside } from "../cloud/src/keylog/setup.js";
-import { openDb } from "../src/db/open.js";
-import { appendKeyEvent } from "../src/keylog/log.js";
+import { mirrorRevocations, reapplyKeptRevocations, revocationMirroring, RevocationMirrorError, revocationsKeptOutside } from "../cloud/src/keylog/revocations.js";
+import type { Sql } from "../cloud/src/store.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { openDb, type DB } from "../src/db/open.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { ORIGIN, RP, testCloud } from "./support/cloud.js";
 
-/** A test value of the length the Worker's secret has: not a secret. */
-const SECRET = "dGVzdC1vbmx5LWtleWxvZy1zZWNyZXQtbm90LXNlY3JldA==";
-const cose = (k: FakeAuthenticator) => Buffer.from(isoCBOR.encode(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(k.publicJwk.x, "base64url")], [-3, Buffer.from(k.publicJwk.y, "base64url")]]) as never)).toString("base64url");
+const keyRow = (db: DB, id: string, status: "ACTIVE" | "REVOKED", label = id) =>
+  db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status) VALUES (?, 'pk', 0, NULL, ?, ?, ?, NULL, '{}', ?, ?)")
+    .run(id, RP, ORIGIN, label, new Date().toISOString(), status);
+const status = (db: DB, id: string) => (db.prepare("SELECT status FROM passkeys WHERE credential_id = ?").get(id) as { status: string } | undefined)?.status;
+/** A D1 that refuses every read or write (an outage). */
+const brokenSql = (): Sql => { const no = () => Promise.reject(new Error("D1 is unavailable")); return { all: no, first: no, run: no, batch: no, exec: no }; };
 
-describe("approval-key revocations kept outside the engine (P07-023)", () => {
-  it("are written to D1 by tenant id as the log takes them, and handed to the engine when it opens", { timeout: 30_000 }, async () => {
+describe("revocations mirrored from the engine's own rows (P07-023)", () => {
+  it("writes each revoked key to D1 once, by tenant id, without any key log", async () => {
     const c = testCloud();
     try {
       const acme = (await c.tenant("acme")).id, beta = (await c.tenant("beta")).id;
       const db = openDb(":memory:");
-      const log = await companyKeyLog({ db, sql: c.env.sql, tenantId: acme, secret: SECRET });
-      const a = new FakeAuthenticator(), b = new FakeAuthenticator();
-      appendKeyEvent(db, { event: "enrol", credential_id: a.credentialId, key: { cose: cose(a), rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "first_key" } }, new Date());
-      appendKeyEvent(db, { event: "enrol", credential_id: b.credentialId, key: { cose: cose(b), rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "operator", how: "cosigned" }, not_before: new Date().toISOString() }, new Date());
-      await log.flush();
-      expect(await revocationsKeptOutside(c.env.sql, acme)).toEqual([]);
-      appendKeyEvent(db, { event: "revoke", credential_id: b.credentialId, authorised_by: { kind: "operator", how: "own" } }, new Date());
-      await log.flush();
-      await log.flush();
-      expect(await revocationsKeptOutside(c.env.sql, acme)).toEqual([b.credentialId]);
-      // Never another company's.
+      keyRow(db, "key-active", "ACTIVE"); keyRow(db, "key-gone", "REVOKED");
+      const known = new Set<string>();
+      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, now: new Date() })).toEqual(["key-gone"]);
+      expect(await mirrorRevocations({ db, sql: c.env.sql, tenantId: acme, known, now: new Date() })).toEqual([]);
+      expect(await revocationsKeptOutside(c.env.sql, acme)).toEqual(["key-gone"]);
       expect(await revocationsKeptOutside(c.env.sql, beta)).toEqual([]);
-
-      // The engine opens (after a restore): it is handed exactly these, and the owners are told what it revoked again.
-      const asked: string[][] = [];
-      const host = { reapplyRevocations: async (ids: readonly string[]) => { asked.push([...ids]); return { revoked: [...ids], voided: ["P-0001"] }; } };
-      expect(await reapplyKeptRevocations({ sql: c.env.sql, tenantId: acme, host, notice: { retryDelayMs: 0 } })).toEqual({ revoked: [b.credentialId], voided: ["P-0001"] });
-      expect(asked).toEqual([[b.credentialId]]);
-      const told = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? ORDER BY at", [acme]);
-      expect(told.some((e) => e.kind === "keylog.alarm" && e.detail_json.includes("revocation_reapplied"))).toBe(true);
-      // Nothing kept for beta: its engine is not asked, nothing is told.
-      const none = await reapplyKeptRevocations({ sql: c.env.sql, tenantId: beta, host: { reapplyRevocations: () => { throw new Error("asked"); } } });
-      expect(none).toEqual({ revoked: [], voided: [] });
     } finally { c.close(); }
+  });
+
+  it("an action that revoked a key answers only once D1 holds it; when D1 refuses, it fails closed, and says why", async () => {
+    const c = testCloud();
+    try {
+      const t = (await c.tenant("acme")).id;
+      const db = openDb(":memory:");
+      keyRow(db, "phone", "ACTIVE");
+      const api = { revoke: async () => { db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'phone'").run(); return { revoked: true }; }, read: async () => ({ ok: true }) };
+      const good = revocationMirroring(api, { db: () => db, sql: c.env.sql, tenantId: t, known: () => new Set() });
+      expect(await good.revoke()).toEqual({ revoked: true });
+      expect(await revocationsKeptOutside(c.env.sql, t)).toEqual(["phone"]);
+      // D1 down: the same revocation's answer is an error naming the missing safeguard (the key is revoked in the engine).
+      const db2 = openDb(":memory:");
+      keyRow(db2, "phone", "ACTIVE");
+      const api2 = { revoke: async () => { db2.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'phone'").run(); return { revoked: true }; }, read: async () => ({ ok: true }) };
+      const known = new Set<string>();
+      const down = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => known });
+      await expect(down.revoke()).rejects.toBeInstanceOf(RevocationMirrorError);
+      await expect(down.read()).rejects.toThrow(/restore safeguard could not be written/);
+      expect(status(db2, "phone")).toBe("REVOKED");
+      // With nothing new to mirror, an outage of D1 does not stop the engine's other actions.
+      const none = revocationMirroring(api2, { db: () => db2, sql: brokenSql(), tenantId: t, known: () => new Set(["phone"]) });
+      expect(await none.read()).toEqual({ ok: true });
+      // An action that throws still mirrors what it revoked before throwing, then throws its own error.
+      const db3 = openDb(":memory:");
+      keyRow(db3, "lost", "ACTIVE");
+      const half = revocationMirroring({ go: async () => { db3.prepare("UPDATE passkeys SET status = 'REVOKED'").run(); throw new Error("later step failed"); } }, { db: () => db3, sql: c.env.sql, tenantId: t, known: () => new Set() });
+      await expect(half.go()).rejects.toThrow("later step failed");
+      expect(await revocationsKeptOutside(c.env.sql, t)).toContain("lost");
+    } finally { c.close(); }
+  });
+
+  it("the open fails when D1 cannot be read: no engine acts without the kept list", async () => {
+    const host = { reapplyRevocations: () => Promise.reject(new Error("not reached")) };
+    await expect(reapplyKeptRevocations({ sql: brokenSql(), tenantId: "t_acme_123456", host })).rejects.toThrow(/D1 is unavailable/);
+  });
+
+  it("with the key log off, the restored engine revokes the kept key again when it opens; the owners are told", { timeout: 60_000 }, async () => {
+    const phone = new FakeAuthenticator();
+    let restoredCopy: DB | null = null;
+    const c = testCloud({ engine: true, ledgerFor: () => restoredCopy });
+    try {
+      const t = await c.tenant("acme");
+      // The "restored copy": a ledger where the phone is still an ACTIVE approval key.
+      const db = openDb(":memory:");
+      const docs = new Map<string, Buffer>();
+      useDocStore(db, { put: (sha, bytes) => { docs.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => docs.get(path)! });
+      const bank = standInBank({ load: () => null, save: () => undefined });
+      const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => bankToText(bank), rp: { rpId: RP, origin: ORIGIN }, company: { name: "Acme", lang: "en" }, vault: null, feed: null });
+      const s = await host.passkeyStart();
+      const fin = await host.passkeyFinish({ code: s.code, credential: phone.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), label: "Carla CFO", person: "u_carla" });
+      expect(fin).toMatchObject({ ok: true });
+      expect(status(db, phone.credentialId)).toBe("ACTIVE");
+      restoredCopy = db;
+      // D1 kept the phone's revocation from before the restore.
+      await c.env.sql.exec("CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('passkey', 'pq_leg')), revoked_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id))");
+      await c.env.sql.run("INSERT INTO approval_key_revocations (tenant_id, credential_id, kind, revoked_at) VALUES (?, ?, 'passkey', ?)", [t.id, phone.credentialId, new Date().toISOString()]);
+      // The engine opens (no key log secret in this test cloud): the phone is revoked before anything else runs.
+      const r = await c.req("GET", "/v1/engine/invoices", { key: t.session });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(status(db, phone.credentialId)).toBe("REVOKED");
+      const told = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ?", [t.id]);
+      expect(told.some((e) => e.kind === "keylog.alarm" && e.detail_json.includes("revocation_reapplied"))).toBe(true);
+    } finally { c.close(); }
+  });
+
+  it("the Durable Object's open applies the kept list whatever the key log, and mirrors after every action", () => {
+    const src = readFileSync("cloud/src/engine/hostWorker.ts", "utf8");
+    expect(src).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(\{ db, sql, tenantId, host, notice \}\);/);
+    expect(src).not.toMatch(/if \(keyLog[^)]*\)\s*(await )?reapplyKeptRevocations/);
+    expect(src).toContain("revocationMirroring(keyLogging(");
+    const node = readFileSync("cloud/src/engine/node.ts", "utf8");
+    expect(node).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(/);
   });
 });

@@ -44,7 +44,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
-import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
+import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
@@ -1518,8 +1518,12 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
-      const active = [...new Set(ids)].filter((id) => passkeyById(db, id)?.status === "ACTIVE");
-      if (!active.length) return { revoked: [], voided: [] };
+      const unique = [...new Set(ids)];
+      const active = unique.filter((id) => passkeyById(db, id)?.status === "ACTIVE");
+      // A post-quantum leg revoked on its own (its own signature, a recovery) is kept by its id too.
+      const hasLegs = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_legs'").get() !== undefined;
+      const legs = hasLegs ? unique.filter((id) => (db.prepare("SELECT status FROM pq_legs WHERE credential_id = ?").get(id) as { status: string } | undefined)?.status === "ACTIVE") : [];
+      if (!active.length && !legs.length) return { revoked: [], voided: [] };
       const voided = db.transaction((): string[] => {
         for (const id of active) {
           db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(id);
@@ -1527,9 +1531,10 @@ export class EngineHost {
           logRevocation(db, { credential_id: id, how: "recovery", by: "revoked before a restore" }, now);
           revokeLegsOfPasskey(db, id, "recovery", now);
         }
+        for (const id of legs) revokeLegRow(db, id, "recovery", now, { by: "revoked before a restore", audited: { actor: "system", payload: { reason: why.slice(0, 200), mode: "restore" } } });
         return this.voidSignedBy(active, why.slice(0, 200), now);
       })();
-      return { revoked: active, voided };
+      return { revoked: [...active, ...legs], voided };
     });
   }
 
