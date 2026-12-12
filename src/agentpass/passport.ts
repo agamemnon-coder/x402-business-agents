@@ -29,6 +29,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { canonicalJson } from "../lib/canonicalJson.js";
 import { COMPOSITE_SCHEME, compositeKeyId, verifyComposite, type CompositeKey, type CompositeSignature, type CompositeSigner } from "../crypto/compositeSig.js";
 import { verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
+import { cryptoRefusal } from "../config/cryptoAgility.js";
 
 const enc = new TextEncoder();
 const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -135,6 +136,10 @@ export function verifyPassport(input: unknown, o: PassportCheck): { ok: true; sh
   const cfoKey = o.trust.cfoKeys.find((k) => k.credential_id === b.cfo.credential_id);
   if (!cfoKey) return no("cfo_not_trusted", "the passport names a passkey that is not one of the company's enrolled, active CFO passkeys");
   const sha = passportSha256(b);
+  // The passport tag rides the approval challenge's switch: with v1 taken off the crypto-agility list (SHA-256 or the
+  // tagged challenge no longer trusted), no passport is honoured either (money-path re-review, 12 Dec).
+  const off = cryptoRefusal("challenge-version", "v1");
+  if (off) return no("challenge_off", `the CFO's passkey: ${off}`);
   const cfo = verifyStoredSignature(p.data.cfo_signature as AuthenticationResponseJSON, sha, cfoKey, { exact: passportChallenge(sha) });
   if (!cfo.ok) return no("cfo_signature", `the CFO's passkey: ${cfo.reason}`);
   if (now < ms(b.mandate.valid_from)) return no("not_yet_valid", `the passport is valid from ${b.mandate.valid_from}`);
@@ -152,6 +157,8 @@ export const SpendRequest = z.object({
   currency: CUR,
   category: LABEL.optional(),
   memo: z.string().max(200).optional(),
+  /** For a payment through a checkout (ACP): the session this one request is for. Signed, so one reservation is one allowance. */
+  checkout_session_id: z.string().min(1).max(200).optional(),
   at: ISO,
 }).strict();
 export type SpendRequest = z.infer<typeof SpendRequest>;
@@ -174,7 +181,7 @@ export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents
 
 export interface SpendContext extends PassportCheck {
   /** What this receiver is about to charge: the request must be exactly this. */
-  expect: { payee: string; amount_cents: number; currency: string };
+  expect: { payee: string; amount_cents: number; currency: string; checkout_session_id?: string };
   /** Purser's spend counter (atomic: nonce, day and month in one step). */
   reserve: Reserve;
   /** How far the request's time may be from now, either side (default five minutes, at most fifteen). A nonce is kept at least twice as long. */
@@ -182,7 +189,7 @@ export interface SpendContext extends PassportCheck {
 }
 
 /** What was checked and reserved: an allowance or a receipt is built from this, never from a request handed in separately. */
-export interface CheckedCharge { request_sha256: string; payee: string; amount_cents: number; currency: string; nonce: string }
+export interface CheckedCharge { request_sha256: string; payee: string; amount_cents: number; currency: string; nonce: string; checkout_session_id?: string; passport_valid_until: string }
 export type SpendAnswer =
   | { ok: true; decision: "within"; passport_sha256: string; charge: CheckedCharge; left_today_cents: number; left_month_cents: number }
   | (Refusal & { ask?: string });
@@ -220,7 +227,7 @@ export function checkSpend(passport: unknown, request: unknown, signature: unkno
   const sig = verifyComposite("agentSpend", enc.encode(canonicalJson(q)), v.body.agent.key, s.data, { ed25519: v.body.agent.key.ed25519, ml_dsa_65: v.body.agent.key.ml_dsa_65 });
   if (!sig.ok) return no(`request_${sig.code}`, `the agent's signature: ${sig.why}`);
   const e = o.expect;
-  if (!e || q.payee !== e.payee || q.amount_cents !== e.amount_cents || q.currency !== e.currency) return no("not_this_charge", "the request is not for what this receiver is charging (payee, amount or currency)");
+  if (!e || q.payee !== e.payee || q.amount_cents !== e.amount_cents || q.currency !== e.currency || (q.checkout_session_id ?? null) !== (e.checkout_session_id ?? null)) return no("not_this_charge", "the request is not for what this receiver is charging (payee, amount, currency or checkout session)");
   const win = Math.min(o.windowMs ?? 5 * 60_000, 15 * 60_000);
   if (!(Math.abs(ms(q.at) - o.now.getTime()) <= win)) return no("stale", "the request's time is outside the window");
   if (q.currency !== m.currency) return no("currency", `the passport spends ${m.currency}, not ${q.currency}`);
@@ -235,7 +242,7 @@ export function checkSpend(passport: unknown, request: unknown, signature: unkno
   if (res.result === "over_day") return { ...no("needs_cfo", "over the passport's daily limit: the CFO signs it on Purser"), ask };
   if (res.result === "over_month") return { ...no("needs_cfo", "over the passport's monthly limit: the CFO signs it on Purser"), ask };
   if (res.result !== "reserved" || !Number.isSafeInteger(res.left_today_cents) || !Number.isSafeInteger(res.left_month_cents) || res.left_today_cents < 0 || res.left_month_cents < 0) return no("counter_unavailable", "Purser's spend counter answered something it cannot mean");
-  const charge: CheckedCharge = { request_sha256: sha256Hex(canonicalJson(q)), payee: q.payee, amount_cents: q.amount_cents, currency: q.currency, nonce: q.nonce };
+  const charge: CheckedCharge = { request_sha256: sha256Hex(canonicalJson(q)), payee: q.payee, amount_cents: q.amount_cents, currency: q.currency, nonce: q.nonce, passport_valid_until: m.valid_until, ...(q.checkout_session_id ? { checkout_session_id: q.checkout_session_id } : {}) };
   return { ok: true, decision: "within", passport_sha256: v.sha256, charge, left_today_cents: res.left_today_cents, left_month_cents: res.left_month_cents };
 }
 

@@ -84,6 +84,14 @@ describe("an agent passport", () => {
     expect(() => passportChallenge("nothex")).toThrow();
   });
 
+  it("refuses every passport when the approval challenge v1 is switched off (crypto-agility, fail closed)", () => {
+    const p = issue(), was = process.env.PURSER_CRYPTO_DISABLE;
+    process.env.PURSER_CRYPTO_DISABLE = "challenge-version:v1";
+    try { expect(verifyPassport(p, { now, trust })).toMatchObject({ ok: false, code: "challenge_off" }); }
+    finally { if (was === undefined) delete process.env.PURSER_CRYPTO_DISABLE; else process.env.PURSER_CRYPTO_DISABLE = was; }
+    expect(verifyPassport(p, { now, trust })).toMatchObject({ ok: true });
+  });
+
   it("refuses not yet valid, expired (to the millisecond), revoked, a revocation list that throws, an invalid clock", () => {
     const p = issue();
     expect(verifyPassport(p, { now: new Date("2026-11-30T23:59:59.999Z"), trust })).toMatchObject({ ok: false, code: "not_yet_valid" });
@@ -211,16 +219,34 @@ describe("agent-to-agent receipts and Know Your Agent", () => {
 });
 
 describe("the Agentic Commerce Protocol allowance (src/agentpass/interop.ts)", () => {
-  it("only from an answer that is ok, from the checked charge alone: amount, currency and merchant; expiring in time", async () => {
-    const { acpAllowance } = await import("../src/agentpass/interop.js");
-    const p = issue(), r = signSpend(req(p), agent);
-    const a = checkSpend(p, r.request, r.signature, ctx(r.request));
-    const session = { checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7" }, o = { now, passportValidUntil: p.body.mandate.valid_until };
-    expect(acpAllowance(a, session, o)).toEqual({ ok: true, allowance: { reason: "one_time", max_amount: 12_000, currency: "eur", checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7", expires_at: "2026-12-12T12:15:00.000Z" } });
-    expect(acpAllowance(a, { ...session, merchant_id: "acme" }, o)).toMatchObject({ ok: false, code: "other_merchant" });
-    expect(acpAllowance(a, { nope: 1 }, o)).toMatchObject({ ok: false, code: "session_malformed" });
-    expect(acpAllowance(a, session, { now, passportValidUntil: now.toISOString() })).toMatchObject({ ok: false, code: "expired" });
-    const big = signSpend(req(p, { amount_cents: 50_001 }), agent);
-    expect(acpAllowance(checkSpend(p, big.request, big.signature, ctx(big.request)), session, o)).toMatchObject({ ok: false, code: "needs_cfo" });
+  const session = { checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7" };
+  const acp = (r: SpendRequest) => ({ now, trust, reserve: memoryReserver(), amount_cents: r.amount_cents, currency: r.currency });
+
+  it("checks, reserves and builds in one step, from the checked charge alone: amount, currency, merchant, session; in time", async () => {
+    const { acpSpend } = await import("../src/agentpass/interop.js");
+    const p = issue(), r = signSpend(req(p, { checkout_session_id: "csn_test_1" }), agent);
+    expect(acpSpend(p, r.request, r.signature, acp(r.request), session)).toEqual({ ok: true, allowance: { reason: "one_time", max_amount: 12_000, currency: "eur", checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7", expires_at: "2026-12-12T12:15:00.000Z" } });
+    const short = issue(body({ valid_until: "2026-12-12T12:05:00.000Z" })), s2 = signSpend(req(short, { checkout_session_id: "csn_test_1" }), agent);
+    expect(acpSpend(short, s2.request, s2.signature, acp(s2.request), session)).toMatchObject({ ok: true, allowance: { expires_at: "2026-12-12T12:05:00.000Z" } });
+  });
+
+  it("one reservation, one allowance: the same request again, for another session, or with none signed is refused", async () => {
+    const { acpSpend } = await import("../src/agentpass/interop.js");
+    const p = issue(), r = signSpend(req(p, { checkout_session_id: "csn_test_1" }), agent), o = acp(r.request);
+    expect(acpSpend(p, r.request, r.signature, o, session)).toMatchObject({ ok: true });
+    expect(acpSpend(p, r.request, r.signature, o, session)).toMatchObject({ ok: false, code: "replayed" });
+    expect(acpSpend(p, r.request, r.signature, o, { ...session, checkout_session_id: "csn_test_2" })).toMatchObject({ ok: false, code: "not_this_charge" });
+    const none = signSpend(req(p), agent);
+    expect(acpSpend(p, none.request, none.signature, acp(none.request), session)).toMatchObject({ ok: false, code: "not_this_charge" });
+    expect(acpSpend(p, r.request, r.signature, acp(r.request), { ...session, merchant_id: "acme" })).toMatchObject({ ok: false, code: "not_this_charge" });
+    expect(acpSpend(p, r.request, r.signature, acp(r.request), { nope: 1 })).toMatchObject({ ok: false, code: "session_malformed" });
+    // No answer can be handed in, so none can be reused or forged: the old answer-taking function is gone.
+    expect((await import("../src/agentpass/interop.js") as Record<string, unknown>).acpAllowance).toBeUndefined();
+  });
+
+  it("over the passport there is no allowance: needs_cfo, with where to ask", async () => {
+    const { acpSpend } = await import("../src/agentpass/interop.js");
+    const p = issue(), big = signSpend(req(p, { amount_cents: 50_001, checkout_session_id: "csn_test_1" }), agent);
+    expect(acpSpend(p, big.request, big.signature, acp(big.request), session)).toMatchObject({ ok: false, code: "needs_cfo", ask: "https://app.purser.example/approve" });
   });
 });

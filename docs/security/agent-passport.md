@@ -73,20 +73,28 @@ Over a limit (one payment, the day, the month), the answer is **`ok: false`, `ne
 signs the exact terms with Face ID, through Purser's own approval (`purser/approve/v1`) and execution guard. A passport
 never grants anything above itself.
 
-Not yet: a passport signed from the phone's approval screen. The phone's `owners_execute` path shows a payment and
-signs that payment's challenge; it does not show a passport. Until the phone shows the passport body and derives the
-passport challenge from it, the CFO issues a passport in the browser, where Purser Cloud shows the body that is signed.
+The phone cannot be made to sign a passport in place of an approval. Its one raw signature, the `owners_execute` on-chain
+digest, is no longer taken from the server: the phone works out the account's EIP-712 Execute digest itself from the
+calls, nonce and deadline it shows (`ownersExecuteDigest` in `src/approve/client.ts`, Keccak-256 and the ABI with no
+imports, tested against viem and `src/metal/`) and refuses to sign any other bytes, such as a passport challenge or an
+approval challenge for other terms. The CFO issues passports in the browser, where Purser Cloud shows the body signed.
+
+With the approval challenge `v1` taken off the crypto-agility list (`PURSER_CRYPTO_DISABLE=challenge-version:v1`), every
+passport is refused too (`challenge_off`).
 
 ## OpenAI and Stripe's Agentic Commerce Protocol
 
-`acpAllowance` (`src/agentpass/interop.ts`) turns an `ok: true` answer into the Delegate Payment allowance:
+`acpSpend` (`src/agentpass/interop.ts`) checks, reserves and builds the Delegate Payment allowance in one step:
 `one_time`, `max_amount` in minor units, lowercase currency, the checkout session and merchant, and when it expires.
-It is built from the checked charge alone, never from a request the caller passes again. It refuses:
+The agent's signed request names the checkout session, so one reservation gives one allowance for one session. It never
+takes an answer handed in, so none can be reused or forged. It refuses:
 
-- an answer that is not `ok` (for example `needs_cfo`);
 - a checkout session it cannot read (zod first);
-- a merchant that is not the checked payee;
-- a passport that has ended. The allowance ends at the passport's end or in 15 minutes, whichever is first.
+- a request not signed for this session, this merchant, this amount and currency (`not_this_charge`);
+- the same request a second time (`replayed`);
+- anything over the passport (`needs_cfo`, with where to ask).
+
+The allowance ends at the passport's end or in 15 minutes, whichever is first.
 
 ## Agent-to-agent receipts
 
@@ -119,7 +127,8 @@ The passport hash is recomputed when the card is made. The card's owner key must
   - the CFO issues a passport with Face ID, under the passport tag;
   - the CFO revokes a passport;
   - the published company keys and CFO passkeys for the agent contexts;
-  - Purser's spend counter: one atomic D1 statement per reservation;
+  - Purser's spend counter: one atomic D1 statement per reservation, on Purser's own clock (not the receiver's), with
+    `checkSpend` made asynchronous for it and never a read-then-claim cache;
   - the public KYA lookup.
 - An over-limit request becomes a proposal that notifies the CFO's phone.
 - The pilot's pages: agents, their passports, their records.

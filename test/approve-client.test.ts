@@ -7,7 +7,7 @@ import { fingerprintOf, spkiSha256OfCose } from "../src/passkey/ledger.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { agentOf, approvalChallenge, whyYou, needsWords, cosignedLead, amountProblem, b64urlToBytes, buildPolicyTerms, normalizeAmount, bytesToB64url, canonicalize, checkOption, describeTerms, hexToBytes, money, notList, freshEnough, passkeyFingerprint, policyLoosens, rejectionHash, takeRunnerKey, takeViewKey, badBatchLines, batchRemovalHash, firstScreenFacts, isPayablesPayment, isTestMoney, reasonWords, type PhoneProposal } from "../src/approve/client.js";
+import { agentOf, approvalChallenge, whyYou, needsWords, cosignedLead, amountProblem, b64urlToBytes, buildPolicyTerms, normalizeAmount, bytesToB64url, canonicalize, checkOption, describeTerms, hexToBytes, money, notList, freshEnough, passkeyFingerprint, policyLoosens, rejectionHash, takeRunnerKey, takeViewKey, badBatchLines, batchRemovalHash, firstScreenFacts, isPayablesPayment, keccak256, ownersExecuteDigest, isTestMoney, reasonWords, type PhoneProposal } from "../src/approve/client.js";
 import { rejectionSha256, sha256Hex } from "../src/lib/terms.js";
 import { batchRemovalSha256 } from "../src/policy/batch.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
@@ -279,12 +279,47 @@ describe("the approval view's first screen: the agent, and why it needs the CFO"
 describe("an owners_execute on the phone: bind, revoke and replace", () => {
   const B = JSON.parse(readFileSync(new URL("./fixtures/owners-execute-terms.json", import.meta.url), "utf8")) as Record<string, Json> & { action: Record<string, string>; calls: Record<string, string>[]; account: string; onchain_digest: string };
   const OLD = `0x${"5e".repeat(32)}`;
-  const withCall = (selector: string, action: Record<string, string>) => ({ ...B, calls: [{ ...B.calls[0]!, call_data: `${selector}${B.calls[0]!.call_data!.slice(10)}` }], action }) as unknown as Record<string, Json>;
+  // A changed call carries its own on-chain digest: the phone works the digest out and refuses one that does not follow.
+  const withCall = (selector: string, action: Record<string, string>) => {
+    const t = { ...B, calls: [{ ...B.calls[0]!, call_data: `${selector}${B.calls[0]!.call_data!.slice(10)}` }], action } as unknown as Record<string, Json>;
+    return { ...t, onchain_digest: ownersExecuteDigest(t) } as Record<string, Json>;
+  };
   const revoke = withCall("0xb75c7dc6", { ...B.action, what: "revoke" });
   const replace = withCall("0x2f2c2052", { ...B.action, what: "replace", cap: "0.10", mandate: `0x${"7a".repeat(32)}`, replaces: OLD, was_cap: "0.05", was_budget: "0.50" });
   const LEAD = "Your Face ID signs this on chain: the business account 0x1062…04ea is owned by two passkeys, yours and the second owner's, and runs this only with both.";
   const keys = (t: Record<string, Json>) => describeTerms(t, {}).rows.map((r) => r[0]);
   const row = (t: Record<string, Json>, k: string) => describeTerms(t, {}).rows.find((r) => r[0] === k)?.[1];
+
+  it("the phone works out the Execute digest itself: Keccak-256 and EIP-712 as the account and src/metal compute them", async () => {
+    const { keccak256: viemKeccak } = await import("viem");
+    const { digestOfTerms } = await import("../src/metal/ownersExecute.js");
+    for (const n of [0, 1, 135, 136, 137, 272, 1000]) {
+      const b = new Uint8Array(n).map((_, i) => (i * 7 + n) & 255);
+      expect(`0x${Buffer.from(keccak256(b)).toString("hex")}`).toBe(viemKeccak(b));
+    }
+    expect(ownersExecuteDigest(B)).toBe(B.onchain_digest);
+    expect(ownersExecuteDigest(revoke)).toBe(digestOfTerms(revoke as never).toLowerCase());
+    for (const bad of [{ ...B, calls: [] }, { ...B, nonce: "-1" }, { ...B, valid_until: (2n ** 64n).toString() }, { ...B, account: "0x12" }, { ...B, calls: [{ ...B.calls[0]!, call_data: "0xzz" }] }])
+      expect(ownersExecuteDigest(bad as never)).toBeNull();
+  });
+
+  it("refuses to sign a digest that does not follow from the calls, nonce and deadline (a passport challenge, another approval)", async () => {
+    const { passportChallenge } = await import("../src/agentpass/passport.js");
+    const forged = [
+      `0x${Buffer.from(passportChallenge("ab".repeat(32)), "base64url").toString("hex")}`,
+      `0x${Buffer.from(await approvalChallenge("cd".repeat(32))).toString("hex")}`,
+      `0x${"00".repeat(32)}`,
+    ];
+    for (const d of forged) {
+      const t = { ...B, onchain_digest: d } as Record<string, Json>;
+      expect(describeTerms(t, {}).approvable).toBe(false);
+      const canonical = canonicalize(t);
+      const p = { proposal_id: String(t.proposal_id), kind: "owners_execute", canonical, terms_sha256: sha256Hex(canonical), expires_at: String(t.expires_at) } as unknown as PhoneProposal;
+      expect(await checkOption(p)).toMatchObject({ ok: false, problem: expect.stringMatching(/on-chain digest does not follow/) });
+    }
+    const honest = canonicalize(B);
+    expect(await checkOption({ proposal_id: String(B.proposal_id), kind: "owners_execute", canonical: honest, terms_sha256: sha256Hex(honest), expires_at: String(B.expires_at) } as unknown as PhoneProposal)).toMatchObject({ ok: true });
+  });
 
   it("the selectors are the account's own bind, replace and revoke", async () => {
     const { toFunctionSelector } = await import("viem");

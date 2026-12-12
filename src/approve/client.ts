@@ -169,6 +169,11 @@ export async function checkOption(p: PhoneProposal): Promise<OptionCheck> {
   if (terms.kind === "mcp_firewall_call" && (typeof terms.arguments !== "string" || (await sha256Hex(terms.arguments)) !== terms.arguments_sha256)) {
     return bad("the arguments shown do not hash to the arguments hash in the terms");
   }
+  // An owners_execute signs its on-chain digest as is: the phone works it out from the calls, nonce and deadline it
+  // shows and signs only that, so no server can have the passkey sign other bytes (a passport, another approval).
+  if (terms.kind === "owners_execute" && ownersExecuteDigest(terms) !== str(terms.onchain_digest)) {
+    return bad("the on-chain digest does not follow from the calls, nonce and deadline shown");
+  }
   return { ok: true, terms, problem: null };
 }
 
@@ -721,7 +726,7 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
     // What the page itself can check without decoding the call (the runner decodes it and compares cap, budget, payee).
     // A change the page does not know has no list of its own: the one sentence below says it cannot be signed.
     const problems = [
-      ...(/^0x[0-9a-f]{64}$/.test(digest) ? [] : ["The terms carry no valid on-chain digest"]),
+      ...(/^0x[0-9a-f]{64}$/.test(digest) && ownersExecuteDigest(t) === digest ? [] : ["The terms carry no on-chain digest that follows from their calls, nonce and deadline"]),
       ...(calls.length === 1 && str(c.target).toLowerCase() === str(t.account).toLowerCase() && str(c.value) === "0" ? [] : ["The call does not go to the account itself with no value"]),
       ...(!selector || str(c.call_data).slice(0, 10) === selector ? [] : ["The call is not the mandate change the words name"]),
       ...(what !== "replace" || replaces ? [] : ["The replace does not name the mandate it replaces and its earlier limits"]),
@@ -1087,6 +1092,88 @@ export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
   return out;
+}
+
+// ── The account's Execute digest, worked out on the phone (no imports: Keccak-256, the ABI and EIP-712 here) ──
+
+const M64 = (BigInt(1) << BigInt(64)) - BigInt(1);
+const KECCAK_RC = [
+  "0000000000000001", "0000000000008082", "800000000000808a", "8000000080008000", "000000000000808b", "0000000080000001",
+  "8000000080008081", "8000000000008009", "000000000000008a", "0000000000000088", "0000000080008009", "000000008000000a",
+  "000000008000808b", "800000000000008b", "8000000000008089", "8000000000008003", "8000000000008002", "8000000000000080",
+  "000000000000800a", "800000008000000a", "8000000080008081", "8000000000008080", "0000000080000001", "8000000080008008",
+].map((h) => BigInt(`0x${h}`));
+const KECCAK_ROT = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44];
+const KECCAK_PI = [10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1];
+const rotl64 = (v: bigint, n: number): bigint => ((v << BigInt(n)) | (v >> BigInt(64 - n))) & M64;
+
+/** Keccak-256 (Ethereum's, padding 0x01), as the account computes it. */
+export function keccak256(data: Uint8Array): Uint8Array {
+  const rate = 136, s: bigint[] = new Array<bigint>(25).fill(BigInt(0));
+  const padded = new Uint8Array(Math.floor(data.length / rate + 1) * rate);
+  padded.set(data);
+  padded[data.length] = (padded[data.length] ?? 0) ^ 0x01;
+  padded[padded.length - 1] = (padded[padded.length - 1] ?? 0) ^ 0x80;
+  for (let off = 0; off < padded.length; off += rate) {
+    for (let i = 0; i < rate / 8; i++) {
+      let lane = BigInt(0);
+      for (let b = 7; b >= 0; b--) lane = (lane << BigInt(8)) | BigInt(padded[off + 8 * i + b] ?? 0);
+      s[i] = (s[i] ?? BigInt(0)) ^ lane;
+    }
+    for (let round = 0; round < 24; round++) {
+      const c = [0, 1, 2, 3, 4].map((x) => s[x]! ^ s[x + 5]! ^ s[x + 10]! ^ s[x + 15]! ^ s[x + 20]!);
+      for (let x = 0; x < 5; x++) {
+        const d = c[(x + 4) % 5]! ^ rotl64(c[(x + 1) % 5]!, 1);
+        for (let y = 0; y < 25; y += 5) s[y + x] = s[y + x]! ^ d;
+      }
+      let t = s[1]!;
+      for (let i = 0; i < 24; i++) { const j = KECCAK_PI[i]!, b = s[j]!; s[j] = rotl64(t, KECCAK_ROT[i]!); t = b; }
+      for (let y = 0; y < 25; y += 5) {
+        const row = s.slice(y, y + 5);
+        for (let x = 0; x < 5; x++) s[y + x] = row[x]! ^ (~row[(x + 1) % 5]! & M64 & row[(x + 2) % 5]!);
+      }
+      s[0] = s[0]! ^ KECCAK_RC[round]!;
+    }
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) out[i] = Number((s[i >> 3]! >> BigInt(8 * (i & 7))) & BigInt(255));
+  return out;
+}
+
+const ACCOUNT_BATCH_MODE_HEX = "0100000000000000000000000000000000000000000000000000000000000000";
+const word = (n: bigint): string => { if (n < BigInt(0) || n > (BigInt(1) << BigInt(256)) - BigInt(1)) throw new Error("out of range"); return n.toString(16).padStart(64, "0"); };
+const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const kHex = (hex: string): string => hexOf(keccak256(hexToBytes(hex)));
+const kText = (text: string): string => hexOf(keccak256(new TextEncoder().encode(text)));
+const uintOf = (v: unknown): bigint => { const t = str(v); if (!/^\d{1,78}$/.test(t)) throw new Error("not a number"); return BigInt(t); };
+
+/**
+ * The account's EIP-712 Execute digest ("0x" + 64 lowercase hex) for the calls, nonce and deadline in these terms,
+ * exactly as src/metal/fourEyes.ts executeDigest computes it; null for terms it cannot read.
+ */
+export function ownersExecuteDigest(t: Obj): string | null {
+  try {
+    const addr = (v: unknown): string => { const a = str(v); if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new Error("not an address"); return a.slice(2).toLowerCase().padStart(64, "0"); };
+    const calls = arr(t.calls);
+    if (!calls.length || !calls.every(isObj)) return null;
+    // abi.encode((address target, uint256 value, bytes callData)[]): one dynamic array of dynamic tuples.
+    const tuples = (calls as Obj[]).map((c) => {
+      const data = str(c.call_data);
+      if (!/^0x(?:[0-9a-fA-F]{2})*$/.test(data)) throw new Error("not call data");
+      const body = data.slice(2).toLowerCase();
+      return addr(c.target) + word(uintOf(c.value)) + word(BigInt(96)) + word(BigInt(body.length / 2)) + body.padEnd(Math.ceil(body.length / 64) * 64, "0");
+    });
+    let offset = BigInt(32 * tuples.length);
+    const heads = tuples.map((x) => { const h = word(offset); offset += BigInt(x.length / 2); return h; });
+    const executionData = word(BigInt(32)) + word(BigInt(tuples.length)) + heads.join("") + tuples.join("");
+    const validUntil = uintOf(t.valid_until);
+    if (validUntil >= BigInt(1) << BigInt(64)) return null;
+    const domain = kText("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)") + kText("MetalAccount") + kText("1") + word(uintOf(t.chain_id)) + addr(t.account);
+    const struct = kText("Execute(bytes32 mode,bytes executionData,uint256 nonce,uint64 validUntil)") + ACCOUNT_BATCH_MODE_HEX + kHex(executionData) + word(uintOf(t.nonce)) + word(validUntil);
+    return `0x${kHex(`1901${kHex(domain)}${kHex(struct)}`)}`;
+  } catch {
+    return null;
+  }
 }
 
 export function bytesToB64url(b: ArrayBuffer | Uint8Array): string {
