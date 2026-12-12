@@ -182,3 +182,73 @@ describe("sign-in of a deactivated person", () => {
     expect(en.status).toBe(401);
   });
 });
+
+describe("the engine first (money-path review, 12 Dec 2026)", () => {
+  it("an engine that cannot revoke the approval keys leaves everything as it was: no deactivation, no role change", async () => {
+    const b = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
+    const bKey = (await c.req("POST", "/v1/keys", { key: b.session, headers: await up(b.session, b.passkey), body: { name: "bea's key", scopes: ["read"] } })).json.api_key as string;
+    let asked = 0;
+    c.env.engine = (() => ({ forgetPasskey: async () => { asked++; throw new Error("engine unreachable"); } })) as unknown as typeof c.env.engine;
+    const d = await asOwner("POST", `/v1/users/${b.id}/deactivate`, {});
+    expect(d.status).toBe(502);
+    expect(d.json.error).toMatch(/nothing was changed/);
+    const r = await asOwner("POST", `/v1/users/${b.id}/role`, { role: "viewer" });
+    expect(r.status).toBe(502);
+    expect(asked).toBe(2);
+    // Nothing changed: Bea's session and key work, she is an owner, not deactivated.
+    expect((await c.req("GET", "/v1/me", { key: b.session })).json).toMatchObject({ role: "owner" });
+    expect((await c.req("GET", "/v1/invoices", { key: bKey })).status).toBe(200);
+    expect((await c.env.sql.all("SELECT deactivated_at FROM people_access WHERE tenant_id = ? AND user_id = ?", [A.id, b.id]))[0]).toMatchObject({ deactivated_at: null });
+    delete c.env.engine;
+    expect((await asOwner("POST", `/v1/users/${b.id}/deactivate`, {})).status).toBe(200);
+    c.env.engine = (() => ({ forgetPasskey: async () => { asked++; throw new Error("engine unreachable"); } })) as unknown as typeof c.env.engine;
+    // A change that would be refused is refused before the engine is asked (no key revoked for nothing): someone
+    // already deactivated, the last owner who can sign in.
+    const before = asked;
+    expect((await asOwner("POST", `/v1/users/${b.id}/deactivate`, {})).status).toBe(409);
+    expect((await asOwner("POST", `/v1/users/${A.owner}/deactivate`, {})).status).toBe(409);
+    expect((await asOwner("POST", `/v1/users/${A.owner}/role`, { role: "viewer" })).status).toBe(409);
+    expect(asked).toBe(before);
+  });
+});
+
+describe("a deactivated person, wherever their access is checked", () => {
+  it("a key behind them that escaped the revocation stops all the same (liveKey)", async () => {
+    const b = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
+    const bKey = (await c.req("POST", "/v1/keys", { key: b.session, headers: await up(b.session, b.passkey), body: { name: "bea's key", scopes: ["read"] } })).json.api_key as string;
+    // Deactivated by a write that did not revoke the key (as a key made in a race with the deactivation would be).
+    await c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?) ON CONFLICT (tenant_id, user_id) DO UPDATE SET deactivated_at = excluded.deactivated_at",
+      [A.id, b.id, c.clock.now.toISOString(), A.owner, c.clock.now.toISOString()]);
+    expect((await c.env.sql.first<{ revoked_at: string | null }>("SELECT revoked_at FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND name = ?", [A.id, b.id, "bea's key"]))?.revoked_at).toBeNull();
+    const r = await c.req("GET", "/v1/invoices", { key: bKey });
+    expect(r.status).toBe(401);
+    expect(r.json.error).toBe("the person behind this API key was deactivated; it no longer works");
+    // Their session stops too, though its generation was never moved.
+    expect((await c.req("GET", "/v1/me", { key: b.session })).status).toBe(401);
+  });
+
+  it("a sign-in with a linked Google, Microsoft or Apple account is refused (oidcSession)", async () => {
+    const { oidcSession, AuthError } = await import("../cloud/src/auth.js");
+    const v = await addPerson(c, SLUG, A.session, "viewer", "Vic Viewer");
+    const ok = await oidcSession(c.env.sql, c.env.sessionSecret, A.id, v.id, c.clock.now);
+    expect(ok.role).toBe("viewer");
+    expect((await asOwner("POST", `/v1/users/${v.id}/deactivate`, {})).status).toBe(200);
+    const e = await oidcSession(c.env.sql, c.env.sessionSecret, A.id, v.id, c.clock.now).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AuthError);
+    expect(e).toMatchObject({ status: 401, message: "this person has no access" });
+  });
+
+  it("a deactivated CFO still counts as the company's CFO: the owner does not gain the approval (companyHasCfo)", async () => {
+    const { companyHasCfo } = await import("../cloud/src/auth.js");
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(false);
+    expect(((await c.req("GET", "/v1/me", { key: A.session })).json as { approves: unknown }).approves).toBe("owner_without_cfo");
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
+    expect(((await c.req("GET", "/v1/me", { key: A.session })).json as { approves: unknown }).approves).toBeNull();
+    // Erased, the CFO no longer counts: the owner approves again, as before.
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`, {})).status).toBe(200);
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(false);
+  });
+});

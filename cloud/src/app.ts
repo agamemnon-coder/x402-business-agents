@@ -15,7 +15,7 @@ import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { accessReview, accessReviewCsv, changeRole, deactivatePerson, isDeactivated, PersonRefused, reactivatePerson, withAccess } from "./people.js";
+import { accessReview, accessReviewCsv, changeRole, deactivatePerson, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -1695,17 +1695,18 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
     return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
-  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion): their sessions end and every API key behind them is revoked at once, their open invites are cancelled, their approval keys are revoked and what they signed that has not run goes back for a new signature; they cannot sign in until an owner reactivates them. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
-    // Asked again after the engine could not be reached: only the engine's part runs (it changes nothing a second time).
-    const again = await isDeactivated(c.env.sql, c.caller!.tenantId, id);
-    const out = again ? null : await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
-    if (out) await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
+    // Checked first, then the engine revokes the person's approval keys (and sends back what they signed that has not
+    // run), and only then is the deactivation written (money-path review, 12 Dec 2026, as offboarding does): an engine
+    // that cannot be reached leaves nothing changed, never a deactivated person whose approval keys still sign.
+    await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
-    if (engine === "failed") return err(502, `${id} is deactivated, but the engine could not revoke the person's approval keys yet: deactivate again to finish`);
-    if (!out) return err(409, `${id} is already deactivated`);
+    if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
+    const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
@@ -1716,16 +1717,20 @@ export const ROUTES: Route[] = [
     await tellPersonChange(c, "person.reactivated", { person: id });
     return json(200, out);
   } },
-  { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). Their sessions end and the API keys behind them are revoked; leaving the CFO or owner role for one that does not approve revokes their approval keys too (what they signed that has not run goes back). Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (also into the CFO role: they enrol a new key, endorsed and cooling off; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "changes a person's role");
     const b = await body(c, RoleBody, 200);
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id, role: b.role };
+    await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: { role: b.role } });
+    // Every role change revokes the person's approval keys first, and sends back what they signed that has not run
+    // (money-path review, 12 Dec 2026): into the CFO role too, so a key enrolled as an owner (before the company had a
+    // CFO, without cooling-off) never approves as the CFO's; the person enrols a new key, endorsed and cooling off.
+    // An engine that cannot be reached leaves nothing changed.
+    const engine = await revokeApprovalKeys(c, id, "role changed");
+    if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
     const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
-    // A role that approves keeps its approval keys (cfo; an owner approves while the company has no CFO).
-    const engine = out.to === "cfo" || out.to === "owner" ? { revoked: 0, voided: [] as string[] } : await revokeApprovalKeys(c, id, "given a role that does not approve");
-    if (engine === "failed") return err(502, `${id} has the role ${out.to} now, but the engine could not revoke the person's approval keys yet: ask an owner to deactivate and reactivate them`);
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG.", need: "admin", run: async (c) => {

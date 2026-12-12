@@ -1,0 +1,109 @@
+// Who approves after a person change (money-path review of 12 Dec 2026; cloud/src/people.ts, cloud/src/auth.ts
+// companyHasCfo, docs/security/approver-continuity.md "An insider owner deactivates the CFO"):
+// - a deactivated CFO still counts as the company's CFO: an owner whose approval key was enrolled before the company had
+//   a CFO does not gain the approval by deactivating the CFO;
+// - every role change revokes the person's approval keys first, into the CFO role too: a key enrolled as an owner (no
+//   cooling-off) never approves as the CFO's;
+// - a CFO who becomes an owner loses their keys, and what they signed that has not run goes back for a new signature.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EmailProvider } from "../cloud/src/alerts.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+// The engine loads on first use; each test files, signs and changes people on it.
+vi.setConfig({ testTimeout: 60_000 });
+
+interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
+let c: TestCloud, A: TestTenant, counter = 0;
+const SLUG = "roles-approve";
+const stubEmail: EmailProvider = { name: "stand-in", async send() { return { ok: true, status: 200, retryable: false, providerRef: "em_1" }; } };
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-08T12:00:00Z") });
+  c = testCloud({ engine: true, secureDefaults: true });
+  c.env.outbound = async () => new Response("ok", { status: 200 });
+  c.env.retryDelayMs = 0;
+  c.env.alerts = { email: stubEmail, testMoney: true };
+  A = await c.tenant(SLUG);
+  expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: "cfo@example.com" } })).status).toBe(201);
+}, 60_000);
+afterEach(() => { vi.useRealTimers(); c.close(); });
+
+/** `who` enrols an approval key with a fresh sign-in's passkey check; answers the authenticator that holds it. */
+async function enrolApprovalKey(who: { session: string; passkey: TestTenant["ownerPasskey"] }): Promise<FakeAuthenticator> {
+  const phone = new FakeAuthenticator("platform");
+  const s = await c.req("POST", "/v1/engine/passkey/start", { key: who.session, headers: await stepUpHeaders(c, who.session, who.passkey) });
+  expect(s.status, JSON.stringify(s.json)).toBe(200);
+  const f = await c.req("POST", "/v1/engine/passkey/finish", { key: who.session, headers: await stepUpHeaders(c, who.session, who.passkey), body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
+  expect(f.status, JSON.stringify(f.json)).toBe(200);
+  return phone;
+}
+async function filed(): Promise<Proposal> {
+  const up = await c.req("POST", "/v1/engine/samples/clean", { key: A.session });
+  const r = await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: A.session });
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  return r.json.proposal as Proposal;
+}
+const approve = (session: string, phone: FakeAuthenticator, p: Proposal) =>
+  c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+const statusOf = async (id: string) => ((await c.req("GET", `/v1/engine/proposals/${id}`, { key: A.session })).json.proposal as Proposal).status;
+const asOwner = async (method: string, path: string, body: unknown) => c.req(method, path, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body });
+
+describe("an insider owner deactivates the CFO", () => {
+  it("gains no approval: the owner's old approval key (from before the CFO) is refused, 403, while the CFO is deactivated", async () => {
+    // The owner enrolled an approval key while the company had no CFO (no cooling-off: the company's first key).
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const p = await filed();
+    // With a CFO, the owner does not approve.
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    expect(((await c.req("GET", "/v1/me", { key: A.session })).json as { approves: unknown }).approves).toBeNull();
+    const after = await approve(A.session, ownerPhone, p);
+    expect(after.status).toBe(403);
+    expect(after.json.error).toMatch(/this company has a CFO/);
+    expect(await statusOf(p.id)).toBe("PENDING_APPROVAL");
+    // Reactivated, the CFO approves again with a new approval key (their old ones were revoked at the deactivation).
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/reactivate`, {})).status).toBe(200);
+    expect(((await c.req("GET", "/v1/me", { key: await signIn(c, SLUG, cfo.passkey) })).json as { approves: unknown }).approves).toBe("cfo");
+  });
+});
+
+describe("a role change into the CFO role", () => {
+  it("revokes the owner's earlier approval keys: self-promoted to CFO, the old key approves nothing", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const bea = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
+    const self = await asOwner("POST", `/v1/users/${A.owner}/role`, { role: "cfo" });
+    expect(self.status, JSON.stringify(self.json)).toBe(200);
+    expect(self.json).toMatchObject({ from: "owner", to: "cfo", approval_keys_revoked: 1 });
+    // Bea, still an owner, files a payment; the new CFO signs its exact terms with the key enrolled as an owner.
+    const up = await c.req("POST", "/v1/engine/samples/clean", { key: bea.session });
+    const filedByBea = await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: bea.session });
+    expect(filedByBea.status, JSON.stringify(filedByBea.json)).toBe(200);
+    const p = filedByBea.json.proposal as Proposal;
+    const session = await signIn(c, SLUG, A.ownerPasskey);
+    expect(((await c.req("GET", "/v1/me", { key: session })).json as { approves: unknown }).approves).toBe("cfo");
+    const old = await approve(session, ownerPhone, p);
+    expect(old.json).toMatchObject({ status: "refused", message: "this passkey was revoked" });
+    expect(((await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: bea.session })).json.proposal as Proposal).status).toBe("PENDING_APPROVAL");
+  });
+});
+
+describe("a CFO who becomes an owner while a second CFO stays", () => {
+  it("loses their approval keys, and what they signed that has not run goes back for a new signature", async () => {
+    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const c1Phone = await enrolApprovalKey({ session: c1.session, passkey: c1.passkey });
+    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const p = await filed();
+    const a = await approve(c1.session, c1Phone, p);
+    expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: null });
+    const r = await asOwner("POST", `/v1/users/${c1.id}/role`, { role: "owner" });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ from: "cfo", to: "owner", approval_keys_revoked: 1, approvals_voided: [p.id] });
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    c.clock.now = new Date(c.clock.now.getTime() + 11 * 60_000);
+    A.session = await signIn(c, SLUG, A.ownerPasskey);
+    expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).status).toBe(409);
+    expect(await statusOf(p.id)).toBe("NEEDS_REAPPROVAL");
+  });
+});

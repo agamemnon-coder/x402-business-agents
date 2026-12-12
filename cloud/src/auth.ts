@@ -9,7 +9,7 @@ import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } f
 import type { Sql } from "./store.js";
 import { endAllSessions, recordSession, touchSession } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
-import { isDeactivated, NOT_DEACTIVATED, noteSignIn } from "./people.js";
+import { isDeactivated, noteSignIn } from "./people.js";
 
 /**
  * What a caller may do. "propose" (19 Nov, integrations): file an invoice's payment for the CFO's approval and nothing
@@ -309,8 +309,10 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
 
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
-  // A deactivated CFO (./people.ts) cannot sign in, so does not count: as with an erased one, an owner approves.
-  return !!(await sql.first(`SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL AND ${NOT_DEACTIVATED} LIMIT 1`, [tenantId]));
+  // A deactivated CFO (./people.ts) still counts (money-path review, 12 Dec 2026): deactivating the CFO must never hand
+  // an owner the approval (an owner's old approval key could then approve at once). Nobody else gains approve until the
+  // CFO is reactivated, erased, or another CFO enrols a passkey.
+  return !!(await sql.first("SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL LIMIT 1", [tenantId]));
 }
 
 /**

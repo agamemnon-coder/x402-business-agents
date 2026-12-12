@@ -77,6 +77,28 @@ async function keysBehind(db: TenantDb, userId: string): Promise<number> {
 
 const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
 
+/** Owners who can sign in (not erased, not deactivated, with a passkey), `userId` left out. */
+async function activeOwnersBesides(sql: Sql, tenantId: string, userId: string): Promise<number> {
+  const r = await sql.first<{ n: number }>(`SELECT COUNT(DISTINCT u.id) AS n FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id
+    WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND u.id <> ?
+    AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)`, [tenantId, userId]);
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * The checks a deactivation or a role change must pass, read before anything changes (the route revokes the person's
+ * approval keys in the engine before it commits, so a change that would be refused never revokes them): the person
+ * exists, is not already deactivated (a deactivation), the role is another (a role change), and an owner who can sign
+ * in remains. The same guard runs again at commit (activeOwnerRemainsGuard).
+ */
+export async function precheckPersonChange(sql: Sql, a: { tenantId: string; userId: string; change: "deactivate" | { role: Role } }): Promise<void> {
+  const p = await personOf(new TenantDb(sql, a.tenantId), a.userId);
+  if (a.change === "deactivate" && (await isDeactivated(sql, a.tenantId, a.userId))) throw new PersonRefused(409, `${a.userId} is already deactivated`);
+  if (a.change !== "deactivate" && p.role === a.change.role) throw new PersonRefused(409, `${a.userId} already has the role ${a.change.role}`);
+  const takesOwner = a.change === "deactivate" || (p.role === "owner" && a.change.role !== "owner");
+  if (takesOwner && (await activeOwnersBesides(sql, a.tenantId, a.userId)) === 0) throw new PersonRefused(409, LAST_OWNER);
+}
+
 /** Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them. */
 export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true }> {
   const db = new TenantDb(sql, a.tenantId);

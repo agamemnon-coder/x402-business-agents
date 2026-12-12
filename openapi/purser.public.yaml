@@ -2108,6 +2108,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK
@@ -3904,7 +3905,7 @@ paths:
       operationId: postV1UsersByIdDeactivate
       tags:
         - Access
-      summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion): their sessions end and every API key behind them is revoked at once, their open invites are cancelled, their approval keys are revoked and what they signed that has not run goes back for a new signature; they cannot sign in until an owner reactivates them. Never the company's last owner who can sign in, the caller included."
+      summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included."
       parameters:
         - name: id
           in: path
@@ -3964,7 +3965,7 @@ paths:
       operationId: postV1UsersByIdRole
       tags:
         - Access
-      summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). Their sessions end and the API keys behind them are revoked; leaving the CFO or owner role for one that does not approve revokes their approval keys too (what they signed that has not run goes back). Never takes the owner role from the company's last owner who can sign in, the caller included."
+      summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (also into the CFO role: they enrol a new key, endorsed and cooling off; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never takes the owner role from the company's last owner who can sign in, the caller included."
       parameters:
         - name: id
           in: path
