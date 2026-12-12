@@ -129,7 +129,8 @@ export async function makeSecurityCheckpoint(sql: Sql, tenantId: string, now: Da
   // The checkpoint built on must be the one just verified: a row written between the check and this read (a forged n+1)
   // is never signed over; the next run verifies again.
   const checked = v.latest;
-  if ((last?.n ?? null) !== (checked?.n ?? null) || (last && checked && (last.at !== checked.at || last.events !== checked.events))) {
+  // The id is the statement's SHA-256, checked by the verification: matching it pins the whole statement (head, prev, signer).
+  if ((last?.n ?? null) !== (checked?.n ?? null) || (last && checked && (last.id !== checked.id || last.head !== checked.head))) {
     return { made: false, reason: "raced" };
   }
   const next = await extend(sql, tenantId, last ? { events: last.events, head: last.head } : { events: 0, head: GENESIS });
@@ -160,7 +161,7 @@ export interface CheckpointVerdict {
   /** none: no checkpoint yet (never one made); no_key: this cloud cannot say which key is its own (the secret is unset). */
   state: "ok" | "none" | "no_key" | "refused";
   checkpoints: number;
-  latest: { n: number; at: string; events: number; key_id: string; sig_scheme: string } | null;
+  latest: { n: number; id: string; head: string; at: string; events: number; key_id: string; sig_scheme: string } | null;
   /** Events written after the newest checkpoint: not yet covered by a signature. */
   uncovered: number;
   /** The first refusal: which checkpoint and why (a code and words). */
@@ -208,7 +209,7 @@ export async function verifySecurityCheckpoints(sql: Sql, tenantId: string): Pro
     const h = await extend(sql, tenantId, { events: prev.events, head: prev.head }, st.events);
     if (h.events !== st.events) return refuse(r, "events_missing", `checkpoint ${r.n} covers ${st.events} events, but only ${h.events} are stored: events were deleted`, latest);
     if (h.head !== st.head) return refuse(r, "events_changed", `the events checkpoint ${r.n} covers no longer hash to its signed head: one was changed, removed or slipped in`, latest);
-    latest = { n: st.n, at: st.at, events: st.events, key_id: st.signer.key_id, sig_scheme: st.sig_scheme };
+    latest = { n: st.n, id, head: st.head, at: st.at, events: st.events, key_id: st.signer.key_id, sig_scheme: st.sig_scheme };
     prev = { id, events: st.events, head: st.head, n: st.n };
   }
   const last = rows[rows.length - 1]!;

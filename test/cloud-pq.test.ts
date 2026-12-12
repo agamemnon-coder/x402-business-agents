@@ -322,6 +322,28 @@ describe("signed checkpoints over a company's security events", { timeout: 30_00
     expect(await makeSecurityCheckpoint(c.env.sql, a.id, later(2))).toMatchObject({ made: false, reason: "refused" });
   });
 
+  it("never signs over the newest row swapped in the gap (same n, at and events, another statement): raced, nothing signed", async () => {
+    await event(a, "se_t1");
+    await makeSecurityCheckpoint(c.env.sql, a.id, c.clock.now);
+    await event(a, "se_t2");
+    let reads = 0;
+    const sql = new Proxy(c.env.sql, {
+      get(target, prop, recv) {
+        const v = Reflect.get(target, prop, recv) as unknown;
+        if (prop !== "first" || typeof v !== "function") return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(target) : v;
+        return async (q: string, params: unknown[]) => {
+          if (/FROM security_checkpoints WHERE tenant_id = \? ORDER BY n DESC LIMIT 1/.test(q) && reads++ === 0) {
+            // A forged statement under row 1: n, at and events kept, its id and head another's.
+            await target.run("UPDATE security_checkpoints SET id = ?, head = ? WHERE tenant_id = ? AND n = 1", ["e".repeat(64), "d".repeat(64), a.id]);
+          }
+          return (target.first as (q: string, p: unknown[]) => Promise<unknown>).call(target, q, params);
+        };
+      },
+    }) as Sql;
+    expect(await makeSecurityCheckpoint(sql, a.id, later(1))).toEqual({ made: false, reason: "raced" });
+    expect(await c.env.sql.all("SELECT n FROM security_checkpoints WHERE tenant_id = ? AND n > 1", [a.id])).toHaveLength(0);
+  });
+
   it("refuses a checkpoint with a signature stripped, its scheme downgraded, cut out of the chain, or another company's", async () => {
     await event(a, "se_t1");
     await makeSecurityCheckpoint(c.env.sql, a.id, c.clock.now);
