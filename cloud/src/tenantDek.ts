@@ -32,11 +32,27 @@
 // each again under the company's DEK (read old, write new). A company with its own key in its KMS (./tenantKeys.ts,
 // v3) seals under that instead; its values under a DEK are moved there like any other platform-sealed value.
 //
+// The hybrid wrap (12 Dec 2026; docs/security/post-quantum.md, "Purser Cloud's own records"): with the Worker secret
+// PURSER_DEK_PQ_KEY (32 random bytes, base64: an X-Wing decapsulation key, X25519 + ML-KEM-768, FIPS 203), a DEK is
+// wrapped twice, w2.<pq key id>.<X-Wing ciphertext>.<iv>.<iv>.<ciphertext>: inside, AES-256-GCM under a key derived
+// (HKDF-SHA256) from a fresh X-Wing encapsulation to that key; outside, AES-256-GCM under the KEK's wrap subkey, as w1.
+// Unwrapping needs both secrets. AES-256 is not itself threatened by a known quantum attack: what the layer adds is a
+// second, independent secret with a post-quantum KEM (a leak of OAUTH_TOKEN_KEY alone no longer opens a DEK), and the
+// format to keep DEKs under an ML-KEM layer whatever happens to the outer key.
+//   migration    new DEKs are wrapped w2 as soon as the key is set; a w1 DEK is wrapped again w2 when it is next used
+//                (re-wrapped on read) and by the daily job (hybridWrapDeks), which also moves w2 DEKs off a previous PQ
+//                key (PURSER_DEK_PQ_KEY_PREVIOUS, during its rotation). No value is sealed again.
+//   no downgrade once none of a company's DEKs is w1 any more, the company is marked hybrid (tenant_pq_policy, a row
+//                that is never removed while the company lives): from then on a w1 wrapping of its DEK is refused when
+//                read (one written behind Purser's back does not open), and a new DEK is refused while this cloud has
+//                no PQ key, rather than made classical-only.
+//
 // Every statement names the company (tenant_id = ?), but the daily job's lists of every company's DEKs, which are the
 // platform's; each write those lists lead to names the company again.
 
+import { xwingDecap, xwingEncap, xwingKeygen } from "../../src/crypto/xwingLean.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
-import { fromB64, toB64u } from "./crypto.js";
+import { fromB64, sha256Hex, toB64u } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { formatAllowed, SealError, unsealWith, type KeyEntry, type SealKeyring, type SealPurpose } from "./sealed.js";
 import type { Sql } from "./store.js";
@@ -46,6 +62,7 @@ export const V4 = "v4";
 const SHAPE = /^v4\.[A-Za-z0-9_-]{8}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
 const TENANT = /^t_[A-Za-z0-9_-]{6,64}$/;
 const WRAP = "w1";
+const WRAP_PQ = "w2";
 /** A DEK is rotated by the daily job once it is this old (docs/security/key-management.md: at least yearly). */
 export const DEK_MAX_AGE_DAYS = 365;
 /** A retired DEK is deleted no sooner than this after its retirement (a request that sealed under it just before has long ended). */
@@ -68,6 +85,84 @@ export const dekIdOf = (v: string): string | null => (isDekSealed(v) ? v.split("
 
 const COLS = "tenant_id, id, purpose, version, wrapped, kek_id, state, created_at, retired_at";
 const wrapAad = (r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">) => enc.encode(`purser.dek-wrap/v1|${r.tenant_id}|${r.purpose}|${r.id}|${r.version}`);
+const wrapAadPq = (r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">, kid: string) => enc.encode(`purser.dek-wrap/v2|${r.tenant_id}|${r.purpose}|${r.id}|${r.version}|${kid}`);
+
+// --- The post-quantum layer's key (the Worker secret PURSER_DEK_PQ_KEY, and its previous one during a rotation) -----
+
+interface PqKek { kid: string; publicKey: Uint8Array; secretKey: Uint8Array }
+let pqSeeds: { current: Uint8Array; previous: Uint8Array | null } | null = null;
+let pqKeys: Promise<{ current: PqKek; previous: PqKek | null }> | null = null;
+
+function seedOf(b64: string | null | undefined, name: string): Uint8Array | null {
+  if (!b64 || !b64.trim()) return null;
+  const raw = fromB64(b64.trim());
+  if (raw.byteLength !== 32) throw new Error(`${name} must be 32 random bytes in base64 (openssl rand -base64 32), not ${raw.byteLength} bytes`);
+  return raw;
+}
+
+/** The post-quantum layer's key for this isolate (the Worker's PURSER_DEK_PQ_KEY), and the one before it during its rotation. */
+export function useDekPqKey(b64: string | null | undefined, previous: string | null = null): void {
+  const current = seedOf(b64, "PURSER_DEK_PQ_KEY");
+  pqSeeds = current ? { current, previous: seedOf(previous, "PURSER_DEK_PQ_KEY_PREVIOUS") } : null;
+  pqKeys = null;
+}
+
+/** Whether new DEKs are wrapped hybrid here (the PQ key is set). */
+export const dekPqReady = (): boolean => pqSeeds !== null;
+
+async function pqKeysOf(): Promise<{ current: PqKek; previous: PqKek | null } | null> {
+  if (!pqSeeds) return null;
+  const seeds = pqSeeds;
+  pqKeys ??= (async () => {
+    const of = async (seed: Uint8Array): Promise<PqKek> => { const k = xwingKeygen(seed); return { kid: (await sha256Hex(k.publicKey)).slice(0, 8), publicKey: k.publicKey, secretKey: k.secretKey }; };
+    return { current: await of(seeds.current), previous: seeds.previous ? await of(seeds.previous) : null };
+  })();
+  pqKeys.catch(() => { pqKeys = null; });
+  return pqKeys;
+}
+
+/** The PQ layer's key id of a w2 wrapping, or null for any other. */
+export const pqKidOf = (wrapped: string): string | null => (wrapped.startsWith(`${WRAP_PQ}.`) ? wrapped.split(".")[1] ?? null : null);
+
+/** The AES-256-GCM key of the inner layer: HKDF-SHA256 over X-Wing's shared secret, bound to the DEK and the PQ key. */
+async function innerKey(sharedSecret: Uint8Array, aad: Uint8Array): Promise<CryptoKey> {
+  const ikm = await crypto.subtle.importKey("raw", new Uint8Array(sharedSecret), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("purser.dek-wrap/v2"), info: new Uint8Array(aad) }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+// --- Which companies are hybrid (no downgrade) -----------------------------------------------------------------------
+
+/** Also in cloud/migrations/0029_cloud_pq.sql and 0001_init.sql, for a database made before. */
+export const TENANT_PQ_POLICY_TABLE = "CREATE TABLE IF NOT EXISTS tenant_pq_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, deks_hybrid_at TEXT NOT NULL, set_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
+const policyReady = new WeakMap<Sql, Promise<void>>();
+function policyTable(sql: Sql): Promise<void> {
+  let p = policyReady.get(sql);
+  if (!p) { p = sql.run(TENANT_PQ_POLICY_TABLE).then(() => undefined).catch((e: unknown) => { policyReady.delete(sql); throw e; }); policyReady.set(sql, p); }
+  return p;
+}
+
+/** Since when the company's data keys are all hybrid (no classical-only wrapping opens for it), or null. */
+export async function dekHybridSince(sql: Sql, tenantId: string): Promise<string | null> {
+  await policyTable(sql);
+  return (await sql.first<{ deks_hybrid_at: string }>("SELECT deks_hybrid_at FROM tenant_pq_policy WHERE tenant_id = ? AND id = 'main'", [company(tenantId)]))?.deks_hybrid_at ?? null;
+}
+
+/** Marks the company hybrid once it has data keys and none is wrapped classically only. Never unmarks. */
+async function markIfHybrid(sql: Sql, tenantId: string, by: string, now = new Date()): Promise<boolean> {
+  const n = await sql.first<{ all: number; classical: number }>(`SELECT COUNT(*) AS "all", SUM(CASE WHEN wrapped LIKE 'w1.%' THEN 1 ELSE 0 END) AS classical FROM tenant_deks WHERE tenant_id = ?`, [tenantId]);
+  if (!n || !n.all || (n.classical ?? 0) > 0) return false;
+  await policyTable(sql);
+  const r = await sql.run("INSERT INTO tenant_pq_policy (tenant_id, id, deks_hybrid_at, set_by) VALUES (?, 'main', ?, ?) ON CONFLICT(tenant_id, id) DO NOTHING", [tenantId, now.toISOString(), by]);
+  if (r.changes) logEvent("info", "tenant_dek_hybrid", { tenant: tenantId, by });
+  return r.changes === 1;
+}
+
+/** The company's data keys by wrapping, for GET /v1/pq: how many hybrid (w2) and classical-only (w1), and the mark. */
+export async function dekWrapState(sql: Sql, tenantId: string): Promise<{ hybrid: number; classical: number; hybrid_since: string | null; pq_key: boolean }> {
+  const rows = await sql.all<{ wrapped: string }>("SELECT wrapped FROM tenant_deks WHERE tenant_id = ?", [company(tenantId)]);
+  const hybrid = rows.filter((r) => r.wrapped.startsWith(`${WRAP_PQ}.`)).length;
+  return { hybrid, classical: rows.length - hybrid, hybrid_since: await dekHybridSince(sql, tenantId), pq_key: dekPqReady() };
+}
 const valueAad = (tenantId: string, purpose: SealPurpose, dekId: string, aad: string) => enc.encode(`purser.dek/v4|${tenantId}|${purpose}|${dekId}|${aad}`);
 
 function company(tenantId: string): string {
@@ -75,10 +170,31 @@ function company(tenantId: string): string {
   return tenantId;
 }
 
-async function wrap(kek: KeyEntry, raw: Uint8Array<ArrayBuffer>, r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">): Promise<string> {
+/** w1: AES-256-GCM under the KEK's wrap subkey alone (classical only; what every DEK was before 12 Dec 2026). */
+async function wrapClassical(kek: KeyEntry, raw: Uint8Array<ArrayBuffer>, r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">): Promise<string> {
   const iv = secureRandomBytes(12);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(r) }, kek.wrap, raw));
   return `${WRAP}.${toB64u(iv)}.${toB64u(ct)}`;
+}
+
+/** w2: inside, AES-256-GCM under X-Wing's fresh shared secret (HKDF); outside, AES-256-GCM under the KEK's wrap subkey. */
+async function wrapHybrid(kek: KeyEntry, pq: PqKek, raw: Uint8Array<ArrayBuffer>, r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">): Promise<string> {
+  const aad = wrapAadPq(r, pq.kid);
+  const { enc: kemCt, sharedSecret } = xwingEncap(pq.publicKey, secureRandomBytes(64));
+  const iv1 = secureRandomBytes(12), iv2 = secureRandomBytes(12);
+  let inner: Uint8Array<ArrayBuffer>;
+  try { inner = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv1, additionalData: aad }, await innerKey(sharedSecret, aad), raw)); } finally { sharedSecret.fill(0); }
+  const outer = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv2, additionalData: aad }, kek.wrap, inner));
+  return `${WRAP_PQ}.${pq.kid}.${toB64u(kemCt)}.${toB64u(iv1)}.${toB64u(iv2)}.${toB64u(outer)}`;
+}
+
+/** A DEK's wrapping under the current keys: hybrid when the PQ key is set; classical only otherwise, refused for a hybrid company. */
+async function wrap(sql: Sql, kek: KeyEntry, raw: Uint8Array<ArrayBuffer>, r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">): Promise<string> {
+  const pq = await pqKeysOf();
+  if (pq) return wrapHybrid(kek, pq.current, raw, r);
+  const since = await dekHybridSince(sql, r.tenant_id);
+  if (since) throw new DekUnavailable(`this company's data keys are hybrid post-quantum since ${since}, and this cloud has no post-quantum key (PURSER_DEK_PQ_KEY): no data key is wrapped classically only for it`);
+  return wrapClassical(kek, raw, r);
 }
 
 /** The KEK entry that wrapped a DEK: the current secret, or the previous one during a rotation; none: DekUnavailable. */
@@ -88,16 +204,40 @@ function kekOf(ring: SealKeyring, r: DekRow): KeyEntry {
   throw new DekUnavailable("the company's data key was wrapped by a key this cloud no longer has (set OAUTH_TOKEN_KEY_PREVIOUS during a rotation)");
 }
 
-/** The DEK's raw bytes (the caller zeroes them): only to import it or wrap it again. */
-async function unwrapRaw(ring: SealKeyring, r: DekRow): Promise<Uint8Array<ArrayBuffer>> {
+/** The DEK's raw bytes (the caller zeroes them): only to import it or wrap it again. A w1 wrapping of a hybrid company is refused. */
+async function unwrapRaw(sql: Sql, ring: SealKeyring, r: DekRow): Promise<Uint8Array<ArrayBuffer>> {
   const kek = kekOf(ring, r);
-  const [w, iv, ct, extra] = r.wrapped.split(".");
-  if (w !== WRAP || !iv || !ct || extra !== undefined) throw new DekUnavailable("the company's data key is not stored in a form this cloud reads");
+  const parts = r.wrapped.split(".");
   let raw: Uint8Array<ArrayBuffer>;
-  try {
-    raw = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv), additionalData: wrapAad(r) }, kek.wrap, fromB64(ct)));
-  } catch {
-    throw new DekUnavailable("the company's data key does not unwrap (tampered, or another company's or purpose's)");
+  if (parts[0] === WRAP) {
+    const [, iv, ct, extra] = parts;
+    if (!iv || !ct || extra !== undefined) throw new DekUnavailable("the company's data key is not stored in a form this cloud reads");
+    const since = await dekHybridSince(sql, r.tenant_id);
+    if (since) {
+      logEvent("error", "tenant_dek_downgrade_refused", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id });
+      throw new DekUnavailable(`the company's data key is wrapped classically only, but its data keys are hybrid post-quantum since ${since}: refused (no downgrade)`);
+    }
+    try {
+      raw = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv), additionalData: wrapAad(r) }, kek.wrap, fromB64(ct)));
+    } catch {
+      throw new DekUnavailable("the company's data key does not unwrap (tampered, or another company's or purpose's)");
+    }
+  } else if (parts[0] === WRAP_PQ) {
+    const [, kid, kemCt, iv1, iv2, ct, extra] = parts;
+    if (!kid || !kemCt || !iv1 || !iv2 || !ct || extra !== undefined) throw new DekUnavailable("the company's data key is not stored in a form this cloud reads");
+    const keys = await pqKeysOf();
+    const pq = keys?.current.kid === kid ? keys.current : keys?.previous?.kid === kid ? keys.previous : null;
+    if (!pq) throw new DekUnavailable(`the company's data key is wrapped under post-quantum key ${kid}, which this cloud does not have (set PURSER_DEK_PQ_KEY, and PURSER_DEK_PQ_KEY_PREVIOUS during its rotation)`);
+    const aad = wrapAadPq(r, kid);
+    try {
+      const inner = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv2), additionalData: aad }, kek.wrap, fromB64(ct)));
+      const ss = xwingDecap(fromB64(kemCt), pq.secretKey);
+      try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv1), additionalData: aad }, await innerKey(ss, aad), inner)); } finally { ss.fill(0); inner.fill(0); }
+    } catch {
+      throw new DekUnavailable("the company's data key does not unwrap (tampered, or another company's or purpose's)");
+    }
+  } else {
+    throw new DekUnavailable("the company's data key is not stored in a form this cloud reads");
   }
   if (raw.byteLength !== 32) { raw.fill(0); throw new DekUnavailable("the company's data key is not 32 bytes"); }
   return raw;
@@ -109,13 +249,24 @@ async function unwrapRaw(ring: SealKeyring, r: DekRow): Promise<Uint8Array<Array
 const MAX_KEPT = 512;
 const kept = new Map<string, Promise<CryptoKey>>();
 
-async function dekKey(ring: SealKeyring, r: DekRow): Promise<CryptoKey> {
+async function dekKey(sql: Sql, ring: SealKeyring, r: DekRow): Promise<CryptoKey> {
   kekOf(ring, r);
+  // A classical-only wrapping is checked against the company's mark on every use, kept or not (no downgrade).
+  if (r.wrapped.startsWith(`${WRAP}.`) && kept.has(`${r.tenant_id}|${r.purpose}|${r.id}|${r.version}|${r.kek_id}|${r.wrapped}`)) {
+    const since = await dekHybridSince(sql, r.tenant_id);
+    if (since) throw new DekUnavailable(`the company's data key is wrapped classically only, but its data keys are hybrid post-quantum since ${since}: refused (no downgrade)`);
+  }
+  // A hybrid wrapping opens only while this cloud has its post-quantum key, kept or not (as the KEK, kekOf above).
+  const kid = pqKidOf(r.wrapped);
+  if (kid !== null) {
+    const keys = await pqKeysOf();
+    if (!keys || (keys.current.kid !== kid && keys.previous?.kid !== kid)) throw new DekUnavailable(`the company's data key is wrapped under post-quantum key ${kid}, which this cloud does not have (set PURSER_DEK_PQ_KEY, and PURSER_DEK_PQ_KEY_PREVIOUS during its rotation)`);
+  }
   const k = `${r.tenant_id}|${r.purpose}|${r.id}|${r.version}|${r.kek_id}|${r.wrapped}`;
   let p = kept.get(k);
   if (!p) {
     p = (async () => {
-      const raw = await unwrapRaw(ring, r);
+      const raw = await unwrapRaw(sql, ring, r);
       try { return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); } finally { raw.fill(0); }
     })();
     kept.set(k, p);
@@ -136,7 +287,7 @@ async function newRow(sql: Sql, ring: SealKeyring, tenantId: string, purpose: Se
   const r = { tenant_id: tenantId, id: toB64u(secureRandomBytes(6)), purpose, version: (last?.v ?? 0) + 1 };
   const raw = secureRandomBytes(32);
   let wrapped: string;
-  try { wrapped = await wrap(ring.current, raw, r); } finally { raw.fill(0); }
+  try { wrapped = await wrap(sql, ring.current, raw, r); } finally { raw.fill(0); }
   return { ...r, wrapped, kek_id: ring.current.id, state: "active", created_at: now.toISOString(), retired_at: null };
 }
 
@@ -153,7 +304,8 @@ async function activeDek(sql: Sql, ring: SealKeyring, tenantId: string, purpose:
   try {
     const i = insertOf(r);
     await sql.run(i.sql, i.params);
-    logEvent("info", "tenant_dek_created", { tenant: tenantId, purpose, dek: r.id, version: r.version });
+    logEvent("info", "tenant_dek_created", { tenant: tenantId, purpose, dek: r.id, version: r.version, wrap: r.wrapped.slice(0, 2) });
+    await markIfHybrid(sql, tenantId, "first_key").catch(() => false);
     return r;
   } catch (e) {
     const won = await activeRow(sql, tenantId, purpose);
@@ -166,7 +318,8 @@ async function activeDek(sql: Sql, ring: SealKeyring, tenantId: string, purpose:
 export async function sealUnderDek(sql: Sql, ring: SealKeyring, tenantId: string, purpose: SealPurpose, plain: string, aad: string): Promise<string> {
   formatAllowed(V4);
   const dek = await activeDek(sql, ring, company(tenantId), purpose);
-  const key = await dekKey(ring, dek);
+  const key = await dekKey(sql, ring, dek);
+  await upgradeOnRead(sql, ring, dek);
   const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: valueAad(tenantId, purpose, dek.id, aad) }, key, enc.encode(plain)));
   return `${V4}.${dek.id}.${toB64u(iv)}.${toB64u(ct)}`;
@@ -179,12 +332,66 @@ export async function openUnderDek(sql: Sql, ring: SealKeyring, tenantId: string
   const [, id, iv, ct] = sealed.split(".") as [string, string, string, string];
   const row = TENANT.test(tenantId) ? await rowById(sql, tenantId, id) : null;
   if (!row || row.purpose !== purpose) throw new DekUnavailable("no data key of this company opens this value (deleted, another company's or another purpose's)");
-  const key = await dekKey(ring, row);
+  const key = await dekKey(sql, ring, row);
+  let plain: string;
   try {
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv), additionalData: valueAad(tenantId, purpose, id, aad) }, key, fromB64(ct)));
+    plain = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv), additionalData: valueAad(tenantId, purpose, id, aad) }, key, fromB64(ct)));
   } catch {
     throw new SealError("a sealed value does not open for this company, purpose and field");
   }
+  await upgradeOnRead(sql, ring, row);
+  return plain;
+}
+
+/**
+ * Re-wrapped on read: a DEK this cloud just used, still wrapped classically only (w1), or hybrid under a previous PQ
+ * key, is wrapped again hybrid under the current one, written only if its row still holds what was read; the company
+ * is marked hybrid once none of its DEKs is w1. Best effort: the request it rides on is never failed by it.
+ */
+async function upgradeOnRead(sql: Sql, ring: SealKeyring, r: DekRow): Promise<void> {
+  try {
+    const pq = await pqKeysOf();
+    if (!pq || pqKidOf(r.wrapped) === pq.current.kid) return;
+    if (await rewrapOne(sql, ring, r, pq.current)) await markIfHybrid(sql, r.tenant_id, "rewrapped_on_read");
+  } catch (e) {
+    logEvent("warn", "tenant_dek_upgrade_waits", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+  }
+}
+
+/** One DEK unwrapped and wrapped again hybrid under the current KEK and PQ key, if its row is unchanged; true when written. */
+async function rewrapOne(sql: Sql, ring: SealKeyring, r: DekRow, pq: PqKek): Promise<boolean> {
+  const raw = await unwrapRaw(sql, ring, r);
+  let wrapped: string;
+  try { wrapped = await wrapHybrid(ring.current, pq, raw, r); } finally { raw.fill(0); }
+  return (await sql.run("UPDATE tenant_deks SET wrapped = ?, kek_id = ? WHERE tenant_id = ? AND id = ? AND wrapped = ?", [wrapped, ring.current.id, r.tenant_id, r.id, r.wrapped])).changes === 1;
+}
+
+/**
+ * The daily job's sweep to the hybrid wrap: every DEK wrapped classically only (w1), or hybrid under a PQ key that is
+ * not the current one, is wrapped again hybrid under the current keys; each company left with no w1 DEK is marked
+ * hybrid. Nothing without the PQ key. unopenable: DEKs that do not unwrap (each logged).
+ */
+export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date()): Promise<{ wrapped: number; left: number; unopenable: number; marked: number }> {
+  const out = { wrapped: 0, left: 0, unopenable: 0, marked: 0 };
+  const pq = await pqKeysOf();
+  if (!pq) return out;
+  const rows = await sql.all<DekRow>(`SELECT ${COLS} FROM tenant_deks WHERE wrapped NOT LIKE ?`, [`${WRAP_PQ}.${pq.current.kid}.%`]);
+  const companies = new Set<string>();
+  for (const r of rows) {
+    companies.add(r.tenant_id);
+    let done: boolean;
+    try { done = await rewrapOne(sql, ring, r, pq.current); } catch {
+      out.unopenable++;
+      logEvent("error", "tenant_dek_unwrappable", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, kek_id: r.kek_id });
+      continue;
+    }
+    if (done) out.wrapped++;
+    else out.left++;
+  }
+  // A company whose DEKs were all hybrid already (made after the key was set) is marked too.
+  for (const t of (await sql.all<{ tenant_id: string }>(`SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE ?`, [`${WRAP_PQ}.%`]))) companies.add(t.tenant_id);
+  for (const t of companies) if (await markIfHybrid(sql, t, "sweep", now)) out.marked++;
+  return out;
 }
 
 /**
@@ -241,13 +448,17 @@ export async function rewrapDeks(sql: Sql, ring: SealKeyring): Promise<{ rewrapp
   const rows = await sql.all<DekRow>(`SELECT ${COLS} FROM tenant_deks WHERE kek_id <> ?`, [ring.current.id]);
   for (const r of rows) {
     let raw: Uint8Array<ArrayBuffer>;
-    try { raw = await unwrapRaw(ring, r); } catch {
+    try { raw = await unwrapRaw(sql, ring, r); } catch {
       out.unopenable++;
       logEvent("error", "tenant_dek_unwrappable", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, kek_id: r.kek_id });
       continue;
     }
     let wrapped: string;
-    try { wrapped = await wrap(ring.current, raw, r); } finally { raw.fill(0); }
+    try { wrapped = await wrap(sql, ring.current, raw, r); } catch {
+      out.unopenable++;
+      logEvent("error", "tenant_dek_unwrappable", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, kek_id: r.kek_id });
+      continue;
+    } finally { raw.fill(0); }
     const changed = (await sql.run("UPDATE tenant_deks SET wrapped = ?, kek_id = ? WHERE tenant_id = ? AND id = ? AND wrapped = ?", [wrapped, ring.current.id, r.tenant_id, r.id, r.wrapped])).changes;
     if (changed) out.rewrapped++;
     else out.left++;

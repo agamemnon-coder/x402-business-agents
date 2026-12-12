@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![326 tables, each once, by protection level](https://img.shields.io/badge/tables-326_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-109_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![328 tables, each once, by protection level](https://img.shields.io/badge/tables-328_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 111 tables](https://img.shields.io/badge/Internal-111_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 190
-  "Internal" : 109
+  "Internal" : 111
   "Secret" : 27
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 326 tables, each named once; Restricted 190, Internal 109, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 328 tables, each named once; Restricted 190, Internal 111, Secret 27; none Public.</sub>
 
 ### Secret
 
@@ -134,6 +134,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `second_channel_devices` | Secret | `person` | Since 4 December: the second-channel confirmation devices: the person, the device's public key and its web push subscription (`push_json`, endpoint and keys, a credential), sealed like a passkey (src/policy/secondChannel.ts); runner SQLite |
 | `tenant_keys` | Restricted | none | Since 4 December: which customer-held key (BYOK/HYOK) protects a company's secrets: the KMS key's ARN or resource name, never key material, when it was enabled and checked, and its last error (cloud/migrations/0019_tenant_keys.sql); D1 (cloud) |
 | `tenant_deks` | Secret | `wrapped` | Since 10 December (P04-003, ASVS V6.4.2): each company's own data encryption keys, one per purpose (its OAuth tokens; its webhook secret, alert targets, chat hooks and evidence sink credential) and version, 32 random bytes kept only wrapped (AES-256-GCM) under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, with the id of the secret that wrapped it; never exported or restored, deleted when retired and unused and when the company is purged (cloud/src/tenantDek.ts, cloud/migrations/0024_tenant_deks.sql); D1 (cloud) |
+| `tenant_pq_policy` | Internal |  | Since 12 December (docs/security/post-quantum.md): one row per company once none of its data keys is wrapped classically only any more (when, and what marked it); from then on a classical-only wrapping of its data key is refused (no downgrade). No key material; never removed while the company lives, purged with it; D1 (cloud) |
+| `security_checkpoints` | Internal |  | Since 12 December (docs/security/post-quantum.md): signed checkpoints over each company's security events, each chained to the one before: a statement (the company, its number, the previous one's id, how many events it covers and their hash chain's head, the signer's public keys) and its Ed25519 and ML-DSA-65 signatures. Hashes, counts, public keys and signatures only, no personal data; purged with the company; D1 (cloud) |
 | `sync_channel_keys`, `sync_channel_nonces`, `sync_channel_settings` | Restricted | none | Since 4 December: the runner's post-quantum sync proof (cloud/src/syncChannel.ts, cloud/migrations/0020_sync_channel.sql): a runner's public keys pinned to a sync API key, each proof's single-use nonce until it expires, and whether the company requires the proof; public keys and random values only, never a secret; D1 (cloud) |
 | `pending_changes` | Restricted | `body` | Since 5 December (controls A4f): a change an API key proposed (a key, a person, an invite, an erasure), stored as proposed with its SHA-256, until a signed-in owner confirms it with a fresh passkey assertion or refuses it, a day at most (cloud/src/pendingChanges.ts, cloud/migrations/0021_access_hardening.sql). The body can hold a person's name and e-mail; never a key's secret (a confirmed key's secret is answered to the owner who confirmed it and never stored) |
 | `key_ip_allowlist` | Internal |  | Since 5 December (controls A8): the networks a company's API keys may call from, as CIDR ranges, and who set them when (cloud/src/keyNetwork.ts). Set only by a signed-in owner with a fresh passkey assertion |
