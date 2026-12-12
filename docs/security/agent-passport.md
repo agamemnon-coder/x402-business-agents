@@ -79,6 +79,10 @@ calls, nonce and deadline it shows (`ownersExecuteDigest` in `src/approve/client
 imports, tested against viem and `src/metal/`) and refuses to sign any other bytes, such as a passport challenge or an
 approval challenge for other terms. The CFO issues passports in the browser, where Purser Cloud shows the body signed.
 
+Still trusted: Purser Cloud itself. Its console signs the challenge its server sends, and the same Cloud publishes the
+company keys and CFO passkeys a verifier trusts, so a full compromise of Purser Cloud could mint passports. When issuing
+is built, the console page works out `passportChallenge` from the body it shows, as the phone does for its digest.
+
 With the approval challenge `v1` taken off the crypto-agility list (`PURSER_CRYPTO_DISABLE=challenge-version:v1`), every
 passport is refused too (`challenge_off`).
 

@@ -39,6 +39,7 @@ export function acpSpend(passport: unknown, request: unknown, signature: unknown
   if (!answer.ok) return answer.code === "needs_cfo" ? { ok: false, code: "needs_cfo", reason: "over the passport: the CFO signs this payment on Purser first; no allowance is made", ...(answer.ask ? { ask: answer.ask } : {}) } : { ok: false, code: answer.code, reason: answer.reason };
   const c = answer.charge;
   const until = Math.min(Date.parse(c.passport_valid_until), o.now.getTime() + 15 * 60_000);
-  if (!Number.isFinite(until) || until <= o.now.getTime() || c.checkout_session_id !== s.data.checkout_session_id) return { ok: false, code: "expired", reason: "the passport ends before an allowance could" };
+  if (c.checkout_session_id !== s.data.checkout_session_id) return { ok: false, code: "not_this_charge", reason: "the checked request is not for this checkout session" };
+  if (!Number.isFinite(until) || until <= o.now.getTime()) return { ok: false, code: "expired", reason: "the passport ends before an allowance could" };
   return { ok: true, allowance: AcpAllowance.parse({ reason: "one_time", max_amount: c.amount_cents, currency: c.currency.toLowerCase(), checkout_session_id: c.checkout_session_id, merchant_id: c.payee, expires_at: new Date(until).toISOString() }) };
 }

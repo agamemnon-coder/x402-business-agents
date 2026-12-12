@@ -1846,7 +1846,8 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
       publicKey: {
         // An owners_execute signs the account's on-chain Execute digest as is (the contract checks it so); every other
         // decision signs the approval challenge of its hash.
-        challenge: str(terms.kind) === "owners_execute" && !rejecting ? hexToBytes(str(terms.onchain_digest).slice(2))
+        // The digest comes from the terms checkOption just parsed and checked, never from the caller's copy.
+        challenge: str(terms.kind) === "owners_execute" && !rejecting ? hexToBytes(str(("terms" in again && isObj(again.terms) ? again.terms : {}).onchain_digest).slice(2))
           : await approvalChallenge(rejecting ? await rejectionHash(o.terms_sha256) : o.terms_sha256),
         rpId: location.hostname,
         allowCredentials: credentials.map((c) => ({ type: "public-key" as const, id: b64urlToBytes(c.id) })),
