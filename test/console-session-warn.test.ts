@@ -67,6 +67,15 @@ describe("the page a sign-in returns to", () => {
     }
   });
 
+  it("an agent ask from the phone ping (kept before any sign-in) opens after any company's sign-in; nothing else does so", () => {
+    const ask = `#/passports?ask=ask_${"a1".repeat(16)}`;
+    expect(returnAfterSignIn({ hash: ask, slug: "*", at: T0 }, "acme", T0 + 60_000, RETURN_KEEP_MS)).toBe(ask);
+    expect(returnAfterSignIn({ hash: "#/invoices", slug: "*", at: T0 }, "acme", T0, RETURN_KEEP_MS)).toBeNull();
+    expect(returnAfterSignIn({ hash: `${ask}&x=1`, slug: "*", at: T0 }, "acme", T0, RETURN_KEEP_MS)).toBeNull();
+    expect(returnAfterSignIn({ hash: "#/passports?ask=ask_short", slug: "*", at: T0 }, "acme", T0, RETURN_KEEP_MS)).toBeNull();
+    expect(returnAfterSignIn({ hash: ask, slug: "*", at: T0 }, "acme", T0 + RETURN_KEEP_MS + 1, RETURN_KEEP_MS)).toBeNull();
+  });
+
   it("is nothing when nothing usable was kept", () => {
     for (const v of [null, undefined, "#/invoices", 42, {}, { hash: "#/invoices" }, { hash: "#/invoices", slug: "acme" }, { hash: "#/invoices", slug: "acme", at: "now" }]) {
       expect(returnAfterSignIn(v, "acme", T0, RETURN_KEEP_MS)).toBeNull();

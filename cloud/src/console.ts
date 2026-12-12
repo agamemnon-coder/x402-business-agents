@@ -2300,6 +2300,8 @@ async function route(){
     if(path==='/guest'){if(S)return go(S.guest?GUEST_LANDING:'#/overview');view().replaceChildren(el('p','lede',t('cs.guest.opening')));return guestIn()}
     // A provider's code in the address is spent or useless without a session: it leaves the browser's history at once.
     if(path==='/connect'&&!S){history.replaceState(null,'','#/connections');return go('#/sign-in')}
+    // The phone ping's link to an agent ask: kept in this tab, so Face ID's sign-in opens the ask (./sessionWarn.ts).
+    if(!S&&path==='/passports'&&/^ask_[0-9a-f]{32}$/.test(q.get('ask')||'')){try{sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:'#/passports?ask='+q.get('ask'),slug:'*',at:Date.now()}))}catch(e){}}
     if(!S)return go('#/sign-in');
     if(path==='/'||path==='')return go('#/overview');
     // 11 Dec: which pages this person opens, counted in this browser only (consoleOverviewPlus.ts wgUse): the Overview's quick links.
