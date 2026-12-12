@@ -57,6 +57,26 @@
     ext: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", "M15 3h6v6", "M10 14 21 3"],
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   };
+  /** Each app's own colours: its logo, its background, its accents. */
+  var THEME = { security: ["#3e63dd", "#12a594"], status: ["#12a594", "#0b7d70"], approvals: ["#f5b91a", "#f76b15"], cloud: ["#46a2ff", "#3e63dd"], audit: ["#8b95aa", "#3a4256"], agents: ["#8e4ec6", "#3e63dd"], ask: ["#d6409f", "#8e4ec6"], kb: ["#f76b15", "#e5484d"], brain: ["#8e4ec6", "#d6409f"], docs: ["#3e63dd", "#46a2ff"], sheets: ["#12a594", "#30a46c"], slides: ["#f76b15", "#f5b91a"], files: ["#f5b91a", "#d99a00"], vps: ["#00a2c7", "#3e63dd"], pilot: ["#30a46c", "#12a594"], print: ["#6e56cf", "#3e63dd"], office: ["#e5484d", "#f76b15"], releases: ["#46a2ff", "#8e4ec6"], socials: ["#0090ff", "#46a2ff"], settings: ["#5b6274", "#2b3040"], migrate: ["#00a2c7", "#12a594"], welcome: ["#f5b91a", "#d6409f"], apps: ["#6ea8ff", "#34d399"] };
+  var LOGO_N = 0;
+  /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
+  function logo(name, size) {
+    var c = THEME[name] || THEME.apps, id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
+    var defs = s("defs");
+    var lg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: "1", y2: "1" }); lg.appendChild(s("stop", { offset: "0", "stop-color": c[0] })); lg.appendChild(s("stop", { offset: "1", "stop-color": c[1] })); defs.appendChild(lg);
+    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "0", y2: "1" }); gl.appendChild(s("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": ".38" })); gl.appendChild(s("stop", { offset: ".55", "stop-color": "#fff", "stop-opacity": "0" })); defs.appendChild(gl);
+    g.appendChild(defs);
+    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "12", fill: "url(#" + id + ")" }));
+    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "12", fill: "url(#" + id + "g)" }));
+    g.appendChild(s("rect", { x: "2.5", y: "2.5", width: "43", height: "43", rx: "11.5", fill: "none", stroke: "rgba(255,255,255,.35)", "stroke-width": "1" }));
+    var gly = s("g", { transform: "translate(12 12)", class: "logo-g" });
+    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "#fff", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
+    g.appendChild(gly);
+    return g;
+  }
+  /** The page takes the app's colours: background, accents (desk.css reads --app-a and --app-b). */
+  function paintTheme(app) { var c = THEME[app] || THEME.apps, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
   function icon(name) { var g = s("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); (ICON[name] || []).forEach(function (d) { g.appendChild(s("path", { d: d })); }); return g; }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -120,11 +140,11 @@
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     if (WINDOW) return;
-    r.appendChild(ui("nav", [icon("apps"), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));
+    r.appendChild(ui("nav", [logo("apps", 28), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));
     APPS.forEach(function (a) {
       if (!ACTIONS["open." + a[0]]) return;
       if (a[2]) r.appendChild(h("div", { cls: "sec", text: a[2] }));
-      r.appendChild(ui("nav", [icon(a[0]), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0], title: a[1], "aria-label": a[1] }));
+      r.appendChild(ui("nav", [logo(a[0], 28), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0], title: a[1], "aria-label": a[1] }));
     });
     r.appendChild(h("div", { cls: "spacer" }));
     r.appendChild(h("div", { cls: "foot" }, h("b", { text: "Purser OS Workstation" }), h("br"), "45.2026.12 · signed image", h("br"), h("span", { cls: "tm", text: "Test money only" })));
@@ -172,7 +192,7 @@
     APPS.forEach(function (a) {
       var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
       if (a[2]) { sec = h("div", { cls: "launcher-sec" }, h("h3", { text: a[2] }), h("div", { cls: "launcher-row" })); grid.appendChild(sec); }
-      sec.lastChild.appendChild(ui("pick", [h("span", { cls: "launcher-ic" }, icon(a[0])), h("b", { text: a[1] }), h("span", { text: act2.hint || "" })], function () { o.hidden = true; o.textContent = ""; go(a[0]); }, { cls: "launcher-app" }));
+      sec.lastChild.appendChild(ui("pick", [h("span", { cls: "launcher-ic" }, logo(a[0], 44)), h("b", { text: a[1] }), h("span", { text: act2.hint || "" })], function () { o.hidden = true; o.textContent = ""; go(a[0]); }, { cls: "launcher-app" }));
     });
     o.textContent = ""; o.appendChild(h("div", { cls: "launcher", role: "dialog", "aria-label": "All apps" }, h("div", { cls: "launcher-head" }, h("b", { text: "Purser OS" }), h("span", { text: "Every app is also in the laptop's own app grid; this is the same list." })), grid)); o.hidden = false;
     o.onclick = function (e) { if (e.target === o) { o.hidden = true; o.textContent = ""; o.onclick = null; } };
@@ -698,6 +718,7 @@
     if (!asked && location.hash) toast("There is no app called \u201c" + hsh[0].slice(0, 40) + "\u201d here; the Security Center is shown.", "warn");
     APP = asked || "security"; SUB = hsh.slice(1).join("/");
     document.getElementById("app-title").textContent = TITLES[APP];
+    paintTheme(APP); var al = document.getElementById("app-logo"); if (al) { al.textContent = ""; al.appendChild(logo(APP, 30)); }
     document.title = TITLES[APP] + " · Purser OS";
     rail();
     var view = VIEWS.get(APP) || viewSecurity;
