@@ -2331,9 +2331,9 @@
   {
    "id": "P08-006",
    "title": "Authenticator attestation and AAGUID policy with documented limitations",
-   "status": "partial",
-   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md",
-   "gap": "Attestation is 'none' for most legs (AAGUID is the authenticator's own claim); no AAGUID allowlist enforced for CFO passkeys in Cloud.",
+   "status": "done",
+   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md; AAGUID allowlist for approval keys, off until set, fails closed: cloud/src/passkeyAaguid.ts, gate in cloud/src/engine/routes.ts; test/cloud-passkey-aaguid.test.ts; limits in docs/security/pq-passkey.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6641,9 +6641,9 @@
   {
    "id": "P19-006",
    "title": "Formal specification of hybrid enrollment, authorization, key rotation and recovery",
-   "status": "partial",
-   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh)",
-   "gap": "Hybrid authorization, upgrade, and key enrolment, rotation and revocation are modelled; recovery and cooling-off are not, and the key model has no conformance vectors to the code.",
+   "status": "done",
+   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh); recovery and cooling-off modelled: formal/PurserKeyRotation.tla, formal/KeyRecoveryGuard.tla; 378 conformance vectors formal/vectors/key-recovery.json replayed in test/formal-key-conformance.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -9162,8 +9162,8 @@
    "id": "X-PLAN-028",
    "title": "A second family beside structured lattices (SLH-DSA root, FrodoKEM/McEliece/HQC), combined",
    "status": "partial",
-   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts",
-   "gap": "Hash-based root seal exists; the combined second KEM leg is experimental and not in the default approval or archive path.",
+   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts; X-Wing + FrodoKEM-976 archive suite behind PURSER_ARCHIVE_SECOND_FAMILY: src/crypto/pqenc/archive.ts; downgrade refused: test/pq-archive-second-family.test.ts",
+   "gap": "Built and tested; stays off in the crypto kill switch until an independent review lists FrodoKEM-976.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10571,9 +10571,9 @@
   {
    "id": "X-591-052",
    "title": "End-to-end encrypted, signed, PQ-hybrid sync of brain and settings between devices",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "done",
+   "evidence": "; E2E signed PQ-hybrid device sync: appliance/workstation/src/e2e/signcrypt.ts, deviceSync.ts; replay, fork, rollback refused: test/workstation-device-sync.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "XL"
@@ -11331,9 +11331,9 @@
   {
    "id": "X-591-128",
    "title": "Secure messages and mail with other people from Purser OS: end-to-end, post-quantum hybrid (the pqenc envelope), keys on the device, through a relay that sees only sealed envelopes",
-   "status": "open_code",
-   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient)",
-   "gap": "Not built: the envelope exists; the contacts' keys, the relay, the messages and mail apps do not.",
+   "status": "partial",
+   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient); contacts (pinned, safety number) and secure messages library: appliance/workstation/src/e2e/messages.ts; test/workstation-secure-messages.test.ts",
+   "gap": "Library done; the relay and the messages and mail apps are open.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

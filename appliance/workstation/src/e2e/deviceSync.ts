@@ -158,7 +158,14 @@ export class DeviceSync {
     const out: PullResult = { applied: [], refused: [], held: 0 };
     const pinned = (fp: string) => (this.state.devices[fp] && fp !== this.fingerprint ? parseCard(this.state.devices[fp]) : null);
     const ready: { rec: SyncRecord; from: string }[] = [];
-    for (const h of this.state.held) ready.push({ rec: RecordSchema.parse(JSON.parse(h.inner)), from: h.from });
+    // A held record that no longer reads (state tampered at rest) is refused on its own, never aborting the pull.
+    for (const h of this.state.held) {
+      let rec: unknown;
+      try { rec = JSON.parse(h.inner); } catch { rec = null; }
+      const r = RecordSchema.safeParse(rec);
+      if (r.success) ready.push({ rec: r.data, from: h.from });
+      else out.refused.push({ from: h.from, code: "malformed", message: "a held record no longer reads: refused" });
+    }
     this.state.held = [];
     for (const blob of await this.transport.take(this.fingerprint)) {
       try {

@@ -86,6 +86,22 @@ describe("sync between two devices", () => {
     expect(r.refused).toEqual([]);
     expect(b.value("setting", "n")).toBe("3");
   });
+
+  it("a held record tampered at rest is refused on its own; the pull goes on", async () => {
+    const { a, b, t } = pair();
+    a.set("setting", "n", "1"); await a.push(NOW);
+    a.set("setting", "n", "2"); await a.push(NOW);
+    const box = (t as MemoryTransport).boxes.get(b.fingerprint)!;
+    (t as MemoryTransport).boxes.set(b.fingerprint, [box[1]!]);
+    expect((await b.pull()).held).toBe(1);
+    const state = b.toJSON() as unknown as { held: { inner: string }[] };
+    state.held[0]!.inner = "{not a record";
+    const again = DeviceSync.fromJSON(phone, state, t);
+    (t as MemoryTransport).boxes.set(again.fingerprint, [box[0]!]);
+    const r = await again.pull();
+    expect(r.refused).toEqual([expect.objectContaining({ code: "malformed" })]);
+    expect(again.value("setting", "n")).toBe("1");
+  });
 });
 
 describe("refused", () => {
