@@ -70,7 +70,7 @@ COPY workstation/dist/ /usr/lib/purser/workstation/
 COPY mkosi.extra/usr/share/plymouth/themes/purser/ /usr/share/plymouth/themes/purser/
 COPY workstation/keys/ /usr/share/purser/workstation/
 # The vault's own image (vault/build-vault.sh: erofs root and the pinned guest kernel), or its placeholder: without the
-# image the vault never starts and the Security Center says so (the workflow builds it before this image).
+# image the vault never starts and the Security Center says so (build it with vault/build-vault.sh first; the published workflow ships the placeholder only).
 COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
 # The tamper seal's check (the appliance's own script and unit, one copy): PCRs 0, 2, 4, 7 against the owner's record.
 COPY hardening/mkosi.extra/usr/libexec/purser/purser-seal /usr/libexec/purser/purser-seal
