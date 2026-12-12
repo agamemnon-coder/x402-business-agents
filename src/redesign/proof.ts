@@ -5,7 +5,6 @@
 // Airi runs, Airwallex read back, every check (who stopped what, the Face ID decisions: one number, from the run's
 // ledger), the business and the Archive; the utility links last. Nothing typed in by hand.
 
-import { CFO_SUMMARY_CSS, cfoSummaryHtml } from "./proofCfo.js";
 import { AWX_LIVE_CSS, AWX_LIVE_JS, awxLiveHtml } from "./awxLive.js";
 import { VISA_MEETS_ID } from "./visaStory.js";
 import { COUNT_JS } from "./stats.js";
@@ -46,6 +45,7 @@ import { RISKS_CSS, risksHtml } from "./proofRisks.js";
 import { nameBareRecordLinks } from "./linkNames.js";
 import { PROOF_QUESTIONS_CSS, PROOF_QUESTIONS_JS, placeTiles, questionHtml, questionNavHtml, type QExtras, type QuestionId } from "./proofQuestions.js";
 import { PROOF_TOP_CSS, PROOF_WAVE_JS, archHtml, proofHeroHtml } from "./proofArch.js";
+import { PROOF_GLASS_CSS } from "./proofGlass.js";
 import { CHAIN_CHECK_CSS, CHAIN_CHECK_JS, CHAIN_CHECK_TITLE, chainCheckHtml, chainChecks } from "./chainCheck.js";
 import { PROOF_CHARTS_CSS, chartHtml, coverageChart, evalChart, liveRunsChart, redTeamChart, refusalsChart } from "./proofCharts.js";
 import { ASSET_VERSIONS, versioned, type VersionedAsset } from "../ui/assetVersions.js";
@@ -566,7 +566,7 @@ const COMMANDS_CSS = `
 `;
 
 /** The one line under the heading (the owner, 13 Nov: "the proof is what we need"). */
-export const PROOF_LEAD = "What ran live, when, and how to verify it yourself. Sandbox and testnet, test money.";
+export const PROOF_LEAD = "What ran, when, and how to check it. Sandbox and testnet, test money.";
 
 export function proofCardsHtml(cards: SummaryCard[]): string {
   if (!cards.length) return "";
@@ -692,7 +692,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // main run of 3 Nov, the run the film plays, keeps every figure it had, in the folds, under its own label and day.
   const stats = proofScaleStats(), band = (...labels: string[]) => {
     const s = stats.filter((x) => labels.some((l) => x.label.startsWith(l)));
-    return s.length ? `<div class="pq-band"><p class="pq-bl">${esc("Across all records, as built:")}</p>${scaleBandHtml(s, "Across every record", { strip: true })}</div>` : "";
+    return s.length ? `<div class="pq-band"><p class="pq-bl">${esc("All records, as built")}</p>${scaleBandHtml(s, "Across every record", { strip: true })}</div>` : "";
   };
   const deep = (summary: string, inner: string, id = "") => (inner.trim() ? `<details class="deep"${id ? ` id="${id}"` : ""}><summary>${esc(summary)}</summary>${inner}</details>` : "");
   const wall = committedWall();
@@ -751,9 +751,10 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // 21 Nov (Max, his mockup): the heading over the wave with four figures; the eight stages, each with what was verified
   // and its links; how it fits together; then the evidence by category, every figure a drawing; the business, the
   // archive and the utility links last.
-  // 2 Dec (site audit): five lines for a CFO first (./proofCfo.ts), every figure a wall tile with its record; the rest below.
+  // 12 Dec 2026 (the owner: "remove the In five lines, for a CFO block; as sleek as the homepage, glass, an icon with thin
+  // light text, much less text"): the five lines of 2 Dec are gone (each figure stays a wall tile below, with its record);
+  // the head opens the page; the look is ./proofGlass.ts.
   const body = `<main class="proofp">
-  ${cfoSummaryHtml(wall)}
   ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a><a class="promo" href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(PROMO_LINK)}&nbsp;↗</a></p>`)}
   <div class="wrap">
   ${flowHtml(wall)}
@@ -770,7 +771,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // No footer link to /visa since 12 Nov (before: "Extra, not an award entry", jury review, 6 Nov, #7): Visa is a
   // section of its own now ("Built on", the Airi run's fold); Home drops it too.
   return page({
-    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + CFO_SUMMARY_CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${PROOF_WAVE_JS}\n${VERIFY_TERMS_JS}\n${MOTION_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false,
+    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS + PROOF_GLASS_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${PROOF_WAVE_JS}\n${VERIFY_TERMS_JS}\n${MOTION_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false,
     source: `Source: ${run.file} (${run.name}) and the run records in docs/runs and docs/evals.`,
   });
 }

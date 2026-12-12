@@ -19,7 +19,8 @@ export interface RiskRow {
 export const CONTROLS_DOC = "docs/compliance/controls.md";
 
 export const RISKS_HEAD = "For auditors: the usual payables risks";
-export const RISKS_NOTE = "Each risk, the control in Purser that answers it, and the record that shows it working. Test money only; mapped by us, not audited.";
+export const RISKS_NOTE = "Test money only; mapped by us, not audited.";
+export const RISKS_SUMMARY = "Each risk, its control, its record";
 
 export const RISK_ROWS: readonly RiskRow[] = [
   {
@@ -59,15 +60,21 @@ const link = (r: { href: string; label: string }) => r.href.startsWith("#")
   : `<a href="${esc(REPO_BLOB + r.href)}" target="_blank" rel="noopener">${esc(r.label)}<span class="vh"> (GitHub, opens in a new tab)</span>&nbsp;↗</a>`;
 
 export function risksHtml(rows: readonly RiskRow[] = RISK_ROWS): string {
-  return `<section class="prisk card" id="auditors" aria-labelledby="h-auditors"><h2 id="h-auditors">${esc(RISKS_HEAD)}</h2><p>${esc(RISKS_NOTE)} <a href="${esc(REPO_BLOB + CONTROLS_DOC)}" target="_blank" rel="noopener">Control map<span class="vh"> (GitHub, opens in a new tab)</span>&nbsp;↗</a></p>
+  // 12 Dec 2026 (the owner: "much less text"): the table in one fold under its heading; every row, control and record kept.
+  return `<section class="prisk card" id="auditors" aria-labelledby="h-auditors"><details><summary><h2 id="h-auditors">${esc(RISKS_HEAD)}</h2><span class="prisk-s">${esc(RISKS_SUMMARY)}</span></summary><p>${esc(RISKS_NOTE)} <a href="${esc(REPO_BLOB + CONTROLS_DOC)}" target="_blank" rel="noopener">Control map<span class="vh"> (GitHub, opens in a new tab)</span>&nbsp;↗</a></p>
 <div class="prisk-t"><table><thead><tr><th scope="col">Risk</th><th scope="col">Purser's control</th><th scope="col">The record</th></tr></thead><tbody>
 ${rows.map((r) => `<tr><th scope="row">${esc(r.risk)}</th><td>${esc(r.control)} <small data-rec="${esc(/^PC-/.test(r.ids) ? CONTROLS_DOC : r.ids)}">${esc(r.ids)}</small></td><td>${r.records.map(link).join("<br>")}</td></tr>`).join("\n")}
-</tbody></table></div></section>`;
+</tbody></table></div></details></section>`;
 }
 
 export const RISKS_CSS = `
 .prisk { margin: 24px 0 8px; padding: 20px; }
-.prisk h2 { font-size: clamp(20px, 2.2vw, 26px); margin: 0 0 6px; }
+.prisk h2 { font-size: clamp(20px, 2.2vw, 26px); margin: 0; }
+.prisk summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 44px; }
+.prisk summary::-webkit-details-marker { display: none; }
+.prisk summary::after { content: "▾"; margin-left: auto; color: var(--accent); } .prisk details[open] summary::after { content: "▴"; }
+.prisk .prisk-s { font-size: 14.5px; color: var(--muted); }
+.prisk details[open] > p { margin-top: 12px; }
 .prisk > p { margin: 0 0 12px; color: var(--muted); font-size: 15.5px; }
 .prisk-t { overflow-x: auto; }
 .prisk table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }

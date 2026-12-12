@@ -273,10 +273,11 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
   // fits together, the categories as links, then one section per category; the business and the archive folded; the
   // utility links last. The guarantees are in sight in "Policy and limits" (test/guarantees.test.ts).
   it("has the head (heading, lead, film link, four figures), the stages, the architecture, the categories, then the sections", () => {
-    // 2 Dec (site audit): the five lines for a CFO first (test/proof-cfo-summary.test.ts), then the head as before.
-    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp"> <section class="pcfo" id="cfo-summary"[\s\S]*?<\/section> <section class="pxh" aria-labelledby="pxh-h"> <canvas class="px-wave" aria-hidden="true"><\/canvas> <div class="wrap"> <div class="pxh-top"><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <section class="prisk card" id="auditors"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
+    // 12 Dec 2026 (the owner): the five lines for a CFO of 2 Dec are gone; the head opens the page, its pictogram beside the heading.
+    expect(main).not.toContain('class="pcfo"');
+    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp"> <section class="pxh" aria-labelledby="pxh-h"> <canvas class="px-wave" aria-hidden="true"><\/canvas> <div class="wrap"> <div class="pxh-top"><span class="pxh-ic" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <section class="prisk card" id="auditors"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
     expect(main).toContain(`<p class="plead">${PROOF_LEAD}</p>`);
-    expect(PROOF_LEAD).toBe("What ran live, when, and how to verify it yourself. Sandbox and testnet, test money.");
+    expect(PROOF_LEAD).toBe("What ran, when, and how to check it. Sandbox and testnet, test money.");
     expect(main).toContain(flowHtml().slice(0, 400));
     const at = QUESTIONS.map((q) => main.indexOf(`<section class="ewall pq" id="${q.id}"`));
     expect(at.every((i) => i > 0)).toBe(true);

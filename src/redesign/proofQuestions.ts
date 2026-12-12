@@ -25,7 +25,7 @@ export const EVAL_TILE = /^eval-v\d+$/;
 export const QUESTIONS: readonly Question[] = [
   {
     id: "q-live", nav: "Payments", title: "Payments and rails", icon: "arrow-left-right",
-    answer: "Live in the partners' sandboxes and on Alta's testnet, with test money; each figure has its day and its record. A sandbox PAID is the sandbox's simulation.",
+    answer: "Partner sandboxes and Alta's testnet, test money; a sandbox PAID is simulated. Each figure has its day and record.",
     blocks: [
       { id: "pl-airwallex", title: "Airwallex", keys: ["soak-paid", "soak-fx", "try-transfers", "late-failure", "awx-endpoints"] },
       { id: "pl-alta", title: "Alta", keys: ["alta-payments", "alta-series-paid", "alta-merkle", "clearing-load"] },
@@ -37,7 +37,7 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: "q-approvals", nav: "Approvals", title: "Approvals and passkeys", icon: "scan-face",
-    answer: "Above the limit the CFO's passkey signs a hash of the exact terms; the hash travels with the payment, and a copy changed after the signature is refused.",
+    answer: "Above the limit the CFO's passkey signs a hash of the exact terms; a copy changed afterwards is refused.",
     blocks: [
       { id: "signed", title: "Signatures cannot be forged", keys: ["tamper-matrix", "try-hash", "approval-hash", "two-locks", "passkeys-onchain"] },
       { id: "pq-cent", title: "One cent changed after approval", keys: ["try-cent", "soak-negatives"] },
@@ -45,12 +45,12 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: "q-limits", nav: "Policy", title: "Policy and limits", icon: "shield",
-    answer: "Code checks every proposal against the CFO's limits before anything is signed; what is over a limit is refused before money moves. Below: what was tried on purpose, and what stopped it.",
+    answer: "Code checks every proposal against the CFO's limits; over a limit, it is refused before money moves.",
     blocks: [{ id: "pq-refused", title: "Refused before money moved", keys: ["alta-series-refused", "alta-refusal", "visa-refused", "card-cent", "try-held"] }],
   },
   {
     id: "q-books", nav: "Books", title: "Books and T:0", icon: "book-open",
-    answer: "Each payment is posted to the books as journal entries and matched to the partner's own statement, to the cent.",
+    answer: "Every payment is booked and matched to the partner's statement, to the cent.",
     blocks: [
       { id: "pl-t0", title: "T:0", keys: ["t0-readback"] },
       { id: "pq-statement", title: "Matched to the partner's records", keys: ["awx-statement", "spend-bills"] },
@@ -58,12 +58,12 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: "q-ai", nav: "AI", title: "AI and evals", icon: "bot",
-    answer: "Claude decides; code enforces. The held-out evals stand in a script that always says pay for the AI, so they measure the rules, not the model's good behaviour.",
+    answer: "Claude decides; code enforces. The evals use a script that always says pay, so they measure the rules.",
     blocks: [{ id: "pq-ai", title: "Claude decides, code enforces", keys: [EVAL_TILE, "worst-case", "hostile-model", "claude-main", "try-claude", "try-cost"] }],
   },
   {
     id: "q-security", nav: "Security", title: "Security and red team", icon: "shield-check",
-    answer: "Attacked and broken on purpose: our own red team, the public API, chaos and fuzzing. Internal tests, each a committed record with the command that makes it again.",
+    answer: "Our own red team, the public API, chaos and fuzzing: internal tests, each a committed record.",
     blocks: [
       { id: "pq-attacked", title: "Attacked and broken on purpose", keys: ["red-team", "redteam-corpus", "zero-trust", "redteam-api", "chaos-money", "fuzzing"] },
       { id: "pq-site", title: "The public site", keys: ["site-quality", "observatory", "post-quantum", "webkit-try"] },
@@ -71,12 +71,12 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: "q-built", nav: "CI and proofs", title: "CI and formal methods", icon: "git-branch",
-    answer: "Tested, measured and partly proved: each figure below is a committed record, with the command that makes it again.",
+    answer: "Tested, measured and partly proved; each figure is a committed record.",
     blocks: [{ id: "pq-tested", title: "Tested, proved, released", keys: ["coverage", "mutation", "formal-dafny", "formal-tla", "assurance", "ci", "supply-chain", "openssf"] }],
   },
   {
     id: "q-verify", nav: "Verify", title: "Verify it yourself", icon: "badge-check",
-    answer: "The records are in the repository, a proof file checks offline, and one command re-checks the site's figures against them.",
+    answer: "The records are in the repository; a proof file checks offline; one command re-checks every figure.",
     blocks: [{ id: "pq-recheck", title: "Re-checked from the records", keys: ["verify-all", "anchor", "try-proofs", "try-verify"] }],
   },
 ];
@@ -204,11 +204,11 @@ const fold = (id: string | null, summary: string, inner: string, cls = "pq-fold"
 export function questionHtml(p: Placed, x: QExtras = {}): string {
   const blocks = p.blocks.filter((b) => b.tiles.length).map((b) => `<div class="pq-b" id="${esc(b.block.id)}"><div class="pq-bh"><h3>${esc(b.block.title)}</h3><details class="ew-more"><summary>${esc("What each counts")}</summary><ul>${b.tiles.map((t) => tileLine(t)).join("")}</ul></details></div><ul class="ew-ts">${b.tiles.map(tileHtml).join("")}</ul></div>`).join("\n");
   const charts = (x.charts ?? []).filter(Boolean);
-  const more = p.more.length ? fold(null, "More results from the records", `<ul class="pq-list">${p.more.map((t) => tileLine(t)).join("")}</ul>`) : "";
+  const more = p.more.length ? fold(null, "More results", `<ul class="pq-list">${p.more.map((t) => tileLine(t)).join("")}</ul>`) : "";
   const newest = p.q.id === "q-ai" ? p.blocks.flatMap((b) => b.tiles).find((t) => EVAL_TILE.test(t.key)) : undefined;
   // 21 Nov (review: fifteen "Superseded" lines crowd the page, and an older round's lower figure next to the newest reads
   // like a regression): one line says what the rounds are; every earlier round stays, as recorded, one fold further in.
-  const superseded = p.superseded.length ? `<p class="pq-sup">${esc(`${p.superseded.length + (newest ? 1 : 0)} held-out rounds, each written after the last fixes; the newest is the honest one${newest ? ` (eval ${newest.key.slice(5)}, above)` : ""}. In each, a script that always says pay stands in for the AI: the worst case, not Claude.`)}</p>${fold(null, "Every earlier round, as recorded", `<ul class="pq-list">${p.superseded.map((t) => tileLine(t, `Superseded${newest ? ` by eval ${newest.key.slice(5)}` : ""}:`)).join("")}</ul>`, "pq-fold pq-sups")}` : "";
+  const superseded = p.superseded.length ? `<p class="pq-sup">${esc(`${p.superseded.length + (newest ? 1 : 0)} held-out rounds, each after the last fixes; the newest counts${newest ? ` (eval ${newest.key.slice(5)}, above)` : ""}. A script that always says pay stands in for the AI.`)}</p>${fold(null, "Every earlier round, as recorded", `<ul class="pq-list">${p.superseded.map((t) => tileLine(t, `Superseded${newest ? ` by eval ${newest.key.slice(5)}` : ""}:`)).join("")}</ul>`, "pq-fold pq-sups")}` : "";
   const history = [superseded, ...(x.history ?? [])].filter((h) => h.trim()).join("\n");
   return `<section class="ewall pq" id="${p.q.id}" aria-labelledby="h-${p.q.id}" data-rec="${esc(WALL_FILE)}">
 <div class="pq-h"><span class="pq-ic" aria-hidden="true">${picon(p.q.icon, 22)}</span><h2 id="h-${p.q.id}">${esc(p.q.title)}</h2></div>
