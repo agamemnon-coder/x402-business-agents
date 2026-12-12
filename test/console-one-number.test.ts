@@ -17,7 +17,8 @@ describe("one number for what waits", () => {
   it("no console string calls the to-do list 'waiting'; 'waiting' is the CFO's queue only", () => {
     for (const [k, v] of Object.entries(en)) if (k.startsWith("cs.") && /invoices waiting for you/i.test(v)) throw new Error(`${k}: ${v}`);
     expect(en["cs.ov2.wait_h"]).toBe("Invoices to act on");
-    expect(en["cs.ov2.wait_sub"]).toBe("Waiting for the CFO's Face ID: {n}. The rest need a person to check them.");
+    // 12 Dec 2026 (the owner: far less text): one short line, still apart: waiting is the CFO's, the rest a check.
+    expect(en["cs.ov2.wait_sub"]).toBe("{n} wait for the CFO's Face ID; the rest need a check.");
     expect(nl["cs.ov2.wait_h"]).toBe("Facturen om af te handelen");
   });
 

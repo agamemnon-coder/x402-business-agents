@@ -24,7 +24,8 @@ describe("Overview widgets", () => {
 
   it("untouched, the default order; then what the person opens most rises, the work never below second", () => {
     const w = load();
-    expect(w.wgOrder(w.wgState(ME))).toEqual(["work", "figures", "arch", "money", "activity", "flow", "more"]);
+    // 12 Dec 2026: the passports and post-quantum figures are a widget of their own, under the key figures.
+    expect(w.wgOrder(w.wgState(ME))).toEqual(["work", "figures", "trust", "arch", "money", "activity", "flow", "more"]);
     for (let i = 0; i < 5; i++) w.wgUse(ME, "w:flow");
     for (let i = 0; i < 3; i++) w.wgUse(ME, "w:money");
     expect(w.wgOrder(w.wgState(ME)).slice(0, 3)).toEqual(["flow", "work", "money"]);
@@ -39,7 +40,7 @@ describe("Overview widgets", () => {
     expect(s.size).toEqual({});
     const sized = load({ "purser.cloud.wg.t_abc.u_1": JSON.stringify({ size: { work: "s", money: "l", flow: "xxl", evil: "s" } }) });
     expect(sized.wgState(ME).size).toEqual({ work: "s", money: "l" });
-    expect(w.wgOrder(s)).toEqual(["more", "work", "figures", "arch", "money", "activity", "flow"]);
+    expect(w.wgOrder(s)).toEqual(["more", "work", "figures", "trust", "arch", "money", "activity", "flow"]);
     const broken = load({ "purser.cloud.wg.t_abc.u_1": "{not json" });
     // 11 Dec 2026 (the owner: "how money moves twice"): with nothing stored, the invoices' flow starts hidden.
     expect(broken.wgState(ME)).toEqual({ order: null, hidden: ["flow"], uses: {}, size: {} });
