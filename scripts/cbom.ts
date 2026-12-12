@@ -358,7 +358,7 @@ export const ASSETS: Asset[] = [
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
     algorithm: { primitive: "signature", algorithmFamily: "ECDSA", ellipticCurve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
-    uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/, /"ecdsa-p256-sha256"/),
+    uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/, /"ecdsa-p256-sha256"/, /@noble\/curves\/nist\.js/),
     usedFor: "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in); Apple App Attest's attested key and its assertions, which vouch that Purser's genuine iOS app made an app-enclave leg (src/passkey/appAttest.ts; the leg itself is ML-DSA-65)",
     quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -50, -49, -48, RFC 9964; the highest level first) before ES256, and the verifiers check it, so a platform that ships one is used at once.",
     implementation: "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device",
@@ -378,6 +378,14 @@ export const ASSETS: Asset[] = [
     usedFor: "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing; signing the RS256 assertion with which Purser Cloud asks Google for a short-lived Cloud KMS access token for its service account (src/crypto/signer/googleServiceAccount.ts, since 10 Dec, only when PURSER_GCP_KMS_CREDENTIALS is set); the FIDO Metadata Service BLOB (RS256, chained to GlobalSign Root CA - R3) and security keys' attestation chains (src/passkey/mds.ts, src/passkey/attestation.ts)",
     quantum: "Broken by Shor's algorithm. Used only where an outside party chose it; nothing of Purser's own is signed with it to last.",
     implementation: "WebCrypto and node:crypto",
+  },
+  {
+    name: "RSASSA-PSS (RSA-2048+, SHA-256)", ref: "crypto/algorithm/rsassa-pss-sha256", oid: "1.2.840.113549.1.1.10",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    uses: has(/"RSA-PSS"/, /"PS256"/),
+    usedFor: "signing the PS256 client assertion (private_key_jwt, RFC 7523) with which Purser Cloud authenticates to Microsoft Entra's token endpoint once the owner registers a certificate credential (cloud/src/oidc.ts microsoftClientAssertion, X-PLAN-008): the client secret is then never sent",
+    quantum: "Broken by Shor's algorithm. Microsoft's certificate credentials choose RSA; the assertion lives five minutes and authenticates a sign-in that is read only and never approves (a passkey does). It moves when Entra accepts a post-quantum credential.",
+    implementation: "WebCrypto",
   },
   {
     name: "RSASSA-PSS (RSA-4096, SHA-384)", ref: "crypto/algorithm/rsassa-pss-4096-sha384", oid: "1.2.840.113549.1.1.10",

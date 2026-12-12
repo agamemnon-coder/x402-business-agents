@@ -36,8 +36,8 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   [/generateKeyPair(?:Sync)?\("([a-z0-9-]+)"/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
   [/digest\("(SHA-[0-9]+)"/g, (m) => m[1]!],
   [/"(sha1|sha384|sha512)"/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
-  [/"(ECDSA|ECDH|HMAC|HKDF|AES-GCM|AES-CBC|AES-CTR|AES-KW|RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|PBKDF2|X25519)"/g, (m) => ({ ECDSA: "ECDSA P-256", ECDH: "ECDH P-256", HMAC: "HMAC-SHA-256", HKDF: "HKDF-SHA-256", "AES-GCM": "AES-GCM", "RSASSA-PKCS1-v1_5": "RSA", "RSA-OAEP": "RSA-OAEP" })[m[1]!] ?? `unknown WebCrypto ${m[1]}`],
-  [/"(ES256|RS256|PS256|EdDSA|ES384)"/g, (m) => ({ ES256: "ECDSA P-256", RS256: "RSA", EdDSA: "Ed25519" })[m[1]!] ?? `unknown JOSE ${m[1]}`],
+  [/"(ECDSA|ECDH|HMAC|HKDF|AES-GCM|AES-CBC|AES-CTR|AES-KW|RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|PBKDF2|X25519)"/g, (m) => ({ ECDSA: "ECDSA P-256", ECDH: "ECDH P-256", HMAC: "HMAC-SHA-256", HKDF: "HKDF-SHA-256", "AES-GCM": "AES-GCM", "RSASSA-PKCS1-v1_5": "RSA", "RSA-OAEP": "RSA-OAEP", "RSA-PSS": "RSASSA-PSS (RSA-2048+, SHA-256)" })[m[1]!] ?? `unknown WebCrypto ${m[1]}`],
+  [/"(ES256|RS256|PS256|EdDSA|ES384)"/g, (m) => ({ ES256: "ECDSA P-256", RS256: "RSA", EdDSA: "Ed25519", PS256: "RSASSA-PSS (RSA-2048+, SHA-256)" })[m[1]!] ?? `unknown JOSE ${m[1]}`],
   [/namedCurve: "([A-Za-z0-9-]+)"/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
   [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
   [/"rsa"/g, () => "RSA"],
@@ -50,7 +50,7 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   // An ML-DSA key's OID (RFC 9881) in quotes: where a raw key becomes an SPKI, to fingerprint it or to hand it to the
   // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
   [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : m[2] === "/nist.js" ? "ECDSA P-256" : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
   [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
   // Pre-standard (4 Dec 2026): HQC of the specification v5.1 by its library, Falcon round 3 by its module (above).
   [/"@webpqc\/hqc"/g, () => "HQC-256 (specification v5.1)"],

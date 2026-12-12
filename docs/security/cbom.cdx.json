@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:34a72bc9-f614-50c7-86d3-cbc0a086cdf2",
+  "serialNumber": "urn:uuid:ff0e5f38-1346-5829-8d44-cdce5e27a8e2",
   "version": 1,
   "metadata": {
     "component": {
@@ -474,6 +474,9 @@
             "location": "src/proof/tamperMatrix.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/provenance/aiPins.ts"
           },
           {
@@ -804,6 +807,9 @@
             "location": "src/passkey/attestation.ts"
           },
           {
+            "location": "src/passkey/mds.ts"
+          },
+          {
             "location": "src/pwa/appPage.ts"
           }
         ]
@@ -865,6 +871,9 @@
           },
           {
             "location": "src/passkey/attestation.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/time/roughtime.ts"
@@ -1287,6 +1296,9 @@
             "location": "src/crypto/rotation/event.ts"
           },
           {
+            "location": "src/crypto/rotation/host.ts"
+          },
+          {
             "location": "src/fraudintel/client.ts"
           },
           {
@@ -1674,6 +1686,9 @@
             "location": "src/proof/bundle.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           },
           {
@@ -1844,6 +1859,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -1975,6 +1993,9 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/witness/tlog.ts"
           },
           {
@@ -2056,6 +2077,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -2993,6 +3017,9 @@
             "location": "src/proof/figureTrace.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/redteam/authenticator.ts"
           },
           {
@@ -3182,6 +3209,50 @@
         {
           "name": "purser:implementation",
           "value": "WebCrypto and node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pss-sha256",
+      "name": "RSASSA-PSS (RSA-2048+, SHA-256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "2048+",
+          "cryptoFunctions": [
+            "sign"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.10"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "cloud/src/oidc.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm. Microsoft's certificate credentials choose RSA; the assertion lives five minutes and authenticates a sign-in that is read only and never approves (a passkey does). It moves when Entra accepts a post-quantum credential."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "signing the PS256 client assertion (private_key_jwt, RFC 7523) with which Purser Cloud authenticates to Microsoft Entra's token endpoint once the owner registers a certificate credential (cloud/src/oidc.ts microsoftClientAssertion, X-PLAN-008): the client secret is then never sent"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto"
         }
       ]
     },
@@ -3923,6 +3994,9 @@
             "location": "cloud/src/exports.ts"
           },
           {
+            "location": "cloud/src/oidc.ts"
+          },
+          {
             "location": "cloud/src/privacy.ts"
           },
           {
@@ -4521,6 +4595,7 @@
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",
+        "crypto/algorithm/rsassa-pss-sha256",
         "crypto/algorithm/rsassa-pss-4096-sha384",
         "crypto/algorithm/ecdsa-p384",
         "crypto/algorithm/kms-symmetric-wrap",
