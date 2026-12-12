@@ -13,8 +13,8 @@ import Adw from "gi://Adw?version=1";
 import WebKit from "gi://WebKit?version=6.0";
 
 const ORIGIN = "http://127.0.0.1:8470";
-const APPS = { security: "SecurityCenter", status: "Status", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "Vps", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
-const TITLES = { security: "Purser Security Center", status: "Purser Status", approvals: "Purser Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Purser Agents", releases: "Purser Releases", kb: "Purser Knowledge", brain: "Purser Brain", office: "Purser Office", docs: "Purser Docs", sheets: "Purser Sheets", slides: "Purser Slides", files: "Purser Files", vps: "Purser VPS", passwords: "Purser Passwords", pulse: "Purser Pulse", net: "Purser Net", journal: "Purser Journal", devices: "Purser Devices", scan: "Purser Scan", forge: "Purser Forge", pilot: "Purser Pilot", print: "Purser Print", socials: "Purser Socials", settings: "Purser Settings", welcome: "Welcome to Purser OS", migrate: "Move from Windows", audit: "Purser Audit log" };
+const APPS = { security: "SecurityCenter", status: "Status", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "Vps", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
+const TITLES = { security: "Purser Security Center", status: "Purser Status", approvals: "Purser Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Purser Agents", releases: "Purser Releases", kb: "Purser Knowledge", brain: "Purser Brain", office: "Purser Office", docs: "Purser Docs", sheets: "Purser Sheets", slides: "Purser Slides", files: "Purser Files", vps: "Purser VPS", passwords: "Purser Passwords", pulse: "Purser Pulse", net: "Purser Net", journal: "Purser Journal", devices: "Purser Devices", scan: "Purser Scan", stack: "Purser Stack", forge: "Purser Forge", pilot: "Purser Pilot", print: "Purser Print", socials: "Purser Socials", settings: "Purser Settings", welcome: "Welcome to Purser OS", migrate: "Move from Windows", audit: "Purser Audit log" };
 const app = ARGV[0] in APPS ? ARGV[0] : "security";
 
 function cloudHost() {
@@ -38,7 +38,9 @@ application.connect("activate", () => {
   Adw.StyleManager.get_default().color_scheme = Adw.ColorScheme.FORCE_DARK;
   const session = WebKit.NetworkSession.new_ephemeral();
   session.set_proxy_settings(WebKit.NetworkProxyMode.NO_PROXY, null);
-  const settings = new WebKit.Settings({ enable_developer_extras: false, javascript_can_open_windows_automatically: false, allow_file_access_from_file_urls: false, allow_universal_access_from_file_urls: false, enable_webaudio: false, enable_webgl: false, enable_media_stream: false, enable_back_forward_navigation_gestures: false });
+  const settings = new WebKit.Settings({ enable_developer_extras: false, javascript_can_open_windows_automatically: false, allow_file_access_from_file_urls: false, allow_universal_access_from_file_urls: false, enable_webaudio: false, enable_webgl: false, enable_media_stream: false, enable_back_forward_navigation_gestures: false,
+    // Composited on the GPU always: animations follow the display's own refresh (120 Hz on a 120 Hz panel), sharp at 4K.
+    hardware_acceleration_policy: WebKit.HardwareAccelerationPolicy.ALWAYS });
   const view = new WebKit.WebView({ network_session: session, settings });
   view.connect("decide-policy", (_v, decision, type) => {
     if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION || type === WebKit.PolicyDecisionType.NEW_WINDOW_ACTION) {

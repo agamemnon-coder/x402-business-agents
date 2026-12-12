@@ -16,7 +16,7 @@
     function drawRing(t) {
       var b = data && data.power.batteries[0], f = fit(ring), g = f.g, W = f.W, H = f.H, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 12; g.clearRect(0, 0, W, H);
       if (!b) { g.fillStyle = "rgba(214,226,246,.5)"; g.font = "300 14px Inter, system-ui"; g.textAlign = "center"; g.fillText("No battery", cx, cy); return; }
-      shown += (b.percent - shown) * 0.06; var a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+      shown += (b.percent - shown) * (1 - Math.pow(0.94, dt * 60)); var a0 = Math.PI * 0.75, span = Math.PI * 1.5;
       g.lineCap = "round"; g.lineWidth = 10; g.strokeStyle = "rgba(124,196,255,.1)"; g.beginPath(); g.arc(cx, cy, R, a0, a0 + span); g.stroke();
       var gr = g.createLinearGradient(cx - R, cy, cx + R, cy), low = b.percent < 20; gr.addColorStop(0, low ? "#ff6b70" : "#2dd4bf"); gr.addColorStop(1, low ? "#f5b14c" : "#7cc4ff");
       g.strokeStyle = gr; g.shadowColor = low ? "#ff6b70" : "#2dd4bf"; g.shadowBlur = 12; g.beginPath(); g.arc(cx, cy, R, a0, a0 + span * shown / 100); g.stroke(); g.shadowBlur = 0;
@@ -33,7 +33,8 @@
       path(); g.strokeStyle = "#7cc4ff"; g.lineWidth = 2; g.stroke();
       g.fillStyle = "rgba(214,226,246,.6)"; g.font = "400 10.5px Inter, system-ui"; g.textAlign = "left"; g.fillText("DRAW · " + watts[watts.length - 1] + " W", 4, 12);
     }
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; drawRing(t); requestAnimationFrame(frame); }
+    var last = 0, dt = 1 / 60; // eased by the clock: the same speed at 60, 120 or 144 Hz
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawRing(t); requestAnimationFrame(frame); }
     function paint(first) {
       var d = data, blocked = d.usb.filter(function (u) { return u.policy !== "allow"; }), risky = d.usb.filter(function (u) { return u.risk; }), b = d.power.batteries[0];
       var tile = function (k2, v, lv, s) { return h("div", { cls: "nt-tile " + (lv || "") }, h("span", { text: k2 }), h("b", { text: String(v) }), h("em", { text: s })); };

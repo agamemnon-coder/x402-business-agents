@@ -1,8 +1,9 @@
 // Purser Pilot (PILOT.md): where the pilot stands, from the repository's own committed records. The acceptance tests A1
 // to A7 come from docs/pilot/acceptance-record.json (written by `npm run pilot:acceptance`: the commit, the time and each
 // test's verdict); the onboarding steps from docs/pilot/onboarding-checklist.md. Nothing is run here and nothing is
-// guessed: a record that is missing or older than a week says so. A company's own progress lives in Purser Cloud
-// (`GET /v1/pilot/progress`) and is not read from this machine.
+// guessed: a record that is missing or older than a week says so. The company's own progress comes from Purser Cloud
+// (`GET /v1/pilot/progress`, with the sealed connector key; mergeProgress): each step done, open with the records it
+// lacks, or outside what a record can show; when that answer does not come, every step stays "unknown", never done.
 import { z } from "zod";
 
 const Row = z.object({ id: z.string().regex(/^A\d{1,2}$/), test: z.string().max(300), passes_when: z.string().max(300), held_by: z.array(z.string().max(200)).max(20), tests: z.number().int().min(0), failed: z.number().int().min(0), verdict: z.enum(["PASS", "FAIL", "MISSING"]) });
@@ -25,6 +26,17 @@ export function onboardingSteps(md: string): Step[] {
   return md.split("\n").map((l) => l.match(/^\|\s*(\d{1,2})\s*\|([^|]+)\|([^|]+)\|([^|]+)\|\s*$/)).filter((m): m is RegExpMatchArray => !!m)
     .map((m) => ({ n: Number(m[1]), step: plain(m[2]!).slice(0, 200), who: plain(m[3]!).split(/,\s*/).map((w) => w.slice(0, 40)).filter(Boolean).slice(0, 4), done_when: plain(m[4]!).slice(0, 200), from: byHand.has(Number(m[1])) ? "by hand" as const : "records" as const }))
     .slice(0, 30);
+}
+
+const Progress = z.object({ steps: z.array(z.object({ n: z.number().int().min(1).max(30), state: z.enum(["done", "open", "outside"]), missing: z.array(z.string().max(80)).max(20), last_at: z.string().max(40).nullable() })).max(30), done: z.number().int().min(0) });
+export interface Tracked extends Step { state: "done" | "open" | "outside" | "unknown"; missing: string[]; last_at: string | null }
+/** Purser Cloud's progress laid over the checklist's steps, by number. */
+export function mergeProgress(steps: Step[], raw: unknown, why: string | null = null): { read: boolean; why: string | null; done: number; steps: Tracked[] } {
+  const p = raw === null ? null : Progress.safeParse(raw);
+  if (!p || !p.success) return { read: false, why: why ?? "Purser Cloud's answer was not its progress", done: 0, steps: steps.map((s) => ({ ...s, state: "unknown", missing: [], last_at: null })) };
+  const by = new Map(p.data.steps.map((x) => [x.n, x]));
+  const out = steps.map((s): Tracked => { const x = by.get(s.n); return x ? { ...s, state: x.state, missing: x.missing, last_at: x.last_at } : { ...s, state: "unknown", missing: [], last_at: null }; });
+  return { read: true, why: null, done: out.filter((s) => s.state === "done").length, steps: out };
 }
 
 export const ROLLBACK = ["Pull the emergency stop: no payment leaves until it is lifted with the passkey", "Export the records (Settings, Your data)", "End the company: self-service offboarding (POST /v1/offboarding, 30 days' grace) or ask Purser", "Nothing the company runs depends on Purser: invoices stay in its own books"];

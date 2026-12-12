@@ -70,7 +70,7 @@
       var f = fit(fwc), g = f.g, W = f.W, H = f.H; g.clearRect(0, 0, W, H); if (!fw) return;
       var pm = fw.perMinute, max = Math.max.apply(null, pm.concat([4])), bw = W / 60;
       for (var y = 1; y <= 3; y++) { g.strokeStyle = "rgba(124,196,255,.07)"; g.beginPath(); g.moveTo(0, H - 18 - (H - 30) * y / 3); g.lineTo(W, H - 18 - (H - 30) * y / 3); g.stroke(); }
-      pm.forEach(function (n, i) { fwShown[i] = (fwShown[i] || 0) + (n - (fwShown[i] || 0)) * 0.08; var bh = (H - 30) * fwShown[i] / max, x = i * bw + 1, hot = n >= max * 0.7 && n > 0;
+      pm.forEach(function (n, i) { fwShown[i] = (fwShown[i] || 0) + (n - (fwShown[i] || 0)) * (1 - Math.pow(0.92, fdt * 60)); var bh = (H - 30) * fwShown[i] / max, x = i * bw + 1, hot = n >= max * 0.7 && n > 0;
         var gr = g.createLinearGradient(0, H - 18 - bh, 0, H - 18); gr.addColorStop(0, hot ? "#ff6b70" : "#7cc4ff"); gr.addColorStop(1, hot ? "rgba(255,107,112,.15)" : "rgba(124,196,255,.12)"); g.fillStyle = gr;
         g.beginPath(); if (g.roundRect) g.roundRect(x, H - 18 - bh, bw - 2, bh, [3, 3, 0, 0]); else g.rect(x, H - 18 - bh, bw - 2, bh); g.fill(); });
       var last = 59 * bw + bw / 2, pr = 4 + 3 * Math.abs(Math.sin(t / 500)); g.strokeStyle = "rgba(255,107,112,.6)"; g.beginPath(); g.arc(last, H - 22 - (H - 30) * (fwShown[59] || 0) / max, pr, 0, Math.PI * 2); g.stroke();
@@ -83,7 +83,8 @@
       bars(fwsrc, fw.sources, function (x) { return x.key; }); bars(fwport, fw.ports, function (x) { return x.key + " " + x.service; });
       fwfeed.textContent = ""; fw.recent.slice(0, 12).forEach(function (d) { fwfeed.appendChild(h("div", { cls: "fw-ev " + d.dir }, h("span", { text: d.at.slice(11, 19) }), h("b", { text: d.dir.toUpperCase() }), h("span", { text: d.src + " → " + (d.dport === null ? "?" : d.dport) + "/" + d.proto }))); });
     }
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (!t0) t0 = t; drawMap(t); drawRadar(t); drawFw(t); requestAnimationFrame(frame); }
+    var flast = 0, fdt = 1 / 60; // eased by the clock: the same speed at 60, 120 or 144 Hz
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (!t0) t0 = t; fdt = flast ? Math.min(0.1, (t - flast) / 1000) : 1 / 60; flast = t; drawMap(t); drawRadar(t); drawFw(t); requestAnimationFrame(frame); }
     map.addEventListener("mousemove", function (e) { var r = map.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 16; nodes.forEach(function (n) { if (!n.p) return; var d = Math.hypot(n.p[0] - x, n.p[1] - y); if (d < bd) { bd = d; best = n; } }); hover = best; tip.hidden = !best; if (best) { tip.textContent = ""; tip.appendChild(h("b", { text: best.kind === "end" ? best.c.remote + ":" + best.c.rport : best.label })); if (best.kind === "end") tip.appendChild(h("span", { text: best.c.service + " · " + best.c.scope + (best.c.encrypted === false ? " · plain text" : best.c.encrypted ? " · encrypted" : "") + " · " + best.c.process })); if (best.kind === "proc") tip.appendChild(h("span", { text: best.n + " connection(s)" })); tip.style.left = (x + 14) + "px"; tip.style.top = (y + 10) + "px"; } });
     map.addEventListener("mouseleave", function () { hover = null; tip.hidden = true; });
     function paint() {

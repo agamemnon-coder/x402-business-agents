@@ -54,3 +54,8 @@ welcome-dialog-last-shown-version='999'
 use-system-font=false
 font-name='JetBrains Mono 11'
 palette='purser'
+
+# 4K and high refresh: fractional scaling renders at the panel's own resolution (no blur at 150 %), and variable
+# refresh lets a 120 Hz (or faster) panel run at its rate; the desk's animations are timed by the clock, not the frame.
+[org/gnome/mutter]
+experimental-features=['scale-monitor-framebuffer', 'variable-refresh-rate', 'xwayland-native-scaling']

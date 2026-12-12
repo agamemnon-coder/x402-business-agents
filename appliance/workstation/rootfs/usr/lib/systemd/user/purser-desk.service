@@ -9,6 +9,7 @@ ImportCredential=purser-claude
 ImportCredential=purser-github-read
 ImportCredential=purser-cloud
 ImportCredential=purser-contabo
+ImportCredential=purser-cloudflare
 NoNewPrivileges=yes
 PrivateTmp=yes
 [Install]

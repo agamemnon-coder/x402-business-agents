@@ -48,8 +48,13 @@
       root.appendChild(h("h2", { cls: "pl-h", text: "Acceptance tests" })); root.appendChild(grid);
       // Onboarding track.
       var track = h("ol", { cls: "pl-track" });
-      p.onboarding.forEach(function (st) { track.appendChild(h("li", { cls: st.from === "by hand" ? "hand" : "rec" }, h("span", { cls: "pl-n", text: String(st.n) }), h("b", { text: st.step }), h("span", { cls: "pl-who" }, st.who.map(function (w) { return h("em", { text: w }); })), h("span", { cls: "faint", text: st.done_when }), h("span", { cls: "pl-src", text: st.from === "by hand" ? "ticked by hand" : "from Purser Cloud's records" }))); });
-      root.appendChild(h("h2", { cls: "pl-h", text: "Onboarding" })); root.appendChild(h("p", { cls: "faint", text: "A company's own progress is in Purser Cloud (GET /v1/pilot/progress); it is not read from this machine." })); root.appendChild(track);
+      var pr = p.progress || { read: false, why: "not read", done: 0, steps: p.onboarding.map(function (x) { return Object.assign({ state: "unknown", missing: [], last_at: null }, x); }) };
+      var LBL = { done: "done", open: "open", outside: "by hand", unknown: "not known" };
+      pr.steps.forEach(function (st, i) { track.appendChild(h("li", { cls: "pl-st " + st.state, style: "animation-delay:" + (i * 40) + "ms" }, h("span", { cls: "pl-n", text: String(st.n) }), h("b", { text: st.step }), h("span", { cls: "pl-who" }, st.who.map(function (w) { return h("em", { text: w }); })), h("span", { cls: "pl-state", text: LBL[st.state] + (st.last_at ? " · " + st.last_at.slice(0, 10) : "") }), h("span", { cls: "faint pl-miss", text: st.state === "open" && st.missing.length ? "lacks: " + st.missing.join(", ") : st.done_when }))); });
+      var recs = pr.steps.filter(function (x) { return x.from !== "by hand"; }).length, bar = h("s"); bar.style.width = (recs ? 100 * pr.done / recs : 0) + "%";
+      root.appendChild(h("h2", { cls: "pl-h", text: "Onboarding" }));
+      root.appendChild(h("div", { cls: "pl-prog" }, h("div", { cls: "pl-prog-n" }, h("b", { text: pr.read ? pr.done + " of " + recs : "—" }), h("span", { text: pr.read ? "steps done, from Purser Cloud's records" + (p.sample ? " (sample)" : "") : "not read: " + pr.why })), h("i", null, bar)));
+      root.appendChild(track);
       root.appendChild(h("h2", { cls: "pl-h", text: "Rollback" })); root.appendChild(h("ol", { cls: "pl-roll" }, p.rollback.map(function (x) { return h("li", { text: x }); })));
     });
   }

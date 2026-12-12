@@ -11470,6 +11470,15 @@
    "owner": "code",
    "priority": "P2",
    "effort": "L"
+  },
+  {
+   "id": "X-591-143",
+   "title": "Purser OS: Stack (GitHub PRs/CI/commits, Cloudflare Workers/deployments/D1 read-only, the database schema from the migrations, the terminal), 120 Hz/4K (GPU compositing, fractional scaling, VRR, clock-timed animations, a measured fps in Pulse), Pilot's onboarding from Purser Cloud's /v1/pilot/progress; the Contabo and Cloudflare integrations can now be turned on",
+   "status": "done",
+   "evidence": "appliance/workstation/src/stack/, appliance/workstation/ui/stack.js, appliance/workstation/src/pilot.ts, test/purser-os-stack.test.ts, test/purser-os-pilot.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
   }
  ]
 }

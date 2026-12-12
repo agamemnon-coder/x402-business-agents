@@ -18,7 +18,7 @@
     var report = h("section", { cls: "sc-report" }, h("div", { cls: "sc-hero" }, h("div", { cls: "sc-gwrap" }, gauge), h("div", { cls: "sc-hside" }, verdict, meta, h("div", { cls: "row sc-acts" }, startB, printB))),
       h("div", { cls: "sc-grid" }, h("div", { cls: "sc-card" }, h("div", { cls: "sc-h", text: "CHECKS" }), steps), h("div", { cls: "sc-card" }, h("div", { cls: "sc-h", text: "FINDINGS" }), sevbar, findings, unchecked)), sig);
     box.appendChild(h("div", { cls: "sc" }, report, h("section", { cls: "sc-card sc-histcard" }, h("div", { cls: "sc-h", text: "HISTORY" }), trend, hist)));
-    var shown = 0, target = null, seen = false;
+    var shown = 0, target = null, seen = false, dt = 1 / 60; // eased by the clock: the same speed at 60, 120 or 144 Hz
     function drawGauge(t) {
       var f = fit(gauge), g = f.g, W = f.W, H = f.H, cx = W / 2, cy = H / 2 + 14, R = Math.min(W, H) / 2 - 24, a0 = Math.PI * 0.8, span = Math.PI * 1.4;
       g.clearRect(0, 0, W, H);
@@ -28,12 +28,13 @@
         if (running) { var p = (t / 1400) % 1; g.strokeStyle = "rgba(124,196,255,.7)"; g.beginPath(); g.arc(cx, cy, R, a0 + span * p, a0 + span * Math.min(1, p + 0.12)); g.stroke(); }
         g.fillStyle = "rgba(214,226,246,.55)"; g.font = "300 13px Inter, system-ui"; g.textAlign = "center"; g.fillText(running ? "SCANNING" : "NO SCAN YET", cx, cy + 4); return;
       }
-      shown += (target - shown) * 0.07; var col = tone(target);
+      shown += (target - shown) * (1 - Math.pow(0.93, dt * 60)); var col = tone(target);
       g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 10; g.beginPath(); g.arc(cx, cy, R, a0, a0 + span * shown / 100); g.stroke(); g.shadowBlur = 0;
       g.fillStyle = "#edf3ff"; g.textAlign = "center"; g.font = "200 54px Inter, system-ui"; g.fillText(String(Math.round(shown)), cx, cy + 14);
       g.font = "400 10.5px Inter, system-ui"; g.fillStyle = "rgba(214,226,246,.5)"; g.fillText("OF 100", cx, cy + 36);
     }
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; drawGauge(t); requestAnimationFrame(frame); }
+    var last = 0;
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawGauge(t); requestAnimationFrame(frame); }
     function stepRow(c) { var st = h("span", { cls: "sc-st wait", text: "waiting" }), sum = h("span", { cls: "sc-sum" }), ms = h("span", { cls: "sc-ms mono" }); var li = h("li", { cls: "sc-step" }, h("span", { cls: "sc-area", text: c.area }), h("b", { text: c.label }), sum, ms, st); steps.appendChild(li); return { li: li, st: st, sum: sum, ms: ms }; }
     function setStep(r, res) { r.st.className = "sc-st " + res.status; r.st.textContent = res.status === "pass" ? "passed" : res.status === "fail" ? "issues" : "not checked"; r.sum.textContent = res.summary; r.ms.textContent = res.ms + " ms"; r.li.className = "sc-step done " + res.status; }
     function paintReport(rep, verified) {

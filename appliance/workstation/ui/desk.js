@@ -4,7 +4,7 @@
 // purser-desk's /api/actions, so the palette, the server and the page agree) or a local control (ui(): tabs, the
 // palette, a note in a list), and test/purser-os-workstation.test.ts holds both lists. Status is shown as the device
 // says it; nothing is green without a live answer.
-/* global document, window, location, fetch, setInterval, clearInterval, setTimeout, matchMedia, Event, URLSearchParams */
+/* global document, window, location, fetch, setInterval, clearInterval, setTimeout, matchMedia, Event, URLSearchParams, performance */
 "use strict";
 (function () {
   var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -52,6 +52,7 @@
     u_key: ["M14 3a5 5 0 1 1-4.6 7L3 16.4V21h4v-2h2v-2h2l1.4-1.4A5 5 0 0 1 14 3z", "M16 7h.01"],
     u_net: ["M4 8h16", "M4 16h16", "M8 4l-4 4 4 4", "M16 12l4 4-4 4"],
     u_dev: ["M6 4h12v16H6z", "M10 17h4"],
+    stack: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5", "M3 17.5l9 5 9-5"],
     devices: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"],
     forge: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
     passwords: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
@@ -80,7 +81,7 @@
     black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
     white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
   };
-  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
   var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
@@ -165,7 +166,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["stack", "Stack", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     if (WINDOW) return;
@@ -255,11 +256,11 @@
     // The firewall's last hour as a line in the widget.
     var fwc = h("canvas", { cls: "cc-fw", role: "img", "aria-label": "Firewall refusals, last hour" }), fwn = h("b", { text: "—" }), fwRow = ACTIONS["call.firewall.read"] ? h("div", { cls: "cc-fwrow" }, h("span", { cls: "cc-k" }, h("i"), "FIREWALL · 1 H"), fwc, fwn) : null;
     if (fwRow) peek("firewall.read", {}, function (r) {
-      if (!r || !r.ok) { fwn.textContent = "not readable"; return; }
+      if (!r || !r.ok) { fwn.textContent = "not readable"; return; } var t0 = performance.now();
       if (!r || !r.ok) return; var pm = r.data.perMinute, n = 0; fwn.textContent = r.data.total + " refused";
-      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = fwc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, n / 50);
+      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = fwc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, (performance.now() - t0) / 800);
         g.clearRect(0, 0, W, H); g.beginPath(); pm.forEach(function (v, i) { var x = W * i / 59, y = H - 2 - (H - 4) * v / max * k2; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.strokeStyle = "#ff8a8e"; g.lineWidth = 1.5; g.stroke(); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = "rgba(255,107,112,.12)"; g.fill();
-        if (n < 60) window.requestAnimationFrame(draw); };
+        if (k2 < 1) window.requestAnimationFrame(draw); };
       window.requestAnimationFrame(draw);
     });
     var kill = ACTIONS["call.panic.now"] ? ui("pick", [h("span", { cls: "cc-kill-dot" }), "Kill switch", h("em", { text: "radios off · screen locked" })], function () { call("panic.now", {}, function () { read("state"); }); }, { cls: "cc-kill" }) : null;
@@ -655,6 +656,12 @@
     window.PurserScan.mount(box, { h: h, ui: ui, call: call, go: go, icon: icon, titles: TITLES });
     return Promise.resolve(box);
   }
+  function viewStack() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Stack" }), h("p", { cls: "lede", style: "margin:0", text: "How it all hangs together, live: your repository and its CI on GitHub, Purser Cloud's Workers and database on Cloudflare, the schema, the terminal. Read only." })));
+    window.PurserStack.mount(box, { h: h, ui: ui, call: call, peek: peek, icon: icon });
+    return Promise.resolve(box);
+  }
   function viewForge() {
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Forge" }), h("p", { cls: "lede", style: "margin:0", text: "Hashes, encodings, UUIDs, a JWT taken apart, CIDR ranges and Unix time. All on this machine." })));
@@ -801,7 +808,7 @@
         h("div", { cls: "row" }, key, act("call.settings.seal_secret", function () { call("settings.seal_secret", { name: "purser-claude", value: key.value }, function () { key.value = ""; route(); }); })),
         h("div", { cls: "row" }, h("span", { cls: "muted", text: "Model" }), model, act("call.settings.list_models", function () { call("settings.list_models", null, function () { route(); }); }), act("call.settings.set", function () { set({ claude: { model: model.value } }); }, { label: "Use this model" }))));
       var integ = h("table", null, h("tr", null, h("th", { text: "Integration" }), h("th", { text: "Reaches" }), h("th", { text: "Token" }), h("th", { text: "" })));
-      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
+      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, x.sealed === null ? pill("off", "held by the gate") : pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
       box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Integrations" }), integ));
       var eg = h("table", null, h("tr", null, h("th", { text: "Who" }), h("th", { text: "To" }), h("th", { text: "Why" }), h("th", { text: "" })));
       d.egress.forEach(function (x) { eg.appendChild(h("tr", null, h("td", { text: x.who }), h("td", { cls: "mono", text: x.host + ":" + x.port }), h("td", { cls: "muted", text: x.why }), h("td", null, pill(x.on ? "ok" : "off", x.on ? "allowed" : "off")))); });
@@ -865,8 +872,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["stack", viewStack], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

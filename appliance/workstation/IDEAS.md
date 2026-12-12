@@ -26,17 +26,19 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | SSH and age keys | Make, list and back up SSH and age keys; the private halves sealed like Passwords | M | Candidate |
 | Secure clipboard | History of the last 20 copies, secrets left out (a copy from Passwords never enters it), cleared at lock | M: needs the session's clipboard | Candidate |
 | Screenshot and record | Region screenshots and screen recordings with a redaction brush before saving | M: GNOME's portal | Candidate |
-| Scratchpad terminal | A terminal in the Purser palette (Ptyxis is in the image; a profile, not an app) | S | Candidate |
+| Scratchpad terminal | A terminal in the Purser palette (Ptyxis is in the image; a profile, not an app) | S | Built (Stack → Terminal: Ptyxis in home or the repository, Purser's commands listed) |
 
 ## Work and focus
 
 | Idea | What | Cost | Status |
 | --- | --- | --- | --- |
+| Stack | How it all hangs together, live: this workstation → GitHub → Cloudflare's Workers → D1; Workers' deployments, D1's size, the database's schema from the migrations (tables, references, tenant_id) | M | Built |
+| 120 Hz and 4K | The app windows composited on the GPU, fractional scaling at the panel's resolution, variable refresh; animations timed by the clock; Pulse measures the frames painted | S | Built |
 | Command centre widgets | The opening screen's widget, and more: the agents' last decisions, the pilot's verdict, the next approval | S | Partly built |
 | Focus mode | Notifications held, the radios off, a timer; ends with a summary of what waited | S | Candidate |
 | World clock | The team's and the partners' time zones (Amsterdam, Hamburg, Singapore for Airwallex) | S | Built (the opening screen: Amsterdam, London, New York, Singapore, Tokyo) |
 | Local model | Brain and Ask offline with a local model (`purser-llm`, llama.cpp on the loopback, weights hash-pinned) | L | On the list (X-591-055) |
-| Git and CI watcher | The repository's pull requests and CI on the desk, read-only, from GitHub's API with a read-only token | M | Candidate |
+| Git and CI watcher | The repository's pull requests and CI on the desk, read-only, from GitHub's API with a read-only token | M | Built (Stack → GitHub: pull requests, a CI timeline, commits; read token, GET only) |
 
 ## Security you can see
 

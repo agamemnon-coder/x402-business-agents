@@ -1,7 +1,7 @@
 // Purser Pulse (IDEAS.md): this machine live, from pulse.read every 1.5 s while the view is on screen. Big numbers,
 // a minute of history as thin area charts (CPU, network, disk), the cores as bars, the temperatures, the battery and
 // the heaviest processes. Canvas and createElement only; nothing is run.
-/* global window, setInterval, clearInterval */
+/* global window, setInterval, clearInterval, requestAnimationFrame */
 "use strict";
 (function () {
   var fmtB = function (n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB/s" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB/s" : n >= 1e3 ? (n / 1e3).toFixed(0) + " kB/s" : n + " B/s"; };
@@ -21,13 +21,18 @@
   function mount(box, k) {
     var h = k.h, hist = { cpu: [], rx: [], tx: [], rd: [], wr: [] }, seen = false;
     var stat = function (label) { var v = h("b"), s = h("em"); return { el: h("div", { cls: "pu-stat" }, h("span", { text: label }), v, s), v: v, s: s }; };
-    var S = { cpu: stat("CPU"), mem: stat("Memory"), load: stat("Load"), up: stat("Uptime"), temp: stat("Hottest"), bat: stat("Battery") };
+    var S = { cpu: stat("CPU"), mem: stat("Memory"), load: stat("Load"), up: stat("Uptime"), temp: stat("Hottest"), bat: stat("Battery"), fps: stat("Display") };
     var cpuC = h("canvas", { cls: "pu-chart" }), netC = h("canvas", { cls: "pu-chart" }), diskC = h("canvas", { cls: "pu-chart" }), cores = h("div", { cls: "pu-cores" }), procs = h("table", { cls: "pu-procs" }), temps = h("div", { cls: "pu-temps" });
     var netL = h("span", { cls: "pu-leg" }), diskL = h("span", { cls: "pu-leg" }), sample = h("span", { cls: "pu-sample" });
     var card = function (title, extra, body) { return h("section", { cls: "pu-card" }, h("div", { cls: "pu-card-h" }, h("span", { text: title }), extra), body); };
-    box.appendChild(h("div", { cls: "pu" }, h("div", { cls: "pu-stats" }, S.cpu.el, S.mem.el, S.load.el, S.up.el, S.temp.el, S.bat.el), sample,
+    box.appendChild(h("div", { cls: "pu" }, h("div", { cls: "pu-stats" }, S.cpu.el, S.mem.el, S.load.el, S.up.el, S.temp.el, S.bat.el, S.fps.el), sample,
       h("div", { cls: "pu-grid" }, card("CPU · 60 s", null, cpuC), card("Cores", null, cores), card("Network · 60 s", netL, netC), card("Disk · 60 s", diskL, diskC), card("Temperatures", null, temps), card("Heaviest processes", null, procs))));
     var push = function (a, v) { a.push(v); if (a.length > 60) a.shift(); };
+    // The display, measured here: frames this window actually painted in the last second (the panel's refresh when
+    // nothing holds it back), and the pixels it draws at (CSS size × device pixel ratio).
+    var frames = 0, since = 0;
+    var tickF = function (t) { if (box.isConnected) seen = true; else if (seen) return; frames++; if (!since) since = t; if (t - since >= 1000) { S.fps.v.textContent = Math.round(frames * 1000 / (t - since)) + " fps"; var d = window.devicePixelRatio || 1; S.fps.s.textContent = Math.round(window.screen.width * d) + " × " + Math.round(window.screen.height * d) + " · " + d + "×"; frames = 0; since = t; } requestAnimationFrame(tickF); };
+    requestAnimationFrame(tickF);
     var tick = function () {
       // Stop once the view has been on screen and is gone; the first tick runs before it is attached.
       if (box.isConnected) seen = true; else if (seen) return clearInterval(timer);

@@ -26,7 +26,7 @@ import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
-import { pilotStatus } from "../src/pilot.js";
+import { mergeProgress, pilotStatus } from "../src/pilot.js";
 import { generate, passwordVault } from "../src/passwords/vault.js";
 import { samplePulse } from "../src/pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/forge.js";
@@ -35,6 +35,10 @@ import { sampleJournal } from "../src/journal.js";
 import { sampleDevices } from "../src/devices.js";
 import { sampleFirewall } from "../src/firewall.js";
 import { scanner } from "../src/scan.js";
+import { readGithub } from "../src/stack/github.js";
+import { readCloudflare } from "../src/stack/cloudflare.js";
+import { parseMigrations } from "../src/stack/schema.js";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
@@ -138,6 +142,19 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     passwords: async () => pwVault.health(), guard: async () => ({ findings: [] }),
     session: async () => ({ lockEnabled: true, idleSeconds: 300, autologin: false, sshd: false }),
   } });
+  const sampleHttp = (routes: [string, unknown][]) => async (r: { url: string }) => { const k = routes.find(([p]) => r.url.includes(p)); return k ? { status: 200, body: JSON.stringify(k[1]) } : { status: 404, body: "{}" }; };
+  const at = (min: number) => new Date(now - min * 60_000).toISOString();
+  const SAMPLE_GH: [string, unknown][] = [
+    ["/pulls?", [{ number: 639, title: "Purser OS: Scan, Devices, Stack (sample)", draft: true, user: { login: "claude" }, updated_at: at(4), head: { ref: "claude/charming-maxwell-pezr3l" }, html_url: "https://github.com/agamemnon-coder/x402-business-agents/pull/639" }, { number: 641, title: "Cloud: passkey order by rowid (sample)", draft: false, user: { login: "claude" }, updated_at: at(90), head: { ref: "claude/passkey-order" }, html_url: "https://github.com/agamemnon-coder/x402-business-agents/pull/641" }]],
+    ["/actions/runs?", { workflow_runs: [["CI", "success", 3, 9.5], ["CodeQL", "success", 3, 6.2], ["workstation-image", null, 1, 0], ["secrets", "success", 3, 1.1], ["CI", "failure", 70, 11.4], ["CI", "success", 140, 9.8], ["pages", "success", 300, 2.4], ["CI", "success", 400, 10.1]].map(([name, c, ago, mins], i) => ({ id: 9000 + i, name, head_branch: "claude/charming-maxwell-pezr3l", event: "pull_request", status: c === null ? "in_progress" : "completed", conclusion: c, created_at: at(Number(ago) + Number(mins)), updated_at: at(Number(ago)), html_url: `https://github.com/agamemnon-coder/x402-business-agents/actions/runs/${9000 + i}` })) }],
+    ["/commits?", ["Purser OS: Scan, Devices, firewall refusals (sample)", "Approval page record (sample)", "Net, Journal, PQ signer (sample)", "gitleaks: ignore one fingerprint (sample)"].map((m, i) => ({ sha: (String(i + 1).repeat(40)).slice(0, 40).replace(/[^0-9a-f]/g, "a"), commit: { message: m, author: { name: "Max", date: at(20 + i * 35) } } }))],
+    ["/repos/", { default_branch: "main", pushed_at: at(4), open_issues_count: 12, visibility: "public" }],
+  ];
+  const SAMPLE_CF: [string, unknown][] = [
+    ["/deployments", { success: true, result: { deployments: [0, 1, 2].map((i) => ({ id: `dep-${i}`, created_on: at(60 * 24 * (i + 1)), source: "wrangler", versions: [{ version_id: `ver-${i}`, percentage: 100 }] })) } }],
+    ["/workers/scripts", { success: true, result: [{ id: "kit11", modified_on: at(60 * 24), created_on: at(60 * 24 * 40) }, { id: "purser-try", modified_on: at(60 * 24 * 3), created_on: at(60 * 24 * 20) }] }],
+    ["/d1/database", { success: true, result: [{ uuid: "00000000-0000-4000-8000-000000000001", name: "purser-cloud (sample)", created_at: at(60 * 24 * 2), version: "production", num_tables: 82, file_size: 3_457_024 }, { uuid: "00000000-0000-4000-8000-000000000002", name: "purser-try (sample)", created_at: at(60 * 24 * 20), version: "production", num_tables: 41, file_size: 1_220_608 }] }],
+  ];
   const hasId = (b: unknown) => typeof b === "object" && b !== null && "id" in b;
   const fullSampleScan = async () => { const st = sampleScans.start(); for (const c of st.checks) await sampleScans.step({ id: st.id, check: c.id }); return sampleScans.finish({ id: st.id }); };
   let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
@@ -310,6 +327,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "net.read": async () => ok(sampleNet(new Date(now))),
       "journal.read": async () => ok(sampleJournal(now)),
       "devices.read": async () => ok(sampleDevices(now)),
+      // Purser Stack on the sample machine: the same readers over canned answers (GitHub, Cloudflare); the schema is the
+      // repository's own migrations when the sample runs from a checkout.
+      "stack.github": async () => ok({ ...(await readGithub(sampleHttp(SAMPLE_GH), "agamemnon-coder/x402-business-agents", "sample")), sample: true }),
+      "stack.cloudflare": async () => ok({ ...(await readCloudflare(sampleHttp(SAMPLE_CF), "0123456789abcdef0123456789abcdef", "sample")), sample: true }),
+      "stack.schema": async () => { const dir = join(import.meta.dirname, "../../../cloud/migrations"); let names: string[] = []; try { names = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort(); } catch { /* not a checkout */ } return ok({ ...parseMigrations(names.map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))), dir: "~/Purser/Repository/cloud/migrations", sample: true }); },
+      "stack.commands": async () => ok({ commands: ["/usr/bin/purser-seal", "/usr/libexec/purser/purser-app", "/usr/libexec/purser/purser-gated", "/usr/libexec/purser/purser-usb-enrol", "/usr/libexec/purser/purser-ws-firstboot"], repo: "~/Purser/Repository", clone: "git clone https://github.com/agamemnon-coder/x402-business-agents.git ~/Purser/Repository", sample: true }),
+      "terminal.open": async () => ok(null, "Terminal opened (sample: nothing was started)"),
       "scan.start": async () => ok(sampleScans.start()),
       // An empty body (the registry test's) gets a scan of its own, so every call answers on the sample machine.
       "scan.step": async (b) => ok(await sampleScans.step(hasId(b) ? b : { id: sampleScans.start().id, check: "posture" })),
@@ -341,7 +365,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
       "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
       "brain.space": async (b) => ok(brain.space(b)),
-      "pilot.status": async () => ok(pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) })),
+      "pilot.status": async () => { const st = pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) }); return ok({ ...st, progress: mergeProgress(st.onboarding, { steps: st.onboarding.map((x) => ({ n: x.n, state: x.from === "by hand" ? "outside" : x.n <= 5 ? "done" : x.n === 6 ? "open" : "open", missing: x.n === 6 ? ["bill.paid"] : x.n > 6 && x.from !== "by hand" ? ["pilot_feedback"] : [], last_at: x.n <= 5 && x.from !== "by hand" ? new Date(now - (6 - x.n) * 86_400_000).toISOString() : null })), done: 3 }), sample: true }); },
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
       "brain.command": async () => {
         const security = await backend.reads.security(), audit = await backend.reads.audit();
