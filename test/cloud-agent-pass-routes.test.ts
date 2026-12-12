@@ -121,7 +121,7 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, passportChallenge(reqSha)) } })).json).toMatchObject({ code: "cfo_signature" });
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.key, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "session_only" });
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "cfo_only" });
-    // Four eyes: with no engine here the company's limit cannot be read, so two people always sign (fail closed).
+    // Two people always sign an ask: the CFO first, then a different person.
     expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "cfo_only" });
     const ok = await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } });
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
@@ -133,6 +133,7 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     const ownerNow = await (await import("./support/cloud.js")).signIn(c, "northwind", t.ownerPasskey);
     const two = await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: ownerNow, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } });
     expect(two.json).toMatchObject({ status: "approved" });
+    // (A second account under the first approver's own name is one person: see the next test.)
     expect((await check(p, big)).json).toMatchObject({ ok: true, decision: "cfo_approved", charge: { amount_cents: 70_000 } });
     expect((await check(p, big)).json).toMatchObject({ ok: false, code: "replayed" });
     // A request not approved stays stale outside the window; another request, one cent apart, is its own ask.
@@ -140,6 +141,17 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
     expect((await check(p, spend(p, { amount_cents: 70_001 }))).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "waiting" });
     const kya = await c.req("GET", `/v1/kya/northwind/${p.sha256}`);
     expect(kya.json).toMatchObject({ body: { record: { payments: 1, cfo_approved: 1, within_passport: 0 } } });
+  });
+
+  it("a second account under the first approver's name is not a second person", async () => {
+    const p = await issued();
+    const big = spend(p, { amount_cents: 80_000 });
+    const first = await check(p, big);
+    const askId = first.json.ask_id as string, reqSha = first.json.request_sha256 as string;
+    expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ status: "first_approved" });
+    const twin = await addPerson(c, "northwind", t.session, "owner", "Casey CFO");
+    expect((await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: twin.session, body: { credential_id: twin.passkey.credential_id, assertion: cloudAssertion(twin.passkey, challengeFor(reqSha)) } })).json).toMatchObject({ code: "same_person" });
+    expect((await check(p, big)).json).toMatchObject({ ok: false, code: "needs_cfo", ask_status: "first_approved" });
   });
 
   it("a rejected ask is never accepted; a decided ask is not decided again", async () => {

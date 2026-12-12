@@ -691,22 +691,6 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
 }
 
 /**
- * The company's four-eyes limit (approval.four_eyes_eur, src/policy/securitySettings.ts) in integer cents from its engine:
- * null when it is set to none, 0 when it cannot be read or there is no engine here (fail closed: two people).
- */
-async function companyFourEyesCents(c: Ctx, tenantId: string): Promise<number | null> {
-  if (!c.env.engine) return 0;
-  const area = await c.env.engine(tenantId).securitySettings().catch(() => null);
-  const v = area?.groups.flatMap((g) => g.settings).find((x) => x.key === "approval.four_eyes_eur")?.value;
-  if (v === undefined || v === null) return 0;
-  const t = String(v).trim();
-  if (t === "" || t === "off") return null;
-  if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(t)) return 0;
-  const [whole, frac = ""] = t.split(".");
-  return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
-}
-
-/**
  * The company's emergency stop or alarm pause, as stopRefusesCard reads it, for any company (an agent passport's spend
  * check is public and names the company by its address): why not, or null. Fails closed.
  */
@@ -1908,7 +1892,7 @@ export const ROUTES: Route[] = [
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
-  ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId), fourEyesCents: (c, tenantId) => companyFourEyesCents(c, tenantId) }),
+  ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),

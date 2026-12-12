@@ -63,6 +63,27 @@ export const AGENT_SKILLS: AgentSkill[] = [
     inputModes: ["text/plain", "application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: ["payment_proposal"], operations: ["getProposal"], effect: "reads" },
   },
+  {
+    id: "agent-spend-check", name: "Check an agent's spend against its passport",
+    description: "For a receiving agent: is this agent's signed spend request within the CFO's passport for exactly what you charge? Within: reserved once across every receiver. Over a limit: needs the CFO, who signs the exact terms with a passkey. A2A message/send with data { skill: agent_spend_check, company, passport_sha256, request, signature, charge }.",
+    tags: ["agent-to-agent", "payments", "passport"], examples: ["Is this agent allowed to pay me EUR 120.00?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { operations: ["checkAgentSpend"], effect: "reserves the agent's own signed spend once; approves nothing" },
+  },
+  {
+    id: "agent-kya", name: "Know Your Agent",
+    description: "The company's signed card for one agent passport: who owns the agent, its key, the passport's status, limits and record. A2A data { skill: agent_kya, company, passport_sha256 }; verify it against agent_trust.",
+    tags: ["agent-to-agent", "kya", "read-only"], examples: ["Who owns this agent, and is its passport active?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { operations: ["getKyaCard"], effect: "reads" },
+  },
+  {
+    id: "agent-trust", name: "A company's agent keys",
+    description: "What to pin for one company's agents: its agent keys (Ed25519 + ML-DSA-65) and its CFO passkeys. Public keys only. A2A data { skill: agent_trust, company }.",
+    tags: ["agent-to-agent", "keys", "read-only"], examples: ["Which keys sign this company's agent passports?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { operations: ["getAgentTrust"], effect: "reads" },
+  },
 ];
 
 /** The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. */
@@ -71,8 +92,9 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
   const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
-    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI); Purser does not run A2A task messaging.",
+    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers three skills for other agents: an agent passport's spend check, Know Your Agent and a company's agent trust.",
     url: `${origin}/mcp`,
+    additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
     version,
     provider: { organization: "Purser (open source, MIT)", url: REPO },
     documentationUrl: `${origin}/api`,
@@ -83,7 +105,7 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
         uri: `${REPO}/blob/main/docs/integrations/README.md#a2a-agent-card`,
         description: "Where Purser's skills are called: the MCP server and the REST API. Approving a payment is never one of them.",
         required: false,
-        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: false, approves_payments: false, card_signature: cardSignatureWords(signer) },
+        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: `${origin}/v1/agents/a2a`, approves_payments: false, card_signature: cardSignatureWords(signer) },
       }],
     },
     securitySchemes: {
