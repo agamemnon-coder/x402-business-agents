@@ -27,3 +27,13 @@ Every file prints from its own app (Print / PDF): only the file, laid out for pa
 - **Editing together.** One person edits a file at a time; there is no merge of two people's changes.
 - **Signing a document.** Files are kept sealed but not signed; a signature like the notes' (`noteSig.ts`) would show a
   file changed outside Purser.
+
+## Word, Excel and PowerPoint
+
+A doc exports as `.docx`, a sheet as `.xlsx`, a deck as `.pptx` (`src/office/ooxml.ts`), written here with no library:
+headings, lists, check boxes, quotes, code and Markdown tables in Word; numbers, a header row and formulas in Excel (a
+formula only when Purser's engine read it, with the value it computed cached beside it; one it could not read goes in as
+text, never as a formula Excel would run); one slide per slide with its layout, theme and number in PowerPoint. No macro,
+no external link, no embedded object is ever written; every text is escaped. The same file writes the same bytes. Checked
+with python-docx, openpyxl, python-pptx and LibreOffice when built; `test/office-ooxml.test.ts` reads every part back.
+Reading such files into Purser Office is not built yet (X-591-126).

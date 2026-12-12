@@ -11311,9 +11311,9 @@
   {
    "id": "X-591-126",
    "title": "Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) written and read by Purser Office, parsed safely",
-   "status": "open_code",
-   "evidence": "appliance/workstation/OFFICE.md (Not done yet)",
-   "gap": "Export is CSV, a page and Markdown; OOXML is not written or read yet.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/office/ooxml.ts, test/office-ooxml.test.ts",
+   "gap": "Written: .docx, .xlsx and .pptx. Not yet read: opening such a file into Purser Office (a safe, bounded parser).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

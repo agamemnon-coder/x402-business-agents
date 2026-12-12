@@ -67,7 +67,7 @@
     function refreshQuiet() { call("office.list", {}, function (r) { if (r && r.ok) { files = r.data.filter(function (f) { return KINDS.indexOf(f.kind) >= 0; }); drawList(); } }); }
     function exports() {
       var ex = bar.querySelector(".of-exports"); ex.textContent = "";
-      var fmts = cur.kind === "sheet" ? [["csv", "CSV"], ["html", "Page"]] : [["html", "Page"], ["md", "Markdown"]];
+      var fmts = cur.kind === "sheet" ? [["xlsx", "Excel"], ["csv", "CSV"], ["html", "Page"]] : cur.kind === "doc" ? [["docx", "Word"], ["html", "Page"], ["md", "Markdown"]] : [["pptx", "PowerPoint"], ["html", "Page"], ["md", "Markdown"]];
       fmts.forEach(function (fm) { var b = act("call.office.export", function () { save(); call("office.export", { id: cur.id, format: fm[0] }, function (r) { if (r && r.ok) download(r.data); }); }, { label: "Export " + fm[1] }); if (b) ex.appendChild(b); });
       ex.appendChild(ui("pick", "Print / PDF", function () { save(); printNow(); }));
       var sv = act("call.office.save", function () { dirty = true; save(); }, { primary: true, label: "Save" }); if (sv) ex.appendChild(sv);
@@ -82,7 +82,10 @@
       var done = function () { document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
       window.addEventListener("afterprint", done); window.print(); setTimeout(done, 60000);
     }
-    function download(d) { var url = URL.createObjectURL(new Blob([d.content], { type: d.mime + ";charset=utf-8" })), a = h("a", { href: url, download: d.filename }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000); }
+    function download(d) {
+      // A Word, Excel or PowerPoint file comes as base64; it is saved as bytes, never opened here.
+      var data = d.encoding === "base64" ? (function () { var b = window.atob(d.content), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; })() : d.content;
+      var url = URL.createObjectURL(new Blob([data], { type: d.encoding === "base64" ? d.mime : d.mime + ";charset=utf-8" })), a = h("a", { href: url, download: d.filename }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000); }
 
     /** One slide in its layout: title, bullets, two columns (split at a line "||"), a quote, a big number. */
     function paintSlideTo(target, s, n) {

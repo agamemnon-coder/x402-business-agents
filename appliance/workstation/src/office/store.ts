@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { htmlPage, mdToHtml, esc } from "./md.js";
 import { evaluate, parseRef, show, toCsv } from "./sheet.js";
+import { docx, pptx, xlsx } from "./ooxml.js";
 
 export const KINDS = ["doc", "sheet", "slides"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -64,8 +65,8 @@ export function officeStore(o: { dir: string | null; now: () => Date; seed?: Off
       const { cells } = z.object({ cells: Sheet.shape.cells }).parse(body);
       const v = evaluate(cells); return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, show(x)]));
     },
-    export(body: unknown): { filename: string; mime: string; content: string } {
-      const { id, format } = z.object({ id: Id, format: z.enum(["csv", "html", "md"]) }).parse(body);
+    export(body: unknown): { filename: string; mime: string; content: string; encoding?: "base64" } {
+      const { id, format } = z.object({ id: Id, format: z.enum(["csv", "html", "md", "docx", "xlsx", "pptx"]) }).parse(body);
       const f = read(id); if (!f) throw new Error("no such file");
       return exportFile(f, format);
     },
@@ -75,8 +76,16 @@ export function officeStore(o: { dir: string | null; now: () => Date; seed?: Off
 const CSS_DOC = "body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:48px auto;padding:0 20px;color:#111}h1,h2,h3{line-height:1.25}code,pre{font-family:ui-monospace,monospace;background:#f4f4f6;border-radius:4px}pre{padding:12px;overflow:auto}blockquote{border-left:3px solid #ccc;margin:0;padding-left:12px;color:#444}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:4px 8px}.addr{color:#666;font-size:.9em}";
 const CSS_SLIDES = "body{margin:0;background:#0b0c12;font:22px/1.5 system-ui,sans-serif}section{width:100vw;height:100vh;box-sizing:border-box;padding:8vh 9vw;display:flex;flex-direction:column;justify-content:center;scroll-snap-align:start;border-bottom:1px solid #222}html{scroll-snap-type:y mandatory}.night section{background:#06070b;color:#e8eaf4}.paper section{background:#fbfaf7;color:#16161a}.purser section{background:radial-gradient(1200px 600px at 70% 20%,#231d48,#07080d);color:#eeeaff}h1{font-size:2.4em;margin:0 0 .5em}li{margin:.3em 0}.n{position:absolute;right:3vw;bottom:3vh;opacity:.5;font-size:.6em}.addr{opacity:.7;font-size:.8em}";
 
-export function exportFile(f: OfficeFile, format: "csv" | "html" | "md"): { filename: string; mime: string; content: string } {
+/** Word, Excel and PowerPoint (./ooxml.ts), each only for its own kind: the bytes as base64. */
+const OOXML = { docx: ["doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], xlsx: ["sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"], pptx: ["slides", "application/vnd.openxmlformats-officedocument.presentationml.presentation"] } as const;
+export function exportFile(f: OfficeFile, format: "csv" | "html" | "md" | "docx" | "xlsx" | "pptx"): { filename: string; mime: string; content: string; encoding?: "base64" } {
   const base = f.title.replace(/[^\w .-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || f.kind;
+  if (format === "docx" || format === "xlsx" || format === "pptx") {
+    const [kind, mime] = OOXML[format];
+    z.literal(kind, { message: `a ${f.kind} is not written as .${format}` }).parse(f.kind);
+    const bytes = f.kind === "doc" ? docx(f.title, f.body) : f.kind === "sheet" ? xlsx(f.title, f.cells) : pptx(f.title, f.theme, f.slides);
+    return { filename: `${base}.${format}`, mime, content: bytes.toString("base64"), encoding: "base64" };
+  }
   if (f.kind === "sheet") {
     if (format === "csv") return { filename: `${base}.csv`, mime: "text/csv", content: toCsv(f.cells) };
     const v = evaluate(f.cells);
