@@ -683,3 +683,5 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 # appliance/workstation/branding/sample.ts in 2d489af: a made-up sample JWT for Forge (header HS256, claims
 # {"sub":"sample","exp":1700000000}, signature "sig"); sample data only, never in the image. Built at run time since.
 2d489af2968d6a4e2e2568ff18d92e49bc7aad67:appliance/workstation/branding/sample.ts:generic-api-key:288
+# test/cloud-passkey-aaguid.test.ts in fa2d759 (P08-006): YUBIKEY is the YubiKey 5 series AAGUID, a public authenticator model id from the FIDO Metadata Service, not a secret.
+fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:generic-api-key:12
