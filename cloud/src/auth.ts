@@ -9,6 +9,7 @@ import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } f
 import type { Sql } from "./store.js";
 import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { isDeactivated, NOT_DEACTIVATED, noteSignIn } from "./people.js";
 
 /**
  * What a caller may do. "propose" (19 Nov, integrations): file an invoice's payment for the CFO's approval and nothing
@@ -254,8 +255,11 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
   if (!row.expires_at || row.expires_at <= now.toISOString()) throw new AuthError(401, "this API key expired; make a new one");
   // The person behind it erased, or a key up its chain revoked or expired: it is dead too (red team round 4).
   if (row.created_by_user) {
-    const u = await sql.first<{ erased_at: string | null }>("SELECT erased_at FROM users WHERE tenant_id = ? AND id = ?", [row.tenant_id, row.created_by_user]);
+    const u = await sql.first<{ erased_at: string | null; deactivated_at: string | null }>(
+      "SELECT u.erased_at, pa.deactivated_at FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.id = ?", [row.tenant_id, row.created_by_user]);
     if (!u || u.erased_at) throw new AuthError(401, "the person behind this API key was erased; it no longer works");
+    // Deactivated (./people.ts): their keys were revoked then; a key that escaped that write stops here all the same.
+    if (u.deactivated_at) throw new AuthError(401, "the person behind this API key was deactivated; it no longer works");
   }
   let parent = row.parent_key;
   for (let depth = 0; parent && depth < 32; depth++) {
@@ -287,7 +291,8 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
 
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
-  return !!(await sql.first("SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL LIMIT 1", [tenantId]));
+  // A deactivated CFO (./people.ts) cannot sign in, so does not count: as with an erased one, an owner approves.
+  return !!(await sql.first(`SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL AND ${NOT_DEACTIVATED} LIMIT 1`, [tenantId]));
 }
 
 export async function sessionToken(secret: string, s: { tenantId: string; userId: string; role: Role; gen: number; via?: "oidc"; sid?: string }, now: Date): Promise<string> {
@@ -300,9 +305,10 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date): 
   if (!p) throw new AuthError(401, "bad session");
   if (typeof p.exp !== "number" || p.exp <= now.getTime()) throw new AuthError(401, "the session expired; sign in again");
   // A person erased, given another role or signed out since the token was issued, or a closed company: access ends at once.
-  const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null }>(
-    "SELECT u.role, u.erased_at, u.session_gen, t.closed_at FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ?", [p.t, p.u]);
-  if (!user || user.erased_at || user.closed_at || user.role !== p.r || user.session_gen !== p.g) throw new AuthError(401, "this sign-in is no longer valid");
+  const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null; deactivated_at: string | null }>(
+    "SELECT u.role, u.erased_at, u.session_gen, t.closed_at, pa.deactivated_at FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.id = ?", [p.t, p.u]);
+  // Deactivated (./people.ts) too: their session_gen moved then; this holds even for a token that escaped it.
+  if (!user || user.erased_at || user.closed_at || user.deactivated_at || user.role !== p.r || user.session_gen !== p.g) throw new AuthError(401, "this sign-in is no longer valid");
   // A listed session the person ended (./sessions.ts; ASVS V3.3.4) stops at once, a passkey's or an OIDC sign-in's.
   const sid = typeof p.s === "string" ? p.s : null;
   if (p.s !== undefined && (!sid || !(await sessionLive(sql, sid, p.t, p.u)))) throw new AuthError(401, "this session was ended; sign in again");
@@ -320,7 +326,8 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date): 
 export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   const u = await new TenantDb(sql, tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: userId });
-  if (!t || t.closed_at || !u || u.erased_at) throw new AuthError(401, "this person has no access");
+  if (!t || t.closed_at || !u || u.erased_at || (await isDeactivated(sql, tenantId, userId))) throw new AuthError(401, "this person has no access");
+  await noteSignIn(sql, tenantId, userId, now);
   // Listed and ended like a passkey's (./sessions.ts; ASVS V3.3.4).
   const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) });
   return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId };
@@ -474,10 +481,11 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
   const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey sign-in failed (${v.why})`);
   const user = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: cred.user_id });
-  if (!user || user.erased_at) throw new AuthError(401, "this person has no access");
+  if (!user || user.erased_at || (await isDeactivated(sql, a.tenantId, cred.user_id))) throw new AuthError(401, "this person has no access");
   // The counter only moves forward: of two sign-ins at once, the one with the lower counter cannot set it back.
   await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
   // Each sign-in is a listed session the person can end on its own (./sessions.ts; ASVS V3.3.4).
+  await noteSignIn(sql, a.tenantId, cred.user_id, a.now);
   const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + SESSION_TTL_MS) });
   return { token: await sessionToken(a.secret, { tenantId: a.tenantId, userId: cred.user_id, role: user.role, gen: user.session_gen, sid }, a.now), role: user.role, user_id: cred.user_id };
 }
@@ -490,6 +498,7 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
 export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string }> {
   const person = await db.one<{ role: Role; erased_at: string | null }>("users", { id: userId });
   if (!person || person.erased_at) throw new AuthError(403, `no person ${userId} in this company`);
+  if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) throw new AuthError(403, `${userId} is deactivated: an owner reactivates them first`);
   // A recovery key (an owner who lost their passkey; the platform issued it after checking who asks) enrols that owner
   // and nobody else, even though the company's owners already have passkeys.
   const recovery = caller.kind === "key" && caller.purpose === "recovery";
@@ -538,7 +547,7 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   const v = await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: expected, origin: a.origin, rpId: a.rpId, lastCounter: 0 });
   if (!v.ok) throw new AuthError(401, `the new passkey's signature does not check (${v.why})`);
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
-  if (!person || person.erased_at) throw new AuthError(401, "this person has no access");
+  if (!person || person.erased_at || (await isDeactivated(sql, a.tenantId, e.user_id))) throw new AuthError(401, "this person has no access");
   if (await db.one("credentials", { credential_id: a.credentialId })) throw new AuthError(401, "this passkey is already enrolled");
   // Checked again when the passkey is written (red team round 5: an owner enrolment the starter key started was still
   // good after the first owner's passkey existed and the starter key was revoked): whoever started it is still live

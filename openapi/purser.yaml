@@ -4167,7 +4167,7 @@ paths:
       operationId: listUsers
       tags:
         - Access
-      summary: "The company's people and their roles; paginated (limit, cursor)."
+      summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count) and deactivated_at (null: active); paginated (limit, cursor)."
       security:
         - bearer:
             - admin
@@ -4195,6 +4195,138 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/access-review.csv":
+    get:
+      operationId: getV1AccessReviewCsv
+      tags:
+        - Company
+      summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys and their status (active, invited, deactivated, erased)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/deactivate":
+    post:
+      operationId: postV1UsersByIdDeactivate
+      tags:
+        - Access
+      summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion): their sessions end and every API key behind them is revoked at once, their open invites are cancelled, their approval keys are revoked and what they signed that has not run goes back for a new signature; they cannot sign in until an owner reactivates them. Never the company's last owner who can sign in, the caller included."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/reactivate":
+    post:
+      operationId: postV1UsersByIdReactivate
+      tags:
+        - Access
+      summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/role":
+    post:
+      operationId: postV1UsersByIdRole
+      tags:
+        - Access
+      summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). Their sessions end and the API keys behind them are revoked; leaving the CFO or owner role for one that does not approve revokes their approval keys too (what they signed that has not run goes back). Never takes the owner role from the company's last owner who can sign in, the caller included."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum:
+                    - owner
+                    - cfo
+                    - accountant
+                    - viewer
+                    - clerk
+              required:
+                - role
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK

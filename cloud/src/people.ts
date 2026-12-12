@@ -1,0 +1,172 @@
+// A person's lifecycle in a company (12 Dec 2026; docs/pilot/admin-guide.md "People", docs/cloud.md): a signed-in
+// owner deactivates a person, reactivates them, changes their role, and exports an access review. Each change needs the
+// owner's fresh passkey assertion (cloud/src/stepUp.ts ASSERTION_ROUTES, CONTROL_ROUTES) and is written in one batch
+// with its security event (security_events, the company's own audit of access; the request's own row goes to the
+// security log, ./securityAudit.ts). Guarded at commit: the company always keeps an owner who can sign in (not erased,
+// not deactivated, with a passkey), so no owner ever takes away the last owner, themselves included.
+//
+// Deactivated: every session of the person ends at once (session_gen, and their listed sessions), every API key behind
+// them is revoked (the keys they made and the keys those made), their open invites are cancelled, and they cannot sign
+// in (./auth.ts passkeyLogin, oidcSession and fromSession read people_access) or enrol a passkey. Their passkeys stay,
+// so a reactivation lets them sign in again; their keys do not come back. A role change ends their sessions too (a
+// session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
+// Every query names the company's id (TenantDb, or a bound tenant_id).
+
+import type { Sql } from "./store.js";
+import { randomToken } from "./crypto.js";
+import { ensureSessionsTable } from "./sessions.js";
+import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+
+/** The roles a person may hold (./auth.ts ROLES; repeated as a type to keep this module free of ./auth.ts). */
+type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
+
+export class PersonRefused extends Error {
+  constructor(readonly status: 403 | 404 | 409, message: string) { super(message); }
+}
+
+/** Whether a person is deactivated (a row with deactivated_at). */
+export async function isDeactivated(sql: Sql, tenantId: string, userId: string): Promise<boolean> {
+  const r = await sql.first<{ deactivated_at: string | null }>("SELECT deactivated_at FROM people_access WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]);
+  return !!r?.deactivated_at;
+}
+
+/** A sign-in that worked: the person's last sign-in, for the access review. */
+export async function noteSignIn(sql: Sql, tenantId: string, userId: string, now: Date): Promise<void> {
+  const iso = now.toISOString();
+  await sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, ?, NULL, NULL, ?, ?) ON CONFLICT (tenant_id, user_id) DO UPDATE SET last_sign_in_at = excluded.last_sign_in_at, updated_at = excluded.updated_at",
+    [tenantId, userId, iso, iso]);
+}
+
+/** The SQL clause a query over `users u` adds: the person is not deactivated. */
+export const NOT_DEACTIVATED = "NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)";
+
+interface Person { id: string; role: Role; erased_at: string | null; display_name: string }
+
+const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+
+/** The upsert of a person's access row, setting the given columns (people_access has no row before a sign-in). */
+function accessRow(tenantId: string, userId: string, set: { deactivated_at: string | null; deactivated_by: string | null }, iso: string): Stmt {
+  return {
+    sql: "INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?) ON CONFLICT (tenant_id, user_id) DO UPDATE SET deactivated_at = excluded.deactivated_at, deactivated_by = excluded.deactivated_by, updated_at = excluded.updated_at",
+    params: [tenantId, userId, set.deactivated_at, set.deactivated_by, iso],
+  };
+}
+
+/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
+function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
+  return [
+    // Incremented in SQL at commit (as a passkey's removal does): a session signed in between a read and this write ends too.
+    { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [db.tenantId, userId] },
+    { sql: "UPDATE sessions SET ended_at = ? WHERE tenant_id = ? AND user_id = ? AND ended_at IS NULL", params: [iso, db.tenantId, userId] },
+    db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
+    db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
+    db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+  ];
+}
+
+async function personOf(db: TenantDb, userId: string): Promise<Person> {
+  const p = await db.one<Person>("users", { id: userId });
+  if (!p || p.erased_at) throw new PersonRefused(404, `no person ${userId} in this company`);
+  return p;
+}
+
+async function keysBehind(db: TenantDb, userId: string): Promise<number> {
+  return (await db.count("api_keys", { created_by_user: userId, revoked_at: null })) + (await db.count("api_keys", { created_by: userId, created_by_user: { op: "<>", v: userId }, revoked_at: null }));
+}
+
+const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
+
+/** Deactivates a person: their sessions and keys stop at once, and they cannot sign in until an owner reactivates them. */
+export async function deactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ deactivated: string; keys_revoked: number; sessions_ended: true }> {
+  const db = new TenantDb(sql, a.tenantId);
+  const p = await personOf(db, a.userId);
+  if (await isDeactivated(sql, a.tenantId, a.userId)) throw new PersonRefused(409, `${a.userId} is already deactivated`);
+  const iso = a.now.toISOString();
+  const keys = await keysBehind(db, a.userId);
+  await ensureSessionsTable(sql);
+  try {
+    await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: iso, deactivated_by: a.by }, iso), ...endAccess(db, a.userId, iso),
+      db.insert("security_events", { id: eventId(), at: iso, kind: "person.deactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId, role: p.role, keys_revoked: keys, self: a.userId === a.by }) }),
+      db.activeOwnerRemainsGuard(iso)]);
+  } catch (e) {
+    if (e instanceof WriteConflict) throw new PersonRefused(409, LAST_OWNER);
+    throw e;
+  }
+  return { deactivated: a.userId, keys_revoked: keys, sessions_ended: true };
+}
+
+/** Reactivates a person: they may sign in again with their passkeys; the keys revoked at their deactivation stay revoked. */
+export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: string; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ reactivated: string }> {
+  const db = new TenantDb(sql, a.tenantId);
+  await personOf(db, a.userId);
+  if (!(await isDeactivated(sql, a.tenantId, a.userId))) throw new PersonRefused(409, `${a.userId} is not deactivated`);
+  const iso = a.now.toISOString();
+  await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: null, deactivated_by: null }, iso),
+    db.insert("security_events", { id: eventId(), at: iso, kind: "person.reactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId }) })]);
+  return { reactivated: a.userId };
+}
+
+/**
+ * Changes a person's role: their sessions end (a session names its role) and the keys behind them are revoked. Taking
+ * the owner role away keeps an owner who can sign in (the guard), the caller's own role included.
+ */
+export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
+  const db = new TenantDb(sql, a.tenantId);
+  const p = await personOf(db, a.userId);
+  if (p.role === a.role) throw new PersonRefused(409, `${a.userId} already has the role ${a.role}`);
+  const iso = a.now.toISOString();
+  const keys = await keysBehind(db, a.userId);
+  await ensureSessionsTable(sql);
+  try {
+    // The role is written only if it is still the one read (two changes at once: the second finds nothing to change).
+    await db.apply([db.callerGuard(a.caller, iso), db.update("users", { id: a.userId, role: p.role, erased_at: null }, { role: a.role }), ...endAccess(db, a.userId, iso),
+      db.insert("security_events", { id: eventId(), at: iso, kind: "person.role_changed", actor: a.by, detail_json: JSON.stringify({ person: a.userId, from: p.role, to: a.role, keys_revoked: keys }) }),
+      ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : [])]);
+  } catch (e) {
+    if (e instanceof WriteConflict) throw new PersonRefused(409, LAST_OWNER);
+    throw e;
+  }
+  const now = await db.one<{ role: Role }>("users", { id: a.userId });
+  if (now?.role !== a.role) throw new PersonRefused(409, "the person's role changed meanwhile; nothing of this request was written: look again");
+  return { person: a.userId, from: p.role, to: a.role, keys_revoked: keys, sessions_ended: true };
+}
+
+/** One person in the access review. */
+export interface AccessRow { id: string; person: string; role: Role; created: string; last_sign_in: string | null; passkeys: number; status: "active" | "deactivated" | "invited" | "erased" }
+
+/** The company's people as an access review: each person's role, when they were added, last sign-in, passkeys and status. */
+export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRow[]> {
+  const rows = await sql.all<{ id: string; display_name: string; role: Role; created_at: string; erased_at: string | null; deactivated_at: string | null; last_sign_in_at: string | null; passkeys: number }>(
+    `SELECT u.id, u.display_name, u.role, u.created_at, u.erased_at, pa.deactivated_at, pa.last_sign_in_at,
+       (SELECT COUNT(*) FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AS passkeys
+     FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? ORDER BY u.created_at, u.id LIMIT 1000`, [tenantId]);
+  return rows.map((r) => ({
+    id: r.id, person: r.erased_at ? "[erased]" : r.display_name, role: r.role, created: r.created_at, last_sign_in: r.last_sign_in_at, passkeys: Number(r.passkeys),
+    status: r.erased_at ? "erased" : r.deactivated_at ? "deactivated" : Number(r.passkeys) === 0 ? "invited" : "active",
+  }));
+}
+
+/** A CSV cell: quoted, and a leading = + - @ (a spreadsheet formula) made text, so a name never runs as one. */
+const cell = (v: string | number | null): string => {
+  const s = v === null ? "" : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+/** The access review as CSV (person, role, created, last sign-in, passkeys, status), one person a line. */
+export function accessReviewCsv(rows: AccessRow[]): string {
+  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status"].join(",");
+  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status].map(cell).join(","))].join("\r\n") + "\r\n";
+}
+
+/** The people a GET /v1/users page lists, with their last sign-in, passkeys and whether they are deactivated. */
+export async function withAccess(sql: Sql, tenantId: string, items: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+  const ids = items.map((i) => String(i.id));
+  if (!ids.length) return items;
+  const marks = ids.map(() => "?").join(", ");
+  const acc = await sql.all<{ user_id: string; deactivated_at: string | null; last_sign_in_at: string | null }>(`SELECT user_id, deactivated_at, last_sign_in_at FROM people_access WHERE tenant_id = ? AND user_id IN (${marks})`, [tenantId, ...ids]);
+  const pks = await sql.all<{ user_id: string; n: number }>(`SELECT user_id, COUNT(*) AS n FROM credentials WHERE tenant_id = ? AND user_id IN (${marks}) GROUP BY user_id`, [tenantId, ...ids]);
+  const a = new Map(acc.map((r) => [r.user_id, r])), k = new Map(pks.map((r) => [r.user_id, Number(r.n)]));
+  return items.map((i) => ({ ...i, deactivated_at: a.get(String(i.id))?.deactivated_at ?? null, last_sign_in_at: a.get(String(i.id))?.last_sign_in_at ?? null, passkeys: k.get(String(i.id)) ?? 0 }));
+}

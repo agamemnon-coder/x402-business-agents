@@ -9,7 +9,7 @@ import type { Json } from "@metalntwx/metal-pay/mandates";
 import { logRevocation } from "../keylog/hooks.js";
 
 /** How a leg stopped, in the key log's words for a revocation (src/keylog/entry.ts OPERATOR_REVOCATIONS). */
-export type LegRevocationHow = "own" | "veto" | "erasure" | "recovery";
+export type LegRevocationHow = "own" | "veto" | "erasure" | "recovery" | "deactivation";
 
 /**
  * Revokes one leg if it is still active: its row, and its key-log entry (or, `replacedInLog`, the caller logs the new

@@ -733,3 +733,7 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
+
+-- A person's access (12 Dec 2026, 0029_people_access.sql; cloud/src/people.ts): deactivated (by whom, when) and their
+-- last sign-in, one row per person. A deactivated person's sessions and keys stop and they cannot sign in.
+CREATE TABLE IF NOT EXISTS people_access (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, deactivated_at TEXT, deactivated_by TEXT, last_sign_in_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id));

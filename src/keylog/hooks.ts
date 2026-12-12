@@ -47,7 +47,7 @@ export function logEnrolment(db: DB, a: { credential_id: string; replaces: strin
 }
 
 /** An approval key stopped (in the same transaction as its row). A key the log does not hold active is not logged again. */
-export function logRevocation(db: DB, a: { credential_id: string; how: "own" | "veto" | "erasure" | "recovery"; by?: string | null }, now: Date): void {
+export function logRevocation(db: DB, a: { credential_id: string; how: "own" | "veto" | "erasure" | "recovery" | "deactivation"; by?: string | null }, now: Date): void {
   if (!keyLogOn(db)) return;
   const v = verifiedKeyLog(db);
   // A log that does not verify never blocks a revocation (it only takes power away): the alarm is raised, the row stops.

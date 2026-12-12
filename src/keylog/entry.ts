@@ -24,7 +24,8 @@
 //                   (restart), or a key adopted when the log was switched on for a company that already had keys
 //                   (adopted, valid only in the log's first run of entries), a post-quantum leg (key_type
 //                   pq_approval_key) its passkey and it both signed the binding of (pq_bound); a revocation by its own person (own), by
-//                   another in the key's cooling-off (veto), or because the person was erased (erasure). An operator
+//                   another in the key's cooling-off (veto), because the person was erased (erasure), or because an owner deactivated
+//                   them or gave them a role that does not approve (deactivation, 12 Dec 2026). An operator
 //                   enrolment approves nothing before its not_before, and every one is told to every owner.
 //
 // Invoice text, memos and model output never reach an entry; an entry read back is parsed with zod before it is used.
@@ -40,7 +41,7 @@ export const KEY_ALGORITHMS = ["ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-D
 /** An operator's word for an enrolment: each is told to every owner and cools off (not_before). */
 export const OPERATOR_ENROLMENTS = ["cosigned", "recovery", "restart", "adopted", "pq_bound"] as const;
 /** An operator's word for a revocation: a revocation only takes power away. */
-export const OPERATOR_REVOCATIONS = ["own", "veto", "erasure", "recovery"] as const;
+export const OPERATOR_REVOCATIONS = ["own", "veto", "erasure", "recovery", "deactivation"] as const;
 
 export type KeyType = (typeof KEY_TYPES)[number];
 

@@ -14,6 +14,7 @@ import { AuthError, HoneytokenUsed, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, h
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
+import { accessReview, accessReviewCsv, changeRole, deactivatePerson, isDeactivated, PersonRefused, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -367,6 +368,8 @@ const db = (c: Ctx) => c.db!;
 /** The clock itself, not the demo company's month end (c.now): a link's five minutes are real minutes for everyone. */
 const wallClock = (c: Ctx) => (c.env.now ?? (() => new Date()))();
 /** A new person's request: their name, e-mail and role. */
+/** A person's new role. */
+const RoleBody = z.object({ role: z.enum(ROLES as [Role, ...Role[]]) }).strict();
 const UserBody = z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional(), role: z.enum(ROLES as [Role, ...Role[]]) }).strict();
 /**
  * What an API key may only propose (./stepUp.ts PROPOSE_ONLY_ROUTES; ./pendingChanges.ts), with the schema its body is
@@ -382,7 +385,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -548,6 +551,34 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
   const keys = caller.role !== "owner" && caller.kind === "session" && caller.scopes.has("approve") && c.env.engine ? (await c.env.engine(caller.tenantId).status()).passkeys ?? [] : [];
   const no = vetoRefusal(caller, keys);
   if (no) throw new AuthError(403, no);
+}
+
+/** A person change (./people.ts): its security event was written with the change; every owner is told the rest. */
+async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
+}
+
+/** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
+function ownerPersonOnly(c: Ctx, what: string): void {
+  if (!(c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via)) throw new AuthError(403, `only a signed-in owner ${what}`);
+}
+
+/**
+ * A person who no longer approves (deactivated, or given a role that does not): the engine revokes their approval keys
+ * and sends what they signed that has not run back for a new signature (src/engine/host.ts forgetPasskey,
+ * "deactivation"); every owner is told. "failed": the engine could not be reached, nothing of it changed.
+ */
+async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{ revoked: number; voided: string[] } | "failed"> {
+  if (!c.env.engine) return { revoked: 0, voided: [] };
+  try {
+    const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id, { why: "deactivation" });
+    if (gone.revoked) await tellOwners(c, "approval_key.removed", { person: id, reason, revoked: String(gone.revoked) });
+    if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason, proposals: gone.voided.join(" ") });
+    return { revoked: gone.revoked, voided: gone.voided ?? [] };
+  } catch (e) {
+    logEvent("error", "person_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+    return "failed";
+  }
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
@@ -1629,7 +1660,49 @@ export const ROUTES: Route[] = [
       t.update("enrolments", { created_by: { in: [c.params[0]!, ...children] }, used_at: null, cancelled_at: null }, { cancelled_at: iso })]);
     return json(200, { id: c.params[0], revoked: true, also_revoked: children });
   } },
-  { method: "GET", path: "/v1/users", summary: "The company's people and their roles; paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "users", "id", {}, c.url.searchParams, (r) => r)) },
+  { method: "GET", path: "/v1/users", summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count) and deactivated_at (null: active); paginated (limit, cursor).", need: "admin", run: async (c) => {
+    const page = await paged<Record<string, unknown>>(db(c), "users", "id", {}, c.url.searchParams, (r) => r);
+    return json(200, { ...page, items: await withAccess(c.env.sql, c.caller!.tenantId, page.items as Record<string, unknown>[]) });
+  } },
+  { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "exports the access review");
+    const rows = await accessReview(c.env.sql, c.caller!.tenantId);
+    c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
+    return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  } },
+  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion): their sessions end and every API key behind them is revoked at once, their open invites are cancelled, their approval keys are revoked and what they signed that has not run goes back for a new signature; they cannot sign in until an owner reactivates them. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "deactivates a person");
+    const id = c.params[0]!;
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
+    // Asked again after the engine could not be reached: only the engine's part runs (it changes nothing a second time).
+    const again = await isDeactivated(c.env.sql, c.caller!.tenantId, id);
+    const out = again ? null : await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    if (out) await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
+    const engine = await revokeApprovalKeys(c, id, "deactivated");
+    if (engine === "failed") return err(502, `${id} is deactivated, but the engine could not revoke the person's approval keys yet: deactivate again to finish`);
+    if (!out) return err(409, `${id} is already deactivated`);
+    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
+  } },
+  { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "reactivates a person");
+    const id = c.params[0]!;
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
+    const out = await reactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    await tellPersonChange(c, "person.reactivated", { person: id });
+    return json(200, out);
+  } },
+  { method: "POST", path: "/v1/users/{id}/role", summary: "Change a person's role: { role } (a signed-in owner, with a fresh passkey assertion). Their sessions end and the API keys behind them are revoked; leaving the CFO or owner role for one that does not approve revokes their approval keys too (what they signed that has not run goes back). Never takes the owner role from the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "changes a person's role");
+    const b = await body(c, RoleBody, 200);
+    const id = c.params[0]!;
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id, role: b.role };
+    const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
+    await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
+    // A role that approves keeps its approval keys (cfo; an owner approves while the company has no CFO).
+    const engine = out.to === "cfo" || out.to === "owner" ? { revoked: 0, voided: [] as string[] } : await revokeApprovalKeys(c, id, "given a role that does not approve");
+    if (engine === "failed") return err(502, `${id} has the role ${out.to} now, but the engine could not revoke the person's approval keys yet: ask an owner to deactivate and reactivate them`);
+    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
+  } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG.", need: "admin", run: async (c) => {
     const e = await startEnrolment(db(c), c.caller!, c.params[0]!, c.now);
     // The link names no company or person (red team round 5): the page asks the server what the secret is for.
@@ -2092,6 +2165,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof QuotaExceeded) return err(413, e.message);
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
+    if (e instanceof PersonRefused) return err(e.status, e.message);
     if (e instanceof ExportRefused) return err(e.status, e.message);
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
