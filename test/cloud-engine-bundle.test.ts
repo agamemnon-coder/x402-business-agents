@@ -137,9 +137,12 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // Then 2 Dec (v1.7.0, the bank file, DATEV, KSeF, shadow mode and the dossier): 3,159,131 bytes gzipped, over this
   // check's limit. The Worker is now uploaded minified (cloud/wrangler.jsonc "minify": true, names kept), as this build
   // now is too: about 2,664,000 bytes gzipped.
-  it("stays under 13.5 MB, and under 3 MB gzipped (as wrangler uploads it)", () => {
+  // Then 12 Dec (Max): the Worker runs on Cloudflare's paid plan (10 MiB compressed). Purser Cloud's post-quantum round
+  // (hybrid data-key wraps, signed exports, webhooks and security checkpoints, the Post-quantum page) puts it about 12 KB
+  // over 3 MiB; the gzipped budget moves to 4 MiB, a budget to notice growth by, well inside the plan's limit.
+  it("stays under 13.5 MB, and under 4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(3 * 1024 * 1024 + 4 * 1024);
+    expect(gzipped).toBeLessThan(4 * 1024 * 1024);
   });
 });
