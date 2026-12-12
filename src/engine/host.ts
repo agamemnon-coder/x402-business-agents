@@ -1507,6 +1507,33 @@ export class EngineHost {
   }
 
   /**
+   * P07-023, a restore of the company's engine (a Durable Object brought back to an earlier point): approval keys
+   * revoked after that point come back ACTIVE in the restored copy. The host keeps every revocation outside the copy
+   * (Purser Cloud: D1, cloud/src/keylog/setup.ts) and hands the ids here when the engine opens: each one still active is
+   * revoked again as revokeKey does (audited, logged where the log takes it, its post-quantum legs stopped) and what it
+   * signed that has not run goes back. Only ever takes power away; an id the copy does not hold, or holds revoked, is
+   * left as it is. A company left with no active key approves nothing above its limit until a person enrols again.
+   */
+  reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const now = this.now();
+      const active = [...new Set(ids)].filter((id) => passkeyById(db, id)?.status === "ACTIVE");
+      if (!active.length) return { revoked: [], voided: [] };
+      const voided = db.transaction((): string[] => {
+        for (const id of active) {
+          db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(id);
+          audit(db, "system", "passkey.revoked", id, { reason: why.slice(0, 200), mode: "restore" }, now);
+          logRevocation(db, { credential_id: id, how: "recovery", by: "revoked before a restore" }, now);
+          revokeLegsOfPasskey(db, id, "recovery", now);
+        }
+        return this.voidSignedBy(active, why.slice(0, 200), now);
+      })();
+      return { revoked: active, voided };
+    });
+  }
+
+  /**
    * 2 Dec (approver continuity): an approval key stops. `veto`: a key in its cooling-off (new, added or recovered),
    * stopped by another person, never by its own (the cloud checks that `by` is an owner, or an approver whose own key is
    * active and not cooling off, after a fresh passkey check). `own`: its own person drops it (a lost phone), only while

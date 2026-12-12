@@ -31,6 +31,33 @@ import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { publishKeyLogHead } from "./witness.js";
 
+/**
+ * P07-023: every approval-key revocation the log holds, kept in D1 by tenant id, outside the company's SQLite. A restore
+ * of the engine (point-in-time recovery of its Durable Object) brings back keys revoked after that point as ACTIVE; when
+ * the engine opens it revokes each of these again (EngineHost.reapplyRevocations), so a removed passkey never signs in
+ * or approves again because of a restore. Only ids and times: no key material.
+ */
+const REVOCATIONS = "CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, revoked_at TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (tenant_id, credential_id))";
+
+/** The approval keys this company revoked, as kept outside its engine (newest last). */
+export async function revocationsKeptOutside(sql: Sql, tenantId: string): Promise<string[]> {
+  await sql.exec(REVOCATIONS);
+  return (await sql.all<{ credential_id: string }>("SELECT credential_id FROM approval_key_revocations WHERE tenant_id = ? ORDER BY revoked_at, credential_id", [tenantId])).map((r) => r.credential_id);
+}
+
+/** What a restore brought back that was revoked: revoked again by the engine, and every owner told. */
+export async function reapplyKeptRevocations(a: { sql: Sql; tenantId: string; host: { reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }> }; notice?: Omit<OwnerNoticeEnv, "sql">; now?: () => Date }): Promise<{ revoked: string[]; voided: string[] }> {
+  const now = a.now ?? (() => new Date());
+  const ids = await revocationsKeptOutside(a.sql, a.tenantId);
+  const r = ids.length ? await a.host.reapplyRevocations(ids, "revoked before the company's engine was restored from an earlier copy") : { revoked: [], voided: [] };
+  if (!r.revoked.length) return r;
+  const detail = { what: "keylog_revocation_reapplied", detail: `${r.revoked.length} approval key(s) revoked earlier were active again after a restore and were revoked again; ${r.voided.length} approval(s) they signed went back` };
+  logEvent("warn", "keylog_revocation_reapplied", { tenant: a.tenantId, keys: r.revoked.length, voided: r.voided.length });
+  try { await recordSecurityEvent(a.sql, { kind: "integrity.alarm", tenant: a.tenantId, actor: "purser", detail }, now(), alarmRules(undefined)); } catch (e) { logEvent("error", "keylog_alarm_not_recorded", { tenant: a.tenantId, error: (e as Error).message.slice(0, 200) }); }
+  try { await tellEveryOwner({ sql: a.sql, ...(a.notice ?? {}) }, a.tenantId, { kind: "keylog.alarm", actor: "purser", detail: { kind: "revocation_reapplied", detail: detail.detail }, hook: "security.keylog_alarm" }, now()); } catch { /* telling never fails the open */ }
+  return r;
+}
+
 const ANCHORS = "CREATE TABLE IF NOT EXISTS keylog_anchors (tenant_id TEXT PRIMARY KEY, log_id TEXT NOT NULL, size INTEGER NOT NULL, root TEXT NOT NULL, head_json TEXT NOT NULL, alerted INTEGER NOT NULL, at TEXT NOT NULL)";
 
 /**
@@ -88,6 +115,7 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
   }
   const notice: OwnerNoticeEnv = { sql, ...(a.notice ?? {}) };
   await sql.exec(ANCHORS);
+  await sql.exec(REVOCATIONS);
   const anchor = await sql.first<{ size: number; root: string; alerted: number; log_id: string }>("SELECT size, root, alerted, log_id FROM keylog_anchors WHERE tenant_id = ?", [tenantId]);
   // The log id is the one the log started with (kept in D1), so a new secret signs on under the same id.
   const signer = { ...derived, logId: anchor?.log_id ?? derived.logId };
@@ -139,6 +167,13 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
             authorised: e.authorised_by.kind === "operator" ? `operator: ${e.authorised_by.how}` : e.authorised_by.kind, not_before: e.not_before ?? null });
         }
         alerted = Math.max(alerted, v.log.entries.length);
+        // Every revocation the log holds, kept outside the engine (P07-023); a row once written is never removed.
+        // A replacement revokes the key it replaces.
+        for (const e of v.log.entries) {
+          const gone = e.event === "revoke" ? e.credential_id : e.event === "replace" ? e.replaces?.credential_id : undefined;
+          if (!gone) continue;
+          await sql.run("INSERT INTO approval_key_revocations (tenant_id, credential_id, revoked_at, seq) VALUES (?, ?, ?, ?) ON CONFLICT(tenant_id, credential_id) DO NOTHING", [tenantId, gone, e.at, e.seq]);
+        }
         if (head) {
           // Never lowered; the same size again only from a log that verified against it (the same root), re-signed or newly told.
           await sql.run(`INSERT INTO keylog_anchors (tenant_id, log_id, size, root, head_json, alerted, at) VALUES (?, ?, ?, ?, ?, ?, ?)

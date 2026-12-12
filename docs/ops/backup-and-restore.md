@@ -47,6 +47,7 @@ records what a restore actually takes.
 | **RPO** (data that may be lost) | **1 hour** for the database and the engines (minutes in principle: Time Travel and point-in-time recovery restore to a minute); **0** for documents already listed in a company's export; anything a gap above leaves is not covered by a target | D1 Time Travel, DO point-in-time recovery |
 | **RTO** (time to serve again) | **4 hours** for Purser Cloud to answer `/v1/health` and sign-in again after a store is lost; **1 working day** to restore one company's data from its export into a fresh company | The drill below, the maintainer's availability |
 | **Payments during an outage** | **None sent twice**, whatever is restored | The derived payout request ids (below) and Airwallex's one transfer per request id |
+| **Revoked approval keys** | **None comes back** when an engine is restored to an earlier point: every revocation the company's key log holds is kept in D1 (`approval_key_revocations`, by tenant id), and the engine revokes each again when it opens, sending back what it signed that has not run ([cloud/src/keylog/setup.ts](../../cloud/src/keylog/setup.ts), `test/engine-restore-revocations.test.ts`, `test/cloud-keylog-revocations.test.ts`). Not covered: a D1 Time Travel restore of the same moment, which takes the kept list back too | The key log, its D1 anchor and the kept list |
 
 ## The restore drill
 

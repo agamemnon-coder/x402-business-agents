@@ -30,7 +30,7 @@ import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } fro
 import { halted } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
-import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
+import { companyKeyLog, keyLogging, reapplyKeptRevocations, type CompanyKeyLog } from "../keylog/setup.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
@@ -112,6 +112,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
   const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  if (keyLog?.on) await reapplyKeptRevocations({ sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
   return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog };

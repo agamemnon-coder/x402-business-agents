@@ -43,7 +43,7 @@ import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
-import { companyKeyLog, keyLogging } from "../keylog/setup.js";
+import { companyKeyLog, keyLogging, reapplyKeptRevocations } from "../keylog/setup.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { resendEmail } from "../alerts.js";
@@ -228,6 +228,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     earlyPayer: true,
     notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
   });
+  // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts.
+  if (keyLog.on) await reapplyKeptRevocations({ sql, tenantId, host, notice });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
