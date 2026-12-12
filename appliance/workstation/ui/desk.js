@@ -118,7 +118,9 @@
 
   /** Opened as one app's own window (purser-app <app> loads /?window=<app>): that app alone, no rail of every app. */
   var WINDOW = (function () { try { var w = new URLSearchParams(location.search).get("window"); return w && /^[a-z]{2,20}$/.test(w) ? w : null; } catch { return null; } })();
-  if (WINDOW) document.documentElement.classList.add("single");
+  // App by app, as on a phone or a modern OS: no side menu. Each app fills the screen with its own mark in the bar;
+  // Home and All apps sit at the top left (and the Windows key or Ctrl+Space opens every app).
+  document.documentElement.classList.add("single");
   var LOCAL = { tab: 1, palette: 1, nav: 1, note: 1, node: 1, close: 1, cite: 1, pick: 1 };
   /** A local control (not an action of the registry): tabs, the palette, a note or node to look at. */
   function ui(kind, label, fn, extra) { if (!LOCAL[kind]) throw new Error("unknown local control " + kind); var b = h("button", Object.assign({ type: "button", "data-ui": kind, on: { click: fn } }, extra || {})); add(b, label); return b; }
@@ -169,6 +171,7 @@
   var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["stack", "Stack", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
+    var tn = document.getElementById("top-nav"); if (tn) { tn.textContent = ""; if (!WINDOW) { tn.appendChild(ui("nav", [icon("apps")], launcher, { title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps", cls: "tn-btn" })); tn.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" })], home, { title: "Home", "aria-label": "Home", cls: "tn-btn" })); } }
     if (WINDOW) return;
     r.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "26", height: "26" }), "Home"], home, { title: "Home", "aria-label": "Home", cls: "rail-home" }));
     r.appendChild(ui("nav", [logo("apps", 28), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));

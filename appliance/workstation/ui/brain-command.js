@@ -14,7 +14,7 @@
   function rgba(hex, a) { var v = parseInt(hex.slice(1), 16); return "rgba(" + (v >> 16) + "," + ((v >> 8) & 255) + "," + (v & 255) + "," + a + ")"; }
 
   function create(canvas, o) {
-    var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, d = null, raf = 0, running = false, t0 = 0, t = 0;
+    var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, d = null, raf = 0, running = false, t0 = 0, t = 0, seen = false;
     var shown = 0, sweep = 0, hover = null, pinned = null, spots = [], lit = {}, feedY = 0;
 
     function set(data) { d = data; lit = {}; if (o.reduced) { shown = d.threat.level; draw(); } else start(); }
@@ -183,9 +183,11 @@
     }
     function frame(now) {
       if (!running) return;
-      if (!canvas.isConnected) { stop(); return; }
+      // Stop only once it has been on screen and left it: the first frames can come before the page attaches it
+      // (the gauge then stayed at 0 for good).
+      if (canvas.isConnected) seen = true; else if (seen) { stop(); return; } else { raf = requestAnimationFrame(frame); return; }
       var dt = t0 ? Math.min(0.05, (now - t0) / 1000) : 0; t0 = now; t += dt;
-      shown += (d.threat.level - shown) * 0.06; sweep = (sweep + Math.PI * 2 * dt / 4) % (Math.PI * 2); feedY += 14 * dt;
+      shown += (d.threat.level - shown) * (1 - Math.pow(0.94, dt * 60)); // by the clock: the same at 60 or 120 Hz sweep = (sweep + Math.PI * 2 * dt / 4) % (Math.PI * 2); feedY += 14 * dt;
       draw(); raf = requestAnimationFrame(frame);
     }
     function start() { if (running || o.reduced) { draw(); return; } running = true; raf = requestAnimationFrame(frame); }

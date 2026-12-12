@@ -1066,3 +1066,13 @@ body::after { opacity: .35; }
 .pl-st.done .pl-state { color: #5ee3a0; border-color: rgba(94,227,160,.4); } .pl-st.open .pl-state { color: #f5b14c; border-color: rgba(245,177,76,.4); } .pl-st.unknown .pl-state { border-style: dashed; }
 .pl-st.done .pl-n { background: rgba(94,227,160,.15); color: #5ee3a0; } .pl-st.open .pl-n { background: rgba(245,177,76,.12); color: #f5b14c; }
 .pl-miss { font-size: 12px; }
+
+/* App by app: no side menu; Home and All apps at the top left */
+.top-nav { display: flex; gap: 6px; align-items: center; }
+.top-nav:empty { display: none; }
+.tn-btn { width: 34px; height: 34px; display: grid !important; place-items: center; padding: 0 !important; border-radius: 10px !important; background: rgba(124,196,255,.05) !important; border: 1px solid rgba(124,196,255,.14) !important; color: #c6e2ff !important; }
+.tn-btn:hover { background: rgba(124,196,255,.12) !important; border-color: rgba(124,196,255,.35) !important; }
+.tn-btn .i { width: 16px; height: 16px; } .tn-btn img { width: 16px; height: 16px; }
+html.single .main { max-width: 1680px; margin: 0 auto; width: 100%; }
+/* Controls in the site's light blue, not the browser's purple */
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: #7cc4ff; }
