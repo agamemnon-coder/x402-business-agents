@@ -365,6 +365,17 @@ async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null>
 }
 
 const db = (c: Ctx) => c.db!;
+/** The header a page's own background poll sends (./console.ts workPoll): it does not count as the person acting. */
+const BACKGROUND_HEADER = "x-purser-background";
+/**
+ * A session's answer says how many seconds it has left if the person does nothing more (its idle end, ./auth.ts), so the
+ * console warns before the right moment. A response whose headers cannot change (a stream passed on) goes as it is.
+ */
+function withSessionLeft(res: Response, caller: Caller | null, now: Date): Response {
+  if (!caller || caller.kind !== "session" || caller.sessionEndsAt === undefined) return res;
+  try { res.headers.set("x-purser-session-left", String(Math.max(0, Math.floor((caller.sessionEndsAt - now.getTime()) / 1000)))); } catch { /* immutable headers */ }
+  return res;
+}
 /** The clock itself, not the demo company's month end (c.now): a link's five minutes are real minutes for everyone. */
 const wallClock = (c: Ctx) => (c.env.now ?? (() => new Date()))();
 /** A new person's request: their name, e-mail and role. */
@@ -1127,7 +1138,7 @@ export const ROUTES: Route[] = [
     if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now));
     return json(200, await newChallenge(c.env.sql, t.id, c.now));
   } },
-  { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a 15-minute session token.", need: "public", run: async (c) => {
+  { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a session token that lasts 15 minutes idle for an owner or CFO and 30 for an accountant, viewer or clerk (expires_in), each request moving its end on, and 8 hours at most (absolute_expires_in). Every answer to a request with it says the seconds left in x-purser-session-left.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, challenge_id: z.string().max(80), credential_id: z.string().max(400),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
@@ -1151,7 +1162,9 @@ export const ROUTES: Route[] = [
       throw e;
     }
     c.audit.actor = s.user_id;
-    return json(200, { session: s.token, role: s.role, user_id: s.user_id, expires_in: 900 });
+    // expires_in: how long the session lasts idle (by role: ./auth.ts SESSION_IDLE_MS); each request moves it on, up to
+    // absolute_expires_in after this sign-in. The answer of every later request says what is left (x-purser-session-left).
+    return json(200, { session: s.token, role: s.role, user_id: s.user_id, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000 });
   } },
   { method: "POST", path: "/v1/auth/enrol", summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, enrolment_id: z.string().max(80), token: z.string().min(40).max(80), credential_id: z.string().min(8).max(400),
@@ -1227,7 +1240,7 @@ export const ROUTES: Route[] = [
     c.audit.actor = r.userId;
     const s = await oidcSession(c.env.sql, c.env.sessionSecret, r.tenantId, r.userId, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
     const slug = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [r.tenantId]);
-    return json(200, { session: s.token, role: s.role, user_id: s.user_id, tenant: slug?.slug ?? null, expires_in: 900, read_only: true });
+    return json(200, { session: s.token, role: s.role, user_id: s.user_id, tenant: slug?.slug ?? null, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000, read_only: true });
   } },
   { method: "GET", path: "/v1/me/identities", summary: "The signed-in person's own linked sign-in accounts (Google, Microsoft, Apple: provider, verified e-mail if the provider gave one, when linked) and which providers this cloud offers.", need: "read", run: async (c) => {
     personOnly(c);
@@ -2038,7 +2051,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       }
       let caller: Caller;
       try {
-        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now);
+        // A page's own poll in the background (x-purser-background: 1) leaves a session's idle end where it was (./auth.ts).
+        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1" });
       } catch (e) {
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
@@ -2139,9 +2153,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (idemKey !== null) {
       const text = await readCapped(req, 1_000_000);
       ctx.req = new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) });
-      return await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx));
+      return withSessionLeft(await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx)), ctx.caller, now);
     }
-    return await hit.r.run(ctx);
+    return withSessionLeft(await hit.r.run(ctx), ctx.caller, now);
   } catch (e) {
     if (e instanceof AuthError) {
       const r = err(e.status, e.message);

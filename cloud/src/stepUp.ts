@@ -4,7 +4,7 @@
 // A row that says 0, the old default's off (or a choice made under it), is read as on (cloud/migrations/
 // 0021_access_hardening.sql sets those to 1 in D1 as well). Before that day it
 // was off by default (Max's decision of 13 Nov: signing in is already a passkey). It guards against a stolen session: a
-// session is a bearer token that lives 15 minutes in the browser tab, and a stolen one could change who hears about
+// session is a bearer token that lives in the browser tab (15 or 30 minutes idle by role, 8 hours at most: ./auth.ts), and a stolen one could change who hears about
 // payments, make a connector token, add a person or a key. On the routes listed here a session must also show a FRESH
 // passkey check: either it was
 // signed in with the passkey less than five minutes ago, or it carries a step-up token from a passkey assertion made
@@ -177,9 +177,12 @@ const bindingOf = async (session: string) => (await sha256Hex(`purser-step-up|${
 /** When a session token was issued (its expiry less the session's life); null for anything that is not one. */
 export async function sessionIssuedAt(secret: string, token: string): Promise<number | null> {
   if (!token.startsWith("pcs.")) return null;
-  const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown } | null;
+  const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown; i?: unknown } | null;
   // A session signed in with Google, Microsoft or Apple was no passkey check (cloud/src/oidc.ts).
   if (p && p.m !== undefined) return null;
+  // Its sign-in as the token says it (12 Dec 2026: a session's end moves with use, its sign-in never does); a token from
+  // before then carries none and was made SESSION_TTL_MS before its end.
+  if (p && typeof p.i === "number" && Number.isFinite(p.i)) return p.i;
   return p && typeof p.exp === "number" ? p.exp - SESSION_TTL_MS : null;
 }
 

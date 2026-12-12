@@ -50,7 +50,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 
 - **Authentication:** `Authorization: Bearer <key or session>`. An API key (`pck_…`) carries scopes `read`, `sync`,
   `admin`, `propose` (files an invoice's payment for the CFO's approval and nothing more; `admin` covers it), never
-  `approve`; a passkey session (`pcs.…`, 15 minutes) carries the person's role: an owner `read` and `admin`, a CFO
+  `approve`; a passkey session (`pcs.…`, 15 or 30 minutes idle by role, 8 hours at most; see Sessions below) carries the person's role: an owner `read` and `admin`, a CFO
   `read` and `approve`, an accountant or viewer `read`, the AP clerk (`clerk`, since 30 November) `read` and `ap`
   (uploads invoices and works the held ones: notes, call-backs; never approves, pays or changes policy, payees or alert
   targets; `admin` covers `ap`, and no key holds it). An owner also holds `approve` only in a company with no CFO who
@@ -158,7 +158,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
 | `POST /v1/recovery/{request}/cancel` | read | Cancel one of them from inside the company, after a fresh passkey assertion (`x-purser-step-up`): the request can no longer be approved, or the unredeemed recovery key is revoked with any invite it started. Same callers. Told to every owner (`recovery.cancelled`). [security/approver-continuity.md](security/approver-continuity.md). |
 | `POST /v1/auth/challenge` | anyone | Start a passkey sign-in: a one-time challenge for the company. |
-| `POST /v1/auth/login` | anyone | Finish a passkey sign-in; returns a 15-minute session token. |
+| `POST /v1/auth/login` | anyone | Finish a passkey sign-in; returns a session token: `expires_in` is how long it lasts idle (15 minutes for an owner or CFO, 30 for an accountant, viewer or clerk), each request moving its end on, `absolute_expires_in` its most (8 hours). Every answer to a request with it says the seconds left in `x-purser-session-left`. |
 | `POST /v1/auth/enrol` | anyone | Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret. |
 | `POST /v1/auth/invite` | anyone | What an invite is for, from its secret: the company's address and name and the person; nothing is used up. |
 | `POST /v1/auth/guest` | anyone | Try as guest: a read-only session (viewer, 15 minutes) for the demo company, made from demo data (no real money, no real company); no passkey, no e-mail. |
@@ -175,7 +175,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/oidc/{provider}/start` | anyone | Start signing in to a company `{ tenant }` with a linked Google, Microsoft or Apple account: the provider's URL (state, nonce, PKCE where documented) and a browser secret. |
 | `GET /v1/auth/oidc/{provider}/callback` | anyone | The provider's redirect: forwards the code and state to the console's fragment. Stores nothing. |
 | `POST /v1/auth/oidc/apple/callback` | anyone | Apple's `form_post` redirect: forwards the code and state to the console's fragment. Stores nothing. |
-| `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a 15-minute read-only session for the person the account is linked to. |
+| `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a read-only session for the person the account is linked to, idle and absolute ends as a passkey session's (`expires_in`, `absolute_expires_in`). |
 | `GET /v1/me/identities` | read | The signed-in person's own linked sign-in accounts and the providers this cloud offers. Sessions only. |
 | `POST /v1/me/identities/{provider}/start` | read | Link your own Google, Microsoft or Apple account: signed in with your passkey, checked in the last five minutes. Sessions only. |
 | `POST /v1/me/identities/{provider}/finish` | read | Finish linking `{ code, state, browser_secret }`, for the person who started it. |
@@ -440,8 +440,16 @@ commit, so two owners removing each other's at once leave one). Addresses mail s
 write to (postmaster, admin, abuse, …: `RESERVED_SLUGS`) are refused, and a purged company keeps its address, never
 reissued. `test/rt5-cloud.test.ts`.
 
-**Sessions and keys end on time and on events.** A session lasts 15 minutes, and ends at once when the person signs
-out, is erased or gets another role, or when the company is closed. Every key expires; erasing a person revokes every
+**Sessions and keys end on time and on events.** A person's session ends once it sat idle too long or 8 hours after
+its sign-in, whichever comes first (12 Dec 2026, `cloud/src/auth.ts` `SESSION_IDLE_MS`, `SESSION_ABSOLUTE_MS`;
+`cloud/src/sessions.ts` `touchSession`): idle means no request for 15 minutes for an owner or a CFO (who manage and
+approve money and policy) and 30 minutes for an accountant, a viewer or an AP clerk. Each request the person makes moves
+its idle end on (written to the session's row at most once a minute); a page's own background poll, marked
+`x-purser-background: 1`, does not. Every answer says the seconds left (`x-purser-session-left`), and the console warns
+two minutes before. How long a session lasts is all this changes: a money, policy, role or key change still needs a
+fresh passkey check counted from the sign-in or the step-up itself (`stepUp.ts`, the token's own sign-in time), never
+from the last request. The demo's guest and a /try test company keep a fixed 15 minutes. A session also ends at once
+when the person signs out, is erased, deactivated or gets another role, or when the company is closed. Every key expires; erasing a person revokes every
 key behind them, including keys made by their keys (each key records the person behind it, inherited down the chain).
 
 **Throttling.** Sign-in routes are limited per address; failed keys and sessions are counted per address and, past 20
@@ -846,7 +854,7 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
 switches it on in Settings, Security ("Ask again before sensitive changes", `POST /v1/security/settings`); switching it
 on or off always needs a fresh passkey check, from a signed-in owner, never a key, and each switch is a security event.
 
-A console session is a bearer token that lives 15 minutes in the browser tab. With the setting on, on sensitive settings a session must also
+A console session is a bearer token that lives in the browser tab (15 or 30 minutes idle by role, 8 hours at most). With the setting on, on sensitive settings a session must also
 show a fresh passkey check (`cloud/src/stepUp.ts`): it was signed in with the passkey less than five minutes ago, or it
 carries a step-up token (`x-purser-step-up`) from the person's own passkey, made less than five minutes ago with
 `POST /v1/auth/step-up`. The step-up token is bound to the session it was made for: next to another session, or after

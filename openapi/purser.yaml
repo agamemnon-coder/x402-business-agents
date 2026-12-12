@@ -1850,7 +1850,7 @@ paths:
       operationId: signIn
       tags:
         - Access
-      summary: "Finish a passkey sign-in; returns a 15-minute session token."
+      summary: "Finish a passkey sign-in; returns a session token that lasts 15 minutes idle for an owner or CFO and 30 for an accountant, viewer or clerk (expires_in), each request moving its end on, and 8 hours at most (absolute_expires_in). Every answer to a request with it says the seconds left in x-purser-session-left."
       security: []
       x-purser-needs: public
       responses:

@@ -20,6 +20,10 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Review access regularly: the People table shows each person's last sign-in and status (active, invited,
   deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys and status.
 
+**Sessions.** Owners and the CFO are signed out after 15 minutes without activity, accountants, viewers and AP clerks
+after 30; nobody stays signed in longer than 8 hours. The console warns two minutes before. Approving a payment or
+changing policy, people or keys asks for your passkey again however recently you used the console.
+
 **For approvers (5-minute training)**
 1. Read the amount, payee and IBAN on the approval screen, not in an e-mail.
 2. The screen shows exactly the terms you sign; if anything differs from the invoice, reject.

@@ -503,7 +503,8 @@ const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n
 const assertionOf=(cred)=>({authenticatorData:b64u(cred.response.authenticatorData),clientDataJSON:b64u(cred.response.clientDataJSON),signature:b64u(cred.response.signature)});
 const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 
-// The session: in this tab only, gone when it closes or after 15 minutes.
+// The session: in this tab only, gone when it closes, or once it sat idle too long (15 minutes for an owner or CFO, 30
+// for the other roles) or reached 8 hours (cloud/src/auth.ts SESSION_IDLE_MS). Each answer says what is left.
 const KEY='purser.cloud.session';
 __SESSION__
 const load=()=>{try{const s=JSON.parse(sessionStorage.getItem(KEY)||'null');return s&&s.exp>Date.now()?s:null}catch(e){return null}};
@@ -533,7 +534,12 @@ async function api(path,o){
   const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';
   // A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts.
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
+  // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
+  if(o.bg)headers['x-purser-background']='1';
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body)});
+  // How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
+  // two minutes before it (./sessionWarn.ts) follows it.
+  const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
   // A 401 ends the session once; a request that was in flight beside it gets the same answer (Expired), so no page
   // paints an error over the sign-in.
   if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){keepPage();sessBarOff();forget();S=null;ME=null;notice=t('cs.session_ended');sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
@@ -892,7 +898,7 @@ function workPoll(){
   if(WORK.polling||!S||!WORK.box)return WORK.polling||Promise.resolve();
   const token=S.token;
   WORK.polling=(async()=>{const fresh=[];
-    try{for(;;){const r=await api('/v1/engine/events?after='+WORK.seq+'&limit=200');if(WORK.token!==token)return;const items=r.items||[];const next=Number(r.next)||0;
+    try{for(;;){const r=await api('/v1/engine/events?after='+WORK.seq+'&limit=200',{bg:WORK.busy===0});if(WORK.token!==token)return;const items=r.items||[];const next=Number(r.next)||0;
       fresh.push(...items);const moved=next>WORK.seq;if(moved)WORK.seq=next;if(items.length<200||!moved)break}}
     catch(e){/* an ended session has gone to sign-in; anything else is asked again on the next tick */}
     finally{WORK.polling=null}
