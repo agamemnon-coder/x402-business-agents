@@ -293,7 +293,11 @@ person; nothing is guessed.
 - **PDFs** are read in a worker thread with a 256 MB heap, stopped after 10 s (a busy pdf.js cannot be interrupted on
   the main thread). Before that, the compressed streams are inflated against a budget (64 MB together, deflate inside
   deflate included): a deflate bomb is refused with the reason and the process stays up. The watched folder checks a
-  file's size before reading it.
+  file's size before reading it. With `PURSER_PDF_READER=process` (12 Dec, P11-026) each PDF is read in its own Node
+  process instead: an empty environment (no key of the runner's reaches it), Node's permission model (it may read only
+  the PDF library's files, write nothing, start no process, generate no code from strings), the same heap limit, killed
+  after 10 s, and its one-line answer parsed with zod (`src/ap/pdfTextProcess.ts`, `test/pdf-process-reader.test.ts`).
+  Node 22's permission model does not restrict the network; Purser OS reads PDFs in a DisposableVM, which has none.
 - **The page:** a malformed file name is a 400; a document is served with `default-src 'none'; sandbox`. Recording that
   a person verified a new supplier's bank details needs a code shown only in the terminal that runs the page
   (`POST .../verify-code`, six digits, ten minutes, three tries, used once) and the IBAN's last four characters typed
