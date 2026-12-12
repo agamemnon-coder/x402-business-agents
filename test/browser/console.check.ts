@@ -1032,7 +1032,8 @@ async function engineArchive(E: EnginePass) {
   // from the sandbox, joined); the archive is not one.
   // 21 Nov: Claude's tab is in the menu, hidden until the company has connected it (cloud/src/consoleCompany.ts).
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
-ok(await p.locator("#tabs a:not([hidden])").count() === 15 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its fifteen items (12 Dec: Shadow mode, the approvals register and the suppliers joined it, and Post-quantum under Settings)");
+// 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
+ok(await p.locator("#tabs a:not([hidden])").count() === 17 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its seventeen items (12 Dec: Shadow mode, the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum)");
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
