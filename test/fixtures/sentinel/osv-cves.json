@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "source": { "path": "package-lock.json", "type": "lockfile" },
+      "packages": [
+        {
+          "package": { "name": "low-but-exploited-fixture", "version": "1.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure1-0001", "aliases": ["CVE-2099-0001"] }],
+          "groups": [{ "ids": ["GHSA-fixt-ure1-0001"], "max_severity": "3.1" }]
+        },
+        {
+          "package": { "name": "critical-unexploited-fixture", "version": "2.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure1-0002", "aliases": ["CVE-2099-0002"] }],
+          "groups": [{ "ids": ["GHSA-fixt-ure1-0002"], "max_severity": "9.1" }]
+        },
+        {
+          "package": { "name": "medium-likely-fixture", "version": "3.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "CVE-2099-0003" }],
+          "groups": [{ "ids": ["CVE-2099-0003"], "max_severity": "5.0" }]
+        },
+        {
+          "package": { "name": "medium-unlikely-fixture", "version": "4.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure1-0004", "aliases": ["CVE-2099-0004"] }],
+          "groups": [{ "ids": ["GHSA-fixt-ure1-0004"], "max_severity": "5.0" }]
+        }
+      ]
+    }
+  ]
+}

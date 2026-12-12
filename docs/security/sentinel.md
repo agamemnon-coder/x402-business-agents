@@ -149,6 +149,15 @@ npm run sentinel -- --live               # also probes the public endpoints; nev
 The same repository on the same day gives the same record, byte for byte: no clock beyond the day, no network, no
 model. The command centre (`#/security` in Purser Cloud) shows the latest record as it is.
 
+**Advisories ranked by exploitation (12 December, P17-009, P20-017).** `npm run threat-intel -- --osv osv.json` fetches
+CISA's Known Exploited Vulnerabilities catalogue and FIRST's EPSS score of each CVE the OSV-Scanner output names (only
+public CVE ids are sent); `npm run purser-security -- --osv osv.json --kev kev.json --epss epss.json` then makes an
+advisory in KEV critical whatever its CVSS, one with an EPSS of 10% or more at least high, and ranks the findings KEV
+first, then EPSS, then severity, with the KEV date, ransomware use and EPSS in each finding's evidence. Both feeds are
+parsed with zod and matched on CVE ids only (`src/sentinel/sensors/advisories.ts`, `scripts/threat-intel.ts`,
+`test/threat-intel.test.ts`). They are files a person hands over, like the OSV output: no scheduled job fetches them
+yet, and the committed record is made without them.
+
 ## Limits
 
 - A live record attests the build that was deployed when it was made; it does not prove that this branch's code is

@@ -12,6 +12,7 @@
 //   npm run purser-security -- --brief               asks the analyst (Claude) for a plain-words briefing; needs
 //                                                    KIT11_ANTHROPIC_API_KEY (the only option that uses the network)
 //   --as-of YYYY-MM-DD                               compute for another day
+//   --kev <file>  --epss <file>  CISA's KEV catalogue and FIRST's EPSS scores (npm run threat-intel): exploitation first
 //   --osv <file>  --guards <file>  --signals <file>  an OSV-Scanner output, a vitest JSON report of the guards, a
 //                                                    Purser Cloud runtime signals export (GET /v1/security/signals)
 //   --checkpoints <file>  --checkpoint-keys <file>  --ledger <file>   key metadata, as npm run crypto-steward reads it
@@ -49,7 +50,7 @@ const opt = (argv: string[], name: string): string | undefined => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 /** Options that read a file the repository does not hold: never part of the committed record. */
-const OUTSIDE = ["--osv", "--guards", "--signals", "--checkpoints", "--checkpoint-keys", "--ledger", "--runs"];
+const OUTSIDE = ["--osv", "--kev", "--epss", "--guards", "--signals", "--checkpoints", "--checkpoint-keys", "--ledger", "--runs"];
 
 function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } {
   const db = new Database(path, { readonly: true, fileMustExist: true });
@@ -61,8 +62,8 @@ function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } 
 
 export function sentinelReport(argv: string[], now = new Date()): SentinelReport {
   const o: GatherOptions = { root: ROOT };
-  const pick = (flag: string, key: "osv" | "guards" | "signals" | "checkpoints" | "checkpointKeys" | "runs") => { const v = opt(argv, flag); if (v) o[key] = v; };
-  pick("--runs", "runs"); pick("--osv", "osv"); pick("--guards", "guards"); pick("--signals", "signals"); pick("--checkpoints", "checkpoints"); pick("--checkpoint-keys", "checkpointKeys");
+  const pick = (flag: string, key: "osv" | "kev" | "epss" | "guards" | "signals" | "checkpoints" | "checkpointKeys" | "runs") => { const v = opt(argv, flag); if (v) o[key] = v; };
+  pick("--runs", "runs"); pick("--osv", "osv"); pick("--kev", "kev"); pick("--epss", "epss"); pick("--guards", "guards"); pick("--signals", "signals"); pick("--checkpoints", "checkpoints"); pick("--checkpoint-keys", "checkpointKeys");
   const ledger = opt(argv, "--ledger");
   if (ledger) o.identityKeys = identityKeys(ledger);
   return buildSentinelReport(o, asOf(opt(argv, "--as-of"), now));

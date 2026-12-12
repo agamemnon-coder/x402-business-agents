@@ -22,6 +22,7 @@
     "media:record": "tsx scripts/media-record.ts",
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
+    "threat-intel": "tsx scripts/threat-intel.ts",
     "notify:approvals": "tsx scripts/approval-chat.ts",
     "cloud:admin-key": "tsx cloud/scripts/adminKey.ts",
     "cloud:font": "tsx cloud/scripts/font.ts",
