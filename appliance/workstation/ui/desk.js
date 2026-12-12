@@ -59,28 +59,38 @@
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   };
   /** Each app's own colours: its logo, its background, its accents. */
-  /** One look for every app, the site's and Purser Cloud's: navy tiles, light-blue hairlines and glyphs. */
-  var THEME = { apps: ["#7cc4ff", "#4fa6ff"] };
+  /** Four families, dark and quiet: security in deep red, Purser's money and agents in navy, the work apps in black, the
+   *  system in white. Each: the tile's two colours, its hairline, its glyph's two colours, and the page's accent. */
+  var FAMILY = {
+    red: { bg: ["#4a0d18", "#14040a"], edge: "#ff8a8f", glyph: ["#ffe4e6", "#ff6b70"], accent: ["#ff6b70", "#c2414a"] },
+    navy: { bg: ["#173a72", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"], accent: ["#7cc4ff", "#4fa6ff"] },
+    black: { bg: ["#25272e", "#030305"], edge: "#ffffff", glyph: ["#ffffff", "#aeb7c8"], accent: ["#c9d2e3", "#7cc4ff"] },
+    white: { bg: ["#ffffff", "#c9d4e6"], edge: "#ffffff", glyph: ["#0f2244", "#3e63dd"], accent: ["#c6e2ff", "#7cc4ff"] },
+  };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
   function logo(name, size) {
-    var id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
+    var f = famOf(name), id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
     var defs = s("defs"), stop = function (el, o, c, op) { el.appendChild(s("stop", { offset: o, "stop-color": c, "stop-opacity": op || "1" })); };
-    var bg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: "0", y2: "1" }); stop(bg, "0", "#0f2244"); stop(bg, "1", "#050c1c"); defs.appendChild(bg);
-    var ed = s("linearGradient", { id: id + "e", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(ed, "0", "#c6e2ff", ".75"); stop(ed, ".5", "#7cc4ff", ".18"); stop(ed, "1", "#4fa6ff", ".5"); defs.appendChild(ed);
-    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(gl, "0", "#f3f8ff"); stop(gl, "1", "#7cc4ff"); defs.appendChild(gl);
-    var glow = s("radialGradient", { id: id + "r", cx: ".5", cy: ".2", r: ".8" }); stop(glow, "0", "#7cc4ff", ".22"); stop(glow, "1", "#7cc4ff", "0"); defs.appendChild(glow);
+    var bg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: ".4", y2: "1" }); stop(bg, "0", f.bg[0]); stop(bg, "1", f.bg[1]); defs.appendChild(bg);
+    var ed = s("linearGradient", { id: id + "e", x1: "0", y1: "0", x2: "0", y2: "1" }); stop(ed, "0", f.edge, ".55"); stop(ed, ".45", f.edge, ".06"); stop(ed, "1", f.edge, ".18"); defs.appendChild(ed);
+    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(gl, "0", f.glyph[0]); stop(gl, "1", f.glyph[1]); defs.appendChild(gl);
+    var sheen = s("radialGradient", { id: id + "r", cx: ".3", cy: "0", r: ".9" }); stop(sheen, "0", "#ffffff", ".22"); stop(sheen, "1", "#ffffff", "0"); defs.appendChild(sheen);
     g.appendChild(defs);
-    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "11", fill: "url(#" + id + ")" }));
-    g.appendChild(s("rect", { x: "2", y: "2", width: "44", height: "44", rx: "11", fill: "url(#" + id + "r)" }));
-    g.appendChild(s("rect", { x: "2.5", y: "2.5", width: "43", height: "43", rx: "10.5", fill: "none", stroke: "url(#" + id + "e)", "stroke-width": "1" }));
+    // A squircle, not a box: the corners as round as an app icon's.
+    var sq = "M24 2C38 2 46 10 46 24S38 46 24 46S2 38 2 24S10 2 24 2Z";
+    g.appendChild(s("path", { d: sq, fill: "url(#" + id + ")" }));
+    g.appendChild(s("path", { d: sq, fill: "url(#" + id + "r)" }));
+    g.appendChild(s("path", { d: "M24 2.6C37.6 2.6 45.4 10.4 45.4 24S37.6 45.4 24 45.4S2.6 37.6 2.6 24S10.4 2.6 24 2.6Z", fill: "none", stroke: "url(#" + id + "e)", "stroke-width": "1" }));
     var gly = s("g", { transform: "translate(12 12)", class: "logo-g" });
-    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "url(#" + id + "g)", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
+    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "url(#" + id + "g)", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
     g.appendChild(gly);
     return g;
   }
   /** The page takes the app's colours: background, accents (desk.css reads --app-a and --app-b). */
-  function paintTheme(app) { void app; var c = THEME.apps, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
+  function paintTheme(app) { var c = famOf(app).accent, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
   function icon(name) { var g = s("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); (ICON[name] || []).forEach(function (d) { g.appendChild(s("path", { d: d })); }); return g; }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -191,87 +201,81 @@
   document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette, .launcher")) { o.hidden = true; o.textContent = ""; } } });
 
   /** The command palette: every action of the role, searchable; Enter takes it. */
-  /** The opening screen, a command deck: the time, the hub's own state, the trust globe with its live links, what
-   *  needs the owner, every app (type to find one, Enter opens it), the dock, and the audit log running along the foot. */
-  var DOCK = ["security", "approvals", "brain", "files", "office", "pilot"];
+  /** The opening screen: quiet. The time, a greeting, one command-centre widget (the hub's state, what waits on the owner,
+   *  the last things the audit log saw), the site's network behind, a dock. Every app is one press away: the start
+   *  button, the Windows (Super) key or Ctrl+Space open the app drawer. */
+  var DOCK = ["security", "approvals", "brain", "passwords", "files", "office"];
   function home() {
     var o = document.getElementById("overlay"), timers = [];
     var close = function () { timers.forEach(clearInterval); o.hidden = true; o.textContent = ""; o.classList.remove("home-on"); document.removeEventListener("keydown", keys); };
     var open = function (app) { close(); go(app); };
     var hr = new Date().getHours(), greet = hr < 6 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
-    // Time: local, large; UTC to the second in the strip.
-    var clock = h("div", { cls: "hm-clock" }), secs = h("span", { cls: "hm-secs" }), date = h("div", { cls: "hm-date" }), utc = h("span", { cls: "hm-utc" });
-    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); secs.textContent = ":" + String(d.getSeconds()).padStart(2, "0"); clock.appendChild(secs); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
+    var clock = h("div", { cls: "hq-clock" }), date = h("div", { cls: "hq-date" }), utc = h("span", { cls: "hq-utc" });
+    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
     tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); }, 1000));
-    // The hub's state: one row per part, word for word; the globe goes green only where it says up.
-    var globe = h("canvas", { id: "home-globe", "data-live": "[]", "aria-label": "Trust network: this ThinkPad and N1, live" });
-    var rows = h("div", { cls: "hm-rows" }), posture = h("div", { cls: "hm-posture" }), next = h("div", { cls: "hm-next" });
-    var row = function (lv, k, v, sub) { rows.appendChild(h("div", { cls: "hm-row " + lv }, h("i"), h("span", { cls: "hm-k", text: k }), h("b", { text: String(v) }), sub ? h("em", { text: sub }) : null)); };
+    // The command centre: one widget.
+    var head = h("div", { cls: "cc-head" }, h("span", { cls: "cc-title", text: "COMMAND CENTRE" }), h("span", { cls: "cc-post", text: "READING…" }));
+    var cells = h("div", { cls: "cc-cells" }), next = h("div", { cls: "cc-next" }), feed = h("div", { cls: "cc-feed" });
+    var cell = function (lv, k, v) { cells.appendChild(h("div", { cls: "cc-cell " + lv }, h("span", { cls: "cc-k" }, h("i"), k), h("b", { text: String(v) }))); };
     read("state").then(function (r) {
-      var d = r && r.ok ? r.data : null; rows.textContent = "";
-      if (!d) { posture.className = "hm-posture bad"; posture.textContent = "THE HUB IS NOT ANSWERING"; return; }
+      var d = r && r.ok ? r.data : null, post = head.lastChild;
+      if (!d) { post.className = "cc-post bad"; post.textContent = "HUB NOT ANSWERING"; return; }
       var bad = (d.guard && d.guard.state !== "ok") || (d.vault && d.vault.state !== "ready");
-      posture.className = "hm-posture " + (bad ? "bad" : "ok"); posture.textContent = bad ? "ATTENTION NEEDED" : "ALL PROTECTIONS HOLD";
-      if (d.guard) row(d.guard.state === "ok" ? "ok" : "bad", "GUARD", d.guard.state, d.guard.incidents ? d.guard.incidents + " incident(s)" : "no incident");
-      if (d.vault) row(d.vault.state === "ready" ? "ok" : "warn", "VAULT", d.vault.state, "microVM · vsock only");
-      if (typeof d.n1 === "string") row(d.n1 === "authenticated" ? "ok" : "warn", "N2 → N1", d.n1, "TLS 1.3 · hybrid PQ");
-      if (d.approvals) row(d.approvals.waiting ? "info" : "ok", "APPROVALS", d.approvals.waiting + " waiting", "PIN + key on the secure screen");
-      if (d.update) row(d.update.due ? "warn" : "ok", "UPDATE", d.update.due ? "due" : "current", "signed image");
-      if (d.keys) row(d.keys.rotation_due ? "warn" : "ok", "KEYS", d.keys.rotation_due ? "rotation due" : "in date", "TPM-sealed");
-      globe.setAttribute("data-live", JSON.stringify([d.vault && d.vault.state === "ready" ? "up" : "down", d.n1 === "authenticated" ? "up" : d.n1 === "down" ? "down" : "unknown"]));
-      next.textContent = "";
-      if (d.approvals && d.approvals.waiting && ACTIONS["open.approvals"]) next.appendChild(ui("pick", [logo("approvals", 34), h("span", null, h("b", { text: d.approvals.waiting + " approval" + (d.approvals.waiting === 1 ? "" : "s") + " waiting" }), h("em", { text: "Review and sign with your passkey" })), h("span", { cls: "hm-go", text: "→" })], function () { open("approvals"); }, { cls: "hm-next-btn" }));
-      else next.appendChild(h("div", { cls: "hm-next-quiet", text: "Nothing waits on you." }));
+      post.className = "cc-post " + (bad ? "bad" : "ok"); post.textContent = bad ? "ATTENTION" : "ALL PROTECTIONS HOLD";
+      if (d.guard) cell(d.guard.state === "ok" ? "ok" : "bad", "Guard", d.guard.state);
+      if (d.vault) cell(d.vault.state === "ready" ? "ok" : "warn", "Vault", d.vault.state);
+      if (typeof d.n1 === "string") cell(d.n1 === "authenticated" ? "ok" : "warn", "N2 → N1", d.n1);
+      if (d.approvals) cell(d.approvals.waiting ? "info" : "ok", "Approvals", d.approvals.waiting + " waiting");
+      if (d.update) cell(d.update.due ? "warn" : "ok", "Update", d.update.due ? "due" : "current");
+      if (d.keys) cell(d.keys.rotation_due ? "warn" : "ok", "Keys", d.keys.rotation_due ? "rotation due" : "in date");
+      if (d.approvals && d.approvals.waiting && ACTIONS["open.approvals"]) next.appendChild(ui("pick", [logo("approvals", 30), h("span", null, h("b", { text: d.approvals.waiting + " approval" + (d.approvals.waiting === 1 ? "" : "s") + " waiting" }), h("em", { text: "Sign with your passkey" })), h("span", { cls: "cc-go", text: "→" })], function () { open("approvals"); }, { cls: "cc-next-btn" }));
     });
-    // The audit log along the foot: what happened, newest first; refused in red.
-    var ticker = h("div", { cls: "hm-ticker" }), track = h("div", { cls: "hm-track" }); ticker.appendChild(h("span", { cls: "hm-tick-k", text: "AUDIT" })); ticker.appendChild(h("div", { cls: "hm-tick-win" }, track));
     read("audit").then(function (r) {
-      var es = r && r.ok && r.data && r.data.entries ? r.data.entries.slice(-24).reverse() : [];
-      if (!es.length) { track.appendChild(h("span", { cls: "hm-ev", text: "Nothing logged yet." })); return; }
-      var add2 = function () { es.forEach(function (e) { track.appendChild(h("span", { cls: "hm-ev " + (e.outcome === "done" ? "ok" : e.outcome === "refused" || e.outcome === "failed" ? "bad" : "info") }, h("i"), h("b", { text: String(e.at || "").slice(11, 16) }), " " + String(e.action || "") + " · " + String(e.outcome || ""))); }); };
-      add2(); add2(); // twice, so the loop is seamless
+      var es = r && r.ok && r.data && r.data.entries ? r.data.entries.slice(-3).reverse() : [];
+      es.forEach(function (e) { feed.appendChild(h("div", { cls: "cc-ev " + (e.outcome === "done" ? "ok" : e.outcome === "refused" || e.outcome === "failed" ? "bad" : "info") }, h("i"), h("b", { text: String(e.at || "").slice(11, 16) }), h("span", { text: String(e.action || "") }), h("em", { text: String(e.outcome || "") }))); });
     });
-    // The apps: type to find one; Enter opens the first; arrows move.
-    var grid = h("div", { cls: "hm-grid" }), tiles = [], i = 0;
-    APPS.forEach(function (a) {
-      var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
-      var b = ui("pick", [logo(a[0], 44), h("span", { cls: "hm-app-t" }, h("b", { text: a[1] }), h("em", { text: act2.hint || "" }))], function () { open(a[0]); }, { cls: "hm-app", style: "animation-delay:" + (i++ * 18) + "ms", "data-app": a[0] });
-      tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); grid.appendChild(b);
-    });
-    var q = h("input", { cls: "hm-q", type: "search", placeholder: "Type to find an app, Enter to open · Ctrl K for every action", "aria-label": "Find an app" });
-    var filter = function () { var v = q.value.toLowerCase().trim(), first = null; tiles.forEach(function (t) { var hit = !v || t.key.indexOf(v) >= 0; t.el.hidden = !hit; t.el.classList.remove("hm-first"); if (hit && !first) first = t; }); if (v && first) first.el.classList.add("hm-first"); return first; };
-    q.addEventListener("input", filter);
-    q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = filter(); if (f) open(f.app); } });
-    var keys = function (e) {
-      if (e.key === "Escape") { if (q.value) { q.value = ""; filter(); } else close(); return; }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") return;
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== q) { q.focus(); }
-    };
-    var dock = h("div", { cls: "hm-dock" });
-    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 44)], function () { open(k); }, { cls: "hm-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
+    var widget = h("section", { cls: "cc" }, head, cells, next, h("div", { cls: "cc-sub", text: "AUDIT · LAST THREE" }), feed, ACTIONS["open.security"] ? ui("pick", ["Open the Security Center", h("span", { text: "→" })], function () { open("security"); }, { cls: "cc-more" }) : null);
+    // The dock: the start button, then six apps.
+    var dock = h("nav", { cls: "hq-dock", "aria-label": "Dock" });
+    dock.appendChild(ui("pick", [logo("apps", 46)], function () { close(); launcher(); }, { cls: "hq-start", title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps" }));
+    dock.appendChild(h("span", { cls: "hq-sep" }));
+    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 46), h("span", { cls: "hq-dock-l", text: TITLES[k].replace(/^Purser /, "") })], function () { open(k); }, { cls: "hq-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
+    var keys = function (e) { if (e.key === "Escape") close(); };
     o.textContent = "";
-    o.appendChild(h("div", { cls: "hm", role: "dialog", "aria-label": "Purser OS" },
-      h("header", { cls: "hm-strip" }, h("span", { cls: "hm-brand" }, h("img", { src: "/mark.svg", alt: "", width: "18", height: "18" }), "PURSER OS", h("em", { text: "// WORKSTATION" })), h("span", { cls: "hm-strip-mid", text: (SAMPLE ? "SAMPLE DATA · " : "") + "SIGNED IMAGE · TEST MONEY ONLY · ROLE " + String(ROLE).toUpperCase() }), utc, ui("pick", ["Enter the desk", h("kbd", { text: "Esc" })], close, { cls: "hm-enter" })),
-      h("section", { cls: "hm-left home-left" }, h("div", { cls: "hm-time" }, clock, date), h("div", { cls: "hm-hello", text: greet + "." }), posture, rows, next),
-      h("canvas", { id: "home-net", cls: "hm-net", "aria-hidden": "true" }),
-      h("section", { cls: "hm-globe" }, h("div", { cls: "hm-rings" }, h("i"), h("i"), h("i")), globe, h("div", { cls: "hm-coords" }, h("span", { text: "52.37°N 4.90°E · THIS THINKPAD" }), h("span", { text: "48.86°N 2.35°E · N1" }))),
-      h("section", { cls: "hm-apps" }, h("div", { cls: "hm-apps-h" }, h("span", { text: "APPLICATIONS" }), q), grid),
-      dock, ticker));
+    o.appendChild(h("div", { cls: "hq", role: "dialog", "aria-label": "Purser OS" },
+      h("canvas", { id: "home-net", cls: "hq-net", "aria-hidden": "true" }),
+      h("header", { cls: "hq-strip" }, h("span", { cls: "hq-brand" }, h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" }), "PURSER OS"), h("span", { cls: "hq-mid", text: (SAMPLE ? "SAMPLE DATA · " : "") + "TEST MONEY ONLY" }), ui("pick", [icon("search"), "Search", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "hq-search" }), utc, ui("pick", "Enter the desk", close, { cls: "hq-enter" })),
+      h("section", { cls: "hq-time" }, clock, date, h("div", { cls: "hq-hello", text: greet + "." })),
+      widget,
+      h("div", { cls: "hq-foot" }, dock, h("div", { cls: "hq-hint", text: "⊞ Windows key or Ctrl+Space: every app · Ctrl K: every action · Esc: the desk" }))));
     o.classList.add("home-on"); o.hidden = false;
     document.addEventListener("keydown", keys);
-    setTimeout(function () { if (window.__purserHomeNet) window.__purserHomeNet(); if (window.__purserHomeGlobe) window.__purserHomeGlobe(); }, 0);
+    setTimeout(function () { if (window.__purserHomeNet) window.__purserHomeNet(); }, 0);
   }
   /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
   function launcher() {
-    var o = document.getElementById("overlay"), grid = h("div", { cls: "launcher-grid" }), sec = null;
+    var o = document.getElementById("overlay"), grid = h("div", { cls: "lx-grid" }), tiles = [], sec = null, n = 0;
+    var close = function () { o.hidden = true; o.textContent = ""; o.onclick = null; o.classList.remove("lx-on"); };
     APPS.forEach(function (a) {
       var act2 = ACTIONS["open." + a[0]]; if (!act2) return;
-      if (a[2]) { sec = h("div", { cls: "launcher-sec" }, h("h3", { text: a[2] }), h("div", { cls: "launcher-row" })); grid.appendChild(sec); }
-      sec.lastChild.appendChild(ui("pick", [h("span", { cls: "launcher-ic" }, logo(a[0], 44)), h("b", { text: a[1] }), h("span", { text: act2.hint || "" })], function () { o.hidden = true; o.textContent = ""; go(a[0]); }, { cls: "launcher-app" }));
+      if (a[2]) { sec = h("div", { cls: "lx-sec" }, h("h3", { text: a[2] }), h("div", { cls: "lx-row" })); grid.appendChild(sec); }
+      var b = ui("pick", [logo(a[0], 58), h("span", { text: a[1] })], function () { close(); go(a[0]); }, { cls: "lx-app", title: act2.hint || a[1], style: "animation-delay:" + (n++ * 14) + "ms" });
+      tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); sec.lastChild.appendChild(b);
     });
-    o.textContent = ""; o.appendChild(h("div", { cls: "launcher", role: "dialog", "aria-label": "All apps" }, h("div", { cls: "launcher-head" }, h("b", { text: "Purser OS" }), h("span", { text: "Every app is also in the laptop's own app grid; this is the same list." })), grid)); o.hidden = false;
-    o.onclick = function (e) { if (e.target === o) { o.hidden = true; o.textContent = ""; o.onclick = null; } };
+    var q = h("input", { cls: "lx-q", type: "search", placeholder: "Find an app", "aria-label": "Find an app" });
+    var filter = function () { var v = q.value.toLowerCase().trim(), first = null; tiles.forEach(function (t) { var hit = !v || t.key.indexOf(v) >= 0; t.el.hidden = !hit; if (hit && !first) first = t; }); Array.prototype.forEach.call(grid.children, function (sx) { sx.hidden = !Array.prototype.some.call(sx.lastChild.children, function (c) { return !c.hidden; }); }); return first; };
+    q.addEventListener("input", filter);
+    q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = filter(); if (f) { close(); go(f.app); } } if (e.key === "Escape") close(); });
+    o.textContent = ""; o.classList.add("lx-on");
+    o.appendChild(h("div", { cls: "lx", role: "dialog", "aria-label": "All apps" }, h("div", { cls: "lx-head" }, h("b", { text: "All apps" }), q), grid));
+    o.hidden = false; q.focus();
+    o.onclick = function (e) { if (e.target === o) close(); };
   }
+  // The Windows (Super) key alone, or Ctrl+Space, opens the app drawer; in an app's own window GNOME keeps Super for itself.
+  (function () { var lone = false;
+    document.addEventListener("keydown", function (e) { lone = e.key === "Meta" || e.key === "OS"; if (e.ctrlKey && e.code === "Space") { e.preventDefault(); if (!WINDOW) launcher(); } });
+    document.addEventListener("keyup", function (e) { if ((e.key === "Meta" || e.key === "OS") && lone && !WINDOW) launcher(); lone = false; });
+  })();
   function palette() {
     var o = document.getElementById("overlay"), list = h("ul", { role: "listbox" }), sel = 0, shown = [];
     var input = h("input", { type: "search", placeholder: "Type an app or an action…", "aria-label": "Search actions" });
