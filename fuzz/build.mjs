@@ -7,15 +7,28 @@
 //   node fuzz/build.mjs <name>...  only these (file names without .ts)
 /* global process, console */
 import { build } from "esbuild";
-import { readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const all = readdirSync(join(here, "targets")).filter((f) => f.endsWith(".ts") && f !== "util.ts").map((f) => f.slice(0, -3));
 const wanted = process.argv.slice(2);
 const names = wanted.length ? all.filter((n) => wanted.includes(n)) : all;
 if (wanted.length && names.length !== wanted.length) throw new Error(`no such target: ${wanted.filter((w) => !all.includes(w)).join(", ")} (targets: ${all.join(", ")})`);
+
+/** Each of the repository's own TypeScript modules that names import.meta.url gets its source file's URL written in. */
+const ownUrl = {
+  name: "own-import-meta-url",
+  setup(b) {
+    b.onLoad({ filter: /\.ts$/ }, (args) => {
+      if (args.path.includes(`${sep}node_modules${sep}`)) return undefined;
+      const text = readFileSync(args.path, "utf8");
+      if (!text.includes("import.meta.url")) return undefined;
+      return { contents: text.replaceAll("import.meta.url", JSON.stringify(pathToFileURL(args.path).href)), loader: "ts" };
+    });
+  },
+};
 
 for (const name of names) {
   await build({
@@ -30,6 +43,9 @@ for (const name of names) {
     // the fuzzer stays at 0.12 GB, so it is not the product's code). A crash's stack then names lines of the bundle,
     // which keeps each module's path in a comment.
     sourcemap: false,
+    // A module that reads import.meta.url (src/db/open.ts finds its schema beside it; src/ap/roles.ts the repository's
+    // root) keeps its own file's URL: a CommonJS bundle has no import.meta, and the bundle lives elsewhere.
+    plugins: [ownUrl],
     logLevel: "error",
     // Optional native and test-only modules some dependencies try to load, never reached by the targets; and the large
     // libraries the targets' modules import but whose code no target input reaches (the chain clients, the x402 and

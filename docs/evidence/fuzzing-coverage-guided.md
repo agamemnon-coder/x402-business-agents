@@ -4,7 +4,7 @@
 
 # Coverage-guided fuzzing with Jazzer.js
 
-**Six fuzz targets on the parsers an attacker reaches and the encoders whose bytes are signed; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
+**Nine fuzz targets on the parsers an attacker reaches, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
 
 [![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-2563eb?style=flat-square&labelColor=0b1730)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-b45309?style=flat-square&labelColor=0b1730)](#findings)
 
@@ -28,6 +28,9 @@ everything else is the parser working.
 | `pdf-budget` | `checkDecodedSize` (`src/ap/pdfText.ts`): the main-thread pre-check that finds every stream and follows its filters (ASCIIHex, ASCII85, Flate four deep) against a budget before any PDF library sees the file | anything but its two refusals; a pass over 2 s |
 | `approval-terms` | The phone's decoder, `src/approve/client.ts`: `checkOption` (parse, canonical form, hash) and, on terms it accepts, every builder of the approval screen (`describeTerms`, `firstScreenFacts`, `payablesFacts`, `whyYou`, `needsWords`, `outflowOf`, `badBatchLines`) | `checkOption` throwing, or a screen builder throwing on accepted terms (the CFO could not see what they sign) |
 | `jcs-canonical` | The canonical JSON encoders whose output is hashed and signed: the server's `canonicalJson` (`src/lib/canonicalJson.ts`, profiles `json` and `no-numbers`), the phone's `canonicalize` (`src/approve/client.ts`), the notary's own (`notary/src/canonical.ts`) and metal-pay's `jcs`; differential (P18-014, 11 Dec) | two accepting encoders writing different text; the no-number encoders disagreeing on accepting; a text that is not canonical when read back; a non-Error thrown. Also run in CI over its seeds (`test/fuzz-jcs-canonical.test.ts`) |
+| `proof-parsers` | What a verifier reads from outside, years later perhaps (P18-014, 12 Dec): an RFC 4998 evidence record (`src/ers/ers.ts` decode, encode back, verify), a signed note, checkpoint and cosigned head (`src/witness/tlog.ts`), a vkey, and a witness list chain (`src/witness/membership.ts`) | a decoder throwing anything but its own refusal; a record that does not survive encode and decode; a verifier that promises a verdict throwing; a head or a chain verified against keys or a pin no input can reach. Seeds and 2,000 fixed inputs in CI (`test/fuzz-p18-targets.test.ts`) |
+| `approval-machine` | The approval state machine, `src/policy/approvals.ts` (P18-014, 12 Dec): two proposals of one in-memory ledger approved (right or wrong prefix), rejected, begun, finished, expired by the clock, their stored terms raised by a cent or their expiry column pushed out by a database writer, in the order the input says | an execution beginning on a proposal not APPROVED (or FAILED, retried), on terms not the ones approved, after the signed expiry, or twice under one approval; a status outside the machine; a step throwing anything but a refusal. Seeds and 300 fixed sequences in CI |
+| `cloud-routes` | Purser Cloud's request handler, `cloud/src/app.ts` (P18-014, 12 Dec): any route of the route table, its parameters and body from the input, any method, as nobody, the company's key, the owner's session or the platform admin; an in-memory database, every outbound call a stand-in | a 5xx answer; a JSON error without its sentence; the handler throwing. Seeds and 400 fixed requests in CI |
 
 Seeds ([fuzz/corpus/](../../fuzz/corpus/), written by [fuzz/seeds.ts](../../fuzz/seeds.ts)): the committed proposals'
 canonical terms, the committed invoices, a real registration and assertion from the software passkey
@@ -62,6 +65,13 @@ On a Linux machine outside CI, Node 22.23.5, 60 s per target (the last full run;
 | `webauthn-runner` | 390,816 (1,400,787 in 180 s) | 6,406 | 406 (410) | 733 MB (761 MB) | no finding |
 | `webauthn-worker` | 369,712 | 6,060 | 67 | 270 MB | no finding |
 
+**12 December 2026, the second round (P18-014), 90 s each** (a Linux container, Node 22.23.5): `proof-parsers`
+1,206,517 inputs, 13,258 a second, 733 edges, 456 MB; `approval-machine` 3,612 inputs (39 a second: each input opens a
+ledger and runs its migrations), 898 edges, 1.6 GB; `cloud-routes` 3,616 requests (39 a second), 3,724 edges, 1.9 GB.
+**One finding, fixed** (4 below); nothing in the approval machine or the routes. The build now writes each module's
+own file URL in place of `import.meta.url` (`fuzz/build.mjs`), so a target may reach code that finds its files beside
+it (the ledger's schema).
+
 **11 December 2026, `jcs-canonical`, 120 s** (a Linux container, Node 22.23.5): 1,535,656 inputs, 12,691 a second, 75
 edges, 307 MB, **no finding**. The oracle was checked by hand: the phone's encoder made to sort keys by code point
 instead of UTF-16 code unit fails the committed seeds at once.
@@ -87,6 +97,12 @@ writes one digit in Telugu: the reader reads every script's digits as 0 to 9 (`s
 adversarial eval of 19 November), so the IBAN is "in the text" only as the reader reads the text. The target now
 compares with the text after the same normalisation. The fast-check property `parser-total` states the same rule
 ("an IBAN only as written") and would fail the same way on such a text; its generator has not produced one.
+
+**4. Fixed, 12 Dec: the evidence record reader's refusal.** `proof-parsers` stopped within its first 2,000 fixed
+inputs on a record whose DER length the reader does not accept: `decodeEvidenceRecord` threw the DER reader's plain
+`Error` instead of its own `ErsError`. The verifier caught it (a "malformed" verdict), but a caller that catches only
+`ErsError` would not. Every refusal of the decoder is now an `ErsError` (`src/ers/ers.ts`); the input is a test
+(`test/fuzz-p18-targets.test.ts`).
 
 Nothing was found in the WebAuthn, CBOR, DER, PDF pre-check or approval-terms paths in these runs. A fuzzer that finds
 nothing in a minute is not a proof; the nightly runs are ten times longer, every night.

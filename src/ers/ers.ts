@@ -78,8 +78,19 @@ function readAlg(content: Der[], what: string): ErsHash {
   return h;
 }
 
-/** An EvidenceRecord read strictly (no cryptoInfos or encryptionInfo: this reader does not use them, so it refuses them). */
+/**
+ * An EvidenceRecord read strictly (no cryptoInfos or encryptionInfo: this reader does not use them, so it refuses them).
+ * Every refusal is an ErsError, the DER reader's own included (found by fuzz/targets/proof-parsers.ts, 12 Dec: a bad
+ * length came out as a plain Error).
+ */
 export function decodeEvidenceRecord(bytes: Buffer): EvidenceRecord {
+  try { return decodeStrict(bytes); } catch (e) {
+    if (e instanceof ErsError) throw e;
+    throw new ErsError(`the evidence record is not well-formed DER: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function decodeStrict(bytes: Buffer): EvidenceRecord {
   const top = children(need(readOne(bytes), TAG.SEQUENCE, "the evidence record"));
   if (top.length !== 3) throw new ErsError("the evidence record holds cryptoInfos or encryptionInfo, which this reader does not use");
   if (!need(top[0], TAG.INTEGER, "the version").content.equals(Buffer.from([1]))) throw new ErsError("the evidence record is not version 1");
