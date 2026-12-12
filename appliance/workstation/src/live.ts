@@ -150,6 +150,13 @@ async function cloudMcp(host: string, tool: string): Promise<unknown> {
   return res?.structuredContent ?? JSON.parse(res?.content?.find((c) => c.type === "text")?.text ?? "null");
 }
 
+/** X-591-119: the money agents' decisions from Purser Cloud's audit log, through the read-only connector; null when it cannot be read. */
+async function cloudDecisions(): Promise<unknown> {
+  const h = settings().cloud_host;
+  if (!h || !credential("purser-cloud")) return null;
+  return cloudMcp(h, "agent_decisions").catch(() => null);
+}
+
 function deployments(): { booted: unknown; staged: unknown; rollback: unknown } {
   try {
     const st = JSON.parse(execFileSync("rpm-ostree", ["status", "--json"], { encoding: "utf8", timeout: 20_000 })) as { deployments: { booted?: boolean; staged?: boolean; version?: string; checksum: string; "container-image-reference"?: string; timestamp?: number }[] };
@@ -523,7 +530,7 @@ export function liveBackend(): DeskBackend {
         return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
       },
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
-      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null) })),
+      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null), cloudDecisions: await cloudDecisions() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null), tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null) })),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),

@@ -12,8 +12,12 @@
  * critical alarm that pauses payments. Live: each agent's state, runs and log from the hub's read, the audit log's
  * runs, Sentinel's findings, merged into one timeline, newest first.
  *
- * The money agents' own decisions live in Purser Cloud's audit log; this machine reads them only once it holds a
- * read-only device key (docs/security/purser-os-workstation.md, Purser Cloud's side). Until then the flow says so instead of drawing what it cannot see.
+ * The money agents' own decisions live in Purser Cloud's audit log. This machine reads them (X-591-119) with the Purser
+ * Cloud connector it already holds, sealed as `purser-cloud`: a read-only MCP connection that cannot approve, pay,
+ * change a limit or write to the books; its `agent_decisions` tool answers the newest decisions, who made each, what
+ * and when. The answer is data: parsed field by field with zod, cut to length, and drawn on the money lane under the
+ * agent named; a decision by the CFO or by Purser's code is drawn at the Payer's hand-off, never as another agent's.
+ * Without the connector, or when the Cloud does not answer, the flow says so instead of drawing what it cannot see.
  */
 import { z } from "zod";
 import { CATALOGUE, EDGES, NODES } from "../hub.js";
@@ -102,7 +106,15 @@ const GuardRead = z.object({ guard: z.object({ findings: z.array(z.object({ at: 
 
 const cut = (s: string, n = 160) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
-export function agentFlow(input: { agents?: unknown; audit?: unknown; security?: unknown; cloudDecisions?: boolean }): Flow {
+/** Purser Cloud's agent_decisions answer (cloud/src/claude/mcp.ts): untrusted data, every field bounded. */
+const CloudDecisions = z.object({
+  items: z.array(z.object({ at: z.string().max(40), who: z.string().max(80), text: z.string().max(400), by: z.string().max(20).catch("") })).max(100),
+});
+/** Which money agent a decision's "who" names; null for the CFO, Purser's code or a rail. */
+const MONEY_AGENT: readonly [RegExp, string][] = [[/\breader\b/i, "reader"], [/\bchecker\b/i, "checker"], [/\bcoder\b/i, "coder"], [/\bpayer\b/i, "payer"]];
+const agentOf = (who: string): string | null => MONEY_AGENT.find(([re]) => re.test(who))?.[1] ?? null;
+
+export function agentFlow(input: { agents?: unknown; audit?: unknown; security?: unknown; cloudDecisions?: unknown }): Flow {
   const ag = AgentsRead.parse(input.agents ?? {});
   const live = new Map(ag.nodes.map((n) => [n.id, n]));
   const agents: FlowAgent[] = [EXTRA[0]!];
@@ -128,6 +140,9 @@ export function agentFlow(input: { agents?: unknown; audit?: unknown; security?:
     const c = (CATALOGUE as Record<string, { node: string; label: string } | undefined>)[r.data.action]; if (!c) continue;
     events.push({ at: r.data.at, agent: c.node, text: cut(`${c.label}: ${r.data.outcome}${r.data.detail ? ` · ${r.data.detail}` : ""}`), kind: "run", level: r.data.outcome === "failed" ? "bad" : r.data.outcome === "refused" ? "warn" : "ok" });
   }
+  // X-591-119: the money agents' own decisions, from Purser Cloud's audit log (read only), when it answered.
+  const decisions = input.cloudDecisions === undefined || input.cloudDecisions === null ? null : CloudDecisions.safeParse(input.cloudDecisions);
+  if (decisions?.success) for (const d of decisions.data.items) events.push({ at: d.at, agent: agentOf(d.who) ?? "payer", text: cut(`Purser Cloud · ${d.who}: ${d.text}`), kind: "run", level: /\b(refus|declin|block|reject|fail)/i.test(d.text) ? "warn" : "ok" });
   for (const f of GuardRead.parse(input.security ?? {}).guard.findings) events.push({ at: f.at, agent: "sentinel", text: cut(`${f.kind}: ${f.summary}`), kind: "finding", level: f.severity === "critical" || f.severity === "high" ? "bad" : "warn" });
   for (const a of agents) for (const line of a.log) { const m = /^(\d\d:\d\d)\s+(.*)$/.exec(line); if (m) events.push({ at: m[1]!, agent: a.id, text: cut(m[2]!), kind: "log", level: "ok" }); }
   events.sort((x, y) => (y.at.length === 5 ? "~" + y.at : y.at).localeCompare(x.at.length === 5 ? "~" + x.at : x.at));
@@ -136,7 +151,7 @@ export function agentFlow(input: { agents?: unknown; audit?: unknown; security?:
   const sentence = `${agents.filter((a) => a.mind === "claude").length} agents think with Claude, ${GATES.length} gates stand on the money path${running.length ? `; running now: ${running.join(", ")}` : "; none is running now"}.`;
   return {
     lanes: LANES, agents, links, gates: [...GATES], events: events.slice(0, 120), journey: { pay: [...JOURNEY_PAY], tamper: [...JOURNEY_TAMPER] },
-    cloud: input.cloudDecisions ? { decisions: "readable", why: "" } : { decisions: "not readable here", why: "The money agents' decisions are in Purser Cloud's audit log; this machine reads them once it holds a read-only device key (docs/security/purser-os-workstation.md, Purser Cloud's side)." },
+    cloud: decisions?.success ? { decisions: "readable", why: "" } : { decisions: "not readable here", why: decisions ? "Purser Cloud's answer about the agents' decisions did not parse, so none is drawn." : "The money agents' decisions are in Purser Cloud's audit log; this machine reads them with the read-only Purser Cloud connector once one is sealed (Settings) and the Cloud answers (docs/security/purser-os-workstation.md)." },
     sentence,
   };
 }
