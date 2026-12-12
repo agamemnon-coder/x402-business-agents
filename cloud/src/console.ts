@@ -1063,7 +1063,7 @@ async function invoicesView(q,embed){
   async function rates(){if(FXR)return FXR;try{const tr=await api('/v1/treasury');FXR=(tr&&tr.treasury&&tr.treasury.fx&&tr.treasury.fx.proposals)||[]}catch(e){if(e instanceof Expired)throw e;FXR=[]}return FXR}
   function drawTotals(shown){const ct=currencyTotals(shown);if(!ct.rows.length){totals.replaceChildren();return}
     const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',cur(r[0])+'\u00a0'+cents(r[1])))]);
-    totals.replaceChildren(line,ct.skipped?el('p','sub',t('cs.il.skipped',{n:ct.skipped})):null);
+    totals.replaceChildren(line,...(ct.skipped?[el('p','sub',t('cs.il.skipped',{n:ct.skipped}))]:[]));
     if(ct.rows.length<2)return;
     rates().then((fx)=>{if(!totals.isConnected||totals.firstChild!==line)return;const cv=convertedTotal(ct.rows,fx);if(!cv)return;
       totals.append(cv.ok?el('p','ilist-cv',[el('b','num',cur(cv.target)+'\u00a0'+cents(cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
@@ -1123,7 +1123,7 @@ async function invoicesView(q,embed){
     // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
     const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
     const panel=el('div','card panel selpanel');
-    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),st?null:sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info'));
+    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),...(st?[]:[sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info')]));
     if(sign)sign.onclick=async()=>{sign.disabled=true;
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
