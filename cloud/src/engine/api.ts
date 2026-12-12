@@ -13,6 +13,7 @@ import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/
 import type { SandboxInvoice } from "../../../src/sandbox/generator.js";
 import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
+import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
@@ -102,6 +103,8 @@ export interface EngineApi {
   approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, grouped, as they stand. */
   securitySettings(): Promise<SecurityArea>;
+  /** The company's money SLIs over a window of days (X-PLAN-103; src/ops/moneySli.ts), from its own ledger. */
+  moneySlo(days?: number): Promise<MoneySli>;
   /**
    * A change there: what tightens applies at once (audited); what loosens needs `freshPasskey` and then goes as a policy
    * change the CFO signs with the passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
@@ -303,4 +306,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxReset", "evidence", "evidenceReveal"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxReset", "evidence", "evidenceReveal"] as const);

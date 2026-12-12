@@ -160,6 +160,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       emergencyStop: async (stop, by, byId) => (await host()).emergencyStop(stop, by, byId),
       approve: async (a) => (await acts()).approve(a),
       securitySettings: async () => (await host()).securitySettings(),
+      moneySlo: async (d) => (await host()).moneySlo(d),
       changeSecurity: async (changes, a) => (await host()).changeSecurity(changes, a),
       proposeCooldown: async (minutes, by, byId) => (await host()).proposeCooldown(minutes, by, byId),
       cancel: async (proposalId, by) => (await host()).cancel(proposalId, by),

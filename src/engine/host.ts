@@ -51,6 +51,7 @@ import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
+import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
@@ -905,6 +906,18 @@ export class EngineHost {
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
   securitySettings(): Promise<SecurityArea> {
     return this.act(async () => securityArea(this.deps.db));
+  }
+
+  /**
+   * The company's money SLIs over the window (X-PLAN-103; src/ops/moneySli.ts, docs/ops/slo.md 4 to 6): approval
+   * correctness, reconciliation and pay once, measured from this engine's own ledger. Reads only.
+   */
+  moneySlo(days?: number): Promise<MoneySli> {
+    return this.act(async () => {
+      const { moneySli, SLI_WINDOW_DAYS } = await import("../ops/moneySli.js");
+      const d = typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= 366 ? days : SLI_WINDOW_DAYS;
+      return moneySli(this.deps.db, this.now(), d);
+    });
   }
 
   /**

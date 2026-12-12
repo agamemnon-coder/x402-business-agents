@@ -4190,6 +4190,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/slo":
+    get:
+      operationId: getMoneySlo
+      tags:
+        - Engine (payments)
+      summary: "The company's own service levels for its money (X-PLAN-103; docs/ops/slo.md, SLIs 4 to 6), measured from its engine's ledger over the window (?days=1 to 366, default 30): approval correctness (every payment executed ran on terms whose hash the approval signed: executed, correct, misses by proposal id), reconciliation (runs, clean, with differences, the longest gap in hours) and pay once (bills paid, any paid twice), and whether each objective was met. Each objective is all of them: one miss is a breach. Reads only; this company's own."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/exceptions":
     get:
       operationId: listExceptions

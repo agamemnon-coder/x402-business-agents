@@ -92,6 +92,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Close the company | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
+| See the company's money service levels (approval correctness, reconciliation, pay once) | `GET /v1/engine/slo` | yes | yes | yes | yes | yes | yes | read |
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |

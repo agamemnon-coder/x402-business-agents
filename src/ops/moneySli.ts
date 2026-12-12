@@ -19,7 +19,7 @@ export const SLI_WINDOW_DAYS = 30;
 /** The longest a reconciliation may come after the one before (src/ops/health.ts raises reconciliation_stale after it). */
 const RECONCILE_MAX_GAP_HOURS = 3;
 
-interface MoneySli {
+export interface MoneySli {
   window: { from: string; to: string; days: number };
   approval_correctness: { executed: number; correct: number; misses: string[] };
   reconciliation: { runs: number; clean: number; with_differences: string[]; longest_gap_hours: number | null };

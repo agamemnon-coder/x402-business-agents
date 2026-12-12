@@ -376,6 +376,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
         throw x;
       }
     }) },
+    { method: "GET", path: "/v1/engine/slo", summary: "The company's own service levels for its money (X-PLAN-103; docs/ops/slo.md, SLIs 4 to 6), measured from its engine's ledger over the window (?days=1 to 366, default 30): approval correctness (every payment executed ran on terms whose hash the approval signed: executed, correct, misses by proposal id), reconciliation (runs, clean, with differences, the longest gap in hours) and pay once (bills paid, any paid twice), and whether each objective was met. Each objective is all of them: one miss is a breach. Reads only; this company's own.", need: "read", run: on(async (c, e) => {
+      return json(200, await e.moneySlo(whole(c, "days", 1, 366, 30)));
+    }) },
     { method: "GET", path: "/v1/engine/exceptions", summary: "The exceptions queue: every invoice the engine holds (blocked, needs review, needs a new supplier), due date first, with its reason codes (the checks' finding codes), whether one concerns the bank details, the work people did on it (notes, call-backs asked for and recorded, who and when) and the last call-back recorded on a number on file; { items }. Reads only.", need: "read", run: on(async (c, e) => json(200, { items: await exceptions(c.db!, await e.invoices()) })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/notes", summary: "Add a note to a held invoice (a session only; the ap scope: an owner or the AP clerk): { text } of 1 to 500 characters. Answers { work }. A note changes nothing else: the invoice stays held.", need: "ap", run: on(async (c, e) => {
       const inv = await held(c, e);

@@ -267,6 +267,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
     approve: async (a) => kept(acts.approve(a)),
     securitySettings: async () => host.securitySettings(),
+    moneySlo: async (d) => host.moneySlo(d),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
