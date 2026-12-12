@@ -482,8 +482,8 @@
    "id": "P02-023",
    "title": "Strict certificate validation, trust-store hygiene and key-usage constraints",
    "status": "partial",
-   "evidence": "src/attest/tpm2.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts (keyUsage)",
-   "gap": "Attestation chains are validated to pinned roots; AMD CRLs unchecked and no general trust-store policy for outbound TLS.",
+   "evidence": "src/attest/tpm2.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts (keyUsage); AMD ARK CRL checked fail-closed (sevSnp.ts); start gate refuses TLS checks off or TLS<1.2 (startGate.ts)",
+   "gap": "General outbound trust-store policy beyond the start gate is open.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1512,8 +1512,8 @@
    "id": "P05-033",
    "title": "Remote attestation freshness, reference measurements, device revocation, verifier independence",
    "status": "partial",
-   "evidence": "src/notary/deviceFeed.ts; src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/notary-attestation-feed.test.ts",
-   "gap": "Nonces, reference policy and revocation exist; verifier is Purser's own engine (not independent); AMD CRLs unchecked.",
+   "evidence": "src/notary/deviceFeed.ts; src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/notary-attestation-feed.test.ts; AMD CRL now required (ASK/ASVK revoked refused)",
+   "gap": "Verifier is Purser's own engine (not independent); EK binding for re-enrolment open.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2191,9 +2191,9 @@
   {
    "id": "P07-017",
    "title": "Attestation after every update, configuration change and recovery",
-   "status": "partial",
-   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups); triggers in the image (11 Dec 2026): purser-attest.timer (at every boot, so after every update and recovery, and daily) and purser-attest-config.path (after a change under /etc/purser or the settings), both enabled by the preset (test/purser-os-attest-triggers.test.ts)",
-   "gap": "N1 checking each fresh quote on its handshake is the follow-up (the N1 handshake wiring); not run on hardware yet.",
+   "status": "done",
+   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups); triggers in the image (11 Dec 2026): purser-attest.timer (at every boot, so after every update and recovery, and daily) and purser-attest-config.path (after a change under /etc/purser or the settings), both enabled by the preset (test/purser-os-attest-triggers.test.ts); purser-attest-feed posts each fresh quote to the engine's device feed (nonce from the engine, key from the credential store)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2222,8 +2222,8 @@
    "id": "P07-020",
    "title": "Lost/stolen device lockdown and re-enrollment with dual authorization",
    "status": "partial",
-   "evidence": "cloud/src/deviceLost.ts; src/notary/revocation.ts; test/notary-attestation-feed.test.ts; docs/security/purser-os-hardening.md#10",
-   "gap": "Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open.",
+   "evidence": "cloud/src/deviceLost.ts; src/notary/revocation.ts; test/notary-attestation-feed.test.ts; docs/security/purser-os-hardening.md#10; deviceFeed refuses a lost laptop re-enrolling under any name with the same AK",
+   "gap": "Dual authorisation, the Cloud/phone page and EK binding (a new AK on the same TPM) are open.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2342,8 +2342,8 @@
    "id": "P08-007",
    "title": "FIDO Metadata Service verification and authenticator status lifecycle",
    "status": "partial",
-   "evidence": "src/passkey/mds.ts; test/support/mds.ts; docs/evidence/fido-mds3-2026-12-04.json",
-   "gap": "BLOB verified offline only (no CRL check); fetched by hand, no scheduled refresh or status-change alarm; not wired into every enrolment path.",
+   "evidence": "src/passkey/mds.ts; test/support/mds.ts; docs/evidence/fido-mds3-2026-12-04.json; signing-chain CRLs required in refreshMds; older BLOB refused; status change revokes legs and audits (src/cli/mdsRefresh.ts)",
+   "gap": "No scheduled fetch yet; CRL scope (IDP, critical extensions) not checked.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

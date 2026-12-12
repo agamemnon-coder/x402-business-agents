@@ -192,7 +192,6 @@ export function ledgerAtRestRefusal(path: string, env: Env, deps: GateDeps): { r
   return { refusal: `the ledger ${path} ${why}. Invoices, bank details and payments are kept there: put it on an encrypted volume (FileVault, LUKS, BitLocker) and start again, or, for scratch data only, set ${AT_REST_ENV}=unencrypted-ok (ASVS V6.1.1, V6.1.3)`, warning: null };
 }
 
-/** Every rule, in order: secrets from the store, no `.env` secret in the clear, the ledger at rest. */
 /** Rule 4: the outbound TLS trust store, from the environment alone. */
 export function tlsTrustCheck(env: Env): { refusals: string[]; warnings: string[] } {
   const refusals: string[] = [], warnings: string[] = [];
@@ -205,6 +204,7 @@ export function tlsTrustCheck(env: Env): { refusals: string[]; warnings: string[
   return { refusals, warnings };
 }
 
+/** Every rule, in order: secrets from the store, no `.env` secret in the clear, the ledger at rest. */
 export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string }): { refusals: string[]; warnings: string[]; filled: string[] } {
   const t = tlsTrustCheck(env);
   const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings];

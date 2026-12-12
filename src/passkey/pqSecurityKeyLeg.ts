@@ -124,8 +124,12 @@ export function refreshMds(db: DB, a: { jws: string; crls: readonly Uint8Array[]
   const had = db.prepare("SELECT value FROM pq_policy WHERE key = 'mds_no'").get() as { value: string } | undefined;
   const previous = had ? Number(had.value) : null;
   if (previous !== null && blob.no < previous) throw new Error(`MDS BLOB no ${blob.no} is older than no ${previous}, already applied: refused (a replayed BLOB could hide a revocation)`);
-  db.prepare("INSERT INTO pq_policy (key, value, at) VALUES ('mds_no', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at").run(String(blob.no), a.now.toISOString());
-  const revoked = revalidateLegs(db, blob, a.now);
-  if (revoked.length) audit(db, "system", "mds.status_changed", null, { mds_no: blob.no, legs_revoked: revoked.length, credential_ids: revoked.map((c) => c.slice(0, 16)) }, a.now);
+  // One transaction: the BLOB number, the revocations and the audit land together or not at all.
+  const revoked = db.transaction((): string[] => {
+    db.prepare("INSERT INTO pq_policy (key, value, at) VALUES ('mds_no', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at").run(String(blob.no), a.now.toISOString());
+    const r = revalidateLegs(db, blob, a.now);
+    if (r.length) audit(db, "system", "mds.status_changed", null, { mds_no: blob.no, legs_revoked: r.length, credential_ids: r.map((c) => c.slice(0, 16)) }, a.now);
+    return r;
+  })();
   return { no: blob.no, nextUpdate: blob.nextUpdate, previous, revoked };
 }
