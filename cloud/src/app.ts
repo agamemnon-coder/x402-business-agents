@@ -15,7 +15,7 @@ import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { accessReview, accessReviewCsv, changeRole, deactivatePerson, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -1744,24 +1744,30 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey.", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
     if (!cred) return notFound("passkey");
     // Whose passkey it was: told too, not only the owners (ASVS V2.5.5, ./securityAudit.ts tellOwners).
     c.audit.detail = { ...(c.audit.detail ?? {}), credential_id: c.params[1]!.slice(0, 12), person: c.params[0]! };
-    const person = await t.one<{ role: Role }>("users", { id: c.params[0]! });
+    const person = await t.one<{ role: Role; erased_at: string | null }>("users", { id: c.params[0]! });
+    // The company's last CFO keeps a passkey (money-path review, 12 Dec 2026): removing it would turn companyHasCfo
+    // false and let an owner approve at once on a key enrolled before the company had a CFO. Refused here, and again at
+    // commit (cfoRemainsGuard), so two removals at once leave a CFO. Erasing the CFO stays the way out.
+    const cfo = person?.role === "cfo" && !person.erased_at;
+    if (cfo && (await t.count("credentials", { user_id: c.params[0]! })) <= 1 && (await cfosBesides(c.env.sql, t.tenantId, c.params[0]!)) === 0) throw lastCfo();
     const iso = c.now.toISOString();
     try {
       // Removed, the person's sessions ended (one made with that passkey ends with it), and checked at commit that some
-      // owner still has a passkey: the company is never left without one.
+      // owner still has a passkey (the company is never left without one), and a CFO's that the company still has a CFO.
       await t.apply([t.callerGuard(c.caller!, iso), t.delete("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! }),
         // Incremented in SQL at commit, as enrolPasskey's recovery does (code review 13 Nov: a sign-out and sign-in between
         // a read and a set left a session at the new generation, alive after the removal).
         { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [t.tenantId, c.params[0]!] },
-        ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : [])]);
+        ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : []), ...(cfo ? [t.cfoRemainsGuard(iso)] : [])]);
     } catch (e) {
+      if (e instanceof WriteConflict && cfo) throw lastCfo();
       if (e instanceof WriteConflict) return err(409, "this is the last owner passkey of the company: enrol another owner passkey first");
       throw e;
     }

@@ -47,7 +47,7 @@ async function filed(): Promise<Proposal> {
 const approve = (session: string, phone: FakeAuthenticator, p: Proposal) =>
   c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
 const statusOf = async (id: string) => ((await c.req("GET", `/v1/engine/proposals/${id}`, { key: A.session })).json.proposal as Proposal).status;
-const asOwner = async (method: string, path: string, body: unknown) => c.req(method, path, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body });
+const asOwner = async (method: string, path: string, body: unknown) => c.req(method, path, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), ...(body === undefined ? {} : { body }) });
 
 describe("an insider owner deactivates the CFO", () => {
   it("gains no approval: the owner's old approval key (from before the CFO) is refused, 403, while the CFO is deactivated", async () => {
@@ -162,5 +162,56 @@ describe("the company's last CFO keeps the role (money-path review, 12 Dec 2026)
     const at = c.clock.now.toISOString();
     await expect(db.apply([db.update("users", { id: cfo.id }, { role: "viewer" }), db.cfoRemainsGuard(at)])).rejects.toBeInstanceOf(WriteConflict);
     expect((await db.one<{ role: string }>("users", { id: cfo.id }))?.role).toBe("cfo");
+  });
+});
+
+describe("the company's last CFO keeps a passkey (DELETE /v1/users/{id}/passkeys/{credential})", () => {
+  it("an owner with a pre-CFO approval key cannot remove the only CFO's last passkey: 409 last_cfo; the CFO keeps the approval, the owner 403", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const r = await asOwner("DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`, undefined);
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "last_cfo" });
+    expect((await c.req("GET", "/v1/me", { key: cfo.session })).json).toMatchObject({ role: "cfo", approves: "cfo" });
+    expect(await c.env.sql.first("SELECT 1 AS x FROM credentials WHERE tenant_id = ? AND credential_id = ?", [A.id, cfo.passkey.credential_id])).toBeTruthy();
+    const p = await filed();
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+    // Deactivated, the only CFO's passkey still cannot be removed.
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    expect((await asOwner("DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`, undefined)).json).toMatchObject({ code: "last_cfo" });
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+  });
+
+  it("with a second CFO who signs in, the removal goes through, and the owner still cannot approve", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const r = await asOwner("DELETE", `/v1/users/${c1.id}/passkeys/${c1.passkey.credential_id}`, undefined);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect((await c.req("GET", "/v1/me", { key: c1.session })).status).toBe(401);
+    const p = await filed();
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+  });
+
+  it("two removals at once of the last two CFOs' passkeys: one goes through, the other is refused; a CFO remains", async () => {
+    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const c2 = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const [h1, h2] = [await stepUpHeaders(c, A.session, A.ownerPasskey), await stepUpHeaders(c, A.session, A.ownerPasskey)];
+    const both = await Promise.all([
+      c.req("DELETE", `/v1/users/${c1.id}/passkeys/${c1.passkey.credential_id}`, { key: A.session, headers: h1 }),
+      c.req("DELETE", `/v1/users/${c2.id}/passkeys/${c2.passkey.credential_id}`, { key: A.session, headers: h2 }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.json).toMatchObject({ code: "last_cfo" });
+    const { companyHasCfo } = await import("../cloud/src/auth.js");
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
+  });
+
+  it("the commit's guard alone refuses deleting the last CFO's last passkey", async () => {
+    const { TenantDb, WriteConflict } = await import("../cloud/src/tenant.js");
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const db = new TenantDb(c.env.sql, A.id);
+    await expect(db.apply([db.delete("credentials", { user_id: cfo.id }), db.cfoRemainsGuard(c.clock.now.toISOString())])).rejects.toBeInstanceOf(WriteConflict);
+    expect(await db.count("credentials", { user_id: cfo.id })).toBe(1);
   });
 });

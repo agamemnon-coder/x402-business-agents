@@ -4072,7 +4072,7 @@ paths:
       operationId: removeUserPasskey
       tags:
         - Access
-      summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey."
+      summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first)."
       parameters:
         - name: id
           in: path

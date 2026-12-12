@@ -78,14 +78,14 @@ async function keysBehind(db: TenantDb, userId: string): Promise<number> {
 const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
 /** The company's last CFO (as ./auth.ts companyHasCfo counts one) keeps the role (money-path review, 12 Dec 2026). */
 const LAST_CFO = "this is the company's last CFO: a role change would let an owner approve at once; erase them, or add another CFO who signs in first";
-const lastCfo = () => new PersonRefused(409, LAST_CFO, "last_cfo");
+export const lastCfo = (): PersonRefused => new PersonRefused(409, LAST_CFO, "last_cfo");
 
 /** Whether a person counts as a CFO for ./auth.ts companyHasCfo (role cfo, not erased, a passkey: deactivated or not). */
 async function countsAsCfo(sql: Sql, tenantId: string, userId: string): Promise<boolean> {
   return !!(await sql.first("SELECT 1 AS x FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'cfo' AND u.erased_at IS NULL LIMIT 1", [tenantId, userId]));
 }
 /** CFOs as ./auth.ts companyHasCfo counts them, `userId` left out. */
-async function cfosBesides(sql: Sql, tenantId: string, userId: string): Promise<number> {
+export async function cfosBesides(sql: Sql, tenantId: string, userId: string): Promise<number> {
   const r = await sql.first<{ n: number }>("SELECT COUNT(DISTINCT u.id) AS n FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL AND u.id <> ?", [tenantId, userId]);
   return Number(r?.n ?? 0);
 }
