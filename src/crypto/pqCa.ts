@@ -221,6 +221,174 @@ export function certMlDsaKey(der: Uint8Array): Uint8Array | null {
   try { return certParts(der).subjectPublicKey; } catch { return null; }
 }
 
+// --- life cycle: renewal, revocation, root rollover (P04-010, P04-012) ------------------------------------------------
+//
+// Renewal: an endpoint certificate is renewed with a fresh key once two thirds of its life has passed (renewalDue,
+// renewEndpoint), so a host that checks daily always holds one with a third of its life left. Revocation: the CA signs
+// an RFC 5280 CRL (version 2, ML-DSA-65, with its authority key id and a CRL number) that lists the serials it revoked
+// and is valid for a week at most; crlRefusal refuses a certificate on the list, a list that is stale, or one not signed
+// by the CA. OpenSSL takes the same DER in a TLS context's `crl` option. Rollover: a new root is introduced beside the
+// old one with a cross-certificate each way (rolloverCa), so during the overlap a peer that trusts either root accepts
+// endpoints of both; chainRefusal checks a leaf against the anchors a peer holds, directly or through one cross-cert.
+
+const CN_OID = oid("2.5.4.3").subarray(2);
+const els = (der: Uint8Array, start: number, end: number): { tag: number; start: number; end: number }[] => {
+  const out: { tag: number; start: number; end: number }[] = [];
+  for (let p = start; p < end;) { const e = read(der, p); out.push(e); p = e.end; }
+  return out;
+};
+const parseTime = (der: Uint8Array, e: { tag: number; start: number; end: number }): Date => {
+  const t = Buffer.from(der.subarray(e.start, e.end)).toString("ascii");
+  const m = e.tag === 0x17 ? /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(t) : e.tag === 0x18 ? /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(t) : null;
+  if (!m) throw new Error("not a certificate time");
+  const y = e.tag === 0x17 ? (Number(m[1]) < 50 ? 2000 : 1900) + Number(m[1]) : Number(m[1]);
+  return new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])));
+};
+const commonNameOf = (der: Uint8Array, e: { start: number; end: number }): string => {
+  for (const set of els(der, e.start, e.end)) for (const atv of els(der, set.start, set.end)) {
+    const [o, v] = els(der, atv.start, atv.end);
+    if (o && v && Buffer.from(der.subarray(o.start, o.end)).equals(CN_OID)) return Buffer.from(der.subarray(v.start, v.end)).toString("utf8");
+  }
+  return "";
+};
+
+export interface CertInfo {
+  serial: string; issuer: string; subject: string; notBefore: Date; notAfter: Date;
+  /** basicConstraints cA, and the keyUsage bits that matter here (RFC 5280 4.2.1.9, 4.2.1.3). */
+  ca: boolean; keyCertSign: boolean; digitalSignature: boolean;
+  /** The authority and subject key identifiers (hex), or null when absent. */
+  aki: string | null; ski: string | null;
+}
+
+const OID_BC = oid("2.5.29.19").subarray(2), OID_KU = oid("2.5.29.15").subarray(2), OID_SKI = oid("2.5.29.14").subarray(2), OID_AKI = oid("2.5.29.35").subarray(2);
+
+/** A certificate's serial (hex), names, validity, CA flag, key usage and key identifiers. Throws on what is not one. */
+export function certInfo(der: Uint8Array): CertInfo {
+  const outer = read(der, 0);
+  const tbs = read(der, outer.start);
+  const parts = els(der, tbs.start, tbs.end);
+  const [, serial, , issuer, validity, subject] = parts;
+  if (!serial || !issuer || !validity || !subject) throw new Error("not a certificate");
+  const [nb, na] = els(der, validity.start, validity.end);
+  let ca = false, keyCertSign = false, digitalSignature = false, aki: string | null = null, ski: string | null = null;
+  const extsEl = parts.find((p) => p.tag === 0xa3);
+  if (extsEl) {
+    const list = read(der, extsEl.start);
+    for (const e of els(der, list.start, list.end)) {
+      const f = els(der, e.start, e.end);
+      const id = Buffer.from(der.subarray(f[0]!.start, f[0]!.end));
+      const octets = f[f.length - 1]!;
+      const val = read(der, octets.start);
+      if (id.equals(OID_BC)) { const b = els(der, val.start, val.end); ca = !!b[0] && b[0].tag === 0x01 && der[b[0].start] === 0xff; }
+      else if (id.equals(OID_KU)) { const bits = der[val.start + 1] ?? 0; digitalSignature = (bits & 0x80) !== 0; keyCertSign = (bits & 0x04) !== 0; }
+      else if (id.equals(OID_SKI)) ski = Buffer.from(der.subarray(val.start, val.end)).toString("hex");
+      else if (id.equals(OID_AKI)) { const k = els(der, val.start, val.end).find((x) => x.tag === 0x80); aki = k ? Buffer.from(der.subarray(k.start, k.end)).toString("hex") : null; }
+    }
+  }
+  return { serial: Buffer.from(der.subarray(serial.start, serial.end)).toString("hex"), issuer: commonNameOf(der, issuer), subject: commonNameOf(der, subject), notBefore: parseTime(der, nb!), notAfter: parseTime(der, na!), ca, keyCertSign, digitalSignature, aki, ski };
+}
+
+/** The share of its life after which a certificate is renewed. */
+export const RENEW_AT = 2 / 3;
+/** Whether a certificate is due for renewal at `now` (two thirds of its life gone, or expired). */
+export function renewalDue(der: Uint8Array, now: Date, at: number = RENEW_AT): boolean {
+  const i = certInfo(der);
+  const life = i.notAfter.getTime() - i.notBefore.getTime();
+  return now.getTime() >= i.notBefore.getTime() + life * at;
+}
+
+/** A renewed endpoint credential (a fresh key, the same name and use) when `currentPem` is due; null while it is not. */
+export function renewEndpoint(ca: PurserCa, currentPem: string, o: { use?: EndpointUse; dns?: string[]; ip?: string[]; days?: number; now: Date }): EndpointCredential | null {
+  const der = certDerFromPem(currentPem);
+  if (!certSignedBy(der, ca.key.publicKey)) throw new Error("the current certificate is not this CA's: renew it under the CA that issued it");
+  if (!renewalDue(der, o.now)) return null;
+  return issueEndpoint(ca, { commonName: certInfo(der).subject, ...o });
+}
+
+/** An RFC 5280 CRL (v2) by the CA: these serials (hex) revoked, valid from now for `days` (a week at most). */
+export function issueCrl(ca: PurserCa, revoked: readonly { serial: string; at: Date }[], o: { now: Date; days?: number; number: number }): Buffer {
+  const days = o.days ?? 7;
+  if (!(days > 0 && days <= 7)) throw new Error("a revocation list is valid for a week at most");
+  if (!Number.isInteger(o.number) || o.number < 1 || o.number > 0x7fffffff) throw new Error("a CRL number is a positive whole number");
+  const num = Buffer.alloc(4); num.writeUInt32BE(o.number);
+  const list = revoked.map((r) => { if (!/^[0-9a-f]{2,40}$/.test(r.serial)) throw new Error("a serial is hex"); return seq(tlv(0x02, Buffer.from(r.serial, "hex")), time(r.at)); });
+  const tbs = seq(
+    Buffer.from([0x02, 0x01, 0x01]), // v2
+    ML_DSA_65_ALG,
+    name(ca.commonName),
+    time(o.now),
+    time(new Date(o.now.getTime() + days * 86_400_000)),
+    ...(list.length ? [seq(...list)] : []),
+    tlv(0xa0, seq(ext("2.5.29.35", false, seq(tlv(0x80, keyId(ca.key.publicKey)))), ext("2.5.29.20", false, tlv(0x02, num)))),
+  );
+  return seq(tbs, ML_DSA_65_ALG, tlv(0x03, Buffer.concat([Buffer.from([0]), ml_dsa65.sign(tbs, ca.key.secretKey)])));
+}
+
+/** Why `certDer` is not to be trusted under this CRL, or null: a bad or stale list, or the serial revoked. Never throws. */
+export function crlRefusal(certDer: Uint8Array, crlDer: Uint8Array, caPublicKey: Uint8Array, now: Date): string | null {
+  try {
+    const outer = read(crlDer, 0);
+    const tbsEl = read(crlDer, outer.start);
+    const alg = read(crlDer, tbsEl.end);
+    const sig = read(crlDer, alg.end);
+    if (!Buffer.from(crlDer.subarray(alg.start, alg.end)).equals(ML_DSA_65_ALG.subarray(2))) return "the revocation list is not signed with ML-DSA-65";
+    if (!ml_dsa65.verify(crlDer.subarray(sig.start + 1, sig.end), crlDer.subarray(outer.start, tbsEl.end), caPublicKey)) return "the revocation list is not signed by this CA";
+    const parts = els(crlDer, tbsEl.start, tbsEl.end);
+    // The list speaks only for the CA that issued the certificate: its name must be the certificate's issuer.
+    if (commonNameOf(crlDer, parts[2]!) !== certInfo(certDer).issuer) return "the revocation list is by another issuer than the certificate's";
+    const thisUpdate = parseTime(crlDer, parts[3]!), nextUpdate = parseTime(crlDer, parts[4]!);
+    if (thisUpdate.getTime() > now.getTime() + 300_000) return "the revocation list is dated in the future";
+    if (nextUpdate.getTime() <= now.getTime()) return `the revocation list went stale at ${nextUpdate.toISOString()}: fetch a fresh one (no certificate is trusted on a stale list)`;
+    const serial = certInfo(certDer).serial;
+    const listed = parts[5] && parts[5].tag === 0x30 ? els(crlDer, parts[5].start, parts[5].end) : [];
+    for (const r of listed) {
+      const [sn, when] = els(crlDer, r.start, r.end);
+      if (sn && Buffer.from(crlDer.subarray(sn.start, sn.end)).toString("hex") === serial) return `certificate ${serial} was revoked at ${parseTime(crlDer, when!).toISOString()}`;
+    }
+    return null;
+  } catch (e) {
+    return `the revocation list cannot be read: ${(e as Error).message}`;
+  }
+}
+
+/**
+ * A new root beside the old one (P04-012): the new CA, and a cross-certificate each way: the new root's key certified
+ * by the old (peers that still trust only the old root accept endpoints of the new) and the old root's key certified by
+ * the new (peers that already trust only the new root accept endpoints the old one issued, until they are renewed).
+ * Each cross-certificate lives no longer than the overlap. After it, peers hold the new root alone.
+ */
+export function rolloverCa(old: PurserCa, seed: Uint8Array, o: { now: Date; overlapDays: number; commonName?: string; days?: number }): { next: PurserCa; newByOld: string; oldByNew: string } {
+  if (!(o.overlapDays >= 1 && o.overlapDays <= 365)) throw new Error("an overlap is from 1 to 365 days");
+  const next = makeCa(seed, { commonName: o.commonName ?? `${old.commonName.replace(/ \(gen \d+\)$/, "")} (gen ${o.now.getUTCFullYear()})`, now: o.now, ...(o.days ? { days: o.days } : {}) });
+  if (Buffer.from(next.key.publicKey).equals(Buffer.from(old.key.publicKey))) throw new Error("the new root's key is the old one's");
+  const newByOld = certPemFromDer(issueCertificate({ commonName: next.commonName, publicKey: next.key.publicKey, issuer: { commonName: old.commonName, key: old.key }, ca: true, now: o.now, days: o.overlapDays }));
+  const oldByNew = certPemFromDer(issueCertificate({ commonName: old.commonName, publicKey: old.key.publicKey, issuer: { commonName: next.commonName, key: next.key }, ca: true, now: o.now, days: o.overlapDays }));
+  return { next, newByOld, oldByNew };
+}
+
+/**
+ * Why a leaf is not trusted by a peer holding these root keys, or null: signed by a root directly, or by a key that a
+ * cross-certificate from one of the roots vouches for; every certificate on the way inside its validity at `now`.
+ */
+export function chainRefusal(leafDer: Uint8Array, o: { anchors: readonly Uint8Array[]; crossCerts?: readonly Uint8Array[]; now: Date }): string | null {
+  const info = (der: Uint8Array) => { try { return certInfo(der); } catch { return null; } };
+  const live = (i: CertInfo | null) => !!i && i.notBefore <= o.now && o.now < i.notAfter;
+  const kid = (pub: Uint8Array) => keyId(pub).toString("hex");
+  const leaf = info(leafDer);
+  if (!live(leaf)) return "the certificate is outside its validity";
+  // An endpoint signs (digitalSignature) and is no CA: a CA certificate is never accepted as an endpoint.
+  if (leaf!.ca || !leaf!.digitalSignature) return "the certificate is not an endpoint's (a CA, or no digitalSignature key usage)";
+  if (o.anchors.some((k) => leaf!.aki === kid(k) && certSignedBy(leafDer, k))) return null;
+  for (const x of o.crossCerts ?? []) {
+    const xi = info(x), key = certMlDsaKey(x);
+    // A cross-certificate counts only as a CA allowed to sign certificates, named as the leaf's issuer, by key id too.
+    if (!key || !live(xi) || !xi!.ca || !xi!.keyCertSign) continue;
+    if (xi!.subject !== leaf!.issuer || leaf!.aki !== kid(key) || !certSignedBy(leafDer, key)) continue;
+    if (o.anchors.some((k) => xi!.aki === kid(k) && certSignedBy(x, k))) return null;
+  }
+  return "the certificate does not chain to a root this peer holds";
+}
+
 // --- TLS --------------------------------------------------------------------------------------------------------------
 
 /**

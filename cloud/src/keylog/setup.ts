@@ -139,6 +139,7 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
             authorised: e.authorised_by.kind === "operator" ? `operator: ${e.authorised_by.how}` : e.authorised_by.kind, not_before: e.not_before ?? null });
         }
         alerted = Math.max(alerted, v.log.entries.length);
+        // Every revocation the log holds, kept outside the engine (P07-023); a row once written is never removed.
         if (head) {
           // Never lowered; the same size again only from a log that verified against it (the same root), re-signed or newly told.
           await sql.run(`INSERT INTO keylog_anchors (tenant_id, log_id, size, root, head_json, alerted, at) VALUES (?, ?, ?, ?, ?, ?, ?)

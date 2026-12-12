@@ -103,6 +103,78 @@ export function rollbackSteps(t: Target, sha: string, node = process.execPath): 
   return [{ cmd: node, args: [WRANGLER, "rollback", "-c", t.config, "-m", `post-deploy check failed for ${sha.slice(0, 12)}`, "-y"] }];
 }
 
+/**
+ * Gradual rollout (P10-021, --canary <percent>): the bundle is uploaded as a new Worker version without serving it
+ * (wrangler versions upload), then served to <percent> of requests beside the version live now (wrangler versions
+ * deploy new@P% old@(100-P)%). The health check then asks the new version itself (Cloudflare's version override header)
+ * and the mix; only when both report the commit is the new version promoted to 100%; otherwise the old one is put back
+ * at 100% and the deploy exits non-zero. kit11 is refused: its RELAY_TOKEN secret put would deploy a version at once.
+ * Built from Cloudflare's gradual deployments (wrangler versions upload / versions deploy, the
+ * Cloudflare-Workers-Version-Overrides header); not yet run against the live account.
+ */
+export const CANARY_MAX = 50;
+export function canaryPercent(argv: readonly string[]): number | null {
+  const i = argv.findIndex((a) => a === "--canary" || a.startsWith("--canary="));
+  if (i < 0) return null;
+  const raw = argv[i]!.startsWith("--canary=") ? argv[i]!.slice("--canary=".length) : argv[i + 1];
+  const n = Number(raw);
+  if (!raw || !Number.isInteger(n) || n < 1 || n > CANARY_MAX) throw new Error(`--canary takes a whole percentage from 1 to ${CANARY_MAX}`);
+  return n;
+}
+
+/** Why a target cannot go out gradually, or null. */
+export function canaryRefusal(t: Target): string | null {
+  return t.name === "kit11" ? "kit11 cannot go out gradually: putting its RELAY_TOKEN secret deploys a version at once; deploy it without --canary" : null;
+}
+
+/** Uploads the prebuilt bundle as a new version that serves nothing yet. */
+export function canaryUploadStep(t: Target, dir: string, stamp: string[], node = process.execPath, served?: string): Step {
+  const b = bundlePaths(t, dir);
+  const assets = served ?? (t.assets ? b.assets : undefined);
+  return { cmd: node, args: [WRANGLER, "versions", "upload", join(b.worker, t.entry), "--no-bundle", ...(assets ? ["--assets", assets] : []), "-c", t.config, ...stamp] };
+}
+
+const UUID = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i;
+
+/** The new version's id from `wrangler versions upload` output ("Worker Version ID: <uuid>"), or null. */
+export function uploadedVersionId(out: string): string | null {
+  const m = /Version ID:\s*([0-9a-f-]{36})/i.exec(out);
+  return m && UUID.test(m[1]!) ? m[1]!.toLowerCase() : null;
+}
+
+/**
+ * The version serving 100% now, from `wrangler deployments status --json` ({ versions: [{ version_id, percentage }] }),
+ * or null when there is not exactly one at 100% (a rollout already under way is not stacked on).
+ */
+export function currentVersionId(json: string): string | null {
+  let v: unknown;
+  try { v = JSON.parse(json); } catch { return null; }
+  const list = (v as { versions?: unknown })?.versions;
+  if (!Array.isArray(list) || list.length !== 1) return null;
+  const only = list[0] as { version_id?: unknown; versionId?: unknown; percentage?: unknown };
+  const id = typeof only.version_id === "string" ? only.version_id : typeof only.versionId === "string" ? only.versionId : null;
+  return id && UUID.test(id) && Number(only.percentage) === 100 ? id.toLowerCase() : null;
+}
+
+/** Serves `next` to `percent`% of requests and `current` to the rest; 100 serves `next` alone (the promotion). */
+export function splitStep(t: Target, next: string, current: string, percent: number, sha: string, node = process.execPath): Step {
+  const parts = percent >= 100 ? [`${next}@100%`] : [`${next}@${percent}%`, `${current}@${100 - percent}%`];
+  return { cmd: node, args: [WRANGLER, "versions", "deploy", ...parts, "-y", "-c", t.config, "-m", `${percent >= 100 ? "promote" : `canary ${percent}%`} ${sha.slice(0, 12)}`] };
+}
+
+/** Back to the version that was live, alone at 100%, with the reason. */
+export function canaryAbortStep(t: Target, current: string, sha: string, node = process.execPath): Step {
+  return { cmd: node, args: [WRANGLER, "versions", "deploy", `${current}@100%`, "-y", "-c", t.config, "-m", `canary failed its check for ${sha.slice(0, 12)}`] };
+}
+
+/** The header that sends one request to a given version of a Worker during a gradual rollout. */
+export const versionOverride = (t: Target, versionId: string): Record<string, string> => ({ "Cloudflare-Workers-Version-Overrides": `${t.name}="${versionId}"` });
+
+/** Promote only when the new version itself and the mix both passed; anything else puts the old version back. */
+export function canaryDecision(o: { newVersion: readonly string[]; mixed: readonly string[] }): "promote" | "abort" {
+  return o.newVersion.length === 0 && o.mixed.length === 0 ? "promote" : "abort";
+}
+
 /** What is missing from a bundle folder for these targets; empty when each has its script (and its assets). */
 export function bundleProblems(targets: Target[], dir: string, exists: (p: string) => boolean = existsSync): string[] {
   const out: string[] = [];
@@ -230,18 +302,58 @@ async function originOf(t: Target): Promise<string> {
   return m[1]!;
 }
 
-async function checkLive(t: Target, sha: string): Promise<string[]> {
+async function checkLive(t: Target, sha: string, headers: Record<string, string> = {}): Promise<string[]> {
   const url = `${await originOf(t)}${t.health}`;
   let problems: string[] = ["not reached"];
   for (let i = 0; i < 12; i++) {
     try {
-      const res = await fetch(url, { headers: { "cache-control": "no-cache" } });
+      const res = await fetch(url, { headers: { "cache-control": "no-cache", ...headers } });
       problems = liveProblems({ status: res.status, headers: res.headers, body: await res.json().catch(() => null) }, sha);
     } catch (e) { problems = [`${url}: ${e instanceof Error ? e.message : String(e)}`]; }
     if (!problems.length) return [];
     await new Promise((r) => setTimeout(r, 5000));
   }
   return problems.map((p) => `${t.name}: ${p}`);
+}
+
+/** One wrangler step whose output is read (a version id): stdout captured, stderr shown; exits on failure. */
+function runCaptured(st: Step, env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): string {
+  const r = spawnSync(st.cmd, st.args, { stdio: ["ignore", "pipe", "inherit"], env, encoding: "utf8" });
+  if (r.status !== 0) {
+    console.error(`deploy stopped: wrangler ${st.args.slice(1, 3).join(" ")} failed (exit ${r.status})`);
+    process.exit(1);
+  }
+  return r.stdout;
+}
+
+/** The gradual rollout of one target (see canaryPercent): true when promoted, false when the old version was put back. */
+async function canaryDeploy(t: Target, dir: string, stamp: string[], sha: string, percent: number, served?: string): Promise<boolean> {
+  const current = currentVersionId(runCaptured({ cmd: process.execPath, args: [WRANGLER, "deployments", "status", "--json", "-c", t.config] }));
+  if (!current) { console.error(`deploy refused: ${t.name} is not served by exactly one version at 100%; finish or undo that rollout first`); process.exit(2); }
+  const next = uploadedVersionId(runCaptured(canaryUploadStep(t, dir, stamp, process.execPath, served)));
+  if (!next) { console.error(`deploy stopped: wrangler versions upload named no version id for ${t.name}`); process.exit(1); }
+  runSteps([splitStep(t, next, current, percent, sha)]);
+  console.log(`canary: ${t.name} ${next} serves ${percent}% beside ${current}`);
+  const newVersion = await checkLive(t, sha, versionOverride(t, next));
+  // The mix as people get it: either version may answer (so not the commit), but every answer must be a 200.
+  const mixed: string[] = [];
+  const url = `${await originOf(t)}${t.health}`;
+  for (let i = 0; i < 10; i++) {
+    try {
+      const res = await fetch(url, { headers: { "cache-control": "no-cache" } });
+      if (!res.ok) mixed.push(`${t.name}: during the canary ${url} answered ${res.status}`);
+    } catch (e) { mixed.push(`${t.name}: during the canary ${url}: ${(e as Error).message}`); }
+  }
+  for (const p of [...newVersion, ...mixed]) console.error(`canary check: ${p}`);
+  const decision = canaryDecision({ newVersion, mixed });
+  if (decision === "abort") {
+    runSteps([canaryAbortStep(t, current, sha)]);
+    console.error(`canary aborted: ${t.name} is back on ${current} alone; ${short(sha)} failed its check`);
+    return false;
+  }
+  runSteps([splitStep(t, next, current, 100, sha)]);
+  console.log(`canary: ${t.name} ${next} promoted to 100%`);
+  return true;
 }
 
 function runSteps(steps: Step[], env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): void {
@@ -344,6 +456,12 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     if (buildOnly && prebuilt) throw new Error("--build-only and --prebuilt do not go together");
   } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
+  let canary: number | null = null;
+  try {
+    canary = canaryPercent(argv);
+    const no = canary === null ? [] : chosen.map(canaryRefusal).filter((x): x is string => !!x);
+    if (no.length) throw new Error(no.join("; "));
+  } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const sha = git(["rev-parse", "HEAD"]).stdout.trim();
   const root = process.cwd();
   const { committedTrust, CODE_PUB_FILE } = await import("../src/codeTransparency/sign.js");
@@ -352,6 +470,8 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   const loud = () => { console.error(`\n${"!".repeat(100)}\n${STAGED_WARNING}\n${"!".repeat(100)}\n`); };
   if (mode === "staged") loud();
   let records: CodeLogRecord[] = [];
+  // P10-020: each target's built worker files, kept for the check of the script Cloudflare serves (below).
+  const built = new Map<string, { path: string; sha384: string }[]>();
   if (!checkOnly) {
     git(["fetch", "--quiet", "origin", "main"]);
     const treeRefusal = deployRefusal({
@@ -414,9 +534,20 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     else console.log(`gate: ${short(sha)} signed (${facts.signature.how}), built twice identically, manifests signed and in the log`);
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
-    try {
+    if (canary !== null) {
+      // As the plain deploy below: a step that throws (staging the served files, wrangler) refuses, said, exit 2.
+      let ok = true;
+      try {
+        for (const t of chosen) {
+          ok = await canaryDeploy(t, dir, stamp, sha, canary, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined);
+          if (!ok) break;
+        }
+      } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+      if (!ok) process.exit(1);
+    } else try {
       runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined, process.execPath, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined)));
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    for (const t of chosen) built.set(t.name, bundleFiles(dir, t.name));
     if (!prebuilt) rmSync(dir, { recursive: true, force: true });
   }
   const perTarget = await Promise.all(targets.map(async (t) => [t.name, await checkLive(t, sha)] as const));
@@ -433,6 +564,21 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     process.exit(1);
   }
   console.log(`live: ${targets.map((t) => t.name).join(" and ")} at ${short(sha)}, baseline headers served`);
+  // P10-020: the script Cloudflare serves is the bundle built and attested (with a read-only token; said when absent).
+  if (built.size) {
+    const token = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!token || !account) console.log("live script not compared with the bundle: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not both set");
+    else {
+      const { deployedScriptDrift } = await import("../src/ops/cloudDrift.js");
+      const drift: string[] = [];
+      for (const t of chosen) {
+        try { drift.push(...(await deployedScriptDrift({ token, account, name: t.name, entry: t.entry, bundle: built.get(t.name) ?? [] }))); } catch (e) { drift.push(`${t.name}: ${(e as Error).message}`); }
+      }
+      for (const d of drift) console.error(`post-deploy script check: ${d}`);
+      if (drift.length) process.exit(1);
+      console.log(`live script: ${chosen.map((t) => t.name).join(" and ")} serve exactly the modules built and attested`);
+    }
+  }
   // The live code against its manifest: the one just published, or (--check-only) the one the site serves, checked first.
   const codeProblems: string[] = [];
   let trust: CodeTrust | null = null;

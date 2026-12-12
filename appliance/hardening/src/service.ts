@@ -213,7 +213,7 @@ export function hardening(c: HardeningCtx) {
       cpu: cpuProtections(readText("/proc/cpuinfo") ?? "", (() => {
         const dir = "/sys/devices/system/cpu/vulnerabilities";
         try { return Object.fromEntries(readdirSync(c.p(dir)).slice(0, 64).map((n) => [n, (readText(`${dir}/${n}`) ?? "").slice(0, 200)])); } catch { return {}; }
-      })()),
+      })(), readText("/proc/self/status")),
       apps: flat.slice(0, 64).map((app) => ({ app, network: !h.lockdown && h.apps.network[app] === true,
         perms: rows(parsePermissions(c.run(["flatpak", "info", "--system", "--show-permissions", app]).stdout), h.apps.perms[app] ?? Overrides.parse({})) })),
       freshness: json(readText("/var/lib/purser/update-check/freshness.json")),

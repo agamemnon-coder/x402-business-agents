@@ -17,3 +17,7 @@ ExecStart=/usr/libexec/purser/purser-fetchd --download %i
 ExecStart=+/usr/libexec/purser/purser-update /var/lib/purser/fetch/release/%i
 IPAddressAllow=localhost
 IPAddressDeny=any
+# P06-017: cgroup v2 limits, so a runaway or hostile input cannot take the machine's memory, processes or CPU.
+MemoryMax=1G
+TasksMax=128
+CPUQuota=200%

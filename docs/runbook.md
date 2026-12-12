@@ -666,6 +666,15 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
    `test/deploy-rollback.test.ts`) and the deploy exits non-zero; `--no-rollback` leaves it as deployed. By hand, the
    same command rolls any Worker back; a D1 migration is never rolled back by it (`docs/ops/migrations.md`).
+   **Gradually** (`--canary <1-50>`, purser-try only): the bundle goes up as a new version that serves nothing
+   (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
+   new@P% old@(100-P)%`). The new version itself is checked through the `Cloudflare-Workers-Version-Overrides` header
+   and the mix must answer 200 ten times; then it is promoted to 100%, or the old version is put back alone and the
+   deploy exits non-zero (`test/deploy-canary.test.ts`). Not yet run against the live account.
+   With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (read only) set, each Worker's live script modules are then
+   read back and held to the bundle built and attested, by SHA-384 (P10-020, `src/ops/cloudDrift.ts`
+   `deployedScriptDrift`, `test/cloud-drift.test.ts`); a module changed, added or missing fails the deploy. Without
+   them the run says it was not compared. `npm run cloud:drift` checks bindings, variables, flags and crons (P10-005).
 
    **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
    code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same

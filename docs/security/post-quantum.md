@@ -573,6 +573,13 @@ N2 then trusts only that CA, requires the hub's certificate to be exactly the pi
 ML-DSA-65 CertificateVerify (`notary/src/dialoutClient.ts`). A hub still on its old Ed25519 certificate keeps working as
 before.
 
+The CA's life cycle (12 December, `test/pq-ca-lifecycle.test.ts`): `renewEndpoint` renews an endpoint certificate with a
+fresh key once two thirds of its life has gone; `issueCrl` signs an RFC 5280 CRL (v2, ML-DSA-65, a week at most) that
+OpenSSL 3.5 takes as a TLS context's `crl`, and `crlRefusal` refuses a revoked serial, a stale list or one by another
+key; `rolloverCa` introduces a new root with a cross-certificate each way, so during the overlap a peer holding either
+root accepts both generations (`chainRefusal`). Not yet done: a timer on N1 and N2 that calls the renewal, and the
+link's pins moved to the new root by a signed update rather than by hand.
+
 **The hybrid proof** (`src/crypto/pqChannelAuth.ts`) is the dial-out's handshake, generalised. Each end sends its public
 keys and a nonce, checks the other's role and pinned key hash, then signs
 

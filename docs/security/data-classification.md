@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![329 tables, each once, by protection level](https://img.shields.io/badge/tables-329_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 110 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![330 tables, each once, by protection level](https://img.shields.io/badge/tables-330_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 191 tables](https://img.shields.io/badge/Restricted-191_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 110 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 190
+  "Restricted" : 191
   "Internal" : 110
   "Secret" : 29
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 329 tables, each named once; Restricted 190, Internal 110, Secret 29; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 330 tables, each named once; Restricted 191, Internal 110, Secret 29; none Public.</sub>
 
 ### Secret
 
@@ -150,7 +150,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `ap2_issuer_keys`, `ap2_attestations`, `ap2_mandate_chains` | Restricted | none | Since 4 December: AP2 mandates: the issuer's public keys, signed agent attestations and each payment's mandate chain (intent, cart and payment mandates, with amounts and payees) (src/ap2/ledger.ts); runner SQLite |
 | `fraud_intel_checks` | Restricted | none | Since 4 December: each shared fraud-intelligence check of a payment: the terms' SHA-256, the outcome and its detail (blinded identifiers' tags, never an IBAN in the clear) (src/fraudintel/ledger.ts); runner SQLite |
 | `ai_provenance` | Restricted | none | Since 4 December: the hash-chained record of each AI step on an invoice (the invoice id, the step, agent, model and template, the input's and output's SHA-256 and the record) (src/provenance/aiRecords.ts); runner SQLite |
-| `keylog_entries`, `keylog_heads`, `keylog_anchors`, `key_rotation_log`, `key_rotation_heads`, `key_rotation_witness` | Restricted | `entry_json`, `note` | Since 4 December: the key transparency logs: each enrolment, replacement and revocation of a key (who, which public key, when), their signed heads and witnesses, and where a head is anchored (src/keylog/, src/crypto/rotation/log.ts, cloud/src/keylog/); runner SQLite and D1 (cloud) |
+| `keylog_entries`, `keylog_heads`, `keylog_anchors`, `approval_key_revocations`, `key_rotation_log`, `key_rotation_heads`, `key_rotation_witness` | Restricted | `entry_json`, `note` | Since 4 December: the key transparency logs: each enrolment, replacement and revocation of a key (who, which public key, when), their signed heads and witnesses, and where a head is anchored (src/keylog/, src/crypto/rotation/log.ts, cloud/src/keylog/); since 12 December the approval keys and post-quantum legs a company revoked (credential ids, kinds and times only), mirrored to D1 from the engine's own rows so a restore cannot bring one back (P07-023, cloud/src/keylog/revocations.ts); runner SQLite and D1 (cloud) |
 | `rotation_keys`, `rotations` | Restricted | none | Since 4 December: the rotation engine's keys, public descriptors only (never a private key), their generations and status, and each rotation with its proofs (src/crypto/rotation/engine.ts); runner SQLite |
 | `pq_legs`, `pq_leg_windows`, `pq_leg_assertions`, `pq_leg_attestations`, `pq_policy`, `app_enclave_legs` | Internal | `description` | Since 4 December: the CFO's post-quantum signing legs: public keys, enrolment windows, verified assertions over terms' SHA-256, attestation chains and statuses, the leg policy, and App Attest legs (public key and receipt) (src/passkey/pqLeg.ts, pqSecurityKeyLeg.ts, pqLegGuard.ts, appEnclaveCheck.ts); runner SQLite |
 | `principal_identity_pq`, `principal_identity_revoked`, `agent_identity_settings` | Internal | `name` | Since 4 December: the agents' post-quantum identity keys, public halves only, their revocations and the identity settings (src/policy/agentIdentity.ts); runner SQLite |
