@@ -5,6 +5,9 @@
 //   --upstream "npx -y some-bank-mcp"        a stdio server, started here, with this environment minus Purser's own keys
 //   --config firewall.json                   tool lists (read, money, payee, block) and argument maps (terms)
 // Held calls are filed in the runner's ledger (KIT11_DB), where the CFO approves them with a passkey as any payment.
+// npm run -s mcp:firewall -- review|revoke --upstream <id> --by <name> --note "<what you checked>"
+//   the owner's permission review of the upstream (P12-010, src/mcpFirewall/review.ts): due every 90 days, without it no
+//   payment or payee call goes through; revoke cuts the upstream off until the next review. `status` says where it stands.
 // stdout is the MCP channel, so every log line goes to stderr.
 
 import { readFileSync } from "node:fs";
@@ -56,8 +59,24 @@ export function upstreamEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && !PURSER_OWN.test(e[0])));
 }
 
+/** review, revoke or status: the owner's permission review of an upstream (no MCP connection is made). */
+async function reviewCommand(cmd: "review" | "revoke" | "status", argv: string[]): Promise<void> {
+  const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? "" : ""; };
+  const { upstreamId } = parseFirewallArgs(argv);
+  const [{ openDb }, { reviewState, reviewUpstream, revokeUpstream }] = await Promise.all([import("../db/open.js"), import("../mcpFirewall/review.js")]);
+  const db = openDb();
+  try {
+    if (cmd === "review") { const r = reviewUpstream(db, upstreamId, { by: value("--by"), note: value("--note") }); console.error(`reviewed  ${r.tools} pinned tool(s); next review due ${r.due.slice(0, 10)}`); }
+    if (cmd === "revoke") { revokeUpstream(db, upstreamId, { by: value("--by"), note: value("--note") }); console.error("revoked   every call to this upstream is refused until the next review"); }
+    const st = reviewState(db, upstreamId, new Date());
+    console.error(`status    ${st.state}${st.due ? `, due ${st.due.slice(0, 10)}` : ""}`);
+  } finally { db.close(); }
+}
+
 async function main(): Promise<void> {
   console.log = console.info = (...a: unknown[]) => console.error(...a);
+  const sub = process.argv[2];
+  if (sub === "review" || sub === "revoke" || sub === "status") return reviewCommand(sub, process.argv.slice(3));
   const { upstream, upstreamId, configPath } = parseFirewallArgs(process.argv.slice(2));
   const config = configPath ? parseFirewallConfig(readFileSync(configPath, "utf8")) : {};
   const [{ Client }, { StdioServerTransport }, { openDb }, { firewallServer, upstreamLabel }] = await Promise.all([
