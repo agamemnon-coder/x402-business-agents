@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![323 tables, each once, by protection level](https://img.shields.io/badge/tables-323_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 189 tables](https://img.shields.io/badge/Restricted-189_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 107 tables](https://img.shields.io/badge/Internal-107_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![328 tables, each once, by protection level](https://img.shields.io/badge/tables-328_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 111 tables](https://img.shields.io/badge/Internal-111_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 189
-  "Internal" : 107
+  "Restricted" : 190
+  "Internal" : 111
   "Secret" : 27
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 323 tables, each named once; Restricted 189, Internal 107, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 328 tables, each named once; Restricted 190, Internal 111, Secret 27; none Public.</sub>
 
 ### Secret
 
@@ -140,6 +140,9 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `pilot_feedback` | Restricted | `text` | Since 11 December (X-591-074): a pilot user's feedback for the company, free text of at most 2,000 characters, who sent it (an id) and when; read only by the platform operator (GET /v1/admin/feedback); purged with the company; D1 |
 | `legal_holds` | Restricted | `reason` | Since 11 December (P15-017): a company whose records are on legal hold, the reason (the order or request, never personal data), who set it and when; set, read and released only by the platform operator (`/v1/admin/tenants/{id}/legal-hold`). While it holds, the retention purge and erasures wait. Deleted when released. |
 | `ask_settings` | Internal |  | Since 10 December (X-PLAN-113): whether Ask Purser answers for a company, its own kill switch (one row, on or off), and who set it when (cloud/src/ask/limits.ts). Set only by an owner; each change is a security event. No question or answer is kept |
+| `people_access` | Restricted | `deactivated_by`, `last_sign_in_at` | Since 12 December (cloud/src/people.ts, migration 0029): per person, whether an owner deactivated them, who (an id) and when, and their last sign-in, for the access review; read by the company's owners only (GET /v1/users, GET /v1/access-review.csv, a fresh passkey assertion); restored with a backup, purged with the company; D1 |
+| `console_pages` | Internal |  | Since 12 December (cloud/src/consolePages.ts, migration 0030): whether the company's console menu shows the pages outside accounts payable (one row, on or off), and who set it when. No personal data beyond the setter's id; each change is a security event |
+| `pilot_program`, `pilot_releases`, `claude_reads` | Internal | `total` (a count of invoices, not money) | Since 12 December (the pilot programme, cloud/src/pilotProgram.ts, cloud/src/pilotReads.ts, migration 0028): a pilot company's drip of 100 generated test invoices (its pace, clock and progress, who started it: an id), each release (its scenario, whether it was a planted fraud, what was filed and found), and each read of a pilot invoice by Claude or the parser against the allowance (the document's SHA-256, the reader, how long). Generated test data, no personal data beyond an id; D1 |
 | `company_modes`, `intake_counts` | Internal | `invoice_max_cents`, `day_cents`, `month_cents`, `budget_cents` | Since 10 December (the pilot sandbox, cloud/src/pilot.ts): whether a company is a sandbox or a pilot, its monthly invoice quota and its test-money caps (set by the platform only), and how many invoices it took in per month and way in. No personal data; D1 |
 | `payee_cooling` | Restricted | `beneficiary_id`, `bic`, `vendor` | Since 4 December: a payee whose bank details changed, cooling off before it can be paid: the supplier, the new and old beneficiary, the account's SHA-256 and last four digits, the BIC, and the micro-deposit check (its code's SHA-256 only) (src/policy/payeeCooling.ts); runner SQLite |
 | `second_channel_challenges`, `second_channel_confirmations`, `second_channel_enrolments` | Restricted | `person` | Since 4 December: the second-channel confirmation of a payment's exact terms: the nonce, the terms' SHA-256, who confirmed and their signed assertion; and each device enrolment window (who opened it, with which passkey, its nonces and expiry) (src/policy/secondChannel.ts); runner SQLite |
