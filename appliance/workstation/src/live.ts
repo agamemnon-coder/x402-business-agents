@@ -381,6 +381,8 @@ export function liveBackend(): DeskBackend {
       "brain.recall": async (b) => ok(brain.recall(b)),
       "brain.remember": async (b) => brainReply(brain.remember(b)),
       "brain.link": async (b) => brainReply(brain.link(b)),
+      "brain.duplicates": async () => ok(brain.duplicates()),
+      "brain.merge": async (b) => brainReply(brain.merge(b)),
       "brain.confirm": async (b) => brainReply(brain.confirm(b)),
       "brain.version": async (b) => ok(brain.version(b)),
       "brain.answer": async (b) => ok(brain.answer(b)),
