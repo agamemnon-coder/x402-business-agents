@@ -174,6 +174,6 @@ start with `NODE_TLS_REJECT_UNAUTHORIZED` set to anything but `1`, or with `--tl
 `NODE_OPTIONS`. A widened or replaced store (`NODE_EXTRA_CA_CERTS`, `--use-openssl-ca`, `--use-system-ca`) starts,
 with a warning naming it on every start (`src/ops/startGate.ts tlsTrustCheck`). A test scans the product code for
 `rejectUnauthorized: false`, an assignment to `NODE_TLS_REJECT_UNAUTHORIZED` and a TLS 1.0/1.1 floor
-(`test/runner-start-gate.test.ts`). Connections that pin instead (the notary link, the PQ channels) pin a certificate
+(`test/runner-start-gate.test.ts`). Beyond the start gate, every outbound call of the runner goes through one policy (`src/lib/outboundPolicy.ts`, `test/outbound-policy.test.ts`): plain HTTP only to loopback or the cloud metadata service, no credentials in a URL, no scheme but http(s) and ws(s), and a redirect that lands on plain HTTP is refused; the call throws before anything is sent and the log names the host and the rule. Connections that pin instead (the notary link, the PQ channels) pin a certificate
 or a private CA on top of the verification, never instead of it. The hosted pages are served by Cloudflare over HTTPS with HSTS. The only plain-HTTP servers are the runner's
 local pages (dashboard, approvals), which answer loopback addresses only.
