@@ -252,16 +252,40 @@ const commonNameOf = (der: Uint8Array, e: { start: number; end: number }): strin
   return "";
 };
 
-export interface CertInfo { serial: string; issuer: string; subject: string; notBefore: Date; notAfter: Date }
+export interface CertInfo {
+  serial: string; issuer: string; subject: string; notBefore: Date; notAfter: Date;
+  /** basicConstraints cA, and the keyUsage bits that matter here (RFC 5280 4.2.1.9, 4.2.1.3). */
+  ca: boolean; keyCertSign: boolean; digitalSignature: boolean;
+  /** The authority and subject key identifiers (hex), or null when absent. */
+  aki: string | null; ski: string | null;
+}
 
-/** A certificate's serial (hex), issuer and subject common names, and validity. Throws on what is not one. */
+const OID_BC = oid("2.5.29.19").subarray(2), OID_KU = oid("2.5.29.15").subarray(2), OID_SKI = oid("2.5.29.14").subarray(2), OID_AKI = oid("2.5.29.35").subarray(2);
+
+/** A certificate's serial (hex), names, validity, CA flag, key usage and key identifiers. Throws on what is not one. */
 export function certInfo(der: Uint8Array): CertInfo {
   const outer = read(der, 0);
   const tbs = read(der, outer.start);
-  const [, serial, , issuer, validity, subject] = els(der, tbs.start, tbs.end);
+  const parts = els(der, tbs.start, tbs.end);
+  const [, serial, , issuer, validity, subject] = parts;
   if (!serial || !issuer || !validity || !subject) throw new Error("not a certificate");
   const [nb, na] = els(der, validity.start, validity.end);
-  return { serial: Buffer.from(der.subarray(serial.start, serial.end)).toString("hex"), issuer: commonNameOf(der, issuer), subject: commonNameOf(der, subject), notBefore: parseTime(der, nb!), notAfter: parseTime(der, na!) };
+  let ca = false, keyCertSign = false, digitalSignature = false, aki: string | null = null, ski: string | null = null;
+  const extsEl = parts.find((p) => p.tag === 0xa3);
+  if (extsEl) {
+    const list = read(der, extsEl.start);
+    for (const e of els(der, list.start, list.end)) {
+      const f = els(der, e.start, e.end);
+      const id = Buffer.from(der.subarray(f[0]!.start, f[0]!.end));
+      const octets = f[f.length - 1]!;
+      const val = read(der, octets.start);
+      if (id.equals(OID_BC)) { const b = els(der, val.start, val.end); ca = !!b[0] && b[0].tag === 0x01 && der[b[0].start] === 0xff; }
+      else if (id.equals(OID_KU)) { const bits = der[val.start + 1] ?? 0; digitalSignature = (bits & 0x80) !== 0; keyCertSign = (bits & 0x04) !== 0; }
+      else if (id.equals(OID_SKI)) ski = Buffer.from(der.subarray(val.start, val.end)).toString("hex");
+      else if (id.equals(OID_AKI)) { const k = els(der, val.start, val.end).find((x) => x.tag === 0x80); aki = k ? Buffer.from(der.subarray(k.start, k.end)).toString("hex") : null; }
+    }
+  }
+  return { serial: Buffer.from(der.subarray(serial.start, serial.end)).toString("hex"), issuer: commonNameOf(der, issuer), subject: commonNameOf(der, subject), notBefore: parseTime(der, nb!), notAfter: parseTime(der, na!), ca, keyCertSign, digitalSignature, aki, ski };
 }
 
 /** The share of its life after which a certificate is renewed. */
@@ -310,6 +334,8 @@ export function crlRefusal(certDer: Uint8Array, crlDer: Uint8Array, caPublicKey:
     if (!Buffer.from(crlDer.subarray(alg.start, alg.end)).equals(ML_DSA_65_ALG.subarray(2))) return "the revocation list is not signed with ML-DSA-65";
     if (!ml_dsa65.verify(crlDer.subarray(sig.start + 1, sig.end), crlDer.subarray(outer.start, tbsEl.end), caPublicKey)) return "the revocation list is not signed by this CA";
     const parts = els(crlDer, tbsEl.start, tbsEl.end);
+    // The list speaks only for the CA that issued the certificate: its name must be the certificate's issuer.
+    if (commonNameOf(crlDer, parts[2]!) !== certInfo(certDer).issuer) return "the revocation list is by another issuer than the certificate's";
     const thisUpdate = parseTime(crlDer, parts[3]!), nextUpdate = parseTime(crlDer, parts[4]!);
     if (thisUpdate.getTime() > now.getTime() + 300_000) return "the revocation list is dated in the future";
     if (nextUpdate.getTime() <= now.getTime()) return `the revocation list went stale at ${nextUpdate.toISOString()}: fetch a fresh one (no certificate is trusted on a stale list)`;
@@ -345,13 +371,20 @@ export function rolloverCa(old: PurserCa, seed: Uint8Array, o: { now: Date; over
  * cross-certificate from one of the roots vouches for; every certificate on the way inside its validity at `now`.
  */
 export function chainRefusal(leafDer: Uint8Array, o: { anchors: readonly Uint8Array[]; crossCerts?: readonly Uint8Array[]; now: Date }): string | null {
-  const live = (der: Uint8Array) => { try { const i = certInfo(der); return i.notBefore <= o.now && o.now < i.notAfter; } catch { return false; } };
-  if (!live(leafDer)) return "the certificate is outside its validity";
-  if (o.anchors.some((k) => certSignedBy(leafDer, k))) return null;
+  const info = (der: Uint8Array) => { try { return certInfo(der); } catch { return null; } };
+  const live = (i: CertInfo | null) => !!i && i.notBefore <= o.now && o.now < i.notAfter;
+  const kid = (pub: Uint8Array) => keyId(pub).toString("hex");
+  const leaf = info(leafDer);
+  if (!live(leaf)) return "the certificate is outside its validity";
+  // An endpoint signs (digitalSignature) and is no CA: a CA certificate is never accepted as an endpoint.
+  if (leaf!.ca || !leaf!.digitalSignature) return "the certificate is not an endpoint's (a CA, or no digitalSignature key usage)";
+  if (o.anchors.some((k) => leaf!.aki === kid(k) && certSignedBy(leafDer, k))) return null;
   for (const x of o.crossCerts ?? []) {
-    const key = certMlDsaKey(x);
-    if (!key || !live(x) || !certSignedBy(leafDer, key)) continue;
-    if (o.anchors.some((k) => certSignedBy(x, k))) return null;
+    const xi = info(x), key = certMlDsaKey(x);
+    // A cross-certificate counts only as a CA allowed to sign certificates, named as the leaf's issuer, by key id too.
+    if (!key || !live(xi) || !xi!.ca || !xi!.keyCertSign) continue;
+    if (xi!.subject !== leaf!.issuer || leaf!.aki !== kid(key) || !certSignedBy(leafDer, key)) continue;
+    if (o.anchors.some((k) => xi!.aki === kid(k) && certSignedBy(x, k))) return null;
   }
   return "the certificate does not chain to a root this peer holds";
 }

@@ -51,6 +51,17 @@ describe("ELF hardening (P06-011)", () => {
     expect(elfHardening(elf({ relro: true, dyn: [[0x6ffffffbn, 0x08000001n]] }))).toMatchObject({ kind: "executable", pie: true, static: true, relro: "full" });
     expect(elfHardening(elf({ relro: true, dyn: [] }))).toMatchObject({ kind: "shared_object", pie: false });
   });
+  it("a crafted GNU property note (a size of 0xffffffff) is refused, never read in a loop", () => {
+    const e = elf(HARDENED);
+    // The property's pr_datasz sits 20 bytes into the note, which is the last segment of the file.
+    const noteAt = e.length - 32;
+    expect(e.readUInt32LE(noteAt + 16)).toBe(0xc0000002);
+    e.writeUInt32LE(0xffffffff, noteAt + 20);
+    expect(() => elfHardening(e)).toThrow(/runs past its note/);
+    const z = elf(HARDENED);
+    z.writeUInt32LE(0xfffffff8, z.length - 32 + 20);
+    expect(() => elfHardening(z)).toThrow(/runs past its note|does not advance/);
+  });
   it("refuses what is not a 64-bit little-endian ELF, or a file whose headers run past its end", () => {
     expect(() => elfHardening(Buffer.from("#!/bin/sh\necho hi\n".padEnd(80)))).toThrow(/not an ELF/);
     const big = elf(HARDENED); big[4] = 1;

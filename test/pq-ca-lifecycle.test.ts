@@ -6,7 +6,7 @@
 import { X509Certificate } from "node:crypto";
 import { createSecureContext } from "node:tls";
 import { describe, expect, it } from "vitest";
-import { certDerFromPem, certInfo, chainRefusal, crlRefusal, issueCrl, issueEndpoint, makeCa, renewalDue, renewEndpoint, rolloverCa } from "../src/crypto/pqCa.js";
+import { certDerFromPem, certInfo, chainRefusal, crlRefusal, issueCertificate, issueCrl, issueEndpoint, makeCa, mlDsa65FromSeed, renewalDue, renewEndpoint, rolloverCa } from "../src/crypto/pqCa.js";
 
 const T0 = new Date("2026-12-01T00:00:00Z");
 const DAY = 86_400_000;
@@ -54,6 +54,9 @@ describe("revocation lists (P04-010)", () => {
     expect(crlRefusal(certDerFromPem(other.certPem), crl, ca.key.publicKey, at(11))).toMatch(/stale/);
     const imposter = makeCa(new Uint8Array(32).fill(15), { now: T0 });
     expect(crlRefusal(certDerFromPem(other.certPem), issueCrl(imposter, [], { now: at(3), number: 1 }), ca.key.publicKey, at(4))).toMatch(/not signed by this CA/);
+    // A list by another CA, signed by its own key, never speaks for this CA's certificates.
+    const otherCa = makeCa(new Uint8Array(32).fill(16), { now: T0, commonName: "Another CA" });
+    expect(crlRefusal(certDerFromPem(other.certPem), issueCrl(otherCa, [], { now: at(3), number: 1 }), otherCa.key.publicKey, at(4))).toMatch(/another issuer/);
     const changed = Buffer.from(crl); changed[60]! ^= 1;
     expect(crlRefusal(certDerFromPem(other.certPem), changed, ca.key.publicKey, at(4))).not.toBeNull();
     expect(crlRefusal(certDerFromPem(other.certPem), issueCrl(ca, [], { now: at(9), number: 3 }), ca.key.publicKey, at(4))).toMatch(/future/);
@@ -77,6 +80,16 @@ describe("root rollover (P04-012)", () => {
     expect(chainRefusal(certDerFromPem(fresh.certPem), { anchors: [oldKey], crossCerts: cross, now: at(71) })).toMatch(/does not chain/);
     expect(chainRefusal(certDerFromPem(fresh.certPem), { anchors: [newKey], now: at(71) })).toBeNull();
     expect(chainRefusal(der, { anchors: [oldKey], now: at(100) })).toMatch(/outside its validity/);
+  });
+  it("the refusal: an end-entity certificate passed as a cross-certificate, a CA certificate passed as an endpoint", () => {
+    // An endpoint of the old root, holding a key the attacker controls, posing as a CA that signed the attacker's leaf.
+    const posing = issueEndpoint(ca, { commonName: r.next.commonName, seed: new Uint8Array(32).fill(31), now: at(10) });
+    const forged = issueCertificate({ commonName: "n1-hub", publicKey: fresh.publicKey, issuer: { commonName: r.next.commonName, key: { seed: new Uint8Array(32), publicKey: posing.publicKey, secretKey: mlDsa65FromSeed(new Uint8Array(32).fill(31)).secretKey } }, ca: false, now: at(10), days: 30 });
+    expect(chainRefusal(forged, { anchors: [oldKey], crossCerts: [certDerFromPem(posing.certPem)], now: at(20) })).toMatch(/does not chain/);
+    expect(certInfo(certDerFromPem(posing.certPem))).toMatchObject({ ca: false, keyCertSign: false, digitalSignature: true });
+    // A cross-certificate is a CA, but it is never itself an endpoint.
+    expect(chainRefusal(certDerFromPem(r.newByOld), { anchors: [oldKey], now: at(20) })).toMatch(/not an endpoint/);
+    expect(certInfo(certDerFromPem(r.newByOld))).toMatchObject({ ca: true, keyCertSign: true });
   });
   it("never rolls over to the same key", () => {
     expect(() => rolloverCa(ca, new Uint8Array(32).fill(11), { now: at(10), overlapDays: 60 })).toThrow(/old one's/);

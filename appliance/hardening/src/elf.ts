@@ -60,13 +60,17 @@ export function elfHardening(bytes: Uint8Array): ElfHardening {
       need(off, size);
       // One note: namesz, descsz, type (NT_GNU_PROPERTY_TYPE_0 = 5), "GNU\0", then properties aligned to 8.
       const namesz = b.readUInt32LE(off), descsz = b.readUInt32LE(off + 4), ntype = b.readUInt32LE(off + 8);
-      const desc = off + ((12 + namesz + 7) & ~7);
+      const align8 = (n: number) => Math.ceil(n / 8) * 8; // plain arithmetic: a crafted size never wraps to negative
+      const desc = off + align8(12 + namesz);
       if (ntype === 5 && b.toString("latin1", off + 12, off + 15) === "GNU") {
         need(desc, descsz);
         for (let p = desc; p + 8 <= desc + descsz;) {
           const prType = b.readUInt32LE(p), prSize = b.readUInt32LE(p + 4);
-          if (prType === X86_FEATURE_1_AND && prSize >= 4) { const bits = b.readUInt32LE(p + 8); ibt = (bits & 1) !== 0; shstk = (bits & 2) !== 0; }
-          p += 8 + ((prSize + 7) & ~7);
+          if (prSize > descsz) throw new Error("a GNU property runs past its note");
+          if (prType === X86_FEATURE_1_AND && prSize >= 4) { need(p + 8, 4); const bits = b.readUInt32LE(p + 8); ibt = (bits & 1) !== 0; shstk = (bits & 2) !== 0; }
+          const next = p + 8 + align8(prSize);
+          if (!(next > p)) throw new Error("a GNU property does not advance");
+          p = next;
         }
       }
     }

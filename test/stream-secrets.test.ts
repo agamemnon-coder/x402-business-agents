@@ -82,3 +82,29 @@ describe("streaming secret scan (P04-018, images larger than memory)", () => {
     await expect(scanStream("x", reads(Buffer.from("a"), 1), { window: 10, overlap: 10 })).rejects.toThrow(/window/);
   });
 });
+
+describe("what the stream cannot open is never a pass", () => {
+  it("a zip is opened in memory (a key in it found), and one over the limit is a finding", async () => {
+    const { zipStore } = await import("../src/lib/zip.js");
+    const z = Buffer.from(zipStore([{ path: "conf/env", content: `KEY=${AWS}\n` }], "2026-12-12T00:00:00Z"));
+    const f = await scanStream("bundle.zip", reads(z, 100), SMALL);
+    expect(f.map((x) => x.kind)).toEqual(["AWS access key id"]);
+    const big = await scanStream("bundle.zip", reads(z, 100), { ...SMALL, maxInMemory: 64 });
+    expect(big.map((x) => x.kind)).toEqual(["unscannable: a zip of more than 64 bytes cannot be read as a stream"]);
+  });
+  it("xz, bzip2, 7-Zip and LZ4 are unscannable findings, at the top or inside an image", async () => {
+    const xz = Buffer.concat([Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), Buffer.alloc(600, 1)]);
+    const bz = Buffer.concat([Buffer.from("BZh9"), Buffer.alloc(600, 2)]);
+    expect((await scanStream("disk.img.xz", reads(xz, 64), SMALL)).map((x) => x.kind)).toEqual(["unscannable: xz-compressed: not opened by the scan"]);
+    expect((await scanStream("x.bz2", reads(bz, 64), SMALL)).map((x) => x.kind)).toEqual(["unscannable: bzip2-compressed: not opened by the scan"]);
+    const image = tar({ "usr/lib/modules/x.ko.xz": xz });
+    expect((await scanStream("image.tar", reads(image, 1000), SMALL)).map((x) => `${x.where}: ${x.kind}`)).toEqual(["image.tar!/usr/lib/modules/x.ko.xz: unscannable: xz-compressed: not opened by the scan"]);
+  });
+  it("zstd is opened where this Node has it (a key inside found)", async () => {
+    const zlib = await import("node:zlib");
+    const make = (zlib as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;
+    if (!make) return;
+    const f = await scanStream("layer.zst", reads(make(Buffer.from(`x${PEM}x`)), 50), SMALL);
+    expect(f.map((x) => x.kind)).toEqual(["private key (PEM)"]);
+  });
+});

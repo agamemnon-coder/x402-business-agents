@@ -3,9 +3,11 @@
 // stops at 1 GiB, as a finding; this reads the same file as a stream, a window at a time, with the same credential
 // patterns (src/ops/bundleSecrets.ts). Nothing larger than one window and the overlap is held at once.
 //
-// What it opens as it streams: gzip (an OCI layer, a .tar.gz) and tar (docker save, an OCI layout, a layer), nested
-// ones too, each entry named "image.tar!/blobs/sha256/ab…!/etc/purser/x". Anything else is scanned as bytes (Latin-1
-// keeps every ASCII credential intact), so a raw disk image or a log is covered too. Fail closed: a broken archive or
+// What it opens as it streams: gzip and zstd (an OCI layer, a .tar.gz) and tar (docker save, an OCI layout, a layer),
+// nested ones too, each entry named "image.tar!/blobs/sha256/ab…!/etc/purser/x"; a zip (its directory is at its end)
+// is held in memory up to the in-memory scan's limit and opened there. xz, bzip2, 7-Zip and LZ4 are not opened: each is
+// an "unscannable" finding. Anything else is scanned as bytes (Latin-1 keeps every ASCII credential intact), so a raw
+// disk image or a log is covered too. Fail closed: a broken archive or
 // one nested too deep is a finding of its own, never a silent pass. A finding never carries the matched value.
 //
 // Windows overlap by OVERLAP bytes, and a hit is reported in the window where it starts before the overlap begins, so a
@@ -13,13 +15,14 @@
 // is a few kilobytes; the overlap is 64 KiB).
 
 import { createReadStream } from "node:fs";
+import * as zlib from "node:zlib";
 import { createGunzip } from "node:zlib";
 import { PassThrough } from "node:stream";
 import { scanForSecrets } from "./bundleSecrets.js";
-import type { ArtifactFinding } from "./artifactSecrets.js";
+import { LIMITS, scanArtifact, type ArtifactFinding } from "./artifactSecrets.js";
 
-export const STREAM_LIMITS = { window: 8 * 1024 * 1024, overlap: 64 * 1024, maxDepth: 4 } as const;
-type Limits = { window: number; overlap: number; maxDepth: number };
+export const STREAM_LIMITS = { window: 8 * 1024 * 1024, overlap: 64 * 1024, maxDepth: 4, maxInMemory: LIMITS.maxEntryBytes } as const;
+type Limits = { window: number; overlap: number; maxDepth: number; maxInMemory: number };
 
 /** Something bytes are written to, in order, then ended. */
 interface Sink { write(b: Buffer): Promise<void>; end(): Promise<void> }
@@ -50,15 +53,15 @@ class TextSink implements Sink {
 class GzipSink implements Sink {
   private readonly input = new PassThrough();
   private readonly done: Promise<void>;
-  constructor(where: string, out: ArtifactFinding[], lim: Limits, depth: number) {
+  constructor(where: string, out: ArtifactFinding[], lim: Limits, depth: number, make: () => NodeJS.ReadWriteStream = createGunzip) {
     const inner = sniff(where, out, lim, depth + 1);
-    const gz = createGunzip();
+    const gz = make();
     this.input.pipe(gz);
     this.done = (async () => {
       try {
         for await (const chunk of gz) await inner.write(chunk as Buffer);
       } catch (e) {
-        out.push({ where, kind: `unscannable: ${(e as Error).message.slice(0, 160)}`, excerpt: "the gzip stream is broken" });
+        out.push({ where, kind: `unscannable: ${(e as Error).message.slice(0, 160)}`, excerpt: "the compressed stream is broken" });
       }
       await inner.end();
     })();
@@ -67,6 +70,41 @@ class GzipSink implements Sink {
     if (!this.input.write(b)) await new Promise<void>((r) => this.input.once("drain", () => r()));
   }
   async end(): Promise<void> { this.input.end(); await this.done; }
+}
+
+/** xz, bzip2, 7-Zip and LZ4 by their magic numbers: compressions the scan does not open. */
+function otherCompression(b: Buffer): string | null {
+  if (b.length >= 6 && b.subarray(0, 6).equals(Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]))) return "xz";
+  if (b.length >= 6 && b.subarray(0, 6).equals(Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]))) return "7-Zip";
+  if (b.length >= 4 && b.readUInt32LE(0) === 0x184d2204) return "lz4";
+  if (b.length >= 4 && b.toString("latin1", 0, 3) === "BZh" && b[3]! >= 0x31 && b[3]! <= 0x39) return "bzip2";
+  return null;
+}
+
+const zstdStream = (zlib as { createZstdDecompress?: () => NodeJS.ReadWriteStream }).createZstdDecompress;
+
+/** A finding for what cannot be opened; the rest of its bytes are taken and dropped. */
+function unscannableSink(where: string, out: ArtifactFinding[], why: string): Sink {
+  out.push({ where, kind: `unscannable: ${why}`, excerpt: why });
+  return { write: async () => {}, end: async () => {} };
+}
+
+/** Held in memory (up to `max` bytes) and scanned by the in-memory scan; more than that is a finding. */
+class BufferedSink implements Sink {
+  private parts: Buffer[] = [];
+  private len = 0;
+  private over = false;
+  constructor(private readonly where: string, private readonly out: ArtifactFinding[], private readonly max: number) {}
+  async write(b: Buffer): Promise<void> {
+    if (this.over) return;
+    this.len += b.length;
+    if (this.len > this.max) { this.over = true; this.parts = []; return; }
+    this.parts.push(Buffer.from(b));
+  }
+  async end(): Promise<void> {
+    if (this.over) { this.out.push({ where: this.where, kind: `unscannable: a zip of more than ${this.max} bytes cannot be read as a stream`, excerpt: "a zip larger than the in-memory scan takes" }); return; }
+    this.out.push(...scanArtifact(this.where, Buffer.concat(this.parts, this.len)));
+  }
 }
 
 const octal = (h: Buffer, at: number, len: number): number | null => {
@@ -148,12 +186,17 @@ function sniff(where: string, out: ArtifactFinding[], lim: Limits, depth: number
   const decide = (b: Buffer): Sink => {
     const gzip = b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b;
     const tar = b.length >= 512 && b.toString("latin1", 257, 262) === "ustar";
-    if ((gzip || tar) && depth >= lim.maxDepth) {
-      out.push({ where, kind: `unscannable: nested deeper than ${lim.maxDepth} archives`, excerpt: `nested deeper than ${lim.maxDepth} archives` });
-      return { write: async () => {}, end: async () => {} };
-    }
+    const zip = b.length >= 4 && b.readUInt32LE(0) === 0x04034b50;
+    const zstd = b.length >= 4 && b.readUInt32LE(0) === 0xfd2fb528;
+    const other = otherCompression(b);
+    if ((gzip || tar || zip || zstd) && depth >= lim.maxDepth) return unscannableSink(where, out, `nested deeper than ${lim.maxDepth} archives`);
     if (gzip) return new GzipSink(where, out, lim, depth);
+    if (zstd) return typeof zstdStream === "function" ? new GzipSink(where, out, lim, depth, zstdStream) : unscannableSink(where, out, "zstd-compressed, and this Node has no zstd: not opened");
     if (tar) return new TarSink(where, out, lim, depth);
+    // A zip's directory is at its end: it cannot be read as a stream. Held in memory up to the in-memory scan's entry
+    // limit and opened there (scanArtifact); larger, it is a finding, never a pass.
+    if (zip) return new BufferedSink(where, out, lim.maxInMemory);
+    if (other) return unscannableSink(where, out, `${other}-compressed: not opened by the scan`);
     return new TextSink(where, out, lim);
   };
   return {

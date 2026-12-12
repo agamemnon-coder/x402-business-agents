@@ -535,10 +535,15 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
     if (canary !== null) {
-      for (const t of chosen) {
-        const ok = await canaryDeploy(t, dir, stamp, sha, canary, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined);
-        if (!ok) process.exit(1);
-      }
+      // As the plain deploy below: a step that throws (staging the served files, wrangler) refuses, said, exit 2.
+      let ok = true;
+      try {
+        for (const t of chosen) {
+          ok = await canaryDeploy(t, dir, stamp, sha, canary, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined);
+          if (!ok) break;
+        }
+      } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+      if (!ok) process.exit(1);
     } else try {
       runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined, process.execPath, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined)));
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
