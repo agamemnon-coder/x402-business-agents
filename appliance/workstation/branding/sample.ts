@@ -290,6 +290,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     calls: {
       "approvals.send_to_vault": async () => ok(null, "Sent to the vault: check its screen and your three words, then touch your key"),
       "approvals.refresh": async () => ok(null, "2 approvals waiting"),
+      "approvals.wait": async () => ok({ outcome: "timeout", shown: null, polls: 1, says: "Still waiting for Face ID on the phone." }, "Still waiting for Face ID on the phone."),
       "cloud.open_console": async () => ok(null, "Opening Purser Cloud in its confined profile"),
       "cloud.sign_in": async () => ok(null, "Sign in with your passkey in the confined profile"),
       "ask.question": async () => ok({ ok: true, text: "The vault is ready and measured, and N2's link to N1 is authenticated, so an approval can be signed now. Two payments are waiting: open Approvals and send one to the vault. Its own screen shows the payee, the amount and the terms hash it computed itself, with your three words; touch your security key only if all of that matches what you meant to approve [[Vault.md]].\n\nIf the three words are missing or wrong, refuse and follow the guard runbook [[Runbooks/Guard incident.md]].", citations: ["Vault.md", "Runbooks/Guard incident.md"], dropped: [], flagged: [] }),

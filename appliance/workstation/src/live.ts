@@ -63,6 +63,7 @@ import { devicesReader } from "./devices.js";
 import { readFirewall } from "./firewall.js";
 import { scanner } from "./scan.js";
 import { cloudWaiting as mapCloudWaiting } from "./approvalsView.js";
+import { waitForPhone } from "./phoneWait.js";
 import { readGithub } from "./stack/github.js";
 import { readCloudflare } from "./stack/cloudflare.js";
 import { parseMigrations } from "./stack/schema.js";
@@ -530,6 +531,13 @@ export function liveBackend(): DeskBackend {
         return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
       },
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
+      /* X-591-047: show a payment that waits for Face ID and wait for the phone; this machine never approves (./phoneWait.ts). */
+      "approvals.wait": async (b) => {
+        const id = z.object({ proposal_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/) }).parse(b).proposal_id;
+        const h = settings().cloud_host; if (!h) return no("no_cloud", "no Purser Cloud host is set (Welcome, step 1)");
+        const w = await waitForPhone({ proposalId: id, read: async () => mapCloudWaiting(await cloudMcp(h, "pending_approvals"), h) });
+        return ok(w, w.says);
+      },
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null), cloudDecisions: await cloudDecisions() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null), tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null) })),
