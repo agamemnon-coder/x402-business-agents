@@ -66,7 +66,8 @@ describe("the console page", () => {
     // The module script parses: TypeScript's parser reports no syntax error (nothing is compiled or run).
     const parsed = ts.transpileModule(script(html), { reportDiagnostics: true, fileName: "console.mjs", compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, allowJs: true } });
     expect(parsed.diagnostics?.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")) ?? []).toEqual([]);
-  });
+    // Parsing the whole console script takes seconds on a shared runner (3.7 s here): the limit is for that, not a bound.
+  }, 30_000);
 
   it("writes every value from the API as text: innerHTML only ever receives the page's own icons", () => {
     const js = script(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" }));
