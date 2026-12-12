@@ -4,6 +4,7 @@
 // npm run witness -- verify  --store <dir> --source <ref> --tree-head <size>:<root hex> [--witnesses <file>]
 // npm run witness -- log-key --out <file outside the repo>
 // npm run witness -- log-vkey
+// npm run witness -- list-sign --chain <file> --doc <version.json> --key <Ed25519 PEM file>...
 // (src/witness/; docs/security/long-term-evidence.md, docs/security/witness-vps.md.)
 //
 // publish: the latest head of each source, blinded, in one batch, to Sigstore Rekor (signed by the transparency key:
@@ -19,14 +20,20 @@
 // Rekor's and Purser's committed keys, PURSER_TSA_CERTS (SHA-256 of TSA certificates; unset: the TSA's trust is not
 // checked, and said so), PURSER_HEAD_LOG_VKEY and the witness list's vkeys.
 // log-key: a new head-log key; prints its vkey (public), for each witness's WITNESS_LOG_VKEYS.
+// The witnesses file (P14-009, src/witness/membership.ts): a chain of signed versions, checked from PURSER_WITNESS_GENESIS
+// (the SHA-256 of version 1); each later version signed by the keys the one before pinned, a witness leaving only by a
+// revocation, whose cosignatures count only before it. A plain list is read only while no genesis is pinned, and said
+// to be unsigned. list-sign: appends a version, signed by the given keys, to the chain file and prints its hash.
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createPrivateKey } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { requestTimestamp } from "../eidas/tsa.js";
 import { httpRekor, keyId, REKOR_URL } from "../transparency/rekor.js";
 import { loadSigner, readPurserKey, rekorTrust } from "../transparency/transparency.js";
 import { DEFAULT_ORIGIN, generateLogKey, loadLogKey, logVkey } from "../witness/keys.js";
 import { DEFAULT_CALENDAR_WHITELIST, DEFAULT_CALENDARS, fetchHeaders, httpCalendar, parseDetached, serializeDetached, upgrade } from "../witness/ots.js";
+import { loadWitnesses, signWitnessList, verifyWitnessChain, witnessChainSchema, witnessListDocSchema, witnessListHash, type LoadedWitnesses } from "../witness/membership.js";
 import { publishHeads, readWitnessList, WitnessStore, type CompanyInput, type PublishDeps, type TreeHeadInput } from "../witness/publish.js";
 import { formatVkey, httpWitness, parseVkey } from "../witness/tlog.js";
 import { verifyTreeHead, verifyWitnessedChain, type WitnessTrust, type WitnessVerifyResult } from "../witness/verify.js";
@@ -40,8 +47,14 @@ const origin = env.PURSER_HEAD_LOG_ORIGIN ?? DEFAULT_ORIGIN;
 const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const calendars = () => (list(env.PURSER_OTS_CALENDARS).length ? list(env.PURSER_OTS_CALENDARS) : [...DEFAULT_CALENDARS]);
 const whitelist = () => (list(env.PURSER_OTS_WHITELIST).length ? list(env.PURSER_OTS_WHITELIST) : [...DEFAULT_CALENDAR_WHITELIST]);
-const witnesses = () => (opt("--witnesses") ? readWitnessList(readFileSync(resolve(opt("--witnesses")!), "utf8")) : []);
-const usage = () => { console.error("usage: npm run witness -- publish --store <dir> --sources <file> [--witnesses <file>] | upgrade --store <dir> | verify --store <dir> --source <ref> (--checkpoints <file> --trust <key>... | --tree-head <size>:<root>) | log-key --out <file> | log-vkey"); process.exit(2); };
+const noWitnesses: LoadedWitnesses = { witnesses: [], revoked: [], quorum: 1, unsigned: false, version: null };
+const witnesses = (): LoadedWitnesses => {
+  if (!opt("--witnesses")) return noWitnesses;
+  const w = loadWitnesses(readFileSync(resolve(opt("--witnesses")!), "utf8"), env.PURSER_WITNESS_GENESIS, readWitnessList);
+  console.log(w.unsigned ? "witnesses unsigned plain list (no PURSER_WITNESS_GENESIS pinned)" : `witnesses signed list version ${w.version}, quorum ${w.quorum}, ${w.revoked.length} revoked`);
+  return w;
+};
+const usage = () => { console.error("usage: npm run witness -- publish --store <dir> --sources <file> [--witnesses <file>] | upgrade --store <dir> | verify --store <dir> --source <ref> (--checkpoints <file> --trust <key>... | --tree-head <size>:<root>) | log-key --out <file> | log-vkey | list-sign --chain <file> --doc <file> --key <pem>..."); process.exit(2); };
 const fail = (e: unknown, code = 2): never => { console.error((e as Error).message.split("\n")[0]); process.exit(code); };
 
 const storeDir = opt("--store");
@@ -68,8 +81,8 @@ if (cmd === "publish") {
     else left.push("RFC 3161 TSA (PURSER_WITNESS_TSA_URL is not an https:// URL)");
   }
   if (!args.includes("--no-ots")) deps.ots = { calendars: calendars().map((u) => httpCalendar(u)) };
-  let named: ReturnType<typeof readWitnessList> = [];
-  try { named = witnesses(); } catch (e) { fail(e); }
+  let named: LoadedWitnesses["witnesses"] = [];
+  try { named = witnesses().witnesses; } catch (e) { fail(e); }
   if (!named.length) left.push("cosigning witnesses (no --witnesses list)");
   else {
     try {
@@ -111,9 +124,10 @@ if (cmd === "publish") {
     tsa: list(env.PURSER_TSA_CERTS).length ? { trustedCerts: list(env.PURSER_TSA_CERTS) } : {},
     ots: { calendars: whitelist(), headers: store.headers(), network: opt("--network") === "test" ? "test" : "bitcoin" },
   };
-  let named: ReturnType<typeof readWitnessList> = [];
-  try { named = witnesses(); } catch (e) { fail(e); }
-  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey) };
+  let loaded = noWitnesses;
+  try { loaded = witnesses(); } catch (e) { fail(e); }
+  const named = loaded.witnesses;
+  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey), quorum: loaded.quorum, revoked: loaded.revoked.map((r) => ({ vkey: r.vkey, from: r.from })) };
   const base = { salt: store.salt(ref!), receipts: store.receipts(ref!), batches: (d: string) => store.batch(d), trust };
   let r: WitnessVerifyResult;
   if (th) {
@@ -132,4 +146,20 @@ if (cmd === "publish") {
   try { console.log(`wrote the head-log key to ${resolve(out!)} (mode 0600). Its vkey (public; each witness's WITNESS_LOG_VKEYS, and PURSER_HEAD_LOG_VKEY for verifiers):\n${generateLogKey(root, out!, origin)}`); } catch (e) { fail(e); }
 } else if (cmd === "log-vkey") {
   try { console.log(formatVkey(logVkey(origin, loadLogKey(root)))); } catch (e) { fail(e); }
+} else if (cmd === "list-sign") {
+  // The owner's tool: one more version of the witness list, signed by the keys given (each an Ed25519 private key PEM,
+  // named as the version before pins it: the file's name without .pem), appended to the chain file.
+  const chainFile = opt("--chain"), docFile = opt("--doc"), keys = many("--key");
+  if (!chainFile || !docFile || !keys.length) usage();
+  try {
+    const chain = existsSync(resolve(chainFile!)) ? witnessChainSchema.parse(JSON.parse(readFileSync(resolve(chainFile!), "utf8"))).chain : [];
+    const doc = witnessListDocSchema.parse(JSON.parse(readFileSync(resolve(docFile!), "utf8")));
+    const signers = keys.map((k) => { const key = createPrivateKey(readFileSync(resolve(k), "utf8")); return { name: basename(k).replace(/\.pem$/, ""), key }; });
+    const next = [...chain, signWitnessList(doc, signers)];
+    const genesis = env.PURSER_WITNESS_GENESIS ?? (doc.version === 1 ? witnessListHash(doc) : "");
+    const check = verifyWitnessChain({ chain: next }, genesis);
+    if (!check.ok) fail(new Error(`not appended: ${check.problems.join("; ")}`));
+    writeFileSync(resolve(chainFile!), `${JSON.stringify({ chain: next }, null, 2)}\n`);
+    console.log(`appended version ${doc.version} (${witnessListHash(doc)})${doc.version === 1 ? ": pin this hash as PURSER_WITNESS_GENESIS where the witness command runs" : ""}`);
+  } catch (e) { fail(e); }
 } else usage();

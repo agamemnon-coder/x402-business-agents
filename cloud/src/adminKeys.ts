@@ -11,11 +11,17 @@
 // id, never its secret) that counts toward the auth_failures alarm. No lockout (a flood must not lock the admin out).
 //
 // Rotation: make a new key, add its entry to ADMIN_KEYS (wrangler secret put ADMIN_KEYS), then remove the old entry.
+// A key removed never comes back (P17-034, rollback): the Worker records in D1 (admin_keys_seen) every key it has been
+// configured with and the first time its entry was gone (observeAdminKeys, on each isolate's first look at a value of
+// ADMIN_KEYS and on the daily job). A removed key's hash that reappears, because a Worker version from before the removal
+// was rolled back to, or an old copy of the secret was put back, is refused and logged as an error (admin.key_returned):
+// make a new key instead. The legacy token is held the same way once ADMIN_TOKEN_SHA256 is deleted.
 // Migration: while ADMIN_TOKEN_SHA256 is still set, the old token keeps working with every scope, logged as
 // platform:legacy with a warning on each use; deleting that secret ends it.
 import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
+import type { Sql } from "./store.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
 export const ADMIN_SCOPES = ["tenants", "recovery", "read", "try"] as const;
@@ -91,15 +97,60 @@ export async function newAdminKey(a: { id: string; scopes: AdminScope[]; days: n
   return adminKeyOf({ id: a.id, scopes: a.scopes, days: a.days, now: a.now.getTime(), random: secureRandomBytes(32), allScopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS });
 }
 
+export const ADMIN_KEYS_SEEN_SCHEMA = "CREATE TABLE IF NOT EXISTS admin_keys_seen (sha256 TEXT PRIMARY KEY, id TEXT NOT NULL, first_seen TEXT NOT NULL, removed_at TEXT)";
+
+/** The last configuration value observed per database in this isolate: a change of value (either way) observes again. */
+const observed = new WeakMap<Sql, { value: string; run: Promise<Map<string, string>> }>();
+
+/**
+ * Records the admin keys this configuration lists (and the legacy token's hash while it is set), and marks every key
+ * seen before that it no longer lists as removed, from now on, for good. Returns each removed key's hash with the day it
+ * was removed. Runs again whenever the configuration value differs from the last one this isolate observed (a new
+ * value of the secret also starts a new Worker version, so a new isolate); the daily job calls it with `fresh` too.
+ */
+export function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined; adminTokenSha256: string }, now: Date, fresh = false): Promise<Map<string, string>> {
+  const value = `${cfg.adminKeys ?? ""}|${cfg.adminTokenSha256}`;
+  const had = observed.get(sql);
+  if (had && had.value === value && !fresh) return had.run;
+  const run = (async () => {
+    await sql.run(ADMIN_KEYS_SEEN_SCHEMA);
+    const listed = new Map(parseAdminKeys(cfg.adminKeys).keys.map((k) => [k.sha256, k.id]));
+    if (/^[0-9a-f]{64}$/.test(cfg.adminTokenSha256)) listed.set(cfg.adminTokenSha256, "legacy");
+    const iso = now.toISOString();
+    const seen = await sql.all<{ sha256: string; id: string; removed_at: string | null }>("SELECT sha256, id, removed_at FROM admin_keys_seen");
+    const known = new Set(seen.map((r) => r.sha256));
+    for (const [sha, id] of listed) if (!known.has(sha)) await sql.run("INSERT OR IGNORE INTO admin_keys_seen (sha256, id, first_seen, removed_at) VALUES (?, ?, ?, NULL)", [sha, id, iso]);
+    const removed = new Map<string, string>();
+    for (const r of seen) {
+      if (r.removed_at) {
+        removed.set(r.sha256, r.removed_at);
+        if (listed.has(r.sha256)) logEvent("error", "admin.key_returned", { admin_key_id: r.id, removed_at: r.removed_at, note: "a removed admin key is listed again (a rollback to an older Worker version, or an old copy of the secret): it is refused; make a new key" }, now);
+      } else if (!listed.has(r.sha256)) {
+        // Only the first removal counts: a concurrent isolate that also saw it gone does not move the day.
+        await sql.run("UPDATE admin_keys_seen SET removed_at = ? WHERE sha256 = ? AND removed_at IS NULL", [iso, r.sha256]);
+        removed.set(r.sha256, iso);
+      }
+    }
+    return removed;
+  })();
+  run.catch(() => { if (observed.get(sql)?.run === run) observed.delete(sql); });
+  observed.set(sql, { value, run });
+  return run;
+}
+
 export type AdminDecision = { ok: true; id: string } | { ok: false; status: 401 | 403; why: string; id: string | null };
 
 /**
  * Whether a request's bearer is a live admin key with the route's scope (or, while it is set, the legacy token). The
  * key named by its id is looked up, then its hash compared in constant time; an unknown id costs the same hash.
  */
-export async function platformAdmin(cfg: { adminKeys?: string | undefined; adminTokenSha256: string }, authorization: string | null, route: string, now: Date): Promise<AdminDecision> {
+export async function platformAdmin(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql }, authorization: string | null, route: string, now: Date): Promise<AdminDecision> {
   const token = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
   if (!token) return { ok: false, status: 401, why: "platform admin only", id: null };
+  // A key removed from the configuration earlier stays refused, whatever the configuration lists now.
+  const removed = cfg.sql ? await observeAdminKeys(cfg.sql, cfg, now) : new Map<string, string>();
+  const gone = removed.get(await sha256Hex(token));
+  if (gone) return { ok: false, status: 401, why: `this admin key was removed from ADMIN_KEYS on ${gone.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`, id: TOKEN.exec(token)?.[1] ?? null };
   const scope = ADMIN_ROUTE_SCOPES[route];
   const m = TOKEN.exec(token);
   if (m) {

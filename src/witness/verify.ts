@@ -41,7 +41,7 @@ export interface WitnessTrust {
   /** The calendars a pending attestation may name, and the Bitcoin headers kept (height -> hex). */
   ots?: { calendars: readonly string[]; headers: Record<string, string>; network?: "bitcoin" | "test" };
   /** The head log's key (an Ed25519 vkey, type 0x01) and the witnesses' cosigner vkeys. */
-  headLog?: { log: Vkey; witnesses: Vkey[]; quorum?: number };
+  headLog?: { log: Vkey; witnesses: Vkey[]; quorum?: number; revoked?: { vkey: Vkey; from: string }[] };
 }
 
 /** Rekor's part of a batch record checked: the entry holds the batch digest, signed by Purser's key, and the log's SET, proof and checkpoint verify with the pinned key. */
@@ -97,7 +97,16 @@ export function verifyBatch(b: BatchRecord, trust: WitnessTrust, now?: Date): Ba
   }
   if (b.headlog && trust.headLog) {
     const h = b.headlog;
-    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, trust.headLog.witnesses, trust.headLog.quorum ?? 1, now);
+    // A revoked witness (src/witness/membership.ts) is checked with the others, and its cosignature counts only when
+    // dated before its revocation (a later one is not counted, and is no conflict either: a leaked key can sign anything);
+    // the quorum is counted after that.
+    const revoked = trust.headLog.revoked ?? [];
+    const quorum = trust.headLog.quorum ?? 1;
+    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, [...trust.headLog.witnesses, ...revoked.map((r) => r.vkey)], 0, now);
+    const late = c.cosigners.filter((w) => revoked.some((r) => r.vkey.name === w.name && w.time * 1000 >= Date.parse(r.from)));
+    c.cosigners = c.cosigners.filter((w) => !late.includes(w));
+    if (c.cosigners.length < quorum) c.problems.push(`${c.cosigners.length} of the ${trust.headLog.witnesses.length} pinned witness(es) cosigned it; ${quorum} needed`);
+    c.ok = c.problems.length === 0;
     if (!c.ok || !c.checkpoint) bad(c.logSigned ? "bad_witness" : "unknown_log_key", `head log: ${c.problems.join("; ")}`);
     else if (c.checkpoint.size !== h.size || !verifyInclusionPath(leafHashOf(Buffer.from(b.digest, "hex")), h.index, h.size, h.path.map((x) => Buffer.from(x, "hex")), c.checkpoint.root)) bad("bad_witness", "head log: the batch is not at its place in the cosigned tree");
     else for (const w of c.cosigners) out.witnessed.push({ kind: "cosignature", at: new Date(w.time * 1000).toISOString(), by: w.name });
