@@ -14,7 +14,8 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Change a role in the People table (the role list on their row). Their sessions end and the API keys behind them are
   revoked, and so are their approval keys, also when they become the CFO: they enrol a new one, which another
   approver vouches for and which cools off. Deactivating the CFO does not let an owner approve: nobody approves until the
-  CFO is reactivated, erased or another CFO enrols.
+  CFO is reactivated, erased or another CFO enrols. For the same reason the company's only CFO cannot be given another
+  role: add a second CFO first, or erase them.
 - Purser never lets the company lose its last owner who can sign in: you cannot deactivate or demote the last one,
   yourself included, until another owner with a passkey exists.
 - Each of these (and the access review) asks for your passkey again, is told to every owner and recorded as a

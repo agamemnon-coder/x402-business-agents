@@ -2196,7 +2196,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof QuotaExceeded) return err(413, e.message);
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
-    if (e instanceof PersonRefused) return err(e.status, e.message);
+    if (e instanceof PersonRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);
     if (e instanceof ExportRefused) return err(e.status, e.message);
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.

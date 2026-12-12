@@ -107,3 +107,60 @@ describe("a CFO who becomes an owner while a second CFO stays", () => {
     expect(await statusOf(p.id)).toBe("NEEDS_REAPPROVAL");
   });
 });
+
+describe("the company's last CFO keeps the role (money-path review, 12 Dec 2026)", () => {
+  it("an owner with a pre-CFO approval key cannot demote the only CFO, to viewer or to owner: 409 last_cfo, and still cannot approve", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    for (const role of ["viewer", "owner", "accountant", "clerk"]) {
+      const r = await asOwner("POST", `/v1/users/${cfo.id}/role`, { role });
+      expect(r.status, role).toBe(409);
+      expect(r.json).toMatchObject({ code: "last_cfo" });
+      expect(r.json.error).toMatch(/erase them, or add another CFO who signs in first/);
+    }
+    // Refused before the engine was asked: the CFO's role, session and approval stand; the owner approves nothing.
+    expect((await c.req("GET", "/v1/me", { key: cfo.session })).json).toMatchObject({ role: "cfo", approves: "cfo" });
+    const p = await filed();
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+    // Deactivated, the only CFO still cannot be demoted.
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/role`, { role: "viewer" })).json).toMatchObject({ code: "last_cfo" });
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+  });
+
+  it("with a second CFO who signs in, the demotion goes through, and the owner still cannot approve", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const r = await asOwner("POST", `/v1/users/${c1.id}/role`, { role: "viewer" });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const p = await filed();
+    expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
+    // Dana is now the last CFO: her demotion is refused.
+    const dana = (await c.env.sql.first<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? AND display_name = ?", [A.id, "Dana CFO"]))!;
+    expect((await asOwner("POST", `/v1/users/${dana.id}/role`, { role: "owner" })).json).toMatchObject({ code: "last_cfo" });
+  });
+
+  it("two demotions at once of the last two CFOs: one goes through, the other is refused; a CFO remains", async () => {
+    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const c2 = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const [h1, h2] = [await stepUpHeaders(c, A.session, A.ownerPasskey), await stepUpHeaders(c, A.session, A.ownerPasskey)];
+    const both = await Promise.all([
+      c.req("POST", `/v1/users/${c1.id}/role`, { key: A.session, headers: h1, body: { role: "viewer" } }),
+      c.req("POST", `/v1/users/${c2.id}/role`, { key: A.session, headers: h2, body: { role: "viewer" } }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.json).toMatchObject({ code: "last_cfo" });
+    const { companyHasCfo } = await import("../cloud/src/auth.js");
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
+  });
+
+  it("the commit's own guard refuses a write that would leave no CFO, whatever was read before (cfoRemainsGuard)", async () => {
+    const { TenantDb, WriteConflict } = await import("../cloud/src/tenant.js");
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const db = new TenantDb(c.env.sql, A.id);
+    const at = c.clock.now.toISOString();
+    await expect(db.apply([db.update("users", { id: cfo.id }, { role: "viewer" }), db.cfoRemainsGuard(at)])).rejects.toBeInstanceOf(WriteConflict);
+    expect((await db.one<{ role: string }>("users", { id: cfo.id }))?.role).toBe("cfo");
+  });
+});

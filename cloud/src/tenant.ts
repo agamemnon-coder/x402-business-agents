@@ -258,6 +258,22 @@ export class TenantDb {
   }
 
   /**
+   * A role change's guard (./people.ts) when the company's CFO leaves the role, put after the change in the same batch:
+   * the company still has a CFO as ./auth.ts companyHasCfo counts one when it commits (money-path review, 12 Dec 2026).
+   * Demoting the only CFO would hand the owners the approval on a key enrolled before the company had a CFO; two
+   * demotions at once leave one CFO, never none.
+   */
+  cfoRemainsGuard(at: string): Stmt {
+    const t = this.tenantId;
+    // Counted exactly as ./auth.ts companyHasCfo counts: a CFO not erased with a passkey, a deactivated one included.
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'cfo-left' WHERE (SELECT COUNT(DISTINCT u.id) FROM users u
+          JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = ? AND u.role = 'cfo' AND u.erased_at IS NULL) > 0), ?)`,
+      params: [t, `f_${at}_${crypto.randomUUID()}`, t, at],
+    };
+  }
+
+  /**
    * A person change's guard (./people.ts: a deactivation, a role change), put after the change in the same batch: the
    * company still has an owner who can sign in (not erased, not deactivated, with a passkey) when it commits. Two
    * owners deactivating each other at once leave one, never none; an owner never takes away the last owner, themselves
