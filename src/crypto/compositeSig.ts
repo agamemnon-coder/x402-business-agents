@@ -49,6 +49,13 @@ export const COMPOSITE_CONTEXT = {
   exportManifest: "purser.cloud-export-manifest/v1",
   securityCheckpoint: "purser.cloud-security-checkpoint/v1",
   webhook: "purser.cloud-webhook/v1",
+  // 12 Dec 2026, agent passports (src/agentpass/passport.ts): the company's signature on a passport, an agent's on its
+  // spend request, the company's on an agent-to-agent receipt and on a Know-Your-Agent card. Each its own context, so
+  // no signature made for one is ever taken as another.
+  agentPassport: "purser.agent-passport/v1",
+  agentSpend: "purser.agent-spend/v1",
+  agentReceipt: "purser.agent-receipt/v1",
+  agentKya: "purser.agent-kya/v1",
 } as const;
 export type CompositePurpose = keyof typeof COMPOSITE_CONTEXT;
 const SALT = "purser.cloud-composite/v1";
