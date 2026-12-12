@@ -85,7 +85,7 @@ interface AuditRow { seq: number; ts: string; actor: string; event: string; subj
 
 export type Would = "payable" | "held" | "needs_cfo";
 export type Did = "paid_alone" | "paid_signed" | "paid" | "waiting_cfo" | "held" | "rejected" | "open" | "other";
-export type Match = "agree" | "differs" | "pending";
+export type Match = "agree" | "differs" | "pending" | "unverified";
 
 const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the CFO's limit", held: "Held by Purser's checks", needs_cfo: "Needs the CFO's signature" };
 const DID_WORDS: Record<Did, string> = {
@@ -104,6 +104,9 @@ export function aloneLimitOf(body: unknown): { currency: string; cents: number }
   }
   return null;
 }
+
+/** An ISO 4217 code, as stored: anything else is shown as no currency. */
+const CUR = /^[A-Z]{3}$/;
 
 /**
  * What Purser would have decided for one invoice, from its checks' findings and the decisions recorded on its proposal:
@@ -125,7 +128,12 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
       : inv.status === "waiting_cfo" ? "waiting_cfo"
         : HELD.has(inv.status) ? "held"
           : inv.status === "ready" ? "open" : "other";
+  const heldByStatusOnly = would === "held" && !holding.length;
   const match: Match = did === "open" || did === "other" ? "pending"
+    // Held only by its status: Purser's "would" is read from what the company did, so it proves no agreement.
+    : heldByStatusOnly ? "unverified"
+    // Paid with no approval on record (none recorded, or older than the rows read): nothing shows who decided.
+    : would === "needs_cfo" && did === "paid" ? "unverified"
     : would === "held" ? (did === "held" || did === "rejected" ? "agree" : "differs")
       : would === "payable" ? (did === "paid_alone" || did === "paid" ? "agree" : "differs")
         // The CFO signing or rejecting is the decision Purser asked for: either agrees; a person holding it does not.
@@ -139,23 +147,26 @@ async function approvalRows(db: TenantDb, where: Where = {}, limit = READ_ROWS):
 
 export async function shadowDecisions(db: TenantDb): Promise<unknown> {
   const rows = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
+  const approvals = await approvalRows(db);
   const byProposal = new Map<string, Set<string>>();
-  for (const a of await approvalRows(db)) if (a.subject) { const s = byProposal.get(a.subject) ?? new Set<string>(); s.add(a.event); byProposal.set(a.subject, s); }
+  for (const a of approvals) if (a.subject) { const s = byProposal.get(a.subject) ?? new Set<string>(); s.add(a.event); byProposal.set(a.subject, s); }
   const map = (await db.select<{ body_json: string }>("authority_maps", {}, { order: ["at"], desc: true, limit: 1 }))[0];
   const limit = map ? aloneLimitOf(json(map.body_json)) : null;
-  const summary = { invoices: rows.length, agree: 0, differs: 0, pending: 0, would: { payable: 0, held: 0, needs_cfo: 0 } as Record<Would, number> };
+  const summary = { invoices: rows.length, agree: 0, differs: 0, pending: 0, unverified: 0, would: { payable: 0, held: 0, needs_cfo: 0 } as Record<Would, number> };
   const items = rows.map((r) => {
     const body = parsed(InvoiceBody, r.body_json);
     const events = (body?.proposal_id && byProposal.get(body.proposal_id)) || new Set<string>();
     const s = shadowOf(r, body, events, limit);
     summary[s.match]++; summary.would[s.would]++;
     return {
-      invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), vendor: clean(r.vendor, 200), currency: r.currency, total: r.total, total_cents: toCents(r.total),
+      invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), vendor: clean(r.vendor, 200), currency: CUR.test(r.currency) ? r.currency : null, total: r.total, total_cents: toCents(r.total),
       received_at: r.received_at, status: r.status, would: s.would, would_words: WOULD_WORDS[s.would], why: s.why, did: s.did, did_words: DID_WORDS[s.did], match: s.match,
     };
   });
   return {
     items: items.slice(0, VALUE_LIST_CAP), more: items.length > VALUE_LIST_CAP, summary,
+    // The rows read, against the cap: at the cap, older invoices and their approvals are left out and the counts are partial.
+    read_rows: { invoices: rows.length, approvals: approvals.length, cap: READ_ROWS, partial: rows.length >= READ_ROWS || approvals.length >= READ_ROWS },
     limit: limit ? { currency: limit.currency, amount: fromCents(limit.cents), source: "the company's authority map, as last pushed" } : null,
     how: "Purser's decision from its checks' findings and the decisions recorded on each payment; what the company did from the invoice's status and its approvals. Read only: nothing is paid or approved by it.",
   };
@@ -177,14 +188,18 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
     const p = parsed(ApprovalPayload, a.payload_json);
     const inv = a.subject ? byProposal.get(a.subject) : undefined;
     const fromRow = p?.amount && p.currency ? { currency: p.currency, cents: toCents(p.amount) } : null;
+    // The amount the row itself records is the signed one; otherwise the invoice's total, labelled as such (a payment
+    // can be signed for less, an agreed early-payment discount), never shown as the amount signed.
     const money = fromRow ?? (inv ? { currency: inv.currency, cents: toCents(inv.total) } : null);
+    const amountSource = fromRow ? "terms" : inv ? "invoice_total" : null;
+    const cur = money && CUR.test(money.currency) ? money.currency : null;
     const o = OUTCOME[a.event as ApprovalEvent] ?? { code: "other", words: a.event };
     return {
       seq: a.seq, at: a.ts, event: a.event, outcome: o.code, outcome_words: o.words,
       who: clean(p?.approver ?? (a.actor === "system" ? "Purser's code" : a.actor), 200), method: p?.method ? clean(p.method, 40) : null,
-      proposal_id: a.subject, terms_sha256: p?.terms_sha256 ?? null, policy_version: p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
-      currency: money?.currency ?? null, amount_cents: money?.cents ?? null, amount: money && money.cents !== null ? fromCents(money.cents) : null,
-      invoice_id: inv?.id ?? null, invoice_no: inv ? clean(inv.invoice_no, 120) : null, vendor: inv ? clean(inv.vendor, 200) : null, row_hash: a.row_hash,
+      proposal_id: a.subject ? clean(a.subject, 120) : null, terms_sha256: p?.terms_sha256 ?? null, policy_version: typeof p?.policy_version === "string" ? clean(p.policy_version, 40) : p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
+      currency: cur, amount_cents: cur ? money?.cents ?? null : null, amount: cur && money && money.cents !== null ? fromCents(money.cents) : null, amount_source: cur ? amountSource : null,
+      invoice_id: inv ? clean(inv.id, 120) : null, invoice_no: inv ? clean(inv.invoice_no, 120) : null, vendor: inv ? clean(inv.vendor, 200) : null, row_hash: a.row_hash,
     };
   });
   return { items, more: rows.length > limit, next_before: rows.length > limit ? items.at(-1)!.seq : null, events: APPROVAL_EVENTS };

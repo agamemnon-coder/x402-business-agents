@@ -8,7 +8,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { REGISTER_CSV_COLUMNS, REGISTER_JS } from "../cloud/src/consoleRegister.js";
 import { EXIT_JS } from "../cloud/src/consoleExit.js";
 import { aloneLimitOf, shadowOf, toCents } from "../cloud/src/valueRoutes.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
 const seq: Record<string, number> = {};
@@ -92,7 +92,7 @@ describe("Shadow mode: GET /v1/shadow/decisions", () => {
     expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null)).toMatchObject({ would: "needs_cfo", did: "open", match: "pending" });
     expect(shadowOf({ status: "ready", currency: "EUR", total: "10.00" }, null, none, null).why).toMatch(/no limit/);
     expect(shadowOf({ status: "ready", currency: "USD", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "needs_cfo" });
-    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "agree" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, none, { currency: "EUR", cents: 25000 })).toMatchObject({ would: "held", did: "held", match: "unverified" });
     // Payable within the limit, but held by a person: the company did otherwise.
     expect(shadowOf({ status: "needs_review", currency: "EUR", total: "10.00" }, { findings: [{ code: "x", level: "warn" }] }, new Set(["proposal.within_limit"]), null)).toMatchObject({ would: "held" });
     // A malformed finding beside a good one: the good one still holds the invoice and is named.
@@ -205,5 +205,45 @@ describe("the console's value pages", () => {
     expect((await c.req("GET", "/v1/pilot/program")).status).toBe(401);
     // A non-pilot company is told it is not one; the report says so rather than showing figures.
     expect((await c.req("GET", "/v1/pilot/program", { key: A.key })).json).toMatchObject({ pilot: false });
+  });
+});
+
+describe("what the records cannot show is not counted as agreement (money-path review)", () => {
+  it("a payment that needed the CFO, paid with no approval on record, cannot be told; nor an invoice held only by its status", () => {
+    const limit = { currency: "EUR", cents: 25000 };
+    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(), limit)).toMatchObject({ would: "needs_cfo", did: "paid", match: "unverified" });
+    expect(shadowOf({ status: "paid", currency: "EUR", total: "5000.00" }, null, new Set(["proposal.approved"]), limit)).toMatchObject({ did: "paid_signed", match: "agree" });
+    expect(shadowOf({ status: "needs_vendor", currency: "EUR", total: "10.00" }, null, new Set(), limit)).toMatchObject({ would: "held", did: "held", match: "unverified" });
+  });
+
+  it("counts them apart in the summary and says when the rows read were capped", async () => {
+    await authorityMap(A, "EUR 250.00 (signed by the CFO)");
+    await invoice(A, "AP-9001", { vendor: "Bergtex GmbH", no: "BT-9", total: "5000.00", status: "paid", at: "2026-11-02T09:00:00Z", proposal: "P-9001" });
+    const d = (await c.req("GET", "/v1/shadow/decisions", { key: A.session })).json as unknown as { summary: Record<string, number>; read_rows: { partial: boolean; cap: number } };
+    expect(d.summary).toMatchObject({ invoices: 1, agree: 0, differs: 0, unverified: 1 });
+    expect(d.read_rows).toMatchObject({ partial: false, cap: 1000 });
+  });
+
+  it("labels an amount taken from the invoice total, never as the amount signed, and keeps the signed one when the row has it", async () => {
+    await invoice(A, "AP-7001", { vendor: "Bergtex GmbH", no: "BT-70", total: "1000.00", status: "paid", at: "2026-11-02T09:00:00Z", proposal: "P-7001" });
+    await invoice(A, "AP-7002", { vendor: "Bergtex GmbH", no: "BT-71", total: "1000.00", status: "paid", at: "2026-11-03T09:00:00Z", proposal: "P-7002" });
+    await audit(A, "2026-11-02T10:00:00Z", "human", "proposal.approved", "P-7001", { terms_sha256: H("7"), approver: "CFO", method: "passkey" });
+    await audit(A, "2026-11-03T10:00:00Z", "human", "proposal.approved", "P-7002", { terms_sha256: H("8"), approver: "CFO", method: "passkey", amount: "980.00", currency: "EUR" });
+    const items = ((await c.req("GET", "/v1/approvals/register", { key: A.session })).json as unknown as { items: Record<string, unknown>[] }).items;
+    const by = Object.fromEntries(items.map((i) => [i.proposal_id, i]));
+    expect(by["P-7001"]).toMatchObject({ amount_cents: 100000, amount_source: "invoice_total" });
+    expect(by["P-7002"]).toMatchObject({ amount_cents: 98000, amount_source: "terms" });
+    expect(REGISTER_CSV_COLUMNS).toContain("amount_source");
+  });
+
+  it("refuses a key without the read scope on all three routes; a viewer and a clerk read them", async () => {
+    const sync = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "runner", scopes: ["sync"] } })).json.api_key as string;
+    const viewer = await addPerson(c, "alpha", A.session, "viewer");
+    const clerk = await addPerson(c, "alpha", A.session, "clerk");
+    for (const path of ["/v1/shadow/decisions", "/v1/approvals/register", "/v1/suppliers/summary"]) {
+      expect((await c.req("GET", path, { key: sync })).status, path).toBe(403);
+      expect((await c.req("GET", path, { key: viewer.session })).status, path).toBe(200);
+      expect((await c.req("GET", path, { key: clerk.session })).status, path).toBe(200);
+    }
   });
 });

@@ -14,21 +14,21 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const SHADOW_WORDS = {
   en: {
     h: "Shadow mode", lede: "For each invoice Purser read: what Purser would have decided, beside what your company did. From your records; nothing is paid or approved from this page.",
-    compared: "Invoices compared", agree: "Agree", differs: "Differ", pending: "Not decided yet",
+    compared: "Invoices compared", agree: "Agree", differs: "Differ", pending: "Not decided yet", unverified: "Cannot tell",
     would_h: "What Purser would have decided", payable: "Payable within the limit", held: "Held by checks", needs_cfo: "Needs the CFO's signature",
     all: "All", filter: "Show", invoice: "Invoice", supplier: "Supplier", amount: "Amount", would: "Purser would", did: "Your company did", match: "Match",
     none_h: "No invoices yet", none: "Once invoices are read, Purser's decision and yours appear here side by side.",
     limit: "Limit to pay alone on record: {amt} ({src}).", no_limit: "No limit to pay alone on record: Purser asks the CFO to sign every invoice.",
-    more: "The newest 200 are listed.", bar: "Agree {a}, differ {d}, not decided yet {p}", none_f: "Nothing matches this filter.",
+    more: "The newest 200 are listed.", partial: "Only the newest {n} invoices and their approvals were read: the counts leave older ones out.", unverified_note: "Cannot tell: paid with no approval on record, or held only by its status, so the records do not show who decided.", bar: "Agree {a}, differ {d}, not decided yet {p}", none_f: "Nothing matches this filter.",
   },
   nl: {
     h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf deed. Uit uw eigen gegevens; op deze pagina wordt niets betaald of goedgekeurd.",
-    compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog niet besloten",
+    compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog niet besloten", unverified: "Niet vast te stellen",
     would_h: "Wat Purser zou hebben besloten", payable: "Betaalbaar binnen de limiet", held: "Tegengehouden door controles", needs_cfo: "Handtekening CFO nodig",
     all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Uw bedrijf deed", match: "Vergelijking",
     none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en het uwe hier naast elkaar.",
     limit: "Vastgelegde limiet om zelf te betalen: {amt} ({src}).", no_limit: "Geen limiet om zelf te betalen vastgelegd: Purser vraagt de CFO elke factuur te tekenen.",
-    more: "De nieuwste 200 staan hier.", bar: "Eens {a}, anders {d}, nog niet besloten {p}", none_f: "Niets past bij dit filter.",
+    more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegde goedkeuring, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog niet besloten {p}", none_f: "Niets past bij dit filter.",
   },
 } as const;
 
@@ -66,10 +66,10 @@ async function shadowView(){
   title(sdw('h'));
   const D=await api('/v1/shadow/decisions');const S0=D.summary;
   if(!D.items.length){view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[])]));return}
-  const figs=el('div','vx-figs',[vxFig(sdw('compared'),S0.invoices),vxFig(sdw('agree'),S0.agree),vxFig(sdw('differs'),S0.differs),vxFig(sdw('pending'),S0.pending)]);
-  const bar=vxBar([[S0.agree,'ok'],[S0.differs,'warn'],[S0.pending,'quiet']],sdw('bar',{a:S0.agree,d:S0.differs,p:S0.pending}));
+  const figs=el('div','vx-figs',[vxFig(sdw('compared'),S0.invoices),vxFig(sdw('agree'),S0.agree),vxFig(sdw('differs'),S0.differs),vxFig(sdw('pending'),S0.pending),vxFig(sdw('unverified'),S0.unverified||0)]);
+  const bar=vxBar([[S0.agree,'ok'],[S0.differs,'warn'],[S0.pending,'quiet'],[S0.unverified||0,'quiet']],sdw('bar',{a:S0.agree,d:S0.differs,p:S0.pending}));
   const would=el('div','vx-figs vx-small',[vxFig(sdw('payable'),S0.would.payable),vxFig(sdw('held'),S0.would.held),vxFig(sdw('needs_cfo'),S0.would.needs_cfo)]);
-  const tone={agree:'ok',differs:'warn',pending:'quiet'};
+  const tone={agree:'ok',differs:'warn',pending:'quiet',unverified:'quiet'};
   const body=el('tbody','');
   const draw=(f)=>{const rows=D.items.filter((r)=>f==='all'||r.match===f);
     body.replaceChildren(...(rows.length?rows.map((r)=>el('tr','',[
@@ -80,14 +80,14 @@ async function shadowView(){
       el('td','',r.did_words),
       el('td','',vxPill(sdw(r.match),tone[r.match]))])):[el('tr','',[el('td','vx-empty',sdw('none_f'))])]));
     const td=body.querySelector('.vx-empty');if(td)td.colSpan=6};
-  const seg=vxSeg(sdw('filter'),[['all',sdw('all')],['differs',sdw('differs')],['agree',sdw('agree')],['pending',sdw('pending')]],'all',draw);
+  const seg=vxSeg(sdw('filter'),[['all',sdw('all')],['differs',sdw('differs')],['agree',sdw('agree')],['pending',sdw('pending')],['unverified',sdw('unverified')]],'all',draw);
   const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',sdw('invoice')),el('th','',sdw('supplier')),el('th','r',sdw('amount')),el('th','',sdw('would')),el('th','',sdw('did')),el('th','',sdw('match'))])),body]));
   draw('all');
   const L=D.limit;
   view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),
     el('section','vx-card rise',[figs,bar]),
     el('section','vx-card rise',[el('h2','',sdw('would_h')),would]),
-    el('section','vx-card rise',[seg,table,D.more?el('p','vx-fine',sdw('more')):null]),
+    el('section','vx-card rise',[seg,table,D.more?el('p','vx-fine',sdw('more')):null,S0.unverified?el('p','vx-fine',sdw('unverified_note')):null,D.read_rows&&D.read_rows.partial?el('p','vx-fine',sdw('partial',{n:D.read_rows.cap})):null]),
     el('p','vx-fine',L?sdw('limit',{amt:ma(L.currency,L.amount),src:L.source}):sdw('no_limit')),el('p','vx-fine',D.how)]));
   riseIn();
 }

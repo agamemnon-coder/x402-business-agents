@@ -23,7 +23,7 @@ export const EXIT_WORDS = {
     k_time: "Processing time", k_time_s: "median, {n} invoices measured; mean {mean}",
     k_saved: "Time saved", k_saved_s: "{min} minutes against the assumed baseline", k_saved_none: "not measured yet",
     stopped_h: "What the checks stopped", stopped_none: "No invoice was stopped by a fraud or duplicate check.",
-    agree_h: "Purser beside your team", agree: "On {a} of {n} invoices with a decision, your company did what Purser would have decided; on {d} it did otherwise.", agree_none: "No invoice has been decided yet.",
+    agree_h: "Purser beside your team", agree: "On {a} of {n} invoices with a decision, your company did what Purser would have decided; on {d} it did otherwise.", agree_none: "No invoice has been decided yet.", unverified: "On {u} more, the records do not show who decided (paid with no approval on record, or held only by its status); they are left out.",
     method_h: "How these figures are made", assumption: "Assumption", baseline: "Manual baseline: {m} minutes per invoice ({label}).",
     approval: "Above the company's limit every payment waited for the CFO's passkey over its exact terms; the pilot changed nothing of that.",
     test: "Test money only: the sandbox and the stand-in bank. No real money moved.",
@@ -39,7 +39,7 @@ export const EXIT_WORDS = {
     k_time: "Verwerkingstijd", k_time_s: "mediaan, {n} facturen gemeten; gemiddeld {mean}",
     k_saved: "Tijd bespaard", k_saved_s: "{min} minuten tegen de aangenomen basislijn", k_saved_none: "nog niet gemeten",
     stopped_h: "Wat de controles tegenhielden", stopped_none: "Geen factuur werd tegengehouden door een fraude- of dubbelcontrole.",
-    agree_h: "Purser naast uw team", agree: "Bij {a} van {n} besliste facturen deed uw bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "Er is nog geen factuur besloten.",
+    agree_h: "Purser naast uw team", agree: "Bij {a} van {n} besliste facturen deed uw bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "Er is nog geen factuur besloten.", unverified: "Bij {u} andere tonen de gegevens niet wie besliste (betaald zonder vastgelegde goedkeuring, of alleen door de status tegengehouden); die tellen niet mee.",
     method_h: "Hoe deze cijfers tot stand komen", assumption: "Aanname", baseline: "Handmatige basislijn: {m} minuten per factuur ({label}).",
     approval: "Boven de limiet van het bedrijf wachtte elke betaling op de passkey van de CFO over de exacte voorwaarden; de pilot veranderde daar niets aan.",
     test: "Alleen testgeld: de sandbox en de vervangende bank. Er is geen echt geld bewogen.",
@@ -78,7 +78,7 @@ async function exitView(){
   const stopped=el('section','vx-card rise',[el('h2','',xrw('stopped_h')),codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('code','vx-hash',c),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
   const decided=D?D.agree+D.differs:0;
   const agree=D?el('section','vx-card rise',[el('h2','',xrw('agree_h')),decided?el('p','',xrw('agree',{a:D.agree,n:decided,d:D.differs})):el('p','vx-fine',xrw('agree_none')),
-    decided?vxBar([[D.agree,'ok'],[D.differs,'warn']],xrw('agree',{a:D.agree,n:decided,d:D.differs})):null]):null;
+    decided?vxBar([[D.agree,'ok'],[D.differs,'warn']],xrw('agree',{a:D.agree,n:decided,d:D.differs})):null,D.unverified?el('p','vx-fine',xrw('unverified',{u:D.unverified})):null]):null;
   const method=el('section','vx-card rise xr-method',[el('h2','',xrw('method_h')),el('p','vx-fine',T.measured.how+'.'),el('p','vx-fine',T.how+'.'),
     el('p','vx-fine',A.what+'.'),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))]);
   view().replaceChildren(el('div','vx xr',[top,el('section','vx-card rise xr-sheet',[meta,figs,saved]),stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(new Date().toISOString())}))]));
