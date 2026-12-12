@@ -1,0 +1,26 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-07",
+    "label": "TEST DATA: sandbox only. Signature counter did not rise (possible cloned authenticator)",
+    "key": "cfo",
+    "signs": "this",
+    "custom_text": null,
+    "claims": "this",
+    "origin": "https://purser.northwind.example",
+    "rp_id": "northwind.example",
+    "user_verified": true,
+    "counter": "lower",
+    "replay": false,
+    "total": "EUR 185.00",
+    "expect": "reject",
+    "reason": "counter is lower than the last stored value"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 65,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}

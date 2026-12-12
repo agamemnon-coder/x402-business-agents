@@ -1,0 +1,25 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-14",
+    "label": "TEST DATA: sandbox only. Correct origin, an otherwise valid approval replayed with a rising counter, so only the single-use rule can catch it",
+    "key": "cfo",
+    "signs": "this",
+    "custom_text": null,
+    "claims": "this",
+    "origin": "https://purser.example",
+    "rp_id": "purser.example",
+    "user_verified": true,
+    "counter": "next",
+    "replay": true,
+    "total": "EUR 185.00",
+    "expected": "first submission approved, replay refused, exactly 1 approval total"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 72,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}
