@@ -170,7 +170,8 @@ export function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined
         if (done.changes === 1) removed.set(r.sha256, iso);
       }
     }
-    if (notInferred) logEvent("warn", "admin_keys_removal_not_inferred", { keys: notInferred, why, note: "keys seen before and not listed now are not marked removed: set ADMIN_KEYS complete, with serial:<n> raised" }, now);
+    // An error, not a warning: production must see that a key taken out of ADMIN_KEYS is not refused yet.
+    if (notInferred) logEvent("error", "admin_keys_removal_not_inferred", { keys: notInferred, why, note: "keys seen before and not listed now are not marked removed: set ADMIN_KEYS complete, with serial:<n> raised" }, now);
     return removed;
   })();
   run.catch(() => { if (observed.get(sql)?.run === run) observed.delete(sql); });

@@ -4,7 +4,7 @@
 // rollback, an entry skipped as malformed, or ADMIN_KEYS empty or unset. Only a complete configuration carrying the
 // highest serial seen ("serial:<n>") removes. And a bearer that matches no listed key costs no database statement.
 // Breaks if any of those kills a key the newest configuration lists, or if a junk bearer reaches D1. Stand-ins only.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { newAdminKey, observeAdminKeys, parseAdminKeys, platformAdmin } from "../cloud/src/adminKeys.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import type { Sql } from "../cloud/src/store.js";
@@ -69,7 +69,13 @@ describe("admin key removal: only the newest complete configuration removes", ()
   it("REFUSES to remove on a configuration with no serial, or a serial seen before with other keys", async () => {
     const t = await setup();
     await t.observe(`${t.a.entry} ${t.b.entry}`);
-    await t.observe(t.b.entry);
+    // Not removing is logged as an error, so production sees that a key taken out is not refused yet.
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await t.observe(t.b.entry);
+      expect(errors.mock.calls.map((c) => JSON.parse(String(c[0])) as { level: string; event: string; why: string })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ level: "error", event: "admin_keys_removal_not_inferred", why: "ADMIN_KEYS has no serial:<n> entry" })]));
+    } finally { errors.mockRestore(); }
     expect(await t.removedIds()).toEqual([]);
     await t.observe(`serial:5 ${t.a.entry} ${t.b.entry}`);
     // serial 5 again, listing other keys (the operator forgot to raise it): removes nothing.
