@@ -255,3 +255,6 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .bf-caption.bf-refuse b { color: #ff8aa0; }
 @media (prefers-reduced-motion: no-preference) { .bf-caption { animation: bf-in .35s ease-out; } }
 @keyframes bf-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.bd-close li { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.bd-sim { display: inline-block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #5eead4, #b39dfc); flex: none; }
+.bd-simv { color: #8f95aa; font-size: 10.5px; font-variant-numeric: tabular-nums; width: 30px; }

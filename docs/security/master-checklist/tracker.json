@@ -10172,8 +10172,8 @@
    "id": "X-591-012",
    "title": "Brain graph view: from the globe to cluster to note, filters by area/time/status, semantic search",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words)",
-   "gap": "Filters, forms, pan and zoom exist; search by meaning is word-based (TF-IDF), not embeddings.",
+   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words); appliance/workstation/src/brain/embed.ts (local vectors, nearest by cosine)",
+   "gap": "Search by meaning uses local hashed TF-IDF vectors (embed.ts), not a neural embedding model: shared vocabulary, not paraphrase.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -11263,6 +11263,16 @@
    "title": "The agents' flow explorable in depth: a camera that flies to an agent or a gate, keyboard walk between agents, a clickable timeline, per-lane activity, still under reduced motion",
    "status": "done",
    "evidence": "appliance/workstation/ui/brain-flow.js (fly, focus, keydown, tickBoxes, spark)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-122",
+   "title": "The brain's own vector space: every note embedded on the device (512-d hashed TF-IDF), PCA to 3-D, k-means clusters named by their words, nearest notes by cosine; shown as an orbiting 3-D space and as 'close in meaning'",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/embed.ts space, closest; src/brain/service.ts space, closest; ui/brain-space.js; test/brain-embed.test.ts",
    "gap": "",
    "owner": "code",
    "priority": "P2",

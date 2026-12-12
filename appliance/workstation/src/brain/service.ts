@@ -6,6 +6,8 @@
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
 import { mentionsOf, systemGraph } from "./system.js";
+import { closest, space, type Space } from "./embed.js";
+import { isPrivate } from "../kbGuard.js";
 import { health } from "./health.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
@@ -50,6 +52,7 @@ export interface BrainServiceOptions { vault: string; docs: string | null; now: 
 
 export function brainService(o: BrainServiceOptions) {
   const load = (): Note[] => loadVault(o.vault, o.docs);
+  let spaceCache: { key: string; value: Space } | null = null;
   /** The brain's own write committed to the vault's git, when it is a repository (./history.ts); never fails a write. */
   const commit = (path: string, action: string) => { if (o.git) { try { commitBrainWrite(o.git, path, action); } catch { /* history is a by-product */ } } };
   const filtered = (notes: BrainNote[], f: z.infer<typeof ViewBody>, raw: Note[]): BrainNote[] => {
@@ -89,6 +92,22 @@ export function brainService(o: BrainServiceOptions) {
       // What each note's text names: code in the repository, pages of the website (read locally; nothing leaves).
       const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       return systemGraph(notes, { ...input, mentions }, o.now());
+    },
+    /** The brain's vector space (./embed.ts): every note embedded here, placed in 3-D, clustered, with its neighbours. Kept until the notes change. */
+    space(body: unknown) {
+      const f = ViewBody.parse(body ?? {});
+      const raw = load(), notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
+      const docs = raw.filter((n) => keep.has(n.path) && !isPrivate(n.path, n.frontmatter)).map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` }));
+      const key = docs.map((d) => `${d.id}:${d.text.length}`).join("|");
+      if (spaceCache?.key !== key) spaceCache = { key, value: space(docs) };
+      const s = spaceCache.value, byId = new Map(notes.map((n) => [n.id, n]));
+      return { ...s, notes: Object.fromEntries(s.points.map((p) => { const n = byId.get(p.id)!; return [p.id, { title: n.title, space: n.space, date: n.date, status: n.status, untrusted: n.untrusted }]; })) };
+    },
+    /** The notes closest in meaning to one note, by the same embeddings. */
+    closest(body: unknown) {
+      const { path } = z.object({ path: z.string().max(300) }).parse(body ?? {});
+      const raw = load().filter((n) => !isPrivate(n.path, n.frontmatter));
+      return closest(raw.map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` })), path, 8);
     },
     /** Where the OS is weak and what nothing reaches (./health.ts), on the same graph as `system`. */
     health(body: unknown, input: { security?: unknown; audit?: unknown; tracker?: unknown }) {

@@ -239,6 +239,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
+      "brain.space": async (b) => ok(brain.space(b)),
+      "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security(), audit: await backend.reads.audit() })),

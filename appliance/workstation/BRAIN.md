@@ -17,6 +17,20 @@ to it through the vault's own checks. Test money only.
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
 | Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
+## Space: the brain's vectors
+
+The second form (`brain.space`, `src/brain/embed.ts`, `ui/brain-space.js`). Every note is embedded on this machine and
+nothing is sent: its words and word pairs, weighted TF-IDF, hashed into 512 dimensions and normalised. The first three
+principal components (power iteration, with the share of variance each explains) place it in 3-D; spherical k-means,
+seeded and restarted from fixed seeds, groups it, each cluster named by the whole words that weigh most in its centroid;
+its nearest notes by cosine are drawn as faint lines. The space orbits slowly (drag to turn, scroll to come close,
+double-click to stop); near points are larger and brighter, far ones fade. Point at a note and its neighbours light
+with their similarity; click it to open its living file, which now lists the notes **close in meaning** with their
+cosine. Embeddings are kept until the notes change. 2,400 notes take about a second and a half.
+
+It is not a neural embedding: it captures shared vocabulary and phrasing, not paraphrase, and the legend says so.
+Private notes are left out. Tests: `test/brain-embed.test.ts`.
+
 ## Flow: which agent does what
 
 The brain's first form (`brain.flow`, `src/brain/flow.ts`, `ui/brain-flow.js`). Four lanes: **agentic banking**
@@ -133,7 +147,7 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 ## Not done yet
 
 - **The money agents' decisions, live.** They stay in Purser Cloud until the workstation holds a read-only device key.
-- **Search by meaning.** Suggestions and recall use words (TF-IDF), not embeddings.
+- **Neural embeddings.** The space and "close in meaning" use local hashed TF-IDF vectors; a neural embedding model running on the device would also catch paraphrase.
 - **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).
 - **Not on hardware.** The brain has not been run on the ThinkPad; the pictures come from the sample backend.
