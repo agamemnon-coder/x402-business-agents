@@ -2,8 +2,10 @@
 polkit.addRule(function (action, subject) {
   if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
   var unit = action.lookup("unit"), verb = action.lookup("verb");
-  // The desktop user: start or stop the local model (127.0.0.1 only, its weights checked before every start).
-  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && (verb === "start" || verb === "stop") && /^purser-llm@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
+  // The desktop user: arm or disarm the local model (its on-demand socket on 127.0.0.1), or stop it now; the model itself
+  // loads on the first request, its weights checked first, and stops after 15 minutes idle.
+  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && (verb === "start" || verb === "stop") && /^purser-llm-proxy@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.socket$/.test(unit)) return polkit.Result.YES;
+  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && verb === "stop" && /^purser-llm(-proxy)?@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
   // purser-gated, after the PIN and the touch: fetch one model's pinned weights.
   if (subject.user === "purser-gate" && verb === "start" && /^purser-llm-fetch@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
   if (verb !== "start") return polkit.Result.NOT_HANDLED;

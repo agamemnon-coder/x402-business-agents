@@ -1,0 +1,18 @@
+# Starts the model on the first request and passes connections to it; exits after 15 minutes without one, and the
+# model (StopWhenUnneeded) stops with it: an idle model holds no memory.
+[Unit]
+Description=Purser local model (%i): on-demand proxy, stops after 15 minutes idle
+Requires=purser-llm@%i.service
+After=purser-llm@%i.service
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min 127.0.0.1:8476
+DynamicUser=yes
+PrivateNetwork=no
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=

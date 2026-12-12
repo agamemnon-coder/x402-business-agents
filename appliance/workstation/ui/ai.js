@@ -16,7 +16,7 @@
         h("section", { cls: "sc-card" }, h("div", { cls: "sc-h", text: "CHAT · ON THIS MACHINE" }), log, h("div", { cls: "ai-ask" }, q, send)),
         h("section", { cls: "sc-card" }, h("div", { cls: "sc-h", text: "ADVISOR · NEXT STEPS FROM A FRESH SCAN" }), adv))));
     q.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(); });
-    function running() { return st && st.models.filter(function (m) { return m.running; })[0]; }
+    function running() { return st && st.models.filter(function (m) { return m.armed || m.running; })[0]; }
     function draw(t) {
       var f = fit(core), g = f.g, W = f.W, H = f.H, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 10, on = !!running() && st.server, dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t;
       energy += ((thinking ? 1 : on ? 0.35 : 0.05) - energy) * (1 - Math.pow(0.9, dt * 60)); g.clearRect(0, 0, W, H);
@@ -27,16 +27,16 @@
     }
     function frame(t) { if (box.isConnected) seen = true; else if (seen) return; draw(t); requestAnimationFrame(frame); }
     function paint() {
-      var run = running(); coreTxt.textContent = ""; coreTxt.appendChild(h("b", { text: run ? run.name : "No model running" })); coreTxt.appendChild(h("span", { text: (run ? (st.server ? "on 127.0.0.1 · answering" : "starting: checking its SHA-256") : "start one below") + (st.memAvailableGb !== null ? " · " + st.memAvailableGb + " GB free" : "") + (st.sample ? " · sample" : "") }));
+      var run = running(); coreTxt.textContent = ""; coreTxt.appendChild(h("b", { text: run ? run.name : "No model running" })); coreTxt.appendChild(h("span", { text: (run ? (run.running ? (st.server ? "loaded on 127.0.0.1 · stops after 15 min idle" : "loading: checking its SHA-256") : "armed · loads when you ask · 0 memory now") : "off · arm one below") + (st.memAvailableGb !== null ? " · " + st.memAvailableGb + " GB free" : "") + (st.sample ? " · sample" : "") }));
       cards.textContent = ""; st.models.forEach(function (m) {
         var fits = st.memAvailableGb === null || st.memAvailableGb >= m.ramGb || m.running, s = h("s"); s.style.width = Math.min(100, 100 * m.ramGb / 32) + "%";
-        var state = m.running ? "running" : m.fetching ? "fetching" : m.present ? "here" : "not fetched";
+        var state = m.running ? "loaded" : m.armed ? "armed" : m.fetching ? "fetching" : m.present ? "here" : "not fetched";
         cards.appendChild(h("div", { cls: "ai-m " + state.replace(" ", "-") + (fits ? "" : " tight") },
           h("div", { cls: "row", style: "justify-content:space-between" }, h("b", { text: m.name }), h("span", { cls: "ai-chip", text: state })),
           h("span", { cls: "faint", text: m.note }),
           h("div", { cls: "ai-ram" }, h("span", { text: "needs " + m.ramGb + " GB" }), h("i", null, s), h("span", { text: m.sizeGb + " GB file" })),
           h("code", { cls: "ai-pin", title: m.sha256, text: m.repo + " @ " + m.commit.slice(0, 10) + " · sha256 " + m.sha256.slice(0, 12) + "…" }),
-          h("div", { cls: "row", style: "gap:8px" }, !m.present && !m.fetching ? ui("pick", "Fetch (PIN and key)", function () { call("llm.fetch", { model: m.id }, load); }, { cls: "sc-ghost" }) : null, m.present && !m.running ? ui("pick", "Start", function () { call("llm.start", { model: m.id }, load); }, { cls: "sc-ghost" }) : null, m.running ? ui("pick", "Stop", function () { call("llm.stop", {}, load); }, { cls: "sc-ghost" }) : null, !fits ? h("span", { cls: "ai-warn", text: "not enough memory free now" }) : null)));
+          h("div", { cls: "row", style: "gap:8px" }, !m.present && !m.fetching ? ui("pick", "Fetch (PIN and key)", function () { call("llm.fetch", { model: m.id }, load); }, { cls: "sc-ghost" }) : null, m.present && !m.armed && !m.running ? ui("pick", "Arm (loads on demand)", function () { call("llm.start", { model: m.id }, load); }, { cls: "sc-ghost" }) : null, m.armed || m.running ? ui("pick", "Turn off", function () { call("llm.stop", {}, load); }, { cls: "sc-ghost" }) : null, !fits ? h("span", { cls: "ai-warn", text: "not enough memory free now" }) : null)));
       });
       adv.textContent = ""; var a = st.advisor;
       if (a) { adv.appendChild(h("div", { cls: "ai-advhead" }, h("span", { text: a.model + " · " + a.at.slice(0, 16).replace("T", " ") + " UTC · scan score " + a.score }), a.signature ? h("span", { cls: "ai-sig", text: "signed " + a.signature.algorithm }) : null)); a.advice.split("\n").filter(Boolean).forEach(function (l) { adv.appendChild(h("p", { cls: /^\d+\./.test(l) ? "ai-step" : "faint", text: l })); }); }

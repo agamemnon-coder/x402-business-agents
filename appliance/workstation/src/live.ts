@@ -251,21 +251,22 @@ export function liveBackend(): DeskBackend {
   // The local model (./llm.ts): which pinned weights are here (size checked here; the SHA-256 before every start).
   const llmState = async () => {
     const mem = (() => { try { const m = /MemAvailable:\s+(\d+) kB/.exec(readFileSync("/proc/meminfo", "utf8")); return m ? Math.round(Number(m[1]) / 1048576 * 10) / 10 : null; } catch { return null; } })();
-    const models = MODELS.map((m) => { let present = false; try { present = statSync(`/var/lib/purser-llm/models/${m.id}.gguf`).size === m.size; } catch { /* not here */ } return { id: m.id, name: m.name, sizeGb: Math.round(m.size / 1e8) / 10, ramGb: m.ramGb, note: m.note, repo: m.repo, commit: m.commit, sha256: m.sha256, present, running: run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active", fetching: run("systemctl", ["is-active", `purser-llm-fetch@${m.id}.service`]).stdout.trim() === "activating" }; });
+    const models = MODELS.map((m) => { let present = false; try { present = statSync(`/var/lib/purser-llm/models/${m.id}.gguf`).size === m.size; } catch { /* not here */ } return { id: m.id, name: m.name, sizeGb: Math.round(m.size / 1e8) / 10, ramGb: m.ramGb, note: m.note, repo: m.repo, commit: m.commit, sha256: m.sha256, present, armed: run("systemctl", ["is-active", `purser-llm-proxy@${m.id}.socket`]).stdout.trim() === "active", running: run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active", fetching: run("systemctl", ["is-active", `purser-llm-fetch@${m.id}.service`]).stdout.trim() === "activating" }; });
     const health = await fetch("http://127.0.0.1:8475/health", { signal: AbortSignal.timeout(1500) }).then((r) => r.status === 200).catch(() => false);
     return { models, memAvailableGb: mem, server: health, advisor: readJson(P.advisor, null) };
   };
+  const stopModel = (id: string) => { run("systemctl", ["stop", `purser-llm-proxy@${id}.socket`]); run("systemctl", ["stop", `purser-llm-proxy@${id}.service`]); run("systemctl", ["stop", `purser-llm@${id}.service`]); };
   // The advisor: a fresh scan, read by the local model, which proposes the next steps (text only; nothing runs).
   const advise = async () => {
     const st = scans.start(); for (const c of st.checks) await scans.step({ id: st.id, check: c.id }); const rep = scans.finish({ id: st.id });
     const a = await localChat({ messages: [{ role: "user", content: advisorPrompt(rep) }], max_tokens: 900 });
-    const out = { at: new Date().toISOString(), model: MODELS.find((m) => run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active")?.name ?? "local model", score: rep.score, scan: rep.id, findings: rep.findings.map((f) => ({ severity: f.severity, title: f.title, app: f.app })), advice: a.text.slice(0, 6000), perSecond: a.perSecond };
+    const out = { at: new Date().toISOString(), model: MODELS.find((m) => run("systemctl", ["is-active", `purser-llm-proxy@${m.id}.socket`]).stdout.trim() === "active")?.name ?? "local model", score: rep.score, scan: rep.id, findings: rep.findings.map((f) => ({ severity: f.severity, title: f.title, app: f.app })), advice: a.text.slice(0, 6000), perSecond: a.perSecond };
     // Signed with this machine's ML-DSA-65 key (Forge's), like the scan reports: a changed word no longer verifies.
     const sig = pqSign({ text: JSON.stringify(out) }, forgeSeed()), signed = { ...out, signature: { algorithm: "ML-DSA-65", publicKey: sig.publicKey, signature: sig.signature } };
     writeAtomic(P.advisor, JSON.stringify(signed, null, 1), 0o600); return signed;
   };
   // Proactive: every 6 hours, while a local model runs, the advisor reads a fresh scan; the Local AI app shows it.
-  setInterval(() => { if (MODELS.some((m) => run("systemctl", ["is-active", `purser-llm@${m.id}.service`]).stdout.trim() === "active")) advise().catch(() => undefined); }, 6 * 3_600_000).unref();
+  setInterval(() => { if (MODELS.some((m) => run("systemctl", ["is-active", `purser-llm-proxy@${m.id}.socket`]).stdout.trim() === "active")) advise().catch(() => undefined); }, 6 * 3_600_000).unref();
   // Purser Scan (./scan.ts): every input is a real reader above; nothing here is assumed.
   const scans = scanner({ dir: P.scans, sign: (text) => pqSign({ text }, forgeSeed()), inputs: {
     posture: () => postureNow(),
@@ -401,8 +402,10 @@ export function liveBackend(): DeskBackend {
       "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
       "llm.status": async () => ok(await llmState()),
       "llm.fetch": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); const g = await gated({ kind: "llm.fetch", model }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "llm.fetch", model }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, `Fetching ${byId(model).name}: its SHA-256 is checked before it is kept`) : no("refused", r.reason ?? "the gate refused"); },
-      "llm.start": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); for (const m of MODELS) if (m.id !== model) run("systemctl", ["stop", `purser-llm@${m.id}.service`]); const r = run("systemctl", ["start", "--no-block", `purser-llm@${model}.service`]); return r.status === 0 ? ok(null, `${byId(model).name} starting: its weights are checked first`) : no("failed", "systemd did not start it (are the weights fetched?)"); },
-      "llm.stop": async () => { for (const m of MODELS) run("systemctl", ["stop", `purser-llm@${m.id}.service`]); return ok(null, "The local model is stopped"); },
+      // Arm: the model's socket listens on 127.0.0.1:8475; the model loads on the first question and stops 15 minutes
+      // after the last (purser-llm-proxy@). One armed at a time.
+      "llm.start": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); for (const m of MODELS) if (m.id !== model) stopModel(m.id); const r = run("systemctl", ["start", `purser-llm-proxy@${model}.socket`]); return r.status === 0 ? ok(null, `${byId(model).name} armed: it loads when you ask, and frees its memory after 15 minutes idle`) : no("failed", "systemd did not arm it (are the weights fetched?)"); },
+      "llm.stop": async () => { for (const m of MODELS) stopModel(m.id); return ok(null, "The local model is off: no socket, no memory"); },
       "llm.chat": async (b) => ok(await localChat(b)),
       "advisor.run": async () => ok(await advise()),
       "stack.github": async () => { const s = settings(); if (!s.github.enabled) return no("off", "GitHub is off (Settings → Integrations)"); const t = credential("purser-github-read"); if (!t) return no("no_token", "no GitHub read token is sealed (Settings)"); return ok(await readGithub(proxiedHttp, s.github.repo, t)); },
