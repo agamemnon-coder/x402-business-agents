@@ -36,6 +36,8 @@ export const AREAS: readonly { path: string; label: string }[] = [
   { path: "src/airwallex", label: "src/airwallex · the bank rail" },
   { path: "src/metal", label: "src/metal · the testnet rail" },
   { path: "src/guard", label: "src/guard · Sentinel's detectors" },
+  { path: "src/crypto", label: "src/crypto · keys and post-quantum" },
+  { path: "src/agentSeparation", label: "src/agentSeparation · what each agent may do" },
   { path: "src/sentinel", label: "src/sentinel · the scores" },
   { path: "cloud/src", label: "cloud/src · Purser Cloud" },
   { path: "worker/src", label: "worker/src · the website" },
@@ -63,7 +65,7 @@ export function mentionsOf(text: string): string[] {
   for (const m of text.matchAll(SITE_LINK)) { const p = m[1] && m[1] !== "/" ? m[1] : "/"; if ((SITE_PAGES as readonly string[]).includes(p)) out.add(`page:${p}`); }
   return [...out].slice(0, 6);
 }
-function areaOf(path: string): string | null {
+export function areaOf(path: string): string | null {
   let best: string | null = null;
   for (const a of AREAS) if ((path === a.path || path.startsWith(a.path + "/")) && (!best || a.path.length > best.length)) best = a.path;
   return best;

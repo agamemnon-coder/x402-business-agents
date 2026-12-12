@@ -36,6 +36,8 @@ import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensio
 import { IntegrityState, STATE_FILE as INTEGRITY_FILE } from "./integrity.js";
 import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
+import { runAgent } from "./brain/agent.js";
+import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
 import { commitBrainWrite, gitRunner } from "./brain/history.js";
@@ -271,6 +273,23 @@ export function liveBackend(): DeskBackend {
       "brain.version": async (b) => ok(brain.version(b)),
       "brain.answer": async (b) => ok(brain.answer(b)),
       /* The whole OS as one graph: the Security Center's and the audit log's own reads, names, levels and outcomes only (./brain/system.ts). */
+      /* Weak spots and dead zones: the same reads, and the repository's committed security tracker (./brain/health.ts). */
+      /* Purser's agent: Claude with read-only tools over this machine; it proposes, the owner acts (./brain/agent.ts). One question is one model call of the budget. */
+      "brain.agent": async (b) => {
+        const q = z.object({ question: z.string().min(3).max(2000), history: z.array(z.object({ q: z.string().max(2000), a: z.string().max(4000) })).max(4).default([]) }).parse(b);
+        const g = modelCall(); if (!g.ok) return no("budget", g.reason);
+        const sec = () => backend.reads.security().catch(() => null), aud = () => backend.reads.audit().catch(() => null);
+        const security = await sec(), audit = await aud(), tracker = readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null);
+        const ix = index();
+        return ok(await runAgent(proxiedHttp, claudeKey(), model(), {
+          reads: { state: () => backend.reads.state(), security: async () => security, status: () => backend.reads.status(), approvals: () => backend.reads.approvals(), cloud: () => backend.reads.cloud(), agents: () => backend.reads.agents(), releases: () => backend.reads.releases(), settings: () => backend.reads.settings(), audit: async () => audit },
+          notes: (text) => notesForModel([...ix.notes.values()], text, { now: new Date(), vault: P.kb, keyFile: P.noteKey, limit: 8 }),
+          health: () => brain.health({}, { security, audit, tracker }),
+          graph: () => brain.system({}, { security, audit }),
+          actions: () => actionsFor(role()).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
+        }, q.question, q.history));
+      },
+      "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null), tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security().catch(() => null), audit: await backend.reads.audit().catch(() => null) })),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },

@@ -80,6 +80,7 @@ export const MODEL_CALL_SITES: Readonly<Record<string, string>> = {
   "src/agents/loop.ts": "minimised",
   "src/cli/redteamNight.ts": "minimised",
   "appliance/workstation/src/claude.ts": "minimised",
+  "appliance/workstation/src/brain/agent.ts": "minimised",
   "appliance/shell/src/assistant.ts": "minimised",
   "src/claude/reader.ts": "the invoice reader: the supplier's document goes as it was sent (a PDF or its text), because reading the printed account, amount and supplier is the task; what it answers is zod-parsed and the account is checked against the one on file before any use",
   "appliance/workstation/src/live.ts": "calls through ./claude.ts (minimised there); it names the Messages API only in its egress description",

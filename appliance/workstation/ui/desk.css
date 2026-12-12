@@ -231,3 +231,16 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .bs > canvas { position: absolute; inset: 0; }
 .brain [hidden] { display: none !important; }
 .bs-tip-row { display: block; color: #8f95aa; font-size: 11px; }
+.bd-agent { border-top: 0; padding-top: 0; }
+.bd-ask { max-width: none; width: 100%; height: 58px; resize: vertical; margin: 4px 0 6px; }
+.bd-agent-out { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.bd-agent-out .bd-q { color: #efe9ff; margin: 0; font-weight: 500; }
+.bd-agent-out .bd-a { color: #cdd2e2; margin: 0; line-height: 1.45; }
+.bd-steps { margin: 0; padding-left: 18px; color: #7f86a0; font-size: 11px; }
+.bd-thinking { animation: bd-breathe 1.4s ease-in-out infinite; }
+@keyframes bd-breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .bd-thinking { animation: none; } }
+.bd-prop { display: flex; flex-direction: column; gap: 4px; border-left: 2px solid #3a3166; padding-left: 8px; }
+.bd-weak li { margin: 2px 0 8px; }
+.bd-why { display: block; color: #8f95aa; font-size: 11px; padding-left: 18px; }
+.bd-fix { display: block; color: #b8a6ff; font-size: 11px; padding-left: 18px; }

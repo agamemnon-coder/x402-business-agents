@@ -11177,6 +11177,46 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-113",
+   "title": "An AI agent built into the OS that knows the whole machine: Claude with read-only tools over the live state, the brain, the weak spots, the graph and the actions; it proposes, the owner acts",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/agent.ts runAgent, TOOLS; brain.agent in src/actions.ts, src/live.ts, branding/sample.ts (branding/sampleAgent.ts); test/brain-agent.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-114",
+   "title": "The agent's guard rails: no write tool, proposals only of the role's own actions, tool results as data that cannot close their block, key and credentials cut, minimised like every model call, capped rounds, refusals said",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/agent.ts asData, runTool; src/lib/modelMinimise.ts MODEL_CALL_SITES; test/brain-agent.test.ts, test/model-minimise.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-115",
+   "title": "Exactly where security is weak: every weak spot from a record (defences, keys, Sentinel, defense research, failed runs, the image, open P1 tracker items) pinned to its place, worst first, with why and the fix",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/health.ts health; ui/brain.js loadHealth (halos and list); test/brain-health.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-116",
+   "title": "No dead zones unseen: notes with no link, code and pages no note names, tasks never run, agents with no trace, apps nothing points at, each shown on the graph",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/health.ts dead zones; test/brain-health.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

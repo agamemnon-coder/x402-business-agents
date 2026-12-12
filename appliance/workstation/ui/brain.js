@@ -17,7 +17,7 @@
   // A calm palette for a black field: each space a hue, all at the same quiet lightness, so no space shouts.
   var PALETTE = ["#8ab4ff", "#5eead4", "#f0b45a", "#f48fb1", "#b39dfc", "#67d3f0", "#f59f6b", "#b5e36b", "#e59bf5", "#9aa7bd"];
   var FORMS = [["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
-  var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["quiet", "Quiet", ""]];
+  var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["weak", "Weak", "Where is this machine weak, worst first?"], ["dead", "Dead", "What does nothing reach?"], ["quiet", "Quiet", ""]];
   var GROUPS = [["space", "Space"], ["author", "Author"], ["status", "Status"], ["kind", "Kind"], ["confidence", "Confidence"]];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -57,7 +57,7 @@
       q,
       section("Arrangement", h("label", { cls: "bp-arr" }, h("span", { text: "Overview" }), detailIn, h("span", { text: "Detail" }))),
       section("Form", [seg(FORMS, opt.form, function (v) { opt.form = v; answerKind = "quiet"; answer = null; question.textContent = ""; sentence.textContent = ""; load(); }, 4), toggle("System: the whole OS", system, function (v) { system = v; load(); }), toggle("Counts", counts, function (v) { counts = v; paint(); }), toggle("Links", opt.edges, function (v) { opt.edges = v; load(); })]),
-      section("Answers", [seg(ANSWERS.map(function (a) { return [a[0], a[1]]; }), "quiet", function (v) { answerKind = v; if (v === "quiet") { answer = null; question.textContent = ""; sentence.textContent = ""; paint(); } else loadAnswer(); }, 4), question, sentence]),
+      section("Answers", [seg(ANSWERS.map(function (a) { return [a[0], a[1]]; }), "quiet", function (v) { answerKind = v; if (v !== "weak" && v !== "dead") { healthBox.textContent = ""; if (engine) engine.mark({}); } if (v === "quiet") { answer = null; question.textContent = ""; sentence.textContent = ""; paint(); } else loadAnswer(); }, 4), question, sentence]),
       section("Axes", [select("Across", [["month", "Month"], ["week", "Week"], ["year", "Year"]], opt.time, function (v) { opt.time = v; load(); }), select("Rings · bands", GROUPS, opt.group, function (v) { opt.group = v; load(); }), h("div", { cls: "bp-row" }, ui("pick", "Swap", function () { swap = !swap; paint(); }), h("span", { cls: "faint", text: "across ⇄ down" }))]),
       section("What shows", [select("Colour", GROUPS, opt.colour, function (v) { opt.colour = v; colours = {}; load(); }), legend, select("Size", [["links", "Connections"], ["words", "Words"], ["equal", "Equal"]], opt.size, function (v) { opt.size = v; load(); }), select("Filter", [["", "None"], ["current", "Current"], ["stale", "Stale"], ["superseded", "Superseded"], ["disputed", "Disputed"]], "", function (v) { filt.status = v || undefined; load(); }), h("div", { cls: "bp-row" }, dFrom, dTo), toggle("List view", false, function (v) { listMode = v; paint(); })]),
       section("Spaces", spaceList),
@@ -84,7 +84,14 @@
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
-    var drawer = h("aside", { cls: "bd" }, living);
+    // ---- Purser's agent: Claude with read-only tools over the machine; what it looks at lights up ---------------------
+    var agentIn = h("textarea", { cls: "bp-select bd-ask", rows: "2", placeholder: "Ask Purser's agent: where am I weak? what does the Payer do? what changed today?", "aria-label": "Ask Purser's agent", on: { keydown: function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askAgent(); } } } });
+    var agentOut = h("div", { cls: "bd-agent-out", role: "log", "aria-live": "polite" }), history = [];
+    var agentBtn = act("call.brain.agent", askAgent, { primary: true, label: "Ask" });
+    var agentBox = h("section", { cls: "bd-card bd-agent" }, h("h3", { text: "Purser's agent" }), h("p", { cls: "faint", text: "It reads this machine, the brain and the records; it changes nothing. What it proposes, you do." }), agentIn, agentBtn || h("span"), agentOut);
+    // ---- weak spots and dead zones -------------------------------------------------------------------------------------
+    var healthBox = h("section", { cls: "bd-card bd-health" });
+    var drawer = h("aside", { cls: "bd" }, agentBox, healthBox, living);
 
     box.classList.add("brain-page");
     box.appendChild(h("div", { cls: "brain" }, panel, stage, drawer));
@@ -159,9 +166,69 @@
       if (n.kind === "space") selInfo.appendChild(ui("pick", "Only this space", function () { filt.space = n.label; load(); }));
       selInfo.appendChild(ui("close", "Clear", clearSel));
     }
+    var SEV = { critical: "#ff5c7a", high: "#ff8a5c", medium: "#f0b45a", low: "#8ab4ff" };
+    /** Weak spots or dead zones: on the graph as halos, beside it as a list; a click brings the place to the middle. */
+    function loadHealth(which) {
+      if (opt.form !== "graph") { opt.form = "graph"; load(); }
+      call("brain.health", filt, function (r) {
+        if (!r || !r.ok) { sentence.textContent = (r && r.message) || ""; return; }
+        var d = r.data, marks = {};
+        sentence.textContent = d.sentence;
+        healthBox.textContent = "";
+        if (which === "weak") {
+          d.weak.forEach(function (w) { if (!marks[w.at] || w.severity === "critical") marks[w.at] = SEV[w.severity]; });
+          healthBox.appendChild(h("h3", { text: "Weak spots · " + d.weak.length + " (" + d.counts.weak.critical + " critical, " + d.counts.weak.high + " high)" }));
+          var ul = h("ul", { cls: "plain bd-weak" });
+          d.weak.slice(0, 60).forEach(function (w) {
+            ul.appendChild(h("li", null, ui("note", [h("span", { cls: "dot", style: "background:" + SEV[w.severity] + ";color:" + SEV[w.severity] }), " " + w.title], function () { if (engine) engine.focus(w.at); }),
+              h("span", { cls: "bd-why", text: w.why }), h("span", { cls: "bd-fix", text: "→ " + w.fix })));
+          });
+          healthBox.appendChild(ul);
+        } else {
+          d.dead.forEach(function (z) { marks[z.at] = "#9aa3b8"; });
+          healthBox.appendChild(h("h3", { text: "Dead zones · " + d.dead.length + " (" + d.counts.orphans + " notes with no link)" }));
+          var dl = h("ul", { cls: "plain bd-weak" });
+          d.dead.slice(0, 60).forEach(function (z) { dl.appendChild(h("li", null, ui("note", z.kind + ": " + z.title, function () { if (engine) engine.focus(z.at); }), h("span", { cls: "bd-why", text: z.why }))); });
+          healthBox.appendChild(dl);
+        }
+        if (engine) engine.mark(marks);
+        paint();
+      });
+    }
+    var TOOL_WORDS = { read_state: "read", recall_notes: "recalled notes on", weak_spots: "looked at the weak spots", system_graph: "walked the graph:", list_actions: "listed the actions", propose_action: "proposed" };
+    function askAgent() {
+      var q = agentIn.value.trim(); if (q.length < 3) return;
+      agentOut.textContent = ""; agentOut.appendChild(h("p", { cls: "bd-q", text: q })); var wait = h("p", { cls: "faint bd-thinking", text: "Looking…" }); agentOut.appendChild(wait);
+      if (agentBtn) agentBtn.disabled = true;
+      call("brain.agent", { question: q, history: history.slice(-4) }, function (r) {
+        if (agentBtn) agentBtn.disabled = false; wait.remove();
+        if (!r || !r.ok) { agentOut.appendChild(h("p", { cls: "sig sig-bad", text: (r && r.message) || "The agent did not answer" })); return; }
+        var a = r.data;
+        var steps = h("ol", { cls: "bd-steps" });
+        a.steps.forEach(function (s) { var inp = s.input || {}; steps.appendChild(h("li", { text: (TOOL_WORDS[s.tool] || s.tool) + " " + (inp.what || inp.query || inp.kind || inp.action || "") })); });
+        if (a.steps.length) agentOut.appendChild(steps);
+        a.text.split(/\n\n+/).forEach(function (para) { agentOut.appendChild(h("p", { cls: a.ok ? "bd-a" : "sig sig-bad", text: para })); });
+        a.citations.forEach(function (c) { agentOut.appendChild(ui("note", "[[" + c + "]]", function () { openNote(c); })); });
+        a.proposals.forEach(function (p) {
+          agentOut.appendChild(h("div", { cls: "bd-prop" }, h("span", { cls: "faint", text: p.why }), ui("pick", "Go to: " + p.label, function () {
+            window.location.hash = "#" + p.app;
+            setTimeout(function () { var b = document.querySelector('[data-action="' + p.action + '"]'); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); } }, 400);
+          })));
+        });
+        if (a.stop !== "end_turn") agentOut.appendChild(h("p", { cls: "faint", text: "Stopped: " + a.stop.replace("_", " ") }));
+        history.push({ q: q, a: a.text.slice(0, 4000) });
+        // What it looked at lights up on the graph, step by step.
+        if (engine && opt.form === "graph") {
+          var lit = {}, k = 0;
+          a.steps.forEach(function (s, i) { s.lit.forEach(function (id) { if (lit[id] === undefined) lit[id] = i + 1; k++; }); });
+          if (k) { engine.select(null, lit); var first = Object.keys(lit)[0]; if (first) engine.focus(first); }
+        }
+      });
+    }
     function loadAnswer() {
       var a = ANSWERS.filter(function (x) { return x[0] === answerKind; })[0];
       question.textContent = a ? a[2] : "";
+      if (answerKind === "weak" || answerKind === "dead") { answer = null; loadHealth(answerKind); return; }
       call("brain.answer", Object.assign({ kind: answerKind }, opt, filt), function (r) {
         if (!r || !r.ok) { sentence.textContent = (r && r.message) || ""; return; }
         answer = r.data; sentence.textContent = answer.sentence || ""; paint();
@@ -209,7 +276,7 @@
     // ---- painting: points, links, frames, labels --------------------------------------------------------------------
     function paint() {
       if (!view) return;
-      var g = opt.form === "graph" && !(answer && answerKind !== "quiet");
+      var g = opt.form === "graph" && !(answer && answerKind !== "quiet" && answerKind !== "weak" && answerKind !== "dead");
       list.hidden = !listMode; canvas.hidden = listMode || g; gcanvas.hidden = listMode || !g;
       if (engine) { if (g && !listMode) engine.start(); else engine.stop(); }
       if (listMode) return drawList();

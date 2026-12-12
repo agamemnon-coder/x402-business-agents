@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
 import { mentionsOf, systemGraph } from "./system.js";
+import { health } from "./health.js";
 import { answers, calendar, chord, restsOn, rhythm, stream } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
@@ -88,6 +89,14 @@ export function brainService(o: BrainServiceOptions) {
       // What each note's text names: code in the repository, pages of the website (read locally; nothing leaves).
       const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       return systemGraph(notes, { ...input, mentions }, o.now());
+    },
+    /** Where the OS is weak and what nothing reaches (./health.ts), on the same graph as `system`. */
+    health(body: unknown, input: { security?: unknown; audit?: unknown; tracker?: unknown }) {
+      const f = ViewBody.parse(body ?? {});
+      const raw = load();
+      const notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
+      const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
+      return health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);
     },
     /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
     answer(body: unknown) {

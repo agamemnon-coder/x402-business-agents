@@ -8,6 +8,7 @@
 // repository's own docs/; the egress table is config.ts's; release notes come from this repository's git history.
 // The money is test money: the suppliers and amounts are made up.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { newHybridKeys, publicOf } from "../../shell/src/admin.js";
 import { hashPin } from "../../shell/src/auth.js";
@@ -23,6 +24,9 @@ import { newDraft, type Draft } from "../src/socials.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
+import { runAgent } from "../src/brain/agent.js";
+import { actionsFor } from "../src/actions.js";
+import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -223,6 +227,18 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "brain.confirm": async () => ok(null, "Confirmed (sample: nothing written)"),
       "brain.version": async () => ok({ text: null, diff: [], sample: true }),
       "brain.answer": async (b) => ok(brain.answer({ kind: "stream", ...((b ?? {}) as object) })),
+      "brain.agent": async (b) => {
+        const q = typeof (b as { question?: unknown } | null)?.question === "string" ? String((b as { question: string }).question).slice(0, 2000) : "Where is this machine weakest, and what should I do first?";
+        const security = await backend.reads.security(), audit = await backend.reads.audit(), tracker = JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) as unknown;
+        return ok(await runAgent(sampleAgentHttp(), "sample", "sample", {
+          reads: { security: async () => security, audit: async () => audit, state: () => backend.reads.state(), agents: () => backend.reads.agents() },
+          notes: () => [],
+          health: () => brain.health({}, { security, audit, tracker }),
+          graph: () => brain.system({}, { security, audit }),
+          actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
+        }, q));
+      },
+      "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security(), audit: await backend.reads.audit() })),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
       "kb.open": async (b) => {

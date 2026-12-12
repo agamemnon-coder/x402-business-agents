@@ -17,6 +17,36 @@ to it through the vault's own checks. Test money only.
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
 | Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
+## Purser's agent
+
+Claude inside the OS, beside the graph (`brain.agent`, `src/brain/agent.ts`). It answers by looking, with read-only
+tools: `read_state` (the same reads the apps show: state, security, status, approvals, cloud, agents, releases,
+settings, the signed audit log), `recall_notes` (private notes never), `weak_spots`, `system_graph`, `list_actions`, and
+`propose_action`. It changes nothing: a proposal is shown as a button that takes the owner to that action's own button,
+so the role, the PIN and the key gate it as always; payments are approved only on the vault's screen. What it looks at
+lights up on the graph, step by step, and its steps are listed under the answer.
+
+The loop is the Messages API's tool loop over the workstation's own HTTP client, so the egress firewall sees every
+request. The model is the owner's choice (Settings, Claude); one question is one call of the model budget, at most 8
+rounds. Every tool result is data in a `<data>` block that text inside cannot close; credential-shaped strings are cut
+out and the request is minimised like every other model call (`src/lib/modelMinimise.ts`). A refusal, an HTTP error or
+the last round is said as such. A citation of a note it did not read is marked. The sample backend plays a scripted
+reply through the real loop and tools, marked as a sample. Tests: `test/brain-agent.test.ts`.
+
+## Weak spots and dead zones
+
+`brain.health` (`src/brain/health.ts`), shown as halos on the graph and a list beside it; a click brings the place to the
+middle.
+
+- **Weak spots**, worst first, each pinned to its node with why and what to do, each from a record: a defence that is
+  not on, a key due or not in its safe state, a finding Sentinel raised, a finding of defense research, a task whose last
+  run failed (a refused one is the gate working, listed low), an unsigned image, and every open P1 item of the security
+  tracker on the code its evidence names.
+- **Dead zones**: what nothing reaches. Notes with no link in or out, code and pages no note names, tasks never run,
+  agents with no run and no note, apps only the OS points at. Where the brain cannot answer, so the owner sees it.
+
+Tests: `test/brain-health.test.ts` (the committed tracker included).
+
 ## Memory: who may write what
 
 - **Remember** writes one note per fact.

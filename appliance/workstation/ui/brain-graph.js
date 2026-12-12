@@ -20,7 +20,7 @@
 
   function create(canvas, o) {
     var nodes = [], hubs = [], byId = {}, edges = [], writes = [], flows = [], runs = [], pulses = [], rings = [];
-    var alpha = 1, raf = 0, last = 0, running = false, hidden = null, selected = null, trail = {}, hover = null;
+    var alpha = 1, raf = 0, last = 0, running = false, hidden = null, selected = null, trail = {}, hover = null, marks = {};
     var cam = { x: 0, y: 0, k: 1, auto: true }, sprites = {}, spawn = { sweep: 0, beat: 0, write: 0, find: 0, talk: 0, flow: 0.5, run: 1, site: 2, repo: 3 };
     var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1;
 
@@ -156,6 +156,14 @@
         ctx.fillStyle = dim ? rgba(q.colour, 0.45) : q.colour; ctx.beginPath(); ctx.arc(sx(q), sy(q), rr, 0, 6.2832); ctx.fill();
         if (q.level === "bad" || q.level === "warn") { var ph = o.reduced ? 0.5 : (Math.sin(last / 260 + hash(q.id) * 6) + 1) / 2; ctx.strokeStyle = rgba(LEVEL[q.level], 0.35 + 0.5 * ph); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(sx(q), sy(q), rr + 3 + ph * 4, 0, 6.2832); ctx.stroke(); }
       }
+      // marks: the weak spots in their severity's colour, the dead zones in grey, each with a halo
+      Object.keys(marks).forEach(function (id) {
+        var m = byId[id]; if (!m || !visible(m)) return;
+        var ph = o.reduced ? 0.6 : (Math.sin(last / 320 + hash(id) * 6) + 1) / 2, rr = Math.max(4, m.r * Math.sqrt(cam.k) * 0.55) + 5 + ph * 5;
+        var g = ctx.createRadialGradient(sx(m), sy(m), 0, sx(m), sy(m), rr * 2.2); g.addColorStop(0, rgba(marks[id], 0.35)); g.addColorStop(1, rgba(marks[id], 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx(m), sy(m), rr * 2.2, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = rgba(marks[id], 0.9); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(sx(m), sy(m), rr, 0, 6.2832); ctx.stroke();
+      });
       // what moves
       ctx.globalCompositeOperation = "lighter";
       pulses.forEach(function (p) { if (p.t < 0) return; var x = sx(p.a) + (sx(p.b) - sx(p.a)) * p.t, y = sy(p.a) + (sy(p.b) - sy(p.a)) * p.t; var g = sprite(p.col, 3), z = g.width * 1.2; ctx.drawImage(g, x - z / 2, y - z / 2, z, z); ctx.fillStyle = p.col; ctx.fillRect(x - 1, y - 1, 2, 2); });
@@ -165,7 +173,7 @@
       // Zoomed out, only the big parts are named; zoom in, or point at something, and its neighbours are named too.
       var near = {}, close = cam.k > (cam.fitK || cam.k) * 1.7;
       if (lit) edges.forEach(function (e) { if (e[0].id === lit) near[e[1].id] = 1; else if (e[1].id === lit) near[e[0].id] = 1; });
-      var boxes = [], named = nodes.filter(function (n) { return visible(n) && (MAJOR[n.kind] || (n.sys && close) || n.kind === "finding" || n.id === lit || near[n.id] || trail[n.id] !== undefined); });
+      var boxes = [], named = nodes.filter(function (n) { return visible(n) && (MAJOR[n.kind] || (n.sys && close) || n.kind === "finding" || n.id === lit || near[n.id] || trail[n.id] !== undefined || marks[n.id]); });
       named.sort(function (a, b) { return (b.id === lit ? 9 : near[b.id] ? 5 : MAJOR[b.kind] || 0) - (a.id === lit ? 9 : near[a.id] ? 5 : MAJOR[a.kind] || 0); });
       var notes = nodes.filter(function (n) { return visible(n) && !n.sys; }).sort(function (x, y) { return y.deg - x.deg; }).slice(0, Math.round(10 + 30 * Math.min(1, cam.k)));
       ctx.font = "10.5px system-ui, sans-serif"; ctx.textAlign = "left";
@@ -218,6 +226,10 @@
       recentre: function () { cam.auto = true; if (o.reduced) { fit(1); draw(); } },
       redraw: function () { if (o.reduced) { fit(1); draw(); } },
       size: function () { return nodes.length; },
+      /** Halos on nodes: {id: colour}. */
+      mark: function (m) { marks = m || {}; if (o.reduced) draw(); },
+      /** Bring one node to the middle, closer. */
+      focus: function (id) { var n = byId[id]; if (!n) return false; cam.auto = false; cam.x = n.x; cam.y = n.y; cam.k = Math.max(cam.k, (cam.fitK || cam.k) * 2.6); selected = id; if (o.reduced) draw(); return true; },
     };
   }
 
