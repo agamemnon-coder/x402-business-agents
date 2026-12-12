@@ -177,7 +177,7 @@ export type Reservation = { result: "reserved"; left_today_cents: number; left_m
  * count across every receiver and every concurrent request: two requests that each fit but together do not, the
  * second is over. Purser Cloud keeps it in one D1 transaction; memoryReserver is the same rules in one process.
  */
-export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; per_day_cents: number; per_month_cents: number }) => Reservation;
+export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; per_day_cents: number; per_month_cents: number }) => Reservation | Promise<Reservation>;
 
 export interface SpendContext extends PassportCheck {
   /** What this receiver is about to charge: the request must be exactly this. */
@@ -215,7 +215,7 @@ export function memoryReserver(): Reserve {
  * not for this passport or not for this charge, the agent's signature, another currency, a payee or category not
  * allowed, a time out of the window, a nonce already claimed, totals that are not known.
  */
-export function checkSpend(passport: unknown, request: unknown, signature: unknown, o: SpendContext): SpendAnswer {
+export async function checkSpend(passport: unknown, request: unknown, signature: unknown, o: SpendContext): Promise<SpendAnswer> {
   const v = verifyPassport(passport, o);
   if (!v.ok) return v;
   const r = SpendRequest.safeParse(request);
@@ -236,7 +236,8 @@ export function checkSpend(passport: unknown, request: unknown, signature: unkno
   const ask = v.body.over_mandate.url;
   if (q.amount_cents > m.per_payment_cents) return { ...no("needs_cfo", "over the passport's limit for one payment: the CFO signs it on Purser"), ask };
   // Reserved last, once every other check has passed, in one atomic step on Purser's counter: the nonce, the day, the month.
-  const res = safe<Reservation | null>(() => o.reserve({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, per_day_cents: m.per_day_cents, per_month_cents: m.per_month_cents }), null);
+  let res: Reservation | null;
+  try { res = await o.reserve({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, per_day_cents: m.per_day_cents, per_month_cents: m.per_month_cents }); } catch { res = null; }
   if (!res || typeof res !== "object") return no("counter_unavailable", "Purser's spend counter did not answer: nothing is accepted without it");
   if (res.result === "replayed") return no("replayed", "this request was reserved before");
   if (res.result === "over_day") return { ...no("needs_cfo", "over the passport's daily limit: the CFO signs it on Purser"), ask };

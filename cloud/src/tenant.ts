@@ -57,6 +57,12 @@ const COLUMNS = {
   pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
   claude_reads: ["doc", "reader", "reason", "started_at", "ms"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
+  // Agent passports and Purser's one spend counter for them (12 Dec; src/agentpass/, cloud/src/agentPass.ts). Written
+  // only by reserveAgentSpend and the passport routes; never restored into another company (cloud/src/restore.ts).
+  agent_passports: ["passport_id", "sha256", "agent_id", "body_json", "company_sig_json", "cfo_sig_json", "issued_at", "issued_by", "revoked_at", "revoked_by"],
+  agent_spend_nonces: ["passport_sha256", "nonce", "amount_cents", "at"],
+  agent_spend_days: ["passport_sha256", "day", "cents", "limit_cents"],
+  agent_spend_months: ["passport_sha256", "month", "cents", "limit_cents"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
@@ -209,6 +215,37 @@ export class TenantDb {
   /** One statement on its own; returns how many rows it changed (a conditional update that lost a race changes none). */
   async change(stmt: Stmt): Promise<number> {
     return (await this.sql.run(stmt.sql, stmt.params)).changes;
+  }
+
+  /**
+   * Purser's agent spend counter (money-path review, 12 Dec): in one transaction, the request's nonce under its
+   * passport, then the amount added to the passport's day and month. The tables' CHECKs are the limits: a nonce seen
+   * before (primary key), or a total that would pass its limit (within_day, within_month), fails the statement and
+   * rolls back all three, so nothing is reserved. One count across every receiver and concurrent request; no read
+   * before the write. What is left is read after, for the answer only (it may already be lower under concurrency).
+   */
+  async reserveAgentSpend(r: { passport_sha256: string; nonce: string; amount_cents: number; day: string; month: string; per_day_cents: number; per_month_cents: number; at: string }):
+    Promise<{ result: "reserved"; left_today_cents: number; left_month_cents: number } | { result: "replayed" | "over_day" | "over_month" }> {
+    if (!/^[0-9a-f]{64}$/.test(r.passport_sha256) || !/^\d{4}-\d{2}-\d{2}$/.test(r.day) || r.month !== r.day.slice(0, 7)) throw new Error("bad reservation");
+    if (![r.amount_cents, r.per_day_cents, r.per_month_cents].every((n) => Number.isSafeInteger(n) && n >= 1)) throw new Error("bad reservation");
+    const t = this.tenantId;
+    try {
+      await this.sql.batch([
+        { sql: "INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at) VALUES (?, ?, ?, ?, ?)", params: [t, r.passport_sha256, r.nonce, r.amount_cents, r.at] },
+        { sql: "INSERT INTO agent_spend_days (tenant_id, passport_sha256, day, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, day) DO UPDATE SET cents = agent_spend_days.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, r.passport_sha256, r.day, r.amount_cents, r.per_day_cents] },
+        { sql: "INSERT INTO agent_spend_months (tenant_id, passport_sha256, month, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, month) DO UPDATE SET cents = agent_spend_months.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, r.passport_sha256, r.month, r.amount_cents, r.per_month_cents] },
+      ]);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/within_day/.test(m)) return { result: "over_day" };
+      if (/within_month/.test(m)) return { result: "over_month" };
+      if (/UNIQUE constraint failed: agent_spend_nonces|PRIMARY KEY.*agent_spend_nonces|agent_spend_nonces\.nonce/i.test(m)) return { result: "replayed" };
+      throw e;
+    }
+    const d = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_days WHERE tenant_id = ? AND passport_sha256 = ? AND day = ?", [t, r.passport_sha256, r.day]);
+    const mo = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_months WHERE tenant_id = ? AND passport_sha256 = ? AND month = ?", [t, r.passport_sha256, r.month]);
+    if (!d || !mo) throw new Error("the spend counter lost its own row");
+    return { result: "reserved", left_today_cents: Math.max(0, d.limit_cents - d.cents), left_month_cents: Math.max(0, mo.limit_cents - mo.cents) };
   }
 
   // Guard rows: a statement put first in a batch whose NOT NULL column is filled by a condition read at commit time.

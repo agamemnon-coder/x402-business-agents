@@ -32,10 +32,10 @@ const Session = z.object({ checkout_session_id: z.string().min(1).max(200), merc
  * The agent's signed request must name this session, this merchant as payee, and this amount and currency: a request
  * made for another session, or used a second time, is refused before anything is reserved again.
  */
-export function acpSpend(passport: unknown, request: unknown, signature: unknown, o: Omit<SpendContext, "expect"> & { amount_cents: number; currency: string }, session: unknown): { ok: true; allowance: AcpAllowance } | { ok: false; code: string; reason: string; ask?: string } {
+export async function acpSpend(passport: unknown, request: unknown, signature: unknown, o: Omit<SpendContext, "expect"> & { amount_cents: number; currency: string }, session: unknown): Promise<{ ok: true; allowance: AcpAllowance } | { ok: false; code: string; reason: string; ask?: string }> {
   const s = Session.safeParse(session);
   if (!s.success) return { ok: false, code: "session_malformed", reason: "the checkout session cannot be read" };
-  const answer = checkSpend(passport, request, signature, { ...o, expect: { payee: s.data.merchant_id, amount_cents: o.amount_cents, currency: o.currency, checkout_session_id: s.data.checkout_session_id } });
+  const answer = await checkSpend(passport, request, signature, { ...o, expect: { payee: s.data.merchant_id, amount_cents: o.amount_cents, currency: o.currency, checkout_session_id: s.data.checkout_session_id } });
   if (!answer.ok) return answer.code === "needs_cfo" ? { ok: false, code: "needs_cfo", reason: "over the passport: the CFO signs this payment on Purser first; no allowance is made", ...(answer.ask ? { ask: answer.ask } : {}) } : { ok: false, code: answer.code, reason: answer.reason };
   const c = answer.charge;
   const until = Math.min(Date.parse(c.passport_valid_until), o.now.getTime() + 15 * 60_000);
