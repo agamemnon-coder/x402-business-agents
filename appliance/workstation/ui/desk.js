@@ -216,11 +216,11 @@
     var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
     tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); }, 1000));
     // The command centre: one widget.
-    var head = h("div", { cls: "cc-head" }, h("span", { cls: "cc-title", text: "COMMAND CENTRE" }), h("span", { cls: "cc-post", text: "READING…" }));
+    var post = h("span", { cls: "cc-post", text: "READING…" }), head = h("div", { cls: "cc-head" }, h("span", { cls: "cc-title", text: "COMMAND CENTRE" }), post);
     var cells = h("div", { cls: "cc-cells" }), next = h("div", { cls: "cc-next" }), feed = h("div", { cls: "cc-feed" });
     var cell = function (lv, k, v) { cells.appendChild(h("div", { cls: "cc-cell " + lv }, h("span", { cls: "cc-k" }, h("i"), k), h("b", { text: String(v) }))); };
     read("state").then(function (r) {
-      var d = r && r.ok ? r.data : null, post = head.lastChild;
+      var d = r && r.ok ? r.data : null;
       if (!d) { post.className = "cc-post bad"; post.textContent = "HUB NOT ANSWERING"; return; }
       var bad = (d.guard && d.guard.state !== "ok") || (d.vault && d.vault.state !== "ready");
       post.className = "cc-post " + (bad ? "bad" : "ok"); post.textContent = bad ? "ATTENTION" : "ALL PROTECTIONS HOLD";
