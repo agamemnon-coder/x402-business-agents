@@ -26,7 +26,7 @@ layers on the posture page; the OS and the runner keep their own logs.
 
 | Family | Raised by | Read in |
 |---|---|---|
-| `security`, `recovery`, `key`, `passkey`, `approval_key`, `identity`, `customer_key` | sign-in, keys, passkeys, recovery and the customer key (`cloud/src/`) | security events, alert targets |
+| `security`, `recovery`, `key`, `passkey`, `approval_key`, `identity`, `customer_key`, `person`, `keylog`, `console` | sign-in, keys, passkeys, recovery and the customer key; people deactivated, reactivated or given another role (`cloud/src/people.ts`); the key log's revocation alarm (`cloud/src/keylog/revocations.ts`); the company's console pages set (`cloud/src/consolePages.ts`) (`cloud/src/`) | security events, alert targets |
 | `approval`, `guard`, `integrity`, `tamper`, `canary`, `audit` | the approval path, the execution guard, the audit chain and canaries (`cloud/src/engine/`, `src/policy/`) | security events, Sentinel runtime layer |
 | `webhook`, `alert`, `chat_hook`, `sink`, `evidence_sink`, `email`, `mail` | the company's outbound channels and inbound mail (`cloud/src/`) | security events |
 | `export`, `privacy`, `company`, `sandbox`, `pilot`, `supplier` | exports, erasure, the company's life, the pilot sandbox, supplier changes | security events |

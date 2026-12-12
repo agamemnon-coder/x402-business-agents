@@ -1098,7 +1098,8 @@ async function guestPass() {
     // 22 Nov (the owner: on his iPhone the nine pages were a 3x4 grid of words): a laptop has them in a sidebar, one under
     // the other, in their groups; a phone has a bottom tab bar of the five groups and, in a group, its pages side by side.
     // 21 Nov: the demo company has Claude connected (its read-only demo token), so its Connected group shows a tenth page.
-    const nav = width < 1024 ? "#btabs a" : "#tabs a:not([hidden])";
+    // 12 Dec: the Pilot group is hidden for every company but a pilot one, on the phone bar as in the sidebar.
+    const nav = width < 1024 ? "#btabs a:not([hidden])" : "#tabs a:not([hidden])";
     const boxes = await p.locator(nav).evaluateAll((as) => as.map((a) => { const b = a.getBoundingClientRect(); return { top: Math.round(b.top), left: Math.round(b.left), whole: a.scrollWidth <= a.clientWidth + 1 && b.right <= innerWidth + 1 && b.left >= -1 && b.bottom <= innerHeight + 1 }; }));
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
