@@ -80,7 +80,8 @@ signed (Ed25519, over `"purser/witness-list/v1\n"` and the version's RFC 8785 JS
 version before pinned. A witness leaves only by a revocation (its vkey, from when, and why: compromised, retired or
 unreachable); revocations are only added, a revoked key never comes back, a retirement cannot reach back before the
 version it follows (a compromise may), and the version says how many witnesses must cosign (`quorum`). The verifier
-counts a revoked witness's cosignature only when an independent time (Rekor's integratedTime, an RFC 3161 genTime)
+counts a revoked witness's cosignature only when an independent time (Rekor's integratedTime, or the genTime of a TSA
+whose certificate is pinned in `PURSER_TSA_CERTS`: an unpinned token anyone can make)
 shows its batch existed before the revocation, and the cosignature is dated before the revocation and not before that
 time (less five minutes of clock skew): the witness's own clock is never believed alone, since a leaked key can write
 any time into it. A revocation is matched by the key ID, not the name (a witness re-keyed under its name keeps its new
