@@ -485,6 +485,7 @@ export function liveBackend(): DeskBackend {
       "office.save": async (b) => ok(office.save(b)),
       "office.compute": async (b) => ok(office.compute(b)),
       "office.export": async (b) => ok(office.export(b)),
+      "office.import": async (b) => { const r = office.import(b); return ok(r.file, r.notes.length ? `Opened. ${r.notes.join("; ")}.` : "Opened"); },
       "brain.space": async (b) => ok(brain.space(b)),
       /* The pilot: the repository's own committed acceptance record and onboarding checklist (./pilot.ts). */
       "pilot.status": async () => {
