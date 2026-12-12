@@ -37,12 +37,15 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca
 
 # Claude Code, the terminal's coding agent, pinned by version (npm checks the registry's integrity); it is started
 # through purser-claude, which hands it the owner's sealed API key for that one process.
-RUN --mount=type=secret,id=build-ca,required=false \
+RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     if [ "$PROFILE" = full ]; then \
-      if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
-      npm install -g --prefix /usr --omit=dev @anthropic-ai/claude-code@2.1.346; \
-      npm cache clean --force; \
+      ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
+      dnf -y install $ca --setopt=install_weak_deps=False nodejs24-npm; \
+      npm-24 install -g --prefix /usr --omit=dev @anthropic-ai/claude-code@2.1.346; \
+      npm-24 cache clean --force; \
+      test -x /usr/bin/claude; \
+      dnf clean all; \
     fi
 
 # Firecracker and its jailer, the release the research sandbox pins (appliance/pins/inputs.env), checked by SHA-256.
