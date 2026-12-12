@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# P06-024: /var/tmp bound onto itself without exec, setuid or device files (see tmp.mount.d/50-purser-noexec.conf).
+[Unit]
+Description=Purser OS: /var/tmp without exec
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target
+RequiresMountsFor=/var
+
+[Mount]
+What=/var/tmp
+Where=/var/tmp
+Type=none
+Options=bind,nosuid,nodev,noexec
+
+[Install]
+WantedBy=local-fs.target

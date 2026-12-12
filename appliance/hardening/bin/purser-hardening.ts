@@ -12,6 +12,10 @@
 //   backup                     the encrypted backup (purser-backup.service)
 //   attest-evidence ...        the laptop's attestation evidence from tpm2_quote's files (purser-attest)
 //   triage <text>              ask the local model (advice only)
+//   elf-check [--need pie,full_relro,nx_stack,cet,fortified] <file>...   each binary's hardening (P06-011, src/elf.ts);
+//                              exits 1 when one lacks what --need asks
+//   kernel-config <config> [--cmdline <file>]   the kernel's build options against KSPP's (P06-013, src/kernelConfig.ts),
+//                              with /proc/cmdline (or the file) as what makes up for an option; exits 1 on a gap
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,6 +30,8 @@ import { appnetCommands, appnetPlan, appnetRuleset, autoReboot, parseSessions, t
 import { triage } from "../src/npu.js";
 import { checkPasskeydConf, PASSKEYD, passkeydConf, passkeydPam } from "../src/platformPasskey.js";
 import { compare } from "../src/rebuild.js";
+import { elfHardening, hardeningGaps, type HardeningNeed } from "../src/elf.js";
+import { reviewKernelConfig } from "../src/kernelConfig.js";
 import { signRescue, verifyRescue } from "../src/rescue.js";
 import { verifyLostNotice } from "../../../src/notary/revocation.js";
 import type { PasskeyRow } from "../../../src/passkey/ledger.js";
@@ -192,6 +198,27 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const v = verifyRescue(sums, readFileSync(flag(args, "--sig") ?? "", "utf8"), parsePublicKey(readFileSync(flag(args, "--key") ?? "", "utf8")));
       process.stderr.write(`${v.ok ? `OK: ${v.summary}` : `REFUSED: ${v.reason}`}\n`);
       return v.ok ? 0 : 1;
+    }
+    case "elf-check": {
+      const needArg = flag(args, "--need");
+      const need = (needArg ?? "").split(",").filter(Boolean) as HardeningNeed[];
+      const files = args.filter((a, i) => a !== "--need" && args[i - 1] !== "--need");
+      let bad = 0;
+      for (const f of files) {
+        try {
+          const h = elfHardening(readFileSync(f));
+          const gaps = hardeningGaps(h, need);
+          if (gaps.length) bad++;
+          process.stdout.write(`${JSON.stringify({ file: f, ...h, gaps })}\n`);
+        } catch (e) { bad++; process.stdout.write(`${JSON.stringify({ file: f, error: (e as Error).message })}\n`); }
+      }
+      return bad ? 1 : 0;
+    }
+    case "kernel-config": {
+      const cmdFile = flag(args, "--cmdline") ?? "/proc/cmdline";
+      const r = reviewKernelConfig(readFileSync(args[0] ?? "", "utf8"), (text(cmdFile) ?? "").trim().split(/\s+/).filter(Boolean));
+      process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+      return r.gaps ? 1 : 0;
     }
     case "rebuild-compare": {
       const c = compare(readFileSync(flag(args, "--published") ?? "", "utf8"), readFileSync(flag(args, "--rebuilt") ?? "", "utf8"));

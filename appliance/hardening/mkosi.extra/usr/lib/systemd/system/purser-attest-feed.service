@@ -23,3 +23,7 @@ DevicePolicy=closed
 DeviceAllow=/dev/tpmrm0 rw
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
+# P06-017: cgroup v2 limits, so a runaway or hostile input cannot take the machine's memory, processes or CPU.
+MemoryMax=256M
+TasksMax=64
+CPUQuota=100%
