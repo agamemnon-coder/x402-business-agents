@@ -377,7 +377,51 @@ Measured with TLC v1.7.4 on 2 workers on 11 December; `scripts/formal.sh` runs a
 
 **What it is not:** a model of the protocol, not of the code. No conformance vectors tie it to `passkeyFinish`
 (`cloud/src/engine/routes.ts`, `src/engine/host.ts`) yet, as `formal/vectors/approval-guard.json` does for the approval
-guard. The recovery by two platform admins and the cooling-off of a new key are not in it.
+guard. The recovery by two platform admins and the cooling-off of a new key are in PurserKeyLifecycle.tla (below).
+
+## The key's whole life: theft, cooling-off, emergency recovery (12 December 2026)
+
+[formal/PurserKeyLifecycle.tla](../../formal/PurserKeyLifecycle.tla) is the key lifecycle as its own state machine
+(P19-015): none, cooling, active, revoked; a thief who steals a live key (the device itself, both legs); the owner told
+of every new key; the cooling-off before a new key approves; revocation; and the emergency recovery by platform admins
+(a quorum of 2 of 3, the attacker controls one), which revokes every key and adds one fresh key that cools off too.
+Assumption `OwnerWatching`: an owner who still holds an active key revokes a key it did not make within its cooling-off.
+
+Properties: `NoRevokedApproval` (a stolen key stops at its revocation), `NoAttackerKeyApproves` (a thief never mints a
+key of its own that approves, by endorsing one or by recovery), `RevokedStaysRevoked`.
+
+| Run | Result |
+| --- | --- |
+| `PurserKeyLifecycle.cfg` (3 key slots, 3 admins, quorum 2, every rule on) | holds: 381 distinct states (2,536 generated), depth 9 |
+| `KeyLifeBug_no_cooling` (a new key approves at once) | caught: `NoAttackerKeyApproves` violated, trace of 5 states |
+| `KeyLifeBug_no_revoke_check` (an approval from a revoked key) | caught: `NoRevokedApproval` violated, trace of 4 states |
+| `KeyLifeBug_unrevoke` (a revoked key made active again) | caught: `RevokedStaysRevoked` violated, trace of 4 states |
+| `KeyLifeBug_one_admin` (a recovery by one admin) | caught: `NoAttackerKeyApproves` violated, trace of 5 states |
+| `KeyLifeExp_owner_not_watching` (the owner does not act on the notice) | caught: `NoAttackerKeyApproves` violated, trace of 6 states |
+
+## Three more adversaries: a malicious agent, a compromised browser, a ledger rollback (12 December 2026)
+
+[formal/PurserAdversaries.tla](../../formal/PurserAdversaries.tla) (P19-004) adds the adversaries the approval model
+does not have. A malicious agent proposes any terms and claims they were approved: the guard pays above the limit only
+terms the CFO signed, and below it only to a payee past its cooling-off. A compromised browser shows the CFO one set of
+terms and hands the passkey another: a passkey signs a hash it cannot show, so the rule rests on a display the browser
+does not control (`TrustedDisplay`: the phone's approval page pinned by the runner's display key, the Purser Key's
+screen); dropping it is the residual risk, and TLC shows it. A ledger rollback restores an older copy of the database: a
+key revoked since is live again in it and the payout row is gone; the guard reads keys from the witnessed key log, and
+the request id comes from the company key and the bill, so the resend is the same request.
+
+| Run | Result |
+| --- | --- |
+| `PurserAdversaries.cfg` (every rule on, 3 sends) | holds: 1,323 distinct states (10,837 generated), depth 16 |
+| `AdvBug_agent_word` (an agent's "approved" taken for a signature) | caught: `OnlyIntendedAboveLimit` violated |
+| `AdvBug_no_cooling` (a cooling payee paid below the limit) | caught: `NoCoolingPayee` violated |
+| `AdvBug_db_keys` (the guard reads keys from the database) | caught: `NoRevokedKeyAfterRollback` violated |
+| `AdvBug_fresh_rid` (a new request id per send) | caught: `NeverPaidTwice` violated |
+| `AdvExp_no_trusted_display` (no display the browser does not control) | caught: `SignedOnlyIntended` violated |
+
+Measured with TLC v1.7.4 on 2 workers on 12 December; `scripts/formal.sh` runs all twelve. Both are models of the
+rules, not of the code: no conformance vectors tie them to it yet. `test/formal-models.test.ts` holds every committed
+configuration to `scripts/formal.sh`, and runs these two models when Java and the pinned tla2tools.jar are present.
 
 ## Run it
 

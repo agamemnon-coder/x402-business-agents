@@ -5,6 +5,10 @@
 #     2. Each planted bug (formal/Bug_*.cfg) must be caught: TLC must report the named violation.
 #   PurserKeyRotation.tla (enrolment, rotation and revocation of the hybrid approval keys, P19-006): the bound
 #     (formal/PurserKeyRotation.cfg) must hold, and each removed control (formal/KeyBug_*.cfg) must be caught.
+#   PurserKeyLifecycle.tla (the key's whole life with theft, cooling-off and emergency recovery, P19-015) and
+#   PurserAdversaries.tla (a malicious agent, a compromised browser, a ledger rollback, P19-004): each bound must hold,
+#     and each removed rule (formal/KeyLifeBug_*.cfg, formal/AdvBug_*.cfg) and dropped assumption (KeyLifeExp_*,
+#     AdvExp_*) must be caught.
 #   PurserApproval.tla (approval and execution with hybrid passkeys, notaries, key transparency, payee cooling-off)
 #     3. Each mutation (formal/ApprovalMut_*.cfg: one control removed) and each dropped assumption
 #        (formal/ApprovalExp_*.cfg) must be caught: TLC must report the named violation.
@@ -126,6 +130,21 @@ for pair in "classical_only:Invariant NoAttackerKey is violated" \
             "revoke_last:Invariant OwnerKeepsControl is violated"; do
   caught "KeyBug_${pair%%:*}.cfg" PurserKeyRotation.tla "${pair#*:}"
 done
+# The key's whole life (PurserKeyLifecycle.tla, P19-015) and the three further adversaries (PurserAdversaries.tla, P19-004).
+for pair in "KeyLifeBug_no_cooling:Invariant NoAttackerKeyApproves is violated" \
+            "KeyLifeBug_no_revoke_check:Invariant NoRevokedApproval is violated" \
+            "KeyLifeBug_unrevoke:Action property RevokedStaysRevoked is violated" \
+            "KeyLifeBug_one_admin:Invariant NoAttackerKeyApproves is violated" \
+            "KeyLifeExp_owner_not_watching:Invariant NoAttackerKeyApproves is violated"; do
+  caught "${pair%%:*}.cfg" PurserKeyLifecycle.tla "${pair#*:}"
+done
+for pair in "AdvBug_agent_word:Invariant OnlyIntendedAboveLimit is violated" \
+            "AdvBug_no_cooling:Invariant NoCoolingPayee is violated" \
+            "AdvBug_db_keys:Invariant NoRevokedKeyAfterRollback is violated" \
+            "AdvBug_fresh_rid:Invariant NeverPaidTwice is violated" \
+            "AdvExp_no_trusted_display:Invariant SignedOnlyIntended is violated"; do
+  caught "${pair%%:*}.cfg" PurserAdversaries.tla "${pair#*:}"
+done
 
 if [ "$MODE" != "--bugs" ]; then
   log="$LOGS/PurserPayment.log"
@@ -138,6 +157,8 @@ if [ "$MODE" != "--bugs" ]; then
   grep -E "^TLC2 Version" "$log" || true
   holds ApprovalLiveness.cfg PurserApproval.tla
   holds PurserKeyRotation.cfg PurserKeyRotation.tla
+  holds PurserKeyLifecycle.cfg PurserKeyLifecycle.tla
+  holds PurserAdversaries.cfg PurserAdversaries.tla
   tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log" || fail=1
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log") || fail=1
 fi
