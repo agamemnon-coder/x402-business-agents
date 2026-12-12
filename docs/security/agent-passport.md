@@ -125,6 +125,29 @@ A KYA card, signed by the company (`purser.agent-kya/v1`), says:
 The passport hash is recomputed when the card is made. The card's owner key must be the key that signed it
 (`owner_key`), and that key must be one the owner published.
 
+## In Purser Cloud
+
+`cloud/src/agentPassRoutes.ts`, the routes in [cloud.md](../cloud.md):
+
+- **Issue.** The CFO, signed in, asks for a draft. The draft has the body, its hash and the passport challenge.
+  - The CFO's page works out the challenge from the body it shows, and the passkey signs it.
+  - Purser Cloud checks the assertion against this CFO's own enrolled passkey, with the same WebAuthn verifier as
+    sign-in (`worker/src/webauthn.ts`).
+  - Then the company signs the passport and keeps it in the company's own rows (`agent_passports`).
+  - A key, another role, another person's passkey, the approval challenge, one changed cent or a draft older than 15
+    minutes is refused.
+- **Revoke.** An owner or the CFO revokes a passport, for good.
+- **Trust.** It is public: the company's agent keys and its CFO passkeys, for any verifier.
+- **KYA.** It is public, by the passport's hash: the company's signed card.
+- **Spend check.** It is public. The receiver sends the agent's signed request and what it charges.
+  - The request is reserved on the one counter (`cloud/src/agentPass.ts`, one D1 transaction, Purser's clock).
+  - The CFO's passkey signature was checked when the passport was issued, so here Purser Cloud reads the passport from
+    the company's own rows and checks the company's signature again.
+  - It also checks that the stored assertion is over exactly this passport's challenge, from this site, by a passkey
+    still enrolled to an active CFO.
+  - The Worker loads no passkey checker of its own (`src/agentpass/passportCore.ts`). A verifier outside Purser uses
+    `src/agentpass/passport.ts`, which checks the assertion with `src/passkey/storedSignature.ts`.
+
 ## Next
 
 - Purser Cloud routes:

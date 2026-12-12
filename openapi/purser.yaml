@@ -13,6 +13,8 @@ servers:
         default: cloud.example.invalid
         description: The host your Purser Cloud runs on
 tags:
+  - name: Agent passports (A2A)
+    description: "An agent carries the CFO's signed spending limits (a passport); whoever it pays checks a spend against it, reserved on one counter. Above the passport the CFO signs the exact terms with a passkey. Public: the company's agent keys, Know Your Agent and the spend check."
   - name: Company
     description: "The company's books, read-only for read keys: invoices, documents, suppliers, payments, the transactions register, the ledger and its reports; and the owner's settings."
   - name: Engine (payments)
@@ -3149,7 +3151,7 @@ paths:
     get:
       operationId: getAgentWalletPass
       tags:
-        - Company
+        - Agent passports (A2A)
       summary: "The agent card as an Apple Wallet pass (application/vnd.apple.pkpass): the agent's name, its card's limits and last four, its status. Only when the owner configured passes (PASS_TYPE_ID, TEAM_ID and the signing certificate); 404 otherwise or for an agent without a card."
       parameters:
         - name: id
@@ -3178,7 +3180,7 @@ paths:
     post:
       operationId: createWalletPassLink
       tags:
-        - Company
+        - Agent passports (A2A)
       summary: "A link to the agent card's Apple Wallet pass that works for 5 minutes without a header (for Safari's Add to Apple Wallet). 404 when passes are not configured or the agent has no card."
       parameters:
         - name: id
@@ -3302,7 +3304,7 @@ paths:
     post:
       operationId: createPhoneCardLink
       tags:
-        - Company
+        - Agent passports (A2A)
       summary: "A link to a read-only view of the agent's card for a phone (its name, last four, limits, spent and status; no way to act), working for 7 days, and its QR code as SVG. The body may carry the design the console shows ({ styles, color, initials }; cosmetic). 404 for an agent the company's records do not name."
       parameters:
         - name: id
@@ -7860,6 +7862,344 @@ paths:
       x-purser-needs: ap
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/passports/draft":
+    post:
+      operationId: draftAgentPassport
+      tags:
+        - Agent passports (A2A)
+      summary: "The CFO, signed in (session only: a key is refused, 403; another role, 403), asks for an agent's passport: { agent_id, agent_name, agent_key (the agent's own composite public key: Purser never holds an agent's secret), currency, per_payment_cents, per_day_cents, per_month_cents (integer cents, each at most the next), payees? (ids, kept as SHA-256), categories?, valid_days (1 to 90), credential_id (one of this CFO's own passkeys) }. The answer is the body Purser would issue, its SHA-256 and the challenge the passkey signs: SHA-256(\"purser/agent-passport/v1\" || sha256), never a payment approval. Stores nothing."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                agent_id:
+                  type: string
+                  pattern: "^[a-z0-9][a-z0-9_-]{0,63}$"
+                agent_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                agent_key:
+                  type: object
+                  properties:
+                    scheme:
+                      type: string
+                      const: "ed25519+ml-dsa-65"
+                    key_id:
+                      type: string
+                      pattern: "^[0-9a-f]{16}$"
+                    ed25519:
+                      type: string
+                      maxLength: 100
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    ml_dsa_65:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - scheme
+                    - key_id
+                    - ed25519
+                    - ml_dsa_65
+                  additionalProperties: false
+                currency:
+                  type: string
+                  pattern: "^[A-Z]{3}$"
+                per_payment_cents:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000000000
+                per_day_cents:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000000000
+                per_month_cents:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000000000
+                payees:
+                  minItems: 1
+                  maxItems: 500
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 200
+                categories:
+                  minItems: 1
+                  maxItems: 50
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9][a-z0-9_-]{0,40}$"
+                valid_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                credential_id:
+                  type: string
+                  maxLength: 1400
+                  pattern: "^[A-Za-z0-9_-]+$"
+              required:
+                - agent_id
+                - agent_name
+                - agent_key
+                - currency
+                - per_payment_cents
+                - per_day_cents
+                - per_month_cents
+                - valid_days
+                - credential_id
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/passports":
+    post:
+      operationId: issueAgentPassport
+      tags:
+        - Agent passports (A2A)
+      summary: "Issues a passport: { body (exactly a draft from the last fifteen minutes), assertion (this CFO's passkey over the passport challenge the page works out from the body) }. Checked against this signed-in CFO's own enrolled passkey; then the company signs the body (Ed25519 + ML-DSA-65) and the passport is kept. Above the passport the agent still needs the CFO's signature over the exact terms of each payment."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                body:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    clientDataJSON:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    signature:
+                      type: string
+                      maxLength: 6000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - body
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listAgentPassports
+      tags:
+        - Agent passports (A2A)
+      summary: "The company's agent passports: each one's id, SHA-256, agent, limits, validity, who issued it and when, and whether it was revoked. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/passports/{id}/revoke":
+    post:
+      operationId: revokeAgentPassport
+      tags:
+        - Agent passports (A2A)
+      summary: "Revokes a passport for good: an owner or the CFO, signed in (a key is refused, 403). From then on every spend check under it is refused (revoked) and its KYA card says so. A revoked passport is never restored: a new one is issued instead."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/trust":
+    get:
+      operationId: getAgentTrust
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/kya/{company}/{sha256}":
+    get:
+      operationId: getKyaCard
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust."
+      parameters:
+        - name: company
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/spend-check":
+    post:
+      operationId: checkAgentSpend
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                company:
+                  type: string
+                  pattern: "^[a-z0-9][a-z0-9-]{1,62}$"
+                passport_sha256:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                request: {}
+                signature: {}
+                charge:
+                  type: object
+                  properties:
+                    payee:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    amount_cents:
+                      type: integer
+                      minimum: 1
+                      maximum: 100000000000
+                    currency:
+                      type: string
+                      pattern: "^[A-Z]{3}$"
+                    checkout_session_id:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                  required:
+                    - payee
+                    - amount_cents
+                    - currency
+                  additionalProperties: false
+              required:
+                - company
+                - passport_sha256
+                - request
+                - signature
+                - charge
+              additionalProperties: false
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK

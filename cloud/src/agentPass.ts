@@ -5,7 +5,7 @@
 // one D1 transaction through the tenant-scoped data layer (cloud/src/tenant.ts reserveAgentSpend): the nonce, the day,
 // the month, all or nothing. A database that does not answer is a throw, which checkSpend refuses as counter_unavailable.
 
-import type { Reserve } from "../../src/agentpass/passport.js";
+import type { Reserve } from "../../src/agentpass/passportCore.js";
 import type { TenantDb } from "./tenant.js";
 
 export function d1Reserver(db: TenantDb, clock: () => Date = () => new Date()): Reserve {
