@@ -219,6 +219,14 @@ only the laptop's vault keys, or no key at all, still stops the N2 key pinned to
 (`src/notary/deviceFeed.ts`). Tested: test/notary-attestation-feed.test.ts and test/purser-os-followups.test.ts (a report
 with `notary_key_ids: []`).
 
+**A lost laptop is not enrolled again by one owner (P07-020, 12 Dec 2026).** The engine refuses to pin a device policy
+for a laptop reported lost, under its own name (the same or a new N2 key) and under a new name whose policy carries a
+lost laptop's TPM attestation key (its AK Name): `src/notary/deviceFeed.ts registerNotaryDevice`. A laptop that comes
+back is enrolled again only after `purser-lost-wipe` or the owner cleared its TPM (a new AK), under a new device name,
+as a new device. The dual-authorised re-enrolment (two people, each with their own passkey, over the same
+re-enrolment) is still open: it needs the owner's decision on who the second person is in a company with one owner.
+Tested: test/notary-attestation-feed.test.ts ("one owner re-enrolling a lost laptop").
+
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
 only a device-bound one: an assertion whose authenticator data says the credential is backup eligible (a synced passkey,

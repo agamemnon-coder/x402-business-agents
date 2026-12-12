@@ -39,12 +39,25 @@ const policyOf = (db: DB, device: string): DevicePolicy | null => {
   return r ? DevicePolicy.parse(JSON.parse(r.policy_json)) : null;
 };
 
-/** Step 1: pin a laptop's device policy and the notary key on it. Refused: another policy for the device, or the key elsewhere. */
+/**
+ * Step 1: pin a laptop's device policy and the notary key on it. Refused: another policy for the device, or the key
+ * elsewhere; and a laptop reported lost (P07-020), under its own name or under another one with the same TPM
+ * attestation key (AK Name): re-enrolling a lost laptop is not one owner's call. Until the dual-authorised
+ * re-enrolment exists (docs/security/purser-os-hardening.md, 10), a lost laptop is enrolled again only after its TPM
+ * was cleared (a new AK) and under a new device name.
+ */
 export function registerNotaryDevice(db: DB, input: unknown, now: Date): { device: string; key_id: string; policy_id: string } {
   const r = RegisterDevice.parse(input);
   const id = policyId(r.policy);
   return db.transaction(() => {
     db.exec(TABLES);
+    const lost = deviceLostRefusal(db, r.policy.device);
+    if (lost) throw new Error(`${lost}; a lost laptop is not enrolled again under its name`);
+    for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies").all() as { device: string; policy_json: string }[]) {
+      if (row.device === r.policy.device || !deviceLostRefusal(db, row.device)) continue;
+      const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
+      if (pinned.success && pinned.data.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
+    }
     const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;
     if (had && had.policy_id !== id) throw new Error(`${r.policy.device} already has another attestation policy pinned (${had.policy_id}): a device's policy is pinned once`);
     let elsewhere: { device: string } | undefined;
