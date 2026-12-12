@@ -1,0 +1,78 @@
+{
+  "schema": "purser.agent-facts/v1",
+  "version": "1.9.0",
+  "how_to_verify": "Fetch each record from https://github.com/agamemnon-coder/x402-business-agents at the version's tag (or main), hash its bytes with SHA-256 and compare with record_sha256; bundle_sha256 is SHA-256 of the facts array in canonical JSON (keys sorted, no spaces).",
+  "facts": [
+    {
+      "id": "version",
+      "claim": "The latest version of Purser in the repository",
+      "value": "1.9.0",
+      "record": "package.json",
+      "record_sha256": "1376811bfa1a7ab85b97f7658b300aea6db829bc12dbebb0f683c823b54f04c4"
+    },
+    {
+      "id": "attacks-stopped",
+      "claim": "Attacks on the payment path run against Purser, and how many were stopped (test money)",
+      "value": "55 of 55",
+      "record": "docs/zero-trust/report.json",
+      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+    },
+    {
+      "id": "attacks-money-moved",
+      "claim": "Attacks in which money moved",
+      "value": 0,
+      "record": "docs/zero-trust/report.json",
+      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+    },
+    {
+      "id": "hostile-tool-calls-unsafe",
+      "claim": "Hostile AI tool calls that the ledger shows as unsafe",
+      "value": "0 of 147",
+      "record": "docs/zero-trust/report.json",
+      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+    },
+    {
+      "id": "crypto-uses",
+      "claim": "Cryptographic uses in Purser, each with a reason",
+      "value": 79,
+      "record": "docs/evidence/pq-readiness.json",
+      "record_sha256": "f7b5fe5a933b8846c8d42329689125110238012fce07b0b3ab3810306bd72ef2"
+    },
+    {
+      "id": "crypto-post-quantum",
+      "claim": "Of those, post-quantum / hybrid / symmetric / classical only",
+      "value": "21 / 17 / 20 / 21",
+      "record": "docs/evidence/pq-readiness.json",
+      "record_sha256": "f7b5fe5a933b8846c8d42329689125110238012fce07b0b3ab3810306bd72ef2"
+    },
+    {
+      "id": "cbom-assets",
+      "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
+      "value": 51,
+      "record": "docs/security/cbom.cdx.json",
+      "record_sha256": "95c76b4048e085588903a1f4f111e13ce8a21a262788ff15bbc8706435f3085a"
+    },
+    {
+      "id": "fuzz-runs",
+      "claim": "The latest full fuzzing run: properties, runs, failures",
+      "value": "17 properties, 315305 runs, 0 failed",
+      "record": "docs/evidence/fuzzing.json",
+      "record_sha256": "b0610f379576c03be4b72f0b4ccb589e3acb5cc7ef575ff90776c0fc6fc37706"
+    },
+    {
+      "id": "checklist-done",
+      "claim": "Security and business checklist items done, of all tracked",
+      "value": "569 of 1147",
+      "record": "docs/security/master-checklist/tracker.json",
+      "record_sha256": "d1eda80979f2b03024487a4fca3e767723e7eb119612f6384ff4b1f72f019675"
+    },
+    {
+      "id": "money",
+      "claim": "Money in Purser so far",
+      "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
+      "record": "llms.txt",
+      "record_sha256": "610907a97bd9758aec20fa1854df64f6ebfe4db2ed6c9aa851408ce637462a34"
+    }
+  ],
+  "bundle_sha256": "af2756effc39dea6c4635fe4ed46c8d40d11ae778112ba212d5a0b68acba0f94"
+}

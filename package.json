@@ -22,6 +22,7 @@
     "media:record": "tsx scripts/media-record.ts",
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
+    "agent-facts": "tsx scripts/agent-facts.ts",
     "threat-intel": "tsx scripts/threat-intel.ts",
     "sbom:workspaces": "tsx scripts/sbom-workspaces.ts",
     "security-metrics": "tsx scripts/security-metrics.ts",
