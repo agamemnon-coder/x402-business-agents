@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:a3c85f93-45a6-581b-91fb-4b9de476d8b2",
+  "serialNumber": "urn:uuid:5ab87469-5d1c-5ed2-a5c1-8556a1b0e173",
   "version": 1,
   "metadata": {
     "component": {
@@ -700,6 +700,9 @@
           },
           {
             "location": "cloud/src/tenantDek.ts"
+          },
+          {
+            "location": "cloud/src/try/agentsScene.ts"
           },
           {
             "location": "cloud/src/try/botCheck.ts"
@@ -4091,6 +4094,9 @@
           },
           {
             "location": "cloud/src/try/agentsDemo.ts"
+          },
+          {
+            "location": "cloud/src/try/agentsScene.ts"
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
