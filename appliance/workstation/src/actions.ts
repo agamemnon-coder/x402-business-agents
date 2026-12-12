@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "ai", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "ai", "taskman", "vpn", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "firewall.read", "llm.status", "llm.fetch", "llm.start", "llm.stop", "llm.chat", "advisor.run", "stack.github", "stack.cloudflare", "stack.schema", "stack.commands", "terminal.open", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "firewall.read", "taskman.read", "taskman.end", "vpn.list", "vpn.up", "vpn.down", "vpn.import", "llm.status", "llm.fetch", "llm.start", "llm.stop", "llm.chat", "advisor.run", "stack.github", "stack.cloudflare", "stack.schema", "stack.commands", "terminal.open", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -42,6 +42,8 @@ const OPEN: Action[] = [
   ["pulse", "Pulse", ALL, "This machine live: CPU per core, memory, load, network and disk, temperatures, battery, the heaviest processes"],
   ["net", "Net", ALL, "Every connection of this machine and the process that holds it; the Wi-Fi around it; open networks and plain text marked"],
   ["journal", "Journal", ALL, "The system log, live, by priority, unit and words"],
+  ["taskman", "Task Manager", ALL, "Every process: CPU, memory, threads, command; end one of your own"],
+  ["vpn", "VPN", ALL, "Your VPN and WireGuard connections: on and off; a new WireGuard file only after PIN and key"],
   ["ai", "Local AI", ALL, "Qwen3 on this machine: pinned weights from Hugging Face, 127.0.0.1 only; chat, and an advisor that reads the scan and proposes the next steps"],
   ["stack", "Stack", ALL, "How it all hangs together, live: your GitHub repository and CI, Cloudflare's Workers and D1, the database's schema, the terminal"],
   ["scan", "Scan", ALL, "A security scan of this machine from real answers: protections, network, devices, passwords, the guard, your session; scored, signed, kept"],
@@ -109,6 +111,12 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "net.read": { label: "Read the connections and the Wi-Fi", app: "net", roles: ALL, gate: "none", hint: "/proc/net and NetworkManager's last scan; nothing is sent, no name looked up" },
   "journal.read": { label: "Read the system log", app: "journal", roles: ALL, gate: "none", hint: "journalctl as you: by priority, unit and words" },
   "devices.read": { label: "Read the USB devices, the battery and the boot", app: "devices", roles: ALL, gate: "none", hint: "usbguard list-devices, /sys/class/power_supply and systemd-analyze; nothing is changed" },
+  "taskman.read": { label: "Read the processes", app: "taskman", roles: ALL, gate: "none", hint: "/proc, as you" },
+  "taskman.end": { label: "End a process of yours", app: "taskman", roles: ALL, gate: "none", hint: "only your own; never Purser's or the session's" },
+  "vpn.list": { label: "Read the VPN connections", app: "vpn", roles: ALL, gate: "none", hint: "NetworkManager's VPN and WireGuard connections" },
+  "vpn.up": { label: "Connect a VPN", app: "vpn", roles: ALL, gate: "none", hint: "nmcli connection up" },
+  "vpn.down": { label: "Disconnect a VPN", app: "vpn", roles: ALL, gate: "none", hint: "nmcli connection down" },
+  "vpn.import": { label: "Add a WireGuard connection (PIN and key)", app: "vpn", roles: OP, gate: "pin+key", hint: "a .conf from your VPN provider; its private key stays in NetworkManager" },
   "llm.status": { label: "Read the local model's state", app: "ai", roles: ALL, gate: "none", hint: "which pinned models are here, which runs, the memory free" },
   "llm.fetch": { label: "Fetch a local model (PIN and key)", app: "ai", roles: OP, gate: "pin+key", hint: "from Hugging Face, the pinned commit; kept only if its SHA-256 matches" },
   "llm.start": { label: "Start the local model", app: "ai", roles: ALL, gate: "none", hint: "llama-server on 127.0.0.1 only; its weights checked first" },

@@ -56,6 +56,8 @@ const gated = createGated({
       // The owner confirmed on this screen; purser-desk writes the CSV for the owner to save.
       case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
       // The owner confirmed on this screen: purser-llm-fetch@ downloads the pinned weights and checks their SHA-256.
+      // The owner confirmed on this screen; purser-desk hands the file to NetworkManager (its private key never comes here).
+      case "vpn.import": return { summary: `confirmed; purser-desk adds the WireGuard connection ${a.name}` };
       case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };

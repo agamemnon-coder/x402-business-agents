@@ -23,7 +23,7 @@ function lockSession() {
   return /^[\w-]{1,32}$/.test(id) ? spawnSync("loginctl", ["lock-session", id], { timeout: 5000 }) : { status: 1 };
 }
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -49,6 +49,8 @@ import { mergeProgress, pilotStatus } from "./pilot.js";
 import { sealedKeyAge } from "./keyAge.js";
 import { MODELS, ModelId, byId, localChat } from "./llm.js";
 import { advisorPrompt } from "./advisor.js";
+import { mayEnd, processTable } from "./taskman.js";
+import { vpnControl, wireguardName } from "./vpn.js";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
@@ -245,7 +247,7 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
-  const pulse = pulseSampler(), net = netReader(), devices = devicesReader();
+  const pulse = pulseSampler(), net = netReader(), devices = devicesReader(), tasks = processTable(), vpn = vpnControl();
   /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
   const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
   // The local model (./llm.ts): which pinned weights are here (size checked here; the SHA-256 before every start).
@@ -400,6 +402,20 @@ export function liveBackend(): DeskBackend {
       "forge.cidr": async (b) => ok(cidr(b)),
       "forge.time": async (b) => ok(time(b)),
       "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
+      "taskman.read": async () => ok(tasks.read()),
+      "taskman.end": async (b) => { const pid = z.object({ pid: z.number().int().min(2).max(4_194_304) }).parse(b).pid; const p = tasks.read().processes.find((x) => x.pid === pid); if (!p) return no("gone", "that process has already ended"); if (!mayEnd(p, process.getuid?.() ?? -1)) return no("refused", "only your own processes, never Purser's or the session's"); try { process.kill(pid, "SIGTERM"); } catch { return no("failed", "the process did not take the signal"); } return ok(null, `Asked ${p.name} (${pid}) to end`); },
+      "vpn.list": async () => ok(vpn.list()),
+      "vpn.up": async (b) => (vpn.up(z.object({ uuid: z.string() }).parse(b).uuid) ? ok(null, "VPN connecting") : no("failed", "NetworkManager did not bring it up")),
+      "vpn.down": async (b) => (vpn.down(z.object({ uuid: z.string() }).parse(b).uuid) ? ok(null, "VPN off") : no("failed", "NetworkManager did not take it down")),
+      "vpn.import": async (b) => {
+        const x = z.strictObject({ file: z.string().max(40), conf: z.string().min(20).max(8000) }).parse(b), name = wireguardName(x.file);
+        if (!name) return no("bad_name", "the file's name becomes the interface's: at most 15 letters, digits, - or _, then .conf");
+        if (!/^\[Interface\]/m.test(x.conf) || !/^\[Peer\]/m.test(x.conf)) return no("bad_file", "not a WireGuard file ([Interface] and [Peer])");
+        const g = await gated({ kind: "vpn.import", name }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused");
+        const r = await askSocket(P.gate, { op: "execute", action: { kind: "vpn.import", name }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused");
+        const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "purser-wg-")), f = join(dir, `${name}.conf`);
+        try { writeFileSync(f, x.conf, { mode: 0o600 }); return vpn.importWireguard(f) ? ok(null, `WireGuard connection ${name} added`) : no("failed", "NetworkManager refused the file"); } finally { rmSync(dir, { recursive: true, force: true }); }
+      },
       "llm.status": async () => ok(await llmState()),
       "llm.fetch": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); const g = await gated({ kind: "llm.fetch", model }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "llm.fetch", model }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, `Fetching ${byId(model).name}: its SHA-256 is checked before it is kept`) : no("refused", r.reason ?? "the gate refused"); },
       // Arm: the model's socket listens on 127.0.0.1:8475; the model loads on the first question and stops 15 minutes

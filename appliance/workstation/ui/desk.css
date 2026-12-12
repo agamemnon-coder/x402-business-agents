@@ -1102,3 +1102,86 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .ai-step { margin: 6px 0; padding: 8px 10px; border-left: 2px solid #7cc4ff; background: rgba(124,196,255,.04); border-radius: 0 10px 10px 0; color: #e4ecfb; font-size: 13px; }
 .ai-foot { font-size: 11.5px; margin-top: 8px; }
 @media (max-width: 1000px) { .ai-hero { grid-template-columns: 1fr; } }
+
+/* ===================================================================================================================
+   Enterprise layer (December 2026): one calm system over every app. Flat panels with hairline borders, one type scale
+   (Inter 300/400/500, mono for labels and figures), quiet controls, no glow, no corner brackets, no hover jumps.
+   It comes last so it wins; an app's own layout stays, only its surfaces change.
+   =================================================================================================================== */
+:root {
+  --e-bg: #050b17; --e-panel: #0a1324; --e-panel-2: #0d182c; --e-line: rgba(148, 178, 222, .12); --e-line-2: rgba(148, 178, 222, .2);
+  --e-text: #e6edf8; --e-muted: rgba(214, 226, 246, .62); --e-faint: rgba(214, 226, 246, .42); --e-accent: #7cc4ff; --e-accent-2: #2dd4bf;
+  --e-ok: #4fd69c; --e-warn: #f0b354; --e-bad: #ff6b70; --e-radius: 10px;
+}
+body { background: var(--e-bg) !important; color: var(--e-text); font-feature-settings: "tnum" 1, "cv11" 1; }
+body::before { opacity: .35; }
+.main { padding: 22px 28px 40px; }
+h1 { font-weight: 400 !important; font-size: 24px !important; letter-spacing: -.01em !important; margin: 0 0 6px !important; }
+h1 + .lede, .lede { font-size: 13.5px; color: var(--e-muted); max-width: 900px; line-height: 1.55; }
+h1::after { display: none !important; }
+h2 { font-weight: 500 !important; font-size: 13px !important; letter-spacing: .02em; color: var(--e-text); }
+/* Panels: flat, hairline, no brackets, no lift */
+.card, .tile, .nt-card, .sc-card, .sc-hero, .pu-card, .cc, .fg-card, .dv-u, .ai-m, .sk-refusal {
+  background: var(--e-panel) !important; border: 1px solid var(--e-line) !important; border-radius: var(--e-radius) !important;
+  box-shadow: none !important; transform: none !important;
+}
+.card::before, .card::after, .tile::before, .tile::after { display: none !important; }
+.card:hover, .tile:hover { box-shadow: none !important; border-color: var(--e-line-2) !important; }
+.card.low { background: var(--e-panel-2) !important; }
+.sc-hero { background: linear-gradient(180deg, rgba(124, 196, 255, .045), transparent 60%), var(--e-panel) !important; }
+/* Section labels: one style everywhere */
+.sc-h, .nt-h, .pu-card-h, .fw-h, .sk-dbhead span, .cc-title, .sk-h, .ps-h { font: 500 10.5px var(--mono, ui-monospace, monospace) !important; letter-spacing: .14em !important; color: var(--e-faint) !important; text-transform: uppercase; }
+/* Buttons: primary filled, the rest quiet outlines */
+.btn, .sc-ghost, .sk-tab, button[data-ui="pick"]:not(.lx-app):not(.hq-dock-app):not(.hq-start):not(.tn-btn):not(.sk-t):not(.sc-hrow):not(.jr-chip):not(.cc-kill):not(.lx-q) {
+  border-radius: 8px !important; font-weight: 500 !important; font-size: 12.5px !important; letter-spacing: .01em;
+}
+.btn { background: transparent !important; border: 1px solid var(--e-line-2) !important; color: var(--e-text) !important; padding: 7px 13px !important; box-shadow: none !important; }
+.btn:hover { background: rgba(124, 196, 255, .06) !important; border-color: rgba(124, 196, 255, .35) !important; }
+.btn.primary, .sc-run { background: #1f5fae !important; border: 1px solid #3b7fd0 !important; color: #fff !important; box-shadow: none !important; }
+.btn.primary:hover, .sc-run:hover { background: #2569bd !important; }
+.btn.gated::after { background: rgba(240, 179, 84, .12) !important; color: var(--e-warn) !important; }
+/* Tables: dense, aligned, figures in tabular mono */
+table { font-size: 12.5px; }
+th { font: 500 10.5px var(--mono, ui-monospace, monospace) !important; letter-spacing: .12em !important; color: var(--e-faint) !important; border-bottom: 1px solid var(--e-line) !important; padding: 8px 10px !important; }
+td { border-bottom: 1px solid rgba(148, 178, 222, .06) !important; padding: 8px 10px !important; }
+tbody tr:hover td, table tr:hover td { background: rgba(124, 196, 255, .03); }
+td.mono, .mono { font-variant-numeric: tabular-nums; }
+/* Tags, pills, dots: small, flat */
+.tag { border-radius: 4px !important; font-weight: 500 !important; }
+.pill { background: transparent !important; border-color: var(--e-line-2) !important; font-weight: 500; }
+/* Inputs */
+input[type="text"], input[type="search"], input[type="password"], input[type="number"], input[type="date"], select, textarea, .jr-in, .fg-in {
+  background: #071022 !important; border: 1px solid var(--e-line-2) !important; border-radius: 8px !important; color: var(--e-text) !important;
+}
+input:focus, select:focus, textarea:focus { outline: none !important; border-color: rgba(124, 196, 255, .55) !important; box-shadow: 0 0 0 3px rgba(124, 196, 255, .12) !important; }
+/* The bar and the status line */
+.top { background: rgba(5, 11, 23, .92) !important; border-bottom: 1px solid var(--e-line) !important; }
+.sbar { background: #040915 !important; border-top: 1px solid var(--e-line) !important; }
+.palette-btn { border-radius: 8px !important; background: #071022 !important; border-color: var(--e-line-2) !important; }
+/* Big figures: light, tabular */
+.nt-tile b, .sc-verdict b, .sk-dbhead b, .pu-stat b, .hq-city b, .pl-prog-n b, .fw-s b { font-weight: 300 !important; font-variant-numeric: tabular-nums; }
+.nt-tile, .pu-stat { background: var(--e-panel) !important; border: 1px solid var(--e-line) !important; border-radius: var(--e-radius) !important; }
+/* Less motion for decoration; animations that carry information stay */
+.dv-u.risk { animation: none !important; border-left: 2px solid var(--e-bad) !important; }
+.lx-app { animation-duration: .2s !important; }
+
+/* Task Manager (taskman.js) */
+.tm { display: grid; gap: 14px; }
+.tm-bar-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; } .tm-bar-top .jr-in { width: 260px; }
+.tm-table th { padding: 0 !important; } .tm-table th.on .tm-sort { color: #e6edf8 !important; }
+.tm-sort { background: transparent !important; border: 0 !important; color: inherit !important; font: inherit !important; letter-spacing: inherit; text-transform: inherit; padding: 8px 10px !important; width: 100%; text-align: left; cursor: pointer; }
+.tm-name { display: block; font-weight: 500; font-size: 12.5px; color: #e6edf8; } .tm-cmd { display: block; font-family: ui-monospace, monospace; font-size: 10.5px; color: rgba(214,226,246,.4); max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-num { min-width: 110px; } .tm-num span { font-variant-numeric: tabular-nums; font-size: 12px; }
+.tm-bar { display: block; height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(124,196,255,.1); overflow: hidden; } .tm-bar s { display: block; height: 100%; background: #7cc4ff; } .tm-bar.mem s { background: #2dd4bf; }
+.tm-end { padding: 4px 10px !important; } .tm-sys { font-size: 11px; }
+.tm-chart { width: 100%; height: 220px; display: block; }
+/* VPN (vpn.js) */
+.vp { display: grid; gap: 14px; }
+.vp-state { display: flex; gap: 20px; align-items: center; } .vp-state b { display: block; font-weight: 300; font-size: 28px; color: #e6edf8; } .vp-state span { font-size: 13px; color: rgba(214,226,246,.6); } .vp-state em { display: block; font-style: normal; font-size: 11px; color: rgba(214,226,246,.4); margin-top: 4px; }
+.vp-orb { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(148,178,222,.25); }
+.vp-orb i { width: 22px; height: 22px; border-radius: 50%; background: #5b6b8c; }
+.vp-state.on .vp-orb { border-color: rgba(79,214,156,.5); box-shadow: 0 0 0 6px rgba(79,214,156,.06); } .vp-state.on .vp-orb i { background: #4fd69c; box-shadow: 0 0 18px rgba(79,214,156,.6); }
+.vp-list { display: grid; gap: 6px; }
+.vp-row { display: grid; grid-template-columns: 10px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid rgba(148,178,222,.12); border-radius: 10px; }
+.vp-row b { display: block; font-weight: 500; font-size: 13px; } .vp-row span { font-size: 11.5px; color: rgba(214,226,246,.55); }
+.vp-dot { width: 8px; height: 8px; border-radius: 50%; background: #5b6b8c; } .vp-row.on .vp-dot { background: #4fd69c; } .vp-row.on { border-color: rgba(79,214,156,.35); }
