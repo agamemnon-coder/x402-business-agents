@@ -1,4 +1,4 @@
--- Post-quantum in Purser Cloud (12 Dec 2026; docs/security/post-quantum.md, "Purser Cloud's own records"). The same
+-- 0033_cloud_pq.sql: post-quantum in Purser Cloud (12 Dec 2026; docs/security/post-quantum.md, "Purser Cloud's own records"). The same
 -- tables are in 0001_init.sql for a new database. Every row carries the company's id, and every query names it.
 --
 -- tenant_pq_policy: one row per company (id 'main') once none of its data keys (tenant_deks) is wrapped classically

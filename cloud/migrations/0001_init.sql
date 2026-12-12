@@ -734,7 +734,7 @@ CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER 
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
 
--- Post-quantum in Purser Cloud (12 Dec 2026; cloud/migrations/0029_cloud_pq.sql adds these to an older database).
+-- Post-quantum in Purser Cloud (12 Dec 2026; cloud/migrations/0033_cloud_pq.sql adds these to an older database).
 -- tenant_pq_policy: a company whose data keys are all wrapped hybrid (X-Wing inside the KEK's wrap; cloud/src/tenantDek.ts);
 -- from then on a classical-only wrapping is refused (no downgrade). security_checkpoints: signed checkpoints (Ed25519 +
 -- ML-DSA-65) over the company's security events, each chained to the one before (cloud/src/securityCheckpoints.ts).

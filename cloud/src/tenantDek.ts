@@ -132,7 +132,7 @@ async function innerKey(sharedSecret: Uint8Array, aad: Uint8Array): Promise<Cryp
 
 // --- Which companies are hybrid (no downgrade) -----------------------------------------------------------------------
 
-/** Also in cloud/migrations/0029_cloud_pq.sql and 0001_init.sql, for a database made before. */
+/** Also in cloud/migrations/0033_cloud_pq.sql and 0001_init.sql, for a database made before. */
 export const TENANT_PQ_POLICY_TABLE = "CREATE TABLE IF NOT EXISTS tenant_pq_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, deks_hybrid_at TEXT NOT NULL, set_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
 const policyReady = new WeakMap<Sql, Promise<void>>();
 function policyTable(sql: Sql): Promise<void> {

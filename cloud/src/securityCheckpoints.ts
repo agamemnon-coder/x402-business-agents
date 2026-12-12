@@ -35,7 +35,7 @@ export const SECURITY_CHECKPOINT_EVERY_MS = 24 * 3_600_000;
 export const GENESIS = "0".repeat(64);
 const TENANT = /^t_[A-Za-z0-9_-]{6,64}$/;
 
-/** Also in cloud/migrations/0029_cloud_pq.sql and 0001_init.sql, for a database made before. */
+/** Also in cloud/migrations/0033_cloud_pq.sql and 0001_init.sql, for a database made before. */
 export const SECURITY_CHECKPOINTS_TABLE = "CREATE TABLE IF NOT EXISTS security_checkpoints (tenant_id TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), id TEXT NOT NULL, at TEXT NOT NULL, events INTEGER NOT NULL CHECK (events >= 0), head TEXT NOT NULL, statement TEXT NOT NULL, sig_ed25519 TEXT NOT NULL, sig_ml_dsa_65 TEXT NOT NULL, key_id TEXT NOT NULL, PRIMARY KEY (tenant_id, n))";
 
 export interface Statement {
