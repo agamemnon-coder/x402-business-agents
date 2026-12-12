@@ -20,18 +20,25 @@ const inside = (dir: string, p: string) => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
-/** The head log's signing key, from the environment; checked to be Ed25519, and a file to be outside `root` and 0600. */
-export function loadLogKey(root: string, env: Record<string, string | undefined> = process.env): KeyObject {
+/** Which variables hold a log key (the PEM, or the file holding it), and the command that makes one. */
+export interface LogKeyNames { key: string; file: string; make: string; what: string }
+const HEAD_LOG_NAMES: LogKeyNames = { key: LOG_KEY_ENV, file: LOG_KEY_FILE_ENV, make: "npm run witness -- log-key --out <file>", what: "head-log key" };
+
+/**
+ * The head log's signing key (or, with `names`, another log's: the key-rotation log, src/crypto/rotation/host.ts), from
+ * the environment; checked to be Ed25519, and a file to be outside `root` and 0600.
+ */
+export function loadLogKey(root: string, env: Record<string, string | undefined> = process.env, names: LogKeyNames = HEAD_LOG_NAMES): KeyObject {
   let pem: string, from: string;
-  if (env[LOG_KEY_ENV]) { pem = env[LOG_KEY_ENV]!; from = LOG_KEY_ENV; }
-  else if (env[LOG_KEY_FILE_ENV]) {
-    const file = resolve(env[LOG_KEY_FILE_ENV]!);
+  if (env[names.key]) { pem = env[names.key]!; from = names.key; }
+  else if (env[names.file]) {
+    const file = resolve(env[names.file]!);
     from = file;
     if (!existsSync(file)) throw new WitnessError(`no key file at ${file}`);
     if (inside(root, file)) throw new WitnessError(`${file} is inside the repository: keep the key file outside it`);
     if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) throw new WitnessError(`${file} is readable by others: chmod 600 it`);
     pem = readFileSync(file, "utf8");
-  } else throw new WitnessError(`no head-log key: set ${LOG_KEY_ENV} or ${LOG_KEY_FILE_ENV} (npm run witness -- log-key --out <file>)`);
+  } else throw new WitnessError(`no ${names.what}: set ${names.key} or ${names.file} (${names.make})`);
   let key: KeyObject;
   try { key = createPrivateKey(pem); } catch { throw new WitnessError(`${from} holds no private key`); }
   if (key.asymmetricKeyType !== "ed25519") throw new WitnessError(`${from} is not an Ed25519 key`);

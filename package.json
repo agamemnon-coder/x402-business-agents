@@ -270,6 +270,7 @@
     "notary:conformance": "tsx src/cli/notaryConformance.ts",
     "export-sealed": "tsx src/cli/exportSealed.ts",
     "keys:due": "tsx src/cli/keysDue.ts",
+    "keys:rotate": "tsx src/cli/keysRotate.ts",
     "slo:money": "tsx src/cli/sloMoney.ts",
     "po": "tsx src/cli/po.ts",
     "recon": "tsx src/cli/recon.ts",
