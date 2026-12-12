@@ -20,7 +20,6 @@
 // (invariant 6). No secret is stored or answered: public keys and signatures only (invariant 7).
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
 import * as passportCore from "../../src/agentpass/passportCore.js";
 import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
@@ -125,10 +124,15 @@ interface CredRow { credential_id: string; user_id: string; x: string; y: string
 const agentSigner = (tenantId: string) => companySigner(tenantId, "agentPassport");
 const pub = (k: CompositeKey): CompositeKey => ({ scheme: k.scheme, key_id: k.key_id, ed25519: k.ed25519, ml_dsa_65: k.ml_dsa_65 });
 
-/** An enrolled cloud passkey (P-256 x, y) as the COSE key a verifier pins. */
+/**
+ * An enrolled cloud passkey (P-256 x, y) as the COSE key a verifier pins: the CBOR map {1: 2, 3: -7, -1: 1, -2: x, -3: y}
+ * (EC2, ES256, P-256), encoded here by hand so the Worker loads no passkey library (test/cloud-engine-bundle.test.ts).
+ */
 export function coseOf(x: string, y: string): string {
-  const map = new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, new Uint8Array(Buffer.from(x, "base64url"))], [-3, new Uint8Array(Buffer.from(y, "base64url"))]]);
-  return Buffer.from(isoCBOR.encode(map)).toString("base64url");
+  const X = Buffer.from(x, "base64url"), Y = Buffer.from(y, "base64url");
+  if (X.length !== 32 || Y.length !== 32) throw new Error("a P-256 coordinate is 32 bytes");
+  const bytes = Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), X, Buffer.from([0x22, 0x58, 0x20]), Y]);
+  return bytes.toString("base64url");
 }
 
 /** The signed-in CFO, or a refusal: a key never issues a passport, and no other role does. */

@@ -208,6 +208,19 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
   });
 });
 
+describe("the COSE key Purser Cloud publishes for a CFO passkey", () => {
+  it("is the same CBOR map @simplewebauthn reads, encoded without loading it in the Worker", async () => {
+    const { coseOf } = await import("../cloud/src/agentPassRoutes.js");
+    const { isoCBOR } = await import("@simplewebauthn/server/helpers");
+    const x = Buffer.alloc(32, 7).toString("base64url"), y = Buffer.alloc(32, 9).toString("base64url");
+    const m = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(coseOf(x, y), "base64url")));
+    expect([m.get(1), m.get(3), m.get(-1)]).toEqual([2, -7, 1]);
+    expect(Buffer.from(m.get(-2) as Uint8Array).toString("base64url")).toBe(x);
+    expect(Buffer.from(m.get(-3) as Uint8Array).toString("base64url")).toBe(y);
+    expect(() => coseOf("AA", y)).toThrow();
+  });
+});
+
 describe("the console's passports page (cloud/src/consolePassports.ts)", () => {
   it("works out a passport's and a request's hash as src/lib/canonicalJson.ts does, from the body it shows", async () => {
     const { PASSPORTS_JS } = await import("../cloud/src/consolePassports.js");
