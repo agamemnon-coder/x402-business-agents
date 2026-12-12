@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Office
+Comment=Documents, sheets and slides, made here and kept in the sealed home
+Exec=/usr/libexec/purser/purser-app office
+Icon=os.purser.Office
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+Keywords=office;document;docs;sheet;spreadsheet;excel;slides;presentation;powerpoint;word;
+StartupWMClass=os.purser.Office
+X-GNOME-UsesNotifications=false

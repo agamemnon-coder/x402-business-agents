@@ -1,0 +1,93 @@
+/**
+ * Purser Office (OFFICE.md): documents, sheets and slides made on this machine, kept in ~/Purser/Office inside the
+ * TPM-sealed home, one JSON file each (mode 0600, written whole then renamed). Every file is parsed with zod on the way
+ * in and out, ids are fixed in form so a path cannot leave the folder, sizes are capped, and exports load nothing and run
+ * nothing (./md.ts, ./sheet.ts). Nothing is sent anywhere: Office has no network call.
+ */
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { htmlPage, mdToHtml, esc } from "./md.js";
+import { evaluate, parseRef, show, toCsv } from "./sheet.js";
+
+export const KINDS = ["doc", "sheet", "slides"] as const;
+export type Kind = (typeof KINDS)[number];
+const Id = z.string().regex(/^[a-z0-9]{3,12}-[a-z0-9]{6,24}$/);
+const Title = z.string().trim().min(1).max(120);
+const Stamp = z.string().max(40);
+const Doc = z.strictObject({ kind: z.literal("doc"), id: Id, title: Title, updated: Stamp, body: z.string().max(500_000) });
+const Sheet = z.strictObject({ kind: z.literal("sheet"), id: Id, title: Title, updated: Stamp, cells: z.record(z.string().refine((k) => parseRef(k) !== null, "a cell name"), z.string().max(2000)).refine((c) => Object.keys(c).length <= 5200, "at most 5,200 cells") });
+const Slide = z.strictObject({ title: z.string().max(200), body: z.string().max(4000), notes: z.string().max(4000).default("") });
+const Slides = z.strictObject({ kind: z.literal("slides"), id: Id, title: Title, updated: Stamp, theme: z.enum(["night", "paper", "purser"]).default("purser"), slides: z.array(Slide).min(1).max(200) });
+export const OfficeFile = z.discriminatedUnion("kind", [Doc, Sheet, Slides]);
+export type OfficeFile = z.infer<typeof OfficeFile>;
+export interface Listed { id: string; kind: Kind; title: string; updated: string; size: number }
+
+const fresh = (kind: Kind) => `${kind}-${randomBytes(9).toString("hex")}`;
+export function blank(kind: Kind, title: string, now: Date): OfficeFile {
+  const base = { id: fresh(kind), title: Title.parse(title), updated: now.toISOString() };
+  if (kind === "doc") return { kind, ...base, body: `# ${title}\n\n` };
+  if (kind === "sheet") return { kind, ...base, cells: { A1: "Item", B1: "Count", A2: "", B2: "", B5: "=SUM(B2:B4)", A5: "Total" } };
+  return { kind, ...base, theme: "purser", slides: [{ title, body: "- The point\n- The proof\n- The ask", notes: "" }] };
+}
+
+export function officeStore(o: { dir: string | null; now: () => Date; seed?: OfficeFile[] }) {
+  const mem = new Map<string, OfficeFile>((o.seed ?? []).map((f) => [f.id, f]));
+  const path = (id: string) => join(o.dir!, `${Id.parse(id)}.json`);
+  const read = (id: string): OfficeFile | null => {
+    if (!o.dir) return mem.get(id) ?? null;
+    try { return OfficeFile.parse(JSON.parse(readFileSync(path(id), "utf8"))); } catch { return null; }
+  };
+  const write = (f: OfficeFile) => {
+    const ok = OfficeFile.parse(f);
+    if (!o.dir) { mem.set(ok.id, ok); return ok; }
+    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+    const tmp = `${path(ok.id)}.${randomBytes(4).toString("hex")}.tmp`;
+    writeFileSync(tmp, JSON.stringify(ok), { mode: 0o600 }); renameSync(tmp, path(ok.id));
+    return ok;
+  };
+  return {
+    list(): Listed[] {
+      const files = !o.dir ? [...mem.values()] : (() => { try { return readdirSync(o.dir).filter((n) => /^[a-z0-9]{3,12}-[a-z0-9]{6,24}\.json$/.test(n)).map((n) => read(n.slice(0, -5))).filter((x): x is OfficeFile => !!x); } catch { return []; } })();
+      return files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, updated: f.updated, size: JSON.stringify(f).length })).sort((a, b) => b.updated.localeCompare(a.updated));
+    },
+    open(body: unknown): OfficeFile | null { return read(z.object({ id: Id }).parse(body).id); },
+    create(body: unknown): OfficeFile { const b = z.object({ kind: z.enum(KINDS), title: Title.default("Untitled") }).parse(body ?? {}); return write(blank(b.kind, b.title, o.now())); },
+    save(body: unknown): OfficeFile {
+      const f = OfficeFile.parse(z.object({ file: z.unknown() }).parse(body).file);
+      const old = read(f.id); if (old && old.kind !== f.kind) throw new Error("a file keeps its kind");
+      return write({ ...f, updated: o.now().toISOString() });
+    },
+    compute(body: unknown): Record<string, string> {
+      const { cells } = z.object({ cells: Sheet.shape.cells }).parse(body);
+      const v = evaluate(cells); return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, show(x)]));
+    },
+    export(body: unknown): { filename: string; mime: string; content: string } {
+      const { id, format } = z.object({ id: Id, format: z.enum(["csv", "html", "md"]) }).parse(body);
+      const f = read(id); if (!f) throw new Error("no such file");
+      return exportFile(f, format);
+    },
+  };
+}
+
+const CSS_DOC = "body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:48px auto;padding:0 20px;color:#111}h1,h2,h3{line-height:1.25}code,pre{font-family:ui-monospace,monospace;background:#f4f4f6;border-radius:4px}pre{padding:12px;overflow:auto}blockquote{border-left:3px solid #ccc;margin:0;padding-left:12px;color:#444}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:4px 8px}.addr{color:#666;font-size:.9em}";
+const CSS_SLIDES = "body{margin:0;background:#0b0c12;font:22px/1.5 system-ui,sans-serif}section{width:100vw;height:100vh;box-sizing:border-box;padding:8vh 9vw;display:flex;flex-direction:column;justify-content:center;scroll-snap-align:start;border-bottom:1px solid #222}html{scroll-snap-type:y mandatory}.night section{background:#06070b;color:#e8eaf4}.paper section{background:#fbfaf7;color:#16161a}.purser section{background:radial-gradient(1200px 600px at 70% 20%,#231d48,#07080d);color:#eeeaff}h1{font-size:2.4em;margin:0 0 .5em}li{margin:.3em 0}.n{position:absolute;right:3vw;bottom:3vh;opacity:.5;font-size:.6em}.addr{opacity:.7;font-size:.8em}";
+
+export function exportFile(f: OfficeFile, format: "csv" | "html" | "md"): { filename: string; mime: string; content: string } {
+  const base = f.title.replace(/[^\w .-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || f.kind;
+  if (f.kind === "sheet") {
+    if (format === "csv") return { filename: `${base}.csv`, mime: "text/csv", content: toCsv(f.cells) };
+    const v = evaluate(f.cells);
+    let maxR = 0, maxC = 0; for (const k of Object.keys(f.cells)) { const r = parseRef(k); if (r) { maxR = Math.max(maxR, r.row); maxC = Math.max(maxC, r.col); } }
+    const rows = Array.from({ length: maxR + 1 }, (_, r) => `<tr>${Array.from({ length: maxC + 1 }, (_, c) => `<td>${esc(show(v[`${String.fromCharCode(65 + c)}${r + 1}`] ?? ""))}</td>`).join("")}</tr>`).join("");
+    return { filename: `${base}.html`, mime: "text/html", content: htmlPage(f.title, `<h1>${esc(f.title)}</h1><table>${rows}</table>`, CSS_DOC) };
+  }
+  if (f.kind === "doc") {
+    if (format === "md") return { filename: `${base}.md`, mime: "text/markdown", content: f.body };
+    return { filename: `${base}.html`, mime: "text/html", content: htmlPage(f.title, mdToHtml(f.body), CSS_DOC) };
+  }
+  if (format === "md") return { filename: `${base}.md`, mime: "text/markdown", content: f.slides.map((s) => `# ${s.title}\n\n${s.body}\n`).join("\n---\n\n") };
+  const body = `<div class="${f.theme}">${f.slides.map((s, i) => `<section><h1>${esc(s.title)}</h1>${mdToHtml(s.body)}<span class="n">${i + 1} / ${f.slides.length}</span></section>`).join("")}</div>`;
+  return { filename: `${base}.html`, mime: "text/html", content: htmlPage(f.title, body, CSS_SLIDES) };
+}

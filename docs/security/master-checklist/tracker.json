@@ -11277,6 +11277,46 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-123",
+   "title": "An office suite in the OS: documents, sheets and slides made on the device, kept in the sealed home, with no network call",
+   "status": "done",
+   "evidence": "appliance/workstation/OFFICE.md; src/office/store.ts; ui/office.js; office.* in src/actions.ts; test/office-store.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-124",
+   "title": "Sheet formulas that cannot run code: Purser's own parser, errors as values, cycles caught; CSV export defused against formula injection",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/sheet.ts evaluate, toCsv; test/office-sheet.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-125",
+   "title": "Office exports that load and run nothing: escaped text, no script, no live link, no fetched image, a page CSP of default-src 'none'",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/md.ts mdToHtml, htmlPage; src/office/store.ts exportFile; test/office-store.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-126",
+   "title": "Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) written and read by Purser Office, parsed safely",
+   "status": "open_code",
+   "evidence": "appliance/workstation/OFFICE.md (Not done yet)",
+   "gap": "Export is CSV, a page and Markdown; OOXML is not written or read yet.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

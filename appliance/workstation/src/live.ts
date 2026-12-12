@@ -38,6 +38,7 @@ import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
+import { officeStore } from "./office/store.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
@@ -51,6 +52,7 @@ const P = {
   budget: join(HOME, ".local/state/purser/model-budget.json"),
   noteKey: join(HOME, ".config/purser/note-signing.pem"),
   kb: join(HOME, "Purser/Knowledge"),
+  office: join(HOME, "Purser/Office"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
   state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
@@ -199,6 +201,7 @@ export function liveBackend(): DeskBackend {
     "kb.sync": async () => { const remote = settings().kb.sync_remote; if (!remote) throw new Error("no sync remote is set"); /* X-591-014: private notes stay on this laptop: ignored, and out of the index before anything is added. */ const notes = loadVault(P.kb, null); writeFileSync(join(P.kb, ".gitignore"), syncIgnore(notes)); const priv = syncIgnore(notes).split("\n").filter((l) => l.startsWith("/") && l.endsWith(".md")).map((l) => l.slice(1)); if (priv.length) run("git", ["-C", P.kb, "rm", "-q", "--cached", "--ignore-unmatch", "--", ...priv]); run("git", ["-C", P.kb, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", "Private"]); for (const a of [["add", "-A"], ["commit", "-q", "-m", `Purser notes ${new Date().toISOString()}`, "--allow-empty"], ["push", "-q", remote, "HEAD"]]) { const r = run("git", ["-C", P.kb, ...a]); if (r.status !== 0 && a[0] !== "commit") throw new Error(`git ${a[0]} failed`); } return { summary: "Knowledge base pushed" }; },
   };
 
+  const office = officeStore({ dir: P.office, now: () => new Date() });
   const backend: DeskBackend = {
     role,
     reads: {
@@ -291,6 +294,12 @@ export function liveBackend(): DeskBackend {
         }, q.question, q.history));
       },
       /* Which agent does what: the hub's read, the audit log and Sentinel's findings, with the money path's gates (./brain/flow.ts). */
+      "office.list": async () => ok(office.list()),
+      "office.open": async (b) => { const f = office.open(b); return f ? ok(f) : no("not_found", "no such file"); },
+      "office.new": async (b) => ok(office.create(b)),
+      "office.save": async (b) => ok(office.save(b)),
+      "office.compute": async (b) => ok(office.compute(b)),
+      "office.export": async (b) => ok(office.export(b)),
       "brain.space": async (b) => ok(brain.space(b)),
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents().catch(() => null), audit: await backend.reads.audit().catch(() => null), security: await backend.reads.security().catch(() => null) })),

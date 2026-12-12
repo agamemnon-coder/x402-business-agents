@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -35,6 +35,7 @@ const OPEN: Action[] = [
   ["releases", "Release centre", ["operator", "auditor"], "Tags, releases, CI, notes from merged pull requests"],
   ["kb", "Knowledge", ALL, "The Markdown vault: search, backlinks, graph, the repository's docs"],
   ["brain", "Brain", ALL, "Every note as one picture, by time, space and link; where each line comes from"],
+  ["office", "Office", ALL, "Documents, sheets and slides made here, in the sealed home; nothing sent"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings: Claude, integrations, the companion, network"],
   ["welcome", "Welcome", ALL, "First run: Purser Cloud, keys, the vault, moving from Windows"],
@@ -61,6 +62,12 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
+  "office.list": { label: "List the office files", app: "office", roles: ALL, gate: "none", hint: "Documents, sheets and slides made on this machine" },
+  "office.open": { label: "Open an office file", app: "office", roles: ALL, gate: "none", hint: "From ~/Purser/Office, inside the sealed home" },
+  "office.new": { label: "New document, sheet or slides", app: "office", roles: ["operator", "approver"], gate: "none", hint: "Made here; nothing is sent" },
+  "office.save": { label: "Save", app: "office", roles: ["operator", "approver"], gate: "none", hint: "Checked, then written whole to the sealed home" },
+  "office.compute": { label: "Calculate the sheet", app: "office", roles: ALL, gate: "none", hint: "Formulas parsed by Purser, never run as code" },
+  "office.export": { label: "Export", app: "office", roles: ALL, gate: "none", hint: "CSV with formulas defused, or a page that loads and runs nothing" },
   "brain.space": { label: "Show the brain's vector space", app: "brain", roles: ALL, gate: "none", hint: "Every note embedded on this machine (512-d), placed in 3-D, clustered, with its nearest notes" },
   "brain.closest": { label: "Find notes close in meaning", app: "brain", roles: ALL, gate: "none", hint: "The notes nearest one note by cosine over its embedding" },
   "brain.flow": { label: "Show which agent does what", app: "brain", roles: ALL, gate: "none", hint: "The agents in their lanes, what each hands the next, the money path's gates between them, and what they did" },

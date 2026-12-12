@@ -26,6 +26,8 @@ import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
+import { officeStore } from "../src/office/store.js";
+import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
@@ -99,6 +101,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   audit.append({ role: "operator", action: "unknown", params: { kind: "shell.exec" }, gate: "none", outcome: "refused", detail: "not in the catalogue" });
   audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
 
+  const office = officeStore({ dir: null, now: () => new Date(now), seed: SAMPLE_OFFICE(new Date(now)) });
   const backend: DeskBackend & { audit: typeof audit; index: Index } = {
     sample: true,
     audit,
@@ -239,6 +242,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
+      "office.list": async () => ok(office.list()),
+      // With no body (a button pressed bare), each acts on the first sample file, so every action answers.
+      "office.open": async (b) => { const f = office.open({ id: office.list()[0]!.id, ...((b ?? {}) as object) }); return f ? ok(f) : no("not_found", "no such file"); },
+      "office.new": async (b) => ok(office.create({ kind: "doc", ...((b ?? {}) as object) })),
+      "office.save": async (b) => ok(office.save({ file: office.open({ id: office.list()[0]!.id }), ...((b ?? {}) as object) })),
+      "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
+      "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
       "brain.space": async (b) => ok(brain.space(b)),
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
