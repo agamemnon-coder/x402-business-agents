@@ -283,7 +283,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
 }
 
 /** The CFO approves one ask with the passkey over SHA-256("purser/approve/v1" || the request's SHA-256): exactly that request. */
-async function approveAsk(c: AgentPassCtx, id: string, b: z.infer<typeof ApproveAskBody>, stopped: (tenantId: string) => Promise<string | null>) {
+async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = signedInCfo(c), db = c.db!;
   if (!/^ask_[0-9a-f]{24}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
   const ask = await db.one<AskRow>("agent_spend_asks", { id });
@@ -291,6 +291,8 @@ async function approveAsk(c: AgentPassCtx, id: string, b: z.infer<typeof Approve
   if (ask.status !== "waiting") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
+  // Read once who asks and the ask are known: another company's or a missing ask is 404 whatever the body.
+  const b = await readBody();
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
   const { approvalChallengeOf } = await lib();
@@ -331,7 +333,7 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
     { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed.", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json: _r, ...a }) => a) })) },
-    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey: { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", await kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey: { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },
   ];
 }
