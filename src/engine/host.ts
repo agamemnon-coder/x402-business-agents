@@ -1421,11 +1421,11 @@ export class EngineHost {
     });
   }
 
-  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string } }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }> {
+  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { confirmReenrolment } = await import("../notary/deviceFeed.js");
       try {
-        const out = confirmReenrolment(this.deps.db, a.reenrolment_id, a.by, this.now());
+        const out = confirmReenrolment(this.deps.db, a.reenrolment_id, a.by, this.now(), { owners: a.owners });
         audit(this.deps.db, "human", "notary.device_reenrolled", out.device, { reenrolment_id: a.reenrolment_id, lost_device: out.lost_device, key_id: out.key_id, policy_id: out.policy_id, requested_by: out.requested_by, confirmed_by: out.confirmed_by }, this.now());
         return { ok: true as const, ...out };
       } catch (e) { return { ok: false as const, reason: message(e) }; }

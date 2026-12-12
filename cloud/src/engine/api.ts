@@ -161,7 +161,7 @@ export interface EngineApi {
   notaryDevice(a: { key_id: string; policy: unknown }): Promise<{ ok: true; device: string; key_id: string; policy_id: string } | { ok: false; reason: string }>;
   /** A lost laptop's TPM re-enrolled by two different people (src/notary/deviceFeed.ts requestReenrolment, P07-020). */
   notaryReenrolRequest(a: { key_id: string; policy: unknown; by: { person: string; name: string } }): Promise<{ ok: true; reenrolment_id: string; device: string; lost_device: string; expires_at: string } | { ok: false; reason: string }>;
-  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string } }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }>;
+  notaryReenrolConfirm(a: { reenrolment_id: string; by: { person: string; name: string }; owners: string[] }): Promise<{ ok: true; device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } | { ok: false; reason: string }>;
   notaryReenrolCancel(a: { reenrolment_id: string; by: { person: string; name: string } }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }>;
   notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }>;
   notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }>;

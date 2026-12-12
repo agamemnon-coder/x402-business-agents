@@ -28,6 +28,8 @@ const ZERO = Buffer.alloc(32).toString("hex");
 const NOW = new Date("2026-12-04T12:00:00Z");
 const DEVICE = "purser-n2-thinkpad";
 const EK_NAME = parsePublic(fx("ek.tss")).name.toString("hex");
+/** The company's current owners, as the Cloud route hands them to the engine at a confirmation. */
+const OWNERS = ["u-ann"];
 const policy = (over: Partial<DevicePolicy> = {}): DevicePolicy => ({
   schema: "purser.device-attestation-policy/v1", device: DEVICE, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"), ek_name: EK_NAME,
   pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900, ...over,
@@ -95,7 +97,7 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/no open nonce/) });
     // Another device's nonce (a second registered laptop).
     e.clock.now = NOW;
-    await e.host.notaryDevice({ key_id: "ab".repeat(8), policy: policy({ device: "purser-n4-thinkpad" }) });
+    await e.host.notaryDevice({ key_id: "ab".repeat(8), policy: policy({ device: "purser-n4-thinkpad", ek_name: `000b${"4".repeat(64)}` }) });
     const other = await e.host.notaryAttestNonce("purser-n4-thinkpad");
     if (!other.ok) throw new Error(other.reason);
     expect(await e.host.notaryAttest({ device: DEVICE, nonce: other.nonce, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/no open nonce/) });
@@ -178,28 +180,28 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     // Asked is not pinned.
     expect(await e.host.notaryAttestNonce("purser-n6-thinkpad")).toMatchObject({ ok: false, reason: expect.stringMatching(/no attestation policy/) });
     // The same person (the same account, or another account under the same name) cannot confirm.
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-ann-2", name: " ann " } })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: ann, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-ann-2", name: " ann " }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
     // After a day it has expired.
     e.clock.now = new Date(NOW.getTime() + 24 * 3_600_000 + 1);
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
-    e.clock.now = NOW;
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
+    // From here on a day later: the expired one no longer waits, so another may be asked.
     // Cancelled by an owner: never confirmed.
     const again = await e.host.notaryReenrolRequest({ ...back, by: ann });
     if (!again.ok) throw new Error(again.reason);
     expect(await e.host.notaryReenrolCancel({ reenrolment_id: again.reenrolment_id, by: bob })).toEqual({ ok: true, cancelled: again.reenrolment_id });
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: again.reenrolment_id, by: bob })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: again.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
     // A second person confirms: pinned once; a second confirmation does nothing.
     const third = await e.host.notaryReenrolRequest({ ...back, by: ann });
     if (!third.ok) throw new Error(third.reason);
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: bob })).toMatchObject({ ok: true, device: "purser-n6-thinkpad", key_id: "cd".repeat(8), lost_device: DEVICE, requested_by: "u-ann", confirmed_by: "u-bob" });
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: { person: "u-cat", name: "Cat" } })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: true, device: "purser-n6-thinkpad", key_id: "cd".repeat(8), lost_device: DEVICE, requested_by: "u-ann", confirmed_by: "u-bob" });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: { person: "u-cat", name: "Cat" }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
     expect(await e.host.notaryAttestNonce("purser-n6-thinkpad")).toMatchObject({ ok: true });
     expect(e.db.prepare("SELECT event FROM audit_log WHERE event LIKE 'notary.device_reenrol%' ORDER BY seq").all()).toEqual([
       { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_cancelled" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrolled" },
     ]);
     // A malformed id is refused before anything is read.
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: "x'; DROP TABLE notary_reenrolments; --", by: bob })).toMatchObject({ ok: false });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: "x'; DROP TABLE notary_reenrolments; --", by: bob, owners: OWNERS })).toMatchObject({ ok: false });
   });
 
   it("re-checks every pinning rule when the second person confirms: a key pinned elsewhere in the meantime is refused (P07-020)", async () => {
@@ -209,7 +211,7 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     const asked = await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }), by: { person: "u-ann", name: "Ann" } });
     if (!asked.ok) throw new Error(asked.reason);
     expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n8-thinkpad", ak_name: `000b${"9".repeat(64)}`, ek_name: `000b${"a".repeat(64)}` }) })).toMatchObject({ ok: true });
-    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-bob", name: "Bob" } })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned to purser-n8-thinkpad/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-bob", name: "Bob" }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned to purser-n8-thinkpad/) });
     // Nothing half-done: the re-enrolment still waits, and nothing was pinned for the device.
     expect(e.db.prepare("SELECT confirmed_at FROM notary_reenrolments WHERE id = ?").get(asked.reenrolment_id)).toEqual({ confirmed_at: null });
     expect(e.db.prepare("SELECT device FROM notary_device_policies WHERE device = 'purser-n6-thinkpad'").all()).toEqual([]);
@@ -299,5 +301,23 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       const south = await c.tenant("south");
       expect((await c.req("POST", confirm, { key: south.session, headers: await stepUpHeaders(c, south.session, south.ownerPasskey) })).status).toBe(409);
     } finally { c.close(); }
+  });
+
+  it("refuses (money-path review): one TPM pinned as two devices, two waiting re-enrolments of one laptop, an asker no longer an owner", async () => {
+    const e = engine();
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    // The same EK under another name while the first laptop is not lost: one laptop is one device.
+    expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned as purser-n2-thinkpad/) });
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    const ann = { person: "u-ann", name: "Ann" }, bob = { person: "u-bob", name: "Bob" };
+    const asked = await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }), by: ann });
+    if (!asked.ok) throw new Error(asked.reason);
+    // A second re-enrolment of the same lost laptop, another policy: refused while the first waits.
+    expect(await e.host.notaryReenrolRequest({ key_id: "ef".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"7".repeat(64)}` }), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/waiting already/) });
+    // The asker removed as owner since: refused, nothing pinned; without the owners' list neither.
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: ["u-bob"] })).toMatchObject({ ok: false, reason: expect.stringMatching(/no longer an owner/) });
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: [] })).toMatchObject({ ok: false });
+    expect(e.db.prepare("SELECT device FROM notary_device_policies WHERE device = 'purser-n6-thinkpad'").all()).toEqual([]);
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: ["u-ann", "u-bob"] })).toMatchObject({ ok: true });
   });
 });

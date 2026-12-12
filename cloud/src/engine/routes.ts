@@ -578,7 +578,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const by = await reenrolPerson(c, ["owner", "cfo"]);
       const id = c.params[0] ?? "";
       if (!REENROL_ID.test(id)) return err(404, "no such re-enrolment");
-      const out = await e.notaryReenrolConfirm({ reenrolment_id: id, by });
+      // The company's current owners, not erased (this company's rows only): the one who asked must still be one.
+      const owners = (await c.db!.select<{ id: string; role: string; erased_at: string | null }>("users", { role: "owner" })).filter((u) => u.role === "owner" && !u.erased_at).map((u) => u.id);
+      const out = await e.notaryReenrolConfirm({ reenrolment_id: id, by, owners });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "notary.device_reenrolled", { person: by.person, device: out.device, lost_device: out.lost_device, key: out.key_id.slice(0, 16), requested_by: out.requested_by, reenrolment: id });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id, lost_device: out.lost_device });

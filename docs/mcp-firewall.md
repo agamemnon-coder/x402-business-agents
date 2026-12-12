@@ -193,7 +193,10 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   server was first pinned: once overdue, reads still pass but no money or payee call is held or forwarded, audited
   `mcp_firewall.refused`, until the next review. `-- revoke` refuses every call, reads too, until a new review; `--
   status` says where the upstream stands. MCP has no signed server identity yet, so a review is a person's check of
-  what answers, not a proof of who (`src/mcpFirewall/review.ts`, `test/mcp-firewall-review.test.ts`).
+  what answers, not a proof of who (`src/mcpFirewall/review.ts`, `test/mcp-firewall-review.test.ts`). The review and
+  the revocation are rows in the runner's ledger, written by a command on the runner's machine: a local process that
+  can write the ledger can also record a review and lift a revocation. That reopens reads and lets money or payee calls
+  be held again; it never pays: every held call still needs the CFO's passkey over its exact terms.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.

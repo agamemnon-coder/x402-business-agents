@@ -228,7 +228,10 @@ lost laptop that comes back is recognised: its TPM with a new AK, under a new de
 different people**: an owner asks (`POST /v1/engine/notary/devices/reenrolments`), and another person, an owner or the
 CFO, confirms within a day (`POST /v1/engine/notary/devices/reenrolments/{id}/confirm`), each signed in with their own
 passkey after a fresh assertion; another account under the same display name is the same person; any owner can cancel
-one that waits. Every pinning rule is checked again when it is confirmed, in one transaction with the pin. Every owner
+one that waits. Every pinning rule is checked again when it is confirmed, in one transaction with the pin. Since the
+money-path review (12 Dec): one TPM is one device (an EK already pinned to another laptop that is not lost is
+refused), one re-enrolment of a lost laptop waits at a time, and the person who asked must still be an owner when the
+second person confirms (the Cloud hands the engine the company's current owners). Every owner
 is told of each step, and each is in the engine's audit log. Tested: test/notary-attestation-feed.test.ts ("one owner
 re-enrolling a lost laptop", "only when a second, different person confirms", the routes). The EK Name in a policy is
 what the owner posts from the laptop's enrolment; the engine does not yet run the enrolment's credential activation

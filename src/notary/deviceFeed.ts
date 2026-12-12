@@ -75,6 +75,14 @@ function checkPin(db: DB, r: RegisterDevice, o: { reenrolment: boolean }): { los
   let elsewhere: { device: string } | undefined;
   try { elsewhere = db.prepare("SELECT device FROM notary_device_keys WHERE key_id = ?").get(r.key_id) as { device: string } | undefined; } catch { elsewhere = undefined; }
   if (elsewhere && elsewhere.device !== r.policy.device) throw new Error(`notary key ${r.key_id.slice(0, 16)} is already pinned to ${elsewhere.device}`);
+  // One TPM is one device (review, 12 Dec): an EK already pinned to another laptop that is not lost is refused.
+  if (!had && r.policy.ek_name) {
+    for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies WHERE device <> ?").all(r.policy.device) as { device: string; policy_json: string }[]) {
+      if (deviceLostRefusal(db, row.device)) continue;
+      const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
+      if (pinned.success && pinned.data.ek_name === r.policy.ek_name) throw new Error(`this TPM (its EK) is already pinned as ${row.device}: one laptop is one device`);
+    }
+  }
   return { lostDevice, had };
 }
 
@@ -127,6 +135,9 @@ export function requestReenrolment(db: DB, input: unknown, by: ReenrolPerson, no
     const iso = now.toISOString();
     const open = (db.prepare("SELECT COUNT(*) AS n FROM notary_reenrolments WHERE confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > ?").get(iso) as { n: number }).n;
     if (open >= MAX_OPEN_REENROL) throw new Error(`${open} re-enrolments are waiting: confirm or cancel one first`);
+    // One waiting re-enrolment per lost laptop (review, 12 Dec): a second is refused until the first is confirmed,
+    // cancelled or expired, so two people cannot be asked to confirm two different policies for one laptop.
+    if (db.prepare("SELECT 1 FROM notary_reenrolments WHERE lost_device = ? AND confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > ?").get(lostDevice, iso)) throw new Error(`a re-enrolment of ${lostDevice} is waiting already: confirm or cancel it first`);
     const id = `r${secureRandomB64u(16)}`;
     const expires = new Date(now.getTime() + REENROL_TTL_MS).toISOString();
     db.prepare("INSERT INTO notary_reenrolments (id, device, key_id, policy_json, lost_device, requested_by, requested_name, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -148,11 +159,14 @@ const waiting = (db: DB, id: string, now: Date): ReenrolRow => {
  * checked again now (a laptop reported lost since, a key pinned elsewhere since), and the pin and the confirmation are
  * one transaction: confirmed once, or not at all.
  */
-export function confirmReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date): { device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } {
+export function confirmReenrolment(db: DB, id: string, by: ReenrolPerson, now: Date, o: { owners?: readonly string[] } = {}): { device: string; key_id: string; policy_id: string; lost_device: string; requested_by: string; confirmed_by: string } {
   const who = ReenrolPerson.parse(by);
   return db.transaction(() => {
     const row = waiting(db, id, now);
     if (samePerson(who, { person: row.requested_by, name: row.requested_name })) throw new Error("the person who asked cannot confirm: a lost laptop is re-enrolled by two different people");
+    // The one who asked must still be an owner now (review, 12 Dec): an owner removed since cannot have a re-enrolment
+    // confirmed. The Cloud hands in the company's current owners; without that list nothing is confirmed.
+    if (!o.owners || !o.owners.includes(row.requested_by)) throw new Error("the person who asked is no longer an owner of this company: ask again");
     const r = RegisterDevice.parse({ key_id: row.key_id, policy: JSON.parse(row.policy_json) });
     const took = db.prepare("UPDATE notary_reenrolments SET confirmed_by = ?, confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL AND cancelled_at IS NULL").run(who.person, now.toISOString(), row.id).changes;
     if (took !== 1) throw new Error("no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
