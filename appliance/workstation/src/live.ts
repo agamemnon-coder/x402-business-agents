@@ -51,7 +51,7 @@ import { MODELS, ModelId, byId, localChat } from "./llm.js";
 import { advisorPrompt } from "./advisor.js";
 import { mayEnd, processTable } from "./taskman.js";
 import { meetControl } from "./meet.js";
-import { parseEndpoints, parseTrace, vpnControl, wireguardName } from "./vpn.js";
+import { parseEndpoints, parseTrace, vpnControl, wireguardName, withPq } from "./vpn.js";
 import { lookup } from "node:dns/promises";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
@@ -210,6 +210,7 @@ async function postureNow(): Promise<ReturnType<typeof posture>> {
     integrity: ig.success ? ig.data : null,
     seal: readJson<{ state: string; changed: string[] } | null>(P.seal, null),
     unlockKeys: (text(P.unlockKeys) ?? "").split("\n").filter((l) => /^[a-z_][a-z0-9_-]*:/.test(l)).length,
+    vpnPq: withPq(vpnControl().list(), (f) => readJson<unknown>(f, null), Date.now()).pq,
   }, Date.now());
 }
 
@@ -413,7 +414,7 @@ export function liveBackend(): DeskBackend {
       "meet.lock": async () => { meet.lock(); return ok(null, "Camera and microphone off for every app"); },
       "taskman.read": async () => ok(tasks.read()),
       "taskman.end": async (b) => { const pid = z.object({ pid: z.number().int().min(2).max(4_194_304) }).parse(b).pid; const p = tasks.read().processes.find((x) => x.pid === pid); if (!p) return no("gone", "that process has already ended"); if (!mayEnd(p, process.getuid?.() ?? -1)) return no("refused", "only your own processes, never Purser's or the session's"); try { process.kill(pid, "SIGTERM"); } catch { return no("failed", "the process did not take the signal"); } return ok(null, `Asked ${p.name} (${pid}) to end`); },
-      "vpn.list": async () => ok({ ...vpn.list(), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),
+      "vpn.list": async () => ok({ ...withPq(vpn.list(), (f) => readJson<unknown>(f, null), Date.now()), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),
       // The address the internet sees, asked once of Cloudflare's trace page through purser-egress --fetch (on a click).
       "vpn.ip": async () => { if (!settings().vpn.ip_check) return no("off", "checking is off: turn it on here (one request to www.cloudflare.com each time you check)"); const r = await proxiedHttp({ method: "GET", url: "https://www.cloudflare.com/cdn-cgi/trace", headers: {} }); if (r.status !== 200) return no("failed", `Cloudflare answered HTTP ${r.status}`); return ok(parseTrace(r.body)); },
       // The kill switch: the VPN servers of the WireGuard files added here, resolved now, allowed; all else through the VPN.

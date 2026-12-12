@@ -193,6 +193,8 @@ Written and tested here, not booted on the ThinkPad yet. Each app's files: [appl
 - **VPN** (`src/vpn.ts`): NetworkManager's connections on and off; a new WireGuard file only after PIN and key. The kill
   switch (`purser-vpn-killswitch.service`, nftables) lets traffic leave only through the VPN; it is turned on after PIN
   and key and stays on across reboots while its state file is there.
+  Since 12 December a WireGuard tunnel can carry a post-quantum pre-shared key, and each connected tunnel is shown as
+  post-quantum or **classical only** ([below](#post-quantum-ssh-vpn-tls)).
 - **Meet** (`src/meet.ts`): camera and microphone off for every app (GNOME's privacy switches) until a meeting starts,
   the meeting in its own Firefox profile, off again when it closes; who holds the camera, live.
 - **Scan, Net, Devices, Task Manager** read the machine (`/proc`, `/sys`, the kernel log, USBGuard). A scan is signed
@@ -323,6 +325,46 @@ purser-os-hardening.md's open items, for what they remove at little cost.
 Honest limits: AIDE's database is root's, so it finds a change made without rewriting the database too, not a careful
 root attacker (ostree's object hashes protect the image itself better). `lockdown=integrity` does not stop root reading
 the vault's memory through ptrace: the audit records it, it does not prevent it. The workstation is still one kernel.
+
+## Post-quantum: SSH, VPN, TLS
+
+Added on 12 December 2026. What the machine itself negotiates, read from shipped files by `test/pq-os-transport.test.ts`
+and `test/pq-vpn-psk.test.ts`; every use is also in [pq-readiness.md](../evidence/pq-readiness.md) (`npm run pq:report`).
+
+| What | File | What it accepts now |
+|---|---|---|
+| **SSH client, system-wide** | `etc/ssh/ssh_config.d/05-purser-pq.conf` | `ssh`, `scp`, `sftp` and `git` over SSH offer only `mlkem768x25519-sha256` and `sntrup761x25519-sha512`. **A server with neither is refused** ("no matching key exchange method"); `~/.ssh/config` can still override it per host. It sorts before Fedora's crypto-policy drop-ins, and in ssh_config the first value read wins |
+| **SSH server** (off: Silverblue leaves `sshd` disabled, and the image does not enable it) | `etc/ssh/sshd_config.d/05-purser-pq.conf` | The same two exchanges only; keys only (no password, no keyboard-interactive, no root). go-live's `ssh-pq` layer checks both files with the others |
+| **TLS, system crypto policy** | `etc/crypto-policies/policies/modules/PURSER-PQ.pmod`; the Containerfile runs `update-crypto-policies --set DEFAULT:PURSER-PQ` and checks it took | Order only: `MLKEM768-X25519` (X25519MLKEM768) first, then the other ML-KEM hybrids, then every classical group as before, in OpenSSL, GnuTLS, NSS and libssh; the hybrid key-exchange method first and SNTRUP allowed. A server without ML-KEM still gets X25519 |
+| **Firefox** | `etc/firefox/policies/policies.json` (`PostQuantumKeyAgreementEnabled`, since 5 December) | ML-KEM hybrid offered |
+| **VPN: a post-quantum pre-shared key** | `src/vpn.ts`, `bin/purser-vpn-pqpsk.ts`, `purser-vpn-pqpsk@.service`; `wireguard-tools` in the image | See below |
+
+**The VPN's pre-shared key.** WireGuard's handshake is X25519; its pre-shared key is mixed into every handshake, so a
+key only a post-quantum exchange made protects a recorded tunnel even if X25519 falls. Rosenpass does that, but Fedora
+44, 45 and Rawhide do not package it (packages.fedoraproject.org, searched 12 Dec 2026). So both ends run
+`purser-vpn-pqpsk`: each has a static ML-KEM-768 key and pins the other's; every minute, inside the tunnel, the
+initiator sends an ephemeral ML-KEM-768 key and a ciphertext to the responder's static key, the responder answers with
+ciphertexts to the initiator's static key and to the ephemeral one, and both derive the key with HKDF-SHA-256 over the
+three shared secrets and the transcript, each confirming with a MAC before anything is set. Then
+`wg set <iface> peer <key> preshared-key`. A wrong pinned key, one changed byte or a malformed message sets nothing; an
+exchange from any address but the peer's tunnel address is refused. NetworkManager drops the key when it reconnects;
+the service puts it back within ten seconds. The kill switch is unchanged: the exchange travels through `wg*`.
+
+Setting it up (both ends, the responder being your own Linux WireGuard server running the same bundled program):
+`run0 purser-vpn-pqpsk keygen wg0` prints this end's ML-KEM public key; write `/etc/purser/vpn-pq/wg0.json`
+(`version`, `iface`, `role`, the WireGuard `peer` key, the other end's `peer_mlkem`, the `responder` address inside the
+tunnel, and on the responder `allow_from`); then `run0 systemctl enable --now purser-vpn-pqpsk@wg0.service`.
+
+**Shown, never silent.** The VPN list (`vpn.list`) carries each connected tunnel's `pq` and one line for all; the Status
+panel has a "VPN key exchange" row: **Post-quantum** only while the key was renewed within three rounds, **Classical
+only** (amber, with why) when the tunnel has no such key, the service stopped (its state goes with its runtime
+directory) or the key went stale; "Not known" for a VPN that is not WireGuard. Without its config, its seed or a valid
+pinned key the service refuses to start and says the VPN is classical only.
+
+Limits: a commercial provider (Mullvad, Proton) runs no responder, so its tunnels stay classical only here, and say so;
+this exchange is Purser's own code on @noble/post-quantum's ML-KEM, reviewed here and tested to agree end to end, not
+audited like Rosenpass, whose protocol is also formally analysed. Not yet run on the ThinkPad against a real
+WireGuard peer: the tests use a fake `wg`.
 
 ## Threats: the desktop against the vault
 

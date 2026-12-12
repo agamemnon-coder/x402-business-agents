@@ -1,0 +1,772 @@
+{
+  "format": "purser.pq-readiness/v1",
+  "sources": [
+    "docs/security/cbom.cdx.json",
+    "docs/security/os-cbom.json",
+    "ops/go-live/ssh/n1-sshd_config",
+    "node-linux/ssh/50-purser-node.conf",
+    "appliance/mkosi.profiles/remote-admin/mkosi.extra/usr/lib/ssh/sshd_config.d/10-purser.conf",
+    "ops/go-live/ssh/admin-ssh_config",
+    "appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf",
+    "appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf",
+    "appliance/mkosi.extra/usr/libexec/purser/purser-tunnel",
+    "appliance/workstation/src/vpn.ts",
+    "appliance/workstation/rootfs/usr/lib/systemd/system/purser-vpn-pqpsk@.service",
+    "node-linux/wireguard/wg-purser.conf.example",
+    "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod",
+    "appliance/workstation/rootfs/etc/firefox/policies/policies.json",
+    "src/lib/pqTls.ts"
+  ],
+  "summary": {
+    "uses": 78,
+    "pq": 21,
+    "hybrid": 17,
+    "symmetric": 20,
+    "classical-only": 20,
+    "active_classical_only": 20
+  },
+  "uses": [
+    {
+      "id": "config:ssh-kex:ops/go-live/ssh/n1-sshd_config",
+      "area": "ssh",
+      "what": "SSH key exchange, server: N1 (Windows VPS, Win32-OpenSSH 10.0.0.0p2-Preview or later)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com only",
+      "active": true,
+      "evidence": "ops/go-live/ssh/n1-sshd_config"
+    },
+    {
+      "id": "config:ssh-kex:node-linux/ssh/50-purser-node.conf",
+      "area": "ssh",
+      "what": "SSH key exchange, server: N2 (the ThinkPad, Fedora, OpenSSH 10.6p1)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512 only",
+      "active": true,
+      "evidence": "node-linux/ssh/50-purser-node.conf"
+    },
+    {
+      "id": "config:ssh-kex:appliance/mkosi.profiles/remote-admin/mkosi.extra/usr/lib/ssh/sshd_config.d/10-purser.conf",
+      "area": "ssh",
+      "what": "SSH key exchange, server: the appliance's remote-admin profile (off by default)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com only",
+      "active": true,
+      "evidence": "appliance/mkosi.profiles/remote-admin/mkosi.extra/usr/lib/ssh/sshd_config.d/10-purser.conf"
+    },
+    {
+      "id": "config:ssh-kex:ops/go-live/ssh/admin-ssh_config",
+      "area": "ssh",
+      "what": "SSH key exchange, client: the owner's SSH client (OpenSSH 9.9 or later)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com only",
+      "active": true,
+      "evidence": "ops/go-live/ssh/admin-ssh_config"
+    },
+    {
+      "id": "config:ssh-kex:appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf",
+      "area": "ssh",
+      "what": "SSH key exchange, client: Purser OS Workstation, system-wide client (Fedora 45, OpenSSH 10.x)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com only",
+      "active": true,
+      "evidence": "appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf"
+    },
+    {
+      "id": "config:ssh-kex:appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf",
+      "area": "ssh",
+      "what": "SSH key exchange, server: Purser OS Workstation, sshd if turned on (off in Silverblue)",
+      "status": "hybrid",
+      "basis": "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com only",
+      "active": true,
+      "evidence": "appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf"
+    },
+    {
+      "id": "config:ssh-signatures",
+      "area": "ssh",
+      "what": "SSH host keys and the owner's FIDO2 user key (sk-ssh-ed25519)",
+      "status": "classical-only",
+      "basis": "Ed25519 signatures",
+      "active": true,
+      "evidence": "ops/go-live/ssh/n1-sshd_config",
+      "reason": "OpenSSH has no post-quantum signature in any release through 10.6: host keys and the owner's FIDO2 key sign with Ed25519; a forgery needs a quantum computer at connection time, not later",
+      "plan": "move host and user keys when OpenSSH ships ML-DSA (the Crypto Steward lists it as waiting on OpenSSH); the key exchange is already hybrid"
+    },
+    {
+      "id": "config:appliance-tunnel",
+      "area": "vpn",
+      "what": "the appliance's WireGuard tunnel to notary N1",
+      "status": "hybrid",
+      "basis": "WireGuard X25519 with Rosenpass's post-quantum PSK (Classic McEliece, ML-KEM), renewed by rp",
+      "active": true,
+      "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-tunnel"
+    },
+    {
+      "id": "config:workstation-vpn-pq-psk",
+      "area": "vpn",
+      "what": "Purser OS Workstation: a WireGuard tunnel paired with purser-vpn-pqpsk (both ends run it)",
+      "status": "hybrid",
+      "basis": "WireGuard X25519 with a pre-shared key from an ML-KEM-768 exchange (static keys pinned both ways, an ephemeral key each round), renewed every minute",
+      "active": false,
+      "evidence": "appliance/workstation/src/vpn.ts"
+    },
+    {
+      "id": "config:workstation-vpn-unpaired",
+      "area": "vpn",
+      "what": "Purser OS Workstation: any other WireGuard tunnel (shown as \"classical only\")",
+      "status": "classical-only",
+      "basis": "WireGuard X25519 alone",
+      "active": true,
+      "evidence": "appliance/workstation/src/vpn.ts (vpnPqStatus)",
+      "reason": "a WireGuard tunnel to a peer that runs no purser-vpn-pqpsk responder (a commercial provider's) has only X25519; Fedora ships no Rosenpass",
+      "plan": "pair your own tunnels with purser-vpn-pqpsk; the VPN app and the Status panel say \"classical only\" for the others; Rosenpass when Fedora packages it"
+    },
+    {
+      "id": "config:node-tunnel",
+      "area": "vpn",
+      "what": "notary N2 (ThinkPad) to N1 (Windows VPS): WireGuard, with mutual TLS 1.3 inside",
+      "status": "hybrid",
+      "basis": "a static random WireGuard PresharedKey (wg genpsk, moved offline) and X25519MLKEM768 mutual TLS inside the tunnel; no Rosenpass to Windows",
+      "active": true,
+      "evidence": "node-linux/wireguard/wg-purser.conf.example"
+    },
+    {
+      "id": "config:runner-tls-groups",
+      "area": "tls",
+      "what": "the runner's outbound TLS (Node): the group list every connection offers",
+      "status": "hybrid",
+      "basis": "tls.DEFAULT_ECDH_CURVE = *X25519MLKEM768/?*X25519:?secp256r1/?X448:?secp384r1:?secp521r1/?ffdhe2048:?ffdhe3072; the start gate warns when this Node has no ML-KEM group",
+      "active": true,
+      "evidence": "src/lib/pqTls.ts"
+    },
+    {
+      "id": "config:workstation-crypto-policy",
+      "area": "tls",
+      "what": "Purser OS Workstation: the system crypto policy (OpenSSL, GnuTLS, NSS, libssh)",
+      "status": "hybrid",
+      "basis": "DEFAULT:PURSER-PQ, MLKEM768-X25519 first; classical groups kept after it",
+      "active": true,
+      "evidence": "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod"
+    },
+    {
+      "id": "config:workstation-firefox",
+      "area": "tls",
+      "what": "Purser OS Workstation: Firefox",
+      "status": "hybrid",
+      "basis": "policy PostQuantumKeyAgreementEnabled: ML-KEM hybrid offered",
+      "active": true,
+      "evidence": "appliance/workstation/rootfs/etc/firefox/policies/policies.json"
+    },
+    {
+      "id": "config:workers-outbound-tls",
+      "area": "tls",
+      "what": "Purser Cloud's Workers to partners (subrequests)",
+      "status": "classical-only",
+      "basis": "not measured: Cloudflare's TLS client",
+      "active": true,
+      "evidence": "cloud/src/tlsProbe.ts",
+      "reason": "Cloudflare's TLS client makes a Worker's subrequests; code here cannot set its groups, and it is not measured",
+      "plan": "deploy and run GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), commit the answer; counted classical until then"
+    },
+    {
+      "id": "config:tls-certificates",
+      "area": "tls",
+      "what": "TLS server authentication on Purser's public hosts (WebPKI certificates)",
+      "status": "classical-only",
+      "basis": "ECDSA P-256 leaf, P-384 and RSA CAs",
+      "active": true,
+      "evidence": "docs/evidence/pq-tls-2026-12-04.jsonl",
+      "reason": "no browser trusts a post-quantum WebPKI chain; Purser's public hosts present classical certificates (ECDSA, RSA); a forgery needs a quantum computer at connection time",
+      "plan": "Merkle Tree Certificates or a post-quantum WebPKI when browsers trust one (docs/security/pq-certificates.md); where Purser runs both ends, ML-DSA-65 certificates already (pqCa)"
+    },
+    {
+      "id": "cbom:sha-256",
+      "area": "symmetric",
+      "what": "SHA-256: the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes; the approv",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha-256"
+    },
+    {
+      "id": "cbom:sha-384",
+      "area": "symmetric",
+      "what": "SHA-384: eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; the code manifest's file and script hashes and the Subresource Integrity of the app's ",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (NIST category 4).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha-384"
+    },
+    {
+      "id": "cbom:sha-512",
+      "area": "symmetric",
+      "what": "SHA-512: eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519; the hash of the RFC 9497 VOPRF under shared fraud intelligence (its Fi",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (NIST category 5).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha-512"
+    },
+    {
+      "id": "cbom:shake256",
+      "area": "symmetric",
+      "what": "SHAKE256: ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType E",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (FIPS 202 XOF, 256-bit security strength).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/shake256"
+    },
+    {
+      "id": "cbom:shake128",
+      "area": "symmetric",
+      "what": "SHAKE128: FrodoKEM's public matrix A, generated row by row from SHAKE128(row || seedA) (the SHAKE variants; src/crypto/pqenc/frodokem.ts, experimental and off by default)",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (FIPS 202 XOF, 128-bit security strength):",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/shake128"
+    },
+    {
+      "id": "cbom:sha3-256",
+      "area": "symmetric",
+      "what": "SHA3-256: evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for; the per-payment STARK's Merkle commitme",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (FIPS 202; NIST category 2).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha3-256"
+    },
+    {
+      "id": "cbom:sha3-512",
+      "area": "symmetric",
+      "what": "SHA3-512: evidence records (RFC 4998, src/ers/ers.ts): the hash a record's tree is renewed onto when SHA-256 is retired (hash-tree renewal)",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (FIPS 202; NIST category 5).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha3-512"
+    },
+    {
+      "id": "cbom:sha-1",
+      "area": "symmetric",
+      "what": "SHA-1: only where an outside format requires it: Apple Wallet pass manifests, and certificate or time-stamp identifiers that name it; never for a signature Purser reli",
+      "status": "symmetric",
+      "basis": "Already weak against collisions without a quantum computer; used only as the outside formats require, never to sign or to pin anything here.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sha-1"
+    },
+    {
+      "id": "cbom:hmac-sha-256",
+      "area": "symmetric",
+      "what": "HMAC-SHA-256: webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens, AWS Signature Version 4 on the KMS signer's requests (src/crypto/s",
+      "status": "symmetric",
+      "basis": "Symmetric:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/hmac-sha-256"
+    },
+    {
+      "id": "cbom:hkdf-sha-256",
+      "area": "symmetric",
+      "what": "HKDF-SHA-256: each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the M",
+      "status": "symmetric",
+      "basis": "Symmetric (HMAC-SHA-256 inside):",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/hkdf-sha-256"
+    },
+    {
+      "id": "cbom:scrypt",
+      "area": "symmetric",
+      "what": "scrypt: the Purser PQ Authenticator's PIN fallback: the key that wraps its vault key from a PIN of 8 characters or more (pq-authenticator/src/core/vault.ts); weaker tha",
+      "status": "symmetric",
+      "basis": "A password hash:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/scrypt"
+    },
+    {
+      "id": "cbom:aes-256-gcm",
+      "area": "symmetric",
+      "what": "AES-256-GCM: sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed",
+      "status": "symmetric",
+      "basis": "Grover's search leaves about 128 bits:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/aes-256-gcm"
+    },
+    {
+      "id": "cbom:aes-128-gcm",
+      "area": "symmetric",
+      "what": "AES-128-GCM: Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone",
+      "status": "symmetric",
+      "basis": "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/aes-128-gcm"
+    },
+    {
+      "id": "cbom:ed25519",
+      "area": "signatures",
+      "what": "Ed25519: audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, each deplo",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm on a large quantum computer.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ed25519",
+      "reason": "the classical leg of every hybrid signature (both must verify); alone only where an outside standard fixes it (Visa TAP, RFC 9421, the A2A card's JWS) and on records made before the hybrids, which are labelled",
+      "plan": "keep as the classical leg; move each outside format when its standard adds ML-DSA (the Crypto Steward's waiting-on-outside-party list)"
+    },
+    {
+      "id": "cbom:ml-dsa-65",
+      "area": "signatures",
+      "what": "ML-DSA-65: the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree",
+      "status": "pq",
+      "basis": "Post-quantum (FIPS 204, module-lattice).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ml-dsa-65"
+    },
+    {
+      "id": "cbom:slh-dsa-sha2-192s",
+      "area": "signatures",
+      "what": "SLH-DSA-SHA2-192s: the hash-based leg of the anchor seal over anchor heads and Merkle roots (purser.anchor-seal/v1, context purser.anchor-root/v1); its own key from PURSER_SEAL_SL",
+      "status": "pq",
+      "basis": "Post-quantum (FIPS 205, stateless hash-based):",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/slh-dsa-sha2-192s"
+    },
+    {
+      "id": "cbom:ml-dsa-44",
+      "area": "passkeys",
+      "what": "ML-DSA-44: post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the plu",
+      "status": "pq",
+      "basis": "Post-quantum (FIPS 204, module-lattice), NIST category 2.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ml-dsa-44"
+    },
+    {
+      "id": "cbom:ml-dsa-87",
+      "area": "passkeys",
+      "what": "ML-DSA-87: post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the",
+      "status": "pq",
+      "basis": "Post-quantum (FIPS 204, module-lattice), NIST category 5:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ml-dsa-87"
+    },
+    {
+      "id": "cbom:x-wing",
+      "area": "archives",
+      "what": "X-Wing (ML-KEM-768 + X25519): post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups s",
+      "status": "hybrid",
+      "basis": "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05):",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/x-wing"
+    },
+    {
+      "id": "cbom:ml-kem-1024",
+      "area": "archives",
+      "what": "ML-KEM-1024: the CNSA 2.0 suite of post-quantum encryption (purser.pqenc/ml-kem-1024-hkdf-sha384-aes256gcm/v1, src/crypto/pqenc/mlkem1024.ts; X-PLAN-022), off by default; an",
+      "status": "pq",
+      "basis": "Post-quantum (FIPS 203, module lattice), NIST category 5, the KEM CNSA 2.0 names; alone, with no classical leg, as CNSA 2.0 asks; held to NIST's ACVP vectors (240 of 240)",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ml-kem-1024"
+    },
+    {
+      "id": "cbom:voprf-ristretto255-sha512",
+      "area": "other",
+      "what": "VOPRF(ristretto255, SHA-512): shared fraud intelligence (src/fraudintel/, docs/security/fraud-intel.md): private set intersection of reported fraud accounts and supplier VAT ids; participant",
+      "status": "classical-only",
+      "basis": "CLASSICAL:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/voprf-ristretto255-sha512",
+      "reason": "no lattice OPRF is standardised or mature enough; transport is X-Wing HPKE and input secrecy unconditional",
+      "plan": "replace with a standardised post-quantum OPRF when one exists (docs/security/fraud-intel.md); keep each key's query budget meanwhile"
+    },
+    {
+      "id": "cbom:hqc-256",
+      "area": "archives",
+      "what": "HQC-256: nothing yet: the slot of HQC as FIPS 207 will standardise it, in the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose combiner and ref",
+      "status": "pq",
+      "basis": "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026).",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/hqc-256"
+    },
+    {
+      "id": "cbom:hqc-256-v5.1",
+      "area": "archives",
+      "what": "HQC-256 (specification v5.1): nothing by default: the second, code-based family of the pre-standard archive suite purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (X-Wing AND HQC-5 v5.1, the tw",
+      "status": "pq",
+      "basis": "Post-quantum, code-based (quasi-cyclic codes):",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/hqc-256-v5.1"
+    },
+    {
+      "id": "cbom:frodokem-976-shake",
+      "area": "archives",
+      "what": "FrodoKEM-976-SHAKE: nothing by default: the second lattice family of the experimental archive suite purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (X-Wing AND FrodoKEM-976, th",
+      "status": "pq",
+      "basis": "Post-quantum, plain (unstructured) LWE:",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/frodokem-976-shake"
+    },
+    {
+      "id": "cbom:hss-lms-sha256",
+      "area": "signatures",
+      "what": "HSS/LMS (SHA-256, two levels of H10/W4): the second post-quantum signature, beside SLH-DSA, over appliance images' SHA256SUMS (context purser.appliance-image/v1) and Purser Key firmware images (purser.",
+      "status": "pq",
+      "basis": "Post-quantum, stateful hash-based:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/hss-lms-sha256"
+    },
+    {
+      "id": "cbom:fn-dsa-512",
+      "area": "signatures",
+      "what": "FN-DSA-512 (Falcon): nothing yet: the slot of FN-DSA as FIPS 206 will standardise it, an optional leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-d",
+      "status": "pq",
+      "basis": "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026).",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/fn-dsa-512"
+    },
+    {
+      "id": "cbom:falcon-512-round3",
+      "area": "signatures",
+      "what": "Falcon-512 (round 3): nothing by default: an ADDITIONAL leg, verify-first, on the anchor seal (suite purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1, all ",
+      "status": "pq",
+      "basis": "Post-quantum, NTRU lattice:",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/falcon-512-round3"
+    },
+    {
+      "id": "cbom:mayo-1-r3",
+      "area": "signatures",
+      "what": "MAYO-1 (round 3): nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1, src",
+      "status": "pq",
+      "basis": "Post-quantum, multivariate (oil and vinegar, whipped UOV).",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/mayo-1-r3"
+    },
+    {
+      "id": "cbom:uov-is-pkc-skc-r3",
+      "area": "signatures",
+      "what": "UOV Is-pkc-skc (round 3): nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3",
+      "status": "pq",
+      "basis": "Post-quantum, multivariate (UOV over GF(16)).",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/uov-is-pkc-skc-r3"
+    },
+    {
+      "id": "cbom:sqisign-p324-3-r3",
+      "area": "signatures",
+      "what": "SQIsign p324_3 (round 3): nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3",
+      "status": "pq",
+      "basis": "Post-quantum, isogeny (supersingular endomorphism ring problem):",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/sqisign-p324-3-r3"
+    },
+    {
+      "id": "cbom:faest-128s-r3",
+      "area": "signatures",
+      "what": "FAEST-128s (round 3): nothing by default: an EXTRA leg, beside the legs already required, on the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1,",
+      "status": "pq",
+      "basis": "Post-quantum, symmetric:",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/faest-128s-r3"
+    },
+    {
+      "id": "cbom:classic-mceliece-6688128f",
+      "area": "archives",
+      "what": "Classic McEliece mceliece6688128f: nothing by default: the second leg of the experimental archive suite purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 (X-Wing AND Classic McEliece",
+      "status": "pq",
+      "basis": "Post-quantum, code-based (binary Goppa codes):",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/classic-mceliece-6688128f"
+    },
+    {
+      "id": "cbom:ecdsa-p256",
+      "area": "passkeys",
+      "what": "ECDSA P-256: WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ecdsa-p256",
+      "reason": "WebAuthn platforms ship no post-quantum passkey yet; an approval expires in minutes and hybrid checkpoints cover old approvals",
+      "plan": "enrolment already asks ML-DSA-87/65/44 first (COSE -50, -49, -48): a platform that ships one is used at once; the hybrid passkey + ML-DSA-87 leg covers approvals today"
+    },
+    {
+      "id": "cbom:ecdh-p256",
+      "area": "encryption",
+      "what": "ECDH P-256: Web Push message encryption (RFC 8291), as the push standard fixes it",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ecdh-p256",
+      "reason": "Web Push (RFC 8291) fixes it; a push carries only an opaque reference, checked before every send",
+      "plan": "move when the push standard adds a post-quantum key agreement; the terms stay behind Purser's own hybrid TLS"
+    },
+    {
+      "id": "cbom:rsa",
+      "area": "signatures",
+      "what": "RSA: verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wal",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/rsa",
+      "reason": "only verifying what outside parties sign with it (Google and OIDC ID tokens, RS256 passkeys, eIDAS certificates, Apple Wallet); nothing of Purser's own is signed with it to last",
+      "plan": "follow each party's move to ML-DSA; nothing to change on Purser's side first"
+    },
+    {
+      "id": "cbom:rsassa-pss-4096-sha384",
+      "area": "signatures",
+      "what": "RSASSA-PSS (RSA-4096, SHA-384): verifying AMD's SEV-SNP certificate chain (ARK self-signed, ARK -> ASK/ASVK -> VCEK/VLEK; ARK pinned) before Purser trusts the confidential notary's key (src/at",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/rsassa-pss-4096-sha384",
+      "reason": "AMD's SEV-SNP root of trust chooses it",
+      "plan": "move the verifier to AMD's post-quantum endorsement chain when AMD publishes one"
+    },
+    {
+      "id": "cbom:ecdsa-p384",
+      "area": "signatures",
+      "what": "ECDSA P-384: verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's ",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ecdsa-p384",
+      "reason": "AMD SEV-SNP reports and Apple's App Attest chain are signed with it; a forgery needs it broken at verification, not later",
+      "plan": "follow AMD's and Apple's post-quantum chains when published (docs/security/post-quantum.md)"
+    },
+    {
+      "id": "cbom:kms-symmetric-wrap",
+      "area": "symmetric",
+      "what": "AES-256 key wrapping in the company's KMS: wrapping each per-value data key under a key in the company's own KMS (AWS KMS SYMMETRIC_DEFAULT, AES-256-GCM in its HSMs; Cloud KMS GOOGLE_SYMMETRIC_ENCRYPTION",
+      "status": "symmetric",
+      "basis": "Symmetric, 256-bit:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/kms-symmetric-wrap"
+    },
+    {
+      "id": "cbom:rsa-oaep",
+      "area": "encryption",
+      "what": "RSA-OAEP: the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it; and Purser OS's device attestation, which makes ",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/rsa-oaep",
+      "reason": "the ICC partner's JWE format fixes it, and the TPM's endorsement-key template does",
+      "plan": "every ICC call already rides TLS 1.3 offering X25519MLKEM768 alone; move when the partner opens a post-quantum key transport"
+    },
+    {
+      "id": "cbom:ecdsa-secp256k1",
+      "area": "signatures",
+      "what": "ECDSA secp256k1: on-chain mandates and x402 payments (EIP-712 typed data, Alta/Metal testnet; test money only)",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm, as for every EVM chain today; the chain, not Purser, would have to move.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/ecdsa-secp256k1",
+      "reason": "the EVM chain fixes it (testnet only, test money)",
+      "plan": "the chain, not Purser, has to move; follow the testnet's post-quantum account scheme when it has one"
+    },
+    {
+      "id": "cbom:keccak-256",
+      "area": "symmetric",
+      "what": "Keccak-256: EVM hashing: mandate references, EIP-712 digests, addresses",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack (as SHA-256).",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/keccak-256"
+    },
+    {
+      "id": "cbom:csprng",
+      "area": "symmetric",
+      "what": "CSPRNG: nonces, IVs, challenges, ids, secrets; WebAuthn challenges, session tokens, API keys, AES-GCM IVs and signed-request nonces through src/crypto/random.ts (self-t",
+      "status": "symmetric",
+      "basis": "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it, so a quantum RNG would add nothing.",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/csprng"
+    },
+    {
+      "id": "cbom:rescue-rp64-256",
+      "area": "symmetric",
+      "what": "Rescue-Prime (Rp64_256, Rescue-XLIX): the per-payment STARK (docs/security/stark-proofs.md): the terms and policy commitments, the payee allowlist's Merkle tree, evaluated inside the proof's trace (",
+      "status": "symmetric",
+      "basis": "Not broken by a known quantum attack:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/rescue-rp64-256"
+    },
+    {
+      "id": "cbom:stark-winterfell",
+      "area": "other",
+      "what": "STARK (Winterfell 0.13.1: FRI, DEEP-ALI): a per-payment public attestation that the payment met its tenant's committed policy (limit or the CFO's tier bit, payee allowlist, currency), verified offline i",
+      "status": "pq",
+      "basis": "Hash-based:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/stark-winterfell"
+    },
+    {
+      "id": "cbom:shamir-gf256",
+      "area": "other",
+      "what": "Shamir's Secret Sharing over GF(2^8): offline backup and recovery of the long-term secrets (npm run key-split): the runner's checkpoint key file, from whose Ed25519 seed the ML-DSA-65 key is derived",
+      "status": "symmetric",
+      "basis": "Information-theoretically secure:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/shamir-gf256"
+    },
+    {
+      "id": "cbom:frost-ed25519-sha512",
+      "area": "signatures",
+      "what": "FROST(Ed25519, SHA-512): threshold signing (npm run frost): a t-of-n quorum of custodians makes an ordinary Ed25519 signature under one group key (the checkpoint key can be split keepin",
+      "status": "classical-only",
+      "basis": "Broken by Shor's algorithm like Ed25519 (RFC 9591 section 7:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/frost-ed25519-sha512",
+      "reason": "custody, not quantum resistance: there is no standardised threshold ML-DSA (NIST IR 8214C calls for submissions)",
+      "plan": "the ML-DSA-65 half of the hybrid records answers the quantum part; adopt a standardised threshold ML-DSA when NIST names one"
+    },
+    {
+      "id": "cbom:bfv-n16384-q410",
+      "area": "encryption",
+      "what": "BFV (homomorphic encryption, N=16384, log q=410, t=65537): the FHE prototype, off by default (PURSER_FHE_PROTOTYPE=1 and the crypto-agility switch's fhe-scheme): an evaluator (a partner's fraud service or notary) checks",
+      "status": "pq",
+      "basis": "Lattice-based (Ring-LWE):",
+      "active": false,
+      "evidence": "docs/security/cbom.cdx.json#crypto/algorithm/bfv-n16384-q410"
+    },
+    {
+      "id": "cbom:tls-1.3",
+      "area": "tls",
+      "what": "TLS 1.3 (Cloudflare edge): every connection to kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev (terminated by Cloudflare, not by code here)",
+      "status": "hybrid",
+      "basis": "Key exchange hybrid post-quantum (X25519MLKEM768:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/protocol/tls-1.3"
+    },
+    {
+      "id": "cbom:tls-1.3-runner-outbound",
+      "area": "tls",
+      "what": "TLS 1.3 (runner, outbound to partners): every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_",
+      "status": "hybrid",
+      "basis": "Key exchange hybrid post-quantum (X25519MLKEM768:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/protocol/tls-1.3-runner-outbound"
+    },
+    {
+      "id": "cbom:tls-1.3-pq-mtls-own-channels",
+      "area": "tls",
+      "what": "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels): the channels where Purser runs both ends (4 Dec 2026): the notary dial-out (N2 to N1's hub) when the hub's certificate is from Purser's private CA (notary/src/d",
+      "status": "pq",
+      "basis": "Post-quantum end to end:",
+      "active": true,
+      "evidence": "docs/security/cbom.cdx.json#crypto/protocol/tls-1.3-pq-mtls-own-channels"
+    },
+    {
+      "id": "os:release-slh-dsa",
+      "area": "signatures",
+      "what": "SLH-DSA (FIPS 205): every release's SHA256SUMS, checked before an update is installed",
+      "status": "pq",
+      "basis": "os-cbom: pq",
+      "active": true,
+      "evidence": "appliance/scripts/sign-release.sh"
+    },
+    {
+      "id": "os:release-hss",
+      "area": "signatures",
+      "what": "HSS/LMS (RFC 8554, SP 800-208): a second, stateful hash-based signature over SHA256SUMS; both must verify",
+      "status": "pq",
+      "basis": "os-cbom: pq",
+      "active": true,
+      "evidence": "appliance/scripts/sign-release.sh"
+    },
+    {
+      "id": "os:usr-verity-hash",
+      "area": "boot",
+      "what": "SHA-256 Merkle tree (dm-verity): every block of the read-only /usr",
+      "status": "symmetric",
+      "basis": "os-cbom: symmetric",
+      "active": true,
+      "evidence": "appliance/mkosi.repart/11-usr-verity.conf"
+    },
+    {
+      "id": "os:root-disk",
+      "area": "boot",
+      "what": "LUKS2, AES-256-XTS (systemd-repart's default): the writable root and every key at rest",
+      "status": "symmetric",
+      "basis": "os-cbom: symmetric",
+      "active": true,
+      "evidence": "appliance/mkosi.extra/usr/lib/repart.d/40-root.conf"
+    },
+    {
+      "id": "os:ssh-kex",
+      "area": "ssh",
+      "what": "ML-KEM-768 + X25519 (mlkem768x25519-sha256), sntrup761x25519: remote administration (the remote-admin profile only)",
+      "status": "hybrid",
+      "basis": "os-cbom: hybrid",
+      "active": true,
+      "evidence": "appliance/mkosi.profiles/remote-admin/mkosi.extra/usr/lib/ssh/sshd_config.d/10-purser.conf"
+    },
+    {
+      "id": "os:tunnel",
+      "area": "vpn",
+      "what": "WireGuard (X25519, ChaCha20-Poly1305) with Rosenpass's post-quantum pre-shared key (Classic McEliece, ML-KEM): the link to the notary N1",
+      "status": "hybrid",
+      "basis": "os-cbom: hybrid",
+      "active": true,
+      "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-tunnel"
+    },
+    {
+      "id": "os:secure-boot-db",
+      "area": "boot",
+      "what": "RSA-2048 (UEFI db): systemd-boot and every UKI at boot",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/KEYS.md",
+      "reason": "UEFI Secure Boot verifies RSA and ECDSA only; the image the UKI boots is also covered by the release's SLH-DSA and HSS signatures, checked before it is installed",
+      "plan": "keep the release's SLH-DSA and HSS checks before install; move when UEFI defines a post-quantum signature"
+    },
+    {
+      "id": "os:secure-boot-pk-kek",
+      "area": "boot",
+      "what": "RSA-2048 (UEFI PK, KEK): the db and its updates",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/KEYS.md",
+      "reason": "the firmware's own format; kept offline as shares, used once",
+      "plan": "offline as shares, used once; move with UEFI"
+    },
+    {
+      "id": "os:usr-verity-signature",
+      "area": "boot",
+      "what": "RSA-3072 PKCS#7: the /usr root hash the kernel trusts",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/KEYS.md",
+      "reason": "the kernel's keyring verifies PKCS#7 RSA; the same root hash is in SHA256SUMS under the post-quantum signatures",
+      "plan": "the same root hash is under the post-quantum release signatures; move when the kernel keyring verifies ML-DSA"
+    },
+    {
+      "id": "os:pcr-policy-signature",
+      "area": "boot",
+      "what": "RSA-2048: the expected PCR 11 values a disk unlock needs",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/KEYS.md",
+      "reason": "TPM 2.0 policies take RSA or ECC signatures only",
+      "plan": "move when TPM 2.0 adds a post-quantum algorithm (TCG); the measured values are hashes"
+    },
+    {
+      "id": "os:tpm-seal",
+      "area": "boot",
+      "what": "TPM 2.0 storage hierarchy (RSA-2048 or ECC P-256), with a PIN: the disk key, sealed to the PCRs",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-firstboot",
+      "reason": "TPM 2.0 has no post-quantum algorithm; the sealed blob never leaves the chip, and a PIN with the dictionary-attack lockout (P05-007) stands in front of it",
+      "plan": "move when TPM 2.0 adds a post-quantum algorithm; the PIN with the dictionary-attack lockout stands in front"
+    },
+    {
+      "id": "os:crx-signature",
+      "area": "signatures",
+      "what": "RSA-2048: the post-quantum authenticator extension's id",
+      "status": "classical-only",
+      "basis": "the image's own format or hardware fixes a classical algorithm",
+      "active": true,
+      "evidence": "appliance/KEYS.md",
+      "reason": "Chromium's CRX format signs with RSA or ECDSA; the extension's code is in the signed /usr",
+      "plan": "the extension's code is in the signed /usr; move when Chromium's CRX format signs with ML-DSA"
+    }
+  ]
+}

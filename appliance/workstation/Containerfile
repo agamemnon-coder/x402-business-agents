@@ -22,11 +22,13 @@ ARG IMAGE_VERSION=dev
 # Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need. The full profile's login
 # background (/usr/libexec/purser/purser-gdm-background) needs gresource and glib-compile-resources, which Fedora ships
 # in glib2-devel, not in the desktop image; plymouth-scripts (plymouth-set-default-theme) is named so it is never assumed.
+# crypto-policies-scripts (update-crypto-policies) sets the PURSER-PQ subpolicy below; wireguard-tools (wg) lets
+# purser-vpn-pqpsk put the post-quantum pre-shared key on a WireGuard peer (src/vpn.ts). Both are named, never assumed.
 # (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="llama-cpp usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
+    common="llama-cpp usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \
@@ -90,6 +92,8 @@ RUN set -eux; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
     systemd-sysusers; \
+    update-crypto-policies --no-reload --set DEFAULT:PURSER-PQ; \
+    grep -qx "DEFAULT:PURSER-PQ" /etc/crypto-policies/config; \
     chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.d/10-purser-base.conf; \
     install -D -m 0600 /usr/share/purser/usbguard/ipc-purser-desktop.conf "/etc/usbguard/IPCAccessControl.d/:purser-desktop"; \
     chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \

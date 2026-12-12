@@ -5,7 +5,9 @@
  * from a connection is read or shown.
  */
 import { spawnSync } from "node:child_process";
-import { isIP } from "node:net";
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createConnection, createServer, isIP, type Server, type Socket } from "node:net";
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { z } from "zod";
 
 export const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -63,4 +65,203 @@ export function parseTrace(text: string): { ip: string; country: string | null; 
   const f = Object.fromEntries(text.split("\n").map((l) => l.split("=")).filter((x) => x.length === 2).map(([k, v]) => [k!.trim(), v!.trim()]));
   const ip = z.string().refine((x) => isIP(x) !== 0).parse(f.ip);
   return { ip, country: /^[A-Z]{2}$/.test(f.loc ?? "") ? f.loc! : null, warp: f.warp === "on" || f.warp === "plus" };
+}
+
+// --- The post-quantum pre-shared key (purser-vpn-pqpsk) -------------------------------------------------------------
+//
+// WireGuard's own handshake is X25519 only: traffic recorded today can be opened by a quantum computer later. Its
+// pre-shared key (PSK) is mixed into every handshake, so a PSK that only a post-quantum exchange produced protects the
+// tunnel even if X25519 falls. Rosenpass does exactly that, but Fedora 44, 45 and Rawhide do not package it (searched on
+// packages.fedoraproject.org, 12 Dec 2026), and the appliance builds it from a pinned source tree (appliance/
+// mkosi.build.chroot). The Workstation therefore carries its own, smaller exchange, modelled on Rosenpass's shape:
+//
+//   each peer has a static ML-KEM-768 key pair (FIPS 203), and each pins the other's public key;
+//   I -> R  M1: an ephemeral ML-KEM-768 public key ekE, ctR = Encaps(R's static key), a 32-byte nonce;
+//   R -> I  M2: ctI = Encaps(I's static key), ctE = Encaps(ekE), a 32-byte nonce, a key-confirmation tag;
+//   I -> R  M3: I's key-confirmation tag.
+//   PSK || MK = HKDF-SHA-256(ssR || ssI || ssE, salt = SHA-256(transcript), info = PQPSK_VERSION), 32 bytes each.
+//
+// Only the holder of R's static secret opens ctR and only the holder of I's opens ctI, so each side is authenticated
+// by its pinned post-quantum key, not by WireGuard's X25519; ekE is thrown away after one exchange, so a static key
+// stolen later does not open an earlier PSK. A tag that does not verify (a wrong key, a changed byte, ML-KEM's implicit
+// rejection) means no PSK is set: never a classical fallback dressed as post-quantum. The exchange runs INSIDE the
+// tunnel, to the responder's tunnel address, so the kill switch (killswitchRules above, oifname "wg*") is unchanged.
+// Each exchange is independent of the last (no chaining), so one lost message is mended by the next round; WireGuard
+// keeps the current session for up to three minutes after its PSK changes, and a round runs every minute by default.
+
+export const PQPSK_VERSION = "purser/vpn-pqpsk/v1";
+const EK_LEN = 1184, CT_LEN = 1088, SEED_LEN = 64, NONCE_LEN = 32, TAG_LEN = 32;
+const b64 = (n: number) => z.string().max(Math.ceil(n / 3) * 4 + 4).transform((x, ctx) => { const b = Buffer.from(x, "base64"); if (b.length !== n || b.toString("base64") !== x) { ctx.addIssue({ code: "custom", message: `not ${n} bytes of base64` }); return z.NEVER; } return new Uint8Array(b); });
+/** A WireGuard public key: 32 bytes, base64. */
+export const WgKey = z.string().regex(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$/);
+const IfName = z.string().regex(/^[A-Za-z0-9_-]{1,15}$/);
+const Addr = z.strictObject({ ip: z.string().refine((x) => isIP(x) !== 0, "not an IP address"), port: z.number().int().min(1).max(65535) });
+
+/** /etc/purser/vpn-pq/<iface>.json (root's, read as data). The peer's ML-KEM public key is pinned here. */
+export const PqPskConfig = z.strictObject({
+  version: z.literal(1),
+  iface: IfName,
+  role: z.enum(["initiator", "responder"]),
+  /** The WireGuard peer whose PSK this sets (its public key, as `wg show` prints it). */
+  peer: WgKey,
+  /** The peer's static ML-KEM-768 public key (1184 bytes, base64): `purser-vpn-pqpsk keygen` printed it on the peer. */
+  peer_mlkem: z.string().max(1600),
+  /** Initiator: the responder's address inside the tunnel. Responder: the address it listens on, inside the tunnel. */
+  responder: Addr,
+  /** Responder only: the one tunnel address an exchange is taken from (the peer's). */
+  allow_from: z.string().refine((x) => isIP(x) !== 0, "not an IP address").optional(),
+  interval_s: z.number().int().min(30).max(120).default(60),
+}).refine((c) => c.role === "initiator" || !!c.allow_from, { message: "a responder needs allow_from: the peer's tunnel address" });
+export type PqPskConfig = z.infer<typeof PqPskConfig>;
+
+/** A peer's static ML-KEM-768 key pair from its 64-byte seed (FIPS 203 d || z). */
+export function pqKeyFromSeed(seed: Uint8Array): { publicKey: Uint8Array; secretKey: Uint8Array } {
+  if (seed.length !== SEED_LEN) throw new Error(`an ML-KEM-768 seed is ${SEED_LEN} bytes`);
+  return ml_kem768.keygen(seed);
+}
+/** The pinned peer key, checked: exactly 1184 bytes of canonical base64. */
+export function pinnedPeerKey(c: PqPskConfig): Uint8Array {
+  const r = b64(EK_LEN).safeParse(c.peer_mlkem);
+  if (!r.success) throw new Error(`peer_mlkem in /etc/purser/vpn-pq/${c.iface}.json is not an ML-KEM-768 public key (1184 bytes, base64): no post-quantum key can be made, the VPN stays classical only`);
+  return r.data;
+}
+/** A short, public fingerprint of a key or PSK (domain-separated SHA-256, 16 hex): safe to show and to log. */
+export const fingerprint = (label: string, bytes: Uint8Array) => createHash("sha256").update(`${PQPSK_VERSION} ${label}\0`).update(bytes).digest("hex").slice(0, 16);
+
+const M1 = z.strictObject({ v: z.literal(PQPSK_VERSION), ekE: b64(EK_LEN), ctR: b64(CT_LEN), nI: b64(NONCE_LEN) });
+const M2 = z.strictObject({ v: z.literal(PQPSK_VERSION), ctI: b64(CT_LEN), ctE: b64(CT_LEN), nR: b64(NONCE_LEN), tagR: b64(TAG_LEN) });
+const M3 = z.strictObject({ v: z.literal(PQPSK_VERSION), tagI: b64(TAG_LEN) });
+const enc = (u: Uint8Array) => Buffer.from(u).toString("base64");
+
+function transcript(ekI: Uint8Array, ekR: Uint8Array, m1: z.infer<typeof M1>, ctI: Uint8Array, ctE: Uint8Array, nR: Uint8Array): Buffer {
+  const h = createHash("sha256").update(`${PQPSK_VERSION} transcript\0`);
+  for (const part of [ekI, ekR, m1.ekE, m1.ctR, m1.nI, ctI, ctE, nR]) h.update(part);
+  return h.digest();
+}
+function keys(ssR: Uint8Array, ssI: Uint8Array, ssE: Uint8Array, th: Buffer): { psk: Buffer; mk: Buffer } {
+  const okm = Buffer.from(hkdfSync("sha256", Buffer.concat([ssR, ssI, ssE]), th, PQPSK_VERSION, 64));
+  return { psk: okm.subarray(0, 32), mk: okm.subarray(32) };
+}
+const tag = (mk: Buffer, who: "initiator" | "responder", th: Buffer) => createHmac("sha256", mk).update(`${PQPSK_VERSION} confirm ${who}\0`).update(th).digest();
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
+
+export interface PqParty { seed: Uint8Array; peerEk: Uint8Array }
+/** Initiator, step 1: M1, and what step 3 needs. */
+export function pqPskStart(me: PqParty, rand: (n: number) => Uint8Array = (n) => new Uint8Array(randomBytes(n))) {
+  const own = pqKeyFromSeed(me.seed), eph = ml_kem768.keygen(rand(SEED_LEN));
+  const r = ml_kem768.encapsulate(me.peerEk, rand(32));
+  const m1 = { v: PQPSK_VERSION, ekE: eph.publicKey, ctR: r.cipherText, nI: rand(NONCE_LEN) } as z.infer<typeof M1>;
+  return { msg: { v: PQPSK_VERSION, ekE: enc(m1.ekE), ctR: enc(m1.ctR), nI: enc(m1.nI) }, state: { own, eph, ssR: r.sharedSecret, m1, peerEk: me.peerEk } };
+}
+/** Responder, step 2: checks M1, answers M2; the PSK is kept pending until M3 confirms it. */
+export function pqPskRespond(me: PqParty, msg1: unknown, rand: (n: number) => Uint8Array = (n) => new Uint8Array(randomBytes(n))) {
+  const m1 = M1.parse(msg1);
+  const own = pqKeyFromSeed(me.seed);
+  const ssR = ml_kem768.decapsulate(m1.ctR, own.secretKey);
+  const i = ml_kem768.encapsulate(me.peerEk, rand(32)), e = ml_kem768.encapsulate(m1.ekE, rand(32)), nR = rand(NONCE_LEN);
+  const th = transcript(me.peerEk, own.publicKey, m1, i.cipherText, e.cipherText, nR);
+  const k = keys(ssR, i.sharedSecret, e.sharedSecret, th);
+  return { msg: { v: PQPSK_VERSION, ctI: enc(i.cipherText), ctE: enc(e.cipherText), nR: enc(nR), tagR: enc(tag(k.mk, "responder", th)) }, pending: { psk: k.psk, mk: k.mk, th } };
+}
+/** Initiator, step 3: checks R's tag (only R's static secret could make it), answers M3 and returns the PSK. */
+export function pqPskFinish(state: ReturnType<typeof pqPskStart>["state"], msg2: unknown): { msg: { v: string; tagI: string }; psk: Buffer } {
+  const m2 = M2.parse(msg2);
+  const ssI = ml_kem768.decapsulate(m2.ctI, state.own.secretKey), ssE = ml_kem768.decapsulate(m2.ctE, state.eph.secretKey);
+  const th = transcript(state.own.publicKey, state.peerEk, state.m1, m2.ctI, m2.ctE, m2.nR);
+  const k = keys(state.ssR, ssI, ssE, th);
+  if (!same(tag(k.mk, "responder", th), m2.tagR)) throw new Error("the responder's confirmation does not verify: it does not hold the pinned ML-KEM key, or the exchange was changed. No key is set");
+  return { msg: { v: PQPSK_VERSION, tagI: enc(tag(k.mk, "initiator", th)) }, psk: k.psk };
+}
+/** Responder, step 4: checks I's tag (only I's static secret could make it) and returns the PSK. */
+export function pqPskConfirm(pending: ReturnType<typeof pqPskRespond>["pending"], msg3: unknown): Buffer {
+  const m3 = M3.parse(msg3);
+  if (!same(tag(pending.mk, "initiator", pending.th), m3.tagI)) throw new Error("the initiator's confirmation does not verify: it does not hold the pinned ML-KEM key, or the exchange was changed. No key is set");
+  return pending.psk;
+}
+
+/** One newline-terminated JSON message from a socket, at most 8 KiB, within `ms`. */
+function readLine(sock: Socket, ms: number): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    const done = (err: Error | null, v?: unknown) => { clearTimeout(t); sock.off("data", onData); sock.off("error", onErr); sock.off("end", onEnd); if (err) reject(err); else resolve(v); };
+    const onData = (d: Buffer) => { buf += d.toString("utf8"); const i = buf.indexOf("\n"); if (i >= 0) { try { done(null, JSON.parse(buf.slice(0, i))); } catch { done(new Error("not a JSON message")); } } else if (buf.length > 8192) done(new Error("message too long")); };
+    const onErr = (e: Error) => done(e), onEnd = () => done(new Error("closed before a whole message"));
+    const t = setTimeout(() => done(new Error("timed out")), ms);
+    sock.on("data", onData); sock.on("error", onErr); sock.on("end", onEnd);
+  });
+}
+const send = (sock: Socket, m: unknown) => sock.write(`${JSON.stringify(m)}\n`);
+
+/** Initiator: one exchange with the responder inside the tunnel; the PSK, or an error (no key is set then). */
+export async function pqPskInitiate(c: PqPskConfig, seed: Uint8Array, ms = 5000): Promise<Buffer> {
+  const peerEk = pinnedPeerKey(c);
+  const sock = createConnection({ host: c.responder.ip, port: c.responder.port });
+  try {
+    await new Promise<void>((res, rej) => { sock.once("connect", res); sock.once("error", rej); setTimeout(() => rej(new Error("no answer from the responder")), ms); });
+    const s = pqPskStart({ seed, peerEk });
+    send(sock, s.msg);
+    const f = pqPskFinish(s.state, await readLine(sock, ms));
+    send(sock, f.msg);
+    const ack = z.strictObject({ v: z.literal(PQPSK_VERSION), ok: z.literal(true) }).safeParse(await readLine(sock, ms));
+    if (!ack.success) throw new Error("the responder did not take the key");
+    return f.psk;
+  } finally { sock.destroy(); }
+}
+
+/** Responder: answers one exchange per connection, from `allow_from` only; `onKey` gets each confirmed PSK. */
+export function pqPskServe(c: PqPskConfig, seed: Uint8Array, onKey: (psk: Buffer) => void, onRefuse: (why: string) => void = () => {}, ms = 5000): Server {
+  const peerEk = pinnedPeerKey(c);
+  let busy = false;
+  const server = createServer((sock) => {
+    const from = (sock.remoteAddress ?? "").replace(/^::ffff:/, "");
+    if (from !== c.allow_from || busy) { onRefuse(busy ? "an exchange is already running" : `an exchange from ${from || "?"}, not ${c.allow_from}`); sock.destroy(); return; }
+    busy = true;
+    void (async () => {
+      try {
+        const r = pqPskRespond({ seed, peerEk }, await readLine(sock, ms));
+        send(sock, r.msg);
+        const psk = pqPskConfirm(r.pending, await readLine(sock, ms));
+        onKey(psk);
+        send(sock, { v: PQPSK_VERSION, ok: true });
+      } catch (e) { onRefuse((e as Error).message); } finally { busy = false; sock.end(); }
+    })();
+  });
+  server.listen(c.responder.port, c.responder.ip);
+  return server;
+}
+
+/** `wg set <iface> peer <key> preshared-key <file>`: the argv, from checked values only. */
+export const wgSetPskArgs = (c: PqPskConfig, file: string) => ["set", IfName.parse(c.iface), "peer", WgKey.parse(c.peer), "preshared-key", file];
+
+/** What purser-vpn-pqpsk writes after each PSK it set: public, no secret (the PSK only by its fingerprint). */
+export const PqPskState = z.strictObject({ version: z.literal(1), iface: IfName, role: z.enum(["initiator", "responder"]), at: z.string().datetime(), rounds: z.number().int().min(1), interval_s: z.number().int().min(30).max(120), psk_id: z.string().regex(/^[0-9a-f]{16}$/), peer_mlkem_id: z.string().regex(/^[0-9a-f]{16}$/) });
+export type PqPskState = z.infer<typeof PqPskState>;
+export const pqStatePath = (iface: string) => `/run/purser/vpn-pq/${IfName.parse(iface)}/state.json`;
+
+export type VpnPq = { mode: "pq-psk"; detail: string } | { mode: "classical-only"; detail: string } | { mode: "unknown"; detail: string };
+/**
+ * What a connection's key exchange is, said plainly. Post-quantum only while purser-vpn-pqpsk renewed the PSK within
+ * three rounds; anything else (no state, a stale one, a state for another interface) is "classical only", with why.
+ */
+export function vpnPqStatus(conn: Pick<Conn, "type" | "device" | "active">, stateJson: unknown, nowMs: number): VpnPq {
+  if (conn.type !== "wireguard") return { mode: "unknown", detail: "not WireGuard: Purser cannot tell or add a post-quantum key for this VPN; take its provider's word" };
+  const st = PqPskState.safeParse(stateJson);
+  if (!st.success || st.data.iface !== conn.device) return { mode: "classical-only", detail: "classical only: WireGuard's X25519 alone, no post-quantum pre-shared key on this tunnel (purser-vpn-pqpsk is not set up for it). Traffic recorded today could be opened by a quantum computer later" };
+  const age = (nowMs - Date.parse(st.data.at)) / 1000;
+  if (!(age >= -60) || age > 3 * st.data.interval_s) return { mode: "classical-only", detail: `classical only: the post-quantum key was last renewed ${Math.round(age)} s ago and is not being renewed (every ${st.data.interval_s} s expected), so it cannot be vouched for` };
+  return { mode: "pq-psk", detail: `post-quantum: WireGuard with an ML-KEM-768 pre-shared key, renewed ${Math.max(0, Math.round(age))} s ago (key ${st.data.psk_id}, peer ML-KEM key ${st.data.peer_mlkem_id})` };
+}
+
+/** The VPN list with each connected tunnel's key exchange, and one line for the whole: never silent when classical. */
+export function withPq(list: { connections: Conn[]; note: string | null }, readState: (path: string) => unknown, nowMs: number) {
+  const connections = list.connections.map((c) => {
+    if (!c.active) return { ...c, pq: null };
+    const st = ((): unknown => { try { return readState(pqStatePath(c.device)); } catch { return null; } })();
+    return { ...c, pq: vpnPqStatus(c, st, nowMs) };
+  });
+  const up = connections.filter((c) => c.pq);
+  const of = (m: VpnPq["mode"]) => up.filter((c) => c.pq!.mode === m);
+  const say = (cs: typeof up) => cs.map((c) => `${c.name}: ${c.pq!.detail}`).join("; ");
+  const pq: VpnPq | null = !up.length ? null : of("classical-only").length ? { mode: "classical-only", detail: say(of("classical-only")) } : of("unknown").length ? { mode: "unknown", detail: say(of("unknown")) } : { mode: "pq-psk", detail: say(up) };
+  return { ...list, connections, pq };
 }

@@ -15,6 +15,8 @@ export const SSH_CONFIGS = [
   { file: "node-linux/ssh/50-purser-node.conf", side: "server", machine: "N2 (the ThinkPad, Fedora, OpenSSH 10.6p1)" },
   { file: "appliance/mkosi.profiles/remote-admin/mkosi.extra/usr/lib/ssh/sshd_config.d/10-purser.conf", side: "server", machine: "the appliance's remote-admin profile (off by default)" },
   { file: "ops/go-live/ssh/admin-ssh_config", side: "client", machine: "the owner's SSH client (OpenSSH 9.9 or later)" },
+  { file: "appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf", side: "client", machine: "Purser OS Workstation, system-wide client (Fedora 45, OpenSSH 10.x)" },
+  { file: "appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf", side: "server", machine: "Purser OS Workstation, sshd if turned on (off in Silverblue)" },
 ] as const;
 export const APPLIANCE_PRESET = "appliance/mkosi.extra/usr/lib/systemd/system-preset/10-purser.preset";
 

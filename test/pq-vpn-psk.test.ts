@@ -1,0 +1,206 @@
+// Purser OS Workstation, VPN: a post-quantum pre-shared key for WireGuard (appliance/workstation/src/vpn.ts,
+// bin/purser-vpn-pqpsk.ts, purser-vpn-pqpsk@.service). Fedora ships no Rosenpass, so the Workstation runs its own
+// ML-KEM-768 exchange inside the tunnel and sets WireGuard's PSK from it. Refusals first: a wrong pinned key, a changed
+// byte, a malformed message, an exchange from another address, a missing config or seed: no PSK is set, and the VPN is
+// shown as "classical only", never silently. Then the exchange end to end on loopback, two processes and a fake `wg`.
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { PROGRAMS } from "../appliance/workstation/scripts/bundle.js";
+import { posture, type PostureInputs } from "../appliance/workstation/src/posture.js";
+import { killswitchRules, pinnedPeerKey, pqKeyFromSeed, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
+
+const WS = join(process.cwd(), "appliance/workstation");
+const seedOf = (n: number) => new Uint8Array(64).fill(n);
+const I = seedOf(1), R = seedOf(2), X = seedOf(3);
+const ek = (s: Uint8Array) => pqKeyFromSeed(s).publicKey;
+const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
+const WG_PEER = Buffer.alloc(32, 0x11).toString("base64"); // a made-up WireGuard public key
+const made: string[] = [], procs: ChildProcess[] = [];
+afterEach(() => { for (const p of procs.splice(0)) p.kill("SIGKILL"); for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
+const temp = () => { const d = mkdtempSync(join(tmpdir(), "pq-vpn-")); made.push(d); return d; };
+const cfg = (over: Partial<Record<string, unknown>> = {}) => PqPskConfig.parse({ version: 1, iface: "wg0", role: "initiator", peer: WG_PEER, peer_mlkem: b64(ek(R)), responder: { ip: "127.0.0.1", port: 9 }, ...over });
+
+/** One whole exchange in memory: I pins `iPins`, R pins `rPins`. */
+function exchange(iPins = ek(R), rPins = ek(I), tamper: { m1?: (m: Record<string, string>) => void; m2?: (m: Record<string, string>) => void; m3?: (m: Record<string, string>) => void } = {}) {
+  const s = pqPskStart({ seed: I, peerEk: iPins });
+  const m1 = { ...s.msg } as Record<string, string>; tamper.m1?.(m1);
+  const r = pqPskRespond({ seed: R, peerEk: rPins }, m1);
+  const m2 = { ...r.msg } as Record<string, string>; tamper.m2?.(m2);
+  const f = pqPskFinish(s.state, m2);
+  const m3 = { ...f.msg } as Record<string, string>; tamper.m3?.(m3);
+  return { i: f.psk, r: pqPskConfirm(r.pending, m3) };
+}
+const flip = (x: string) => { const b = Buffer.from(x, "base64"); b.writeUInt8(b.readUInt8(7) ^ 1, 7); return b.toString("base64"); };
+
+describe("the ML-KEM-768 exchange: refusals", () => {
+  it("an initiator pinning the wrong responder key gets no key (the responder's confirmation fails)", () => {
+    expect(() => exchange(ek(X))).toThrow(/responder's confirmation does not verify.*No key is set/);
+  });
+  it("a responder pinning the wrong initiator key: the initiator refuses it", () => {
+    expect(() => exchange(ek(R), ek(X))).toThrow(/does not verify/);
+  });
+  it("one changed byte anywhere is refused: M1's ciphertext, M2's ciphertexts and nonce, M3's tag", () => {
+    expect(() => exchange(undefined, undefined, { m1: (m) => { m.ctR = flip(m.ctR!); } })).toThrow(/does not verify/);
+    expect(() => exchange(undefined, undefined, { m1: (m) => { m.nI = flip(m.nI!); } })).toThrow(/does not verify/);
+    expect(() => exchange(undefined, undefined, { m2: (m) => { m.ctE = flip(m.ctE!); } })).toThrow(/does not verify/);
+    expect(() => exchange(undefined, undefined, { m2: (m) => { m.ctI = flip(m.ctI!); } })).toThrow(/does not verify/);
+    expect(() => exchange(undefined, undefined, { m2: (m) => { m.nR = flip(m.nR!); } })).toThrow(/does not verify/);
+    expect(() => exchange(undefined, undefined, { m3: (m) => { m.tagI = flip(m.tagI!); } })).toThrow(/initiator's confirmation does not verify/);
+  });
+  it("a malformed message is refused before any ML-KEM operation: wrong lengths, other versions, extra fields, non-canonical base64", () => {
+    expect(() => exchange(undefined, undefined, { m1: (m) => { m.ekE = b64(new Uint8Array(1183)); } })).toThrow(/1184 bytes/);
+    expect(() => exchange(undefined, undefined, { m1: (m) => { m.v = "purser/vpn-pqpsk/v0"; } })).toThrow();
+    expect(() => exchange(undefined, undefined, { m2: (m) => { m.extra = "x"; } })).toThrow();
+    expect(() => exchange(undefined, undefined, { m3: (m) => { m.tagI = `${m.tagI!.slice(0, -1)}`; } })).toThrow(/32 bytes/);
+  });
+  it("a config without a usable pinned key, or a responder that would take an exchange from anyone, is refused", () => {
+    expect(() => pinnedPeerKey(cfg({ peer_mlkem: b64(new Uint8Array(32)) }))).toThrow(/classical only/);
+    expect(PqPskConfig.safeParse({ version: 1, iface: "wg0", role: "responder", peer: WG_PEER, peer_mlkem: b64(ek(I)), responder: { ip: "10.0.0.1", port: 7477 } }).success).toBe(false);
+    expect(PqPskConfig.safeParse({ ...cfg(), iface: "wg0; rm -rf /" }).success).toBe(false);
+    expect(PqPskConfig.safeParse({ ...cfg(), peer: "not-a-key" }).success).toBe(false);
+    expect(PqPskConfig.safeParse({ ...cfg(), interval_s: 600 }).success).toBe(false);
+    expect(() => wgSetPskArgs({ ...cfg(), iface: "wg0 x" } as PqPskConfig, "/run/x")).toThrow();
+  });
+});
+
+describe("the ML-KEM-768 exchange: what it gives", () => {
+  it("both ends get the same 32-byte key, a fresh one each round (an ephemeral key every time)", () => {
+    const a = exchange(), b = exchange();
+    expect(a.i.length).toBe(32);
+    expect(a.i.equals(a.r)).toBe(true);
+    expect(a.i.equals(b.i)).toBe(false);
+    expect(wgSetPskArgs(cfg(), "/run/purser/vpn-pq/wg0/psk")).toEqual(["set", "wg0", "peer", WG_PEER, "preshared-key", "/run/purser/vpn-pq/wg0/psk"]);
+  });
+
+  it("over a socket: the responder takes an exchange from its peer's address only", async () => {
+    const keys: Buffer[] = [], refused: string[] = [];
+    const rc = { ...cfg({ role: "responder", peer_mlkem: b64(ek(I)), allow_from: "127.0.0.1" }), responder: { ip: "127.0.0.1", port: 0 } }; // port 0: any free one
+    const srv = pqPskServe(rc, R, (k) => keys.push(k), (w) => refused.push(w));
+    await new Promise((r) => srv.once("listening", r));
+    const port = (srv.address() as AddressInfo).port;
+    const psk = await pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I);
+    expect(keys).toHaveLength(1);
+    expect(keys[0]!.equals(psk)).toBe(true);
+    // The wrong initiator key: the responder refuses it, nothing is set on either side.
+    await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port }, peer_mlkem: b64(ek(X)) }), I)).rejects.toThrow();
+    expect(keys).toHaveLength(1);
+    srv.close();
+    // A responder that allows another address refuses this one.
+    const other = pqPskServe({ ...rc, allow_from: "10.9.9.9" }, R, (k) => keys.push(k), (w) => refused.push(w));
+    await new Promise((r) => other.once("listening", r));
+    await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port: (other.address() as AddressInfo).port } }), I)).rejects.toThrow();
+    other.close();
+    expect(keys).toHaveLength(1);
+    expect(refused.join(" ")).toMatch(/not 10\.9\.9\.9/);
+  });
+});
+
+describe("the VPN says classical only when it is, never silently", () => {
+  const NOW = Date.parse("2026-12-12T12:00:00Z");
+  const st = (over: Partial<PqPskState> = {}): PqPskState => ({ version: 1, iface: "wg0", role: "initiator", at: "2026-12-12T11:59:30Z", rounds: 3, interval_s: 60, psk_id: "0123456789abcdef", peer_mlkem_id: "fedcba9876543210", ...over });
+  const wg = { type: "wireguard" as const, device: "wg0", active: true };
+  it("no state, a stale state, another interface's state: classical only, with why; a fresh one: post-quantum", () => {
+    expect(vpnPqStatus(wg, null, NOW)).toMatchObject({ mode: "classical-only", detail: expect.stringMatching(/^classical only: WireGuard's X25519 alone/) });
+    expect(vpnPqStatus(wg, st({ at: "2026-12-12T11:56:00Z" }), NOW)).toMatchObject({ mode: "classical-only", detail: expect.stringMatching(/not being renewed/) });
+    expect(vpnPqStatus(wg, st({ iface: "wg1" }), NOW).mode).toBe("classical-only");
+    expect(vpnPqStatus(wg, { ...st(), psk: "leaked" }, NOW).mode).toBe("classical-only");
+    expect(vpnPqStatus(wg, st(), NOW)).toMatchObject({ mode: "pq-psk", detail: expect.stringMatching(/ML-KEM-768 pre-shared key, renewed 30 s ago/) });
+    expect(vpnPqStatus({ ...wg, type: "vpn" }, st(), NOW).mode).toBe("unknown");
+  });
+  it("the VPN list carries it per connected tunnel and in one line; the Status panel shows the row", () => {
+    const list = { connections: [{ name: "Home", uuid: "0a1b2c3d-1111-4222-8333-444455556666", type: "wireguard" as const, device: "wg0", active: true }, { name: "Spare", uuid: "0a1b2c3d-1111-4222-8333-444455556667", type: "wireguard" as const, device: "", active: false }], note: null };
+    const none = withPq(list, () => null, NOW);
+    expect(none.pq).toMatchObject({ mode: "classical-only", detail: expect.stringMatching(/^Home: classical only/) });
+    expect(none.connections[1]!.pq).toBeNull();
+    const reads: string[] = [];
+    const fresh = withPq(list, (p) => { reads.push(p); return st(); }, NOW);
+    expect(reads).toEqual(["/run/purser/vpn-pq/wg0/state.json"]);
+    expect(fresh.pq!.mode).toBe("pq-psk");
+    const base = { uptime: null, firewall: { state: "running", zone: "purser", perService: "active" }, boot: { bootctl: "", lockdown: null, cmdline: "" }, updates: { booted: null, staged: null, timer: "", lastCheck: "never", available: null }, vault: null, usbguard: "active", auditd: "active", selinux: "Enforcing", integrity: null, seal: null, unlockKeys: 1 } as PostureInputs;
+    const row = (q: PostureInputs["vpnPq"]) => posture({ ...base, vpnPq: q }, NOW).rows.find((r) => r.id === "vpn_pq");
+    expect(row(none.pq)).toMatchObject({ value: "Classical only", level: "warn" });
+    expect(row(fresh.pq)).toMatchObject({ value: "Post-quantum", level: "ok" });
+    expect(row(null)).toMatchObject({ value: "No VPN up", level: "off" });
+    expect(row(undefined)).toBeUndefined();
+  });
+});
+
+describe("the shipped unit, the image and the kill switch", () => {
+  it("purser-vpn-pqpsk@.service runs the bundled program per interface, its key only in its own runtime directory", () => {
+    const u = readFileSync(join(WS, "rootfs/usr/lib/systemd/system/purser-vpn-pqpsk@.service"), "utf8");
+    expect(u).toMatch(/^ExecStart=\/usr\/bin\/node \/usr\/lib\/purser\/workstation\/purser-vpn-pqpsk\.mjs run %i$/m);
+    expect(u).toMatch(/^ConditionPathExists=\/etc\/purser\/vpn-pq\/%i\.json$/m);
+    expect(u).toMatch(/^RuntimeDirectory=purser\/vpn-pq\/%i$/m);
+    expect(u).toMatch(/^CapabilityBoundingSet=CAP_NET_ADMIN$/m);
+    expect(u).toMatch(/^ProtectSystem=strict$/m);
+    expect((PROGRAMS as readonly string[]).includes("purser-vpn-pqpsk")).toBe(true);
+    const cf = readFileSync(join(WS, "Containerfile"), "utf8");
+    expect(cf).toMatch(/common="[^"]*\bwireguard-tools\b[^"]*"/);
+    // Not enabled by the image: it needs the owner's keys first.
+    expect(cf).not.toMatch(/enable[^;]*purser-vpn-pqpsk/);
+  });
+  it("the kill switch is unchanged: out only through lo, wg*, tun*, DHCP and the VPN servers (the exchange runs inside wg*)", () => {
+    const r = killswitchRules([{ ip: "198.51.100.7", port: 51820 }]);
+    expect(r).toMatch(/policy drop;/);
+    expect(r).toMatch(/oifname "wg\*" accept/);
+    expect(r).toMatch(/ip daddr 198\.51\.100\.7 udp dport 51820 accept/);
+    expect(r).not.toMatch(/tcp/);
+  });
+});
+
+describe("purser-vpn-pqpsk, the program", () => {
+  const tsx = join(process.cwd(), "node_modules/.bin/tsx"), bin = join(WS, "bin/purser-vpn-pqpsk.ts");
+  const env = (etc: string, run: string, wg: string) => ({ ...process.env, PURSER_VPN_PQ_ETC: etc, PURSER_VPN_PQ_RUN: run, PURSER_WG: wg });
+  const fakeWg = (d: string) => { const f = join(d, "wg"); writeFileSync(f, `#!/bin/bash\necho "$*" >> "${d}/wg.log"\n`); chmodSync(f, 0o755); return f; };
+
+  it("refuses to run without its config or seed, saying the VPN is classical only; keygen makes a 0600 seed once", () => {
+    const d = temp(), etc = join(d, "etc"), run = join(d, "run"), wg = fakeWg(d);
+    const r1 = spawnSync(tsx, [bin, "run", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 });
+    expect(r1.status).toBe(1);
+    expect(r1.stderr).toMatch(/REFUSED: .*wg0\.json is missing: no post-quantum key for wg0, the VPN is classical only/);
+    const k = spawnSync(tsx, [bin, "keygen", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 });
+    expect(k.status).toBe(0);
+    expect(Buffer.from(k.stdout.trim().split("\n").at(-1)!, "base64").length).toBe(1184);
+    expect(statSync(join(etc, "wg0.seed")).mode & 0o777).toBe(0o600);
+    expect(spawnSync(tsx, [bin, "keygen", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).stderr).toMatch(/exists/);
+    writeFileSync(join(etc, "wg0.json"), JSON.stringify({ ...cfg(), peer_mlkem: "AAAA" }));
+    expect(spawnSync(tsx, [bin, "run", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).stderr).toMatch(/not an ML-KEM-768 public key.*classical only/);
+    const st = spawnSync(tsx, [bin, "status", "wg0"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 });
+    expect(st.status).toBe(3);
+    expect(st.stdout).toMatch(/^classical only/);
+    expect(spawnSync(tsx, [bin, "run", "../x"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).status).toBe(1);
+  }, 120_000);
+
+  it("end to end on loopback: responder and initiator agree, each sets it with wg, the status turns post-quantum", async () => {
+    const d = temp(), wg = fakeWg(d);
+    const side = (name: string, seed: Uint8Array, c: Record<string, unknown>) => { const etc = join(d, name, "etc"), run = join(d, name, "run"); mkdirSync(etc, { recursive: true }); writeFileSync(join(etc, "wg0.seed"), seed, { mode: 0o600 }); writeFileSync(join(etc, "wg0.json"), JSON.stringify(c)); return { etc, run }; };
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const r = side("r", R, { version: 1, iface: "wg0", role: "responder", peer: WG_PEER, peer_mlkem: b64(ek(I)), responder: { ip: "127.0.0.1", port }, allow_from: "127.0.0.1" });
+    const i = side("i", I, { version: 1, iface: "wg0", role: "initiator", peer: WG_PEER, peer_mlkem: b64(ek(R)), responder: { ip: "127.0.0.1", port } });
+    const start = (s: { etc: string; run: string }, until: RegExp) => new Promise<string>((resolve, reject) => {
+      const p = spawn(tsx, [bin, "run", "wg0"], { env: env(s.etc, s.run, wg) }); procs.push(p);
+      let out = ""; const t = setTimeout(() => reject(new Error(`timed out: ${out}`)), 60_000);
+      const on = (b: Buffer) => { out += b.toString(); if (until.test(out)) { clearTimeout(t); resolve(out); } };
+      p.stdout.on("data", on); p.stderr.on("data", on);
+    });
+    await start(r, /answering exchanges/);
+    await start(i, /post-quantum pre-shared key set/);
+    for (let n = 0; n < 100 && !existsSync(join(r.run, "wg0/state.json")); n++) await new Promise((x) => setTimeout(x, 50));
+    const pskI = readFileSync(join(i.run, "wg0/psk"), "utf8"), pskR = readFileSync(join(r.run, "wg0/psk"), "utf8");
+    expect(pskI).toBe(pskR);
+    expect(Buffer.from(pskI.trim(), "base64").length).toBe(32);
+    expect(statSync(join(i.run, "wg0/psk")).mode & 0o777).toBe(0o600);
+    const log = readFileSync(join(d, "wg.log"), "utf8");
+    expect(log).toContain(`set wg0 peer ${WG_PEER} preshared-key ${join(i.run, "wg0/psk")}`);
+    expect(log).toContain(`set wg0 peer ${WG_PEER} preshared-key ${join(r.run, "wg0/psk")}`);
+    const state = readFileSync(join(i.run, "wg0/state.json"), "utf8");
+    expect(state).not.toContain(pskI.trim());
+    const st = spawnSync(tsx, [bin, "status", "wg0"], { encoding: "utf8", env: env(i.etc, i.run, wg), timeout: 60_000 });
+    expect(st.stdout).toMatch(/^post-quantum: WireGuard with an ML-KEM-768 pre-shared key/);
+    expect(st.status).toBe(0);
+  }, 120_000);
+});
