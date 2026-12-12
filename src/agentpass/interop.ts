@@ -11,7 +11,7 @@
 // The answer is the input to the agent's own PSP call; Purser holds no card and sends nothing here.
 
 import { z } from "zod";
-import type { SpendAnswer, SpendRequest } from "./passport.js";
+import type { SpendAnswer } from "./passport.js";
 
 export const AcpAllowance = z.object({
   reason: z.literal("one_time"),
@@ -26,16 +26,17 @@ export type AcpAllowance = z.infer<typeof AcpAllowance>;
 const Session = z.object({ checkout_session_id: z.string().min(1).max(200), merchant_id: z.string().min(1).max(200) }).strict();
 
 /**
- * The ACP Allowance for a spend that Purser found within the passport, or why there is none. The request must be the
- * one that was checked (same passport); its payee must be the ACP merchant.
+ * The ACP Allowance for a spend Purser checked, signature-verified and reserved within the passport, or why there is
+ * none. Amount, currency and merchant come from the checked charge alone (re-review, 12 Dec, finding 3): the session's
+ * merchant must be the payee that was checked.
  */
-export function acpAllowance(answer: SpendAnswer, request: SpendRequest, session: unknown, o: { now: Date; passportValidUntil: string }): { ok: true; allowance: AcpAllowance } | { ok: false; code: string; reason: string } {
+export function acpAllowance(answer: SpendAnswer, session: unknown, o: { now: Date; passportValidUntil: string }): { ok: true; allowance: AcpAllowance } | { ok: false; code: string; reason: string } {
   if (!answer.ok) return { ok: false, code: answer.code, reason: answer.code === "needs_cfo" ? "over the passport: the CFO signs this payment on Purser first; no allowance is made" : answer.reason };
-  if (answer.passport_sha256 !== request.passport_sha256) return { ok: false, code: "other_request", reason: "the answer is for another passport's request" };
   const s = Session.safeParse(session);
   if (!s.success) return { ok: false, code: "session_malformed", reason: "the checkout session cannot be read" };
-  if (s.data.merchant_id !== request.payee) return { ok: false, code: "other_merchant", reason: "the checked payee is not this merchant" };
+  const c = answer.charge;
+  if (s.data.merchant_id !== c.payee) return { ok: false, code: "other_merchant", reason: "the checked payee is not this merchant" };
   const until = Math.min(Date.parse(o.passportValidUntil), o.now.getTime() + 15 * 60_000);
   if (!Number.isFinite(until) || until <= o.now.getTime()) return { ok: false, code: "expired", reason: "the passport ends before an allowance could" };
-  return { ok: true, allowance: AcpAllowance.parse({ reason: "one_time", max_amount: request.amount_cents, currency: request.currency.toLowerCase(), checkout_session_id: s.data.checkout_session_id, merchant_id: s.data.merchant_id, expires_at: new Date(until).toISOString() }) };
+  return { ok: true, allowance: AcpAllowance.parse({ reason: "one_time", max_amount: c.amount_cents, currency: c.currency.toLowerCase(), checkout_session_id: s.data.checkout_session_id, merchant_id: s.data.merchant_id, expires_at: new Date(until).toISOString() }) };
 }

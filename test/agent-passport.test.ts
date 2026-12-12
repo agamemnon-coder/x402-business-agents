@@ -8,7 +8,7 @@ import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { challengeFor, verifyStoredSignature } from "../src/passkey/storedSignature.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { checkSpend, issueReceipt, kyaCard, passportChallenge, passportSha256, sealPassport, signSpend, verifyKya, verifyPassport, verifyReceipt, type PassportBody, type SpendRequest, type Trust } from "../src/agentpass/passport.js";
+import { checkSpend, memoryReserver, issueReceipt, kyaCard, passportChallenge, passportSha256, sealPassport, signSpend, verifyKya, verifyPassport, verifyReceipt, type PassportBody, type SpendRequest, type Trust } from "../src/agentpass/passport.js";
 
 const ORIGIN = "https://app.purser.example", RP = "app.purser.example";
 const now = new Date("2026-12-12T12:00:00.000Z");
@@ -34,8 +34,7 @@ const body = (over: Partial<PassportBody["mandate"]> = {}, who: FakeAuthenticato
 const signs = (b: PassportBody, who = cfo, challenge = passportChallenge(passportSha256(b))) => who.sign({ challenge, origin: ORIGIN, rpId: RP, counter: ++counter });
 const issue = (b = body(), who = cfo, key = company) => sealPassport(b, key, signs(b, who));
 const req = (p: { body: PassportBody }, over: Partial<SpendRequest> = {}): SpendRequest => ({ schema: "purser.agent-spend/v1", passport_sha256: passportSha256(p.body), nonce: randomBytes(12).toString("base64url"), payee: "acct_supplier_7", amount_cents: 12_000, currency: "EUR", at: now.toISOString(), ...over });
-const claims = () => { const s = new Set<string>(); return (p: string, n: string) => (s.has(p + n) ? false : (s.add(p + n), true)); };
-const ctx = (r: SpendRequest, o: Record<string, unknown> = {}) => ({ now, trust, expect: { payee: r.payee, amount_cents: r.amount_cents, currency: r.currency }, purserTotals: { todayCents: 0, monthCents: 0 }, claim: claims(), ...o }) as Parameters<typeof checkSpend>[3];
+const ctx = (r: SpendRequest, o: Record<string, unknown> = {}) => ({ now, trust, expect: { payee: r.payee, amount_cents: r.amount_cents, currency: r.currency }, reserve: memoryReserver(), ...o }) as Parameters<typeof checkSpend>[3];
 
 describe("an agent passport", () => {
   it("verifies against the company's published keys and its enrolled CFO passkey", () => {
@@ -76,6 +75,15 @@ describe("an agent passport", () => {
     expect(verifyStoredSignature(p.cfo_signature as unknown as Parameters<typeof verifyStoredSignature>[0], passportSha256(p.body), pinned(cfo))).toMatchObject({ ok: false });
   });
 
+  it("refuses a trusted CFO key bound to another site, and a browser-confirmed (SPC, payment.get) assertion", () => {
+    const p = issue();
+    expect(verifyPassport(p, { now, trust: { companyKeys: [pub(company)], cfoKeys: [{ ...pinned(cfo), rp_id: "evil.example" }] } })).toMatchObject({ ok: false, code: "cfo_signature" });
+    expect(verifyPassport(p, { now, trust: { companyKeys: [pub(company)], cfoKeys: [{ ...pinned(cfo), origin: "https://evil.example" }] } })).toMatchObject({ ok: false, code: "cfo_signature" });
+    const b = body(), spc = sealPassport(b, company, cfo.sign({ challenge: passportChallenge(passportSha256(b)), origin: ORIGIN, rpId: RP, counter: ++counter, type: "payment.get" }));
+    expect(verifyPassport(spc, { now, trust })).toMatchObject({ ok: false, code: "cfo_signature" });
+    expect(() => passportChallenge("nothex")).toThrow();
+  });
+
   it("refuses not yet valid, expired (to the millisecond), revoked, a revocation list that throws, an invalid clock", () => {
     const p = issue();
     expect(verifyPassport(p, { now: new Date("2026-11-30T23:59:59.999Z"), trust })).toMatchObject({ ok: false, code: "not_yet_valid" });
@@ -99,21 +107,35 @@ describe("an agent passport", () => {
 });
 
 describe("a spend request against its passport", () => {
-  it("within the limits, the payee and amount the receiver charges: ok, with what is left", () => {
-    const p = issue(), r = signSpend(req(p), agent);
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { purserTotals: { todayCents: 30_000, monthCents: 100_000 } }))).toEqual({ ok: true, decision: "within", passport_sha256: passportSha256(p.body), left_today_cents: 58_000, left_month_cents: 388_000 });
+  const pre = (reserve: ReturnType<typeof memoryReserver>, sha: string, cents: number, at = now) => reserve({ passport_sha256: sha, nonce: randomBytes(12).toString("base64url"), amount_cents: cents, at, per_day_cents: 10_000_000, per_month_cents: 10_000_000 });
+
+  it("within the limits, the payee and amount the receiver charges: ok, with the checked charge and what is left", () => {
+    const p = issue(), r = signSpend(req(p), agent), reserve = memoryReserver();
+    pre(reserve, passportSha256(p.body), 30_000); pre(reserve, passportSha256(p.body), 70_000, new Date("2026-12-05T10:00:00.000Z"));
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve }))).toMatchObject({ ok: true, decision: "within", passport_sha256: passportSha256(p.body), charge: { payee: "acct_supplier_7", amount_cents: 12_000, currency: "EUR", nonce: r.request.nonce }, left_today_cents: 58_000, left_month_cents: 388_000 });
   });
 
   it("equal to each limit is within; one cent over is needs_cfo, never ok", () => {
-    const p = issue();
-    const at = signSpend(req(p, { amount_cents: 50_000 }), agent);
-    expect(checkSpend(p, at.request, at.signature, ctx(at.request, { purserTotals: { todayCents: 50_000, monthCents: 450_000 } }))).toMatchObject({ ok: true, left_today_cents: 0, left_month_cents: 0 });
+    const p = issue(), sha = passportSha256(p.body);
+    const at = signSpend(req(p, { amount_cents: 50_000 }), agent), reserve = memoryReserver();
+    pre(reserve, sha, 50_000);
+    expect(checkSpend(p, at.request, at.signature, ctx(at.request, { reserve }))).toMatchObject({ ok: true, left_today_cents: 0 });
     const one = signSpend(req(p, { amount_cents: 50_001 }), agent);
-    const a1 = checkSpend(p, one.request, one.signature, ctx(one.request));
-    expect(a1).toMatchObject({ ok: false, code: "needs_cfo", ask: "https://app.purser.example/approve" });
-    const r = signSpend(req(p, { amount_cents: 20_000 }), agent);
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { purserTotals: { todayCents: 80_001, monthCents: 80_001 } }))).toMatchObject({ ok: false, code: "needs_cfo", reason: expect.stringMatching(/daily/) });
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { purserTotals: { todayCents: 0, monthCents: 480_001 } }))).toMatchObject({ ok: false, code: "needs_cfo", reason: expect.stringMatching(/monthly/) });
+    expect(checkSpend(p, one.request, one.signature, ctx(one.request))).toMatchObject({ ok: false, code: "needs_cfo", ask: "https://app.purser.example/approve" });
+    const r = signSpend(req(p, { amount_cents: 20_000 }), agent), day = memoryReserver();
+    pre(day, sha, 80_001);
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve: day }))).toMatchObject({ ok: false, code: "needs_cfo", reason: expect.stringMatching(/daily/) });
+    const month = memoryReserver();
+    for (const d of ["02", "03", "04", "05", "06"]) pre(month, sha, 96_001, new Date(`2026-12-${d}T10:00:00.000Z`));
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve: month }))).toMatchObject({ ok: false, code: "needs_cfo", reason: expect.stringMatching(/monthly/) });
+  });
+
+  it("one count across receivers and concurrent requests: two that each fit but together do not, the second is needs_cfo", () => {
+    const p = issue(), reserve = memoryReserver();
+    const a = signSpend(req(p, { amount_cents: 50_000, payee: "acct_a" }), agent), b = signSpend(req(p, { amount_cents: 50_000, payee: "acct_b" }), agent), c = signSpend(req(p, { amount_cents: 1, payee: "acct_c" }), agent);
+    expect(checkSpend(p, a.request, a.signature, ctx(a.request, { reserve }))).toMatchObject({ ok: true, left_today_cents: 50_000 });
+    expect(checkSpend(p, b.request, b.signature, ctx(b.request, { reserve }))).toMatchObject({ ok: true, left_today_cents: 0 });
+    expect(checkSpend(p, c.request, c.signature, ctx(c.request, { reserve }))).toMatchObject({ ok: false, code: "needs_cfo", reason: expect.stringMatching(/daily/) });
   });
 
   it("refuses a request that is not this receiver's charge: another payee, amount or currency", () => {
@@ -122,14 +144,16 @@ describe("a spend request against its passport", () => {
       expect(checkSpend(p, r.request, r.signature, ctx(r.request, { expect: e }))).toMatchObject({ ok: false, code: "not_this_charge" });
   });
 
-  it("claims the nonce once: a second claim, also right after, is refused; a claim that throws refuses", () => {
-    const p = issue(), r = signSpend(req(p), agent), claim = claims();
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { claim }))).toMatchObject({ ok: true });
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { claim }))).toMatchObject({ ok: false, code: "replayed" });
-    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { claim: () => { throw new Error("db"); } }))).toMatchObject({ ok: false, code: "replayed" });
+  it("reserves the nonce once: a second request with it is refused; a counter that throws or answers nonsense refuses", () => {
+    const p = issue(), r = signSpend(req(p), agent), reserve = memoryReserver();
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve }))).toMatchObject({ ok: true });
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve }))).toMatchObject({ ok: false, code: "replayed" });
+    expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve: () => { throw new Error("db"); } }))).toMatchObject({ ok: false, code: "counter_unavailable" });
+    for (const bad of [null, { result: "reserved", left_today_cents: -1, left_month_cents: 0 }, { result: "maybe" }])
+      expect(checkSpend(p, r.request, r.signature, ctx(r.request, { reserve: () => bad as never }))).toMatchObject({ ok: false, code: "counter_unavailable" });
   });
 
-  it("refuses: another agent's key, one changed cent, another passport, a stale time, another currency, unreadable input", () => {
+  it("refuses: another agent's key, one changed cent, another passport, a stale or future time (the window capped), another currency, unreadable input", () => {
     const p = issue();
     const fake = signSpend(req(p), other);
     expect(checkSpend(p, fake.request, fake.signature, ctx(fake.request))).toMatchObject({ ok: false, code: expect.stringMatching(/^request_/) });
@@ -138,15 +162,18 @@ describe("a spend request against its passport", () => {
     expect(checkSpend(p, cent, r.signature, ctx(cent))).toMatchObject({ ok: false, code: expect.stringMatching(/^request_/) });
     const elsewhere = signSpend(req(p, { passport_sha256: "a".repeat(64) }), agent);
     expect(checkSpend(p, elsewhere.request, elsewhere.signature, ctx(elsewhere.request))).toMatchObject({ ok: false, code: "other_passport" });
-    const old = signSpend(req(p, { at: "2026-12-12T11:54:59.999Z" }), agent);
+    const old = signSpend(req(p, { at: "2026-12-12T11:54:59.999Z" }), agent), ahead = signSpend(req(p, { at: "2026-12-12T12:05:00.001Z" }), agent);
     expect(checkSpend(p, old.request, old.signature, ctx(old.request))).toMatchObject({ ok: false, code: "stale" });
+    expect(checkSpend(p, ahead.request, ahead.signature, ctx(ahead.request))).toMatchObject({ ok: false, code: "stale" });
+    const hour = signSpend(req(p, { at: "2026-12-12T11:30:00.000Z" }), agent);
+    expect(checkSpend(p, hour.request, hour.signature, ctx(hour.request, { windowMs: 3_600_000 }))).toMatchObject({ ok: false, code: "stale" });
     const usd = signSpend(req(p, { currency: "USD" }), agent);
     expect(checkSpend(p, usd.request, usd.signature, ctx(usd.request))).toMatchObject({ ok: false, code: "currency" });
     expect(checkSpend(p, { nope: 1 }, r.signature, ctx(r.request))).toMatchObject({ ok: false, code: "request_malformed" });
     expect(checkSpend(p, r.request, "sig", ctx(r.request))).toMatchObject({ ok: false, code: "request_signature" });
   });
 
-  it("refuses a payee or category not allowed, a missing category, totals not known from Purser, a revoked passport", () => {
+  it("refuses a payee or category not allowed, a missing category, a revoked passport", () => {
     const listed = issue(body({ payees_sha256: ["0".repeat(64)] }));
     const r = signSpend(req(listed), agent);
     expect(checkSpend(listed, r.request, r.signature, ctx(r.request))).toMatchObject({ ok: false, code: "payee_not_allowed" });
@@ -155,8 +182,6 @@ describe("a spend request against its passport", () => {
     expect(checkSpend(cat, c.request, c.signature, ctx(c.request))).toMatchObject({ ok: false, code: "category_not_allowed" });
     expect(checkSpend(cat, none.request, none.signature, ctx(none.request))).toMatchObject({ ok: false, code: "category_not_allowed" });
     const p = issue(), ok = signSpend(req(p), agent);
-    for (const t of [{ todayCents: -1, monthCents: 0 }, { todayCents: 0, monthCents: -1 }, { todayCents: 0, monthCents: 2 ** 60 }, { todayCents: 10, monthCents: 5 }, undefined])
-      expect(checkSpend(p, ok.request, ok.signature, ctx(ok.request, { purserTotals: t }))).toMatchObject({ ok: false, code: "totals_unknown" });
     expect(checkSpend(p, ok.request, ok.signature, ctx(ok.request, { revoked: () => true }))).toMatchObject({ ok: false, code: "revoked" });
   });
 });
@@ -186,19 +211,16 @@ describe("agent-to-agent receipts and Know Your Agent", () => {
 });
 
 describe("the Agentic Commerce Protocol allowance (src/agentpass/interop.ts)", () => {
-  it("only from an answer that is ok: exactly the checked amount and currency, for the checked merchant, expiring in time", async () => {
+  it("only from an answer that is ok, from the checked charge alone: amount, currency and merchant; expiring in time", async () => {
     const { acpAllowance } = await import("../src/agentpass/interop.js");
     const p = issue(), r = signSpend(req(p), agent);
     const a = checkSpend(p, r.request, r.signature, ctx(r.request));
-    const session = { checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7" };
-    expect(acpAllowance(a, r.request, session, { now, passportValidUntil: p.body.mandate.valid_until })).toEqual({ ok: true, allowance: { reason: "one_time", max_amount: 12_000, currency: "eur", checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7", expires_at: "2026-12-12T12:15:00.000Z" } });
-    expect(acpAllowance(a, r.request, { ...session, merchant_id: "acme" }, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "other_merchant" });
-    expect(acpAllowance(a, r.request, { nope: 1 }, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "session_malformed" });
-    expect(acpAllowance(a, r.request, session, { now, passportValidUntil: now.toISOString() })).toMatchObject({ ok: false, code: "expired" });
+    const session = { checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7" }, o = { now, passportValidUntil: p.body.mandate.valid_until };
+    expect(acpAllowance(a, session, o)).toEqual({ ok: true, allowance: { reason: "one_time", max_amount: 12_000, currency: "eur", checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7", expires_at: "2026-12-12T12:15:00.000Z" } });
+    expect(acpAllowance(a, { ...session, merchant_id: "acme" }, o)).toMatchObject({ ok: false, code: "other_merchant" });
+    expect(acpAllowance(a, { nope: 1 }, o)).toMatchObject({ ok: false, code: "session_malformed" });
+    expect(acpAllowance(a, session, { now, passportValidUntil: now.toISOString() })).toMatchObject({ ok: false, code: "expired" });
     const big = signSpend(req(p, { amount_cents: 50_001 }), agent);
-    const over = checkSpend(p, big.request, big.signature, ctx(big.request));
-    expect(acpAllowance(over, big.request, session, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "needs_cfo" });
-    const otherReq = signSpend(req(p), agent);
-    expect(acpAllowance(a, { ...otherReq.request, passport_sha256: "d".repeat(64) }, session, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "other_request" });
+    expect(acpAllowance(checkSpend(p, big.request, big.signature, ctx(big.request)), session, o)).toMatchObject({ ok: false, code: "needs_cfo" });
   });
 });

@@ -92,7 +92,10 @@ export type Passport = z.infer<typeof Passport>;
 /** The passport's hash: SHA-256 of its body in canonical JSON. */
 export const passportSha256 = (body: PassportBody): string => sha256Hex(canonicalJson(body));
 /** What the CFO's passkey signs: base64url of SHA-256(PASSPORT_TAG ‖ the hash's 32 bytes). */
-export const passportChallenge = (hashHex: string): string => createHash("sha256").update(PASSPORT_TAG).update(Buffer.from(hashHex, "hex")).digest("base64url");
+export function passportChallenge(hashHex: string): string {
+  if (!/^[0-9a-f]{64}$/.test(hashHex)) throw new Error("a passport hash is 64 lowercase hex characters");
+  return createHash("sha256").update(PASSPORT_TAG).update(Buffer.from(hashHex, "hex")).digest("base64url");
+}
 
 export type Refusal = { ok: false; code: string; reason: string };
 const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
@@ -159,23 +162,44 @@ export function signSpend(req: SpendRequest, agent: CompositeSigner): { request:
   return { request: r, signature: agent.sign("agentSpend", enc.encode(canonicalJson(r))) };
 }
 
+/** What Purser's spend counter answers for one reservation (money-path review, 12 Dec, re-review finding 1). */
+export type Reservation = { result: "reserved"; left_today_cents: number; left_month_cents: number } | { result: "over_day" | "over_month" | "replayed" };
+/**
+ * Purser's spend counter: in one atomic step, refuses a nonce seen before for this passport, refuses an amount that
+ * would take the passport's UTC day or month over its limit, else records the nonce and adds the amount to both. One
+ * count across every receiver and every concurrent request: two requests that each fit but together do not, the
+ * second is over. Purser Cloud keeps it in one D1 transaction; memoryReserver is the same rules in one process.
+ */
+export type Reserve = (r: { passport_sha256: string; nonce: string; amount_cents: number; at: Date; per_day_cents: number; per_month_cents: number }) => Reservation;
+
 export interface SpendContext extends PassportCheck {
   /** What this receiver is about to charge: the request must be exactly this. */
   expect: { payee: string; amount_cents: number; currency: string };
-  /**
-   * The passport's spend so far, from Purser's spend counter: one count across every receiver (a receiver's own count
-   * would let an agent spend the day's limit at each of them). Integer cents in the passport's currency.
-   */
-  purserTotals: { todayCents: number; monthCents: number };
-  /** Claims this nonce for this passport, atomically: true the first time, false ever after (and for a concurrent second claim). */
-  claim: (passportSha256: string, nonce: string) => boolean;
-  /** How far the request's time may be from now (default five minutes, at most fifteen). */
+  /** Purser's spend counter (atomic: nonce, day and month in one step). */
+  reserve: Reserve;
+  /** How far the request's time may be from now, either side (default five minutes, at most fifteen). A nonce is kept at least twice as long. */
   windowMs?: number;
 }
 
+/** What was checked and reserved: an allowance or a receipt is built from this, never from a request handed in separately. */
+export interface CheckedCharge { request_sha256: string; payee: string; amount_cents: number; currency: string; nonce: string }
 export type SpendAnswer =
-  | { ok: true; decision: "within"; passport_sha256: string; left_today_cents: number; left_month_cents: number }
+  | { ok: true; decision: "within"; passport_sha256: string; charge: CheckedCharge; left_today_cents: number; left_month_cents: number }
   | (Refusal & { ask?: string });
+
+/** Purser's counter in one process (tests, a single receiver): the same rules, atomic because nothing runs between its steps. */
+export function memoryReserver(): Reserve {
+  const nonces = new Set<string>(), day = new Map<string, number>(), month = new Map<string, number>();
+  return (r) => {
+    const d = `${r.passport_sha256}|${r.at.toISOString().slice(0, 10)}`, m = `${r.passport_sha256}|${r.at.toISOString().slice(0, 7)}`, n = `${r.passport_sha256}|${r.nonce}`;
+    if (nonces.has(n)) return { result: "replayed" };
+    const dd = (day.get(d) ?? 0) + r.amount_cents, mm = (month.get(m) ?? 0) + r.amount_cents;
+    if (dd > r.per_day_cents) return { result: "over_day" };
+    if (mm > r.per_month_cents) return { result: "over_month" };
+    nonces.add(n); day.set(d, dd); month.set(m, mm);
+    return { result: "reserved", left_today_cents: r.per_day_cents - dd, left_month_cents: r.per_month_cents - mm };
+  };
+}
 
 /**
  * A spend request against its passport and what the receiver is about to charge. ok only when everything holds; over a
@@ -202,15 +226,17 @@ export function checkSpend(passport: unknown, request: unknown, signature: unkno
   if (q.currency !== m.currency) return no("currency", `the passport spends ${m.currency}, not ${q.currency}`);
   if (m.payees_sha256 && !m.payees_sha256.includes(sha256Hex(q.payee))) return no("payee_not_allowed", "the passport does not list this payee");
   if (m.categories && (!q.category || !m.categories.includes(q.category))) return no("category_not_allowed", "the passport does not allow this category");
-  const t = o.purserTotals;
-  if (!t || !Number.isSafeInteger(t.todayCents) || !Number.isSafeInteger(t.monthCents) || t.todayCents < 0 || t.monthCents < 0 || t.todayCents > t.monthCents) return no("totals_unknown", "the passport's spend so far is not known from Purser's counter");
   const ask = v.body.over_mandate.url;
   if (q.amount_cents > m.per_payment_cents) return { ...no("needs_cfo", "over the passport's limit for one payment: the CFO signs it on Purser"), ask };
-  if (t.todayCents + q.amount_cents > m.per_day_cents) return { ...no("needs_cfo", "over the passport's daily limit: the CFO signs it on Purser"), ask };
-  if (t.monthCents + q.amount_cents > m.per_month_cents) return { ...no("needs_cfo", "over the passport's monthly limit: the CFO signs it on Purser"), ask };
-  // Claimed last, once every other check has passed: a refused request never burns its nonce, an accepted one once.
-  if (!safe(() => o.claim(v.sha256, q.nonce) === true, false)) return no("replayed", "this request was claimed before");
-  return { ok: true, decision: "within", passport_sha256: v.sha256, left_today_cents: m.per_day_cents - t.todayCents - q.amount_cents, left_month_cents: m.per_month_cents - t.monthCents - q.amount_cents };
+  // Reserved last, once every other check has passed, in one atomic step on Purser's counter: the nonce, the day, the month.
+  const res = safe<Reservation | null>(() => o.reserve({ passport_sha256: v.sha256, nonce: q.nonce, amount_cents: q.amount_cents, at: o.now, per_day_cents: m.per_day_cents, per_month_cents: m.per_month_cents }), null);
+  if (!res || typeof res !== "object") return no("counter_unavailable", "Purser's spend counter did not answer: nothing is accepted without it");
+  if (res.result === "replayed") return no("replayed", "this request was reserved before");
+  if (res.result === "over_day") return { ...no("needs_cfo", "over the passport's daily limit: the CFO signs it on Purser"), ask };
+  if (res.result === "over_month") return { ...no("needs_cfo", "over the passport's monthly limit: the CFO signs it on Purser"), ask };
+  if (res.result !== "reserved" || !Number.isSafeInteger(res.left_today_cents) || !Number.isSafeInteger(res.left_month_cents) || res.left_today_cents < 0 || res.left_month_cents < 0) return no("counter_unavailable", "Purser's spend counter answered something it cannot mean");
+  const charge: CheckedCharge = { request_sha256: sha256Hex(canonicalJson(q)), payee: q.payee, amount_cents: q.amount_cents, currency: q.currency, nonce: q.nonce };
+  return { ok: true, decision: "within", passport_sha256: v.sha256, charge, left_today_cents: res.left_today_cents, left_month_cents: res.left_month_cents };
 }
 
 export const ReceiptBody = z.object({

@@ -58,17 +58,35 @@ agent holds it. The request names the passport hash, the payee, the amount, a fr
 The receiver calls `checkSpend` with:
 
 - what it is about to charge (payee, amount, currency): a request for anything else is refused (`not_this_charge`);
-- the passport's spend so far **from Purser's spend counter**, one count across every receiver. A receiver's own
-  count would let an agent spend the day's limit at each receiver. Totals that are missing or do not add up are
-  refused (`totals_unknown`).
-- an atomic claim of the nonce. It is claimed last, so a refused request never burns it, and a second claim (also a
-  concurrent one) is refused (`replayed`).
+- Purser's spend counter (`reserve`): one atomic step, per passport, across every receiver. It records the nonce and
+  adds the amount to the day and the month only if both stay within their limits, or does nothing. A receiver's own
+  count would let an agent spend the day's limit at each receiver; a separate read-then-claim would let two
+  concurrent requests each see room. A second use of a nonce is refused (`replayed`). A counter that throws or answers
+  nonsense is refused (`counter_unavailable`). The counter is asked last, so a request refused earlier never uses room.
+- the request time must be within the window (at most 15 minutes, either side). A counter keeps each nonce at least
+  twice that window.
 
-The answer is `ok: true` only when everything holds: the limits are respected and the amount equals each limit at most.
+The answer is `ok: true` only when everything holds, with the checked charge (payee, amount, currency, nonce, request
+hash) and what is left today and this month. An amount equal to a limit is within it.
 
 Over a limit (one payment, the day, the month), the answer is **`ok: false`, `needs_cfo`**, with where to ask. The CFO
-gets a notification on the phone and signs the exact terms with Face ID, through Purser's own approval and execution
-guard. A passport never grants anything above itself.
+signs the exact terms with Face ID, through Purser's own approval (`purser/approve/v1`) and execution guard. A passport
+never grants anything above itself.
+
+Not yet: a passport signed from the phone's approval screen. The phone's `owners_execute` path shows a payment and
+signs that payment's challenge; it does not show a passport. Until the phone shows the passport body and derives the
+passport challenge from it, the CFO issues a passport in the browser, where Purser Cloud shows the body that is signed.
+
+## OpenAI and Stripe's Agentic Commerce Protocol
+
+`acpAllowance` (`src/agentpass/interop.ts`) turns an `ok: true` answer into the Delegate Payment allowance:
+`one_time`, `max_amount` in minor units, lowercase currency, the checkout session and merchant, and when it expires.
+It is built from the checked charge alone, never from a request the caller passes again. It refuses:
+
+- an answer that is not `ok` (for example `needs_cfo`);
+- a checkout session it cannot read (zod first);
+- a merchant that is not the checked payee;
+- a passport that has ended. The allowance ends at the passport's end or in 15 minutes, whichever is first.
 
 ## Agent-to-agent receipts
 
@@ -101,7 +119,7 @@ The passport hash is recomputed when the card is made. The card's owner key must
   - the CFO issues a passport with Face ID, under the passport tag;
   - the CFO revokes a passport;
   - the published company keys and CFO passkeys for the agent contexts;
-  - Purser's spend counter with atomic nonce claims;
+  - Purser's spend counter: one atomic D1 statement per reservation;
   - the public KYA lookup.
 - An over-limit request becomes a proposal that notifies the CFO's phone.
 - The pilot's pages: agents, their passports, their records.
