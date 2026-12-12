@@ -459,3 +459,39 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
   body.printing .print-area .pr-draw { stroke-dasharray: none; }
 }
 .vps-side .row { flex-wrap: wrap; gap: 6px; }
+
+/* ---- Purser OS: the command layer ------------------------------------------------------------------------------------
+   One visual language over every app: hairline gradient edges, corner ticks like an instrument, live dots that breathe,
+   a light that passes over a card when it is pointed at, views that rise in. Motion stops under reduced motion and in print. */
+.card, .tile { position: relative; border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(140deg, rgba(110, 168, 255, .38), rgba(157, 184, 255, .07) 38%, rgba(157, 184, 255, .05) 62%, rgba(52, 211, 153, .28)) border-box; border-radius: 14px; }
+.tile { background: linear-gradient(rgba(6, 10, 20, .78), rgba(6, 10, 20, .78)) padding-box, linear-gradient(140deg, rgba(110, 168, 255, .30), rgba(157, 184, 255, .06) 45%, rgba(52, 211, 153, .18)) border-box; border-radius: 12px; }
+.card::before, .card::after { content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none; border-color: rgba(168, 198, 255, .55); border-style: solid; transition: width .3s, height .3s, border-color .3s; }
+.card::before { left: -1px; top: -1px; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 14px; }
+.card::after { right: -1px; bottom: -1px; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 14px; }
+.card:hover::before, .card:hover::after { width: 22px; height: 22px; border-color: #8ab4ff; }
+.card { transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s; overflow: hidden; }
+.card:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 24px 60px rgba(0, 0, 0, .35), 0 0 0 1px rgba(110, 168, 255, .12); }
+.card > *:first-child { position: relative; }
+.tile .k::before { content: "▸ "; color: rgba(110, 168, 255, .7); }
+.dot.ok { animation: os-breathe 2.8s ease-in-out infinite; }
+.dot.bad { animation: os-alarm 1.2s ease-in-out infinite; }
+@keyframes os-breathe { 0%, 100% { box-shadow: 0 0 0 3px rgba(52, 211, 153, .14), 0 0 8px rgba(52, 211, 153, .35); } 50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, .08), 0 0 16px rgba(52, 211, 153, .6); } }
+@keyframes os-alarm { 0%, 100% { box-shadow: 0 0 0 3px rgba(248, 113, 113, .2), 0 0 10px rgba(248, 113, 113, .5); } 50% { box-shadow: 0 0 0 7px rgba(248, 113, 113, .05), 0 0 22px rgba(248, 113, 113, .8); } }
+.top { position: relative; }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(110, 168, 255, .9), rgba(52, 211, 153, .9), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: os-scan 7s linear infinite; opacity: .7; }
+@keyframes os-scan { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.rail button[aria-current="page"] { box-shadow: inset 2px 0 0 #6ea8ff, 0 0 24px rgba(110, 168, 255, .12); }
+.rail button[aria-current="page"] svg.i { color: #8ab4ff; filter: drop-shadow(0 0 6px rgba(110, 168, 255, .7)); }
+.rail .sec { display: flex; align-items: center; gap: 8px; } .rail .sec::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line2), transparent); }
+.main > * { animation: os-rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.main > *:nth-child(2) { animation-delay: .05s; } .main > *:nth-child(3) { animation-delay: .1s; } .main > *:nth-child(4) { animation-delay: .15s; }
+@keyframes os-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.main h1 { letter-spacing: -.02em; background: linear-gradient(90deg, #fff 30%, #a8c6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-reduced-motion: reduce) { .card, .dot.ok, .dot.bad, .top::after, .main > * { animation: none !important; transition: none !important; } }
+@media print { .card::before, .card::after, .top::after { display: none; } .main > * { animation: none !important; } }
+.card.low { background: linear-gradient(var(--card2), var(--card2)) padding-box, linear-gradient(140deg, rgba(110, 168, 255, .32), rgba(157, 184, 255, .06) 40%, rgba(157, 184, 255, .04) 62%, rgba(52, 211, 153, .22)) border-box; }
+/* A card that carries a live dot takes its colour on its edge: green holds, amber watch, red act. */
+.card:has(> .row .dot.ok) { box-shadow: inset 3px 0 0 rgba(52, 211, 153, .55), 0 20px 50px rgba(0, 0, 0, .25); }
+.card:has(> .row .dot.warn) { box-shadow: inset 3px 0 0 rgba(245, 181, 68, .75), 0 20px 50px rgba(0, 0, 0, .25); }
+.card:has(> .row .dot.bad) { box-shadow: inset 3px 0 0 rgba(248, 113, 113, .9), 0 0 30px rgba(248, 113, 113, .12), 0 20px 50px rgba(0, 0, 0, .25); }
+.card:has(> .row .dot) > .row:first-child > .faint:first-child { font-family: var(--mono); font-size: 10.5px !important; letter-spacing: .16em !important; }
