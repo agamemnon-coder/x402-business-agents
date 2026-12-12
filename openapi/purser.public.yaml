@@ -3591,6 +3591,52 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/passkey-aaguids":
+    get:
+      operationId: getPasskeyAaguids
+      tags:
+        - Access
+      summary: "The models of authenticator the company enrols approval keys from (P08-006): { aaguids, enforced } ([] when none is set, and any passkey may be enrolled). The AAGUID is the authenticator's own claim (attestation none): the list keeps honest devices of the wrong kind out, and proves nothing against a forged claim."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setPasskeyAaguids
+      tags:
+        - Access
+      summary: "Set the models of authenticator approval keys may be enrolled from: { aaguids } of at most 32 AAGUIDs (never the all-zero one, which names no model); [] clears it. Set, a new approval passkey (POST /v1/engine/passkey/finish) or security key (POST /v1/engine/security-key/finish) stating any other AAGUID, or none readable, is refused (403 aaguid_not_allowed) and every owner is told; keys already active stay. A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/keys":
     get:
       operationId: listApiKeys

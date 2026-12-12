@@ -70,6 +70,8 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
   // The per-company IP allowlist for the company's API keys (./keyNetwork.ts, A8).
   "POST /v1/security/ip-allowlist",
+  // The models of authenticator approval keys are enrolled from (./passkeyAaguid.ts, P08-006).
+  "POST /v1/security/passkey-aaguids",
 ]);
 /**
  * A policy, limit, payee, role or key change (A4f, 5 Dec 2026): a fresh passkey check always, whatever the company's
@@ -81,7 +83,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
-  "POST /v1/security/ip-allowlist",
+  "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
   // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening
   // also needs a fresh passkey ASSERTION in the route itself, then the CFO's passkey over the exact change.
@@ -118,6 +120,8 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
   // assertion over that change's challenge: ./pendingChanges.ts.)
   "POST /v1/security/ip-allowlist",
+  // The AAGUID allowlist for approval keys (./passkeyAaguid.ts, P08-006): an owner's, with a fresh assertion.
+  "POST /v1/security/passkey-aaguids",
   // A supplier contact in the master data (X-PLAN-062): what a call-back of a changed bank account is made on; an owner's,
   // with a fresh assertion (a stolen session must not plant the number a fraudster answers).
   "POST /v1/engine/supplier-contacts",
@@ -129,7 +133,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // with a fresh assertion (a stolen session must not read the prompts).
   "POST /v1/payments/{id}/evidence/reveal"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal"]);
 /**
  * Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, who
  * hears about payments, and every policy, limit, payee, role or key change (CONTROL_ROUTES, A4f).

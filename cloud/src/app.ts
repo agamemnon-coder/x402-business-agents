@@ -28,6 +28,7 @@ import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
+import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
@@ -1578,6 +1579,17 @@ export const ROUTES: Route[] = [
     await tellOwners(c, out.cidrs.length ? "security.ip_allowlist_set" : "security.ip_allowlist_cleared", { ranges: out.cidrs.join(" ") || null });
     return json(200, { cidrs: out.cidrs, enforced: out.cidrs.length > 0 });
   } },
+  { method: "GET", path: "/v1/security/passkey-aaguids", summary: "The models of authenticator the company enrols approval keys from (P08-006): { aaguids, enforced } ([] when none is set, and any passkey may be enrolled). The AAGUID is the authenticator's own claim (attestation none): the list keeps honest devices of the wrong kind out, and proves nothing against a forged claim.", need: "admin", run: async (c) => {
+    const l = await passkeyAaguids(c.env.sql, c.caller!.tenantId);
+    return json(200, { aaguids: l.aaguids, updated_at: l.updated_at, updated_by: l.updated_by, enforced: l.aaguids.length > 0 });
+  } },
+  { method: "POST", path: "/v1/security/passkey-aaguids", summary: "Set the models of authenticator approval keys may be enrolled from: { aaguids } of at most 32 AAGUIDs (never the all-zero one, which names no model); [] clears it. Set, a new approval passkey (POST /v1/engine/passkey/finish) or security key (POST /v1/engine/security-key/finish) stating any other AAGUID, or none readable, is refused (403 aaguid_not_allowed) and every owner is told; keys already active stay. A signed-in owner, after a fresh passkey assertion (x-purser-step-up); never a key. Every owner is told.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the models of authenticator the company's approval keys come from, with their passkey");
+    const b = await body(c, AaguidBody, 4_000);
+    const out = await setPasskeyAaguids(c.env.sql, c.caller!.tenantId, b.aaguids, c.caller!.principal, c.now);
+    await tellOwners(c, out.aaguids.length ? "security.passkey_aaguids_set" : "security.passkey_aaguids_cleared", { aaguids: out.aaguids.join(" ") || null });
+    return json(200, { aaguids: out.aaguids, enforced: out.aaguids.length > 0 });
+  } },
   { method: "GET", path: "/v1/keys", summary: "The company's API keys (never their secrets); paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "api_keys", "id", {}, c.url.searchParams, withoutSecret)) },
   { method: "POST", path: "/v1/keys", summary: "A new API key; returned once.", need: "admin", run: async (c) => {
     const b = await body(c, KeyBody);
@@ -2077,6 +2089,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     }
     if (e instanceof StepUpRequired) return json(403, { error: e.message, code: e.code });
     if (e instanceof NetworkRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof AaguidRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof ChangeRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
     if (e instanceof ActivationRefused) return err(e.status, e.message);

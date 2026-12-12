@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![326 tables, each once, by protection level](https://img.shields.io/badge/tables-326_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-109_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![327 tables, each once, by protection level](https://img.shields.io/badge/tables-327_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 190 tables](https://img.shields.io/badge/Restricted-190_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 110 tables](https://img.shields.io/badge/Internal-110_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 190
-  "Internal" : 109
+  "Internal" : 110
   "Secret" : 27
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 326 tables, each named once; Restricted 190, Internal 109, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 327 tables, each named once; Restricted 190, Internal 110, Secret 27; none Public.</sub>
 
 ### Secret
 
@@ -136,6 +136,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `tenant_deks` | Secret | `wrapped` | Since 10 December (P04-003, ASVS V6.4.2): each company's own data encryption keys, one per purpose (its OAuth tokens; its webhook secret, alert targets, chat hooks and evidence sink credential) and version, 32 random bytes kept only wrapped (AES-256-GCM) under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, with the id of the secret that wrapped it; never exported or restored, deleted when retired and unused and when the company is purged (cloud/src/tenantDek.ts, cloud/migrations/0024_tenant_deks.sql); D1 (cloud) |
 | `sync_channel_keys`, `sync_channel_nonces`, `sync_channel_settings` | Restricted | none | Since 4 December: the runner's post-quantum sync proof (cloud/src/syncChannel.ts, cloud/migrations/0020_sync_channel.sql): a runner's public keys pinned to a sync API key, each proof's single-use nonce until it expires, and whether the company requires the proof; public keys and random values only, never a secret; D1 (cloud) |
 | `pending_changes` | Restricted | `body` | Since 5 December (controls A4f): a change an API key proposed (a key, a person, an invite, an erasure), stored as proposed with its SHA-256, until a signed-in owner confirms it with a fresh passkey assertion or refuses it, a day at most (cloud/src/pendingChanges.ts, cloud/migrations/0021_access_hardening.sql). The body can hold a person's name and e-mail; never a key's secret (a confirmed key's secret is answered to the owner who confirmed it and never stored) |
+| `passkey_aaguid_policy` | Internal |  | Since 12 December (P08-006): the models of authenticator (AAGUIDs, public identifiers of a product line) a company enrols approval keys from, and who set them when (cloud/src/passkeyAaguid.ts, cloud/migrations/0029). Set only by a signed-in owner with a fresh passkey assertion; no personal data; D1 (cloud) |
 | `key_ip_allowlist` | Internal |  | Since 5 December (controls A8): the networks a company's API keys may call from, as CIDR ranges, and who set them when (cloud/src/keyNetwork.ts). Set only by a signed-in owner with a fresh passkey assertion |
 | `pilot_feedback` | Restricted | `text` | Since 11 December (X-591-074): a pilot user's feedback for the company, free text of at most 2,000 characters, who sent it (an id) and when; read only by the platform operator (GET /v1/admin/feedback); purged with the company; D1 |
 | `pilot_program` | Restricted | `total` | Since 12 December: a pilot company's programme of 100 generated invoices: pace, clock, how many released, the manual baseline as an assumption, and who started it (an id); `total` is a count of invoices, not money, named because the rule reads columns by name; D1 |
