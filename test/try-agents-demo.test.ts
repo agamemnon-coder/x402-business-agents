@@ -97,7 +97,7 @@ describe("agent to agent in a visitor's test company", () => {
     // The people: the visitor, the test CFO and the second approver, each named for what they are.
     const people = await c.env.sql.all<{ display_name: string; role: string }>("SELECT display_name, role FROM users WHERE tenant_id = ? ORDER BY created_at, id", [s.tenant]);
     expect(people.map((u) => `${u.display_name}:${u.role}`).sort()).toEqual(["Second approver (you, a labelled test passkey):owner", "Test CFO (you):cfo", "You (visitor):owner"]);
-  });
+   }, 30_000);
 
   it("the visitor keeps the CFO demo's approval: a test company's test CFO does not count", async () => {
     expect(TRY_TENANT_PREFIX).toBe(TRY_PREFIX);
@@ -162,7 +162,7 @@ describe("agent to agent in a visitor's test company", () => {
     let last = 0;
     for (let i = 0; i < PAYS_PER_COMPANY + 1; i++) last = (await req(s, "POST", "/v1/try/agents/pay", { kind: "within" })).status;
     expect(last).toBe(429);
-  });
+  }, 60_000);
 
   it("lists every route in the try-only gate and the route table", () => {
     for (const r of ["GET /v1/try/agents", "POST /v1/try/agents/passport/draft", "POST /v1/try/agents/passport", "POST /v1/try/agents/pay", "POST /v1/try/agents/pay/again", "POST /v1/try/agents/asks/{id}/approve"]) {

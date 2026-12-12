@@ -92,18 +92,12 @@ screen('start',{heading:C.start.heading,band:false,draw(box){
   const flow=T.flow?el('ol','flowstrip',T.flow.map((f,i)=>{const li=el('li','',[el('span','fsi',icon(f.icon,18)),el('span','fsl',f.label)]);li.style.setProperty('--i',String(i));return li})):null;
   if(flow)flow.setAttribute('aria-hidden','true');
   box.append(eyebrow,text,...(flow?[flow]:[]),card,el('p','fine',T.fine),...(KEYNUMS.length?[keys]:[]));
+  // 12 Dec 2026: the chooser at the top (cloud/src/try/agentsScene.ts): The CFO signs (this start) or Agent to agent.
+  box.prepend(chooser('cfo'));
   b.addEventListener('click',async()=>{
     b.disabled=true;label(T.starting,false);
-    const r=await call('POST','/v1/try/start',TOKEN?{token:TOKEN}:{});
-    if((r.status===201||r.status===200)&&typeof r.json.session==='string'){
-      for(const k of ['tenant','session','visitor_token','expires_at','pool','mode'])S[k]=r.json[k]??null;
-      // The run's clock starts with the company.
-      S.t0=Date.now();S.t1=null;S.passed=[];S.proposal=null;S.settled=null;S.cred=null;S.awx=null;S.proof=null;S.refusedProof=null;S.cost=null;
-      // Warm the company's engine while screen 1 is read: its status (which loads the engine object) and the samples, in
-      // parallel and not awaited, so the engine is warm when the visitor files an invoice. Only here, after the click:
-      // never on load or on hover, which would start a company for every crawler and spend the start limits.
-      S.after=0;save();armRenewal();WARM.engine=api('GET','/v1/engine');WARM.samples=api('GET','/v1/engine/samples');show('invoice');return;
-    }
+    const r=await startCompany();
+    if(r.ok){show('invoice');return}
     b.disabled=false;label(T.button,true);
     const said=typeof r.json.message==='string'&&r.json.message?r.json.message:T.failed;
     const why=el('div','',[el('p','note',said)]);
@@ -111,6 +105,22 @@ screen('start',{heading:C.start.heading,band:false,draw(box){
     text.replaceWith(why);
   });
 }});
+// A test company for the visitor, the one both demos share. Only after a click: never on load or on hover, which would
+// start a company for every crawler and spend the start limits.
+async function startCompany(){
+  const r=await call('POST','/v1/try/start',TOKEN?{token:TOKEN}:{});
+  if((r.status===201||r.status===200)&&typeof r.json.session==='string'){
+    for(const k of ['tenant','session','visitor_token','expires_at','pool','mode'])S[k]=r.json[k]??null;
+    // The run's clock starts with the company.
+    S.t0=Date.now();S.t1=null;S.passed=[];S.proposal=null;S.settled=null;S.cred=null;S.awx=null;S.proof=null;S.refusedProof=null;S.cost=null;S.ag=null;
+    // Warm the company's engine while screen 1 is read: its status (which loads the engine object) and the samples, in
+    // parallel and not awaited, so the engine is warm when the visitor files an invoice.
+    S.after=0;save();armRenewal();WARM.engine=api('GET','/v1/engine');WARM.samples=api('GET','/v1/engine/samples');
+    return {ok:true,status:r.status,json:r.json};
+  }
+  if(r.json&&typeof r.json.message==='string')say(r.json.message);
+  return {ok:false,status:r.status,json:r.json||{}};
+}
 `;
 
 /**
