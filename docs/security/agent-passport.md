@@ -1,89 +1,107 @@
 # Agent passports, agent-to-agent receipts and Know Your Agent
 
-AI agents will spend a company's money: on software, on suppliers, and on other companies' agents. Whoever an agent
-pays needs an answer to three questions before it accepts: who owns this agent, what is it allowed to spend, and who
-said so? Purser answers them with three signed documents anyone can check offline (`src/agentpass/passport.ts`,
-`test/agent-passport.test.ts`). Test money only.
+AI agents will spend a company's money on software, on suppliers, and on other companies' agents. Whoever an agent
+pays needs three answers before it accepts:
+
+- who owns this agent;
+- what it may spend;
+- who said so.
+
+Purser answers them with three signed documents (`src/agentpass/passport.ts`, `test/agent-passport.test.ts`).
+Test money only. The library is offline and tested; the Purser Cloud routes that issue passports, revoke them,
+publish the keys and count spend are the next step (see the end of this page).
+
+## Trust comes from Purser, never from the document
+
+A verifier is given two things from a source it trusts, Purser's published keys for that company:
+
+- the company's composite keys (Ed25519 + ML-DSA-65; the current one, and the previous one during a rotation);
+- the company's CFO passkeys that are enrolled and active now.
+
+A passport, receipt or KYA card signed by any other key is refused. So is a passport naming a passkey the company
+did not enrol, or one it revoked (`company_not_trusted`, `cfo_not_trusted`). With nothing trusted given, everything
+is refused (`no_company_trust`, `no_cfo_trust`). A self-made company key and a self-made passkey prove nothing.
 
 ## The passport: the CFO's spending authority, carried by the agent
 
-A passport says what one agent may spend without asking:
-- per payment, per day and per month, in integer cents and one currency;
-- from when until when;
-- optionally only to listed payees (by SHA-256 of the payee's id) or in listed categories.
+A passport says what one agent may spend:
 
-It carries:
-- the agent's own hybrid key (Ed25519 + ML-DSA-65);
-- the company's key;
-- the CFO's passkey;
-- where the agent asks when a payment is over a limit.
+- per payment, per day and per month, in integer cents, in one currency;
+- from when until when (instants to the millisecond, compared as numbers);
+- optionally only to listed payees (by SHA-256 of the payee id) or in listed categories.
+
+It carries the agent's own hybrid key (Ed25519 + ML-DSA-65). It names the CFO passkey that signed it and where the
+agent asks when a payment is over a limit.
 
 It is signed twice:
-- **by the company**, with its composite key (Ed25519 and ML-DSA-65, context `purser.agent-passport/v1`);
-- **by the CFO's passkey**, over the passport's SHA-256. The challenge is Purser's one decision challenge, `SHA-256("purser/approve/v1" ‖ hash)`, so it goes through the same check as every CFO decision (`src/passkey/storedSignature.ts`). The passport's bytes name their own schema, so its hash is never a payment's terms hash.
 
-A passport that does not verify grants nothing. Each of these is refused:
+1. **By the company's composite key**, under `purser.agent-passport/v1`.
+2. **By the CFO's passkey**, over the passport's SHA-256, under the passport's own tag:
+   `SHA-256("purser/agent-passport/v1" ‖ hash)`. This is never the approval tag `purser/approve/v1`. A passport
+   signature is therefore never a payment approval, and an approval is never a passport. Both directions are tested.
+
+Each of these is refused:
+
 - one changed cent;
-- another company key, or a pinned key that differs;
-- a missing ML-DSA half (a downgrade);
+- a downgrade (an ML-DSA half missing);
 - the CFO's signature over another passport;
-- not yet valid, expired or revoked.
+- a passport not yet valid, or expired (also a millisecond after);
+- a revoked passport, or a revocation list that cannot be read (fail closed);
+- an invalid clock;
+- an unreadable passport or WebAuthn response (zod first).
 
 ## A spend request: within, or ask the CFO
 
-To pay, the agent signs a request with its own key (`purser.agent-spend/v1`). The request names:
-- the passport's hash;
-- the payee;
-- the amount;
-- a fresh nonce;
-- the time.
+The agent signs a request with its own key (`purser.agent-spend/v1`). Purser Cloud never derives an agent's key: the
+agent holds it. The request names the passport hash, the payee, the amount, a fresh nonce and the time.
 
-The receiver runs `checkSpend`, which gives one of three answers:
-- **within:** the receiver may accept. The answer includes what is left today and this month.
-- **needs_cfo:** the payment is over a limit for one payment, the day or the month. The agent asks Purser at the passport's URL. The CFO gets a notification on the phone and signs the exact terms with Face ID, through Purser's own approval and execution guard (money-path invariants 1 and 2). A passport never grants anything above itself.
-- **refused**, for any of these:
-  - the agent's signature fails (another key, or one changed cent);
-  - the request names another passport;
-  - a replayed nonce;
-  - a time outside the five-minute window;
-  - another currency;
-  - a payee or category the passport does not allow;
-  - what was spent already is unknown.
+The receiver calls `checkSpend` with:
+
+- what it is about to charge (payee, amount, currency): a request for anything else is refused (`not_this_charge`);
+- the passport's spend so far **from Purser's spend counter**, one count across every receiver. A receiver's own
+  count would let an agent spend the day's limit at each receiver. Totals that are missing or do not add up are
+  refused (`totals_unknown`).
+- an atomic claim of the nonce. It is claimed last, so a refused request never burns it, and a second claim (also a
+  concurrent one) is refused (`replayed`).
+
+The answer is `ok: true` only when everything holds: the limits are respected and the amount equals each limit at most.
+
+Over a limit (one payment, the day, the month), the answer is **`ok: false`, `needs_cfo`**, with where to ask. The CFO
+gets a notification on the phone and signs the exact terms with Face ID, through Purser's own approval and execution
+guard. A passport never grants anything above itself.
 
 ## Agent-to-agent receipts
 
-After a payment, the paying company signs a receipt (`purser.agent-receipt/v1`) covering:
-- the payer's passport hash and agent;
-- the payee (and the payee's passport, when it has one);
+After a payment, the paying company signs a receipt (`purser.agent-receipt/v1`):
+
+- the payer's passport and agent;
+- the payee;
 - the amount;
 - the terms hash;
 - the payout id;
 - whether the passport or the CFO's passkey approved it.
 
-Both sides keep the receipt, and either can verify it later. One changed cent, or another key, is refused.
+It is checked against the paying company's published keys only.
 
 ## Know Your Agent (KYA)
 
 A KYA card, signed by the company (`purser.agent-kya/v1`), says:
-- who owns the agent (the company, and its key id);
+
+- who owns the agent;
 - the agent's key id;
-- the passport's status (active, revoked or expired), currency, per-payment limit and end date;
-- the agent's track record: payments made, how many were approved within the passport and how many by the CFO, how many were refused, and disputes;
-- that above the passport the CFO signs the exact terms with a passkey.
+- the passport's status, currency, per-payment limit and end date;
+- the track record: payments, how many were within the passport, CFO-approved, refused, and disputes.
 
-KYA is to an agent what Know Your Customer is to a person.
+The passport hash is recomputed when the card is made. The card's owner key must be the key that signed it
+(`owner_key`), and that key must be one the owner published.
 
-## What is built and what is next
+## Next
 
-Built and tested (offline library):
-- issuing, verifying and revoking passports;
-- spend checks;
-- receipts;
-- KYA cards.
-
-Next:
-- Purser Cloud routes to issue a passport through the CFO's passkey and to revoke it;
-- the public KYA lookup;
-- the spend-check endpoint for receivers;
-- an over-limit request becoming a proposal that notifies the CFO's phone;
-- the pilot's pages.
+- Purser Cloud routes:
+  - the CFO issues a passport with Face ID, under the passport tag;
+  - the CFO revokes a passport;
+  - the published company keys and CFO passkeys for the agent contexts;
+  - Purser's spend counter with atomic nonce claims;
+  - the public KYA lookup.
+- An over-limit request becomes a proposal that notifies the CFO's phone.
+- The pilot's pages: agents, their passports, their records.

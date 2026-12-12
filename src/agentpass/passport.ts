@@ -1,43 +1,58 @@
-// Agent passports (12 Dec 2026): the CFO's signed spending authority, carried by an AI agent, that anyone the agent
-// pays (a shop, a supplier's system, another company's agent) can check offline, and Know Your Agent from it.
+// Agent passports (12 Dec 2026): the CFO's signed spending authority, carried by an AI agent, that whoever the agent
+// pays (a shop, a supplier's system, another company's agent) checks before accepting, and Know Your Agent from it.
 //
 //   Passport   what this agent may spend: per payment, per day and per month (integer cents, one currency), until when,
 //              on which payees (by hash) or categories; with the agent's own hybrid key (Ed25519 + ML-DSA-65). Signed
 //              twice: by the company's composite key (context purser.agent-passport/v1) and by the CFO's passkey over
-//              the passport's SHA-256 with Purser's one decision challenge, SHA-256("purser/approve/v1" ‖ hash), the
-//              same check every CFO decision passes (src/passkey/storedSignature.ts). The passport's bytes name their
-//              schema, so its hash is never a payment's terms hash.
-//   Spend      a request the agent signs with its key (purser.agent-spend/v1): this passport, this payee, this amount,
-//              a fresh nonce, now. checkSpend answers within (the receiver may accept), needs_cfo (over a limit: the
-//              agent asks Purser, the CFO gets a notification and signs the exact terms with Face ID), or a refusal.
-//   Receipt    after a payment, the company signs payer passport, payee, amount, terms hash and payout id
-//              (purser.agent-receipt/v1): both sides keep one they can verify later.
-//   KYA card   who owns the agent, its key, its mandate in brief, its status and its track record, signed by the
-//              company (purser.agent-kya/v1): Know Your Agent, as Know Your Customer is for a person.
+//              the passport's SHA-256 under its own tag, SHA-256("purser/agent-passport/v1" ‖ hash): a passport
+//              signature is never a payment approval (whose tag is purser/approve/v1) and an approval never a passport.
+//   Trust      a verifier is given the company's keys and the CFO's enrolled, active passkeys from a source it trusts
+//              (Purser's published keys for that company), never from inside the passport: a passport whose company
+//              key or CFO passkey is not among them is refused (money-path review, 12 Dec, findings 1 and 2).
+//   Spend      a request the agent signs with its own key (purser.agent-spend/v1). checkSpend is told what the
+//              receiver is about to charge (payee, amount, currency), claims the nonce atomically, and takes the day's
+//              and month's totals from Purser's spend counter (one count across every receiver): within, or refused;
+//              over a limit the refusal is needs_cfo, never ok (findings 3 and 6).
+//   Receipt    after a payment, the paying company signs payer passport, payee, amount, terms hash and payout id
+//              (purser.agent-receipt/v1), checked against the paying company's published keys.
+//   KYA card   who owns the agent, its key, its mandate in brief, its status and its record, signed by the company
+//              (purser.agent-kya/v1): Know Your Agent, as Know Your Customer is for a person.
 //
-// Everything here is pure and offline: no clock, store or network but what the caller passes. Every input from outside
-// (a passport, a request, a signature) is parsed with zod first (CLAUDE.md, invariant 6); a verifier never throws, it
-// refuses with a code and a reason. A passport grants nothing above itself: over a limit the answer is needs_cfo, and
-// the payment then goes through Purser's own approval and execution guard (invariant 1 and 2), never around it.
+// Pure: no clock, store or network but what the caller passes. Every input from outside is parsed with zod first
+// (CLAUDE.md, invariant 6); a verifier never throws: callbacks that throw, an invalid clock, anything unreadable is a
+// refusal with a code. A passport grants nothing above itself: over a limit the payment goes through Purser's own
+// approval and execution guard (invariants 1 and 2), never around it.
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { canonicalJson } from "../lib/canonicalJson.js";
-import { COMPOSITE_SCHEME, compositeKeyId, isCompositeKey, verifyComposite, type CompositeKey, type CompositeSignature, type CompositeSigner } from "../crypto/compositeSig.js";
+import { COMPOSITE_SCHEME, compositeKeyId, verifyComposite, type CompositeKey, type CompositeSignature, type CompositeSigner } from "../crypto/compositeSig.js";
 import { verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
 
 const enc = new TextEncoder();
 const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
-const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/);
+/** An instant, exactly as Date.prototype.toISOString writes it (milliseconds, Z), and a real calendar time. */
+const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine((s) => { const t = Date.parse(s); return Number.isFinite(t) && new Date(t).toISOString() === s; }, "not a real time");
+const ms = (s: string) => Date.parse(s);
 const CENTS = z.number().int().min(1).max(100_000_000_000);
 const CUR = z.string().regex(/^[A-Z]{3}$/);
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/).max(4000);
 const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
 const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
+const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
+/** A WebAuthn assertion as the browser sends it, read before anything uses it. */
+const Assertion = z.object({
+  id: B64U.max(1400), rawId: B64U.max(1400), type: z.literal("public-key"),
+  response: z.object({ clientDataJSON: B64U, authenticatorData: B64U, signature: B64U.max(6000), userHandle: B64U.max(200).optional() }).strict(),
+  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
+  authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+}).strict();
 
 export const PASSPORT_SCHEMA = "purser.agent-passport/v1" as const;
+/** The passport's own passkey tag: never the approval's (purser/approve/v1) nor the sign-in's. */
+export const PASSPORT_TAG = "purser/agent-passport/v1";
 
 export const PassportBody = z.object({
   schema: z.literal(PASSPORT_SCHEMA),
@@ -49,66 +64,79 @@ export const PassportBody = z.object({
     per_payment_cents: CENTS,
     per_day_cents: CENTS,
     per_month_cents: CENTS,
-    /** SHA-256 (hex) of each payee id the agent may pay without asking; absent: any payee within the limits. */
-    payees_sha256: z.array(HEX64).max(500).optional(),
-    /** What the agent may buy (free labels the receiver matches); absent: anything within the limits. */
-    categories: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/)).max(50).optional(),
+    /** SHA-256 (hex) of each payee id the agent may pay; absent: any payee within the limits. */
+    payees_sha256: z.array(HEX64).min(1).max(500).optional(),
+    /** What the agent may buy (labels the receiver matches); absent: anything within the limits. */
+    categories: z.array(LABEL).min(1).max(50).optional(),
     valid_from: ISO,
     valid_until: ISO,
   }).strict(),
   /** Where the agent asks when a payment is over a limit: Purser, which notifies the CFO's phone. */
   over_mandate: z.object({ ask: z.literal("cfo"), url: z.string().url().max(300) }).strict(),
-  /** The CFO's passkey: the key the CFO signature below must verify with (COSE, base64url) and the site it is bound to. */
-  cfo: z.object({ name: z.string().min(1).max(120), credential_id: B64U.max(1400), public_key: B64U, rp_id: z.string().min(1).max(253), origin: z.string().url().max(300) }).strict(),
+  /** Which of the company's CFO passkeys signed (its credential id): the key itself comes from the verifier's trust. */
+  cfo: z.object({ name: z.string().min(1).max(120), credential_id: B64U.max(1400) }).strict(),
   issued_at: ISO,
 }).strict().superRefine((b, ctx) => {
   const m = b.mandate;
   if (m.per_payment_cents > m.per_day_cents) ctx.addIssue({ code: "custom", message: "per_payment_cents is above per_day_cents" });
   if (m.per_day_cents > m.per_month_cents) ctx.addIssue({ code: "custom", message: "per_day_cents is above per_month_cents" });
-  if (!(m.valid_from < m.valid_until)) ctx.addIssue({ code: "custom", message: "valid_from is not before valid_until" });
+  if (!(ms(m.valid_from) < ms(m.valid_until))) ctx.addIssue({ code: "custom", message: "valid_from is not before valid_until" });
   if (b.agent.key.key_id !== compositeKeyId(b.agent.key)) ctx.addIssue({ code: "custom", message: "the agent key's id does not match the key" });
   if (b.company.key.key_id !== compositeKeyId(b.company.key)) ctx.addIssue({ code: "custom", message: "the company key's id does not match the key" });
 });
 export type PassportBody = z.infer<typeof PassportBody>;
 
-export const Passport = z.object({
-  body: PassportBody,
-  company_signature: SIG,
-  /** The CFO's WebAuthn assertion over SHA-256("purser/approve/v1" ‖ passport_sha256). */
-  cfo_signature: z.unknown(),
-}).strict();
+export const Passport = z.object({ body: PassportBody, company_signature: SIG, cfo_signature: Assertion }).strict();
 export type Passport = z.infer<typeof Passport>;
 
-/** The passport's hash: SHA-256 of its body in canonical JSON. What the CFO signs and what every request names. */
+/** The passport's hash: SHA-256 of its body in canonical JSON. */
 export const passportSha256 = (body: PassportBody): string => sha256Hex(canonicalJson(body));
+/** What the CFO's passkey signs: base64url of SHA-256(PASSPORT_TAG ‖ the hash's 32 bytes). */
+export const passportChallenge = (hashHex: string): string => createHash("sha256").update(PASSPORT_TAG).update(Buffer.from(hashHex, "hex")).digest("base64url");
 
 export type Refusal = { ok: false; code: string; reason: string };
 const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
+const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 300);
+/** A caller's callback, failing closed: one that throws counts as "yes" for a refusal check (revoked, seen). */
+const safe = <T>(f: () => T, onThrow: T): T => { try { return f(); } catch { return onThrow; } };
 
-/** The company signs a body the CFO approved (the CFO's assertion comes from Purser's approval flow). */
+/** The company seals a body the CFO approved under the passport tag (Purser's own flow gets that assertion). */
 export function sealPassport(body: PassportBody, company: CompositeSigner, cfoAssertion: AuthenticationResponseJSON): Passport {
   const b = PassportBody.parse(body);
   if (b.company.key.key_id !== company.key_id) throw new Error("the passport names another company key");
-  return { body: b, company_signature: company.sign("agentPassport", enc.encode(canonicalJson(b))), cfo_signature: cfoAssertion };
+  return Passport.parse({ body: b, company_signature: company.sign("agentPassport", enc.encode(canonicalJson(b))), cfo_signature: cfoAssertion });
 }
 
-export interface PassportCheck { now: Date; pinnedCompanyKey?: { ed25519: string; ml_dsa_65: string } | null; revoked?: (passportId: string, sha: string) => boolean }
+/** What a verifier trusts, from Purser's published keys for the company, never from the passport itself. */
+export interface Trust {
+  /** The company's composite keys (current, and the previous during a rotation). At least one. */
+  companyKeys: readonly { ed25519: string; ml_dsa_65: string }[];
+  /** The company's CFO passkeys that are enrolled and active now. A revoked one is simply not here. At least one. */
+  cfoKeys: readonly PinnedKey[];
+}
+export interface PassportCheck { now: Date; trust: Trust; revoked?: (passportId: string, sha: string) => boolean }
 
-/** A passport, checked: its shape, the company's two signatures, the CFO's passkey, the window, revocation. */
+/** A passport, checked against what the verifier trusts: shape, the company's two signatures, the CFO's passkey, the window, revocation. */
 export function verifyPassport(input: unknown, o: PassportCheck): { ok: true; sha256: string; body: PassportBody } | Refusal {
+  const now = o.now instanceof Date ? o.now.getTime() : NaN;
+  if (!Number.isFinite(now)) return no("clock", "the verifier's clock is not a time");
+  if (!o.trust?.companyKeys?.length) return no("no_company_trust", "no trusted company key given: a passport is checked against the company's published keys only");
+  if (!o.trust.cfoKeys?.length) return no("no_cfo_trust", "no trusted CFO passkey given: a passport is checked against the company's enrolled CFO passkeys only");
   const p = Passport.safeParse(input);
-  if (!p.success) return no("malformed", `the passport cannot be read: ${p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ").slice(0, 300)}`);
+  if (!p.success) return no("malformed", `the passport cannot be read: ${issues(p.error)}`);
   const b = p.data.body;
-  const sha = passportSha256(b);
-  const c = verifyComposite("agentPassport", enc.encode(canonicalJson(b)), b.company.key, p.data.company_signature, o.pinnedCompanyKey ?? null);
+  const trusted = o.trust.companyKeys.find((k) => k.ed25519 === b.company.key.ed25519 && k.ml_dsa_65 === b.company.key.ml_dsa_65);
+  if (!trusted) return no("company_not_trusted", "the passport's company key is not one of the company's published keys");
+  const c = verifyComposite("agentPassport", enc.encode(canonicalJson(b)), b.company.key, p.data.company_signature, trusted);
   if (!c.ok) return no(`company_${c.code}`, `the company's signature: ${c.why}`);
-  const key: PinnedKey = { credential_id: b.cfo.credential_id, public_key: b.cfo.public_key, rp_id: b.cfo.rp_id, origin: b.cfo.origin };
-  const cfo = verifyStoredSignature(p.data.cfo_signature as AuthenticationResponseJSON, sha, key);
+  const cfoKey = o.trust.cfoKeys.find((k) => k.credential_id === b.cfo.credential_id);
+  if (!cfoKey) return no("cfo_not_trusted", "the passport names a passkey that is not one of the company's enrolled, active CFO passkeys");
+  const sha = passportSha256(b);
+  const cfo = verifyStoredSignature(p.data.cfo_signature as AuthenticationResponseJSON, sha, cfoKey, { exact: passportChallenge(sha) });
   if (!cfo.ok) return no("cfo_signature", `the CFO's passkey: ${cfo.reason}`);
-  const now = o.now.toISOString();
-  if (now < b.mandate.valid_from) return no("not_yet_valid", `the passport is valid from ${b.mandate.valid_from}`);
-  if (now >= b.mandate.valid_until) return no("expired", `the passport expired at ${b.mandate.valid_until}`);
-  if (o.revoked?.(b.passport_id, sha)) return no("revoked", "the company revoked this passport");
+  if (now < ms(b.mandate.valid_from)) return no("not_yet_valid", `the passport is valid from ${b.mandate.valid_from}`);
+  if (now >= ms(b.mandate.valid_until)) return no("expired", `the passport expired at ${b.mandate.valid_until}`);
+  if (o.revoked && safe(() => o.revoked!(b.passport_id, sha) === true, true)) return no("revoked", "the company revoked this passport, or its revocation list could not be read");
   return { ok: true, sha256: sha, body: b };
 }
 
@@ -119,118 +147,137 @@ export const SpendRequest = z.object({
   payee: z.string().min(1).max(200),
   amount_cents: CENTS,
   currency: CUR,
-  category: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/).optional(),
+  category: LABEL.optional(),
   memo: z.string().max(200).optional(),
   at: ISO,
 }).strict();
 export type SpendRequest = z.infer<typeof SpendRequest>;
 
-/** The agent signs a request with its own key (it holds the secret; Purser never does). */
+/** The agent signs a request with its own key (it holds the secret; Purser Cloud never derives an agent's key). */
 export function signSpend(req: SpendRequest, agent: CompositeSigner): { request: SpendRequest; signature: CompositeSignature } {
   const r = SpendRequest.parse(req);
   return { request: r, signature: agent.sign("agentSpend", enc.encode(canonicalJson(r))) };
 }
 
 export interface SpendContext extends PassportCheck {
-  /** What this passport already spent today and this month (UTC), in its currency, integer cents: the receiver's count or Purser's. */
-  spentTodayCents: number;
-  spentMonthCents: number;
-  /** True when this nonce was seen before for this passport (the receiver keeps them at least as long as the window). */
-  seen: (nonce: string) => boolean;
-  /** How far the request's time may be from now (default five minutes). */
+  /** What this receiver is about to charge: the request must be exactly this. */
+  expect: { payee: string; amount_cents: number; currency: string };
+  /**
+   * The passport's spend so far, from Purser's spend counter: one count across every receiver (a receiver's own count
+   * would let an agent spend the day's limit at each of them). Integer cents in the passport's currency.
+   */
+  purserTotals: { todayCents: number; monthCents: number };
+  /** Claims this nonce for this passport, atomically: true the first time, false ever after (and for a concurrent second claim). */
+  claim: (passportSha256: string, nonce: string) => boolean;
+  /** How far the request's time may be from now (default five minutes, at most fifteen). */
   windowMs?: number;
 }
 
 export type SpendAnswer =
   | { ok: true; decision: "within"; passport_sha256: string; left_today_cents: number; left_month_cents: number }
-  | { ok: true; decision: "needs_cfo"; passport_sha256: string; why: string; ask: string }
-  | Refusal;
+  | (Refusal & { ask?: string });
 
 /**
- * A spend request against its passport. Refused: a passport that does not verify, a request that cannot be read or is
- * not for this passport, the agent's signature, another currency, a payee or category the passport does not allow, a
- * time out of the window, a nonce seen before. Over a limit (one payment, the day, the month) the answer is needs_cfo,
- * never within: the CFO decides, on Purser, with the passkey.
+ * A spend request against its passport and what the receiver is about to charge. ok only when everything holds; over a
+ * limit (one payment, the day, the month) the answer is the refusal needs_cfo with where to ask: the CFO decides, on
+ * Purser, with the passkey. Refused before that: a passport that does not verify, a request that cannot be read, is
+ * not for this passport or not for this charge, the agent's signature, another currency, a payee or category not
+ * allowed, a time out of the window, a nonce already claimed, totals that are not known.
  */
 export function checkSpend(passport: unknown, request: unknown, signature: unknown, o: SpendContext): SpendAnswer {
   const v = verifyPassport(passport, o);
   if (!v.ok) return v;
   const r = SpendRequest.safeParse(request);
-  if (!r.success) return no("request_malformed", `the request cannot be read: ${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ").slice(0, 300)}`);
+  if (!r.success) return no("request_malformed", `the request cannot be read: ${issues(r.error)}`);
   const s = SIG.safeParse(signature);
   if (!s.success) return no("request_signature", "the request carries no readable signature");
   const q = r.data, m = v.body.mandate;
   if (q.passport_sha256 !== v.sha256) return no("other_passport", "the request names another passport");
   const sig = verifyComposite("agentSpend", enc.encode(canonicalJson(q)), v.body.agent.key, s.data, { ed25519: v.body.agent.key.ed25519, ml_dsa_65: v.body.agent.key.ml_dsa_65 });
   if (!sig.ok) return no(`request_${sig.code}`, `the agent's signature: ${sig.why}`);
-  const win = o.windowMs ?? 5 * 60_000, dt = Math.abs(Date.parse(q.at) - o.now.getTime());
-  if (!(dt <= win)) return no("stale", "the request's time is outside the window");
-  if (o.seen(q.nonce)) return no("replayed", "this request was seen before");
+  const e = o.expect;
+  if (!e || q.payee !== e.payee || q.amount_cents !== e.amount_cents || q.currency !== e.currency) return no("not_this_charge", "the request is not for what this receiver is charging (payee, amount or currency)");
+  const win = Math.min(o.windowMs ?? 5 * 60_000, 15 * 60_000);
+  if (!(Math.abs(ms(q.at) - o.now.getTime()) <= win)) return no("stale", "the request's time is outside the window");
   if (q.currency !== m.currency) return no("currency", `the passport spends ${m.currency}, not ${q.currency}`);
   if (m.payees_sha256 && !m.payees_sha256.includes(sha256Hex(q.payee))) return no("payee_not_allowed", "the passport does not list this payee");
   if (m.categories && (!q.category || !m.categories.includes(q.category))) return no("category_not_allowed", "the passport does not allow this category");
-  if (!Number.isSafeInteger(o.spentTodayCents) || !Number.isSafeInteger(o.spentMonthCents) || o.spentTodayCents < 0 || o.spentMonthCents < 0) return no("spent_unknown", "what the passport already spent is not known");
+  const t = o.purserTotals;
+  if (!t || !Number.isSafeInteger(t.todayCents) || !Number.isSafeInteger(t.monthCents) || t.todayCents < 0 || t.monthCents < 0 || t.todayCents > t.monthCents) return no("totals_unknown", "the passport's spend so far is not known from Purser's counter");
   const ask = v.body.over_mandate.url;
-  if (q.amount_cents > m.per_payment_cents) return { ok: true, decision: "needs_cfo", passport_sha256: v.sha256, why: "over the passport's limit for one payment", ask };
-  if (o.spentTodayCents + q.amount_cents > m.per_day_cents) return { ok: true, decision: "needs_cfo", passport_sha256: v.sha256, why: "over the passport's daily limit", ask };
-  if (o.spentMonthCents + q.amount_cents > m.per_month_cents) return { ok: true, decision: "needs_cfo", passport_sha256: v.sha256, why: "over the passport's monthly limit", ask };
-  return { ok: true, decision: "within", passport_sha256: v.sha256, left_today_cents: m.per_day_cents - o.spentTodayCents - q.amount_cents, left_month_cents: m.per_month_cents - o.spentMonthCents - q.amount_cents };
+  if (q.amount_cents > m.per_payment_cents) return { ...no("needs_cfo", "over the passport's limit for one payment: the CFO signs it on Purser"), ask };
+  if (t.todayCents + q.amount_cents > m.per_day_cents) return { ...no("needs_cfo", "over the passport's daily limit: the CFO signs it on Purser"), ask };
+  if (t.monthCents + q.amount_cents > m.per_month_cents) return { ...no("needs_cfo", "over the passport's monthly limit: the CFO signs it on Purser"), ask };
+  // Claimed last, once every other check has passed: a refused request never burns its nonce, an accepted one once.
+  if (!safe(() => o.claim(v.sha256, q.nonce) === true, false)) return no("replayed", "this request was claimed before");
+  return { ok: true, decision: "within", passport_sha256: v.sha256, left_today_cents: m.per_day_cents - t.todayCents - q.amount_cents, left_month_cents: m.per_month_cents - t.monthCents - q.amount_cents };
 }
 
 export const ReceiptBody = z.object({
   schema: z.literal("purser.agent-receipt/v1"),
   payer_passport_sha256: HEX64,
-  payer_agent: z.string().min(1).max(64),
+  payer_agent: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
   payee: z.string().min(1).max(200),
   payee_passport_sha256: HEX64.optional(),
   amount_cents: CENTS,
   currency: CUR,
   terms_sha256: HEX64,
-  payout_id: z.string().min(1).max(120),
+  payout_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/),
   approved_by: z.enum(["passport", "cfo_passkey"]),
   at: ISO,
 }).strict();
 export type ReceiptBody = z.infer<typeof ReceiptBody>;
 
-/** The company's receipt for an agent-to-agent payment: both sides keep it, either can verify it later. */
+const pub = (s: CompositeSigner): CompositeKey => ({ scheme: s.scheme, key_id: s.key_id, ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 });
+
+/** The paying company's receipt for an agent-to-agent payment: both sides keep it. */
 export function issueReceipt(body: ReceiptBody, company: CompositeSigner): { body: ReceiptBody; key: CompositeKey; signature: CompositeSignature } {
   const b = ReceiptBody.parse(body);
-  return { body: b, key: { scheme: company.scheme, key_id: company.key_id, ed25519: company.ed25519, ml_dsa_65: company.ml_dsa_65 }, signature: company.sign("agentReceipt", enc.encode(canonicalJson(b))) };
+  return { body: b, key: pub(company), signature: company.sign("agentReceipt", enc.encode(canonicalJson(b))) };
 }
 
-export function verifyReceipt(input: unknown, pinned?: { ed25519: string; ml_dsa_65: string } | null): { ok: true; body: ReceiptBody } | Refusal {
+/** A receipt, checked against the paying company's published keys (required: a self-signed receipt proves nothing). */
+export function verifyReceipt(input: unknown, payerCompanyKeys: readonly { ed25519: string; ml_dsa_65: string }[]): { ok: true; body: ReceiptBody } | Refusal {
+  if (!payerCompanyKeys?.length) return no("no_company_trust", "no trusted company key given");
   const p = z.object({ body: ReceiptBody, key: KEY, signature: SIG }).strict().safeParse(input);
   if (!p.success) return no("malformed", "the receipt cannot be read");
-  if (!isCompositeKey(p.data.key)) return no("bad_key", "the receipt names no well-formed key");
-  const c = verifyComposite("agentReceipt", enc.encode(canonicalJson(p.data.body)), p.data.key, p.data.signature, pinned ?? null);
+  const trusted = payerCompanyKeys.find((k) => k.ed25519 === p.data.key.ed25519 && k.ml_dsa_65 === p.data.key.ml_dsa_65);
+  if (!trusted) return no("company_not_trusted", "the receipt is signed by a key the paying company did not publish");
+  const c = verifyComposite("agentReceipt", enc.encode(canonicalJson(p.data.body)), p.data.key, p.data.signature, trusted);
   return c.ok ? { ok: true, body: p.data.body } : no(c.code, c.why);
 }
 
 export interface TrackRecord { since: string; payments: number; within_passport: number; cfo_approved: number; refused: number; disputes: number }
+const COUNT = z.number().int().min(0).max(1e9);
 export const KyaBody = z.object({
   schema: z.literal("purser.agent-kya/v1"),
-  agent: z.object({ id: z.string(), name: z.string(), key_id: z.string() }).strict(),
-  owner: z.object({ company: z.string(), company_key_id: z.string() }).strict(),
+  agent: z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), name: z.string().min(1).max(120), key_id: z.string().regex(/^[0-9a-f]{16}$/) }).strict(),
+  owner: z.object({ company: z.string().min(1).max(200), company_key_id: z.string().regex(/^[0-9a-f]{16}$/) }).strict(),
   passport: z.object({ sha256: HEX64, status: z.enum(["active", "revoked", "expired"]), currency: CUR, per_payment_cents: CENTS, valid_until: ISO }).strict(),
-  record: z.object({ since: ISO, payments: z.number().int().min(0), within_passport: z.number().int().min(0), cfo_approved: z.number().int().min(0), refused: z.number().int().min(0), disputes: z.number().int().min(0) }).strict(),
+  record: z.object({ since: ISO, payments: COUNT, within_passport: COUNT, cfo_approved: COUNT, refused: COUNT, disputes: COUNT }).strict()
+    .refine((r) => r.within_passport + r.cfo_approved <= r.payments, "more approved payments than payments"),
   approvals: z.literal("above the passport, the CFO signs the exact terms with a passkey"),
   at: ISO,
 }).strict();
 export type KyaBody = z.infer<typeof KyaBody>;
 
-/** Know Your Agent: a card the company signs, from a passport that verifies, its status and its record. */
-export function kyaCard(passport: { body: PassportBody; sha256: string }, status: "active" | "revoked" | "expired", record: TrackRecord, at: string, company: CompositeSigner) {
-  const b = passport.body;
+/** Know Your Agent: a card the company signs, from a passport body (its hash recomputed here), its status and its record. */
+export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expired", record: TrackRecord, at: string, company: CompositeSigner) {
+  const b = PassportBody.parse(body);
   if (b.company.key.key_id !== company.key_id) throw new Error("the passport names another company key");
-  if (record.within_passport + record.cfo_approved > record.payments) throw new Error("the record counts more approved payments than payments");
-  const body = KyaBody.parse({ schema: "purser.agent-kya/v1", agent: { id: b.agent.id, name: b.agent.name, key_id: b.agent.key.key_id }, owner: { company: b.company.name, company_key_id: b.company.key.key_id },
-    passport: { sha256: passport.sha256, status, currency: b.mandate.currency, per_payment_cents: b.mandate.per_payment_cents, valid_until: b.mandate.valid_until }, record, approvals: "above the passport, the CFO signs the exact terms with a passkey", at });
-  return { body, key: { scheme: company.scheme, key_id: company.key_id, ed25519: company.ed25519, ml_dsa_65: company.ml_dsa_65 } as CompositeKey, signature: company.sign("agentKya", enc.encode(canonicalJson(body))) };
+  const card = KyaBody.parse({ schema: "purser.agent-kya/v1", agent: { id: b.agent.id, name: b.agent.name, key_id: b.agent.key.key_id }, owner: { company: b.company.name, company_key_id: b.company.key.key_id },
+    passport: { sha256: passportSha256(b), status, currency: b.mandate.currency, per_payment_cents: b.mandate.per_payment_cents, valid_until: b.mandate.valid_until }, record, approvals: "above the passport, the CFO signs the exact terms with a passkey", at });
+  return { body: card, key: pub(company), signature: company.sign("agentKya", enc.encode(canonicalJson(card))) };
 }
 
-export function verifyKya(input: unknown, pinned?: { ed25519: string; ml_dsa_65: string } | null): { ok: true; body: KyaBody } | Refusal {
+/** A KYA card, checked against the owning company's published keys; the card's owner must be that signing key. */
+export function verifyKya(input: unknown, ownerCompanyKeys: readonly { ed25519: string; ml_dsa_65: string }[]): { ok: true; body: KyaBody } | Refusal {
+  if (!ownerCompanyKeys?.length) return no("no_company_trust", "no trusted company key given");
   const p = z.object({ body: KyaBody, key: KEY, signature: SIG }).strict().safeParse(input);
   if (!p.success) return no("malformed", "the KYA card cannot be read");
-  const c = verifyComposite("agentKya", enc.encode(canonicalJson(p.data.body)), p.data.key, p.data.signature, pinned ?? null);
+  if (p.data.body.owner.company_key_id !== p.data.key.key_id || p.data.key.key_id !== compositeKeyId(p.data.key)) return no("owner_key", "the card's owner is not the key that signed it");
+  const trusted = ownerCompanyKeys.find((k) => k.ed25519 === p.data.key.ed25519 && k.ml_dsa_65 === p.data.key.ml_dsa_65);
+  if (!trusted) return no("company_not_trusted", "the card is signed by a key the owning company did not publish");
+  const c = verifyComposite("agentKya", enc.encode(canonicalJson(p.data.body)), p.data.key, p.data.signature, trusted);
   return c.ok ? { ok: true, body: p.data.body } : no(c.code, c.why);
 }
