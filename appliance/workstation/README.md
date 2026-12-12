@@ -1,8 +1,45 @@
 # Purser OS Workstation
 
 The owner's ThinkPad as a daily desktop, with the Purser Vault beside it. The design, the threat model and the limits:
-[docs/security/purser-os-workstation.md](../../docs/security/purser-os-workstation.md). The owner's steps:
-[INSTALL.md, part W](../INSTALL.md#part-w-purser-os-workstation). Test money only.
+[docs/security/purser-os-workstation.md](../../docs/security/purser-os-workstation.md). Test money only. Written,
+tested and built here; not booted on the ThinkPad yet.
+
+## Get Purser OS
+
+1. **See it first, offline.** From a clone: `npm ci`, then `npm run os:preview`. The apps open at
+   `http://127.0.0.1:8470/` on a sample machine (made-up data, every page says so); nothing is sent, no key is read.
+   What else works with no network: [OFFLINE.md](OFFLINE.md).
+2. **The signing key (W1).** Make the image's sigstore key pair on the build machine, keep the private half offline,
+   commit the public half as `keys/image-signing.pub` (through a pull request), and set the secrets
+   `WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE`.
+3. **Publish.** Run the `workstation-image` workflow by hand with `publish: true` on `main` or a tag. It builds, runs
+   `bootc container lint`, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`. Without the key it
+   publishes nothing.
+4. **Dual-boot (W2 to W7).** Shrink Windows (BitLocker stays on), install Fedora Silverblue 45 into the free space,
+   then `bootc switch --enforce-container-sigpolicy` to the signed image.
+5. **The preview, until the security key arrives (W3a).** The password logs in until a key is enrolled with
+   `purser-unlock-enrol`. Everything that needs the PIN and the key stays refused; nothing is loosened.
+
+The owner's full steps, each with its check: [INSTALL.md, part W](../INSTALL.md#part-w-purser-os-workstation). The
+image the workflow publishes has no vault: the vault's own image comes from `vault/build-vault.sh` on a machine with
+KVM ([vault/out/PLACEHOLDER](vault/out/PLACEHOLDER)).
+
+## The apps
+
+Each app is a window of purser-desk's page (`purser-app <app>`); in the preview, a page of the same desk.
+
+- **Security:** Security Center, Status, Scan (a security scan, scored and signed with ML-DSA-65), Net (the
+  connections map, listening ports, the Wi-Fi radar, the firewall's refusals), Devices (USBGuard's verdicts), Journal,
+  Audit log.
+- **Work:** Approvals, Purser Cloud, Ask Purser, Agents hub, Brain, Knowledge, Office (Docs, Sheets, Slides), Files,
+  Passwords, Print, Pilot (acceptance A1 to A7, onboarding, rollback).
+- **The machine:** Task Manager, VPN (with a kill switch), Meet (camera and microphone off until a meeting starts),
+  Pulse, Forge, Local AI (Qwen3 on this machine, weights pinned by commit and SHA-256, 127.0.0.1 only, off until asked).
+- **Building Purser:** Stack (GitHub, Cloudflare, the D1 schema from `cloud/migrations`, a terminal with Claude Code
+  started by `purser-claude` with the sealed key), Release centre, Socials, VPS.
+- **Setting up:** Welcome, Settings, Move from Windows.
+
+## The files
 
 | Path | What |
 |---|---|

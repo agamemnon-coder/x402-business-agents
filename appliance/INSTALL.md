@@ -273,6 +273,26 @@ and its BitLocker volume stay as they are until the Workstation has run for a wh
 dedicated appliance (parts A to G) and the Workstation are two ways to use the ThinkPad; the strongest setup is still
 the appliance on its own machine.
 
+**Get Purser OS, in order.** Each step is below, with its check.
+
+| Step | Where | What | Done when |
+|---|---|---|---|
+| Look first | any machine with a clone | `npm ci`, then `npm run os:preview`: the apps on a sample machine at `http://127.0.0.1:8470/`, offline, made-up data ([workstation/OFFLINE.md](workstation/OFFLINE.md)) | the apps open in your browser |
+| W1 | the build machine, then GitHub | the image's signing key; the public half committed; the `workstation-image` workflow run with `publish: true` | `ghcr.io/agamemnon-coder/purser-os-workstation:latest` exists, signed |
+| W0, W2 | Windows, then the installer | BitLocker's recovery key kept off the laptop; Windows shrunk; Fedora Silverblue 45 installed into the free space, encrypted | the boot menu offers both systems |
+| W3 | the new Silverblue | the key and the signature policy on `/etc`; `bootc switch --enforce-container-sigpolicy` | `bootc status` shows the image, signed |
+| W3a | Purser OS | the preview: the password logs in until a security key is enrolled; nothing that needs the PIN and key is loosened | you are at the desktop |
+| W4, W6, W7 | Purser OS, before the key | the disk bound to the TPM and a PIN; the Claude and read-only tokens sealed in Settings; Move from Windows | you work on the desktop; what needs the PIN and key is still refused |
+| W5, W6, W7a | Purser OS, with the key | the operator and the vault; the tokens sealed on the secure screen; the key for login and unlock; the tamper seal | `purser vault` shows `vault ready` |
+| W8 | Purser OS | the checks | `purser status` all green, or saying why |
+| W9 | after a month | Windows goes; the whole disk is Purser OS | W3 to W6 done again on the whole disk |
+
+**The vault in the published image.** The workflow builds the image with the vault's placeholder
+(`workstation/vault/out/PLACEHOLDER`): it boots, but has no vault: `purser-vault-measure` refuses and the Security
+Center says so. The vault's own image (`rootfs.erofs` and the pinned kernel) comes from `workstation/vault/build-vault.sh`
+on a machine with KVM and mkosi; an image built with it in `vault/out/` (the commands at the top of
+`workstation/Containerfile`) carries the vault. W5's vault step needs that image.
+
 **W0. Before anything changes.** In Windows: note the BitLocker recovery key (Microsoft account or `manage-bde
 -protectors -get C:`) and keep it off this laptop; back up; export the Wi-Fi networks you want to keep onto a USB stick
 (`netsh wlan export profile key=clear folder=E:\`), copy Edge's or Chrome's `Bookmarks` file there if you like. In the
@@ -283,7 +303,9 @@ firmware (F1): Secure Boot on, Intel VT-x and VT-d on, Kernel DMA Protection on,
 commit the public key as `appliance/workstation/keys/image-signing.pub`, and set the repository secrets
 `WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE`. Then run the `workstation-image` workflow with
 `publish: true` on main (or a tag): it builds, lints, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`.
-For the vault's own image, run `appliance/workstation/vault/build-vault.sh` where mkosi runs, before the workflow.
+`main` takes changes only through a pull request, so the public key goes in through one. Without the
+secrets or the public key, the publish job refuses: nothing is published unsigned. The workflow's image has no vault
+(see "The vault in the published image" above).
 
 **W2. Dual-boot install.** In Windows, shrink the Windows volume (Disk Management, "Shrink volume": at least 120 GB
 free). BitLocker stays on: Windows can shrink an encrypted volume. Boot Fedora Silverblue 45's installer from a stick,
@@ -298,7 +320,7 @@ and `appliance/workstation/rootfs/etc/containers/registries.d/purser.yaml` to `/
 on the image carries the policy and the key itself; `bootc status` shows it as signed.
 
 **W3a. A preview before the security key arrives.** The image boots and logs in with the password alone until a key is
-enrolled: the screen lock's key requirement starts only with `purser-unlock-enrol` (W5), and until then the Security
+enrolled: the screen lock's key requirement starts only with `purser-unlock-enrol` (W7a), and until then the Security
 panel says it is not on. Everything that needs the PIN and the key (outward actions, an export of the passwords, a
 payment's approval) stays refused until the key is there; nothing is loosened for the preview. For a quicker unlock in
 the meantime, a ThinkPad's fingerprint reader works with Fedora's own `fprintd` (`fprintd-enroll`, then Settings,
@@ -312,8 +334,8 @@ key. Log in; the Welcome app opens. `purser-firstboot` has made USBGuard's polic
 moment (plug in your keyboard, mouse and security keys first), set Flathub to its verified subset, and made the audit's
 signing key sealed to the TPM.
 
-**W5. The operator and the vault.** As root: `purser-operator-setup` (the operator PIN, twice, and one touch of the
-operator's key), then `purser-vault-setup <your Purser Cloud host>` (the three words, one touch of the vault's key, the
+**W5. The operator and the vault.** As root: `run0 /usr/libexec/purser/purser-operator-setup` (the operator PIN, twice, and one touch of the
+operator's key), then `run0 /usr/libexec/purser/purser-vault-setup <your Purser Cloud host>` (the three words, one touch of the vault's key, the
 seed sealed under PCR 7 + 15). It prints the vault passkey's public key: enrol it in Purser Cloud as the post-quantum
 leg of the CFO's passkey (Settings, Passkeys). Reboot; `purser vault` shows `vault ready`. For N2's link, write N1's address for
 the relay (`/etc/purser/notary-link.conf`: `HUB=<N1's IPv4>:7443`); N2 itself runs inside the vault when its bundle is in
