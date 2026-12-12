@@ -7,6 +7,7 @@ import { DEFAULT_LEDGER_PATH } from "./ledgerPath.js";
 import { runnerStartGate } from "./startGate.js";
 import { instrumentFetch } from "../lib/tlsFailures.js";
 import { enforceOutboundPolicy } from "../lib/outboundPolicy.js";
+import { watchConfigDrift } from "./configDrift.js";
 
 const root = resolve(import.meta.dirname, "../..");
 const gate = runnerStartGate(process.env, nodeGateDeps(), { root, ledger: process.env.KIT11_DB ?? DEFAULT_LEDGER_PATH });
@@ -21,3 +22,5 @@ if (gate.refusals.length) {
 instrumentFetch((event, f) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event, ...f })));
 // P02-023: no plain HTTP off this machine, no credentials in a URL, no other scheme (src/lib/outboundPolicy.ts).
 enforceOutboundPolicy((event, f) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event, ...f })));
+// P20-008: the security configuration held to the committed manifest, now and every ten minutes (an alert, not a stop).
+watchConfigDrift(root, (problems) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event: "runner.config_drift", files: problems.slice(0, 20) })));
