@@ -159,6 +159,7 @@
 
     function draw() {
       if (!d) return; size();
+      if (W < 2 || H < 2) return; // hidden or not laid out yet: nothing to draw
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       grid();
       var m = 14, top = 14;

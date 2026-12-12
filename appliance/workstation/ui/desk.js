@@ -128,7 +128,31 @@
     p.onclick = palette;
     var role = document.getElementById("role"); role.textContent = ""; add(role, [h("span", { cls: "dot info" }), ROLE.charAt(0).toUpperCase() + ROLE.slice(1)]);
     var smp = document.getElementById("sample"); smp.hidden = !SAMPLE; smp.textContent = "Sample data";
+    sbar();
     var c = document.getElementById("clock"); var tick = function () { c.textContent = new Date().toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }; tick(); setInterval(tick, 30000);
+  }
+  /** The status bar: what the hub's own state read says, word for word, and UTC to the second. Nothing is assumed: a part the read lacks is not shown. */
+  function sbar() {
+    var b = document.getElementById("sbar"); if (!b) return;
+    var cells = h("div", { cls: "sb-cells" }), clock = h("span", { cls: "sb-clock" });
+    b.textContent = ""; b.appendChild(h("span", { cls: "sb-mark", text: "PURSER OS" })); b.appendChild(cells); b.appendChild(h("span", { cls: "sb-tm", text: "TEST MONEY ONLY" })); b.appendChild(clock);
+    function cell(k, v, lv) { cells.appendChild(h("span", { cls: "sb-cell" }, h("i", { cls: "sb-dot " + lv }), h("span", { cls: "sb-k", text: k }), h("b", { text: String(v) }))); }
+    function paint() {
+      read("state").then(function (r) {
+        cells.textContent = "";
+        var d = r && r.ok ? r.data : null;
+        if (!d) { cell("HUB", "not answering", "bad"); return; }
+        if (d.guard) cell("GUARD", d.guard.state, d.guard.state === "ok" ? "ok" : "bad");
+        if (d.vault) cell("VAULT", d.vault.state + (d.vault.pending ? " · " + d.vault.pending + " pending" : ""), d.vault.state === "ready" ? "ok" : "warn");
+        if (typeof d.n1 === "string") cell("N1", d.n1, d.n1 === "authenticated" ? "ok" : "warn");
+        if (d.approvals) cell("APPROVALS", d.approvals.waiting + " waiting", d.approvals.waiting ? "info" : "ok");
+        if (d.update) cell("UPDATE", d.update.due ? "due" : "current", d.update.due ? "warn" : "ok");
+        if (d.keys) cell("KEYS", d.keys.rotation_due ? "rotation due" : "in date", d.keys.rotation_due ? "warn" : "ok");
+        cell("ROLE", ROLE, "info");
+      });
+    }
+    var tick = function () { clock.textContent = new Date().toISOString().slice(11, 19) + " UTC"; };
+    paint(); tick(); setInterval(paint, 15000); setInterval(tick, 1000);
   }
   function go(app, sub) { location.hash = app + (sub ? "/" + sub : ""); }
   window.addEventListener("hashchange", route);
