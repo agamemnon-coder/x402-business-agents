@@ -5376,6 +5376,28 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listNotaryDeviceAttestations
+      tags:
+        - Engine (payments)
+      summary: "The remote attestation view (X-591-053; src/notary/deviceFeed.ts deviceAttestationView): every Purser OS laptop whose attestation policy is pinned, with its policy id, its notary key ids, the engine's own last verdict on its TPM quote (ok, when, the max age, the reason it failed), whether its N2 co-signature counts now and, if not, why; { devices }. Read only; a verdict is the engine's own check, never the laptop's word."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/notary/devices/{device}/nonce":
     post:
       operationId: notaryDeviceAttestationNonce

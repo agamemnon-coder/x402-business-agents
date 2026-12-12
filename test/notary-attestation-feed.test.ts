@@ -167,6 +167,22 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: `000b${"8".repeat(64)}` }) })).toMatchObject({ ok: true });
   });
 
+  it("X-591-053: the remote attestation view shows the engine's own verdict, and never a laptop as counting when it does not", async () => {
+    const e = engine();
+    expect(await e.host.notaryDeviceView()).toEqual([]);
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    expect(await e.host.notaryDeviceView()).toEqual([expect.objectContaining({ device: DEVICE, key_ids: [e.n2key], latest: null, counts_now: false, why_not: expect.stringMatching(/has not attested/) })]);
+    e.issueFixtureNonce();
+    await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() });
+    expect((await e.host.notaryDeviceView())[0]).toMatchObject({ counts_now: true, why_not: null, latest: { ok: true, max_age_seconds: 900 } });
+    // Past the max age: no longer counts, and says why.
+    e.clock.now = new Date(NOW.getTime() + 901_000);
+    expect((await e.host.notaryDeviceView())[0]).toMatchObject({ counts_now: false, why_not: expect.stringMatching(/over 900/) });
+    // Reported lost: never counts again, attested or not.
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    expect((await e.host.notaryDeviceView())[0]).toMatchObject({ counts_now: false, reported_lost: true, why_not: expect.stringMatching(/reported lost/) });
+  });
+
   it("refuses: a ledger missing one of the device tables (made before it existed) still refuses an unattested pinned key", async () => {
     const e = engine();
     await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
@@ -207,6 +223,10 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       expect(k.status, JSON.stringify(k.json)).toBe(201);
       expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: k.json.api_key as string })).status).toBe(409);
       expect((await c.req("POST", "/v1/engine/notary/devices/Not_A_Device/nonce", { key: north.session })).status).toBe(404);
+      // X-591-053: the view is a read: a read key sees it, and it lists no laptop pinned by another company.
+      const view = await c.req("GET", "/v1/engine/notary/devices", { key: north.key });
+      expect(view.status, JSON.stringify(view.json)).toBe(200);
+      expect(view.json).toEqual({ devices: [] });
     } finally { c.close(); }
   });
 });

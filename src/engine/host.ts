@@ -1392,6 +1392,14 @@ export class EngineHost {
     });
   }
 
+  /** X-591-053: every pinned laptop with the engine's own last verdict on its TPM quote and whether its key counts now. */
+  notaryDeviceView(): Promise<import("../notary/deviceFeed.js").DeviceAttestationView[]> {
+    return this.act(async () => {
+      const { deviceAttestationView } = await import("../notary/deviceFeed.js");
+      return deviceAttestationView(this.deps.db, this.now());
+    });
+  }
+
   notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { attestationNonce } = await import("../notary/deviceFeed.js");

@@ -283,6 +283,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     notaryRevoke: async (revocations, lost) => host.notaryRevoke(revocations, lost),
     notaryDevice: async (a) => host.notaryDevice(a),
     notaryAttestNonce: async (device) => host.notaryAttestNonce(device),
+    notaryDeviceView: async () => host.notaryDeviceView(),
     notaryAttest: async (a) => host.notaryAttest(a),
     revokeKey: async (a) => host.revokeKey(a),
     pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, own) ? a.rp : { rpId: own.rpId, origin: own.origin }; return host.pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },

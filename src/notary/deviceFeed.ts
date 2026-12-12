@@ -107,3 +107,38 @@ export function feedAttestation(db: DB, device: string, input: unknown, now: Dat
   recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
   return v.ok ? { ok: true, device: d, at: now.toISOString(), max_age_seconds: policy.max_age_seconds } : { ok: false, device: d, reason: v.reason.slice(0, 300), code: v.code };
 }
+
+export interface DeviceAttestationView {
+  device: string; policy_id: string; registered_at: string; key_ids: string[];
+  /** The latest verdict the engine recorded from the laptop's own quote, or null when it never attested. */
+  latest: { ok: boolean; at: string; max_age_seconds: number; reason: string | null } | null;
+  /** Whether its N2 co-signature counts now: attested and passing within the max age, and not reported lost. */
+  counts_now: boolean;
+  /** Why it does not count now, in words; null when it does. */
+  why_not: string | null;
+  reported_lost: boolean;
+}
+
+/**
+ * The remote attestation view (X-591-053): every laptop whose policy is pinned, with the engine's own last verdict on
+ * its TPM quote and whether its notary key counts now. Read only, from the engine's records: a verdict is never taken
+ * from the laptop's word, and a device the engine cannot read says so instead of looking healthy.
+ */
+export function deviceAttestationView(db: DB, now: Date): DeviceAttestationView[] {
+  db.exec(TABLES);
+  const rows = db.prepare("SELECT device, policy_id, registered_at FROM notary_device_policies ORDER BY device").all() as { device: string; policy_id: string; registered_at: string }[];
+  const tableOr = <T>(f: () => T, empty: T): T => { try { return f(); } catch (e) { if (/no such table/i.test((e as Error).message)) return empty; throw e; } };
+  return rows.map((r) => {
+    const keys = tableOr(() => (db.prepare("SELECT key_id FROM notary_device_keys WHERE device = ? ORDER BY key_id").all(r.device) as { key_id: string }[]).map((k) => k.key_id), [] as string[]);
+    const a = tableOr(() => db.prepare("SELECT ok, attested_at, max_age_seconds, reason FROM notary_device_attestations WHERE device = ?").get(r.device) as { ok: number; attested_at: string; max_age_seconds: number; reason: string | null } | undefined, undefined);
+    const lost = deviceLostRefusal(db, r.device);
+    const latest = a ? { ok: a.ok === 1, at: a.attested_at, max_age_seconds: a.max_age_seconds, reason: a.reason } : null;
+    const age = latest ? (now.getTime() - Date.parse(latest.at)) / 1000 : null;
+    const why = lost ? lost
+      : !latest ? `${r.device} has not attested: its notary key does not count`
+      : !latest.ok ? `${r.device}'s last attestation failed (${(latest.reason ?? "").slice(0, 160)})`
+      : !(age !== null && age >= 0 && age <= latest.max_age_seconds) ? `${r.device}'s last attestation is ${Math.round(age ?? 0)} s old, over ${latest.max_age_seconds}: it must attest again`
+      : null;
+    return { device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
+  });
+}

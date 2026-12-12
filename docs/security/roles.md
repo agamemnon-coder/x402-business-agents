@@ -55,6 +55,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 |---|---|---|---|---|---|---|---|---|
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
+| The remote attestation view: each Purser OS laptop's last verdict and whether its notary key counts (X-591-053) | `GET /v1/engine/notary/devices` | yes | yes | yes | yes | yes | yes | read |
 | See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
 | The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
