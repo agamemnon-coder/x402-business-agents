@@ -167,12 +167,13 @@ describe("every button maps to a real call", () => {
 // =====================================================================================================================
 describe("the guard only tightens", () => {
   const LOOSENING = /\b(allow|unblock|up|enable|start|restart|add|permit|unlock|allow-device|accept|ImplicitPolicyTarget allow|InsertedDevicePolicy apply-policy)\b/;
-  it("its whole vocabulary is four actions, and every command it can run takes something away", () => {
-    expect([...GUARD_ACTIONS].sort()).toEqual(["alert", "block_usb", "drop_link", "lock_screen"]);
+  it("its whole vocabulary is five actions, and every command it can run takes something away", () => {
+    expect([...GUARD_ACTIONS].sort()).toEqual(["alert", "block_radios", "block_usb", "drop_link", "lock_screen"]);
     for (const [a, cmds] of Object.entries(COMMANDS)) for (const c of cmds) expect(c.join(" "), a).not.toMatch(LOOSENING);
     expect(COMMANDS.block_usb.map((c) => c.join(" "))).toEqual(["usbguard set-parameter InsertedDevicePolicy reject", "usbguard set-parameter ImplicitPolicyTarget reject"]);
     expect(COMMANDS.drop_link.map((c) => c.join(" "))).toEqual(["networkctl down wg0"]);
-    expect([...AUTO].sort()).toEqual(["alert", "lock_screen"]);
+    expect(COMMANDS.block_radios.map((c) => c.join(" "))).toEqual(["rfkill block all"]);
+    expect([...AUTO].sort()).toEqual(["alert", "block_radios", "lock_screen"]);
   });
 
   it("whatever the signals, the playbook proposes only those four; rejecting USB and dropping the link never act by themselves", () => {

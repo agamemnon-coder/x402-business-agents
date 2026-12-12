@@ -1,0 +1,4 @@
+# Radios (X-591-134): /dev/rfkill belongs to the gate's group, so purser-gated can turn a radio on after the owner's PIN
+# and key; the person at the seat keeps uaccess, so turning radios off stays one press. A radio turned on any other way
+# is turned off again by the guard (appliance/shell/src/guard.ts, "radio-unblocked").
+KERNEL=="rfkill", SUBSYSTEM=="misc", GROUP="purser-gate", MODE="0660", TAG+="uaccess"

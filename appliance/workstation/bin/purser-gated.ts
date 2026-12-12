@@ -55,7 +55,12 @@ const gated = createGated({
       // The owner confirmed on this screen; purser-desk asks Contabo with its own sealed credentials (src/vps.ts).
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
-      case "radio.on": { const r = spawnSync("rfkill", rfkillArgs(true, a.radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused"); return { summary: a.radio === "all" ? "airplane mode off" : `${a.radio} on` }; }
+      case "radio.on": {
+        // The grant first: the guard (shell/src/guard.ts, X-591-134) turns off any radio that comes on without one.
+        writeAtomic(`${VAR}/radio-grant.json`, JSON.stringify({ at: Date.now(), radio: a.radio }), 0o640);
+        const r = spawnSync("rfkill", rfkillArgs(true, a.radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused");
+        return { summary: a.radio === "all" ? "airplane mode off" : `${a.radio} on` };
+      }
       default: throw new Error(`${a.kind} is not an outward action`);
     }
   },

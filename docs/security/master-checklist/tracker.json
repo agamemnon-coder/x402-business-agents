@@ -11391,9 +11391,9 @@
   {
    "id": "X-591-134",
    "title": "Radios turned on only through the gate: a program running as the owner cannot unblock a radio itself (/dev/rfkill without the session's uaccess, a guard detector on rfkill changes)",
-   "status": "open_code",
-   "evidence": "appliance/workstation/src/radios.ts",
-   "gap": "The session keeps uaccess on /dev/rfkill so turning off stays one press; a program running as the owner could therefore unblock a radio directly.",
+   "status": "partial",
+   "evidence": "appliance/shell/src/guard.ts (radio-unblocked, block_radios), appliance/workstation/bin/purser-gated.ts (radio-grant), appliance/workstation/rootfs/usr/lib/udev/rules.d/70-purser-rfkill.rules, test/purser-os-guard-radios.test.ts",
+   "gap": "A radio turned on outside the gate is found and every radio turned off at the next guard pass (each minute), with an alert; a program running as the owner can still keep one on for up to that minute. The gate itself now has /dev/rfkill (its group and DeviceAllow), which it lacked.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

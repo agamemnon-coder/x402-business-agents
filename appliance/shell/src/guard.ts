@@ -12,23 +12,29 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-export const GUARD_ACTIONS = ["alert", "lock_screen", "block_usb", "drop_link"] as const;
+export const GUARD_ACTIONS = ["alert", "lock_screen", "block_usb", "drop_link", "block_radios"] as const;
 export type GuardAction = (typeof GUARD_ACTIONS)[number];
 /** Acts at once. The others are proposals (PIN + key). */
-export const AUTO: ReadonlySet<GuardAction> = new Set<GuardAction>(["alert", "lock_screen"]);
+export const AUTO: ReadonlySet<GuardAction> = new Set<GuardAction>(["alert", "lock_screen", "block_radios"]);
 /** The only commands the guard ever runs, by action. Each one only takes something away. */
 export const COMMANDS: Readonly<Record<GuardAction, readonly (readonly string[])[]>> = {
   alert: [],
   lock_screen: [["loginctl", "terminate-user", "approver"]],
   block_usb: [["usbguard", "set-parameter", "InsertedDevicePolicy", "reject"], ["usbguard", "set-parameter", "ImplicitPolicyTarget", "reject"]],
   drop_link: [["networkctl", "down", "wg0"]],
+  // X-591-134: every radio off (airplane mode). Cheap to undo, and only through the gate: the owner's PIN and key.
+  block_radios: [["rfkill", "block", "all"]],
 };
+/** Where the workstation's gate (purser-gated, "radio.on") writes when the owner turned a radio on with PIN and key. */
+export const RADIO_GRANT = "/var/lib/purser-gate/radio-grant.json";
+/** A radio that came on within this long of the gate's grant is the owner's; any other is not. */
+export const GRANT_WINDOW_MS = 10 * 60_000;
 export const STATE = "/var/lib/purser/guard/state.json";
 export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift"] as const;
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift", "radio-unblocked"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Signals {
@@ -49,6 +55,10 @@ export interface Signals {
   svn_ok?: boolean | null;
   /** P06-031: the managed files that differ from what settingsd writes for settings.json; null when unknown. */
   drift?: string[] | null;
+  /** X-591-134: the radio types that are on now (rfkill: neither soft- nor hard-blocked); null when unknown. */
+  radios?: string[] | null;
+  /** When the gate last turned a radio on (ms since the epoch), from RADIO_GRANT; null when never or unknown. */
+  radio_grant_at?: number | null;
 }
 export const DefenseFinding = z.strictObject({
   schema: z.literal("purser.defense-finding/v1"),
@@ -70,9 +80,9 @@ export interface State {
   findings: Finding[];
   actions: (Planned & { at: string; status: "done" | "failed" })[];
   proposals: (Planned & { at: string })[];
-  last: { selftest: Record<string, boolean> | null; link: string; fw_baseline: number; defense_seen: string[] };
+  last: { selftest: Record<string, boolean> | null; link: string; fw_baseline: number; defense_seen: string[]; radios?: string[] | null };
 }
-export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [] } });
+export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [], radios: null } });
 
 const BOOT_CHAIN = new Set(["secure_boot", "pcr11_policy", "boot_integrity", "lockdown"]);
 
@@ -100,6 +110,12 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   if (s.svn_ok === false) f("security-version", "critical", "this image is below the security version the TPM holds: an older release is running");
   // P06-031: a managed file changed by anyone but settingsd. An alert: the owner looks, and Settings writes it again.
   if (s.drift && s.drift.length) f("config-drift", "high", `${s.drift.length} managed file(s) differ from what Settings writes: ${s.drift.slice(0, 5).join(", ")}`);
+  // X-591-134: a radio that came on since the last pass, with no grant from the gate just before: not the owner's. The
+  // first pass (nothing remembered) and an unknown reading are not findings.
+  if (s.radios && last.radios) {
+    const came = s.radios.filter((t) => !last.radios!.includes(t)), granted = s.radio_grant_at != null && Date.parse(s.at) - s.radio_grant_at <= GRANT_WINDOW_MS && Date.parse(s.at) >= s.radio_grant_at;
+    if (came.length && !granted) f("radio-unblocked", "high", `${came.join(", ")} turned on without the owner's PIN and key`);
+  }
   return out;
 }
 
@@ -118,6 +134,7 @@ export function plan(findings: readonly Finding[]): { auto: Planned[]; proposals
     if (f.kind === "selftest-regression" && f.severity === "critical") { add(auto, "lock_screen", f, "the boot chain no longer verifies"); add(proposals, "drop_link", f, "stop co-signing until the boot chain verifies again"); }
     if (f.kind === "firewall-spike" && f.severity === "high") add(proposals, "drop_link", f, "a flood of refused traffic");
     if (f.kind === "honeyfile-read") { add(auto, "lock_screen", f, "someone read a decoy credential"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
+    if (f.kind === "radio-unblocked") add(auto, "block_radios", f, "a radio came on outside the gate: every radio off until the owner turns one on with PIN and key");
     if (f.kind === "recovery-record" || f.kind === "security-version") { add(auto, "lock_screen", f, f.kind === "recovery-record" ? "the recovery record was edited" : "an older release is running"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
   }
   return { auto, proposals };
@@ -127,13 +144,14 @@ export interface GuardEnv { root: string; run: (cmd: string[]) => { status: numb
 
 /** Run one action's commands. Anything outside GUARD_ACTIONS is refused: the guard has no other verbs. */
 export function execute(env: GuardEnv, action: string): { ok: boolean; detail: string } {
-  if (!(GUARD_ACTIONS as readonly string[]).includes(action)) { env.log({ event: "guard.refused", action: String(action).slice(0, 40), why: "not a tightening action" }); return { ok: false, detail: "the guard can only alert, lock, reject USB or drop the link" }; }
+  if (!(GUARD_ACTIONS as readonly string[]).includes(action)) { env.log({ event: "guard.refused", action: String(action).slice(0, 40), why: "not a tightening action" }); return { ok: false, detail: "the guard can only alert, lock, reject USB, drop the link or turn the radios off" }; }
   const cmds = COMMANDS[action as GuardAction];
   const failed = cmds.map((c) => env.run([...c])).filter((r) => r.status !== 0).length;
   return { ok: failed === 0, detail: failed ? `${failed} command(s) failed` : "done" };
 }
 
 const lines = (s: string) => s.split("\n").filter(Boolean);
+const Rfkill = z.object({ rfkilldevices: z.array(z.object({ type: z.string().regex(/^[a-z0-9]{1,20}$/), soft: z.string().max(20), hard: z.string().max(20) }).passthrough()).max(64) });
 /** This minute's local signals, from the journal, purser-status, the notary's link and the Defense console's findings. */
 export function collect(env: GuardEnv): Signals {
   const at = new Date(env.now()).toISOString();
@@ -163,7 +181,13 @@ export function collect(env: GuardEnv): Signals {
   const tri = (cmd: string[]): boolean | null => { const st = env.run(cmd).status; return st === 0 ? true : st === 1 ? false : null; };
   const recoveryOk = tri(["/usr/libexec/purser/purser-recovery-record", "check"]);
   const svnOk = tri(["/usr/libexec/purser/purser-svn", "check"]);
-  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift };
+  // X-591-134: the radios that are on (rfkill --json); unknown when rfkill is missing or says something else.
+  let radios: string[] | null = null;
+  const rf = env.run(["rfkill", "--json"]);
+  if (rf.status === 0) { const p = Rfkill.safeParse((() => { try { return JSON.parse(rf.stdout) as unknown; } catch { return null; } })()); if (p.success) radios = [...new Set(p.data.rfkilldevices.filter((d) => d.soft === "unblocked" && d.hard === "unblocked").map((d) => d.type))].sort(); }
+  let grantAt: number | null = null;
+  try { const g = z.object({ at: z.number().int().positive() }).safeParse(JSON.parse(readFileSync(join(env.root, RADIO_GRANT), "utf8"))); if (g.success) grantAt = g.data.at; } catch { /* never granted */ }
+  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift, radios, radio_grant_at: grantAt };
 }
 
 export function loadState(root: string): State {
@@ -195,6 +219,8 @@ export function guardPass(env: GuardEnv, signals = collect(env)): State {
     link: signals.link,
     fw_baseline: Math.round((st.last.fw_baseline * 9 + Math.min(signals.fw_drops, 1000)) / 10),
     defense_seen: [...new Set([...st.last.defense_seen, ...signals.defense.map((d) => d.id)])].slice(-500),
+    // After turning them off, the radios that stay remembered are none: the next minute compares with that.
+    radios: signals.radios === undefined || signals.radios === null ? st.last.radios ?? null : auto.some((p) => p.action === "block_radios") ? [] : signals.radios,
   };
   saveState(env.root, st);
   return st;

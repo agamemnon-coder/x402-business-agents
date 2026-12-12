@@ -16,7 +16,10 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# /dev/rfkill only (radio.on, X-591-134): the gate may turn a radio on after the PIN and the key; nothing else of /dev.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/rfkill rw
 ReadWritePaths=/var/lib/purser-gate /etc/credstore.encrypted
 ReadOnlyPaths=/etc/purser/workstation
 RestrictAddressFamilies=AF_UNIX AF_INET
